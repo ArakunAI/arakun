@@ -640,11 +640,12 @@ impl CanvasView {
             self.flash = None;
             return None;
         }
+        let (left, right) = self.bar_inset();
         Some(
             div()
                 .absolute()
-                .left(px(self.stage_inset().left))
-                .right_0()
+                .left(px(left))
+                .right(px(right))
                 .bottom(ui::sp(12. + ui::TOOLBAR_H + 8.))
                 .flex()
                 .justify_center()

@@ -2011,7 +2011,7 @@ impl CanvasView {
         cx.notify();
     }
 
-    /// What the floating panel and bar cover of the stage.
+    /// What the floating panels and bar cover of the stage.
     fn stage_inset(&self) -> Inset {
         let hidden = self.chrome.hidden;
         let panel = !hidden && !self.chrome.left_hidden;
@@ -2021,8 +2021,34 @@ impl CanvasView {
             } else {
                 0.
             },
+            right: self.right_kind().map_or(0., side::Right::inset),
             bottom: if hidden { 0. } else { 12. + ui::TOOLBAR_H },
             ..Inset::default()
+        }
+    }
+
+    /// What the panels leave the bottom bar to center on: how far in from the left and
+    /// from the right. A right panel that stops above the bar doesn't move it.
+    fn bar_inset(&self) -> (f32, f32) {
+        let right = self
+            .right_kind()
+            .filter(|k| *k == side::Right::Fields)
+            .map_or(0., side::Right::inset);
+        (self.stage_inset().left, right)
+    }
+
+    /// What the right panel holds now, None while it doesn't show.
+    fn right_kind(&self) -> Option<side::Right> {
+        if self.chrome.hidden || self.canvas.is_none() {
+            None
+        } else if self.inspected().is_some() {
+            Some(side::Right::Fields)
+        } else if self.remote.is_none() || self.selection.is_empty() {
+            None
+        } else if self.inspector.editing() {
+            Some(side::Right::Fields)
+        } else {
+            Some(side::Right::Frames)
         }
     }
 
@@ -2994,11 +3020,12 @@ impl Render for CanvasView {
         let order = self.order();
         let side = self.side_panel(&order, cx);
         self.sync_device(window, cx);
-        let bar = self.bottom_bar(cx);
+        // before the bar, which makes room for it
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
             None => self.inspector_panel(window, cx),
         };
+        let bar = self.bottom_bar(cx);
         let inline = self.inline_overlay(window, cx);
         let body = match (self.staged(), &self.loading) {
             (_, Some(source)) => div()
@@ -3121,9 +3148,12 @@ impl Render for CanvasView {
             .clone()
             .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()))
             .filter(|_| !hidden);
-        let inspector = inspector.filter(|_| !hidden);
         let staged = self.staged().is_some() && self.loading.is_none();
-        let (side, bar) = if staged { (side, bar) } else { (None, None) };
+        let (side, bar, inspector) = if staged {
+            (side, bar, inspector)
+        } else {
+            (None, None, None)
+        };
         div()
             .id("canvas-view")
             .key_context("Canvas")
@@ -3148,25 +3178,19 @@ impl Render for CanvasView {
             .bg(theme::background())
             .child(
                 div()
+                    .relative()
                     .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .child(
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(body)
-                            .children(side)
-                            .children(bar)
-                            .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
-                            .children(flash)
-                            .children(hint)
-                            .children(show_chrome),
-                    )
-                    .children(inspector),
+                    .child(body)
+                    .children(side)
+                    .children(inspector)
+                    .children(bar)
+                    .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
+                    .children(flash)
+                    .children(hint)
+                    .children(show_chrome),
             )
             .children((self.zoom_menu || self.device.open).then(|| {
                 // a click anywhere else closes the zoom menu or the device popover
@@ -3195,11 +3219,13 @@ impl Render for CanvasView {
 impl CanvasView {
     /// What went wrong, over the top of the stage until it is dismissed.
     fn notice_pill(&self, text: String, cx: &mut Context<Self>) -> gpui::Div {
+        let inset = self.stage_inset();
         div()
             .absolute()
             .top(ui::sp(12.))
-            .left_0()
-            .right_0()
+            .left(px(inset.left))
+            .right(px(inset.right))
+            .px(ui::sp(12.))
             .flex()
             .justify_center()
             .child(
@@ -3420,6 +3446,17 @@ mod tests {
         assert!((cam.pan.x + 500. * cam.zoom - mid.0).abs() < 1e-3);
         assert!((cam.pan.y + 250. * cam.zoom - mid.1).abs() < 1e-3);
         assert!(cam.pan.x >= 256. + FIT_PAD - 1e-3);
+        // and beside the panel on the right
+        let right = side::Right::Fields.inset();
+        let cam = fit_camera(
+            (1400., 900.),
+            Inset { right, ..inset },
+            (0., 0., 1000., 500.),
+            1.,
+        );
+        let mid = 256. + (1400. - 256. - right) / 2.;
+        assert!((cam.pan.x + 500. * cam.zoom - mid).abs() < 1e-3);
+        assert!(cam.pan.x + 1000. * cam.zoom <= 1400. - right - FIT_PAD + 1e-3);
         // a stage too small for it fits over all of it
         let small = fit_camera((300., 200.), inset, (0., 0., 100., 100.), 1.);
         assert_eq!(

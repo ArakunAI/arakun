@@ -225,8 +225,10 @@ frames numbered in the order Present shows them, each with a small picture: a cl
 selects a frame and zooms to it, a double-click enters it. The same number starts each
 frame's name on the canvas. The bar at the bottom has the tools, new frames, undo and
 redo, the zoom (its menu zooms in and out, fits, shows 100 % or the selection), the eye
-button and Present; on a narrow canvas it drops its labels and the new-frame buttons. The Frame panel stays on the
-right while something is selected. Fitting leaves the floating panel and bar clear.
+button and Present; on a narrow canvas it drops its labels and the new-frame buttons. The
+Frame panel floats on the right while something is selected, as tall as what it holds;
+with a frame's HTML open in it, or an element selected, it is wider and takes the whole
+height. Fitting leaves the floating panels and bar clear.
 
 Ctrl+/ or Ctrl+. (Cmd+/ on macOS), or the eye button in the bottom bar, hides the bar,
 the side panels and the notice so the canvas fills the tab; a hint says so for a moment,
