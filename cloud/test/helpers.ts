@@ -45,6 +45,14 @@ export const webhook = {
   outage: null as "throw" | number | null,
 };
 
+/// The Discord webhook an operator connects in the admin panel.
+export const discordHook = {
+  url: `https://discord.com/api/webhooks/123456789012345678/${"t".repeat(68)}`,
+  posts: [] as { embeds: { title: string; description?: string; url?: string; color: number; fields?: { name: string; value: string }[] }[]; allowed_mentions: unknown }[],
+  /// "throw": the network fails; a number: Discord answers with it.
+  outage: null as "throw" | number | null,
+};
+
 /// Pushover, where the cloud alerts go, and the form of each notice it was sent.
 export const pushover = {
   url: "https://api.pushover.net/1/messages.json",
@@ -69,6 +77,8 @@ export function fakeGitHub(): void {
   github.profileCalls = [];
   webhook.bodies = [];
   webhook.outage = null;
+  discordHook.posts = [];
+  discordHook.outage = null;
   pushover.sent = [];
   pushover.outage = null;
   resetLinear();
@@ -89,6 +99,12 @@ export function fakeGitHub(): void {
       pushover.sent.push(Object.fromEntries([...(await req.formData())].map(([k, v]) => [k, String(v)])));
       if (pushover.outage === "throw") throw new TypeError("Network connection lost.");
       return pushover.outage === null ? Response.json({ status: 1, request: "x" }) : Response.json({ status: 0 }, { status: pushover.outage });
+    }
+    if (req.url === discordHook.url) {
+      if (req.method === "POST") discordHook.posts.push(await req.json());
+      if (discordHook.outage === "throw") throw new TypeError("Network connection lost.");
+      if (discordHook.outage !== null) return Response.json({ message: "no" }, { status: discordHook.outage });
+      return req.method === "POST" ? new Response(null, { status: 204 }) : Response.json({ name: "Arakun alerts", channel_id: "1" });
     }
     if (req.url === webhook.url && req.method === "POST") {
       webhook.bodies.push(await req.text());

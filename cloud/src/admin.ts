@@ -37,6 +37,7 @@
 //   GET    /admin/beta/signups                    → sign-ups for the phone app betas, pending first, ?platform= ?status=
 //   PUT    /admin/beta/signups/<account_id>/<platform>/admit   → marks one admitted, { by? }
 //   PUT    /admin/beta/signups/<account_id>/<platform>/decline → declines one, { by? }
+//   …      /admin/alerts[/…]                      → the Discord alerts: the webhook, a test and the kinds (discord_alerts.ts)
 //   …      /admin/widgets/…                        → list, sign and pull community widgets, and decide reports (widgets.ts)
 //
 // Accounts are named by their account ID, not a GitHub ID. The flag, block
@@ -75,6 +76,7 @@ import {
 } from "./cloud_machines";
 import { accountFor, GITHUB_ACCOUNT } from "./auth";
 import { recheckAccount } from "./machines";
+import { adminAlerts } from "./discord_alerts";
 import { createNotice, deleteNotice } from "./notices";
 import { adminWidgets } from "./widgets";
 import {
@@ -203,6 +205,8 @@ export async function admin(
     );
   const share = await adminShares(request, env, url, ctx, op);
   if (share) return share;
+  const alerts = await adminAlerts(request, env, url, ctx, op);
+  if (alerts) return alerts;
   const widget = await adminWidgets(request, env, url, ctx, op);
   if (widget) return widget;
   return error(404, "not found");

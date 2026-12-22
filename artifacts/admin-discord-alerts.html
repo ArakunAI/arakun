@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin panel: Discord alerts</title>
+<meta name="description" content="Mockup of the Alerts page in the admin panel and the messages it posts to Discord.">
+<style>
+  :root { color-scheme: dark; --bg: #0b0b0b; --card: #161616; --rule: #2b2b2b; --ink: #f2f2f2; --soft: #a3a3a3; --amber: #ffb547; --good: #3fb950; --bad: #f85149; }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #fff; --card: #f7f7f7; --rule: #dcdcdc; --ink: #0b0b0b; --soft: #595959; --good: #1a7f37; --bad: #cf222e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1180px; padding: 32px 24px; background: var(--bg); color: var(--ink); font: 14px/1.55 Geist, system-ui, sans-serif; }
+  h1 { font-size: 28px; line-height: 1.3; letter-spacing: -.03em; margin: 0; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 32px 0 12px; }
+  p { margin: 0 0 12px; max-width: 60ch; }
+  .soft { color: var(--soft); }
+  .switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 28px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  button { font: inherit; font-weight: 500; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--amber); }
+  button.main { background: var(--amber); border-color: var(--amber); color: #151515; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
+  @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .box { padding: 12px 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); margin-bottom: 8px; }
+  label.box { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  label.box input { margin-top: 4px; accent-color: var(--amber); }
+  label.box b { display: block; font-weight: 500; }
+  .url { flex: 1; min-width: 220px; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  .status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--good); vertical-align: middle; }
+  .status.bad::before { background: var(--bad); }
+  code { font: 13px "Geist Mono", ui-monospace, monospace; }
+  .chat { padding: 16px; border-radius: 12px; background: #313338; color: #dbdee1; }
+  .post + .post { margin-top: 18px; }
+  .from { font-weight: 600; color: #fff; }
+  .from small { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: #5865f2; font-size: 11px; }
+  .embed { margin-top: 6px; padding: 10px 14px; border-left: 4px solid #ffb547; border-radius: 4px; background: #2b2d31; }
+  .embed.red { border-color: #f85149; }
+  .embed.gray { border-color: #a3a3a3; }
+  .embed strong { display: block; color: #7ab7ff; }
+  .fields { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 8px; font-size: 13px; }
+  .fields b { display: block; color: #fff; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+<div class="switch" role="group" aria-label="State of the page">
+  <span class="soft">Mockup. Show the page:</span>
+  <button type="button" data-show="new" aria-pressed="false">Not connected</button>
+  <button type="button" data-show="on" aria-pressed="true">Connected</button>
+  <button type="button" data-show="bad" aria-pressed="false">Post failed</button>
+</div>
+<div class="two">
+  <main>
+    <h1>Alerts</h1>
+    <p class="soft">Posts to Discord when something needs an operator.</p>
+
+    <h2>Discord channel</h2>
+    <div data-in="new">
+      <p>In Discord, open the channel's settings, then Integrations, then Webhooks. Copy the webhook URL and paste it here.</p>
+      <div class="line">
+        <input class="url" type="password" aria-label="Webhook URL" placeholder="https://discord.com/api/webhooks/…">
+        <button type="button" class="main">Connect</button>
+      </div>
+      <p class="soft" style="margin-top:8px">The URL is a secret. The panel never shows it again.</p>
+    </div>
+    <div class="box" data-in="on bad">
+      <div class="line">
+        <span class="status" data-in="on" style="flex:1">Connected to the webhook <code>Arakun alerts</code></span>
+        <span class="status bad" data-in="bad" style="flex:1">The last post failed 12 minutes ago: Discord says the webhook no longer exists. Connect a new one.</span>
+        <button type="button">Send a test</button>
+        <button type="button">Replace</button>
+        <button type="button">Disconnect</button>
+      </div>
+    </div>
+
+    <h2>What to post</h2>
+    <label class="box"><input type="checkbox" checked><span><b>Access requests</b><span class="soft">Someone asks for cloud access, Teams or artifact sharing.</span></span></label>
+    <label class="box"><input type="checkbox" checked><span><b>Beta sign-ups</b><span class="soft">Someone signs up for the iOS or Android beta.</span></span></label>
+    <label class="box"><input type="checkbox" checked><span><b>Widget reports</b><span class="soft">Someone reports a community widget.</span></span></label>
+    <label class="box"><input type="checkbox" checked><span><b>Cloud limits</b><span class="soft">Too many machines are awake, or the month's hours pass the limit. Phones still get these through Pushover.</span></span></label>
+    <label class="box"><input type="checkbox" checked><span><b>Daily reminder</b><span class="soft">Once a day, what has waited more than 24 hours. No post when nothing has.</span></span></label>
+  </main>
+
+  <section aria-label="Messages in Discord">
+    <h2 style="margin-top:0">In Discord</h2>
+    <div class="chat">
+      <div class="post">
+        <div class="from">Arakun alerts <small>APP</small></div>
+        <div class="embed"><strong>Cloud access request from octocat</strong>
+          <div class="fields"><span><b>Account</b>123</span><span><b>GitHub age</b>2,140 days</span><span><b>Public repos</b>31</span><span><b>Followers</b>58</span></div>
+        </div>
+      </div>
+      <div class="post">
+        <div class="from">Arakun alerts <small>APP</small></div>
+        <div class="embed"><strong>Widget reported: ada/weather 1.2.0</strong>Open reports: 3</div>
+      </div>
+      <div class="post">
+        <div class="from">Arakun alerts <small>APP</small></div>
+        <div class="embed red"><strong>Too many cloud machines awake</strong>6 are awake at once, more than 5. They keep running.</div>
+      </div>
+      <div class="post">
+        <div class="from">Arakun alerts <small>APP</small></div>
+        <div class="embed gray"><strong>4 things have waited more than 24 hours</strong>Cloud access: 2<br>Phone betas: 1<br>Widget reports: 1</div>
+      </div>
+    </div>
+    <p class="soft" style="margin-top:12px">Each title opens the matching page of the admin panel. No post pings anyone, and none has an email address or the reason a person wrote.</p>
+  </section>
+</div>
+<script>
+  const buttons = document.querySelectorAll("[data-show]");
+  function show(state) {
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.show === state)));
+    document.querySelectorAll("[data-in]").forEach((e) => { e.hidden = !e.dataset.in.split(" ").includes(state); });
+  }
+  buttons.forEach((b) => b.addEventListener("click", () => show(b.dataset.show)));
+  show("on");
+</script>
+</html>

@@ -34,6 +34,7 @@
 // terms changed since the app asked) 409 with the version in force.
 
 import { record, type Operator } from "./admin_log";
+import { alertDiscord } from "./discord_alerts";
 import { githubHeaders, githubIdOf, GITHUB_TIMEOUT_MS, session } from "./auth";
 import { DAY, GITHUB_ID_OF, NUMERIC_ID, GITHUB_LOGIN, TEAMS_ACCESS, TEAMS_FLAG, discard, error, isObject, jsonBody, now, type Env } from "./util";
 import { log, report } from "./telemetry";
@@ -230,7 +231,7 @@ async function requestAccess(request: Request, env: Env, ctx: ExecutionContext, 
   }
   // After the answer, so a slow or broken webhook never holds or fails it.
   // Both kinds go to the one channel; the message says which.
-  if (env.CLOUD_REQUESTS_WEBHOOK) ctx.waitUntil(notify(env.CLOUD_REQUESTS_WEBHOOK, kind, s.accountId, login, signals, t));
+  ctx.waitUntil(notify(env, kind, s.accountId, login, signals, t));
   return Response.json(answer(kind, { status: "pending", requested_at: t, decided_at: null, flagged: 0, github: 1 }), { status: 201 });
 }
 
@@ -353,14 +354,36 @@ export function accountAgeDays(createdAt: number | null, at: number): number | n
   return createdAt === null ? null : Math.max(0, Math.floor((at - createdAt) / DAY));
 }
 
-/// Tells the operator's Discord channel about a new request. Only public facts
+/// Tells the operators in Discord about a new request: through the webhook
+/// connected in the admin panel, or else CLOUD_REQUESTS_WEBHOOK. Only public facts
 /// about the account: no email, no reason (the user wrote it, and it could ping
 /// or link anything), no token.
-async function notify(webhook: string, kind: AccessKind, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
+async function notify(env: Env, kind: AccessKind, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
   // An account made by email sign-in has its address for a login, which
   // stays when GitHub does not answer: the channel gets no address.
-  const who = GITHUB_LOGIN.test(login) ? `\`${login}\`` : "an account without a GitHub login";
-  await postToWebhook(webhook, "cloud requests", [`New ${kind.name} request from ${who} (account ${accountId})`, ...profileLines(login, signals, at)]);
+  const name = GITHUB_LOGIN.test(login) ? login : null;
+  const connected = await alertDiscord(env, "access", {
+    title: `${kind.name[0]!.toUpperCase()}${kind.name.slice(1)} request from ${name ?? NO_LOGIN}`,
+    page: `/${kind.key}`,
+    fields: profileFields(accountId, signals, at),
+  });
+  if (connected || !env.CLOUD_REQUESTS_WEBHOOK) return;
+  const who = name === null ? NO_LOGIN : `\`${name}\``;
+  await postToWebhook(env.CLOUD_REQUESTS_WEBHOOK, "cloud requests", [`New ${kind.name} request from ${who} (account ${accountId})`, ...profileLines(login, signals, at)]);
+}
+
+/// What a post calls an account whose login is an address or missing.
+export const NO_LOGIN = "an account without a GitHub login";
+
+/// The facts a Discord alert shows about an account.
+export function profileFields(accountId: number, signals: Signals, at: number): { name: string; value: string }[] {
+  const age = accountAgeDays(signals.created_at, at);
+  return [
+    { name: "Account", value: String(accountId) },
+    { name: "GitHub age", value: age === null ? "Unknown" : `${age.toLocaleString("en-US")} ${age === 1 ? "day" : "days"}` },
+    { name: "Public repos", value: signals.public_repos?.toLocaleString("en-US") ?? "Unknown" },
+    { name: "Followers", value: signals.followers?.toLocaleString("en-US") ?? "Unknown" },
+  ];
 }
 
 /// The public GitHub facts a webhook message shows about an account.

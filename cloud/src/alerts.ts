@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Alerts about cloud machines, sent to the staff's phones through Pushover
-// (pushover.ts). The cron triggers run them; nothing here stops a
+// (pushover.ts) and to the Discord webhook connected in the admin panel
+// (discord_alerts.ts). The cron triggers run them; nothing here stops a
 // machine.
 //
 // - Every 15 minutes: an alert when more cloud machines are awake at once than
 //   the operator's number, and a notice when they are back under it; an alert
 //   the first time in a UTC month that the month's awake hours pass theirs.
 //   Alerts are high priority, so they sound even in quiet hours.
-// - Once a day: a summary of the month's awake hours, quiet.
+// - Once a day: a summary of the month's awake hours, quiet, on phones only.
 //
 // The numbers are KV `cloud_alerts`, JSON such as
 // `{"monthHours": 100, "awakeAtOnce": 5}`; a missing or bad one is the default
@@ -18,16 +19,15 @@
 // which needs a sign-in.
 //
 // An alert that is still on is a KV key, so it is sent once, not every run.
-// The key is written only after Pushover took the notice: a failed one is tried
-// again on the next run.
+// Pushover and Discord have keys of their own, written only after each took the
+// notice: a failed one is tried again on the next run.
 
 import { monthOf } from "./cloud_meter";
+import { SENT_PREFIX, discord, panelUrl } from "./discord_alerts";
 import { publish, pushoverConfigured, type Notice } from "./pushover";
 import type { Env } from "./util";
 
 export const ALERTS_KEY = "cloud_alerts";
-const AWAKE_KEY = "alert:awake_at_once";
-const monthKey = (month: string) => `alert:month_hours:${month}`;
 
 export interface AlertNumbers {
   /// Awake hours of every account together in one UTC month.
@@ -97,50 +97,75 @@ async function awakeCount(env: Env, labels: string[]): Promise<number | null> {
 /// Where a notice's tap goes: the admin panel, behind its sign-in. Without
 /// ADMIN_URL the notice has no link.
 function detailLink(env: Env): { url?: string } {
-  return env.ADMIN_URL ? { url: env.ADMIN_URL.replace(/\/+$/, "") + MACHINES_PAGE } : {};
+  const url = panelUrl(env, MACHINES_PAGE);
+  return url ? { url } : {};
 }
 
 export function hours(ms: number): string {
   return (ms / HOUR_MS).toFixed(1);
 }
 
-/// Sends an alert that has begun or ended since the last run.
-export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
-  if (!pushoverConfigured(env)) return;
-  const numbers = await alertNumbers(env.CONFIG);
+/// Where the alerts go. Each place keeps its own keys, so one that failed is
+/// tried again without the other hearing twice.
+interface Place {
+  prefix: string;
+  send(notice: Notice): Promise<boolean>;
+}
 
+async function places(env: Env): Promise<Place[]> {
+  const to: Place[] = [];
+  if (pushoverConfigured(env)) to.push({ prefix: "alert:", send: (n) => publish(env, n) });
+  const chat = await discord(env);
+  if (chat?.kinds.cloud) {
+    to.push({
+      prefix: SENT_PREFIX,
+      send: (n) => chat.post({ title: n.title, text: n.message, page: MACHINES_PAGE, tone: n.priority > 0 ? "error" : "quiet" }),
+    });
+  }
+  return to;
+}
+
+/// Sends the alerts that have begun or ended since the last run.
+export async function watchCloud(env: Env, facts: CloudFacts): Promise<void> {
+  const numbers = await alertNumbers(env.CONFIG);
+  for (const place of await places(env)) await watchFor(env, facts, numbers, place);
+}
+
+async function watchFor(env: Env, facts: CloudFacts, numbers: AlertNumbers, { prefix, send }: Place): Promise<void> {
+  const awakeKey = `${prefix}awake_at_once`;
   if (facts.awake !== null) {
     const over = numbers.awakeAtOnce > 0 && facts.awake > numbers.awakeAtOnce;
-    const raised = (await env.CONFIG.get(AWAKE_KEY)) !== null;
+    const raised = (await env.CONFIG.get(awakeKey)) !== null;
     if (over && !raised) {
-      const sent = await publish(env, {
+      const sent = await send({
         title: "Too many cloud machines awake",
         message: `${facts.awake} are awake at once, more than ${numbers.awakeAtOnce}. They keep running; stop them in the admin panel if this is wrong.`,
         priority: 1,
         ...detailLink(env),
       });
-      if (sent) await env.CONFIG.put(AWAKE_KEY, String(facts.awake));
+      if (sent) await env.CONFIG.put(awakeKey, String(facts.awake));
     } else if (!over && raised) {
-      const sent = await publish(env, {
+      const sent = await send({
         title: "Cloud machines back under the limit",
         message: `${facts.awake} are awake now, back under ${numbers.awakeAtOnce}.`,
         priority: 0,
         ...detailLink(env),
       });
-      if (sent) await env.CONFIG.delete(AWAKE_KEY);
+      if (sent) await env.CONFIG.delete(awakeKey);
     }
   }
 
+  const monthKey = `${prefix}month_hours:${facts.month}`;
   const limitMs = numbers.monthHours * HOUR_MS;
-  if (limitMs > 0 && facts.monthMs > limitMs && (await env.CONFIG.get(monthKey(facts.month))) === null) {
-    const sent = await publish(env, {
+  if (limitMs > 0 && facts.monthMs > limitMs && (await env.CONFIG.get(monthKey)) === null) {
+    const sent = await send({
       title: "Cloud awake hours over the month's limit",
       message: `${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}, by ${accountsText(facts.accounts)}. Nothing was stopped.`,
       priority: 1,
       ...detailLink(env),
     });
     // Kept past the month's end, then gone with it.
-    if (sent) await env.CONFIG.put(monthKey(facts.month), "1", { expirationTtl: 40 * 86_400 });
+    if (sent) await env.CONFIG.put(monthKey, "1", { expirationTtl: 40 * 86_400 });
   }
 }
 
@@ -158,9 +183,9 @@ function accountsText(n: number): string {
   return `${n} ${n === 1 ? "account" : "accounts"}`;
 }
 
-/// The daily run: the summary, then the alerts.
+/// The daily run: the summary, on phones only, then the alerts.
 export async function dailyCloud(env: Env, nowMs: number): Promise<void> {
-  if (!pushoverConfigured(env)) return;
+  if ((await places(env)).length === 0) return;
   const facts = await cloudFacts(env, nowMs);
   await publish(env, summary(env, facts));
   await watchCloud(env, facts);
@@ -168,6 +193,6 @@ export async function dailyCloud(env: Env, nowMs: number): Promise<void> {
 
 /// The 15-minute run: the alerts only.
 export async function checkCloud(env: Env, nowMs: number): Promise<void> {
-  if (!pushoverConfigured(env)) return;
+  if ((await places(env)).length === 0) return;
   await watchCloud(env, await cloudFacts(env, nowMs));
 }

@@ -17,8 +17,9 @@
 
 import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
-import { DECLINE_COOLDOWN_DAYS, accountAgeDays, githubSignals, postToWebhook, profileLines } from "./access_requests";
-import { DAY, GITHUB_ID_OF, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
+import { DECLINE_COOLDOWN_DAYS, NO_LOGIN, accountAgeDays, githubSignals, postToWebhook, profileFields, profileLines, type Signals } from "./access_requests";
+import { alertDiscord } from "./discord_alerts";
+import { DAY, GITHUB_ID_OF, GITHUB_LOGIN, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
 import { report } from "./telemetry";
 
 export const PLATFORMS = ["ios", "android"] as const;
@@ -146,11 +147,23 @@ async function signUp(request: Request, env: Env, platform: Platform, ctx: Execu
   }
   // After the answer, so a slow or broken webhook never holds or fails it. No
   // email in the post: the channel is not the place for it.
-  if (env.BETA_REQUESTS_WEBHOOK) {
-    const lines = [`New ${STORE[platform]} beta sign-up from \`${login}\` (account ${s.accountId})`, ...profileLines(login, signals, t)];
-    ctx.waitUntil(postToWebhook(env.BETA_REQUESTS_WEBHOOK, "beta requests", lines));
-  }
+  ctx.waitUntil(notify(env, platform, s.accountId, login, signals, t));
   return Response.json({ status: "pending", email, requested_at: t, decided_at: null, retry_at: null } satisfies Signup, { status: 201 });
+}
+
+/// Tells the operators in Discord about a new sign-up: through the webhook
+/// connected in the admin panel, or else BETA_REQUESTS_WEBHOOK.
+async function notify(env: Env, platform: Platform, accountId: number, login: string, signals: Signals, at: number): Promise<void> {
+  // An account made by email sign-in has its address for a login.
+  const name = GITHUB_LOGIN.test(login) ? login : null;
+  const connected = await alertDiscord(env, "beta", {
+    title: `${platform === "ios" ? "iOS" : "Android"} beta sign-up from ${name ?? NO_LOGIN}`,
+    page: "/beta",
+    fields: profileFields(accountId, signals, at),
+  });
+  if (connected || !env.BETA_REQUESTS_WEBHOOK) return;
+  const lines = [`New ${STORE[platform]} beta sign-up from ${name === null ? NO_LOGIN : `\`${name}\``} (account ${accountId})`, ...profileLines(login, signals, at)];
+  await postToWebhook(env.BETA_REQUESTS_WEBHOOK, "beta requests", lines);
 }
 
 /// 409 with the sign-up, when the account may not sign up now: it is in
