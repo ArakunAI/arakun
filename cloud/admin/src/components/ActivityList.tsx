@@ -115,7 +115,10 @@ function Entry({ entry }: { entry: LogEntry }) {
     <li className="log-entry">
       <Time at={entry.at} />
       <span className="log-who">{entry.operator_login ?? "the secret"}</span>
-      <span className="log-what">{words(entry)}</span>
+      <span className="log-what">
+        {words(entry)}
+        {entry.detail?.via === "discord" && ", in Discord"}
+      </span>
       {entry.account_id === null ? (
         // An operator's own change names no account when they have none.
         !entry.action.startsWith("operator.") &&

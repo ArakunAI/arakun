@@ -5,6 +5,7 @@
 // There is no CORS: the app and the page on this same host call it. Every
 // error is JSON: { "error": "..." }. A GET outside the API is the phone page.
 
+import { discordInteractions } from "./discord_actions";
 import { account } from "./account";
 import { admin } from "./admin";
 import { beta } from "./beta";
@@ -206,6 +207,8 @@ async function route(
   try {
     if (pathname.startsWith("/admin/"))
       return await admin(request, env, url, ctx);
+    const pressed = await discordInteractions(request, env, url, ctx);
+    if (pressed) return pressed;
     // Before teams(), which refuses /teams/access to the account that asks.
     const asked = await accessRequests(request, env, url, ctx);
     if (asked) return asked;

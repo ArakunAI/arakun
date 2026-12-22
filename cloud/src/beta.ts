@@ -69,7 +69,7 @@ export async function beta(request: Request, env: Env, url: URL, ctx: ExecutionC
   return null;
 }
 
-function isPlatform(text: string): text is Platform {
+export function isPlatform(text: string): text is Platform {
   return (PLATFORMS as readonly string[]).includes(text);
 }
 
@@ -160,6 +160,9 @@ async function notify(env: Env, platform: Platform, accountId: number, login: st
     title: `${platform === "ios" ? "iOS" : "Android"} beta sign-up from ${name ?? NO_LOGIN}`,
     page: "/beta",
     account: profileFields(accountId, signals, at),
+    // No Approve: the email has to be added in the store first, and it stays
+    // out of Discord.
+    decide: [{ id: `beta.decline:${platform}:${accountId}`, label: "Decline" }],
   });
   if (connected || !env.BETA_REQUESTS_WEBHOOK) return;
   const lines = [`New ${STORE[platform]} beta sign-up from ${name === null ? NO_LOGIN : `\`${name}\``} (account ${accountId})`, ...profileLines(login, signals, at)];
@@ -306,18 +309,35 @@ export async function decideSignup(
   if (by !== undefined && by !== null && (typeof by !== "string" || by.length > MAX_BY)) {
     return error(400, `by must be text of at most ${MAX_BY} characters`);
   }
-  const to: Status = decision === "admit" ? "admitted" : "declined";
-  const db = env.DB;
-  // Deciding the same way twice changes nothing: it keeps the time and name
-  // of the first, and the log gets no second entry.
-  const updated = await db
-    .prepare("UPDATE beta_signups SET status = ?3, decided_at = ?4, decided_by = ?5 WHERE account_id = ?1 AND platform = ?2 AND status != ?3")
-    .bind(id, platform, to, now(), by ?? null)
-    .run();
-  if (updated.meta.changes > 0) {
-    await record(env, ctx, op, decision === "admit" ? "beta.admit" : "beta.decline", id, { platform });
-  }
-  const row = await db.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
+  await decideBeta(env, ctx, id, platform, decision, by ?? null, op);
+  const row = await env.DB.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
   if (!row) return error(404, "no sign-up from this account for this platform");
   return Response.json(signupJson(row));
+}
+
+/// Makes and logs the decision, and says whether it changed anything. With
+/// `pendingOnly`, it takes only a pending sign-up: a card in Discord can be
+/// older than a decision made since.
+export async function decideBeta(
+  env: Env,
+  ctx: ExecutionContext,
+  id: number,
+  platform: Platform,
+  decision: "admit" | "decline",
+  by: string | null,
+  op: Operator,
+  pendingOnly = false,
+): Promise<boolean> {
+  const to: Status = decision === "admit" ? "admitted" : "declined";
+  // Deciding the same way twice changes nothing: it keeps the time and name
+  // of the first, and the log gets no second entry.
+  const updated = await env.DB.prepare(
+    `UPDATE beta_signups SET status = ?3, decided_at = ?4, decided_by = ?5
+     WHERE account_id = ?1 AND platform = ?2 AND status ${pendingOnly ? "= 'pending'" : "!= ?3"}`,
+  )
+    .bind(id, platform, to, now(), by)
+    .run();
+  if (updated.meta.changes === 0) return false;
+  await record(env, ctx, op, `beta.${decision}`, id, { platform });
+  return true;
 }

@@ -123,6 +123,9 @@ declare namespace Cloudflare {
     DISCORD_APP_ID?: string;
     DISCORD_BOT_TOKEN?: string;
     DISCORD_CLIENT_SECRET?: string;
+    /// The same app's public key, in hex: it proves that a pressed button comes
+    /// from Discord (discord_actions.ts). Unset = the cards only link.
+    DISCORD_PUBLIC_KEY?: string;
     /// The admin panel, such as `https://admin.arakun.dev`: an alert's link
     /// opens it, behind its sign-in. Unset = alerts have no link.
     ADMIN_URL?: string;

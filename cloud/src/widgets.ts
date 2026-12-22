@@ -33,7 +33,7 @@ export const REASONS = ["misleading", "harmful", "broken", "copied", "other"] as
 export const FILES = ["widget.toml", "main.rhai", "sample.json"] as const;
 /// The app refuses widget files over 512 KB in all; these three are less.
 const MAX_FILES = 512 * 1024;
-const MAX_TEXT = 500;
+export const MAX_TEXT = 500;
 const MAX_SIGNATURE = 1024;
 const MAX_BODY = 4096;
 const MAX_LISTING = MAX_FILES * 2 + 16 * 1024;
@@ -154,7 +154,15 @@ async function tellOperators(env: Env, id: string, version: string): Promise<voi
     .bind(id, version)
     .first<{ every: number; same: number }>();
   if (open?.same !== 1) return;
-  await alertDiscord(env, "widgets", { title: `Widget reported: ${id} ${version}`, text: `Open reports: ${open.every}`, page: "/widgets" });
+  await alertDiscord(env, "widgets", {
+    title: `Widget reported: ${id} ${version}`,
+    text: `Open reports: ${open.every}`,
+    page: "/widgets",
+    decide: [
+      { id: `reports.close:${id}:${version}`, label: "Close reports", main: true },
+      { id: `version.pull:${id}:${version}`, label: "Pull version" },
+    ],
+  });
 }
 
 async function installed(request: Request, env: Env): Promise<Response> {
@@ -293,4 +301,29 @@ async function closeReport(env: Env, ctx: ExecutionContext, op: Operator, id: nu
   if (result.meta.changes === 0) return error(404, "no such open report");
   await record(env, ctx, op, "widget.report.close", null, { report: id });
   return new Response(null, { status: 204 });
+}
+
+/// Closes every open report of a version, and answers how many there were.
+export async function closeReports(env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string): Promise<number> {
+  const closed = await env.DB.prepare("UPDATE widget_reports SET closed_at = ?, closed_by = ? WHERE widget_id = ? AND version = ? AND closed_at IS NULL")
+    .bind(now(), op.login, id, version)
+    .run();
+  const reports = closed.meta.changes;
+  if (reports > 0) await record(env, ctx, op, "widget.report.close", null, { id, version, reports });
+  return reports;
+}
+
+/// Pulls a reported version and closes its reports, and says whether it did:
+/// not when it is pulled already or its reports were decided.
+export async function pullReported(env: Env, ctx: ExecutionContext, op: Operator, id: string, version: string, reason: string): Promise<boolean> {
+  const pulled = await env.DB.prepare(
+    `UPDATE widget_versions SET pulled_reason = ?3 WHERE widget_id = ?1 AND version = ?2 AND pulled_reason IS NULL
+     AND EXISTS (SELECT 1 FROM widget_reports r WHERE r.widget_id = ?1 AND r.version = ?2 AND r.closed_at IS NULL)`,
+  )
+    .bind(id, version, reason)
+    .run();
+  if (pulled.meta.changes === 0) return false;
+  await record(env, ctx, op, "widget.pull", null, { id, version, reason });
+  await closeReports(env, ctx, op, id, version);
+  return true;
 }

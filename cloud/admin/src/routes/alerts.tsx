@@ -203,7 +203,7 @@ function Operators({ state: { operators, bot } }: { state: State }) {
   return (
     <>
       <p className="muted">
-        Operators who linked their Discord account. Remove someone here when they stop being an operator: their Discord account does not follow the panel's sign-in.
+        Operators who linked their Discord account. Anyone else who presses a button on an alert is told they can't. Remove someone here when they stop being an operator: their Discord account does not follow the panel's sign-in.
       </p>
       {operators.length > 0 && (
         <ul className="rows">

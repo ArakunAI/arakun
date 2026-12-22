@@ -366,6 +366,10 @@ async function notify(env: Env, kind: AccessKind, accountId: number, login: stri
     title: `${kind.name[0]!.toUpperCase()}${kind.name.slice(1)} request from ${name ?? NO_LOGIN}`,
     page: `/${kind.key}`,
     account: profileFields(accountId, signals, at),
+    decide: [
+      { id: `access.grant:${kind.key}:${accountId}`, label: "Approve", main: true },
+      { id: `access.decline:${kind.key}:${accountId}`, label: "Decline" },
+    ],
   });
   if (connected || !env.CLOUD_REQUESTS_WEBHOOK) return;
   const who = name === null ? NO_LOGIN : `\`${name}\``;
@@ -535,42 +539,58 @@ export async function decideRequest(
   if (by !== undefined && by !== null && (typeof by !== "string" || by.length > MAX_BY)) {
     return error(400, `by must be text of at most ${MAX_BY} characters`);
   }
+  if (!(await decideAccess(env, ctx, kind, id, decision, by ?? null, op))) {
+    const row = await env.DB.prepare(`SELECT status FROM ${kind.table} WHERE account_id = ?`).bind(id).first<{ status: string }>();
+    if (!row) return error(404, "no request from this account");
+    if (decision === "decline") return error(409, `the request is ${row.status}, not pending`);
+  }
+  return Response.json(await requestFor(env, kind, id));
+}
+
+/// Makes and logs the decision, and says whether it changed anything. With
+/// `pendingOnly`, a grant too takes only a pending request: a card in Discord
+/// can be older than a decision made since.
+export async function decideAccess(
+  env: Env,
+  ctx: ExecutionContext,
+  kind: AccessKind,
+  id: number,
+  decision: "grant" | "decline",
+  by: string | null,
+  op: Operator,
+  pendingOnly = false,
+): Promise<boolean> {
   const db = env.DB;
   const t = now();
   if (decision === "grant") {
-    const [updated, flagged] = await db.batch([
-      // A second grant changes nothing: it keeps the time of the first, and
-      // the log gets no second entry.
-      db
-        .prepare(`UPDATE ${kind.table} SET status = 'granted', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status != 'granted'`)
-        .bind(id, t, by ?? null),
+    const [flagged, updated] = await db.batch([
+      // The flag first, while the row still says whether it was pending.
       db
         .prepare(
           `INSERT INTO user_flags (account_id, flag, granted_at)
-           SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM ${kind.table} WHERE account_id = ?1)
+           SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM ${kind.table} WHERE account_id = ?1${pendingOnly ? " AND status = 'pending'" : ""})
            ON CONFLICT DO NOTHING`,
         )
         .bind(id, kind.flag, t),
+      // A second grant changes nothing: it keeps the time of the first, and
+      // the log gets no second entry.
+      db
+        .prepare(
+          `UPDATE ${kind.table} SET status = 'granted', decided_at = ?2, decided_by = ?3
+           WHERE account_id = ?1 AND status ${pendingOnly ? "= 'pending'" : "!= 'granted'"}`,
+        )
+        .bind(id, t, by),
     ]);
-    if (updated!.meta.changes === 0 && flagged!.meta.changes === 0) {
-      const row = await db.prepare(`SELECT 1 FROM ${kind.table} WHERE account_id = ?`).bind(id).first();
-      if (!row) return error(404, "no request from this account");
-    } else {
-      // A grant that only restores a revoked flag is a change too.
-      await record(env, ctx, op, `${kind.key}.grant`, id);
-    }
+    // A grant that only restores a revoked flag is a change too.
+    if (updated!.meta.changes === 0 && flagged!.meta.changes === 0) return false;
   } else {
     // Only a pending request: a granted one is ended by revoking the flag.
     const updated = await db
       .prepare(`UPDATE ${kind.table} SET status = 'declined', decided_at = ?2, decided_by = ?3 WHERE account_id = ?1 AND status = 'pending'`)
-      .bind(id, t, by ?? null)
+      .bind(id, t, by)
       .run();
-    if (updated.meta.changes === 0) {
-      const row = await db.prepare(`SELECT status FROM ${kind.table} WHERE account_id = ?`).bind(id).first<{ status: string }>();
-      if (!row) return error(404, "no request from this account");
-      return error(409, `the request is ${row.status}, not pending`);
-    }
-    await record(env, ctx, op, `${kind.key}.decline`, id);
+    if (updated.meta.changes === 0) return false;
   }
-  return Response.json(await requestFor(env, kind, id));
+  await record(env, ctx, op, `${kind.key}.${decision}`, id);
+  return true;
 }
