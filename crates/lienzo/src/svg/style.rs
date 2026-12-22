@@ -339,6 +339,11 @@ pub(crate) fn hints_box(k: &str) -> bool {
             ))
 }
 
+/// Whether SVG elements take property `k`.
+pub(crate) fn draws(k: &str) -> bool {
+    is_presentation(k) || is_text(k) || k == "transform-box"
+}
+
 pub(super) fn opacity_value(v: &str) -> Option<f32> {
     Some(
         match css::numeric(v)? {

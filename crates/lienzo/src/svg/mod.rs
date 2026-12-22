@@ -37,8 +37,8 @@ pub(crate) use clip::clip_box;
 use css::{Num, Rgba};
 pub(crate) use filter::filter_nodes;
 use gradient::{Server, href};
-pub(crate) use style::hints_box;
 use style::{Len, Paint, Style, TransformBox, length};
+pub(crate) use style::{draws, hints_box};
 pub use text::{Placed, Run};
 
 /// AffineTransform: x' = a·x + c·y + e, y' = b·x + d·y + f, in double.

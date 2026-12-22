@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 use super::{
     Args, Ctx, Fail, For, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse,
+    undrawn,
 };
 use crate::canvas::element::{self, Session};
 use crate::canvas::props::{self, Kind};
@@ -965,7 +966,16 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     // the command with nothing written. Style, attribute and text edits keep every path.
     for p in &mut plans {
         if let Some(patch) = &p.patch {
+            let (w, h) = (p.laid.info.w, p.laid.info.h);
+            let look = patch
+                .forward
+                .iter()
+                .any(|e| lienzo::embed::suspect(&e.replace));
+            let before = look.then(|| undrawn::of(p.laid.page(), w, h));
             relayout(&mut p.laid, &patch.html)?;
+            if let Some(before) = before {
+                undrawn::warn(&undrawn::added(&before, undrawn::of(p.laid.page(), w, h)));
+            }
         }
     }
     // One frame: refuse if it changed after the source read here.

@@ -615,6 +615,25 @@ impl Page {
         out
     }
 
+    /// The CSS and the elements of the page that lienzo does not draw as a browser would in
+    /// a `width`×`height` viewport, each once: the rules it leaves out, then the rest in
+    /// document order.
+    pub fn unsupported(&self, width: u32, height: u32) -> Vec<crate::support::Unsupported> {
+        let mut sheet = std::borrow::Cow::Borrowed(&self.prepared.sheet);
+        let viewport = (width as f32, height as f32);
+        if sheet.viewport != viewport {
+            sheet.to_mut().viewport = viewport;
+        }
+        let nodes: Vec<_> = (0..self.map.nodes.len() as u32)
+            .filter_map(|i| {
+                let n = NodeRef(i);
+                Some((n, self.element(n)?, self.parent(n).map(|p| p.0 as usize)))
+            })
+            .collect();
+        let fonts = &self.prepared.fonts;
+        crate::support::page(&sheet, &nodes, &|family| fonts.declares(family))
+    }
+
     pub fn node_at_path(&self, path: &[u32]) -> Option<NodeRef> {
         let mut n = self.root()?;
         for &i in path {
