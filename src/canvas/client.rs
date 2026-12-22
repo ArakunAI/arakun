@@ -643,6 +643,13 @@ impl Client {
         })
     }
 
+    /// A frame as it was at `seq`, which the server rebuilds from its versions and log.
+    /// Costs like a write: ask only for what the log here can't tell (`oplog::shown_at`).
+    pub fn frame_at(&self, id: &str, canvas: &str, seq: u64) -> Result<Frame> {
+        let path = format!("{}&at={seq}", frame_path(id, Some(canvas), false));
+        decode(self.call_json("GET", &path, Body::None)?)
+    }
+
     /// Only a frame's source (HTML or Rhai).
     pub fn frame_source(&self, id: &str, canvas: Option<&str>) -> Result<String> {
         let (status, bytes) = self.call("GET", &frame_path(id, canvas, true), &Body::None)?;
