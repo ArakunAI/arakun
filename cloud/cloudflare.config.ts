@@ -15,8 +15,8 @@
 //
 // Secrets stay Worker secrets, set with `cf workers secrets update <name>
 // --worker <Worker>`: ADMIN_SECRET, GITHUB_CLIENT_SECRET,
-// CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK, STAFF_WEBHOOK, PUSHOVER_TOKEN,
-// PUSHOVER_USER, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT, LINEAR_API_KEY,
+// CLOUD_REQUESTS_WEBHOOK, BETA_REQUESTS_WEBHOOK, STAFF_WEBHOOK, DISCORD_APP_ID,
+// DISCORD_BOT_TOKEN, DISCORD_CLIENT_SECRET, PUSHOVER_TOKEN, PUSHOVER_USER, APNS_KEY, APNS_KEY_ID, FCM_SERVICE_ACCOUNT, LINEAR_API_KEY,
 // CF_ANALYTICS_TOKEN and GITHUB_APP_PRIVATE_KEY (src/env.d.ts). None is
 // declared here: a declared secret that is not set fails the deploy, and
 // `cf deploy` keeps the ones that are set.

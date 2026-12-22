@@ -116,6 +116,13 @@ declare namespace Cloudflare {
     /// change an operator makes (each row of the admin log) is posted there.
     /// Unset = no post.
     STAFF_WEBHOOK?: string;
+    /// The Discord app whose bot posts the alerts (discord_bot.ts; README.md,
+    /// "The Discord bot"): its ID, the bot's token and the OAuth2 client secret,
+    /// each from `cf workers secrets update <name>`. Without all three, the
+    /// panel connects a plain webhook.
+    DISCORD_APP_ID?: string;
+    DISCORD_BOT_TOKEN?: string;
+    DISCORD_CLIENT_SECRET?: string;
     /// The admin panel, such as `https://admin.arakun.dev`: an alert's link
     /// opens it, behind its sign-in. Unset = alerts have no link.
     ADMIN_URL?: string;

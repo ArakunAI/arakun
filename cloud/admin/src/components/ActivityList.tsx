@@ -101,6 +101,11 @@ function words({ action, detail }: LogEntry): string {
       return "disconnected the Discord alerts";
     case "alerts.kinds":
       return "changed which alerts Discord gets";
+    case "alerts.operator.link":
+      return "linked their Discord account";
+    case "alerts.operator.unlink":
+      if (has("email")) return `removed the Discord account of ${detail!.email}`;
+      break;
   }
   return String(action);
 }

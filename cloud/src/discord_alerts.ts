@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Alerts in Discord about what needs an operator: a new access request, beta
 // sign-up or widget report, a cloud limit passed (alerts.ts), and once a day
-// what has waited more than a day. An operator connects one Discord webhook in
-// the admin panel and picks the kinds:
+// what has waited more than a day. An operator connects one place in the admin
+// panel, a channel the Arakun bot posts in (discord_bot.ts) or a plain Discord
+// webhook, and picks the kinds:
 //
-//   GET    /admin/alerts          → the state: { webhook: { name } | null, failed: { at, why } | null, kinds }
-//   PUT    /admin/alerts/webhook  → connects one, { url }; answers the state
-//   DELETE /admin/alerts/webhook  → disconnects it
-//   POST   /admin/alerts/test     → posts a test message; answers the state
-//   PUT    /admin/alerts/kinds    → turns kinds on or off, { <kind>: boolean }; answers the state
+//   GET    /admin/alerts                 → the state: { channel: { name } | null, webhook: { name } | null,
+//                                          failed: { at, why } | null, kinds, bot: { invite } | null, operators }
+//   PUT    /admin/alerts/channel         → connects a channel to the bot, { channel: its link }; answers the state
+//   PUT    /admin/alerts/webhook         → connects a webhook, { url }; answers the state
+//   DELETE /admin/alerts/webhook         → disconnects either
+//   POST   /admin/alerts/test            → posts a test message; answers the state
+//   PUT    /admin/alerts/kinds           → turns kinds on or off, { <kind>: boolean }; answers the state
+//   POST   /admin/alerts/link            → { url }: where the operator links their Discord account
+//   PUT    /admin/alerts/link            → finishes that, { code, state }; answers the state
+//   DELETE /admin/alerts/operators/<id>  → removes a linked Discord account; answers the state
 //
 // The webhook's URL is a secret: whoever has it can post to the channel. It is
 // in KV, and no route answers with it and no log line has it.
 //
-// While a webhook is connected, requests and sign-ups go to it alone, not to
+// While a channel or a webhook is connected, requests and sign-ups go to it alone, not to
 // CLOUD_REQUESTS_WEBHOOK or BETA_REQUESTS_WEBHOOK, also when their kind is off.
 //
 // A post pings no one and carries no email address and nothing a person wrote.
@@ -21,10 +27,12 @@
 // panel: https://docs.discord.com/developers/components/reference
 
 import { record, type Operator } from "./admin_log";
+import { botOf, findChannel, finishLink, inviteUrl, linkedOperators, postAsBot, startLink, unlink } from "./discord_bot";
 import { log, report } from "./telemetry";
 import { DAY, discard, error, isObject, jsonBody, now, type Env } from "./util";
 
-const WEBHOOK_KEY = "discord_alerts:webhook";
+/// The one connected place, from before the bot: a webhook or a channel.
+const PLACE_KEY = "discord_alerts:webhook";
 const KINDS_KEY = "discord_alerts:kinds";
 const FAILED_KEY = "discord_alerts:failed";
 /// Before the KV keys that say which cloud alert this channel was sent
@@ -40,6 +48,7 @@ type Kinds = Record<AlertKind, boolean>;
 const WEBHOOK_URL = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d{1,2}\/)?webhooks\/(\d{17,20})\/([A-Za-z0-9_-]{20,200})\/?$/;
 const TIMEOUT_MS = 10_000;
 const MAX_BODY = 4096;
+const OPERATOR_PATH = /^\/admin\/alerts\/operators\/(\d{17,20})$/;
 /// The longest name Discord gives a webhook.
 const MAX_NAME = 80;
 
@@ -47,10 +56,8 @@ const AMBER = 0xffb547;
 const RED = 0xf85149;
 const GRAY = 0xa3a3a3;
 
-interface Webhook {
-  url: string;
-  name: string;
-}
+/// A webhook, or a channel the bot posts in, by its ID.
+type Place = { name: string } & ({ url: string } | { channel: string });
 
 // The component types a card is made of.
 const ACTION_ROW = 1;
@@ -78,21 +85,21 @@ export interface Post {
   account?: { name: string; value: string }[];
 }
 
-/// The connected webhook and what it is sent.
+/// The connected place and what it is sent.
 export interface Discord {
   kinds: Kinds;
   post(post: Post): Promise<boolean>;
 }
 
-/// The connected webhook, or null without one.
+/// The connected place, or null without one.
 export async function discord(env: Env): Promise<Discord | null> {
-  const webhook = await env.CONFIG.get<Webhook>(WEBHOOK_KEY, "json");
-  if (!webhook) return null;
-  return { kinds: await readKinds(env), post: (post) => send(env, webhook.url, post) };
+  const place = await env.CONFIG.get<Place>(PLACE_KEY, "json");
+  if (!place) return null;
+  return { kinds: await readKinds(env), post: (post) => send(env, place, post) };
 }
 
-/// Posts one alert when a webhook is connected and its kind is on, and says
-/// whether a webhook is connected at all. When KV does not answer, none is, so
+/// Posts one alert when a place is connected and its kind is on, and says
+/// whether a place is connected at all. When KV does not answer, none is, so
 /// the caller falls back to its own webhook.
 export async function alertDiscord(env: Env, kind: AlertKind, post: Post): Promise<boolean> {
   let to: Discord | null;
@@ -147,14 +154,14 @@ function card(env: Env, { title, text, page, tone = "attention", account }: Post
   };
 }
 
-async function send(env: Env, webhook: string, post: Post): Promise<boolean> {
-  // Without with_components, Discord drops the components of a webhook that
-  // no app owns.
-  const why = await deliver(`${webhook}?with_components=true`, {
-    flags: IS_COMPONENTS_V2,
-    components: [card(env, post)],
-    allowed_mentions: { parse: [] },
-  });
+async function send(env: Env, place: Place, post: Post): Promise<boolean> {
+  const message = { flags: IS_COMPONENTS_V2, components: [card(env, post)], allowed_mentions: { parse: [] } };
+  const why =
+    "channel" in place
+      ? await postAsBot(env, place.channel, message)
+      : // Without with_components, Discord drops the components of a webhook
+        // that no app owns.
+        await deliver(`${place.url}?with_components=true`, message);
   try {
     if (why !== null) await env.CONFIG.put(FAILED_KEY, JSON.stringify({ at: now(), why } satisfies Failed));
     else if ((await env.CONFIG.get(FAILED_KEY)) !== null) await env.CONFIG.delete(FAILED_KEY);
@@ -219,6 +226,12 @@ export async function adminAlerts(request: Request, env: Env, url: URL, ctx: Exe
   switch (`${request.method} ${url.pathname}`) {
     case "GET /admin/alerts":
       return state(env);
+    case "PUT /admin/alerts/channel":
+      return connectChannel(request, env, ctx, op);
+    case "POST /admin/alerts/link":
+      return link(env, op);
+    case "PUT /admin/alerts/link":
+      return linked(request, env, ctx, op);
     case "PUT /admin/alerts/webhook":
       return connect(request, env, ctx, op);
     case "DELETE /admin/alerts/webhook":
@@ -228,16 +241,29 @@ export async function adminAlerts(request: Request, env: Env, url: URL, ctx: Exe
     case "PUT /admin/alerts/kinds":
       return setKinds(request, env, ctx, op);
   }
+  const operator = OPERATOR_PATH.exec(url.pathname);
+  if (operator && request.method === "DELETE") return removeOperator(env, ctx, op, operator[1]!);
   return null;
 }
 
 async function state(env: Env): Promise<Response> {
-  const [webhook, failed, kinds] = await Promise.all([
-    env.CONFIG.get<Webhook>(WEBHOOK_KEY, "json"),
+  const [place, failed, kinds, operators] = await Promise.all([
+    env.CONFIG.get<Place>(PLACE_KEY, "json"),
     env.CONFIG.get<Failed>(FAILED_KEY, "json"),
     readKinds(env),
+    linkedOperators(env),
   ]);
-  return Response.json({ webhook: webhook && { name: webhook.name }, failed: webhook && failed, kinds });
+  const bot = botOf(env);
+  const name = place && { name: place.name };
+  const isChannel = place !== null && "channel" in place;
+  return Response.json({
+    channel: isChannel ? name : null,
+    webhook: isChannel ? null : name,
+    failed: place && failed,
+    kinds,
+    bot: bot && { invite: inviteUrl(bot) },
+    operators,
+  });
 }
 
 async function connect(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
@@ -261,20 +287,62 @@ async function connect(request: Request, env: Env, ctx: ExecutionContext, op: Op
   } catch {
     return error(502, "Discord could not be reached. Try again.");
   }
-  await env.CONFIG.put(WEBHOOK_KEY, JSON.stringify({ url, name } satisfies Webhook));
+  return connectTo({ url, name }, env, ctx, op);
+}
+
+async function connectTo(place: Place, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
+  await env.CONFIG.put(PLACE_KEY, JSON.stringify(place));
   await forget(env);
-  await record(env, ctx, op, "alerts.connect", null);
+  await record(env, ctx, op, "alerts.connect", null, { to: "channel" in place ? "channel" : "webhook" });
+  return state(env);
+}
+
+const NO_BOT = "The Discord bot is not set up. The cloud README says how.";
+
+async function connectChannel(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
+  const bot = botOf(env);
+  if (!bot) return error(409, NO_BOT);
+  const body = await jsonBody(request, MAX_BODY);
+  const given = isObject(body) ? body["channel"] : undefined;
+  const found = await findChannel(bot, typeof given === "string" ? given : "");
+  return typeof found === "string" ? error(400, found) : connectTo(found, env, ctx, op);
+}
+
+async function link(env: Env, op: Operator): Promise<Response> {
+  const bot = botOf(env);
+  if (!bot || !env.ADMIN_URL) return error(409, NO_BOT);
+  if (op.login === null) return error(400, "Link your account from the admin panel.");
+  return Response.json({ url: await startLink(env, bot, op.login) });
+}
+
+async function linked(request: Request, env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
+  const bot = botOf(env);
+  if (!bot) return error(409, NO_BOT);
+  const body = await jsonBody(request, MAX_BODY);
+  if (op.login === null || !isObject(body) || typeof body["code"] !== "string" || typeof body["state"] !== "string") {
+    return error(400, "expected { code, state } from an operator");
+  }
+  const why = await finishLink(env, bot, op.login, body["code"], body["state"]);
+  if (why !== null) return error(400, why);
+  await record(env, ctx, op, "alerts.operator.link", null);
+  return state(env);
+}
+
+async function removeOperator(env: Env, ctx: ExecutionContext, op: Operator, discordId: string): Promise<Response> {
+  const email = await unlink(env, discordId);
+  if (email === null) return error(404, "This Discord account is not linked.");
+  await record(env, ctx, op, "alerts.operator.unlink", null, { email });
   return state(env);
 }
 
 async function disconnect(env: Env, ctx: ExecutionContext, op: Operator): Promise<Response> {
-  await env.CONFIG.delete(WEBHOOK_KEY);
+  await env.CONFIG.delete(PLACE_KEY);
   await forget(env);
   await record(env, ctx, op, "alerts.disconnect", null);
   return new Response(null, { status: 204 });
 }
 
-/// Drops what is known about the webhook before: its last failure, and which
+/// Drops what is known about the place before: its last failure, and which
 /// cloud alerts it was sent, so a new channel hears of one that is still on.
 async function forget(env: Env): Promise<void> {
   const sent = await env.CONFIG.list({ prefix: SENT_PREFIX });
@@ -283,7 +351,7 @@ async function forget(env: Env): Promise<void> {
 
 async function test(env: Env): Promise<Response> {
   const to = await discord(env);
-  if (!to) return error(409, "No webhook is connected.");
+  if (!to) return error(409, "Discord is not connected.");
   await to.post({ title: "Test from the admin panel", text: "Alerts reach this channel.", page: "/alerts", tone: "quiet" });
   return state(env);
 }

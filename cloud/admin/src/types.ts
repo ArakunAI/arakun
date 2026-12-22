@@ -214,7 +214,9 @@ export type LogAction =
   | "widget.report.close"
   | "alerts.connect"
   | "alerts.disconnect"
-  | "alerts.kinds";
+  | "alerts.kinds"
+  | "alerts.operator.link"
+  | "alerts.operator.unlink";
 
 /// A row of GET /admin/log.
 export interface LogEntry {
@@ -238,9 +240,22 @@ export interface LogPage {
 
 export type AlertKind = "access" | "beta" | "widgets" | "cloud" | "reminder";
 
+/// A Discord account an operator linked as theirs.
+export interface DiscordOperator {
+  discord_id: string;
+  name: string;
+  email: string;
+  linked_at: number;
+}
+
 /// GET /admin/alerts: `state` in cloud/src/discord_alerts.ts. Never the webhook's URL.
 export interface Alerts {
+  /// Where the alerts go: a channel the bot posts in, a webhook, or neither.
+  channel: { name: string } | null;
   webhook: { name: string } | null;
+  /// Discord's page that adds the bot to a server; null when no bot is set up.
+  bot: { invite: string } | null;
+  operators: DiscordOperator[];
   /// The last post, when it failed: `why` is a sentence to show.
   failed: { at: number; why: string } | null;
   kinds: Record<AlertKind, boolean>;

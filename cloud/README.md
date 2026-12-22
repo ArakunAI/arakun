@@ -66,7 +66,8 @@ cloud/
                         GET /admin/log
   src/admin_lists.ts    GET /admin/users, GET /admin/users/<account_id>,
                         GET /admin/notices, GET /admin/plans
-  src/discord_alerts.ts alerts in Discord: the connected webhook, its kinds, the daily
+  src/discord_bot.ts    the Discord bot: its channel, and which Discord account is which operator
+  src/discord_alerts.ts alerts in Discord: the connected channel or webhook, its kinds, the daily
                         reminder, and the operator's /admin/alerts routes
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
@@ -1755,7 +1756,8 @@ alert at the other.
 
 ### Alerts in Discord
 
-An operator can connect one Discord webhook on the admin panel's **Alerts** screen. It
+An operator can connect one Discord channel on the admin panel's **Alerts** screen: to the
+Arakun bot when it is set up (see The Discord bot), or else through a webhook. It
 hears of what needs an operator (`src/discord_alerts.ts`). Each kind is on until it is turned off:
 
 | Kind | Posted |
@@ -1768,7 +1770,7 @@ hears of what needs an operator (`src/discord_alerts.ts`). Each kind is on until
 
 Each post is a card in Discord's message components, with a button that opens the page of
 the admin panel. A post pings no one, and has no email
-address and nothing a person wrote. While a webhook is connected, requests and sign-ups
+address and nothing a person wrote. While Discord is connected, requests and sign-ups
 go only there, not to `CLOUD_REQUESTS_WEBHOOK` or `BETA_REQUESTS_WEBHOOK`, even with
 their kind off. `STAFF_WEBHOOK` is apart from this. Without the panel, use curl:
 
@@ -1790,6 +1792,32 @@ The URL is kept in the `CONFIG` KV namespace (`discord_alerts:webhook`), so whoe
 read that namespace in Cloudflare can post to the channel. If it leaks, delete the
 webhook in Discord and connect a new one. A change can take a minute to reach every
 Cloudflare location.
+
+### The Discord bot
+
+The bot posts the alerts in place of a webhook, and an operator can link their Discord
+account to it (`src/discord_bot.ts`). Set it up once:
+
+1. Make an app at <https://discord.com/developers/applications>. Under **Installation**,
+   set the install link to **None**; under **Bot**, turn **Public Bot** off, so only you
+   can add it to a server.
+2. Under **OAuth2**, add the redirect `https://admin.arakun.ai/alerts`.
+3. Set its keys: the application ID (**General Information**), the bot's token (**Bot**)
+   and the client secret (**OAuth2**):
+
+   ```sh
+   npx cf workers secrets update DISCORD_APP_ID --worker arakun-cloud
+   npx cf workers secrets update DISCORD_BOT_TOKEN --worker arakun-cloud
+   npx cf workers secrets update DISCORD_CLIENT_SECRET --worker arakun-cloud
+   ```
+
+4. On the **Alerts** screen, add the bot to your server and connect a channel. It needs
+   View Channel and Send Messages there.
+5. Each operator presses **Link my Discord account** on the same screen.
+
+The links are in the D1 table `discord_operators`: the Discord ID and name, and the
+operator's email. Taking someone out of Cloudflare Access does not remove theirs; any
+operator can, on the **Alerts** screen.
 
 Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
 → **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.
