@@ -9907,6 +9907,18 @@
   "@canvas-view-cannot-move": {
     "description": "Canvas tab › notice: an element was dropped where it cannot go."
   },
+  "canvas-view-cannot-paste": "It can't be pasted there.",
+  "@canvas-view-cannot-paste": {
+    "description": "Canvas tab › notice: HTML pasted inside a frame may not go after the selected element (HTML doesn't allow it, such as a block inside a paragraph)."
+  },
+  "canvas-view-paste-no-elements": "The clipboard has no HTML to paste.",
+  "@canvas-view-paste-no-elements": {
+    "description": "Canvas tab › notice: a paste inside a frame found no HTML on the clipboard."
+  },
+  "canvas-view-element-not-in-html": "This element isn't written in the frame's HTML, so it can't change.",
+  "@canvas-view-element-not-in-html": {
+    "description": "Canvas tab › notice: deleting or duplicating an element the browser made up (such as a table body the HTML leaves out) has nothing to change."
+  },
   "canvas-view-leave-frame": "Leave the frame (Esc)",
   "@canvas-view-leave-frame": {
     "description": "Canvas tab › layers: the tooltip and screen reader name of the button that goes back from a frame's elements to the canvas. Keep the key in brackets."

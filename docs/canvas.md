@@ -39,6 +39,8 @@ arakun canvas find <frame> --css 'header > .btn'   # the same, by selector
 arakun canvas el <frame> 1.0.1                     # its HTML and key computed styles
 arakun canvas set <frame> 1.0.1 --style color=#f00 # one exact patch; prints its new line
 arakun canvas mv-el <frame> 1.1.2 --into 1.0 --index 0  # moves it; prints its new path
+arakun canvas rm-el <frame> 1.0.1 1.0.3            # removes both in one patch
+arakun canvas dup-el <frame> 1.0.1                 # a copy right after it; prints its line
 arakun canvas shot <frame> --scale 2               # $TMPDIR/arakun-canvas/<frame>@2x.png 2880x1800 1.2M
 arakun canvas shot <frame> --el 1.0.1 --scale 2    # only that element and 16 px around it
 arakun canvas shot --page Home --canvas "Demo App"  # one labeled contact sheet of the page, at 0.5
@@ -82,6 +84,10 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   element before its child N (the end by default), as one patch, with the drop rules of
   a drag in the Canvas tab (no block in a paragraph, list items only in lists, nothing
   into itself). It prints the element's line at its new path.
+- `rm-el <frame> <path…>` removes elements' HTML (with their line when one is alone on
+  it) in one patch, as Delete does in the Canvas tab, and prints the line each had.
+  `dup-el <frame> <path>` puts a copy right after the element, as Ctrl+D does, and prints
+  the copy's line. Later siblings' paths shift.
 - `apply` takes one JSON op per line (or a JSON array); `guide ops` lists them.
 - `log <canvas>` lists what changed, oldest first, one line per op: seq, how long ago
   (`45s`, `3m`, `2h`, `4d`, `5mo`), who sent it, the op, its frame and a name (the frame's, or the page, component,
@@ -173,6 +179,16 @@ moves its HTML there; drops HTML doesn't allow, such as a block into a paragraph
 list item out of a list, show no line. A positioned element (absolute or fixed) moves
 with the pointer instead, and the drop sets its `left` and `top`. Both are one undoable
 edit.
+
+The keys of the frame tools work on the selected elements too while a frame is entered:
+Delete or Backspace removes them (with their line in the HTML when one is alone on it),
+Ctrl/Cmd+D puts a copy right after each and selects the copies, Ctrl/Cmd+C copies their
+HTML, and Ctrl/Cmd+V pastes HTML from the clipboard right after the selected element (at
+the end of the body with nothing selected) where HTML allows it. The arrow keys move a
+positioned element (absolute or fixed) 1 px, 10 px with Shift; an element in the flow
+trades places with the sibling before it (left, up) or after it (right, down), as in an
+auto layout. Each is one edit that Ctrl/Cmd+Z undoes. `arakun canvas rm-el` and `dup-el`
+remove and duplicate elements the same way.
 
 Ask an agent, at the top of the Element panel, sends what you type (Enter) to the agent
 of the environment in front, with the canvas and frame ids, the element's path and HTML,

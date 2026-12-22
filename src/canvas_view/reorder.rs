@@ -28,11 +28,6 @@ pub(super) struct Drag {
     target: Option<(NodeRef, Slot)>,
 }
 
-/// A length in CSS px from a computed value (`auto` and the like are 0).
-fn px_of(v: &str) -> f32 {
-    v.trim().trim_end_matches("px").parse().unwrap_or(0.)
-}
-
 impl CanvasView {
     /// A press on the selected element may become a drag of it.
     pub(super) fn start_element_drag(&mut self, at: Point<f32>) {
@@ -49,28 +44,7 @@ impl CanvasView {
         let Some(page) = self.element_page(&id) else {
             return;
         };
-        let position = page.computed_value(n, "position").unwrap_or_default();
-        let positioned = matches!(position.as_str(), "absolute" | "fixed").then(|| {
-            let b = page.boxes(n).map(|b| b.border.bounds()).unwrap_or_default();
-            let margin = props::sides(&page.computed_value(n, "margin").unwrap_or_default());
-            // the containing block: the nearest positioned ancestor, else the viewport
-            let mut cb = page.parent(n);
-            while let Some(c) = cb {
-                let p = page.computed_value(c, "position").unwrap_or_default();
-                if position == "fixed" || p != "static" {
-                    break;
-                }
-                cb = page.parent(c);
-            }
-            let origin = cb
-                .filter(|_| position != "fixed")
-                .and_then(|c| page.boxes(c))
-                .map_or([0.; 4], |b| b.padding.bounds());
-            (
-                b[0] - px_of(&margin[3]) - origin[0],
-                b[1] - px_of(&margin[0]) - origin[1],
-            )
-        });
+        let positioned = element::offset(page, n);
         self.elements.drag = Some(Drag {
             node: n,
             path,
