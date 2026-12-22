@@ -386,6 +386,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: !row,
+            clamp: None,
         };
         // flex base size (border box)
         let basis = cs.flex_basis;
@@ -802,6 +803,7 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            clamp: None,
         }
     } else {
         let fixed_w = match (stretch, cross_known) {
@@ -817,13 +819,14 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            clamp: None,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{geometry_of, rect};
+    use super::super::tests::{geometry_of, nth_rect};
 
     #[test]
     fn auto_cross_margin_overrides_align_self() {
@@ -833,6 +836,6 @@ mod tests {
             400,
             300,
         );
-        assert_eq!(rect(&geo, "p", 0)[1], 80.);
+        assert_eq!(nth_rect(&geo, "p", 0)[1], 80.);
     }
 }

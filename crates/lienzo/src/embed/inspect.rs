@@ -694,6 +694,7 @@ impl Page {
             match s.position {
                 Position::Static => "static",
                 Position::Relative => "relative",
+                Position::Sticky => "sticky",
                 Position::Absolute => "absolute",
                 Position::Fixed => "fixed",
             }

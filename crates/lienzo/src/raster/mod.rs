@@ -19,6 +19,29 @@ pub(crate) mod path;
 pub use blit::{Blitter, Canvas8, Ink, IntRect, Op};
 pub use path::{FillRule, Path, Point, Rect, Verb};
 
+/// The most pixels one raster buffer may hold: 2^27 (16384×8192, 512 MB at 32 bits a
+/// pixel). Anything bigger comes from a degenerate size (an infinite ratio, a huge
+/// length), not from a page that can be drawn, so it must never reach the allocator.
+pub const MAX_RASTER_PIXELS: u64 = 1 << 27;
+
+/// Whether a `w`×`h` raster buffer is within [`MAX_RASTER_PIXELS`].
+pub fn raster_fits(w: i64, h: i64) -> bool {
+    w >= 0 && h >= 0 && (w as u64).saturating_mul(h as u64) <= MAX_RASTER_PIXELS
+}
+
+/// The length of a `w`×`h` raster buffer; negative sides count as 0. Panics past
+/// [`MAX_RASTER_PIXELS`]: callers that size buffers from page input clamp or check
+/// [`raster_fits`] first, so this is the backstop that turns a runaway allocation into
+/// an error instead of an out-of-memory kill.
+pub fn raster_len(w: i32, h: i32) -> usize {
+    let (w, h) = (w.max(0) as i64, h.max(0) as i64);
+    assert!(
+        raster_fits(w, h),
+        "raster buffer {w}x{h} is over the {MAX_RASTER_PIXELS} pixel cap"
+    );
+    (w * h) as usize
+}
+
 /// Fills `path` into any destination, exactly as SkDraw::drawPath with antialiasing.
 pub fn fill_path(path: &Path, clip: IntRect, dst: &mut dyn Blitter) {
     aaa::anti_fill_path(path, clip, dst);
@@ -140,5 +163,14 @@ mod tests {
         let mut v: Vec<(i32, i32)> = (0..40).map(|i| (i % 3, i)).collect();
         aaa::tqsort(&mut v, |a, b| a.0 < b.0);
         assert!(v.windows(2).all(|w| w[0].0 <= w[1].0));
+    }
+
+    #[test]
+    fn raster_cap() {
+        assert!(raster_fits(16384, 8192));
+        assert!(!raster_fits(8, u32::MAX as i64));
+        assert!(!raster_fits(-1, 1));
+        assert_eq!(raster_len(-5, 10), 0);
+        assert!(std::panic::catch_unwind(|| raster_len(i32::MAX, 8)).is_err());
     }
 }

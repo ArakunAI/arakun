@@ -44,6 +44,47 @@ pub struct Frag {
     pub oof: Vec<(usize, Lu, Lu)>,
     /// a text fragment's glyphs, character indices relative to its text item
     pub glyphs: Option<Arc<Vec<fonts::Glyph>>>,
+    /// a decorated text fragment's decorating boxes and skipped spaces
+    pub deco: Option<Arc<Deco>>,
+    /// an inline box piece without its start edge (1) or end edge (2): the box goes on
+    /// from the line before or onto the next (box-decoration-break: slice)
+    pub sliced: u8,
+    /// a text fragment's first strong direction: Some(true) right to left (bidi)
+    pub strong_rtl: Option<bool>,
+}
+
+/// How a decorated text fragment's decorations run.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Deco {
+    /// the decorating box of each applied decoration
+    pub boxes: Vec<DecoBox>,
+    /// px left out at the start and the end (text-decoration-skip-spaces)
+    pub start: f32,
+    pub end: f32,
+    /// interior space runs left out (skip-spaces: all), x relative to the fragment
+    pub gaps: Vec<(f32, f32)>,
+    /// the widths of the leading and trailing spaces, and whether there is nothing else
+    pub lead: f32,
+    pub trail: f32,
+    pub blank: bool,
+}
+
+/// The decorating box of one of a text fragment's decorations on its line
+/// (InlinePaintContext's DecoratingBox): the inline box that applied it, or for a
+/// decoration of a block, the anonymous inline box around the line's content.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DecoBox {
+    /// the box whose style and font place the lines
+    pub node: usize,
+    /// its content box top relative to the fragment's top
+    pub dy: Lu,
+    /// text-decoration-inset: whether the leaves next to the fragment on its line carry
+    /// the decoration too (box-decoration-break: clone), and the decorated run's width
+    /// before and after the fragment (slice)
+    pub prev: bool,
+    pub next: bool,
+    pub before: f32,
+    pub after: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,6 +115,9 @@ impl Frag {
             intrinsic_h: h,
             oof: Vec::new(),
             glyphs: None,
+            deco: None,
+            sliced: 0,
+            strong_rtl: None,
         }
     }
     /// Adds a child at (x, y), taking over its pending out-of-flow descendants.
@@ -133,6 +177,20 @@ pub struct Space {
     /// measuring a column flex item: its own block size counts as indefinite, so its
     /// content decides (ConstraintSpace::IsInitialBlockSizeIndefinite)
     pub block_indefinite: bool,
+    /// inside a line-clamp container: what this box may still show
+    pub clamp: Option<Clamp>,
+}
+
+/// The rest of a line-clamp for a box inside the clamping container.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Clamp {
+    /// line boxes still shown (u32::MAX: no count, line-clamp: auto)
+    pub lines: u32,
+    /// line-clamp: auto: lines must end above this block offset (BFC coordinates)
+    pub bottom: Option<Lu>,
+    /// content follows this box in the container (the last shown line then ends with an
+    /// ellipsis)
+    pub more: bool,
 }
 
 impl Space {
@@ -146,6 +204,7 @@ impl Space {
             new_fc: false,
             fixed_h_definite: true,
             block_indefinite: false,
+            clamp: None,
         }
     }
 }
@@ -159,6 +218,10 @@ pub struct Laid {
     pub bottom: Strut,
     /// empty block whose top and bottom margins collapse through it
     pub through: bool,
+    /// line boxes in the box's own block formatting context (line-clamp counts them)
+    pub lines: u32,
+    /// line-clamp stopped here: what follows in the container is not shown
+    pub clamped: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -199,7 +262,12 @@ pub fn border_width(w: f32) -> Lu {
 }
 
 pub fn borders(s: &Computed) -> Sides {
-    let b = s.border_width.map(border_width);
+    // collapsed borders are halves, kept exact
+    let b = if s.collapsed.is_some() {
+        s.border_width.map(Lu::from_f32)
+    } else {
+        s.border_width.map(border_width)
+    };
     Sides {
         top: b[0],
         right: b[1],
@@ -272,7 +340,7 @@ pub struct Ctx<'a> {
     /// their items several times) reuses the result instead of nesting the work
     results: HashMap<(usize, SpaceKey), Laid>,
     /// each inline formatting context's shaped content (inline::paragraph)
-    paras: HashMap<usize, std::rc::Rc<inline::Para>>,
+    paras: HashMap<(usize, bool), std::rc::Rc<inline::Para>>,
     /// which edge of an out-of-flow box its static position is (0 start, 1 center,
     /// 2 end, per axis): a flex container aligns its absolute children
     pub static_edges: HashMap<usize, (u8, u8)>,
@@ -285,9 +353,29 @@ pub struct Ctx<'a> {
     /// parent's guess; it lays the box out again if the guess was wrong and floats
     /// were involved)
     pub bfc_pos: (Lu, Lu),
+    /// an out-of-flow box whose containing block is a grid area: the area (x, y, w, h)
+    /// from its grid container's padding box
+    pub oof_area: HashMap<usize, (Lu, Lu, Lu, Lu)>,
+    /// an out-of-flow child of a grid: the size of the rectangle at its static position
+    /// that justify-self and align-self align it in when its insets are auto
+    pub oof_static: HashMap<usize, (Lu, Lu)>,
+    /// a subgrid's tracks, from its parent grid
+    pub(crate) subgrid: HashMap<usize, grid::Sub>,
+    /// a subgrid's items' block size contributions to its rows, for its parent grid
+    pub(crate) sub_contribs: HashMap<usize, Vec<grid::LineContrib>>,
+    /// out-of-flow boxes whose static position is the right edge of a right-to-left
+    /// block's content box
+    pub oof_rtl: std::collections::HashSet<usize>,
 }
 
-type SpaceKey = (i32, Option<i32>, Option<i32>, Option<i32>, u8);
+type SpaceKey = (
+    i32,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+    u8,
+    Option<Clamp>,
+);
 
 fn space_key(s: &Space) -> SpaceKey {
     let flags = s.shrink as u8
@@ -300,6 +388,7 @@ fn space_key(s: &Space) -> SpaceKey {
         s.fixed_w.map(|v| v.0),
         s.fixed_h.map(|v| v.0),
         flags,
+        s.clamp,
     )
 }
 
@@ -316,6 +405,11 @@ impl<'a> Ctx<'a> {
             float_results: HashMap::new(),
             excl: excl::Exclusions::default(),
             bfc_pos: (Lu(0), Lu(0)),
+            oof_area: HashMap::new(),
+            oof_static: HashMap::new(),
+            subgrid: HashMap::new(),
+            sub_contribs: HashMap::new(),
+            oof_rtl: Default::default(),
         }
     }
 
@@ -596,6 +690,8 @@ impl<'a> Ctx<'a> {
                 top: Strut::of(m.top),
                 bottom: Strut::of(m.bottom),
                 through: false,
+                lines: 0,
+                clamped: false,
             };
         }
         let d = node.style.display;
@@ -607,6 +703,8 @@ impl<'a> Ctx<'a> {
                 top: Strut::of(m.top),
                 bottom: Strut::of(m.bottom),
                 through: false,
+                lines: 0,
+                clamped: false,
             }
         } else if d.is_grid() {
             let f = grid::layout(self, n, space);
@@ -616,6 +714,8 @@ impl<'a> Ctx<'a> {
                 top: Strut::of(m.top),
                 bottom: Strut::of(m.bottom),
                 through: false,
+                lines: 0,
+                clamped: false,
             }
         } else if d.is_table() {
             let f = table::layout(self, n, space);
@@ -625,6 +725,8 @@ impl<'a> Ctx<'a> {
                 top: Strut::of(m.top),
                 bottom: Strut::of(m.bottom),
                 through: false,
+                lines: 0,
+                clamped: false,
             }
         } else {
             block::layout(self, n, space)
@@ -864,6 +966,24 @@ impl<'a> Ctx<'a> {
 
     /// Relative offset (position: relative) against the containing block.
     pub fn relative_offset(&self, n: usize, cb_w: Lu, cb_h: Option<Lu>) -> (Lu, Lu) {
+        // a block that split relatively positioned inline boxes moves with them
+        let (mut ix, mut iy) = (Lu(0), Lu(0));
+        for &i in self
+            .tree
+            .relpos_inlines
+            .get(&n)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+        {
+            let (x, y) = self.own_relative_offset(i, cb_w, cb_h);
+            ix += x;
+            iy += y;
+        }
+        let (x, y) = self.own_relative_offset(n, cb_w, cb_h);
+        (x + ix, y + iy)
+    }
+
+    fn own_relative_offset(&self, n: usize, cb_w: Lu, cb_h: Option<Lu>) -> (Lu, Lu) {
         let s = self.style(n);
         if s.position != Position::Relative {
             return (Lu(0), Lu(0));
@@ -880,6 +1000,42 @@ impl<'a> Ctx<'a> {
             _ => Lu(0),
         };
         (dx, dy)
+    }
+
+    /// How far justify-self (`inline`) or align-self moves an out-of-flow grid child of
+    /// margin box size `size` from the start of its static position rectangle.
+    fn static_align(&self, c: usize, inline: bool, size: Lu) -> Lu {
+        let Some(&(w, h)) = self.oof_static.get(&c) else {
+            return Lu(0);
+        };
+        let s = self.style(c);
+        let parent = self.tree.boxes[c].parent.map(|p| self.style(p));
+        let own = if inline {
+            s.justify_self.as_deref()
+        } else {
+            s.align_self.as_deref()
+        };
+        let inherited = parent.and_then(|p| {
+            if inline {
+                p.justify_items.as_deref()
+            } else {
+                p.align_items.as_deref()
+            }
+        });
+        let v = own
+            .filter(|v| *v != "auto")
+            .or(inherited)
+            .unwrap_or("normal")
+            .trim();
+        let v = v.strip_prefix("legacy ").unwrap_or(v);
+        let safe = v.starts_with("safe ");
+        let free = if inline { w } else { h } - size;
+        let off = match flex::parse_align(v) {
+            flex::Align::Center => free / 2,
+            flex::Align::End | flex::Align::LastBaseline if v != "normal" && v != "stretch" => free,
+            _ => Lu(0),
+        };
+        if safe && free < Lu(0) { Lu(0) } else { off }
     }
 
     /// Lays out the out-of-flow boxes that reached their containing block `n`
@@ -916,18 +1072,23 @@ impl<'a> Ctx<'a> {
         let root_icb = n == self.tree.root
             && (self.style(n).position == Position::Static
                 || self.style(c).position == Position::Fixed);
-        let (cb_w, cb_h) = if root_icb {
+        let (pad_w, pad_h) = if root_icb {
             (self.viewport.0, self.viewport.1)
         } else {
             (frag.w - b.h(), frag.h - b.v())
         };
         {
             let s = self.style(c);
+            // a grid container's child: its grid area is the containing block
+            let (ax, ay, cb_w, cb_h) = match self.oof_area.get(&c) {
+                Some(&r) if !root_icb && self.tree.boxes[c].parent == Some(n) => r,
+                _ => (Lu(0), Lu(0), pad_w, pad_h),
+            };
             // static position relative to the containing block's padding box
             let (sx, sy) = if root_icb {
                 (sx, sy)
             } else {
-                (sx - cb_x, sy - cb_y)
+                (sx - cb_x - ax, sy - cb_y - ay)
             };
             let m = margins(s, cb_w);
             let bpad = bp(s, cb_w);
@@ -956,7 +1117,9 @@ impl<'a> Ctx<'a> {
                 match w_spec {
                     Some(w) => self.clamp_width(c, w, cb_w, bpad),
                     None => {
-                        let target = if left.is_some() && right.is_some() {
+                        // a table fits its content even between two insets
+                        let table = s.display.is_table();
+                        let target = if left.is_some() && right.is_some() && !table {
                             avail
                         } else {
                             let a = if left.is_none() && right.is_none() {
@@ -992,7 +1155,10 @@ impl<'a> Ctx<'a> {
                 }
                 (Some(l), None) => l + ml,
                 (None, Some(r)) => cb_w - r - m.right - w,
-                (None, None) => sx + ml - (w + m.h()) * ex as i32 / 2,
+                (None, None) if self.oof_rtl.contains(&c) => sx - m.right - w,
+                (None, None) => {
+                    sx + ml - (w + m.h()) * ex as i32 / 2 + self.static_align(c, true, w + m.h())
+                }
             };
             // block axis: lay out at the resolved width, then place
             let h_spec = self.resolve_height(s.height, s, Some(cb_h), bpad);
@@ -1013,6 +1179,7 @@ impl<'a> Ctx<'a> {
                 new_fc: true,
                 fixed_h_definite: true,
                 block_indefinite: false,
+                clamp: None,
             };
             let laid = self.layout(c, &space);
             let f = laid.frag;
@@ -1033,12 +1200,15 @@ impl<'a> Ctx<'a> {
                     t + mt
                 }
                 (None, Some(bm)) => cb_h - bm - m.bottom - h,
-                (None, None) => sy + m.top - (h + m.v()) * ey as i32 / 2,
+                (None, None) => {
+                    sy + m.top - (h + m.v()) * ey as i32 / 2
+                        + self.static_align(c, false, h + m.v())
+                }
             };
             let (ox, oy) = if root_icb {
                 (Lu(0), Lu(0))
             } else {
-                (cb_x, cb_y)
+                (cb_x + ax, cb_y + ay)
             };
             frag.place(ox + x, oy + y, f);
         }
@@ -1081,6 +1251,7 @@ pub fn layout_document_ex(
         let laid = ctx.layout(root, &space);
         let m = margins(ctx.style(root), ctx.viewport.0);
         let clipped = ctx.style(root).overflow_y_clips
+            || tree.viewport_clips
             || tree.boxes[root]
                 .children
                 .iter()
@@ -1112,8 +1283,108 @@ pub fn layout_document_ex(
         y: m.top,
         frag: laid.frag,
     });
+    let viewport = [Lu(0), Lu(0), Lu::from_int(lw), ctx.viewport.1];
+    if tree
+        .boxes
+        .iter()
+        .any(|b| b.style.position == Position::Sticky)
+    {
+        stick(tree, &mut root_frag, Lu(0), Lu(0), viewport, viewport);
+    }
     let geo = geometry(tree, &root_frag);
     (root_frag, geo)
+}
+
+/// Shifts the `position: sticky` boxes under `f` (at `x`, `y` on the page) as the page
+/// shows them unscrolled (StickyPositionScrollingConstraints): each moves by the least
+/// that keeps its insets inside `port`, the padding box of its nearest scroll container
+/// (or the viewport), without leaving its containing block, the parent's content box.
+fn stick(tree: &Tree, f: &mut Frag, x: Lu, y: Lu, port: [Lu; 4], cb: [Lu; 4]) {
+    let own = (f.node != usize::MAX && f.kind == FragKind::Box).then(|| &tree.boxes[f.node].style);
+    // the content box of a box, the containing block of its in-flow children (a line
+    // passes its block's on)
+    let cb = match own {
+        Some(s) => {
+            let b = bp(s, cb[2] - cb[0]);
+            [x + b.left, y + b.top, x + f.w - b.right, y + f.h - b.bottom]
+        }
+        None if f.node == usize::MAX => [x, y, x + f.w, y + f.h],
+        None => cb,
+    };
+    // a scroll container is the scrollport of what it holds
+    let port = match own {
+        Some(s) if s.overflow_y_clips || s.overflow_hidden => {
+            let b = borders(s);
+            [x + b.left, y + b.top, x + f.w - b.right, y + f.h - b.bottom]
+        }
+        _ => port,
+    };
+    for k in f.kids.iter_mut() {
+        if k.frag.kind == FragKind::Box && k.frag.node != usize::MAX {
+            let s = &tree.boxes[k.frag.node].style;
+            if s.position == Position::Sticky {
+                let m = margins(s, cb[2] - cb[0]);
+                let pw = port[2] - port[0];
+                let ph = port[3] - port[1];
+                let [t, r, b, l] = s.inset;
+                let (kx, ky) = (x + k.x, y + k.y);
+                let axis = |pos: Lu,
+                            size: Lu,
+                            lo: Option<Lu>,
+                            hi: Option<Lu>,
+                            p0: Lu,
+                            p1: Lu,
+                            c0: Lu,
+                            c1: Lu,
+                            m0: Lu,
+                            m1: Lu|
+                 -> Lu {
+                    let mut d = Lu(0);
+                    if let Some(hi) = hi
+                        && pos + size > p1 - hi
+                    {
+                        // stays at or below its containing block's start
+                        d = ((p1 - hi) - (pos + size)).max((c0 + m0 - pos).min(Lu(0)));
+                    }
+                    if let Some(lo) = lo
+                        && pos + d < p0 + lo
+                    {
+                        // stays at or above its containing block's end
+                        d = ((p0 + lo) - pos).min((c1 - m1 - size - pos).max(Lu(0)));
+                    }
+                    d
+                };
+                let dy = axis(
+                    ky,
+                    k.frag.h,
+                    len_lu(t, Some(ph)),
+                    len_lu(b, Some(ph)),
+                    port[1],
+                    port[3],
+                    cb[1],
+                    cb[3],
+                    m.top,
+                    m.bottom,
+                );
+                let dx = axis(
+                    kx,
+                    k.frag.w,
+                    len_lu(l, Some(pw)),
+                    len_lu(r, Some(pw)),
+                    port[0],
+                    port[2],
+                    cb[0],
+                    cb[2],
+                    m.left,
+                    m.right,
+                );
+                k.x += dx;
+                k.y += dy;
+            }
+        }
+        let (kx, ky) = (x + k.x, y + k.y);
+        stick(tree, &mut k.frag, kx, ky, port, cb);
+    }
 }
 
 /// Translations from `transform: translate…()` (the only transforms the dialect uses).
@@ -1266,6 +1537,7 @@ fn control_width(ctx: &mut Ctx, n: usize) -> Option<Lu> {
 
 #[cfg(test)]
 mod tests {
+    use super::inline::tests::rect;
     use super::*;
 
     struct NoResources;
@@ -1291,7 +1563,7 @@ mod tests {
     }
 
     /// The rect of the `nth` element with tag `tag`.
-    pub(super) fn rect(geo: &[(String, [f64; 4])], tag: &str, nth: usize) -> [f64; 4] {
+    pub(super) fn nth_rect(geo: &[(String, [f64; 4])], tag: &str, nth: usize) -> [f64; 4] {
         geo.iter()
             .filter(|(t, _)| t == tag)
             .nth(nth)
@@ -1308,7 +1580,7 @@ mod tests {
                 300,
             );
             // no natural size: the default object height
-            assert_eq!(rect(&geo, "img", 0)[2], 100., "aspect-ratio:{ratio}");
+            assert_eq!(nth_rect(&geo, "img", 0)[2], 100., "aspect-ratio:{ratio}");
         }
     }
 
@@ -1333,8 +1605,8 @@ mod tests {
             400,
             300,
         );
-        assert_eq!(rect(&geo, "p", 0), [380., 280., 20., 20.]);
-        assert_eq!(rect(&geo, "span", 0), [5., 5., 10., 10.]);
+        assert_eq!(nth_rect(&geo, "p", 0), [380., 280., 20., 20.]);
+        assert_eq!(nth_rect(&geo, "span", 0), [5., 5., 10., 10.]);
     }
 
     #[test]
@@ -1346,6 +1618,59 @@ mod tests {
             400,
             300,
         );
-        assert_eq!(rect(&geo, "p", 0), [80., 80., 40., 20.]);
+        assert_eq!(nth_rect(&geo, "p", 0), [80., 80., 40., 20.]);
+    }
+
+    #[test]
+    fn the_body_gives_its_overflow_to_the_viewport() {
+        // the body clips nothing and its margins collapse with its child's
+        let p =
+            "<style>body{overflow:hidden;margin:8px}p{margin:16px 0}</style><body><p id=p>x</p>";
+        assert_eq!(rect(p, "p")[1], 16.);
+        // unless the root has an overflow of its own, or containment stops it
+        let p = "<style>html{overflow:hidden}body{overflow:hidden;margin:8px}p{margin:16px 0}</style><body><p id=p>x</p>";
+        assert_eq!(rect(p, "p")[1], 24.);
+        let p = "<style>body{overflow:hidden;contain:style;margin:8px}p{margin:16px 0}</style><body><p id=p>x</p>";
+        assert_eq!(rect(p, "p")[1], 24.);
+    }
+
+    #[test]
+    fn an_absolute_table_fits_its_content_between_two_insets() {
+        let p = "<style>body{margin:0}td{padding:0}</style><div style='position:relative;width:500px'><table id=t style='position:absolute;left:0;right:0;border-spacing:0'><tr><td><div style='width:100px'></div></td></tr></table></div>";
+        assert_eq!(rect(p, "t")[2], 100.);
+    }
+
+    #[test]
+    fn right_to_left_lines_and_blocks_start_on_the_right() {
+        // the line starts on the right: the first piece is the rightmost
+        let p = "<style>body{margin:0;width:400px}span{display:inline-block;width:50px;height:10px}</style><div dir=rtl><span id=a></span><span id=b></span></div>";
+        let (a, b) = (rect(p, "a")[0], rect(p, "b")[0]);
+        assert!(a > b && a >= 340.);
+        // a narrow block sits against the right edge
+        let p = "<style>body{margin:0;width:400px}</style><div dir=rtl><div id=c style='width:100px;height:10px'></div></div>";
+        assert_eq!(rect(p, "c")[0], 300.);
+        // an absolutely positioned box's static position is the right edge
+        let p = "<style>body{margin:0;width:400px}</style><div dir=rtl style='position:relative'><div id=d style='position:absolute;width:20px;height:10px'></div></div>";
+        assert_eq!(rect(p, "d")[0], 380.);
+    }
+
+    #[test]
+    fn sticky_boxes_stay_in_their_scrollport_and_containing_block() {
+        let page = |css: &str| {
+            format!(
+                "<style>body{{margin:0}}#s{{position:sticky;height:50px;{css}}}</style><div style='height:2000px'><div style='height:100px'></div><div id=s></div></div>"
+            )
+        };
+        // in place: already inside the inset rectangle
+        assert_eq!(rect(&page("top:0"), "s")[1], 100.);
+        // relative would move it; sticky has nothing to do
+        assert_eq!(rect(&page("top:20px"), "s")[1], 100.);
+        // pushed down to the inset
+        assert_eq!(rect(&page("top:300px"), "s")[1], 300.);
+        // below the viewport's bottom inset: pulled up, but not above its containing block
+        let far = "<style>body{margin:0}#s{position:sticky;bottom:0;height:50px}</style><div style='height:2000px'><div style='height:1000px'></div><div id=s></div></div>";
+        assert_eq!(rect(far, "s")[1], 550.);
+        let cb = "<style>body{margin:0}#s{position:sticky;bottom:0;height:50px}</style><div style='margin-top:700px;height:100px'><div id=s></div></div>";
+        assert_eq!(rect(cb, "s")[1], 700.);
     }
 }

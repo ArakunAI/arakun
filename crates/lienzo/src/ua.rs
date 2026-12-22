@@ -173,6 +173,32 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
     let e = el.value();
     let tag = e.name();
     let attr = |n: &str| e.attr(n);
+    // html.css: [dir=rtl i] and [dir=ltr i]
+    match attr("dir")
+        .map(|d| d.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("rtl") => push(out, "direction", "rtl".into()),
+        Some("ltr") => push(out, "direction", "ltr".into()),
+        // dir=auto: the direction of the first strong character in the text
+        Some("auto") => {
+            let rtl = el.text().flat_map(|t| t.chars()).find_map(|c| {
+                if crate::layout2::tree::is_rtl(c) {
+                    Some(true)
+                } else if c.is_alphabetic() {
+                    Some(false)
+                } else {
+                    None
+                }
+            });
+            push(
+                out,
+                "direction",
+                if rtl == Some(true) { "rtl" } else { "ltr" }.into(),
+            );
+        }
+        _ => {}
+    }
     if let Some(c) = attr("bgcolor")
         && matches!(
             tag,

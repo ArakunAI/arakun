@@ -150,6 +150,28 @@ impl TextOp {
         }
     }
 
+    /// The shadow passes apart from the text's own (Blink paints a decorated run's shadows
+    /// before its decorations).
+    pub fn split_shadows(mut self) -> (Option<TextOp>, TextOp) {
+        if self.passes.len() < 2 {
+            return (None, self);
+        }
+        let main = self.passes.pop().unwrap();
+        let shadows = TextOp {
+            passes: std::mem::take(&mut self.passes),
+            chunk: self.chunk,
+            scale: self.scale,
+        };
+        (
+            Some(shadows),
+            TextOp {
+                passes: vec![main],
+                chunk: self.chunk,
+                scale: self.scale,
+            },
+        )
+    }
+
     /// Adds color glyphs to the unshadowed pass: `(i, image)` draws before its `i`th mask.
     pub fn with_images(mut self, images: Vec<(usize, GlyphImage)>) -> TextOp {
         if let Some(p) = self.passes.last_mut() {

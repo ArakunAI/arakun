@@ -25,7 +25,7 @@ impl Bitmap {
         Bitmap {
             width,
             height,
-            px: vec![0; (width * height) as usize],
+            px: vec![0; crate::raster::raster_len(width, height)],
         }
     }
 }

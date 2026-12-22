@@ -77,6 +77,7 @@ struct ThreeBox {
     window: usize,
     border: i32,
     factor: u64,
+    shift: u32,
     half: u32,
 }
 
@@ -91,12 +92,15 @@ impl ThreeBox {
         };
         let (w2, w3) = (w * w, w * w * w);
         let div = if odd { w3 } else { w3 + w2 } as u64;
-        // skvx::ScaledDividerU32: round(2^32 / divisor), half = (divisor + 1) / 2
-        let factor = ((1. / div as f64) * (1u64 << 32) as f64).round() as u64;
+        // skvx::ScaledDividerU32: round(2^32 / divisor), half = (divisor + 1) / 2. Skia
+        // stops at a window of 254; past it 32 bits round full coverage up to 256
+        let shift = if w < 255 { 32 } else { 52 };
+        let factor = ((1. / div as f64) * (1u64 << shift) as f64).round() as u64;
         ThreeBox {
             window: w,
             border,
             factor,
+            shift,
             half: ((div + 1) >> 1) as u32,
         }
     }
@@ -112,7 +116,8 @@ impl ThreeBox {
             vec![0u32; sizes[2]],
         ];
         let mut cur = [0usize; 3];
-        let (mut s0, mut s1, mut s2) = (0u32, 0u32, self.half);
+        // s2 reaches 255·window³, past u32 from a window of 255 (sigma 136) on
+        let (mut s0, mut s1, mut s2) = (0u32, 0u32, self.half as u64);
         let dst_len = dst.len() as i32;
         dst.iter_mut().for_each(|v| *v = 0);
         let start = src_left.min(-self.border).min(0);
@@ -126,9 +131,9 @@ impl ThreeBox {
             };
             s0 = s0.wrapping_add(lead);
             s1 = s1.wrapping_add(s0);
-            s2 = s2.wrapping_add(s1);
-            let out = ((s2 as u64 * self.factor) >> 32) as u8;
-            s2 = s2.wrapping_sub(bufs[2][cur[2]]);
+            s2 = s2.wrapping_add(s1 as u64);
+            let out = ((s2 * self.factor) >> self.shift) as u8;
+            s2 = s2.wrapping_sub(bufs[2][cur[2]] as u64);
             bufs[2][cur[2]] = s1;
             cur[2] = if cur[2] + 1 < sizes[2] { cur[2] + 1 } else { 0 };
             s1 = s1.wrapping_sub(bufs[1][cur[1]]);
@@ -176,7 +181,7 @@ pub fn blur_8888(src: &Bitmap, bounds: IntRect, sigma: f32) -> Option<(IntRect, 
     let pass = ThreeBox::new(sigma);
     for sh_bits in [0u32, 8, 16, 24] {
         // X pass over the source rows (the rows outside stay zero)
-        let mut tmp = vec![0u8; (ow * oh) as usize];
+        let mut tmp = vec![0u8; crate::raster::raster_len(ow, oh)];
         let mut line = vec![0u8; sw as usize];
         let mut dline = vec![0u8; ow as usize];
         for y in 0..sh {
@@ -688,5 +693,22 @@ mod tests {
         assert_eq!(sigma_radius(1e30), 1596);
         assert_eq!(sigma_radius(f32::NAN), 0);
         assert_eq!(box_window(f32::INFINITY), box_window(MAX_SIGMA));
+    }
+
+    #[test]
+    fn a_wide_blur_of_an_opaque_line_does_not_wrap() {
+        for sigma in [135., 136., 200., MAX_SIGMA] {
+            let pass = ThreeBox::new(sigma);
+            let w = pass.window;
+            let mut out = vec![0u8; 8 * w];
+            pass.line(&vec![255; 4 * w], 2 * w as i32, &mut out);
+            assert_eq!(out[4 * w], 255, "sigma {sigma}: the middle stays opaque");
+            let (left, right) = out.split_at(4 * w);
+            assert!(left.is_sorted(), "sigma {sigma}: rises to the middle");
+            assert!(
+                right.is_sorted_by(|a, b| a >= b),
+                "sigma {sigma}: falls from the middle"
+            );
+        }
     }
 }
