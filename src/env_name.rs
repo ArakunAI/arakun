@@ -361,6 +361,8 @@ pub fn namer() -> Namer {
 pub fn installed(agent: AgentKind) -> bool {
     match agent {
         AgentKind::WorkersAi => crate::agent::workers_ai::endpoint().is_ok(),
+        // [`program`] runs `claude --version` to pick between two; one is enough here.
+        AgentKind::Claude => crate::agent::claude_cli().is_some(),
         _ => program(agent).is_ok(),
     }
 }
@@ -466,7 +468,7 @@ fn ask_in(
         }
         None => input,
     };
-    let out = run(cmd, stdin, timeout, stop)?;
+    let out = run(agent, cmd, stdin, timeout, stop)?;
     // A reply file holds the answer alone; stdout may carry more around it.
     Ok(plan
         .reply_file
@@ -493,8 +495,10 @@ fn private_dir() -> std::io::Result<PathBuf> {
 fn program(agent: AgentKind) -> Result<PathBuf> {
     use crate::agent;
     match agent {
+        // The binary sessions run: the `claude` on the PATH can be npm's placeholder,
+        // which only prints how to finish the install.
         AgentKind::Claude => {
-            agent::claude_cli().ok_or_else(|| anyhow!("Claude Code is not installed"))
+            agent::claude_code_binary().ok_or_else(|| anyhow!("Claude Code is not installed"))
         }
         AgentKind::Codex => agent::codex_cli().ok_or_else(|| anyhow!("Codex is not installed")),
         AgentKind::Droid => agent::droid_bin(),
@@ -562,7 +566,9 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
                 "--output-format",
                 "text",
             ]);
-            plan.args.extend(model_flag("--model"));
+            if !model.is_empty() {
+                plan.args.extend(["--model".into(), claude_model(model)]);
+            }
         }
         AgentKind::Droid => {
             plan.args = strings(&["exec"]);
@@ -636,9 +642,27 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
     Ok(plan)
 }
 
+/// `model` as Claude Code knows it. The model field in Settings is free text, and
+/// `haiku-5-5` there is `claude-haiku-5-5`: Claude Code takes a bare family name
+/// (`haiku`) but not one with a version.
+fn claude_model(model: &str) -> String {
+    let versioned = ["haiku", "sonnet", "opus", "fable"].iter().any(|family| {
+        model
+            .strip_prefix(family)
+            .and_then(|rest| rest.strip_prefix('-'))
+            .is_some_and(|version| version.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    if versioned {
+        format!("claude-{model}")
+    } else {
+        model.to_string()
+    }
+}
+
 /// Runs `cmd` with `input` on its stdin and returns its stdout; stops it, and what it
 /// started, after `timeout`.
 fn run(
+    agent: AgentKind,
     mut cmd: std::process::Command,
     input: String,
     timeout: Duration,
@@ -659,12 +683,7 @@ fn run(
     let out = String::from_utf8_lossy(&output.stdout).into_owned();
     if !status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
-        let err = err
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim();
+        let err = reason(agent, &out, &err);
         bail!(
             "the agent failed ({status}){}",
             if err.is_empty() {
@@ -675,6 +694,19 @@ fn run(
         );
     }
     Ok(out)
+}
+
+/// The line of a failed run's output that says what went wrong. Claude Code prints
+/// it on stdout, with a marker for programs last on stderr; when it could not start
+/// at all, stderr opens with it. Other CLIs end stderr with it.
+fn reason<'a>(agent: AgentKind, out: &'a str, err: &'a str) -> &'a str {
+    let mut out = out.lines().map(str::trim).filter(|l| !l.is_empty());
+    let mut err = err.lines().map(str::trim).filter(|l| !l.is_empty());
+    match agent {
+        AgentKind::Claude => out.next().or_else(|| err.next()),
+        _ => err.next_back(),
+    }
+    .unwrap_or("")
 }
 
 /// The branch name in a model's reply: its last line that reads as one, cleaned up.
@@ -693,6 +725,8 @@ fn clean(line: &str) -> Option<String> {
     let line = line.to_lowercase();
     let (kind, words) = match line.split_once('/') {
         Some((kind, words)) if TYPES.contains(&kind) => (kind, words),
+        // What models answer for a dependency update, whatever the prompt lists.
+        Some(("deps", words)) => ("build", words),
         Some(_) => return None,
         None => ("feat", line.as_str()),
     };
@@ -812,7 +846,10 @@ mod tests {
             .stderr(Stdio::piped());
         let started = std::time::Instant::now();
         let go = AtomicBool::new(false);
-        assert_eq!(run(cmd, "fix/x".into(), TIMEOUT, &go).unwrap(), "fix/x");
+        assert_eq!(
+            run(AgentKind::Claude, cmd, "fix/x".into(), TIMEOUT, &go).unwrap(),
+            "fix/x"
+        );
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 
@@ -829,7 +866,7 @@ mod tests {
             later.store(true, std::sync::atomic::Ordering::Relaxed);
         });
         let started = std::time::Instant::now();
-        let err = run(cmd, String::new(), TIMEOUT, &stop).unwrap_err();
+        let err = run(AgentKind::Claude, cmd, String::new(), TIMEOUT, &stop).unwrap_err();
         assert_eq!(err.to_string(), "the agent was stopped");
         assert!(started.elapsed() < Duration::from_secs(10));
     }
@@ -842,7 +879,14 @@ mod tests {
         let _ = std::fs::remove_file(&dir);
         let mut cmd = crate::platform::command("sh");
         cmd.arg("-c").arg(format!("touch '{}'", dir.display()));
-        let err = run(cmd, String::new(), TIMEOUT, &AtomicBool::new(true)).unwrap_err();
+        let err = run(
+            AgentKind::Claude,
+            cmd,
+            String::new(),
+            TIMEOUT,
+            &AtomicBool::new(true),
+        )
+        .unwrap_err();
         assert_eq!(err.to_string(), "the agent was stopped");
         std::thread::sleep(Duration::from_millis(200));
         assert!(!dir.exists());
@@ -889,6 +933,10 @@ mod tests {
             Some("feat/add-settings-page")
         );
         assert_eq!(parse("bug/crash").as_deref(), None);
+        assert_eq!(
+            parse("deps/update-dependencies").as_deref(),
+            Some("build/update-dependencies")
+        );
         assert_eq!(parse("fix/").as_deref(), None);
         assert_eq!(parse("").as_deref(), None);
         let long =
@@ -937,6 +985,47 @@ mod tests {
         assert_eq!(args[0], "-p");
         assert!(args.windows(2).any(|w| w == ["--tools", ""]));
         assert!(args.ends_with(&["--model".into(), "haiku".into()]));
+    }
+
+    #[test]
+    fn a_claude_model_id_gets_its_missing_prefix() {
+        let model = |m: &str| plan_of(AgentKind::Claude, m).args.pop().unwrap();
+        assert_eq!(model("haiku-5-5"), "claude-haiku-5-5");
+        for kept in [
+            "haiku",
+            "claude-haiku-5-5",
+            "opusplan",
+            "us.anthropic.claude-haiku-5-5",
+            "my-proxy-model",
+        ] {
+            assert_eq!(model(kept), kept);
+        }
+        let droid = plan_of(AgentKind::Droid, "haiku-5-5").args;
+        assert_eq!(droid.last().unwrap(), "haiku-5-5");
+    }
+
+    #[test]
+    fn a_failed_agent_says_why_in_words() {
+        // What Claude Code 2.1.356 prints for an unknown model.
+        let out = "There's an issue with the selected model (x).\n";
+        let err = "Claude Code doesn't recognize the model \"x\".\n\
+                   [claude-code:unrecognized_model] {\"model\":\"x\"}\n";
+        assert_eq!(
+            reason(AgentKind::Claude, out, err),
+            "There's an issue with the selected model (x)."
+        );
+        // What npm leaves in place of Claude Code when its install script didn't run.
+        let err = "Error: claude native binary not installed.\n\nSee:\n  https://example.com\n";
+        assert_eq!(
+            reason(AgentKind::Claude, "", err),
+            "Error: claude native binary not installed."
+        );
+        // Other CLIs log first and end with the error.
+        assert_eq!(
+            reason(AgentKind::Droid, "partial", "starting\nno sign-in\n"),
+            "no sign-in"
+        );
+        assert_eq!(reason(AgentKind::Claude, "", ""), "");
     }
 
     #[test]
@@ -1023,7 +1112,7 @@ mod tests {
     fn live_claude_names_a_branch_from_stdin() {
         let name = suggest(
             AgentKind::Claude,
-            "haiku",
+            "haiku-5-5",
             "The terminal tab loses its name\nwhen the window is resized.",
         )
         .unwrap();
