@@ -171,6 +171,7 @@ pub fn refresh() {
 
 fn http() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .tls_config(crate::tls::config())
         .user_agent(concat!("arakun/", env!("ARAKUN_VERSION")))
         .timeout_global(Some(Duration::from_secs(30)))
         .build()

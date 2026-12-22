@@ -98,6 +98,7 @@ fn http() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
+            .tls_config(crate::tls::config())
             .http_status_as_error(false)
             .user_agent(concat!("arakun/", env!("ARAKUN_VERSION")))
             .timeout_global(Some(Duration::from_secs(30)))

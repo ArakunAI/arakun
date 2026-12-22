@@ -639,6 +639,7 @@ pub fn download(repo: &str, commit: &str) -> Result<Files, String> {
         return Err(t!("widget-store-not-commit", commit = commit.to_string()).into());
     }
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(crate::tls::config())
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .https_only(true)
