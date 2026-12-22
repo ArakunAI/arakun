@@ -22,6 +22,7 @@
 
 import { checkCloud, dailyCloud } from "./alerts";
 import { sendWorkerMetrics } from "./cf_metrics";
+import { DAILY, METRICS_CRON } from "./crons";
 import { remind } from "./discord_alerts";
 import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
@@ -37,9 +38,6 @@ export { GitHubGit } from "./cloud_github";
 export { CloudMachine } from "./cloud_machine";
 export { Events } from "./events";
 export { Relay } from "./relay/relay";
-
-/// The daily cron trigger in cloudflare.config.ts; the other is every 15 minutes.
-export const DAILY = "17 4 * * *";
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -83,9 +81,6 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
 function movesToCanonical(request: Request, url: URL): boolean {
   return isPage(request) || (request.method === "GET" && url.pathname === "/auth/github/start");
 }
-
-/// The cron in cloudflare.config.ts that sends metrics (cf_metrics.ts).
-export const METRICS_CRON = "*/5 * * * *";
 
 /// What /_transfer copies (transfer.ts): every Durable Object that can hold
 /// data, named as the code names them, and the shared artifacts.
