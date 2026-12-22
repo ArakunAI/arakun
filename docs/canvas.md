@@ -281,6 +281,12 @@ HTML are saved to the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else
 empty canvas offers Paste, Add frame, Zoom to fit and Present. Esc or a click elsewhere
 closes the menu.
 
+Drag a frame to move it with the rest of the selection, or a handle of the one selected
+to resize it. Its edges and center snap to those of the other frames on screen, and its
+distance to a neighbor to a gap the row or column has already, or to the middle between
+two. Lines show what it is lined up with, and equal gaps show their size. Hold Ctrl (Cmd
+on macOS) while you drag to place it freely.
+
 With one frame selected, the bottom bar shows its device and width. Its button opens the
 device popover: size the frame to a desktop (1440 × 900), laptop (1280 × 800), tablet
 (834 × 1194) or phone (390 × 844), or turn it; type its width and height, with the lock
