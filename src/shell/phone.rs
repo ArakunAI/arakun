@@ -1689,6 +1689,9 @@ impl Shell {
                     self.phone_send(client, wire::error("could not start the session"));
                     return;
                 };
+                if let Some(env) = self.find_env_mut(&path) {
+                    super::sessions::spend_picks(env, agent);
+                }
                 self.phone_sync_inbox(cx);
                 self.phone_send(client, json!({ "type": "started", "id": id }).to_string());
             }
@@ -2937,7 +2940,9 @@ impl SessionHost for PhoneHost<'_> {
             .find_env(&env_path)
             .and_then(|e| e.sessions.iter().find(|x| *x.id == *sid))
             .map(|x| x.agent);
-        if let Some(agent) = agent {
+        if let Some(agent) = agent
+            && !self.shell.pick_stays_in_session(&env_path, agent, s)
+        {
             self.shell.remember_setting(&env_path, agent, s, value, cx);
         }
     }

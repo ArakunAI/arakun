@@ -157,7 +157,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions that run without a window | `%LOCALAPPDATA%\arakun\headless\` |
 | The Chats space: the folder its sessions work in, and what they write there | `%LOCALAPPDATA%\arakun\chats\` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `%LOCALAPPDATA%\arakun\memory\` |
-| Your settings from Settings › General, Privacy and Branches | `%LOCALAPPDATA%\arakun\settings.json` |
+| Your settings from Settings › General, Privacy and Branches, and each agent's default model | `%LOCALAPPDATA%\arakun\settings.json` |
 | The sidebar's layout | `%LOCALAPPDATA%\arakun\sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `%LOCALAPPDATA%\arakun\extensions.json` |
 | Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `%LOCALAPPDATA%\arakun\retired-tabs.json` |

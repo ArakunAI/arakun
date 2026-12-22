@@ -299,6 +299,8 @@ pub enum Id {
     Feedback,
     Pilot,
     IdleCompaction,
+    /// What an agent's new sessions start on.
+    DefaultModel(AgentKind),
     #[cfg(feature = "voice")]
     ReadAloud,
     #[cfg(feature = "voice")]
@@ -1039,6 +1041,16 @@ pub static ALL: &[Entry] = &[
     },
     // Claude Code
     Entry {
+        id: Id::DefaultModel(AgentKind::Claude),
+        key: "set-default-model-claude",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::Claude,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
         id: Id::IdleCompaction,
         key: "set-claude-idle-compaction",
         label: Text::Key("settings-row-idle-compaction-title"),
@@ -1050,6 +1062,67 @@ pub static ALL: &[Entry] = &[
             crate::settings::claude_idle_compaction,
             crate::settings::set_claude_idle_compaction,
         ),
+    },
+    // The other agents: only what their new sessions start on
+    Entry {
+        id: Id::DefaultModel(AgentKind::Codex),
+        key: "set-default-model-codex",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::Codex,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::DefaultModel(AgentKind::OpenCode),
+        key: "set-default-model-opencode",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::OpenCode,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::DefaultModel(AgentKind::Devin),
+        key: "set-default-model-devin",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::Devin,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::DefaultModel(AgentKind::GrokBuild),
+        key: "set-default-model-grok-build",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::GrokBuild,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::DefaultModel(AgentKind::Antigravity),
+        key: "set-default-model-antigravity",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::Antigravity,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
+    },
+    Entry {
+        id: Id::DefaultModel(AgentKind::Droid),
+        key: "set-default-model-droid",
+        label: Text::Key("settings-row-default-model-title"),
+        hint: Text::Key("settings-row-default-model-description"),
+        section: S::Droid,
+        card: Text::Key("settings-card-agent-new-sessions"),
+        keywords: Text::Key("settings-row-default-model-keywords"),
+        switch: None,
     },
     // Droid: its questions read aloud (the `voice` feature)
     #[cfg(feature = "voice")]

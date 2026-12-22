@@ -11,6 +11,7 @@
 //! change reads the file first and writes back the whole of it, so it keeps
 //! what another process wrote.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -25,6 +26,25 @@ pub struct Settings {
     pub general: General,
     pub privacy: Privacy,
     pub branches: Branches,
+    pub agents: Agents,
+}
+
+/// Settings › the agents' pages.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Agents {
+    /// What new sessions start on, by agent id. An agent that is not here
+    /// starts on what its environment last used.
+    pub default_models: BTreeMap<String, ModelDefault>,
+}
+
+/// A model, and the reasoning level that goes with it when one was known.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ModelDefault {
+    pub model: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<String>,
 }
 
 /// Settings › General.
@@ -488,6 +508,22 @@ pub fn set_recaps(on: bool) -> Saving {
     change(|s| s.general.recaps = on)
 }
 
+/// What new sessions of `agent` start on, when the user set it.
+pub fn model_default(agent: AgentKind) -> Option<ModelDefault> {
+    read(|s| s.agents.default_models.get(agent.id()).cloned()).filter(|d| !d.model.is_empty())
+}
+
+/// Sets what new sessions of `agent` start on; `None` clears it.
+pub fn set_model_default(agent: AgentKind, default: Option<ModelDefault>) -> Saving {
+    change(|s| {
+        let all = &mut s.agents.default_models;
+        match default {
+            Some(d) => all.insert(agent.id().to_string(), d),
+            None => all.remove(agent.id()),
+        };
+    })
+}
+
 // ---- loading and saving ----------------------------------------------------------
 
 /// What was loaded, and the file it came from as it was then.
@@ -753,6 +789,12 @@ mod tests {
         s.general.agent_sessions = AgentSessions::Listed;
         s.general.headlines = false;
         s.general.sessions_button = false;
+        for (agent, reasoning) in [("claude", Some("high".into())), ("devin", None)] {
+            let model = "opus".into();
+            s.agents
+                .default_models
+                .insert(agent.into(), ModelDefault { model, reasoning });
+        }
         s.branches.namer = Namer {
             choice: NamerChoice::Claude,
             model: "haiku".into(),

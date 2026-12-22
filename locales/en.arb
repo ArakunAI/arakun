@@ -28118,5 +28118,73 @@
   "quick-view-not-a-choice": "The session waits on an answer: type a choice's number, or open the session to answer",
   "@quick-view-not-a-choice": {
     "description": "Quick view: shown when Enter got text that is not one of the numbered choices while the session waits on a permission or a question; the text is not sent."
+  },
+  "menu-model-default": "Default",
+  "@menu-model-default": {
+    "description": "Composer › model menu: marks the model new sessions of this agent start on, set by the user. Keep it short."
+  },
+  "menu-model-set-default": "Set as default",
+  "@menu-model-set-default": {
+    "description": "Composer › model menu: button that makes the model and reasoning shown the ones new sessions of this agent start on. Keep it short."
+  },
+  "menu-model-set-default-tip": "New {agent} sessions start on this model and reasoning",
+  "@menu-model-set-default-tip": {
+    "description": "Composer › model menu: tooltip on Set as default. {agent} is an agent's name, such as Claude Code."
+  },
+  "menu-model-clear-default": "Clear default",
+  "@menu-model-clear-default": {
+    "description": "Composer › model menu: button shown in place of Set as default when the model and reasoning shown are the default; it removes that default. Keep it short."
+  },
+  "menu-model-clear-default-tip": "New sessions start on the model last used in their environment",
+  "@menu-model-clear-default-tip": {
+    "description": "Composer › model menu: tooltip on Clear default: what happens once the default is gone."
+  },
+  "settings-card-agent-new-sessions": "New sessions",
+  "@settings-card-agent-new-sessions": {
+    "description": "Settings › an agent's page: the caption of the card with Default model."
+  },
+  "settings-row-default-model-title": "Default model",
+  "@settings-row-default-model-title": {
+    "description": "Settings › an agent's page › New sessions: the name of a setting, the model and reasoning new sessions start on."
+  },
+  "settings-row-default-model-description": "New sessions start on the model last used in their environment.",
+  "@settings-row-default-model-description": {
+    "description": "Settings › an agent's page › New sessions: the help text under Default model while none is set."
+  },
+  "settings-row-default-model-keywords": "default model reasoning effort start preferred",
+  "@settings-row-default-model-keywords": {
+    "description": "Settings search: more words that find Default model, on an agent's page, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-default-model-set": "New sessions start on {model}.",
+  "@settings-default-model-set": {
+    "description": "Settings › an agent's page: under Default model once one is set without a reasoning level. {model} is a model's name."
+  },
+  "settings-default-model-set-reasoning": "New sessions start on {model} with {reasoning} reasoning.",
+  "@settings-default-model-set-reasoning": {
+    "description": "Settings › an agent's page: under Default model once one is set. {model} is a model's name, {reasoning} a reasoning level such as High."
+  },
+  "settings-default-model-gone": "{agent} no longer offers {model}. New sessions start on its own default.",
+  "@settings-default-model-gone": {
+    "description": "Settings › an agent's page: under Default model when the agent dropped the model that was set. {agent} is an agent's name, {model} a model's name."
+  },
+  "settings-default-model-choose": "Choose…",
+  "@settings-default-model-choose": {
+    "description": "Settings › an agent's page: button that opens the list of models to pick a default from."
+  },
+  "settings-default-model-change": "Change…",
+  "@settings-default-model-change": {
+    "description": "Settings › an agent's page: button that opens the list of models to pick another default from."
+  },
+  "settings-default-model-clear": "Clear",
+  "@settings-default-model-clear": {
+    "description": "Settings › an agent's page: button that removes the default model."
+  },
+  "settings-default-model-done": "Done",
+  "@settings-default-model-done": {
+    "description": "Settings › an agent's page: button that closes the list of models."
+  },
+  "settings-default-model-reasoning-auto": "Auto",
+  "@settings-default-model-reasoning-auto": {
+    "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
   }
 }

@@ -17,6 +17,7 @@ use crate::agent::{
     ThreadStatus, ThreadView, ThreadViewEvent,
 };
 use crate::model::{self, LiveSession, Session, Status, Tab, TabKind};
+use crate::model_default;
 use crate::phone::notify::{self, Kind};
 use crate::state;
 use crate::t;
@@ -175,6 +176,21 @@ impl QueuedPrompt {
     /// Where it was written.
     pub(super) fn from(&self) -> &Path {
         &self.from
+    }
+
+    /// What was picked for the session it starts.
+    fn picks(&self) -> &[(Setting, String)] {
+        match self.agent {
+            AgentKind::Droid => &self.draft_settings,
+            AgentKind::Claude => &self.claude_settings,
+            AgentKind::OpenCode => &self.opencode_settings,
+            AgentKind::Codex => &self.codex_settings,
+            AgentKind::Devin => &self.devin_settings,
+            AgentKind::GrokBuild => &self.cursor_settings,
+            AgentKind::Antigravity => &self.antigravity_settings,
+            AgentKind::WorkersAi => &self.workers_ai_settings,
+            AgentKind::Registry(_) => &[],
+        }
     }
 
     /// Makes `env` use the agent and settings this was written with. Gives
@@ -1039,13 +1055,15 @@ impl Shell {
 
     /// A first prompt that waits for its worktree, with the agent and settings
     /// picked where it was written.
-    pub(super) fn queue_prompt(&self, text: String) -> QueuedPrompt {
+    pub(super) fn queue_prompt(&mut self, text: String) -> QueuedPrompt {
         let mut prompt = queued_from(self.env(), text);
         prompt.tab = self
             .strip
             .active()
             .filter(|t| matches!(t.kind, TabKind::NewSession) && t.is_in(&prompt.from))
             .map(|t| t.id);
+        // They went with the prompt.
+        spend_picks(self.env_mut(), prompt.agent);
         prompt
     }
 
@@ -1101,8 +1119,21 @@ impl Shell {
     /// goes back into the composer it was written in, before anything typed since.
     pub(super) fn unqueue(&mut self, p: QueuedPrompt, cx: &mut Context<Self>) {
         let here = self.has_projects() && self.env().path == p.from;
-        if self.find_env(&p.from).is_none() {
+        let Some(env) = self.find_env_mut(&p.from) else {
             return;
+        };
+        // What was picked for it comes back too, unless picked again since.
+        if model_default::picks_are_spent(env, p.agent) {
+            let picks = agent_draft_mut(env, p.agent);
+            if !picks.iter().any(|(s, _)| *s == Setting::Model) {
+                model_default::drop_picks(picks);
+                picks.extend(
+                    p.picks()
+                        .iter()
+                        .filter(|(s, _)| matches!(s, Setting::Model | Setting::Effort))
+                        .cloned(),
+                );
+            }
         }
         self.edit_draft(&p.from, cx, |draft| {
             let typed = draft.trim().to_string();
@@ -1624,6 +1655,10 @@ impl Shell {
         self.name_after_first_prompt(&env_path, &text, agent, cx);
         let thread = Thread::start_new(agent, env_path.clone(), focus, cx);
         self.apply_env_settings(&env_path, agent, extra, &thread, cx);
+        // One started in the background leaves the user's pick for theirs.
+        if show && let Some(env) = self.find_env_mut(&env_path) {
+            spend_picks(env, agent);
+        }
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
         self.save(cx);
@@ -1644,28 +1679,23 @@ impl Shell {
         let settings = (agent == AgentKind::Droid)
             .then(|| self.draft_settings_for(env_path))
             .flatten();
-        let mut claude_settings = match (agent, self.find_env(env_path)) {
-            (AgentKind::Claude, Some(env)) => env.claude_settings.clone(),
-            (AgentKind::OpenCode, Some(env)) => opencode_draft(env),
-            (AgentKind::Codex, Some(env)) => codex_draft(env),
-            (AgentKind::Devin, Some(env)) => devin_draft(env),
-            (AgentKind::GrokBuild, Some(env)) => cursor_draft(env),
-            (AgentKind::Antigravity, Some(env)) => antigravity_draft(env),
-            (AgentKind::WorkersAi, Some(env)) => env.workers_ai_settings.clone(),
+        let mut picks = match self.find_env(env_path) {
+            Some(env) if !matches!(agent, AgentKind::Droid | AgentKind::Registry(_)) => {
+                next_picks(env, agent)
+            }
             _ => Vec::new(),
         };
         if !extra.is_empty() {
             for (s, v) in extra {
                 // The effort remembered went with the model remembered.
-                claude_settings
-                    .retain(|(d, _)| *d != s && !(s == Setting::Model && *d == Setting::Effort));
-                claude_settings.push((s, v));
+                picks.retain(|(d, _)| *d != s && !(s == Setting::Model && *d == Setting::Effort));
+                picks.push((s, v));
             }
         }
         // The model first, also with nothing picked: an agent checks a
         // reasoning level against the model it is on, and would skip one that
         // only the remembered model has.
-        claude_settings.sort_by_key(|(s, _)| *s != Setting::Model);
+        picks.sort_by_key(|(s, _)| *s != Setting::Model);
         thread.update(cx, |t, cx| {
             // Queued until the session exists, then sent with `initialize_session`
             // (Droid) or one by one before the first prompt (the ACP agents).
@@ -1677,7 +1707,7 @@ impl Shell {
                     }
                 }
             }
-            for (s, value) in &claude_settings {
+            for (s, value) in &picks {
                 t.set_setting(*s, value, cx);
             }
         });
@@ -1800,6 +1830,7 @@ impl Shell {
             }
         }
         self.apply_env_settings(&env_path, agent, Vec::new(), &thread, cx);
+        spend_picks(self.env_mut(), agent);
         self.attach(&env_path, &id, thread, window, cx);
         self.save_transcript(&env_path, &id, cx);
         self.note_active_tab(cx);
@@ -1918,34 +1949,8 @@ impl Shell {
 
     /// The Droid settings picked on an environment's New session tab, over the defaults.
     pub(super) fn draft_settings_for(&self, env_path: &Path) -> Option<NativeSettings> {
-        if !catalog::droid_native() {
-            return None;
-        }
         let env = self.find_env(env_path)?;
-        let catalog = catalog::current();
-        let mut settings = catalog.defaults.clone();
-        for (s, v) in &env.draft_settings {
-            crate::agent::apply_setting(&mut settings, &catalog.models, *s, v);
-        }
-        if !catalog.models.is_empty() {
-            let model = catalog
-                .models
-                .iter()
-                .find(|m| m.id == settings.model_id && m.disabled.is_none());
-            match model {
-                None => {
-                    settings.model_id.clear();
-                    settings.reasoning_effort.clear();
-                }
-                Some(m)
-                    if !m.efforts.is_empty() && !m.efforts.contains(&settings.reasoning_effort) =>
-                {
-                    settings.reasoning_effort = m.default_effort.clone().unwrap_or_default();
-                }
-                Some(_) => {}
-            }
-        }
-        Some(settings)
+        model_default::droid_settings(&next_picks(env, AgentKind::Droid))
     }
 
     /// The session the composer writes to, when it is running.
@@ -2011,99 +2016,7 @@ impl Shell {
         if env.remote.is_some() {
             return self.server_draft_choices(env, agent, s);
         }
-        match agent {
-            AgentKind::Droid => {
-                if s == Setting::Fast {
-                    return None;
-                }
-                let settings = self.draft_settings_for(env_path)?;
-                let models = &catalog::current().models;
-                if s == Setting::Model && models.is_empty() {
-                    return None;
-                }
-                Some(crate::agent::setting_options(&settings, models, s))
-            }
-            AgentKind::Claude => {
-                let options = catalog::claude_options();
-                let o = crate::agent::acp_option(&options, s)?;
-                let (mut current, choices) = crate::agent::acp_setting_options(o, s);
-                if let Some((_, v)) = env.claude_settings.iter().find(|(d, _)| *d == s)
-                    && choices.iter().any(|c| c.id == *v)
-                {
-                    current = v.clone();
-                }
-                Some((current, choices))
-            }
-            AgentKind::OpenCode => {
-                let options = catalog::opencode_options();
-                let draft = opencode_draft(env);
-                let picked =
-                    |s: Setting| draft.iter().find(|(d, _)| *d == s).map(|(_, v)| v.clone());
-                // Reasoning levels are per model: the cached ones are the default model's.
-                if s == Setting::Effort
-                    && let Some(model) = picked(Setting::Model)
-                    && crate::agent::acp_option(&options, Setting::Model)
-                        .is_some_and(|o| o.current != model)
-                {
-                    return None;
-                }
-                let o = crate::agent::acp_option(&options, s)?;
-                let (mut current, choices) = crate::agent::acp_setting_options(o, s);
-                if let Some(v) = picked(s).filter(|v| choices.iter().any(|c| c.id == *v)) {
-                    current = v;
-                }
-                Some((current, choices))
-            }
-            // Antigravity's thinking levels may be per model too, so it goes
-            // the way Codex does.
-            AgentKind::Codex | AgentKind::Antigravity => {
-                let (options, draft) = if agent == AgentKind::Codex {
-                    (catalog::codex_options(), codex_draft(env))
-                } else {
-                    (catalog::antigravity_options(), antigravity_draft(env))
-                };
-                let picked =
-                    |s: Setting| draft.iter().find(|(d, _)| *d == s).map(|(_, v)| v.clone());
-                // Reasoning levels are per model: the cached ones are the default model's.
-                if s == Setting::Effort
-                    && let Some(model) = picked(Setting::Model)
-                    && crate::agent::acp_option(&options, Setting::Model)
-                        .is_some_and(|o| o.current != model)
-                {
-                    return None;
-                }
-                let o = crate::agent::acp_option(&options, s)?;
-                let (mut current, choices) = crate::agent::acp_setting_options(o, s);
-                if let Some(v) = picked(s).filter(|v| choices.iter().any(|c| c.id == *v)) {
-                    current = v;
-                }
-                Some((current, choices))
-            }
-            // Devin's and Grok Build's mode and model; they have no reasoning levels.
-            AgentKind::Devin | AgentKind::GrokBuild => {
-                let (options, draft) = if agent == AgentKind::Devin {
-                    (catalog::devin_options(), devin_draft(env))
-                } else {
-                    (catalog::grok_build_options(), cursor_draft(env))
-                };
-                let o = crate::agent::acp_option(&options, s)?;
-                let (mut current, choices) = crate::agent::acp_setting_options(o, s);
-                if let Some((_, v)) = draft
-                    .iter()
-                    .find(|(d, v)| *d == s && choices.iter().any(|c| c.id == *v))
-                {
-                    current = v.clone();
-                }
-                Some((current, choices))
-            }
-            AgentKind::WorkersAi => {
-                let options = crate::agent::workers_ai::draft_options(&env.workers_ai_settings);
-                crate::agent::acp_option(&options, s)
-                    .map(|o| crate::agent::acp_setting_options(o, s))
-            }
-            // Nothing is cached for it: its options come from its first session.
-            AgentKind::Registry(_) => None,
-        }
+        model_default::choices(agent, &next_picks(env, agent), s)
     }
 
     /// The label a chip shows for a setting's value.
@@ -2136,7 +2049,8 @@ impl Shell {
     }
 
     /// Picks a setting for the composer's session, or for the next one. Either way
-    /// the environment remembers it, so its next session starts the same.
+    /// the environment remembers it, so its next session starts the same, unless
+    /// the agent has a default model: then a running session keeps it to itself.
     pub(super) fn choose_setting(&mut self, s: Setting, value: &str, cx: &mut Context<Self>) {
         let agent = self.composer_agent();
         // Picking the model a running session is on: the next session gets
@@ -2157,7 +2071,10 @@ impl Shell {
         } else if self.composer_in_session() {
             return;
         }
-        if self.has_projects() {
+        if self.has_projects()
+            && !(self.composer_thread().is_some()
+                && self.pick_stays_in_session(&self.env().path, agent, s))
+        {
             let path = self.env().path.clone();
             self.remember_setting(&path, agent, s, value, cx);
             if let Some(effort) = live_effort {
@@ -2165,6 +2082,70 @@ impl Shell {
             }
         }
         cx.notify();
+    }
+
+    /// Whether a pick made in a running session is not remembered for the next
+    /// one, which starts on the agent's default model.
+    pub(super) fn pick_stays_in_session(
+        &self,
+        env_path: &Path,
+        agent: AgentKind,
+        s: Setting,
+    ) -> bool {
+        matches!(s, Setting::Model | Setting::Effort)
+            && self
+                .find_env(env_path)
+                .is_some_and(|env| model_default::picks_are_spent(env, agent))
+    }
+
+    /// Sets what new sessions of `agent` start on, or clears it.
+    pub(super) fn set_model_default(
+        &mut self,
+        agent: AgentKind,
+        default: Option<crate::settings::ModelDefault>,
+        cx: &mut Context<Self>,
+    ) {
+        // A failed write is logged, and the default holds for this run.
+        let _ = crate::settings::set_model_default(agent, default);
+        self.model_default_changed(agent, cx);
+    }
+
+    /// A new default counts everywhere at once: what the environments
+    /// remember for `agent` goes.
+    pub(super) fn model_default_changed(&mut self, agent: AgentKind, cx: &mut Context<Self>) {
+        for env in self.projects.iter_mut().flat_map(|p| &mut p.environments) {
+            spend_picks(env, agent);
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    /// The default the model menu can set for `agent`: what it shows now.
+    /// `None` on a server, and before the agent's models are known.
+    pub(super) fn default_on_offer(
+        &self,
+        agent: AgentKind,
+        cx: &gpui::App,
+    ) -> Option<crate::settings::ModelDefault> {
+        if !model_default::supported(agent) || !self.has_projects() || self.env().remote.is_some() {
+            return None;
+        }
+        let (model, _) = self.agent_choices(agent, Setting::Model, cx)?;
+        if model.is_empty() {
+            return None;
+        }
+        // A session says what it is on. Before one, a level nobody picked is
+        // left to the agent.
+        let reasoning = if agent == self.composer_agent() && self.composer_thread().is_some() {
+            self.setting_choices(Setting::Effort, cx).map(|(v, _)| v)
+        } else {
+            next_picks(self.env(), agent)
+                .into_iter()
+                .find(|(s, _)| *s == Setting::Effort)
+                .map(|(_, v)| v)
+        }
+        .filter(|v| !v.is_empty());
+        Some(crate::settings::ModelDefault { model, reasoning })
     }
 
     /// What the next `agent` session of the environment at `env_path` starts with.
@@ -2186,21 +2167,8 @@ impl Shell {
         // environment has a model of its own. A server's models are its own:
         // they neither come from nor go to this machine's picks.
         let local_opencode = agent == AgentKind::OpenCode && env.remote.is_none();
-        let inherited = local_opencode.then(|| opencode_draft(env));
-        let draft = match agent {
-            AgentKind::Droid => &mut env.draft_settings,
-            AgentKind::Claude => &mut env.claude_settings,
-            AgentKind::OpenCode => &mut env.opencode_settings,
-            AgentKind::Codex => &mut env.codex_settings,
-            AgentKind::Devin => &mut env.devin_settings,
-            AgentKind::GrokBuild => &mut env.cursor_settings,
-            AgentKind::Antigravity => &mut env.antigravity_settings,
-            AgentKind::WorkersAi => &mut env.workers_ai_settings,
-            AgentKind::Registry(id) => env
-                .registry_settings
-                .entry(id.as_str().to_string())
-                .or_default(),
-        };
+        let inherited = local_opencode.then(|| next_picks(env, agent));
+        let draft = agent_draft_mut(env, agent);
         put_in_draft(
             draft,
             shown.as_deref(),
@@ -2209,8 +2177,12 @@ impl Shell {
             value,
         );
         // Other environments' next OpenCode sessions start on this model too.
-        if local_opencode && matches!(s, Setting::Model | Setting::Effort) {
-            let model_settings = opencode_draft(env)
+        // With a default they start on that.
+        if local_opencode
+            && matches!(s, Setting::Model | Setting::Effort)
+            && !model_default::picks_are_spent(env, agent)
+        {
+            let model_settings = next_picks(env, agent)
                 .into_iter()
                 .filter(|(d, _)| matches!(d, Setting::Model | Setting::Effort));
             catalog::remember_opencode_pick(model_settings.collect());
@@ -2324,34 +2296,18 @@ impl Shell {
         cx.notify();
     }
 
-    /// Back to `agent`'s defaults, for the composer's session (when it is
-    /// `agent`'s) and the next ones.
+    /// Back to `agent`'s defaults (the user's, else its own), for the composer's
+    /// session (when it is `agent`'s) and the next ones.
     pub(super) fn reset_settings(&mut self, agent: AgentKind, cx: &mut Context<Self>) {
         if !self.has_projects() {
             return;
         }
         {
-            let env = self.env_mut();
             // Only what the model menu shows; the permission level stays.
-            let model_menu =
-                |s: &Setting| matches!(s, Setting::Model | Setting::Effort | Setting::Fast);
-            match agent {
-                AgentKind::Droid => env.draft_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::Claude => env.claude_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::OpenCode => {
-                    env.opencode_settings.retain(|(s, _)| !model_menu(s));
-                    catalog::remember_opencode_pick(Vec::new());
-                }
-                AgentKind::Codex => env.codex_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::Devin => env.devin_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::GrokBuild => env.cursor_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::Antigravity => env.antigravity_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::WorkersAi => env.workers_ai_settings.retain(|(s, _)| !model_menu(s)),
-                AgentKind::Registry(id) => {
-                    if let Some(picks) = env.registry_settings.get_mut(id.as_str()) {
-                        picks.retain(|(s, _)| !model_menu(s));
-                    }
-                }
+            agent_draft_mut(self.env_mut(), agent)
+                .retain(|(s, _)| !matches!(s, Setting::Model | Setting::Effort | Setting::Fast));
+            if agent == AgentKind::OpenCode {
+                catalog::remember_opencode_pick(Vec::new());
             }
         }
         self.save(cx);
@@ -2361,7 +2317,12 @@ impl Shell {
             .composer_thread()
             .filter(|t| agent == self.composer_agent() && !t.read(cx).is_remote())
         {
-            let defaults: Vec<(Setting, String)> = match agent {
+            let own = model_default::usable(agent).map(|d| {
+                let mut picks = Vec::new();
+                model_default::fill(&mut picks, &d);
+                picks
+            });
+            let mut defaults: Vec<(Setting, String)> = match agent {
                 AgentKind::Droid => {
                     let d = &catalog::current().defaults;
                     [Setting::Model, Setting::Effort]
@@ -2412,10 +2373,21 @@ impl Shell {
                 // Nothing cached to go back to.
                 AgentKind::Registry(_) => Vec::new(),
             };
+            let has_own = own.is_some();
+            if let Some(own) = own {
+                model_default::drop_picks(&mut defaults);
+                defaults.splice(0..0, own);
+            }
             thread.update(cx, |t, cx| {
+                let mut moved = false;
                 for (s, v) in defaults {
-                    if t.setting(s).is_some_and(|(current, _)| current != v) {
+                    let Some((current, _)) = t.setting(s) else {
+                        continue;
+                    };
+                    // Another model may bring a reasoning level of its own.
+                    if current != v || (has_own && moved && s == Setting::Effort) {
                         t.set_setting(s, &v, cx);
+                        moved |= s == Setting::Model;
                     }
                 }
             });
@@ -3146,29 +3118,43 @@ fn write_transcript(path: &Path, t: &crate::agent::Transcript) -> std::io::Resul
     crate::durable::write_private(path, &bytes)
 }
 
-/// The Codex settings an environment's next session starts with, the model first:
-/// the reasoning levels on offer depend on it. A model Codex no longer offers is
-/// dropped, since setting it would only fail.
-pub(super) fn codex_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    offered_draft(&env.codex_settings, &catalog::codex_options())
+/// What `env`'s next `agent` session starts with, the model first: the
+/// reasoning levels on offer depend on it. That is what was picked there, and
+/// under it the agent's default model, or for OpenCode without one the model
+/// last picked anywhere. A model the agent no longer offers is dropped, since
+/// setting it would only fail.
+pub(super) fn next_picks(env: &model::Environment, agent: AgentKind) -> Vec<(Setting, String)> {
+    let mut picks = agent_draft(env, agent).to_vec();
+    if env.remote.is_none() {
+        if let Some(default) = model_default::usable(agent) {
+            model_default::fill(&mut picks, &default);
+        } else if agent == AgentKind::OpenCode && !picks.iter().any(|(s, _)| *s == Setting::Model) {
+            for (s, v) in catalog::opencode_picked() {
+                if !picks.iter().any(|(d, _)| *d == s) {
+                    picks.push((s, v));
+                }
+            }
+        }
+    }
+    let options = match agent {
+        AgentKind::OpenCode => catalog::opencode_options(),
+        AgentKind::Codex => catalog::codex_options(),
+        AgentKind::Devin => catalog::devin_options(),
+        AgentKind::GrokBuild => catalog::grok_build_options(),
+        AgentKind::Antigravity => catalog::antigravity_options(),
+        AgentKind::Claude | AgentKind::Droid | AgentKind::WorkersAi | AgentKind::Registry(_) => {
+            Default::default()
+        }
+    };
+    offered_draft(&picks, &options)
 }
 
-/// The Devin settings an environment's next session starts with. Signed out,
-/// Devin offers no models, so a remembered one waits until it does.
-pub(super) fn devin_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    offered_draft(&env.devin_settings, &catalog::devin_options())
-}
-
-/// The Grok Build settings an environment's next session starts with, without a
-/// model Grok Build no longer offers.
-pub(super) fn cursor_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    offered_draft(&env.cursor_settings, &catalog::grok_build_options())
-}
-
-/// The Antigravity settings an environment's next session starts with, the
-/// model first: the thinking levels on offer may depend on it.
-pub(super) fn antigravity_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    offered_draft(&env.antigravity_settings, &catalog::antigravity_options())
+/// After a session of `agent` took `env`'s picks: the next one starts on the
+/// agent's default model, if it has one.
+pub(super) fn spend_picks(env: &mut model::Environment, agent: AgentKind) {
+    if model_default::picks_are_spent(env, agent) {
+        model_default::drop_picks(agent_draft_mut(env, agent));
+    }
 }
 
 /// `picked`, the model first, without a model the agent no longer offers.
@@ -3262,6 +3248,24 @@ pub(super) fn agent_draft(env: &model::Environment, agent: AgentKind) -> &[(Sett
     }
 }
 
+/// [`agent_draft`], to change it.
+fn agent_draft_mut(env: &mut model::Environment, agent: AgentKind) -> &mut Vec<(Setting, String)> {
+    match agent {
+        AgentKind::Droid => &mut env.draft_settings,
+        AgentKind::Claude => &mut env.claude_settings,
+        AgentKind::OpenCode => &mut env.opencode_settings,
+        AgentKind::Codex => &mut env.codex_settings,
+        AgentKind::Devin => &mut env.devin_settings,
+        AgentKind::GrokBuild => &mut env.cursor_settings,
+        AgentKind::Antigravity => &mut env.antigravity_settings,
+        AgentKind::WorkersAi => &mut env.workers_ai_settings,
+        AgentKind::Registry(id) => env
+            .registry_settings
+            .entry(id.as_str().to_string())
+            .or_default(),
+    }
+}
+
 /// [`Shell::queue_prompt`] for any environment: its agent and settings now.
 pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPrompt {
     QueuedPrompt {
@@ -3278,7 +3282,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
         opencode_settings: if env.remote.is_some() {
             env.opencode_settings.clone()
         } else {
-            opencode_draft(env)
+            next_picks(env, AgentKind::OpenCode)
         },
         codex_settings: env.codex_settings.clone(),
         devin_settings: env.devin_settings.clone(),
@@ -3286,27 +3290,6 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
         antigravity_settings: env.antigravity_settings.clone(),
         workers_ai_settings: env.workers_ai_settings.clone(),
     }
-}
-
-/// The OpenCode settings an environment's next session starts with: its own
-/// picks, and where it has no model of its own, the model last picked anywhere.
-/// The model goes first: the reasoning levels on offer depend on it.
-pub(super) fn opencode_draft(env: &model::Environment) -> Vec<(Setting, String)> {
-    let mut draft = env.opencode_settings.clone();
-    if !draft.iter().any(|(s, _)| *s == Setting::Model) {
-        for (s, v) in catalog::opencode_picked() {
-            if !draft.iter().any(|(d, _)| *d == s) {
-                draft.push((s, v));
-            }
-        }
-    }
-    // A model OpenCode no longer offers (arakun now pins its list) would only fail.
-    let options = catalog::opencode_options();
-    if let Some(o) = crate::agent::acp_option(&options, Setting::Model) {
-        draft.retain(|(s, v)| *s != Setting::Model || o.options.iter().any(|c| c.id == *v));
-    }
-    draft.sort_by_key(|(s, _)| *s != Setting::Model);
-    draft
 }
 
 /// How long the recap may take; past it, the user has read the turns.
