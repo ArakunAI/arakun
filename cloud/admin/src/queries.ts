@@ -7,6 +7,8 @@ import { queryOptions, useMutation, useQueries, useQueryClient, type QueryClient
 import { api } from "./api";
 import { toast } from "./components/Toasts";
 import type {
+  AlertKind,
+  Alerts,
   BetaPlatform,
   BetaSignup,
   ClosedAnswer,
@@ -101,6 +103,11 @@ export const widgetReportsQuery = queryOptions({
 export const noticesQuery = queryOptions({
   queryKey: ["notices"],
   queryFn: () => api<NoticeRow[]>("GET", "notices"),
+});
+
+export const alertsQuery = queryOptions({
+  queryKey: ["alerts"],
+  queryFn: () => api<Alerts>("GET", "alerts"),
 });
 
 export const plansQuery = queryOptions({
@@ -429,6 +436,53 @@ export function useDeleteNotice() {
     onSuccess: async () => {
       await invalidate(client, [NOTICES, ANY_USER]);
       toast("Took back the notice");
+    },
+  });
+}
+
+/// A change to the Discord alerts. The Worker answers with the state after it,
+/// which goes in the cache as it is: KV can give a read right after a write
+/// the old value.
+function useAlertsChange<V>(mutationFn: (variables: V) => Promise<Alerts>, done?: (alerts: Alerts) => string | null) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async (alerts) => {
+      client.setQueryData(alertsQuery.queryKey, alerts);
+      await invalidate(client, []);
+      const text = done?.(alerts);
+      if (text) toast(text);
+    },
+  });
+}
+
+export function useConnectAlerts() {
+  return useAlertsChange(
+    (url: string) => api<Alerts>("PUT", "alerts/webhook", { url }),
+    () => "Connected Discord",
+  );
+}
+
+/// Posts a test. A failed one shows on the page, from the state.
+export function useTestAlerts() {
+  return useAlertsChange(
+    () => api<Alerts>("POST", "alerts/test"),
+    (alerts) => (alerts.failed ? null : "Sent a test to Discord"),
+  );
+}
+
+export function useSetAlertKind() {
+  return useAlertsChange(({ kind, on }: { kind: AlertKind; on: boolean }) => api<Alerts>("PUT", "alerts/kinds", { [kind]: on }));
+}
+
+export function useDisconnectAlerts() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>("DELETE", "alerts/webhook"),
+    onSuccess: async () => {
+      client.setQueryData(alertsQuery.queryKey, (old) => old && { ...old, webhook: null, failed: null });
+      await invalidate(client, []);
+      toast("Disconnected Discord");
     },
   });
 }

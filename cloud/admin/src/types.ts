@@ -211,7 +211,10 @@ export type LogAction =
   | "widget.list"
   | "widget.pull"
   | "widget.unpull"
-  | "widget.report.close";
+  | "widget.report.close"
+  | "alerts.connect"
+  | "alerts.disconnect"
+  | "alerts.kinds";
 
 /// A row of GET /admin/log.
 export interface LogEntry {
@@ -231,6 +234,16 @@ export interface LogPage {
   entries: LogEntry[];
   /// The `before` of the next page, or null on the last.
   next: number | null;
+}
+
+export type AlertKind = "access" | "beta" | "widgets" | "cloud" | "reminder";
+
+/// GET /admin/alerts: `state` in cloud/src/discord_alerts.ts. Never the webhook's URL.
+export interface Alerts {
+  webhook: { name: string } | null;
+  /// The last post, when it failed: `why` is a sentence to show.
+  failed: { at: number; why: string } | null;
+  kinds: Record<AlertKind, boolean>;
 }
 
 /// GET /admin/plans: `free` first.
