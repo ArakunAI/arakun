@@ -1,5 +1,5 @@
 ## overview
-arakun canvas: design frames are plain HTML/CSS files on canvas.arakun.dev, drawn by
+arakun canvas: design frames are plain HTML/CSS files on canvas.arakun.ai, drawn by
 lienzo (pixel-matched to Chrome). Topics: guide html | edit | ops | comp | assets |
 scene.
 
@@ -18,20 +18,21 @@ Workflow
 ## html
 The dialect: static HTML + CSS, no JavaScript (scripts, event handlers and forms do
 nothing). The frame is a viewport of its w×h in CSS px; the body is the frame.
-- Layout: block, inline, flex, grid (template areas, minmax, repeat(N, …)), tables,
-  position absolute/relative/fixed/sticky, transforms, z-index, overflow.
-- Paint: linear/radial gradients (also repeating), borders and radii, box/text
-  shadows, opacity, filter, backdrop-filter, mask, clip-path, mix-blend-mode,
-  object-fit, inline SVG and SVG/PNG/JPEG/WebP/GIF images.
-- Text: web fonts by @font-face or Google Fonts <link>; bundled: Inter, Geist,
-  Geist Mono, IBM Plex Sans/Mono, Instrument Sans/Serif, Space Grotesk, JetBrains
-  Mono, Archivo, Bricolage Grotesque, Hanken Grotesk. text-overflow: ellipsis.
-- CSS: custom properties, calc(), clamp(), @media on the frame size, @keyframes
-  (shot draws them finished; --t 0.5: that second).
-- Not there: conic-gradient, repeat(auto-fit|auto-fill), multi-column, line-clamp,
-  transitions, :hover states. Draw each state as its own frame.
-- Images: upload with `up file.png` and use the URL it prints. Relative paths
-  resolve against https://canvas.arakun.dev/.
+- Layout: block, inline, float, flex, grid (areas, minmax, auto-fit), tables,
+  positioning, 2D transforms, z-index, overflow.
+- Paint: linear/radial/conic gradients, borders, radii, outline, box/text
+  shadows, opacity, filter, backdrop-filter: blur(), mask, clip-path,
+  mix-blend-mode, object-fit, inline SVG and SVG/PNG/JPEG/WebP/GIF images.
+- Text: a font needs its Google Fonts <link> or @font-face. These work offline:
+  Inter, Geist, Geist Mono, IBM Plex Sans/Mono, Instrument Sans/Serif, Space
+  Grotesk, JetBrains Mono, Archivo, Bricolage Grotesque, Hanken Grotesk.
+- CSS: custom properties, calc(), clamp(), line-clamp, @media on the frame size,
+  @keyframes (shot draws them finished; --t 0.5: that second).
+- Not there: 3D transforms, translate/rotate/scale properties, nested rules,
+  min()/max() of percentages, multi-column, border-image, @container, transitions,
+  :hover (draw each state as a frame). The commands warn about what is not drawn.
+- Images: `up file.png` prints the URL to use. Relative paths resolve against
+  https://canvas.arakun.ai/.
 Tips: set `html,body{margin:0;height:100%}`; give the root a background; keep one
 <style> in <head>; prefer classes over long inline styles (edits stay short).
 

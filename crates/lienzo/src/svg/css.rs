@@ -1,186 +1,10 @@
-//! The slice of the CSS cascade SVG content needs: style sheets with `@scope`, custom
-//! properties with `var()` fallbacks, `calc()` over numbers and percentages, and colors
-//! including `color-mix(in srgb, …)` kept in float as Blink keeps them.
+//! CSS values as SVG content uses them: `var()` with fallbacks, `calc()` over numbers and
+//! percentages, and colors, including `color-mix(in srgb, …)`, kept in float as Blink keeps
+//! them.
 
 use std::collections::HashMap;
 
-use scraper::{ElementRef, Selector};
-
 use crate::value::split_top;
-
-struct Rule {
-    selector: Selector,
-    /// `@scope (…)`: the element or an ancestor must match
-    scope: Option<Selector>,
-    specificity: u32,
-    order: usize,
-    decls: Vec<(String, String, bool)>,
-}
-
-/// Author style rules, from `<style>` elements.
-#[derive(Default)]
-pub struct Sheet {
-    rules: Vec<Rule>,
-    /// `@keyframes name`: (offset, declarations) per keyframe selector, in source order
-    pub keyframes: HashMap<String, Vec<(f32, Vec<(String, String)>)>>,
-}
-
-fn strip_comments(css: &str) -> String {
-    let mut out = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(i) = rest.find("/*") {
-        out.push_str(&rest[..i]);
-        match rest[i + 2..].find("*/") {
-            Some(j) => rest = &rest[i + 2 + j + 2..],
-            None => return out,
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
-/// The block from `open` (a '{') to its matching '}'.
-fn block(s: &str, open: usize) -> Option<usize> {
-    let mut depth = 0;
-    for (i, b) in s.bytes().enumerate().skip(open) {
-        match b {
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
-/// States a static rendering never has.
-fn dynamic(sel: &str) -> bool {
-    [":hover", ":focus", ":active", ":visited", "::"]
-        .iter()
-        .any(|s| sel.contains(s))
-}
-
-impl Sheet {
-    pub fn parse(sources: &[String]) -> Sheet {
-        let mut sheet = Sheet::default();
-        let mut order = 0;
-        for s in sources {
-            sheet.parse_block(&strip_comments(s), None, &mut order);
-        }
-        sheet
-    }
-
-    fn parse_block(&mut self, css: &str, scope: Option<&str>, order: &mut usize) {
-        let mut rest = css;
-        while let Some(open) = rest.find('{') {
-            let Some(close) = block(rest, open) else {
-                return;
-            };
-            let prelude = rest[..open]
-                .rsplit(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_string();
-            let body = &rest[open + 1..close];
-            if let Some(p) = prelude.strip_prefix("@scope") {
-                // `@scope (root)`; a `to (limit)` is not modelled
-                let p = p.trim();
-                let root = p
-                    .strip_prefix('(')
-                    .and_then(|r| r.find(')').map(|e| r[..e].trim().to_string()));
-                self.parse_block(body, root.as_deref().or(scope), order);
-            } else if let Some(name) = prelude.strip_prefix("@keyframes") {
-                let mut frames = Vec::new();
-                let mut kb = body;
-                while let Some(o) = kb.find('{') {
-                    let Some(c) = block(kb, o) else { break };
-                    let decls: Vec<(String, String)> = crate::style::parse_decls(&kb[o + 1..c])
-                        .into_iter()
-                        .map(|d| (d.0, d.1))
-                        .collect();
-                    for sel in kb[..o].split(',') {
-                        let off = match sel.trim() {
-                            "from" => Some(0.),
-                            "to" => Some(1.),
-                            v => v
-                                .strip_suffix('%')
-                                .and_then(|n| n.trim().parse::<f32>().ok())
-                                .map(|n| n / 100.),
-                        };
-                        if let Some(off) = off {
-                            frames.push((off, decls.clone()));
-                        }
-                    }
-                    kb = &kb[c + 1..];
-                }
-                // a later @keyframes of the same name replaces the earlier one
-                self.keyframes.insert(name.trim().to_string(), frames);
-            } else if prelude.starts_with("@media")
-                || prelude.starts_with("@supports")
-                || prelude.starts_with("@layer")
-            {
-                self.parse_block(body, scope, order);
-            } else if !prelude.starts_with('@') {
-                let decls = crate::style::parse_decls(body);
-                for sel in split_top(&prelude, ',') {
-                    let sel = sel.trim();
-                    if sel.is_empty() || dynamic(sel) {
-                        continue;
-                    }
-                    let (text, scope_sel) = match scope {
-                        Some(root) if sel.contains(":scope") => {
-                            (sel.replace(":scope", &format!(":is({root})")), None)
-                        }
-                        Some(root) => (sel.to_string(), Selector::parse(root).ok()),
-                        None => (sel.to_string(), None),
-                    };
-                    let Ok(selector) = Selector::parse(&text) else {
-                        continue;
-                    };
-                    self.rules.push(Rule {
-                        selector,
-                        scope: scope_sel,
-                        specificity: crate::style::specificity(sel),
-                        order: *order,
-                        decls: decls.clone(),
-                    });
-                    *order += 1;
-                }
-            }
-            rest = &rest[close + 1..];
-        }
-    }
-
-    /// Declarations that apply to `el` as (important, specificity, order, name, value).
-    pub fn matching(&self, el: &ElementRef) -> Vec<(u32, u32, usize, String, String)> {
-        let mut out = Vec::new();
-        for r in &self.rules {
-            if !r.selector.matches(el) {
-                continue;
-            }
-            if let Some(scope) = &r.scope {
-                let mut in_scope = scope.matches(el);
-                let mut a = el.parent().and_then(ElementRef::wrap);
-                while !in_scope && let Some(p) = a {
-                    in_scope = scope.matches(&p);
-                    a = p.parent().and_then(ElementRef::wrap);
-                }
-                if !in_scope {
-                    continue;
-                }
-            }
-            for (k, v, imp) in &r.decls {
-                out.push((*imp as u32, r.specificity, r.order, k.clone(), v.clone()));
-            }
-        }
-        out
-    }
-}
 
 /// `var(--x, fallback)` substituted until none is left (None: an undefined variable
 /// without fallback, which makes the declaration invalid at computed-value time).
@@ -396,64 +220,6 @@ fn calc_atom(t: &[Tok], i: &mut usize) -> Option<Num> {
 /// A color as Blink holds it after parsing: float sRGB channels in [0, 1] and alpha.
 pub type Rgba = [f32; 4];
 
-const NAMED: &[(&str, u32)] = &[
-    ("black", 0x000000),
-    ("white", 0xffffff),
-    ("red", 0xff0000),
-    ("green", 0x008000),
-    ("blue", 0x0000ff),
-    ("yellow", 0xffff00),
-    ("orange", 0xffa500),
-    ("gray", 0x808080),
-    ("grey", 0x808080),
-    ("silver", 0xc0c0c0),
-    ("maroon", 0x800000),
-    ("purple", 0x800080),
-    ("fuchsia", 0xff00ff),
-    ("magenta", 0xff00ff),
-    ("lime", 0x00ff00),
-    ("olive", 0x808000),
-    ("navy", 0x000080),
-    ("teal", 0x008080),
-    ("aqua", 0x00ffff),
-    ("cyan", 0x00ffff),
-    ("darkgray", 0xa9a9a9),
-    ("darkgrey", 0xa9a9a9),
-    ("lightgray", 0xd3d3d3),
-    ("lightgrey", 0xd3d3d3),
-    ("dimgray", 0x696969),
-    ("gold", 0xffd700),
-    ("pink", 0xffc0cb),
-    ("brown", 0xa52a2a),
-    ("crimson", 0xdc143c),
-    ("tomato", 0xff6347),
-    ("coral", 0xff7f50),
-    ("salmon", 0xfa8072),
-    ("khaki", 0xf0e68c),
-    ("violet", 0xee82ee),
-    ("indigo", 0x4b0082),
-    ("tan", 0xd2b48c),
-    ("beige", 0xf5f5dc),
-    ("ivory", 0xfffff0),
-    ("whitesmoke", 0xf5f5f5),
-    ("gainsboro", 0xdcdcdc),
-    ("darkgreen", 0x006400),
-    ("darkblue", 0x00008b),
-    ("darkred", 0x8b0000),
-    ("skyblue", 0x87ceeb),
-    ("steelblue", 0x4682b4),
-    ("royalblue", 0x4169e1),
-    ("slategray", 0x708090),
-    ("orangered", 0xff4500),
-    ("forestgreen", 0x228b22),
-    ("seagreen", 0x2e8b57),
-    ("turquoise", 0x40e0d0),
-    ("chocolate", 0xd2691e),
-    ("firebrick", 0xb22222),
-    ("lightblue", 0xadd8e6),
-    ("hotpink", 0xff69b4),
-];
-
 fn legacy(r: f32, g: f32, b: f32, a: f32) -> Rgba {
     // SRGBLegacyToSRGB: the 0–255 channels over 255
     [r / 255., g / 255., b / 255., a]
@@ -531,14 +297,8 @@ pub fn color(s: &str, current: Rgba) -> Option<Rgba> {
             a,
         ));
     }
-    NAMED.iter().find(|(n, _)| *n == l).map(|(_, v)| {
-        legacy(
-            (v >> 16) as f32,
-            ((v >> 8) & 255) as f32,
-            (v & 255) as f32,
-            1.,
-        )
-    })
+    // names, hsl(), oklch() and the rest, as the page parses them
+    crate::value::parse_color(&l).map(|c| [c.r, c.g, c.b, c.a])
 }
 
 /// color-mix(in srgb, c1 [p1], c2 [p2]): premultiplied interpolation in float
@@ -633,20 +393,5 @@ mod tests {
         // 0.1·157 + 0.9·6 = 21.1, 0.1·240 + 0.9·17 = 39.3, 0.1·166 + 0.9·10 = 25.6
         assert_eq!((p.r, p.g, p.b), (21, 39, 26));
         assert_eq!(c[3], 1.);
-    }
-
-    #[test]
-    fn scoped_rules_match_inside_their_root() {
-        let doc = scraper::Html::parse_fragment(
-            r#"<svg class="iso"><path class="top"/></svg><svg><path class="top"/></svg>"#,
-        );
-        let sheet =
-            Sheet::parse(&["@scope (svg.iso) { :scope{--k:1} .top{fill:red} }".to_string()]);
-        let sel = Selector::parse("path").unwrap();
-        let paths: Vec<_> = doc.select(&sel).collect();
-        assert_eq!(sheet.matching(&paths[0]).len(), 1);
-        assert_eq!(sheet.matching(&paths[1]).len(), 0);
-        let svg = doc.select(&Selector::parse("svg").unwrap()).next().unwrap();
-        assert_eq!(sheet.matching(&svg)[0].3, "--k");
     }
 }

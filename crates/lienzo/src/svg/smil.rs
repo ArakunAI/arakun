@@ -776,7 +776,6 @@ mod tests {
         assert_eq!(of(&[("opacity", "0.5")], 500.)[0], "0.25");
         assert_eq!(of(&[], f64::INFINITY), ["1", "none"]);
     }
-
     #[test]
     fn numbers_as_blink_writes_them() {
         assert_eq!(path::number_string(188.0234), "188.023");

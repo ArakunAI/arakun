@@ -25,7 +25,7 @@ impl Bitmap {
         Bitmap {
             width,
             height,
-            px: vec![0; (width * height) as usize],
+            px: vec![0; crate::raster::raster_len(width, height)],
         }
     }
 }
@@ -92,24 +92,23 @@ fn tweak(filter: Filter, m: &Matrix) -> Filter {
 }
 
 impl ImagePipeline {
-    pub fn new(s: &ImageShader, ctm: &Matrix) -> ImagePipeline {
+    /// None when the matrix flattens the image, which then draws nothing.
+    pub fn new(s: &ImageShader, ctm: &Matrix) -> Option<ImagePipeline> {
         let mut c = *ctm;
         for m in &s.mats {
             c = super::shape::m44_concat(&c, m);
         }
-        let inv = Matrix::concat(&c, &s.local)
-            .invert()
-            .expect("invertible image matrix");
+        let inv = Matrix::concat(&c, &s.local).invert()?;
         let (w, h) = (s.image.width as f32, s.image.height as f32);
         let filter = tweak(s.filter, &inv);
-        ImagePipeline {
+        Some(ImagePipeline {
             image: s.image.clone(),
             matrix: Stage::new(&inv),
             tile: s.tile,
             inv: (1. / w, 1. / h),
             filter,
             opaque: s.opaque,
-        }
+        })
     }
 
     /// The tiling stages and gather_8888 at one sample point.
@@ -192,7 +191,7 @@ mod tests {
             opaque: false,
             mats: vec![],
         };
-        let p = ImagePipeline::new(&sh, &Matrix::I);
+        let p = ImagePipeline::new(&sh, &Matrix::I).unwrap();
         // device x 0 → image x -0.5 → wraps to column 2
         assert_eq!(p.shade(0, 0)[2], 2. * (1. / 255.));
         assert_eq!(p.shade(1, 1)[2], 3. * (1. / 255.));

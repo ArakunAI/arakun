@@ -28,6 +28,7 @@ mod share;
 mod sheet;
 mod shot;
 mod table;
+mod undrawn;
 mod up;
 mod write;
 

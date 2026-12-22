@@ -11,7 +11,7 @@
 //!   the size of its bounds plus the blur margin (clipped to the device clip), blurred, and
 //!   blitted with blitMask.
 
-use crate::raster::{Canvas8, Ink, IntRect, Op, Path, Rect, fill_path};
+use crate::raster::{Canvas8, IntRect, Op, Path, Rect, fill_path};
 
 /// An A8 mask; row bytes are the width.
 #[derive(Clone, Debug)]
@@ -514,11 +514,7 @@ pub fn rrect_nine(
             let small = super::rrect::RRect::from_rect_radii(small_r, rr.radii);
             // draw_rrect_into_mask: an AA path fill into a zeroed A8 mask at roundOut(rect)
             let mb = round_out(&small.rect);
-            let mut canvas = Canvas8::new(
-                IntRect::new(0, 0, mb.width(), mb.height()),
-                0,
-                Ink::Coverage,
-            );
+            let mut canvas = Canvas8::new(IntRect::new(0, 0, mb.width(), mb.height()), 0);
             let path = super::rrect::rrect_path(&small).translated(-mb.left as f32, -mb.top as f32);
             fill_path(&path, canvas.bounds, &mut canvas);
             let src = Mask {
@@ -629,11 +625,7 @@ pub fn path_mask(path: &Path, clip: IntRect, sigma: f32) -> Option<Mask> {
         clip.right + m,
         clip.bottom + m,
     ))?;
-    let mut canvas = Canvas8::new(
-        IntRect::new(0, 0, bounds.width(), bounds.height()),
-        0,
-        Ink::Coverage,
-    );
+    let mut canvas = Canvas8::new(IntRect::new(0, 0, bounds.width(), bounds.height()), 0);
     let p = path.translated(-bounds.left as f32, -bounds.top as f32);
     fill_path(&p, canvas.bounds, &mut canvas);
     let src = Mask {
