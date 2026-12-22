@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 use serde_json::json;
 
-use super::shot::MAX_SHOT_PX;
+use super::shot::{MAX_SHOT_PX, shot_time};
 use super::{Args, Ctx, Fail, Res, canvas_id, client, find_page, num, size};
 
 /// What `shot --page` scales by without `--scale`.
@@ -98,11 +98,12 @@ fn label(text: &str, w: u32, failed: bool) -> Result<Vec<u8>, String> {
     .map_err(|_| "lienzo could not draw a label (it panicked)".to_string())
 }
 
-/// `<page>` of `canvas`, every HTML frame rendered at `scale`, as one PNG at `out`:
-/// (width, height, bytes) of the file.
+/// `<page>` of `canvas`, every HTML frame rendered at `scale` and `time_ms` into its
+/// animations, as one PNG at `out`: (width, height, bytes) of the file.
 fn render_sheet(
     frames: &[(&client::FrameInfo, String)],
     scale: f32,
+    time_ms: f64,
     base: &str,
     out: &Path,
 ) -> Result<(u32, u32, u64), String> {
@@ -118,7 +119,7 @@ fn render_sheet(
             };
             // lienzo is young: a frame it chokes on is a dark tile, not a lost sheet.
             let drawn = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                lienzo::embed::render_html(html, w, h, &opts)
+                lienzo::embed::render_html_at(html, w, h, &opts, time_ms)
             }));
             match drawn {
                 Ok(r) => Tile {
@@ -178,6 +179,7 @@ fn slug(s: &str) -> String {
 /// `shot --page P --canvas C`: the contact sheet of the page.
 pub(super) fn shot_page<W: std::io::Write>(ctx: &mut Ctx<W>, a: &Args, scale: f32) -> Res {
     let page = a.val("--page").expect("the caller checked");
+    let time_ms = shot_time(a)?;
     let Some(canvas) = a.val("--canvas") else {
         return Err(Fail::Usage("shot", "--page needs --canvas C".into()));
     };
@@ -247,7 +249,7 @@ pub(super) fn shot_page<W: std::io::Write>(ctx: &mut Ctx<W>, a: &Args, scale: f3
     };
     let base = format!("{}/", client::base_url());
     let t0 = std::time::Instant::now();
-    let (w, h, bytes) = render_sheet(&frames, scale, &base, &out).map_err(Fail::Msg)?;
+    let (w, h, bytes) = render_sheet(&frames, scale, time_ms, &base, &out).map_err(Fail::Msg)?;
     if ctx.json {
         let list: Vec<_> = frames
             .iter()
