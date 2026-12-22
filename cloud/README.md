@@ -960,7 +960,8 @@ printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" |
 ## The admin panel
 
 `admin/` is a second Worker, `arakun-admin`, with its own package. It serves a React page
-for operators (users, cloud access, phone betas, machines, notices, the activity log).
+for operators (users, cloud access, phone betas, machines, notices, alerts in Discord,
+the activity log).
 Cloudflare Access sits in front of `admin.arakun.dev` and signs operators in; the panel
 has no sign-in of its own. The browser never holds `ADMIN_SECRET`: the admin Worker
 checks the operator, then forwards `/api/*` to this Worker's `/admin/*` routes over the
@@ -1754,8 +1755,8 @@ alert at the other.
 
 ### Alerts in Discord
 
-An operator can connect one Discord webhook, which hears of what needs one
-(`src/discord_alerts.ts`). Each kind is on until it is turned off:
+An operator can connect one Discord webhook on the admin panel's **Alerts** screen. It
+hears of what needs an operator (`src/discord_alerts.ts`). Each kind is on until it is turned off:
 
 | Kind | Posted |
 | --- | --- |
@@ -1768,7 +1769,7 @@ An operator can connect one Discord webhook, which hears of what needs one
 A title links to the page of the admin panel. A post pings no one, and has no email
 address and nothing a person wrote. While a webhook is connected, requests and sign-ups
 go only there, not to `CLOUD_REQUESTS_WEBHOOK` or `BETA_REQUESTS_WEBHOOK`, even with
-their kind off. `STAFF_WEBHOOK` is apart from this.
+their kind off. `STAFF_WEBHOOK` is apart from this. Without the panel, use curl:
 
 ```sh
 # the webhook's name, the last post if it failed, and the kinds; never the URL

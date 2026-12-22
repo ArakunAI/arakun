@@ -45,7 +45,13 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: "/widgets", label: "Widget reports", pending: "widgets" },
     ],
   },
-  { title: "Messages", items: [{ to: "/notices", label: "Notices" }] },
+  {
+    title: "Messages",
+    items: [
+      { to: "/notices", label: "Notices" },
+      { to: "/alerts", label: "Alerts" },
+    ],
+  },
   { title: "Log", items: [{ to: "/activity", label: "Activity" }] },
 ];
 

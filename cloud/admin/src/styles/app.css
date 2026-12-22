@@ -942,3 +942,18 @@ textarea.input {
   flex: 1;
   max-width: var(--reading-width);
 }
+
+/* Alerts: what a kind of alert is for, under its name. */
+
+label.row {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+label.row input {
+  accent-color: var(--color-accent);
+}
+
+.alert-about {
+  display: block;
+}

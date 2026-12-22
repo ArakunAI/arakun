@@ -95,6 +95,12 @@ function words({ action, detail }: LogEntry): string {
       break;
     case "widget.report.close":
       return "decided a widget report";
+    case "alerts.connect":
+      return "connected the Discord alerts";
+    case "alerts.disconnect":
+      return "disconnected the Discord alerts";
+    case "alerts.kinds":
+      return "changed which alerts Discord gets";
   }
   return String(action);
 }
@@ -108,7 +114,8 @@ function Entry({ entry }: { entry: LogEntry }) {
       {entry.account_id === null ? (
         // An operator's own change names no account when they have none.
         !entry.action.startsWith("operator.") &&
-        !entry.action.startsWith("widget.") && (
+        !entry.action.startsWith("widget.") &&
+        !entry.action.startsWith("alerts.") && (
           <span className="muted">everyone</span>
         )
       ) : (
