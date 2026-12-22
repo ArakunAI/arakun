@@ -16,6 +16,7 @@
 // gets a few a minute, on the feedback limit with keys of their own.
 
 import { record, type Operator } from "./admin_log";
+import { alertDiscord } from "./discord_alerts";
 import { error, isObject, jsonBody, now, type Env } from "./util";
 import { report as reportError } from "./telemetry";
 
@@ -59,10 +60,10 @@ interface VersionRow {
 }
 
 /// The answer for a public /widgets route, or null when the path is not one.
-export async function widgets(request: Request, env: Env, url: URL): Promise<Response | null> {
+export async function widgets(request: Request, env: Env, url: URL, ctx: ExecutionContext): Promise<Response | null> {
   const route = `${request.method} ${url.pathname}`;
   if (route === "GET /widgets") return index(env);
-  if (route === "POST /widgets/report") return report(request, env);
+  if (route === "POST /widgets/report") return report(request, env, ctx);
   if (route === "POST /widgets/installed") return installed(request, env);
   if (url.pathname === "/widgets" || url.pathname.startsWith("/widgets/")) return error(404, "not found");
   return null;
@@ -124,7 +125,7 @@ async function limited(request: Request, env: Env, what: string): Promise<Respon
   return error(429, "too many requests, try again in a minute");
 }
 
-async function report(request: Request, env: Env): Promise<Response> {
+async function report(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const stop = await limited(request, env, "widget-report");
   if (stop) return stop;
   const body = await jsonBody(request, MAX_BODY);
@@ -140,7 +141,20 @@ async function report(request: Request, env: Env): Promise<Response> {
   await env.DB.prepare("INSERT INTO widget_reports (widget_id, version, reason, created_at) VALUES (?, ?, ?, ?)")
     .bind(id, version, reason, now())
     .run();
+  ctx.waitUntil(tellOperators(env, id, version));
   return Response.json({ ok: true }, { status: 202 });
+}
+
+/// A report needs no sign-in, so only the first open one of a version is
+/// posted: many reports of one widget cannot flood the channel.
+async function tellOperators(env: Env, id: string, version: string): Promise<void> {
+  const open = await env.DB.prepare(
+    "SELECT COUNT(*) AS every, COUNT(*) FILTER (WHERE widget_id = ? AND version = ?) AS same FROM widget_reports WHERE closed_at IS NULL",
+  )
+    .bind(id, version)
+    .first<{ every: number; same: number }>();
+  if (open?.same !== 1) return;
+  await alertDiscord(env, "widgets", { title: `Widget reported: ${id} ${version}`, text: `Open reports: ${open.every}`, page: "/widgets" });
 }
 
 async function installed(request: Request, env: Env): Promise<Response> {

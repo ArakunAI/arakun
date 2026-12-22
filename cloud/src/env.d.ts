@@ -106,9 +106,11 @@ declare namespace Cloudflare {
     GITHUB_CLIENT_SECRET?: string;
     /// A Discord webhook URL, from `cf workers secrets update CLOUD_REQUESTS_WEBHOOK`:
     /// each new request for cloud access or Teams is posted there. Unset = no post.
+    /// Not used while a webhook is connected in the admin panel (discord_alerts.ts).
     CLOUD_REQUESTS_WEBHOOK?: string;
     /// A Discord webhook URL, from `cf workers secrets update BETA_REQUESTS_WEBHOOK`:
     /// each new sign-up for a phone app beta is posted there. Unset = no post.
+    /// Not used while a webhook is connected in the admin panel, as above.
     BETA_REQUESTS_WEBHOOK?: string;
     /// A Discord webhook URL, from `cf workers secrets update STAFF_WEBHOOK`: each
     /// change an operator makes (each row of the admin log) is posted there.

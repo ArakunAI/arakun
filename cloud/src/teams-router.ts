@@ -217,7 +217,7 @@ async function route(
     if (signup) return signup;
     const sent = await feedback(request, env, url, ctx);
     if (sent) return sent;
-    const widget = await widgets(request, env, url);
+    const widget = await widgets(request, env, url, ctx);
     if (widget) return widget;
     const machine = await machines(request, env, url, ctx);
     if (machine) return machine;

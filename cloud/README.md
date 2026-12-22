@@ -66,6 +66,8 @@ cloud/
                         GET /admin/log
   src/admin_lists.ts    GET /admin/users, GET /admin/users/<account_id>,
                         GET /admin/notices, GET /admin/plans
+  src/discord_alerts.ts alerts in Discord: the connected webhook, its kinds, the daily
+                        reminder, and the operator's /admin/alerts routes
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
                         and the operator's side of them
@@ -507,7 +509,8 @@ admin secret cannot grant flags or make sessions in production.
    ```
 
    Optionally, a Discord webhook URL that hears of each new request for cloud
-   access (see Cloud access). Without it, nothing is posted:
+   access (see Cloud access). Without it, nothing is posted. A webhook connected in the
+   admin panel takes its place (see Alerts in Discord):
 
    ```sh
    npx cf workers secrets update CLOUD_REQUESTS_WEBHOOK --worker arakun-cloud
@@ -1105,7 +1108,8 @@ Without one the answer is a 403 with `{"error": "github required"}`, and
 Settings › Account. The phone, Teams and paid plans don't need it, but asking for
 Teams does, for the same review.
 
-With `CLOUD_REQUESTS_WEBHOOK` set, each new request is posted to that Discord
+With `CLOUD_REQUESTS_WEBHOOK` set and no webhook connected in the admin panel (see
+Alerts in Discord), each new request is posted to that Discord
 webhook: the login, the GitHub ID, the account's age, public repositories and
 followers. Never the reason the person wrote, an email or a token.
 
@@ -1684,7 +1688,8 @@ The admin panel's **Phone betas** screen does this: it lists sign-ups by status 
 platform, copies one platform's emails at once to paste into the store, and asks
 before it admits or declines. Without the panel, use curl as below.
 
-With `BETA_REQUESTS_WEBHOOK` set, each new sign-up is posted to that Discord webhook,
+With `BETA_REQUESTS_WEBHOOK` set and no webhook connected in the admin panel (see
+Alerts in Discord), each new sign-up is posted to that Discord webhook,
 with the platform and the same public facts as a cloud access request. Never the
 email or a token.
 
@@ -1742,6 +1747,47 @@ so it is sent once and not every 15 minutes. The key is written only after Pusho
 took the notice, so one that failed is tried on the next run. A notice shows on a lock
 screen, so it carries totals only and never names an account; its link opens the
 admin panel's machines page, behind its sign-in.
+
+The Discord webhook of the next section gets the two alerts too, but not the summary. It
+has keys of its own (`alert:discord:…`), so a failure at one place never repeats the
+alert at the other.
+
+### Alerts in Discord
+
+An operator can connect one Discord webhook, which hears of what needs one
+(`src/discord_alerts.ts`). Each kind is on until it is turned off:
+
+| Kind | Posted |
+| --- | --- |
+| `access` | on a new request for cloud access, Teams or artifact sharing |
+| `beta` | on a new sign-up for a phone app beta |
+| `widgets` | on a widget report, when that version has no other open report |
+| `cloud` | with the two cloud alerts above |
+| `reminder` | once a day (04:17 UTC), how much has waited more than 24 hours; nothing when nothing has |
+
+A title links to the page of the admin panel. A post pings no one, and has no email
+address and nothing a person wrote. While a webhook is connected, requests and sign-ups
+go only there, not to `CLOUD_REQUESTS_WEBHOOK` or `BETA_REQUESTS_WEBHOOK`, even with
+their kind off. `STAFF_WEBHOOK` is apart from this.
+
+```sh
+# the webhook's name, the last post if it failed, and the kinds; never the URL
+auth | curl -fsS -H @- "https://<host>/admin/alerts"
+# connect a webhook: the URL is read from the terminal, so it stays out of the history
+read -rs WEBHOOK
+printf '{"url":"%s"}' "$WEBHOOK" > "$TMPDIR/webhook.json"
+auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d @"$TMPDIR/webhook.json" "https://<host>/admin/alerts/webhook"
+rm "$TMPDIR/webhook.json"
+# post a test, turn a kind off, disconnect
+auth | curl -fsS -X POST -H @- "https://<host>/admin/alerts/test"
+auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"beta":false}' "https://<host>/admin/alerts/kinds"
+auth | curl -fsS -X DELETE -H @- "https://<host>/admin/alerts/webhook"
+```
+
+The URL is kept in the `CONFIG` KV namespace (`discord_alerts:webhook`), so whoever can
+read that namespace in Cloudflare can post to the channel. If it leaks, delete the
+webhook in Discord and connect a new one. A change can take a minute to reach every
+Cloudflare location.
 
 Cloudflare's own bill is watched apart from this: in the dashboard, **Notifications**
 → **Add** → **Usage Based Billing**, for Containers and Workers, to the staff email.

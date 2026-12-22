@@ -14,13 +14,15 @@
 //
 // The cron triggers of cloudflare.config.ts run `scheduled`: once a day, it keeps
 // the Linear installs of quiet workspaces working, sends the cloud summary
-// (alerts.ts) and tells the owners of sleeping cloud machines before
+// (alerts.ts), reminds the operators of what waits (discord_alerts.ts) and
+// tells the owners of sleeping cloud machines before
 // Cloudflare removes their disks; every five minutes (in production), it sends
 // the account's Workers metrics to PostHog; every 15 minutes, it checks the
 // cloud alerts.
 
 import { checkCloud, dailyCloud } from "./alerts";
 import { sendWorkerMetrics } from "./cf_metrics";
+import { remind } from "./discord_alerts";
 import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
@@ -52,6 +54,7 @@ export default {
     } else if (controller.cron === DAILY) {
       job("keeping the Linear installs failed", () => keepWorkspaces(env));
       job("the daily cloud summary failed", () => dailyCloud(env, controller.scheduledTime));
+      job("the daily reminder failed", () => remind(env, controller.scheduledTime));
       job("the cloud disk check failed", () => checkDisks(env));
     } else {
       job("the cloud alerts check failed", () => checkCloud(env, controller.scheduledTime));

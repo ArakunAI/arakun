@@ -45,7 +45,10 @@ export type LogAction =
   | "widget.list"
   | "widget.pull"
   | "widget.unpull"
-  | "widget.report.close";
+  | "widget.report.close"
+  | "alerts.connect"
+  | "alerts.disconnect"
+  | "alerts.kinds";
 
 export interface Operator {
   id: number | null;
@@ -275,6 +278,12 @@ export function staffMessage(
         return `put the widget ${widget()} back`;
       case "widget.report.close":
         return "closed a widget report";
+      case "alerts.connect":
+        return "connected the Discord alerts to a webhook";
+      case "alerts.disconnect":
+        return "disconnected the Discord alerts";
+      case "alerts.kinds":
+        return "changed which alerts Discord gets";
     }
   })();
   return `${who} ${what}`;
