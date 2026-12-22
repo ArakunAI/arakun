@@ -2050,7 +2050,7 @@ impl CanvasView {
     fn right_kind(&self) -> Option<side::Right> {
         if self.chrome.hidden || self.canvas.is_none() {
             None
-        } else if self.inspected().is_some() {
+        } else if self.inspecting() {
             Some(side::Right::Fields)
         } else if self.remote.is_none() || self.selection.is_empty() {
             None

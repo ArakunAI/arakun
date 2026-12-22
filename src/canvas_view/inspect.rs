@@ -1,11 +1,12 @@
-//! The inspector for the element selected inside a frame: its text, layout, look, type,
+//! The inspector for the elements selected inside a frame: their text, layout, look, type,
 //! fill and stroke, read from lienzo's computed styles and edited as inline styles
 //! (`elements::Cmd`). The controls are the values: a number with a range is a row you
 //! drag (a click types in it), alignment is a 3×3 pad, padding and margin come in pairs
-//! that open to one field per side. Each change is one edit, shown at once and undone
-//! with Ctrl+Z.
+//! that open to one field per side. Each change goes to every selected element in one
+//! edit, shown at once and undone with Ctrl+Z.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
@@ -15,10 +16,10 @@ use gpui::{
 };
 use lienzo::embed::{NodeRef, Page};
 
-use super::elements::Cmd;
+use super::elements::{Cmd, Decls};
 use super::{CanvasView, side, tokens};
-use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
+use crate::canvas::{client, element};
 use crate::input::{InputEvent, TextInput};
 use crate::l10n::Text;
 use crate::t;
@@ -252,11 +253,6 @@ fn uneven(shorthand: &str, computed: &HashMap<&str, String>) -> bool {
     }
 }
 
-/// What the panel says when several elements are selected: edits go to the primary one.
-fn multi_note(extra: usize) -> Option<SharedString> {
-    (extra > 0).then(|| t!("canvas-view-multi-note", count = extra + 1))
-}
-
 /// Properties picked from a few values, shown as segmented controls.
 type Choice = &'static [(&'static str, &'static str)];
 
@@ -302,14 +298,18 @@ const SCRUB_SPAN: f32 = 240.;
 /// How far it moves before a press is a drag, not a click to type.
 const SCRUB_SLOP: f32 = 3.;
 
-/// The inspector's fields for the element they were made for.
+/// The inspector's fields for the elements they were made for.
 #[derive(Default)]
 pub(super) struct Fields {
-    /// The frame and element path they show, and the layout they last read.
+    /// The frame and the path of the element they were made for, the other elements
+    /// selected with it, and the layout they last read.
     of: Option<(String, Vec<u32>)>,
+    with: Vec<Vec<u32>>,
     version: u64,
-    inputs: Vec<(&'static Prop, Entity<TextInput>)>,
-    text: Option<Entity<TextInput>>,
+    /// What they show. It stays while a layout is on its way.
+    pub(super) shown: Option<Rc<Shown>>,
+    inputs: Vec<Input>,
+    text: Option<(Entity<TextInput>, gpui::Subscription)>,
     subs: Vec<gpui::Subscription>,
     /// The number being dragged, and the one being typed in.
     scrub: Option<Scrub>,
@@ -323,21 +323,60 @@ pub(super) struct Fields {
     pub(super) tokens: Option<&'static str>,
 }
 
+/// Where a field is typed in.
+struct Input {
+    prop: &'static Prop,
+    input: Entity<TextInput>,
+    /// What it was last filled with or sent as. Any other text in it is being typed, and
+    /// stays through a layout.
+    settled: SharedString,
+}
+
 impl Fields {
     pub(super) fn input(&self, key: &str) -> Option<&Entity<TextInput>> {
         self.inputs
             .iter()
-            .find(|(p, _)| p.key == key)
-            .map(|(_, i)| i)
+            .find(|i| i.prop.key == key)
+            .map(|i| &i.input)
     }
+}
+
+/// The selection as the panel shows it.
+pub(super) struct Shown {
+    /// The first element's name and tag, and how many are selected.
+    name: String,
+    tag: String,
+    count: usize,
+    values: Values,
+    /// The color tokens it can take.
+    pub(super) colors: Vec<tokens::Token>,
 }
 
 /// What the fields show: the element's computed styles, and the token each of its colors
 /// comes from, by field.
+#[derive(Default)]
 struct Values {
     styles: HashMap<&'static str, String>,
     tokens: HashMap<&'static str, String>,
+    /// The fields that hold another value in another selected element, and the shorthands
+    /// whose sides differ in one of them.
+    mixed: HashSet<&'static str>,
+    uneven: HashSet<&'static str>,
 }
+
+/// The properties behind the controls that are no field: segments, toggles, the pad and
+/// the steps of the shadow.
+const CONTROLS: &[&str] = &[
+    "display",
+    "flex-direction",
+    "flex-wrap",
+    "justify-content",
+    "justify-items",
+    "align-items",
+    "overflow",
+    "box-shadow",
+    "text-align",
+];
 
 impl std::ops::Deref for Values {
     type Target = HashMap<&'static str, String>;
@@ -347,11 +386,40 @@ impl std::ops::Deref for Values {
     }
 }
 
-/// A field's value as the inspector shows it: a color by its token's name.
+/// A field's value as the inspector shows it: a color by its token's name, nothing for one
+/// that differs between the selected elements.
 fn value(p: &Prop, c: &Values) -> String {
+    if c.mixed.contains(p.key) {
+        return String::new();
+    }
     match c.tokens.get(p.key) {
         Some(name) => name.clone(),
         None => plain(p, c),
+    }
+}
+
+impl Input {
+    /// Puts the field's value in, or says that it is mixed. It is selected in a field one
+    /// is in, so typing replaces it.
+    fn fill(&mut self, c: &Values, focused: bool, cx: &mut Context<CanvasView>) {
+        let p = self.prop;
+        let empty = match p.write {
+            _ if !c.mixed.contains(p.key) => p.label.get(),
+            // the word doesn't fit in the field of a single side or corner
+            Write::Sides(_, [_]) => "–".into(),
+            _ => t!("canvas-view-mixed"),
+        };
+        self.settled = value(p, c).into();
+        let text = self.settled.clone();
+        self.input.update(cx, |i, cx| {
+            i.set_placeholder(empty, cx);
+            i.set_text(text, cx);
+            if focused {
+                i.select_all_text(cx);
+            } else {
+                i.caret_to_start(cx);
+            }
+        });
     }
 }
 
@@ -405,8 +473,8 @@ fn scrubbed((min, max, step): (f32, f32, f32), v0: f32, dx: f32) -> f32 {
     v.clamp(min.min(v0), max.max(v0))
 }
 
-/// The style edit a confirmed value makes, or None when it is not a value.
-fn edit(p: &Prop, typed: &str, computed: &HashMap<&str, String>) -> Option<Cmd> {
+/// The declarations a confirmed value sets, or None when it is not a value.
+fn edit(p: &Prop, typed: &str, computed: &HashMap<&str, String>) -> Option<Decls> {
     let typed = if p.key == "opacity" {
         match typed
             .trim()
@@ -420,26 +488,82 @@ fn edit(p: &Prop, typed: &str, computed: &HashMap<&str, String>) -> Option<Cmd> 
         typed.to_string()
     };
     match p.write {
-        Write::Own => Some(Cmd::Style {
-            prop: p.key,
-            value: props::css(p.kind, &typed)?,
-        }),
+        Write::Own => Some(vec![(p.key, props::css(p.kind, &typed)?)]),
         Write::Sides(shorthand, which) => {
             let now = computed.get(shorthand).map_or("", String::as_str);
             let v = props::css(Kind::Px, &with_sides(now, which, &typed))?;
             let mut decls = vec![(shorthand, v)];
             decls.extend(longhands(shorthand).map(|l| (l, String::new())));
-            Some(Cmd::Styles(decls))
+            // a width alone draws nothing on an element that has no border yet
+            if p.key == "border-width" && !has_border(computed) {
+                decls.push(("border-style", "solid".into()));
+            }
+            Some(decls)
         }
     }
 }
 
+/// What `typed` in the field `key` sets on each element of `paths`: a token goes by its
+/// name, and an element that has the value already is left alone. None when it is not a
+/// value.
+pub(super) fn field_edits(
+    page: &Page,
+    paths: &[Vec<u32>],
+    key: &str,
+    typed: &str,
+    canvas: &[client::Token],
+) -> Option<Vec<(Vec<u32>, Decls)>> {
+    let (p, typed) = (at(key), typed.trim());
+    let mut out = Vec::new();
+    for path in paths {
+        let Some(n) = page.node_at_path(path) else {
+            continue;
+        };
+        let c = computed(page, n);
+        if typed == value(p, &c) {
+            continue;
+        }
+        let decls = if typed.starts_with("--") {
+            edit(p, &tokens::css(page, n, canvas, typed)?, &c)
+        } else {
+            edit(p, typed, &c)
+        };
+        out.push((path.clone(), decls?));
+    }
+    Some(out)
+}
+
+/// The values of one element.
 fn computed(page: &Page, n: NodeRef) -> Values {
     let styles = page.computed(n).into_iter().collect();
+    let tokens = tokens::used(page, n, &styles);
+    let uneven = ["padding", "margin", "border-radius"]
+        .into_iter()
+        .filter(|s| uneven(s, &styles))
+        .collect();
     Values {
-        tokens: tokens::used(page, n, &styles),
         styles,
+        tokens,
+        uneven,
+        mixed: HashSet::new(),
     }
+}
+
+/// The values of several elements: the first one's, with what the others have otherwise
+/// marked in the fields and left out of the other controls.
+fn shared(page: &Page, nodes: &[NodeRef]) -> Values {
+    let mut all = nodes.iter().map(|&n| computed(page, n));
+    let mut c = all.next().unwrap_or_default();
+    let (mut mixed, mut unlike) = (HashSet::new(), Vec::new());
+    for o in all {
+        let unlike_field = |p: &&Prop| value(p, &o) != value(p, &c);
+        mixed.extend(PROPS.iter().filter(unlike_field).map(|p| p.key));
+        unlike.extend(CONTROLS.iter().filter(|k| o.get(*k) != c.get(*k)));
+        c.uneven.extend(o.uneven);
+    }
+    c.mixed = mixed;
+    c.styles.retain(|k, _| !unlike.contains(&k));
+    c
 }
 
 impl CanvasView {
@@ -451,70 +575,96 @@ impl CanvasView {
         Some((page, n))
     }
 
-    /// Makes the fields for a newly selected element, and brings the ones nobody is
-    /// typing in up to date after a layout.
+    /// Whether the panel holds the selected elements' fields. They stay while the page is
+    /// away being laid out again: an edit doesn't close the panel for a moment.
+    pub(super) fn inspecting(&self) -> bool {
+        let e = &self.elements;
+        let away = || {
+            let of = e.frame.as_deref().filter(|_| e.path.is_some());
+            e.fields.shown.is_some() && of.is_some_and(|id| self.element_adopts(id))
+        };
+        self.inspected().is_some() || away()
+    }
+
+    /// The canvas's design tokens, which any field takes by name.
+    pub(super) fn canvas_tokens(&self) -> &[client::Token] {
+        self.remote.as_ref().map_or(&[], |r| &r.tokens)
+    }
+
+    /// Reads the selection again when it or its layout changed: makes the fields for a
+    /// newly selected element, and brings the ones nobody is typing in up to date.
     fn ensure_fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // a number typed in and left without Enter goes back to its row
+        let fields = &mut self.elements.fields;
+        if let Some(key) = fields.editing
+            && fields
+                .input(key)
+                .is_none_or(|i| !i.focus_handle(cx).is_focused(window))
+        {
+            fields.editing = None;
+        }
         let Some((page, n)) = self.inspected() else {
-            self.elements.fields = Fields::default();
+            if !self.inspecting() {
+                self.elements.fields = Fields::default();
+            }
             return;
         };
         let of = self.elements.frame.clone().map(|f| (f, page.path(n)));
-        let c = computed(page, n);
-        let text = element::editable_text(page, n);
-        if self.elements.fields.of != of {
-            let mut fields = Fields {
+        let new = self.elements.fields.of != of;
+        let (version, with) = (self.elements.version, &self.elements.also);
+        if !new && self.elements.fields.version == version && self.elements.fields.with == *with {
+            return;
+        }
+        let nodes = self.chosen();
+        let shown = Rc::new(Shown {
+            name: page.display_name(n),
+            tag: page.tag(n).to_string(),
+            count: nodes.len(),
+            values: shared(page, &nodes),
+            colors: tokens::colors(&page.variables(n), self.canvas_tokens()),
+        });
+        // the text of one element, not the first of several
+        let text = (nodes.len() == 1)
+            .then(|| element::editable_text(page, n))
+            .flatten();
+        let with = with.clone();
+        if new {
+            let advanced = self.elements.fields.advanced;
+            self.elements.fields = Fields {
                 of,
-                version: self.elements.version,
-                advanced: self.elements.fields.advanced,
+                advanced,
                 ..Fields::default()
             };
             for p in PROPS {
-                let v = value(p, &c);
-                let input = cx.new(|cx| {
-                    let mut i = TextInput::new(p.label.get(), cx);
-                    i.set_text(v, cx);
-                    i.caret_to_start(cx);
-                    i
+                let input = cx.new(|cx| TextInput::new(p.label.get(), cx));
+                let sub = cx.subscribe_in(&input, window, move |this: &mut Self, i, ev, w, cx| {
+                    this.field_event(p, i, ev, w, cx)
                 });
-                let sub = cx.subscribe_in(
-                    &input,
-                    window,
-                    move |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
-                        InputEvent::Submit => {
-                            let typed = input.read(cx).text().to_string();
-                            this.elements.fields.editing = None;
-                            this.submit_field(p, &typed, cx);
-                        }
-                        // a name typed in a color field opens its tokens, and searches them
-                        InputEvent::Changed
-                            if p.kind == Kind::Color
-                                && input.focus_handle(cx).is_focused(window) =>
-                        {
-                            if input.read(cx).text().starts_with("--") {
-                                this.elements.fields.tokens = Some(p.key);
-                            }
-                            cx.notify();
-                        }
-                        InputEvent::Cancel => {
-                            let now = this
-                                .inspected()
-                                .map(|(page, n)| value(p, &computed(page, n)))
-                                .unwrap_or_default();
-                            this.elements.fields.editing = None;
-                            this.elements.fields.tokens = None;
-                            input.update(cx, |i, cx| {
-                                i.set_text(now, cx);
-                                i.caret_to_start(cx);
-                            });
-                            cx.notify();
-                        }
-                        _ => {}
-                    },
-                );
-                fields.subs.push(sub);
-                fields.inputs.push((p, input));
+                self.elements.fields.subs.push(sub);
+                self.elements.fields.inputs.push(Input {
+                    prop: p,
+                    input,
+                    settled: SharedString::default(),
+                });
             }
-            if let Some(t) = text {
+        }
+        let fields = &mut self.elements.fields;
+        (fields.version, fields.with) = (version, with);
+        for i in &mut fields.inputs {
+            let focused = i.input.focus_handle(cx).is_focused(window);
+            if !focused || i.input.read(cx).text() == &*i.settled {
+                i.fill(&shown.values, focused, cx);
+            }
+        }
+        fields.shown = Some(shown);
+        match (&fields.text, text) {
+            (Some((input, _)), Some(t)) => {
+                if !input.focus_handle(cx).is_focused(window) && input.read(cx).text() != t {
+                    input.update(cx, |i, cx| i.set_text(t, cx));
+                }
+            }
+            (_, None) => fields.text = None,
+            (None, Some(t)) => {
                 let input = cx.new(|cx| {
                     let mut i = TextInput::new("Text", cx).multiline(1, 6);
                     i.set_text(t, cx);
@@ -526,51 +676,67 @@ impl CanvasView {
                         this.submit_text(&typed, cx);
                     }
                 });
-                fields.subs.push(sub);
-                fields.text = Some(input);
-            }
-            self.elements.fields = fields;
-            return;
-        }
-        // a number typed in and left without Enter goes back to its row
-        if let Some(key) = self.elements.fields.editing
-            && self
-                .elements
-                .fields
-                .input(key)
-                .is_none_or(|i| !i.focus_handle(cx).is_focused(window))
-        {
-            self.elements.fields.editing = None;
-        }
-        if self.elements.fields.version == self.elements.version {
-            return;
-        }
-        self.elements.fields.version = self.elements.version;
-        for (p, input) in &self.elements.fields.inputs {
-            let v = value(p, &c);
-            if !input.focus_handle(cx).is_focused(window) && input.read(cx).text() != v {
-                input.update(cx, |i, cx| {
-                    i.set_text(v, cx);
-                    i.caret_to_start(cx);
-                });
+                fields.text = Some((input, sub));
             }
         }
-        if let (Some(input), Some(t)) = (&self.elements.fields.text, text)
-            && !input.focus_handle(cx).is_focused(window)
-            && input.read(cx).text() != t
-        {
-            input.update(cx, |i, cx| i.set_text(t, cx));
+    }
+
+    /// What happens in a field.
+    fn field_event(
+        &mut self,
+        p: &'static Prop,
+        input: &Entity<TextInput>,
+        ev: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match ev {
+            InputEvent::Submit => {
+                let typed = input.read(cx).text().to_string();
+                self.elements.fields.editing = None;
+                self.settle(p.key, &typed);
+                self.submit_field(p, &typed, cx);
+            }
+            // a name typed in a color field opens its tokens, and searches them
+            InputEvent::Changed
+                if p.kind == Kind::Color && input.focus_handle(cx).is_focused(window) =>
+            {
+                let fields = &mut self.elements.fields;
+                let text = input.read(cx).text();
+                let put = |i: &Input| i.prop.key == p.key && *i.settled == *text;
+                if text.starts_with("--") && !fields.inputs.iter().any(put) {
+                    fields.tokens = Some(p.key);
+                }
+                cx.notify();
+            }
+            InputEvent::Cancel => {
+                let fields = &mut self.elements.fields;
+                fields.editing = None;
+                fields.tokens = None;
+                let i = fields.inputs.iter_mut().find(|i| i.prop.key == p.key);
+                if let (Some(i), Some(shown)) = (i, fields.shown.clone()) {
+                    i.fill(&shown.values, false, cx);
+                }
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// What is in field `key` was sent: the next layout may put its value there.
+    fn settle(&mut self, key: &str, text: &str) {
+        let mut inputs = self.elements.fields.inputs.iter_mut();
+        if let Some(i) = inputs.find(|i| i.prop.key == key) {
+            i.settled = text.to_string().into();
         }
     }
 
     /// Enter in a field: its value, or the token the open list found.
     fn submit_field(&mut self, p: &'static Prop, typed: &str, cx: &mut Context<Self>) {
         let listed = self.elements.fields.tokens.take() == Some(p.key);
-        let found = self
-            .inspected()
+        let found = (self.elements.fields.shown.as_ref())
             .filter(|_| listed)
-            .map(|(page, n)| value(p, &computed(page, n)))
-            .and_then(|now| self.token_found(typed, &now));
+            .and_then(|s| tokens::found(&s.colors, typed, &value(p, &s.values)));
         match found {
             Some(name) => self.pick_token(p.key, &name, cx),
             None => self.submit_prop(p, typed, cx),
@@ -586,55 +752,39 @@ impl CanvasView {
                 i.caret_to_start(cx);
             });
         }
+        self.settle(key, name);
         self.submit_prop(at(key), name, cx);
     }
 
+    /// Sets a field of every selected element to what was typed in it. A mixed one left
+    /// empty stays as it is.
     fn submit_prop(&mut self, p: &'static Prop, typed: &str, cx: &mut Context<Self>) {
-        let Some((page, n)) = self.inspected() else {
-            return;
-        };
-        let c = computed(page, n);
-        if typed.trim() == value(p, &c) {
-            cx.notify();
-            return;
-        }
-        // a token goes by its name
-        let edit = match typed.trim() {
-            name if name.starts_with("--") => {
-                self.token_css(name).and_then(|css| edit(p, &css, &c))
-            }
-            _ => edit(p, typed, &c),
-        };
-        match edit {
-            Some(cmd) => self.element_edit(cmd, cx),
-            None => {
-                self.notice = Some(
-                    t!(
-                        "canvas-view-value-rejected",
-                        value = typed.to_string(),
-                        property = p.key
-                    )
-                    .into(),
-                )
-            }
-        }
         cx.notify();
+        let shown = self.elements.fields.shown.as_ref();
+        if shown.is_none_or(|s| typed.trim() == value(p, &s.values)) {
+            return;
+        }
+        let (key, typed) = (p.key, typed.to_string());
+        let also = self.elements.also.clone();
+        self.element_edit(Cmd::Field { key, typed, also }, cx);
     }
 
     fn submit_text(&mut self, typed: &str, cx: &mut Context<Self>) {
-        let Some((page, n)) = self.inspected() else {
-            return;
-        };
-        if element::editable_text(page, n).as_deref() == Some(typed) {
-            return;
+        let now = self
+            .inspected()
+            .and_then(|(page, n)| element::editable_text(page, n));
+        if now.as_deref() != Some(typed) {
+            self.element_edit(Cmd::Text(typed.to_string()), cx);
+            cx.notify();
         }
-        self.element_edit(Cmd::Text(typed.to_string()), cx);
-        cx.notify();
     }
 
-    /// Sets declarations of the selected element in one edit.
-    fn set_styles(&mut self, decls: Vec<(&'static str, String)>, cx: &mut Context<Self>) {
-        self.element_edit(Cmd::Styles(decls), cx);
+    /// Sets declarations of every selected element in one edit.
+    fn set_styles(&mut self, decls: Decls, cx: &mut Context<Self>) {
+        let e = &self.elements;
+        let all = e.path.iter().chain(&e.also);
+        let all = all.map(|p| (p.clone(), decls.clone())).collect();
+        self.element_edit(Cmd::Each(all), cx);
         cx.notify();
     }
 
@@ -676,20 +826,23 @@ impl CanvasView {
         }
     }
 
-    /// The right panel while an element is selected inside a frame.
+    /// The right panel while elements are selected inside a frame.
     pub(super) fn element_inspector(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
         self.ensure_fields(window, cx);
-        self.inspected()?;
+        let shown = self.elements.fields.shown.clone()?;
+        let c = &shown.values;
+        let many = shown.count > 1;
+        let name = if many {
+            t!("canvas-view-elements-count", count = shown.count)
+        } else {
+            shown.name.clone().into()
+        };
         let editable = self.remote.is_some();
         let ask = editable.then(|| self.ask_section(cx));
-        let (page, n) = self.inspected()?;
-        let c = computed(page, n);
-        let name = page.display_name(n);
-        let tag = page.tag(n).to_string();
         let display = c.get("display").map_or("", String::as_str);
         let (flex, grid) = (display.contains("flex"), display.contains("grid"));
         let mut body = div().flex().flex_col().gap(ui::sp(8.)).p(ui::sp(12.));
@@ -704,11 +857,10 @@ impl CanvasView {
                         .min_w_0()
                         .truncate(),
                 )
-                .child(ui::text(
-                    Type::Mono,
-                    theme::text_faint(),
-                    format!("<{tag}>"),
-                )),
+                .when(!many, |d| {
+                    let tag = format!("<{}>", shown.tag);
+                    d.child(ui::text(Type::Mono, theme::text_faint(), tag))
+                }),
         );
         if !editable {
             body = body.child(ui::text(
@@ -717,14 +869,18 @@ impl CanvasView {
                 t!("canvas-view-read-only"),
             ));
         }
-        if let Some(note) = multi_note(self.elements.also.len()) {
-            body = body.child(ui::text(Type::Caption, theme::text_subtle(), note));
+        if many && editable {
+            body = body.child(ui::text(
+                Type::Caption,
+                theme::text_subtle(),
+                t!("canvas-view-multi-all"),
+            ));
         }
         body = body.children(ask);
-        if let Some(input) = self.elements.fields.text.clone() {
+        if let Some((input, _)) = &self.elements.fields.text {
             body = body
                 .child(heading(&t!("canvas-view-text-heading")))
-                .child(ui::field().child(input))
+                .child(ui::field().child(input.clone()))
                 .child(ui::text(
                     Type::Caption,
                     theme::text_faint(),
@@ -735,16 +891,16 @@ impl CanvasView {
         // the box: how it lays out its items, its size, its space inside and around
         body = body
             .child(heading("LAYOUT"))
-            .child(choice("display", DISPLAY, &c, cx));
+            .child(choice("display", DISPLAY, c, cx));
         if flex {
-            body = body.child(self.direction(&c, cx));
+            body = body.child(self.direction(c, cx));
         }
         if flex || grid {
             body = body.child(
                 div()
                     .flex()
                     .gap(ui::sp(8.))
-                    .child(self.align_pad(flex, &c, cx))
+                    .child(self.align_pad(flex, c, cx))
                     .child(
                         div()
                             .flex()
@@ -752,8 +908,8 @@ impl CanvasView {
                             .flex_1()
                             .min_w_0()
                             .gap(ui::sp(4.))
-                            .child(self.slider("gap", &c, cx))
-                            .when(flex, |d| d.child(spread(&c, cx))),
+                            .child(self.slider("gap", c, cx))
+                            .when(flex, |d| d.child(spread(c, cx))),
                     ),
             );
         }
@@ -762,24 +918,24 @@ impl CanvasView {
                 div()
                     .flex()
                     .gap(ui::sp(8.))
-                    .child(cell(self.boxed("width", &c)))
-                    .child(cell(self.boxed("height", &c))),
+                    .child(cell(self.boxed("width", c)))
+                    .child(cell(self.boxed("height", c))),
             )
-            .child(self.sides_of("padding", &t!("canvas-view-field-padding"), &c, cx))
-            .child(self.sides_of("margin", &t!("canvas-view-field-margin"), &c, cx));
+            .child(self.sides_of("padding", &t!("canvas-view-field-padding"), c, cx))
+            .child(self.sides_of("margin", &t!("canvas-view-field-margin"), c, cx));
 
         // how it looks
         let clip = c.get("overflow").is_some_and(|o| o != "visible");
-        let corners =
-            self.elements.fields.split.contains("border-radius") || uneven("border-radius", &c);
+        let corners = self.elements.fields.split.contains("border-radius")
+            || c.uneven.contains("border-radius");
         body = body
             .child(heading("APPEARANCE"))
-            .child(self.slider("opacity", &c, cx))
+            .child(self.slider("opacity", c, cx))
             .child(
                 div()
                     .flex()
                     .gap(ui::sp(8.))
-                    .child(cell(self.slider("border-radius", &c, cx)))
+                    .child(cell(self.slider("border-radius", c, cx)))
                     .child(
                         toggle(
                             "inspect-corners",
@@ -808,41 +964,41 @@ impl CanvasView {
                         "border-bottom-right-radius",
                         "border-bottom-left-radius",
                     ],
-                    &c,
+                    c,
                 ))
             })
-            .child(self.shadow(&c, cx))
+            .child(self.shadow(c, cx))
             .when(self.elements.fields.shadow_open, |d| {
-                d.child(self.boxed("box-shadow", &c))
+                d.child(self.boxed("box-shadow", c))
             });
 
         // its text
         body = body
             .child(heading("TYPE"))
-            .child(self.boxed("font-family", &c))
+            .child(self.boxed("font-family", c))
             .child(
                 div()
                     .flex()
                     .gap(ui::sp(8.))
-                    .child(cell(self.slider("font-size", &c, cx)))
-                    .child(cell(self.slider("font-weight", &c, cx))),
+                    .child(cell(self.slider("font-size", c, cx)))
+                    .child(cell(self.slider("font-weight", c, cx))),
             )
             .child(
                 div()
                     .flex()
                     .gap(ui::sp(8.))
-                    .child(cell(self.slider("line-height", &c, cx)))
-                    .child(cell(self.slider("letter-spacing", &c, cx))),
+                    .child(cell(self.slider("line-height", c, cx)))
+                    .child(cell(self.slider("letter-spacing", c, cx))),
             )
-            .child(choice("text-align", TEXT_ALIGN, &c, cx))
+            .child(choice("text-align", TEXT_ALIGN, c, cx))
             .child(
-                self.boxed("color", &c)
+                self.boxed("color", c)
                     .children(self.tokens_button("color", cx)),
             )
-            .children(self.token_list("color", &value(at("color"), &c), cx));
+            .children(self.token_list("color", &value(at("color"), c), cx));
 
-        // fill and stroke: a line with + until there is one
-        let fill = has_fill(&c);
+        // fill and stroke: a line with + until some element has one
+        let fill = has_fill(c) || c.mixed.contains("background-color");
         body = body.child(section(
             "FILL",
             fill,
@@ -856,10 +1012,10 @@ impl CanvasView {
         if fill {
             let key = "background-color";
             body = body
-                .child(self.boxed(key, &c).children(self.tokens_button(key, cx)))
-                .children(self.token_list(key, &value(at(key), &c), cx));
+                .child(self.boxed(key, c).children(self.tokens_button(key, cx)))
+                .children(self.token_list(key, &value(at(key), c), cx));
         }
-        let stroke = has_border(&c);
+        let stroke = has_border(c) || c.mixed.contains("border-width");
         body = body.child(section(
             "STROKE",
             stroke,
@@ -880,16 +1036,16 @@ impl CanvasView {
         ));
         if stroke {
             let key = "border-color";
-            let color = self.boxed(key, &c).children(self.tokens_button(key, cx));
+            let color = self.boxed(key, c).children(self.tokens_button(key, cx));
             body = body
                 .child(
                     div()
                         .flex()
                         .gap(ui::sp(8.))
-                        .child(cell(self.slider("border-width", &c, cx)))
+                        .child(cell(self.slider("border-width", c, cx)))
                         .child(cell(color)),
                 )
-                .children(self.token_list(key, &value(at(key), &c), cx));
+                .children(self.token_list(key, &value(at(key), c), cx));
         }
 
         // what is rarely changed
@@ -924,8 +1080,8 @@ impl CanvasView {
         );
         if open {
             body = body
-                .child(self.boxed("z-index", &c))
-                .child(self.boxed("transform", &c));
+                .child(self.boxed("z-index", c))
+                .child(self.boxed("transform", c));
         }
 
         let view = cx.entity().downgrade();
@@ -967,19 +1123,22 @@ impl CanvasView {
                 .child(div().flex_1().min_w_0().child(input))
                 .into_any_element();
         }
-        let shown = value(p, c);
+        let mixed = c.mixed.contains(key);
         let now = fields
             .scrub
             .as_ref()
             .filter(|s| s.key == key)
             .and_then(|s| s.now);
-        let v = now.or_else(|| number(p, &shown));
+        let v = now.or_else(|| number(p, &value(p, c)));
         let text: SharedString = match now {
             Some(v) => typed(p, v).into(),
-            None => shown.into(),
+            None if mixed => t!("canvas-view-mixed"),
+            None => value(p, c).into(),
         };
         let frac = v.map_or(0., |v| ((v - min) / (max - min)).clamp(0., 1.));
-        let v0 = v.unwrap_or(min.max(0.));
+        // a mixed one drags from the first element's
+        let v0 = v.or_else(|| number(p, &plain(p, c)));
+        let v0 = v0.unwrap_or(min.max(0.));
         ui::field()
             .id(key)
             .map(|d| ui::labelled(d, Role::Slider, p.label.get()))
@@ -1003,9 +1162,17 @@ impl CanvasView {
             .child(label(p.label.get()).relative())
             .child(div().flex_1())
             .child(
-                ui::text(Type::Label, theme::content(), text)
-                    .relative()
-                    .truncate(),
+                ui::text(
+                    Type::Label,
+                    if mixed && now.is_none() {
+                        theme::text_subtle()
+                    } else {
+                        theme::content()
+                    },
+                    text,
+                )
+                .relative()
+                .truncate(),
             )
             .on_mouse_down(
                 gpui::MouseButton::Left,
@@ -1031,7 +1198,7 @@ impl CanvasView {
     /// A field with its label inside, and a swatch of its color when it holds one.
     fn boxed(&self, key: &'static str, c: &Values) -> gpui::Div {
         let p = at(key);
-        let swatch = (p.kind == Kind::Color)
+        let swatch = (p.kind == Kind::Color && !c.mixed.contains(key))
             .then(|| props::parse_color(&plain(p, c)))
             .flatten();
         ui::field()
@@ -1062,7 +1229,7 @@ impl CanvasView {
         c: &Values,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
-        let four = self.elements.fields.split.contains(shorthand) || uneven(shorthand, c);
+        let four = self.elements.fields.split.contains(shorthand) || c.uneven.contains(shorthand);
         let keys: Vec<&'static str> = PROPS
             .iter()
             .filter(|p| matches!(p.write, Write::Sides(s, w) if s == shorthand && (w.len() == 1) == four))
@@ -1093,9 +1260,7 @@ impl CanvasView {
 
     /// The direction of a flex box's items, and whether they wrap.
     fn direction(&self, c: &HashMap<&str, String>, cx: &mut Context<Self>) -> gpui::Div {
-        let column = c
-            .get("flex-direction")
-            .is_some_and(|d| d.starts_with("column"));
+        let column = c.get("flex-direction").map(|d| d.starts_with("column"));
         let wrap = c.get("flex-wrap").is_some_and(|w| w.starts_with("wrap"));
         let dir = |id: &'static str,
                    icon: &'static str,
@@ -1116,13 +1281,19 @@ impl CanvasView {
             .child(
                 ui::segmented()
                     .flex_1()
-                    .child(dir("inspect-row", "arrow-right01", "Row", "row", !column))
+                    .child(dir(
+                        "inspect-row",
+                        "arrow-right01",
+                        "Row",
+                        "row",
+                        column == Some(false),
+                    ))
                     .child(dir(
                         "inspect-column",
                         "arrow-down01",
                         "Column",
                         "column",
-                        column,
+                        column == Some(true),
                     )),
             )
             .child(
@@ -1216,7 +1387,7 @@ impl CanvasView {
 
     /// The shadow in steps, none to large, and a button that opens its own field.
     fn shadow(&self, c: &HashMap<&str, String>, cx: &mut Context<Self>) -> gpui::Div {
-        let step = shadow_step(c.get("box-shadow").map_or("", String::as_str));
+        let step = c.get("box-shadow").map(|s| shadow_step(s));
         let open = self.elements.fields.shadow_open;
         div()
             .flex()
@@ -1228,7 +1399,7 @@ impl CanvasView {
                     .child(label(t!("canvas-view-shadow")))
                     .child(div().flex_1())
                     .children(SHADOWS.iter().enumerate().map(|(i, css)| {
-                        let on = i == step;
+                        let on = Some(i) == step;
                         div()
                             .id(("inspect-shadow", i))
                             .map(|d| {
@@ -1436,9 +1607,7 @@ fn choice(
 
 /// Packed or spread: whether a flex box's items keep together or share out the room.
 fn spread(c: &HashMap<&str, String>, cx: &mut Context<CanvasView>) -> gpui::Div {
-    let spread = c
-        .get("justify-content")
-        .is_some_and(|j| j == "space-between");
+    let spread = c.get("justify-content").map(|j| j == "space-between");
     let seg = |i: usize, label: SharedString, on: bool, v: &'static str| {
         ui::segment(("inspect-spread", i), None, label, on)
             .flex_1()
@@ -1450,8 +1619,18 @@ fn spread(c: &HashMap<&str, String>, cx: &mut Context<CanvasView>) -> gpui::Div 
     };
     ui::segmented()
         .w_full()
-        .child(seg(0, t!("canvas-view-packed"), !spread, "flex-start"))
-        .child(seg(1, t!("canvas-view-spread"), spread, "space-between"))
+        .child(seg(
+            0,
+            t!("canvas-view-packed"),
+            spread == Some(false),
+            "flex-start",
+        ))
+        .child(seg(
+            1,
+            t!("canvas-view-spread"),
+            spread == Some(true),
+            "space-between",
+        ))
 }
 
 #[cfg(test)]
@@ -1461,7 +1640,7 @@ mod tests {
     fn c(pairs: &[(&'static str, &str)]) -> Values {
         Values {
             styles: pairs.iter().map(|(k, v)| (*k, v.to_string())).collect(),
-            tokens: HashMap::new(),
+            ..Values::default()
         }
     }
 
@@ -1498,9 +1677,7 @@ mod tests {
     #[test]
     fn a_pair_writes_the_shorthand_and_keeps_the_other_sides() {
         let computed = c(&[("padding", "8px 16px 4px 16px")]);
-        let Some(Cmd::Styles(decls)) = edit(at("padding-y"), "12", &computed) else {
-            panic!("a style edit")
-        };
+        let decls = edit(at("padding-y"), "12", &computed).unwrap();
         assert_eq!(decls[0], ("padding", "12px 16px".to_string()));
         // the longhands go, or one set before would still win
         assert!(
@@ -1508,9 +1685,7 @@ mod tests {
                 .iter()
                 .all(|(k, v)| k.starts_with("padding-") && v.is_empty())
         );
-        let Some(Cmd::Styles(decls)) = edit(at("padding-left"), "0", &computed) else {
-            panic!("a style edit")
-        };
+        let decls = edit(at("padding-left"), "0", &computed).unwrap();
         assert_eq!(decls[0], ("padding", "8px 16px 4px 0px".to_string()));
     }
 
@@ -1519,10 +1694,7 @@ mod tests {
         let computed = c(&[("opacity", "1")]);
         assert_eq!(
             edit(at("opacity"), "40%", &computed),
-            Some(Cmd::Style {
-                prop: "opacity",
-                value: "0.4".into()
-            })
+            Some(vec![("opacity", "0.4".to_string())])
         );
         assert_eq!(number(at("opacity"), "40%"), Some(0.4));
         assert_eq!(typed(at("opacity"), 0.4), "40%");
@@ -1575,41 +1747,99 @@ mod tests {
         assert_eq!(third("space-between"), None);
     }
 
+    const CARDS: &str = "<body style='margin:0'>\
+        <p style='padding:8px 16px;color:red'>a</p>\
+        <p style='padding:8px 24px 8px 12px;color:red;border:2px solid blue'>b</p>\
+        <p style='padding:8px 16px;display:flex'>c</p></body>";
+
+    fn open(html: &str) -> element::Session {
+        element::Session::open("f".into(), html.into(), 200, 200, None, 1., 0.)
+    }
+
+    fn paths() -> Vec<Vec<u32>> {
+        (0..3).map(|i| vec![1, i]).collect()
+    }
+
+    /// The page after `typed` in the field `key` of the three cards.
+    fn typed_in(html: &str, key: &str, typed: &str) -> Option<String> {
+        let s = open(html);
+        let each = field_edits(s.page(), &paths(), key, typed, &[])?;
+        let edits: Vec<_> = each
+            .iter()
+            .filter_map(|(p, d)| {
+                element::style_edit(s.page(), s.page().node_at_path(p).unwrap(), d)
+            })
+            .collect();
+        let p = element::patch(html, &edits)?;
+        // one undo takes all of it back
+        let back = crate::canvas::model::apply_edits(&p.html, &p.inverse).unwrap();
+        assert_eq!(back, html);
+        Some(p.html)
+    }
+
     #[test]
-    fn more_than_one_selected_says_the_first_is_edited() {
-        assert_eq!(multi_note(0), None);
-        let n = multi_note(2).unwrap();
-        assert!(n.starts_with("3 elements") && n.contains("first"), "{n}");
+    fn a_change_reaches_every_selected_element_and_leaves_the_rest_of_each() {
+        let html = typed_in(CARDS, "padding-y", "20").unwrap();
+        assert_eq!(html.matches("padding:20px 16px").count(), 2, "{html}");
+        assert!(html.contains("padding:20px 24px 20px 12px"), "{html}");
+        // the ones that have the value already stay as they were written
+        let html = typed_in(CARDS, "color", "#ff0000").unwrap();
+        assert_eq!(html.matches("color:red").count(), 2, "{html}");
+        assert_eq!(html.matches("color:#ff0000").count(), 1, "{html}");
+        // a border width draws a border where there was none
+        let html = typed_in(CARDS, "border-width", "2").unwrap();
+        assert_eq!(html.matches("border-style:solid").count(), 2, "{html}");
+        assert!(typed_in(CARDS, "color", "red;}").is_none());
+    }
+
+    #[test]
+    fn what_the_selected_elements_dont_share_is_mixed() {
+        let s = open(CARDS);
+        let page = s.page();
+        let nodes: Vec<NodeRef> = paths()
+            .iter()
+            .map(|p| page.node_at_path(p).unwrap())
+            .collect();
+        let c = shared(page, &nodes);
+        let get = |k: &str| value(at(k), &c);
+        assert_eq!(
+            (get("padding-y"), get("padding-x")),
+            ("8".into(), "".into())
+        );
+        assert!(c.mixed.contains("padding-left") && !c.mixed.contains("padding-top"));
+        // one of them has a side of its own: a field per side
+        assert!(c.uneven.contains("padding"));
+        assert!(c.mixed.contains("color") && c.mixed.contains("border-width"));
+        // no segment is lit for a display that differs, and a shared one stays
+        assert_eq!(c.get("display"), None);
+        assert_eq!(c.get("overflow").map(String::as_str), Some("visible"));
+        let one = shared(page, &nodes[..1]);
+        assert!(one.mixed.is_empty() && !one.uneven.contains("padding"));
+        assert_eq!(value(at("padding-x"), &one), "16");
     }
 
     #[test]
     fn a_typed_value_edits_the_page_and_undo_restores_it() {
-        use crate::canvas::element::{Session, patch};
+        use crate::canvas::element::patch;
         use crate::canvas::model::apply_edits;
         use std::sync::Arc;
         let html = "<body style='margin:0'><p id=a style='opacity:1;color:red'>hi</p></body>";
-        let mut s = Session::open("f".into(), Arc::from(html), 200, 100, None, 1., 0.);
+        let mut s = open(html);
         let p = s.page();
         let n = p.children(p.body().unwrap())[0];
         let shown = |p: &Page, n, key: &str| value(at(key), &computed(p, n));
         assert_eq!(shown(p, n, "opacity"), "100%");
-        let Some(Cmd::Style { value: typed, .. }) = edit(at("opacity"), "50%", &computed(p, n))
-        else {
-            panic!("a style edit")
-        };
-        let edits: Vec<_> = p
-            .set_inline_style(n, "opacity", &typed)
-            .into_iter()
-            .collect();
-        let patch = patch(s.html(), &edits).unwrap();
+        let decls = edit(at("opacity"), "50%", &computed(p, n)).unwrap();
+        let edits = element::style_edit(p, n, &decls).unwrap();
+        let patch = patch(s.html(), &[edits]).unwrap();
         // the other declarations stay
         assert!(patch.html.contains("opacity:0.5") && patch.html.contains("color:red"));
-        s.apply(Arc::from(patch.html.as_str()), 200, 100, None, 0.);
+        s.apply(Arc::from(patch.html.as_str()), 200, 200, None, 0.);
         assert_eq!(shown(s.page(), n, "opacity"), "50%");
         // the inverse patch is the undo
         let back = apply_edits(&patch.html, &patch.inverse).unwrap();
         assert_eq!(back, html);
-        s.apply(Arc::from(back.as_str()), 200, 100, None, 0.);
+        s.apply(Arc::from(back.as_str()), 200, 200, None, 0.);
         assert_eq!(shown(s.page(), n, "opacity"), "100%");
     }
 }

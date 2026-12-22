@@ -7,6 +7,7 @@
 //! read the layout it already has.
 
 use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
@@ -377,55 +378,82 @@ pub fn text_edit(page: &Page, n: NodeRef, text: &str) -> Option<Edit> {
     })
 }
 
-/// What an agent is told about the selected element.
+/// The edit that sets `decls` in the element's inline style, an empty value removing its
+/// declaration. None when the element isn't in the HTML or nothing changes.
+pub fn style_edit(page: &Page, n: NodeRef, decls: &[(&str, String)]) -> Option<Edit> {
+    let was = page.attr(n, "style").unwrap_or_default();
+    let mut style = was.to_string();
+    for (prop, value) in decls {
+        style = source::set_declaration(&style, prop, value);
+    }
+    (style != was).then(|| page.set_attr(n, "style", Some(&style)))?
+}
+
+/// What an agent is told about the selected elements.
 pub struct Ask<'a> {
     pub canvas: &'a str,
     pub canvas_name: &'a str,
     pub frame: &'a str,
     pub frame_name: &'a str,
     pub size: (u32, u32),
-    pub tag: &'a str,
-    pub name: &'a str,
-    pub path: &'a [u32],
-    /// The element's HTML as the frame has it.
-    pub outer: &'a str,
+    pub elements: &'a [Asked],
 }
 
-/// The most of the element's HTML a prompt quotes.
+/// An element an agent is asked about.
+#[derive(Clone)]
+pub struct Asked {
+    pub tag: String,
+    pub name: String,
+    pub path: Vec<u32>,
+    /// Its HTML as the frame has it.
+    pub outer: String,
+}
+
+/// The most of the elements' HTML a prompt quotes, shared between them.
 const OUTER_MAX: usize = 6000;
 
-/// The prompt that asks an agent for `request` on the element `a` describes, editing
+/// The prompt that asks an agent for `request` on the elements `a` describes, editing
 /// the frame only through `arakun canvas`.
 pub fn agent_prompt(a: &Ask, request: &str) -> String {
-    let outer = match a.outer.char_indices().nth(OUTER_MAX) {
-        Some((i, _)) => format!(
+    let room = OUTER_MAX / a.elements.len().max(1);
+    let mut elements = String::new();
+    for e in a.elements {
+        let outer = match e.outer.char_indices().nth(room) {
+            Some((i, _)) => format!(
+                // l10n: part of the prompt to the agent.
+                "{}\n<!-- … {} more bytes; `arakun canvas cat {}` has all of it -->",
+                &e.outer[..i],
+                e.outer.len() - i,
+                a.frame
+            ),
+            None => e.outer.clone(),
+        };
+        let path: Vec<String> = e.path.iter().map(u32::to_string).collect();
+        elements += &format!(
             // l10n: part of the prompt to the agent.
-            "{}\n<!-- … {} more bytes; `arakun canvas cat {}` has all of it -->",
-            &a.outer[..i],
-            a.outer.len() - i,
-            a.frame
-        ),
-        None => a.outer.to_string(),
+            "Element: <{}> \"{}\", child indices from <html>: [{}]\n\
+             Its HTML in the frame now:\n\n```html\n{outer}\n```\n\n",
+            e.tag,
+            e.name,
+            path.join(", "),
+        );
+    }
+    let (what, those) = match a.elements.len() {
+        0 | 1 => ("an element", "this element"), // l10n: in the prompt to the agent.
+        _ => ("some elements", "these elements"), // l10n: in the prompt to the agent.
     };
-    let path = a
-        .path
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
     format!(
         // l10n: the prompt to the agent.
-        "Change an element of a design canvas frame.\n\n\
+        "Change {what} of a design canvas frame.\n\n\
          Request: {request}\n\n\
          Canvas: {canvas} (\"{canvas_name}\")\n\
          Frame: {frame} (\"{frame_name}\", {w}×{h})\n\
-         Element: <{tag}> \"{name}\", child indices from <html>: [{path}]\n\
-         Its HTML in the frame now:\n\n```html\n{outer}\n```\n\n\
+         {elements}\
          Edit the frame only with the canvas CLI: `arakun canvas cat {frame}` prints its \
          HTML, `arakun canvas edit {frame} --find '<text that occurs once>' --replace '<new \
          text>'` patches it (pairs repeat; each find must occur exactly once), and `arakun \
          canvas shot {frame}` renders it to check the result. `arakun canvas guide` \
-         describes the HTML the canvas renders. Change this element and only what the \
+         describes the HTML the canvas renders. Change {those} and only what the \
          request needs around it; the Canvas tab shows your edit as it lands.",
         canvas = a.canvas,
         canvas_name = a.canvas_name,
@@ -433,8 +461,6 @@ pub fn agent_prompt(a: &Ask, request: &str) -> String {
         frame_name = a.frame_name,
         w = a.size.0,
         h = a.size.1,
-        tag = a.tag,
-        name = a.name,
     )
 }
 
@@ -932,6 +958,19 @@ pub fn pick(t: &dyn Tree, x: f32, y: f32, current: Option<NodeRef>, alt: bool) -
     Some(n)
 }
 
+/// The structure of a page: its elements' tags and how they nest. While two pages have
+/// the same one, a path names the same element in both.
+pub fn shape(page: &Page) -> u64 {
+    let mut h = DefaultHasher::new();
+    let mut next: Vec<NodeRef> = page.root().into_iter().collect();
+    while let Some(n) = next.pop() {
+        let kids = page.children(n);
+        (page.tag(n), kids.len()).hash(&mut h);
+        next.extend(kids);
+    }
+    h.finish()
+}
+
 /// The rectangle (x, y, width, height) between two corners of a marquee.
 pub fn marquee_rect(a: (f32, f32), b: (f32, f32)) -> [f32; 4] {
     [
@@ -1403,16 +1442,19 @@ mod tests {
     }
     #[test]
     fn the_agent_prompt_names_the_element_and_the_cli() {
+        let title = Asked {
+            tag: "h1".into(),
+            name: "title".into(),
+            path: vec![1, 0, 2],
+            outer: "<h1 class=\"title\">Hi</h1>".into(),
+        };
         let a = Ask {
             canvas: "c1",
             canvas_name: "Demo App",
             frame: "f9",
             frame_name: "Hero",
             size: (1440, 900),
-            tag: "h1",
-            name: "title",
-            path: &[1, 0, 2],
-            outer: "<h1 class=\"title\">Hi</h1>",
+            elements: std::slice::from_ref(&title),
         };
         let p = agent_prompt(&a, "make it bigger");
         for want in [
@@ -1426,10 +1468,40 @@ mod tests {
         ] {
             assert!(p.contains(want), "{want} missing from {p}");
         }
-        let long = "é".repeat(OUTER_MAX + 10);
-        let p = agent_prompt(&Ask { outer: &long, ..a }, "x");
-        assert!(p.contains("more bytes"));
+        assert!(p.contains("Change an element") && !p.contains("more bytes"));
+        // several share the room there is for their HTML
+        let lead = Asked {
+            tag: "p".into(),
+            name: "lead".into(),
+            path: vec![1, 0, 3],
+            outer: "é".repeat(OUTER_MAX / 2 + 10),
+        };
+        let both = [title.clone(), lead];
+        let p = agent_prompt(
+            &Ask {
+                elements: &both,
+                ..a
+            },
+            "x",
+        );
+        assert!(p.contains("Change some elements") && p.contains("Change these elements"));
+        assert!(p.contains("[1, 0, 2]") && p.contains("[1, 0, 3]"));
+        assert_eq!(p.matches("more bytes").count(), 1);
     }
+
+    #[test]
+    fn a_shape_changes_with_the_elements_and_not_with_their_text_or_styles() {
+        let of = |body: &str| shape(laid(&format!("<body>{body}</body>")).page());
+        let was = of("<p>a</p><div><b>x</b></div>");
+        assert_eq!(
+            was,
+            of("<p style='color:red'>other words</p><div><b>y</b> z</div>")
+        );
+        assert_ne!(was, of("<p>a</p><p>n</p><div><b>x</b></div>"));
+        assert_ne!(was, of("<p>a</p><div></div><b>x</b>"));
+        assert_ne!(was, of("<p>a</p><div><i>x</i></div>"));
+    }
+
     #[test]
     fn drops_follow_what_html_allows() {
         assert!(accepts("div", "p"));

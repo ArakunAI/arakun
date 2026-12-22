@@ -664,7 +664,10 @@ impl CanvasView {
                     .cloned()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
-                super::tokens::land(&mut r.tokens, &m["ops"]);
+                if super::tokens::land(&mut r.tokens, &m["ops"]) {
+                    // the inspector lists them
+                    self.elements.version += 1;
+                }
                 let landed = r.sync.land(&ops);
                 let seq = r.sync.confirmed.seq;
                 if let Some(link) = &r.link {
@@ -781,6 +784,7 @@ impl CanvasView {
                         }
                         r.sync.reload(next);
                         r.tokens = state.tokens;
+                        v.elements.version += 1;
                         r.history.clear();
                         r.catch_up = None;
                         if let Some(link) = &r.link {
