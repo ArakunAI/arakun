@@ -254,6 +254,46 @@ pub struct CanvasState {
     pub themes: Vec<String>,
 }
 
+/// `GET /canvases/:id/brief`: a canvas's guidelines and decisions with their text. The
+/// canvas's index (`GET /canvases/:id`) has the same lists without the text.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Brief {
+    #[serde(default)]
+    pub guidelines: Vec<Guideline>,
+    #[serde(default)]
+    pub decisions: Vec<Decision>,
+}
+
+/// A named note on how to design for the canvas (brand, voice, layout rules).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Guideline {
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    /// The body's size, where the text itself was left out (the index).
+    #[serde(default)]
+    pub bytes: Option<u64>,
+}
+
+/// What was chosen and why, maybe about one frame.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Decision {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub frame: Option<String>,
+    /// Unix milliseconds.
+    #[serde(default)]
+    pub created_at: Option<u64>,
+}
+
 /// `GET /frames/:id`: a frame with its source and the canvas it is on.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Frame {
@@ -425,6 +465,21 @@ pub enum Op {
         usage: Option<String>,
         frame: Option<String>,
     },
+    /// Writes a guideline; a field left `None` keeps what it was.
+    SetGuideline {
+        name: String,
+        title: Option<String>,
+        summary: Option<String>,
+        body: Option<String>,
+    },
+    DeleteGuideline {
+        name: String,
+    },
+    SaveDecision {
+        title: String,
+        body: String,
+        frame: Option<String>,
+    },
 }
 
 impl Op {
@@ -505,6 +560,30 @@ impl Op {
                     if let Some(val) = val {
                         v[key] = json!(val);
                     }
+                }
+                v
+            }
+            Op::SetGuideline {
+                name,
+                title,
+                summary,
+                body,
+            } => {
+                let mut v = json!({"op": "set_guideline", "name": name});
+                for (key, val) in [("title", title), ("summary", summary), ("body", body)] {
+                    if let Some(val) = val {
+                        v[key] = json!(val);
+                    }
+                }
+                v
+            }
+            Op::DeleteGuideline { name } => {
+                json!({"op": "set_guideline", "name": name, "delete": true})
+            }
+            Op::SaveDecision { title, body, frame } => {
+                let mut v = json!({"op": "save_decision", "title": title, "body": body});
+                if let Some(f) = frame {
+                    v["frame"] = json!(f);
                 }
                 v
             }
@@ -631,6 +710,20 @@ impl Client {
             value: decode(json.clone())?,
             json,
         })
+    }
+
+    /// The canvas's guidelines and decisions with their text, or `None` from a server
+    /// that predates the route (it answers "no such route").
+    pub fn brief(&self, canvas: &str) -> Result<Option<Answer<Brief>>> {
+        let path = format!("/canvases/{}/brief", seg(canvas));
+        match self.call_json("GET", &path, Body::None) {
+            Ok(json) => Ok(Some(Answer {
+                value: decode(json.clone())?,
+                json,
+            })),
+            Err(Error::NotFound(m)) if m == "no such route" => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// A frame with its source. `canvas` skips the server's lookup in its index, which
@@ -1491,6 +1584,30 @@ mod tests {
         assert!(matches!(e, Error::Op { index: Some(0), .. }), "{e:?}");
         let e = c.canvas("q").err().unwrap();
         assert_eq!(e, Error::NotFound("canvas q not found".into()));
+    }
+
+    #[test]
+    fn brief_tells_an_older_server_from_a_missing_canvas() {
+        let (url, seen) = serve(vec![
+            reply(
+                200,
+                r#"{"guidelines":[{"name":"brand","title":"Brand","summary":null,"body":"Amber.","updatedAt":1}],"decisions":[]}"#,
+            ),
+            reply(
+                404,
+                r#"{"error":{"code":"not_found","message":"no such route"}}"#,
+            ),
+            reply(
+                404,
+                r#"{"error":{"code":"not_found","message":"canvas q not found"}}"#,
+            ),
+        ]);
+        let c = client(&url);
+        let b = c.brief("cv").unwrap().unwrap().value;
+        assert_eq!(b.guidelines[0].body.as_deref(), Some("Amber."));
+        assert!(seen.lock().unwrap()[0].starts_with("GET /canvases/cv/brief "));
+        assert!(c.brief("cv").unwrap().is_none());
+        assert!(matches!(c.brief("q"), Err(Error::NotFound(_))));
     }
 
     #[test]

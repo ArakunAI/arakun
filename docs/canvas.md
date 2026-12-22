@@ -25,6 +25,9 @@ arakun canvas ls                                   # id frames pages size role n
 arakun canvas share "Demo App" 65110807 --role editor  # give a GitHub account access (owner only)
 arakun canvas access "Demo App"                    # who has access: account role
 arakun canvas unshare "Demo App" 65110807          # take it away
+arakun canvas brief "Demo App"                     # its guidelines and decisions, as Markdown
+arakun canvas brief set "Demo App" brand --title Brand < brand.md  # write a guideline
+arakun canvas decide "Demo App" --title 'One CTA per screen' --frame <frame> < why.md
 arakun canvas snapshot "Demo App" --label before-hero  # save a version: version seq size
 arakun canvas drop "Demo App"                      # delete it for good (owner only; asks first)
 arakun canvas show "Demo App" --page Onboarding      # id x,y wxh kb name
@@ -61,6 +64,14 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   already be let in to the backend (its operator adds it to the allowlist or gives it the
   `canvas` flag); if it is not, `share` says so and nothing changes. Viewers read, editors
   edit. `ls` shows your own role on each canvas.
+- `brief` prints the canvas's guidelines (named notes such as brand, voice or layout
+  rules) and its decisions (what was chosen and why, oldest first) as Markdown; an agent
+  reads it before it designs there, and `guide` says so. `brief set <canvas> <name>`
+  writes a guideline: `--title`, `--summary` and the body on stdin each change only when
+  given, and an empty stdin leaves the body as it was. To remove a guideline, use
+  `brief rm`. `decide <canvas> --title T [--frame F] < why.md` records a decision, about
+  a frame if given, and prints `id seq N`. A server older than the
+  `/canvases/:id/brief` route sends only titles and summaries; `brief` says so on stderr.
 - `snapshot` saves the whole canvas as a version on the server (editors and owners can),
   with an optional `--label`. `drop` deletes a canvas: only its owner can, it asks on the
   terminal first and needs `--yes` without one. The server keeps a last version labelled

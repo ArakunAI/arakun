@@ -14,6 +14,7 @@ use serde_json::Value;
 use super::client::{self, Client};
 
 mod args;
+mod brief;
 mod comp;
 mod el;
 mod guide;
@@ -42,7 +43,8 @@ use table::{num, size, table};
 pub const COMMANDS: &[&str] = &[
     "ls", "show", "pages", "cat", "tokens", "log", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "rm-el", "dup-el", "guide", "scene", "open", "snapshot", "drop", "help",
+    "mv-el", "rm-el", "dup-el", "guide", "scene", "brief", "decide", "open", "snapshot", "drop",
+    "help",
 ];
 
 /// The overview's first line.
@@ -54,6 +56,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
         "Read",
         &[
             read::HELP,
+            brief::HELP_READ,
             log::HELP,
             comp::HELP_READ,
             shot::HELP,
@@ -68,6 +71,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             write::HELP,
             page::HELP,
             comp::HELP_WRITE,
+            brief::HELP_WRITE,
             up::HELP,
         ],
     ),
@@ -111,6 +115,7 @@ static HELP: LazyLock<String> = LazyLock::new(|| {
 /// Each group's command help, as `help <command>` prints it.
 const COMMAND_HELP: &[&[(&str, &str)]] = &[
     read::COMMAND_HELP,
+    brief::COMMAND_HELP,
     log::COMMAND_HELP,
     comp::COMMAND_HELP,
     shot::COMMAND_HELP,
@@ -265,6 +270,8 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "pages" => read::pages(ctx, rest),
         "cat" => read::cat(ctx, rest),
         "tokens" => read::tokens(ctx, rest),
+        "brief" => brief::brief(ctx, rest),
+        "decide" => brief::decide(ctx, rest),
         "log" => log::log(ctx, rest),
         "comp" => comp::comp(ctx, rest),
         "shot" => shot::shot(ctx, rest),

@@ -4,15 +4,17 @@ lienzo (pixel-matched to Chrome). Topics: guide html | edit | ops | comp | asset
 scene.
 
 Workflow
-1. `ls`, then `show <canvas> --page P`: find frames (id x,y wxh kb name).
-2. `tokens <canvas> --css > t.css`: the canvas's CSS variables; use var(--…) in frames.
-3. Write the frame in a local file, `shot page.html --size 1440x900` to check it,
+1. `ls`, then `brief <canvas>`: its guidelines and decisions; follow them. Record
+   a choice worth keeping with `decide <canvas> --title T < why.md`.
+2. `show <canvas> --page P`: find frames (id x,y wxh kb name).
+3. `tokens <canvas> --css > t.css`: the canvas's CSS variables; use var(--…) in frames.
+4. Write the frame in a local file, `shot page.html --size 1440x900` to check it,
    then `new <canvas> --name N --size 1440x900 --page P < page.html`.
-4. Change it with `edit` (many find/replace pairs in one call), not by re-sending it.
+5. Change it with `edit` (many find/replace pairs in one call), not by re-sending it.
    One element: `find <frame> <text>` prints its path, then `el` or `set` on it
    (`set <frame> 1.0.5 --style color=#f00 --text 'Go'`): no find text to pick.
    `mv-el`, `rm-el` and `dup-el` move, remove and copy it, each in one patch.
-5. `shot <frame> --scale 2` writes a PNG and prints its path. Open the PNG only when
+6. `shot <frame> --scale 2` writes a PNG and prints its path. Open the PNG only when
    you need to see it; the text output costs no image tokens.
 
 ## html
