@@ -9917,7 +9917,11 @@
   },
   "canvas-view-ask-placeholder": "Make it…",
   "@canvas-view-ask-placeholder": {
-    "description": "Canvas tab › inspector: the placeholder of the field that asks an agent to change the selected element, as in \"Make it blue\"."
+    "description": "Canvas tab › right panel: the placeholder of the field that asks an agent about the selected element or frame, as in \"Make it blue\"."
+  },
+  "canvas-view-ask-placeholder-several": "Make them…",
+  "@canvas-view-ask-placeholder-several": {
+    "description": "Canvas tab › right panel: the placeholder of the field that asks an agent about several selected frames, as in \"Make them match\"."
   },
   "canvas-view-value-rejected": "“{value}” can't go in {property}.",
   "@canvas-view-value-rejected": {
@@ -9925,11 +9929,43 @@
   },
   "canvas-view-ask-heading": "Ask an agent",
   "@canvas-view-ask-heading": {
-    "description": "Canvas tab › inspector: the small heading over the field that asks an agent to change an element, shown in capitals."
+    "description": "Canvas tab › right panel: the small heading over the field that asks an agent about the selected element or frames, shown in capitals."
   },
   "canvas-view-ask-hint": "Enter sends it, with this element's HTML, to the agent of this environment. Its edit shows here as it lands.",
   "@canvas-view-ask-hint": {
     "description": "Canvas tab › inspector: under the field that asks an agent to change an element."
+  },
+  "canvas-view-ask-frames-hint": "Enter sends it to this environment's agent. Its work shows here.",
+  "@canvas-view-ask-frames-hint": {
+    "description": "Canvas tab › right panel: under the field that asks an agent about the selected frames. Its work is new frames and edits to these."
+  },
+  "canvas-view-ask-variants": "3 variants",
+  "@canvas-view-ask-variants": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about a frame. The agent gets these words: make three other versions of this design."
+  },
+  "canvas-view-ask-match": "Make them match",
+  "@canvas-view-ask-match": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about several frames. The agent gets these words: give these designs the same type, spacing and colors."
+  },
+  "canvas-view-ask-phone": "{count, plural, one {Phone version} other {Phone versions}}",
+  "@canvas-view-ask-phone": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about the selected frames, {count} of them. The agent gets these words: make a version for a phone of each."
+  },
+  "canvas-view-ask-desktop": "{count, plural, one {Desktop version} other {Desktop versions}}",
+  "@canvas-view-ask-desktop": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about the selected frames, {count} of them. The agent gets these words: make a version for a computer's screen of each phone design."
+  },
+  "canvas-view-ask-dark": "{count, plural, one {Dark version} other {Dark versions}}",
+  "@canvas-view-ask-dark": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about the selected frames, {count} of them, which are light. The agent gets these words: make a dark version of each."
+  },
+  "canvas-view-ask-light": "{count, plural, one {Light version} other {Light versions}}",
+  "@canvas-view-ask-light": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about the selected frames, {count} of them, which are dark. The agent gets these words: make a light version of each."
+  },
+  "canvas-view-ask-states": "Other states",
+  "@canvas-view-ask-states": {
+    "description": "Canvas tab › right panel: a button that fills the field that asks an agent about a frame. The agent gets these words: draw the design's other states, such as empty, loading and error."
   },
   "canvas-view-text-heading": "Text",
   "@canvas-view-text-heading": {
@@ -10110,6 +10146,10 @@
   "canvas-menu-frame-heading": "Frame",
   "@canvas-menu-frame-heading": {
     "description": "Canvas tab \u203a right-click menu on a frame: the small heading at its top, shown in capitals."
+  },
+  "canvas-menu-ask": "Ask an agent…",
+  "@canvas-menu-ask": {
+    "description": "Canvas tab › right-click menu of a frame: puts the cursor in the field of the right panel that asks an agent about the selected frames."
   },
   "canvas-menu-copy": "Copy",
   "@canvas-menu-copy": {

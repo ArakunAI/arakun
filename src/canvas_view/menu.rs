@@ -298,6 +298,20 @@ impl CanvasView {
                     // The heading is set in capitals, so it names the kind of thing, not
                     // the frame: a name someone typed would come out changed.
                     .child(ui::menu_heading(&t!("canvas-menu-frame-heading")))
+                    .when(editable, |d| {
+                        d.child(
+                            row(
+                                "canvas-menu-ask",
+                                "sparkles",
+                                t!("canvas-menu-ask"),
+                                Some("A"),
+                                true,
+                            )
+                            // action: none, fills this view's request field.
+                            .on_click(self.act(|this, _, cx| this.focus_ask(cx), cx)),
+                        )
+                        .child(ui::menu_divider())
+                    })
                     .child(
                         row(
                             "canvas-menu-copy",

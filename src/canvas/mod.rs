@@ -2,6 +2,7 @@
 //! threads and shown as images on a pannable, zoomable plane (`crate::canvas_view`), so
 //! moving around doesn't run a web page per frame.
 
+pub mod ask;
 pub mod cli;
 pub mod client;
 pub mod cover;
