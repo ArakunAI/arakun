@@ -719,6 +719,12 @@ impl FontDb {
         }
     }
 
+    /// Whether the page brings `family` itself: `@font-face` or Google Fonts.
+    pub(crate) fn declares(&self, family: &str) -> bool {
+        let family = family.to_lowercase();
+        self.declared.iter().any(|d| d.family == family)
+    }
+
     /// Whether matching skips the document's web fonts (text of an SVG image).
     pub fn set_system_only(&mut self, on: bool) {
         self.system_only = on;
@@ -1498,6 +1504,21 @@ fn fc_match_cached(args: &[&str]) -> Option<Vec<u8>> {
         }
     }
     Some(out.stdout)
+}
+
+/// Whether this machine has a font family called `name`, or one that stands for it.
+pub(crate) fn installed(name: &str) -> bool {
+    let name = name.to_lowercase();
+    #[cfg(windows)]
+    return windows::family(&name, 400., false).is_some();
+    #[cfg(not(windows))]
+    fc_match_cached(&["-f", "%{family}", &name.replace('-', "\\-")])
+        .and_then(|out| String::from_utf8(out).ok())
+        .is_some_and(|found| {
+            found
+                .split(',')
+                .any(|f| f.eq_ignore_ascii_case(&name) || metric_compatible(&name, f))
+        })
 }
 
 /// What a grapheme cluster asks of its font (Blink's FontFallbackPriority): emoji fall

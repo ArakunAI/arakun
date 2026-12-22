@@ -18,6 +18,7 @@ pub mod png;
 mod raster;
 pub mod render2;
 mod style;
+mod support;
 pub mod svg;
 mod text2;
 pub mod transform2;

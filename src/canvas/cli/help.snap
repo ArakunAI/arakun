@@ -268,6 +268,8 @@ arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--ca
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
   Animations are drawn finished; --t: that many seconds after the page loads.
+  A warning on stderr lists what is not drawn as asked, CSS lienzo does not
+  take or a font nobody brings: the first element, the CSS as written, and why.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
@@ -282,6 +284,8 @@ arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--ca
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
   Animations are drawn finished; --t: that many seconds after the page loads.
+  A warning on stderr lists what is not drawn as asked, CSS lienzo does not
+  take or a font nobody brings: the first element, the CSS as written, and why.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
@@ -317,6 +321,7 @@ arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   does, and becomes /assets/<hash>.<ext>. A path that is no file, and an
   /assets/ URL the server does not have, print a warning on stderr; --strict
   makes any warning an error that changes nothing.
+  CSS that lienzo does not draw and fonts nobody brings are a warning too.
 ==== arakun canvas put --help
 arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   Replaces the frame's HTML; prints the new seq.
@@ -325,6 +330,7 @@ arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   does, and becomes /assets/<hash>.<ext>. A path that is no file, and an
   /assets/ URL the server does not have, print a warning on stderr; --strict
   makes any warning an error that changes nothing.
+  CSS that lienzo does not draw and fonts nobody brings are a warning too.
 ==== arakun canvas help edit
 arakun canvas edit <frame> --find A --replace B [--find C --replace D …]
                    [--canvas C] [--base SEQ] [--strict]
