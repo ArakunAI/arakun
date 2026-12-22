@@ -20,6 +20,8 @@ Write
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -83,6 +85,8 @@ Write
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -146,6 +150,8 @@ Write
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -561,6 +567,24 @@ script that fails; new without stdin starts from a small template. new prints:
 id page x,y wxh seq. shot draws the moment --t seconds into the loop (default 0)
 at --scale (default 1) to $TMPDIR/arakun-canvas/ and prints: path WxH size; a
 local .rhai draws at --size (default 800x600). `guide scene` has the format.
+==== arakun canvas help snapshot
+arakun canvas snapshot <canvas> [--label L]
+  Saves the whole canvas as a version on the server (editors and owners);
+  prints: version seq size. --label names it (200 characters at most).
+==== arakun canvas snapshot --help
+arakun canvas snapshot <canvas> [--label L]
+  Saves the whole canvas as a version on the server (editors and owners);
+  prints: version seq size. --label names it (200 characters at most).
+==== arakun canvas help drop
+arakun canvas drop <canvas> [--yes]
+  Deletes a canvas for good (owner only); prints: deleted id snapshot version seq N.
+  The server keeps a last version, labelled "deleted", so it can still be restored by
+  hand. Asks first; --yes skips that (required without a terminal).
+==== arakun canvas drop --help
+arakun canvas drop <canvas> [--yes]
+  Deletes a canvas for good (owner only); prints: deleted id snapshot version seq N.
+  The server keeps a last version, labelled "deleted", so it can still be restored by
+  hand. Asks first; --yes skips that (required without a terminal).
 ==== arakun canvas help help
 arakun canvas help [command]
   This help, or a command's.
