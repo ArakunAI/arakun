@@ -39,6 +39,8 @@ struct Declared {
     file: usize,
     /// unicode-range (empty: everything)
     ranges: Vec<(u32, u32)>,
+    /// font-stretch (a range for variable faces), percent
+    stretch: (f32, f32),
 }
 
 type PlanKey = (
@@ -106,6 +108,36 @@ pub struct Metrics {
     /// FixedLineSpacing: lroundf(ascent) + lroundf(descent) + lroundf(gap)
     pub line_spacing: Lu,
     pub x_height: f32,
+}
+
+/// A unicode-range descriptor: `U+0-7F, U+4??` as inclusive code point ranges.
+pub fn unicode_ranges(v: &str) -> Vec<(u32, u32)> {
+    let mut ranges = Vec::new();
+    for r in v.split(',') {
+        let r = r
+            .trim()
+            .trim_start_matches(['U', 'u'])
+            .trim_start_matches('+');
+        let (a, b) = match r.split_once('-') {
+            Some((a, b)) => (a.to_string(), b.to_string()),
+            // wildcards: U+4?? is U+400-4FF
+            None if r.contains('?') => (r.replace('?', "0"), r.replace('?', "F")),
+            None => (r.to_string(), r.to_string()),
+        };
+        if let (Ok(a), Ok(b)) = (u32::from_str_radix(&a, 16), u32::from_str_radix(&b, 16)) {
+            ranges.push((a, b));
+        }
+    }
+    ranges
+}
+
+/// What text decorations take from a font (see `FontDb::deco_metrics`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DecoMetrics {
+    /// underline position (px below the baseline) and thickness
+    pub underline: Option<(f32, f32)>,
+    /// the em box's ascent and descent
+    pub em_height: Option<(Lu, Lu)>,
 }
 
 /// A color bitmap glyph: its PNG, the strike's ppem, the outer bearings (font units),
@@ -286,6 +318,7 @@ impl FontDb {
                         italic,
                         file,
                         ranges: Vec::new(),
+                        stretch: (100., 100.),
                     });
                 }
             }
@@ -324,20 +357,7 @@ impl FontDb {
                     }
                 })
                 .unwrap_or((400., 400.));
-            let mut ranges = Vec::new();
-            for r in get("unicode-range").unwrap_or_default().split(',') {
-                let r = r
-                    .trim()
-                    .trim_start_matches(['U', 'u'])
-                    .trim_start_matches('+');
-                let (a, b) = match r.split_once('-') {
-                    Some((a, b)) => (a, b),
-                    None => (r, r),
-                };
-                if let (Ok(a), Ok(b)) = (u32::from_str_radix(a, 16), u32::from_str_radix(b, 16)) {
-                    ranges.push((a, b));
-                }
-            }
+            let ranges = unicode_ranges(&get("unicode-range").unwrap_or_default());
             if let Some(file) = self.local(&family, italic, weight.0) {
                 self.declared.push(Declared {
                     family,
@@ -345,6 +365,7 @@ impl FontDb {
                     italic,
                     file,
                     ranges,
+                    stretch: (100., 100.),
                 });
             }
         }
@@ -383,6 +404,7 @@ impl FontDb {
                 italic,
                 file,
                 ranges: Vec::new(),
+                stretch: (100., 100.),
             });
         }
     }
@@ -429,6 +451,7 @@ impl FontDb {
             italic,
             file,
             ranges: Vec::new(),
+            stretch: (100., 100.),
         });
         true
     }
@@ -465,6 +488,7 @@ impl FontDb {
             italic,
             file,
             ranges: Vec::new(),
+            stretch: (100., 100.),
         });
     }
 
@@ -637,9 +661,34 @@ impl FontDb {
     }
 
     /// CSS font matching within one family (CSS Fonts 4 §5.2, weight then style).
-    fn match_family(&mut self, family: &str, weight: f32, italic: bool) -> Option<FamilyMatch> {
+    /// The number of faces declared so far.
+    pub fn declared_len(&self) -> usize {
+        self.declared.len()
+    }
+
+    /// Gives the faces declared since `from` an `@font-face` unicode-range.
+    pub fn set_ranges_from(&mut self, from: usize, ranges: &[(u32, u32)]) {
+        for d in self.declared.iter_mut().skip(from) {
+            d.ranges = ranges.to_vec();
+        }
+    }
+
+    /// Gives the faces declared since `from` an `@font-face` font-stretch descriptor.
+    pub fn set_stretch_from(&mut self, from: usize, stretch: (f32, f32)) {
+        for d in self.declared.iter_mut().skip(from) {
+            d.stretch = stretch;
+        }
+    }
+
+    fn match_family(
+        &mut self,
+        family: &str,
+        weight: f32,
+        italic: bool,
+        stretch: f32,
+    ) -> Option<FamilyMatch> {
         loop {
-            let m = self.match_family_once(family, weight, italic);
+            let m = self.match_family_once(family, weight, italic, stretch);
             match m {
                 Some((file, ..))
                     if self.pending.contains_key(&file) && !self.ensure_loaded(file) =>
@@ -656,9 +705,10 @@ impl FontDb {
         family: &str,
         weight: f32,
         italic: bool,
+        stretch: f32,
     ) -> Option<FamilyMatch> {
         let fam = family.to_lowercase();
-        let faces: Vec<Declared> = if self.system_only {
+        let mut faces: Vec<Declared> = if self.system_only {
             Vec::new()
         } else {
             self.declared
@@ -667,6 +717,36 @@ impl FontDb {
                 .cloned()
                 .collect()
         };
+        // font-stretch narrows the faces first (CSS Fonts 4 §5.2): the closest width,
+        // narrower ones first at or below normal and wider ones first above it
+        let sdist = |d: &Declared| -> (i32, f32) {
+            let (lo, hi) = d.stretch;
+            if stretch >= lo && stretch <= hi {
+                (0, 0.)
+            } else if stretch <= 100. {
+                if hi < stretch {
+                    (1, stretch - hi)
+                } else {
+                    (2, lo - stretch)
+                }
+            } else if lo > stretch {
+                (1, lo - stretch)
+            } else {
+                (2, stretch - hi)
+            }
+        };
+        if let Some(best) = faces
+            .iter()
+            .map(sdist)
+            .min_by(|a, b| a.partial_cmp(b).unwrap())
+        {
+            let keep: Vec<(f32, f32)> = faces
+                .iter()
+                .filter(|d| sdist(d) == best)
+                .map(|d| d.stretch)
+                .collect();
+            faces.retain(|d| keep.contains(&d.stretch));
+        }
         if faces.is_empty() {
             let file = self.system_family(&fam, weight, italic)?;
             let f = &self.files[file];
@@ -737,7 +817,7 @@ impl FontDb {
         family: &str,
     ) -> Option<(FaceKey, Vec<(u32, u32)>)> {
         let (file, weight, synthetic_italic, ranges) =
-            self.match_family(family, spec.weight, spec.italic)?;
+            self.match_family(family, spec.weight, spec.italic, spec.stretch)?;
         // FontDescription::EffectiveFontSize: the font cache's 1/100 precision, floored
         let size = (spec.size * 100.).floor() / 100.;
         Some((
@@ -755,7 +835,11 @@ impl FontDb {
     /// The primary font: the first family of the list that resolves.
     pub fn primary(&mut self, spec: &FontSpec) -> Option<FaceKey> {
         for f in &spec.families {
-            if let Some(k) = self.face_key(spec, f) {
+            // the first available font covers U+0020 (a unicode-range that leaves the space
+            // out skips the face)
+            if let Some((k, ranges)) = self.face_key_ranges(spec, f)
+                && (ranges.is_empty() || ranges.iter().any(|&(a, b)| (a..=b).contains(&0x20)))
+            {
                 return Some(k);
             }
         }
@@ -904,6 +988,54 @@ impl FontDb {
             line_spacing: Lu::from_int(ai + di + gi),
             x_height,
         }
+    }
+
+    /// The primary font's decoration metrics: the post table's underline position (px
+    /// below the baseline, as Skia gives fUnderlinePosition) and thickness, and the OS/2
+    /// typo ascender and descender normalized to the em (Blink's
+    /// NormalizedTypoAscentAndDescent), falling back to the ascent and descent.
+    pub fn deco_metrics(&mut self, spec: &FontSpec) -> DecoMetrics {
+        use skrifa::raw::TableProvider;
+        let m = self.metrics(spec);
+        let em = spec.size;
+        let fallback = |a: f32, d: f32| {
+            let h = a + d;
+            (h > 0. && a >= 0. && a <= h).then(|| {
+                let na = Lu::from_f32_round(a * em / h);
+                (na, Lu::from_f32_round(em) - na)
+            })
+        };
+        let mut out = DecoMetrics {
+            underline: None,
+            em_height: fallback(m.ascent.to_f32(), m.descent.to_f32()),
+        };
+        let Some(key) = self.primary(spec) else {
+            return out;
+        };
+        let file = &self.files[key.file];
+        let Ok(fref) = skrifa::FontRef::from_index(file.bytes.as_slice(), file.index) else {
+            return out;
+        };
+        let upem = fref
+            .head()
+            .map(|h| h.units_per_em() as f32)
+            .unwrap_or(1000.);
+        let k = key.size / upem;
+        if let Ok(post) = fref.post() {
+            out.underline = Some((
+                -(post.underline_position().to_i16() as f32) * k,
+                post.underline_thickness().to_i16() as f32 * k,
+            ));
+        }
+        if let Ok(os2) = fref.os2() {
+            let (a, d) = (os2.s_typo_ascender(), -os2.s_typo_descender());
+            if a > 0
+                && let Some(v) = fallback(a as f32, d as f32)
+            {
+                out.em_height = Some(v);
+            }
+        }
+        out
     }
 
     /// The primary font's average and maximum character widths in px (OS/2

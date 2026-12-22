@@ -44,10 +44,13 @@ fn decode_svg(bytes: &[u8]) -> Option<Decoded> {
 /// The document's paint record played at `w`×`h` onto a transparent tiny-skia pixmap.
 fn raster_svg(doc: &crate::svg::Document, w: f32, h: f32) -> Option<Pixmap> {
     let (lw, lh) = (w.ceil().max(1.) as u32, h.ceil().max(1.) as u32);
+    if !crate::raster::raster_fits(lw as i64, lh as i64) {
+        return None;
+    }
     let mut pm = crate::paint2::Pixmap {
         width: lw as i32,
         height: lh as i32,
-        data: vec![0; (lw * lh) as usize],
+        data: vec![0; crate::raster::raster_len(lw as i32, lh as i32)],
     };
     let ops = doc.record(
         crate::raster::Rect {

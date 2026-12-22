@@ -24,6 +24,7 @@ pub mod blur;
 mod border;
 pub mod dash;
 pub mod decode;
+pub mod decoration;
 pub mod filter;
 pub mod gradient;
 mod hair;
@@ -59,7 +60,7 @@ impl Pixmap {
         Pixmap {
             width,
             height,
-            data: vec![c; (width * height) as usize],
+            data: vec![c; crate::raster::raster_len(width, height)],
         }
     }
 
@@ -753,6 +754,8 @@ pub struct ImageDraw {
     pub alpha: f32,
     /// SkCanvas::kStrict_SrcRectConstraint (Image::kClampImageToSourceRect)
     pub strict: bool,
+    /// nearest-neighbor sampling (image-rendering: pixelated, kNone filter quality)
+    pub nearest: bool,
 }
 
 impl Device<'_> {
@@ -786,6 +789,23 @@ impl Device<'_> {
             dst = map_rect(&m, &src);
         }
         let mut bmp = img.clone();
+        if d.nearest {
+            // kNone sampling: each device pixel center maps back to one image pixel; the
+            // source rect stays strict by clamping to the cropped source
+            let paint = Paint {
+                color: Color::rgba(0, 0, 0, d.alpha),
+                style: Style::Fill,
+                shader: Some(Arc::new(Shader::Image(image::ImageShader {
+                    image: crop(img, &src),
+                    local: m.pre_translate(src.left.floor(), src.top.floor()),
+                    tile: (image::TileMode::Clamp, image::TileMode::Clamp),
+                    filter: image::Filter::Nearest,
+                    opaque: d.image.opaque,
+                    mats: vec![],
+                }))),
+            };
+            return self.draw_rect(&dst, &paint);
+        }
         if !contains(&src, &bounds) && !d.strict {
             // kFast with filtering: a shader over the whole image, drawn over the destination
             let paint = Paint {
@@ -884,6 +904,23 @@ impl Device<'_> {
         };
         self.draw_rect(&r, &paint);
     }
+}
+
+/// The whole pixels of `img` that `src` touches, as their own bitmap.
+fn crop(img: &Arc<image::Bitmap>, src: &Rect) -> Arc<image::Bitmap> {
+    let ir = round_out(src)
+        .intersect(&IntRect::new(0, 0, img.width, img.height))
+        .unwrap_or(IntRect::new(0, 0, 0, 0));
+    if ir == IntRect::new(0, 0, img.width, img.height) {
+        return img.clone();
+    }
+    let mut sub = image::Bitmap::new(ir.width(), ir.height());
+    for y in 0..ir.height() {
+        let row = ((y + ir.top) * img.width + ir.left) as usize;
+        sub.px[(y * ir.width()) as usize..((y + 1) * ir.width()) as usize]
+            .copy_from_slice(&img.px[row..row + ir.width() as usize]);
+    }
+    Arc::new(sub)
 }
 
 /// SkMatrix::mapRect for a scale/translate matrix.
@@ -1318,7 +1355,7 @@ fn play_window(
                     let mut pass = Pixmap {
                         width: part.width(),
                         height: part.height(),
-                        data: vec![0; (part.width() * part.height()) as usize],
+                        data: vec![0; crate::raster::raster_len(part.width(), part.height())],
                     };
                     play_window(
                         &mut pass,
@@ -1480,7 +1517,7 @@ fn draw_composited(pix: &mut Pixmap, c: &CompositedOp, ox: i32, oy: i32) {
     let mut pass = Pixmap {
         width: lb.width(),
         height: lb.height(),
-        data: vec![0; (lb.width() * lb.height()) as usize],
+        data: vec![0; crate::raster::raster_len(lb.width(), lb.height())],
     };
     play_pass(&mut pass, &c.content, lb.left, lb.top, None);
     composite_pass(pix, (lb.left - ox, lb.top - oy), &pass, c);
@@ -1554,7 +1591,7 @@ fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp) {
     let mut layer = Pixmap {
         width: lb.width(),
         height: lb.height(),
-        data: vec![0; (lb.width() * lb.height()) as usize],
+        data: vec![0; crate::raster::raster_len(lb.width(), lb.height())],
     };
     play_at(
         &mut layer,
@@ -1647,7 +1684,7 @@ fn play_tiled(
             // texture: past the layer's right and bottom edges paths are still inside it
             // (AAA's `contained`)
             // (past the window: transparent; no kept pixel in it reads them)
-            let mut buf = vec![0u32; (sw * sh) as usize];
+            let mut buf = vec![0u32; crate::raster::raster_len(sw, sh)];
             let (x0, x1) = (full.left.max(gx), (full.left + sw).min(gx + w));
             if x1 > x0 {
                 let cw = (x1 - x0) as usize;
@@ -2164,7 +2201,7 @@ fn clip_layer(dev: &mut Device, clip: &RRect, ops: &[DrawOp], full: IntRect) {
         |x: i32, y: i32| built.data[((y - ib.top) * ib.width() + x - ib.left) as usize] as u32;
 
     let (lw, lh) = (lb.width(), lb.height());
-    let mut layer = vec![0u32; (lw * lh) as usize];
+    let mut layer = vec![0u32; crate::raster::raster_len(lw, lh)];
     {
         let mut ldev = Device {
             px: &mut layer,
@@ -2226,7 +2263,7 @@ fn alpha_layer(dev: &mut Device, l: &AlphaLayer, full: IntRect) {
         return;
     };
     let (lw, lh) = (lb.width(), lb.height());
-    let mut layer = vec![0u32; (lw * lh) as usize];
+    let mut layer = vec![0u32; crate::raster::raster_len(lw, lh)];
     if l.init_previous {
         for y in lb.top..lb.bottom {
             let src = ((y + dev.oy) * dev.stride + lb.left + dev.ox) as usize;
@@ -2521,7 +2558,7 @@ fn layer_of(
 ) -> Option<(IntRect, Vec<u32>)> {
     let lb = round_out(&dev.map_rect(bounds)).intersect(&dev.clip_bounds())?;
     let (lw, lh) = (lb.width(), lb.height());
-    let mut layer = vec![0u32; (lw * lh) as usize];
+    let mut layer = vec![0u32; crate::raster::raster_len(lw, lh)];
     {
         let mut ldev = Device {
             px: &mut layer,
@@ -2614,24 +2651,28 @@ fn nonzero_bounds(c: &Canvas8) -> Option<IntRect> {
 // ---------------------------------------------------------------------------------------
 // Blink: what a box's background and border record
 
-/// A CSS length for a radius.
+/// A CSS length-percentage (a radius, a position).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Len {
     Px(f32),
     Pct(f32),
+    /// calc(a% + b px), as positions like `right 2px` compute
+    Calc(f32, f32),
 }
 
 impl Len {
     /// FloatValueForLength
-    fn resolve(&self, max: f32) -> f32 {
+    pub fn resolve(&self, max: f32) -> f32 {
         match *self {
             Len::Px(v) => v,
             Len::Pct(p) => max * p / 100.,
+            Len::Calc(p, v) => max * p / 100. + v,
         }
     }
     fn is_zero(&self) -> bool {
         match *self {
             Len::Px(v) | Len::Pct(v) => v == 0.,
+            Len::Calc(p, v) => p == 0. && v == 0.,
         }
     }
 }
@@ -3359,6 +3400,7 @@ pub fn record_replaced(s: &BoxStyle, r: &bitmap::Replaced) -> Vec<DrawOp> {
         dst,
         alpha: 1.,
         strict: true,
+        nearest: r.nearest,
     }));
     if inner.is_rounded() {
         vec![DrawOp::Clip(inner.to_sk(), vec![op])]

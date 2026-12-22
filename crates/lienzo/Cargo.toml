@@ -37,6 +37,9 @@ anyhow.workspace = true
 skrifa = "0.50"
 # shaping: the Rust port of HarfBuzz
 harfrust = "0.16"
+# grapheme clusters and general categories: ::first-letter
+unicode-segmentation.workspace = true
+unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category"] }
 # parallel tile raster
 rayon = "1.11"
 # PNG output: deflate strips in parallel

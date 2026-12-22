@@ -103,7 +103,7 @@ pub struct Canvas8 {
 
 impl Canvas8 {
     pub fn new(bounds: IntRect, fill: u8, ink: Ink) -> Canvas8 {
-        let n = (bounds.width().max(0) * bounds.height().max(0)) as usize;
+        let n = super::raster_len(bounds.width(), bounds.height());
         Canvas8 {
             bounds,
             data: vec![fill; n],

@@ -342,7 +342,23 @@ pub fn prepare_with(
     res: &dyn Resources,
     base: Option<&str>,
 ) -> Prepared {
-    let doc = scraper::Html::parse_document(html);
+    prepare_doc(
+        scraper::Html::parse_document(html),
+        fonts_dir,
+        cache,
+        res,
+        base,
+    )
+}
+
+/// `prepare_with` for a parsed document.
+pub fn prepare_doc(
+    doc: scraper::Html,
+    fonts_dir: &Path,
+    cache: &Path,
+    res: &dyn Resources,
+    base: Option<&str>,
+) -> Prepared {
     let src = sheet_sources(&doc, res, base);
     let (sheet, fonts) = sheet_and_fonts(&doc, &src, fonts_dir, cache, res);
     Prepared {
@@ -431,12 +447,13 @@ fn sheet_sources(doc: &scraper::Html, res: &dyn Resources, base: Option<&str>) -
             .map(str::trim)
             .filter(|m| !m.is_empty() && *m != "all");
         let css = if v.name() == "style" {
-            let css = el.text().collect::<String>();
-            // made absolute here, as a fetched sheet's are: @font-face sources are
-            // fetched as written
+            // relative URLs (fonts, @import) resolve against the document
+            let text = el.text().collect::<String>();
             match base {
-                Some(b) => absolute_urls(&css, b),
-                None => css,
+                Some(b) if text.contains("url(") || text.contains("@import") => {
+                    css_with_imports(&text, b, res, 0)
+                }
+                _ => text,
             }
         } else {
             let rel = v.attr("rel").unwrap_or("").to_ascii_lowercase();
@@ -478,6 +495,28 @@ fn sheet_sources(doc: &scraper::Html, res: &dyn Resources, base: Option<&str>) -
     }
 }
 
+/// The box tree, with `ex` and `ch` measured on the fonts the elements use.
+fn build_tree(
+    doc: &scraper::Html,
+    sheet: &Stylesheet,
+    fonts: &mut FontDb,
+    res: &dyn Resources,
+) -> crate::layout2::tree::Tree {
+    let mut units = |c: &crate::style::Computed| {
+        let spec = crate::layout2::font_spec(c);
+        let x_height = fonts.metrics(&spec).x_height;
+        let zero = FontDb::width_of(&fonts.shape("0", &spec), 0..usize::MAX);
+        let half = c.font_size / 2.;
+        (
+            if x_height > 0. { x_height } else { half },
+            if zero > 0. { zero } else { half },
+        )
+    };
+    crate::style::with_font_units(&mut units, || {
+        crate::layout2::tree::Builder::build(doc, sheet, res)
+    })
+}
+
 fn sheet_and_fonts(
     doc: &scraper::Html,
     src: &Sources,
@@ -508,19 +547,24 @@ fn sheet_and_fonts(
     let tf = std::time::Instant::now();
     let fetcher = res.fetcher();
     for f in &sheet.font_faces {
+        let n = fonts.declared_len();
         // a web font: the first source in a format we read (already absolute)
         let url = font_src(&f.src);
         if let (Some(u), Some(fetch)) = (url.as_ref().filter(|u| u.starts_with("http")), &fetcher) {
             fonts.declare_face_url(&f.family, u, fetch.clone(), f.weight, f.italic);
-            continue;
-        }
-        if let Some(u) = url.filter(|u| u.starts_with("http") || u.starts_with("data:"))
+        } else if let Some(u) = url.filter(|u| u.starts_with("http") || u.starts_with("data:"))
             && let Some(bytes) = res.fetch(&u)
             && fonts.declare_face_bytes(&f.family, &u, bytes, f.weight, f.italic)
         {
-            continue;
+        } else {
+            fonts.declare_face(&f.family, &f.src, f.weight, f.italic);
         }
-        fonts.declare_face(&f.family, &f.src, f.weight, f.italic);
+        if let Some(st) = f.stretch {
+            fonts.set_stretch_from(n, st);
+        }
+        if !f.ranges.is_empty() {
+            fonts.set_ranges_from(n, &f.ranges);
+        }
     }
     // LZ_T=1 prints where the time goes (debugging slow pages)
     if std::env::var_os("LZ_T").is_some() {
@@ -611,14 +655,14 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
     {
         Some(c) => {
             let tree = if c.html_anims {
-                Rc::new(crate::layout2::tree::Builder::build(&p.doc, &p.sheet, res))
+                Rc::new(build_tree(&p.doc, &p.sheet, &mut p.fonts, res))
             } else {
                 c.tree
             };
             (tree, Some(c.root))
         }
         None => (
-            Rc::new(crate::layout2::tree::Builder::build(&p.doc, &p.sheet, res)),
+            Rc::new(build_tree(&p.doc, &p.sheet, &mut p.fonts, res)),
             None,
         ),
     };
@@ -744,6 +788,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         anim_images,
         next_change: None,
         hits: Vec::new(),
+        glyph_paths: HashMap::new(),
     };
     let mut ops = hoist_backdrops(painter.document(&root));
     let hits = std::mem::take(&mut painter.hits);
@@ -966,9 +1011,9 @@ fn raster_images(
     for b in &tree.boxes {
         if matches!(b.kind, Kind::Replaced(_))
             && let Some(el) = b.dom.and_then(|d| els.get(d))
-            && el.value().name() == "img"
+            && let Some(src) = crate::layout2::tree::image_src(el)
         {
-            urls.push(el.value().attr("src").unwrap_or(""));
+            urls.push(src);
         }
         for img in b.style.background_images.iter().chain(&b.style.mask_image) {
             if let value::Image::Url(u) = img {
@@ -1107,12 +1152,70 @@ fn mask_position(raw: Option<&str>, font_size: f32) -> Option<(Len, Len)> {
     }
 }
 
+/// A position offset (calc() included: `right 2px` is calc(100% - 2px)).
+fn ppos(l: value::Len) -> Len {
+    match l {
+        value::Len::Px(v) => Len::Px(v),
+        value::Len::Pct(v) => Len::Pct(v),
+        value::Len::Calc(p, v) => Len::Calc(p, v),
+        value::Len::Auto => Len::Pct(0.),
+    }
+}
+
+/// The concrete tile size of an SVG background (css-backgrounds-3 background-size with
+/// the CSS Images default sizing algorithm) in the positioning `area`. `intr` is the
+/// document's natural width, height and viewBox ratio; `ratio` its natural ratio.
+fn svg_tile_size(
+    size: BgSize,
+    area: (f32, f32),
+    intr: (Option<f32>, Option<f32>, Option<f32>),
+    ratio: Option<(f32, f32)>,
+) -> (f32, f32) {
+    let (nw, nh, _) = intr;
+    let r = ratio
+        .map(|(a, b)| a / b)
+        .filter(|r| r.is_finite() && *r > 0.);
+    let (aw, ah) = area;
+    let fit = |cover: bool| match r {
+        Some(r) => {
+            let h = aw / r;
+            if (cover && h < ah) || (!cover && h > ah) {
+                (ah * r, ah)
+            } else {
+                (aw, h)
+            }
+        }
+        None => (aw, ah),
+    };
+    match size {
+        BgSize::Cover => fit(true),
+        BgSize::Contain => fit(false),
+        BgSize::Explicit(w, h) => {
+            let res = |l: Len, base: f32| l.resolve(base).max(0.);
+            match (w.map(|l| res(l, aw)), h.map(|l| res(l, ah))) {
+                (Some(w), Some(h)) => (w, h),
+                (Some(w), None) => (w, r.map_or(nh.unwrap_or(ah), |r| w / r)),
+                (None, Some(h)) => (r.map_or(nw.unwrap_or(aw), |r| h * r), h),
+                (None, None) => match (nw, nh, r) {
+                    (Some(w), Some(h), _) => (w, h),
+                    (Some(w), None, Some(r)) => (w, w / r),
+                    (None, Some(h), Some(r)) => (h * r, h),
+                    (Some(w), None, None) => (w, ah),
+                    (None, Some(h), None) => (aw, h),
+                    (None, None, Some(_)) => fit(false),
+                    (None, None, None) => (aw, ah),
+                },
+            }
+        }
+    }
+}
+
 fn plen(l: value::Len) -> Option<Len> {
     match l {
         value::Len::Px(v) => Some(Len::Px(v)),
         value::Len::Pct(v) => Some(Len::Pct(v)),
         value::Len::Auto => None,
-        value::Len::Calc(..) => None,
+        value::Len::Calc(p, v) => Some(Len::Calc(p, v)),
     }
 }
 
@@ -1179,7 +1282,12 @@ struct Painter<'a> {
     next_change: Option<f64>,
     /// fragments painted, in paint order
     hits: Vec<HitRec>,
+    /// glyph outlines at their face's size, for skipping ink
+    glyph_paths: HashMap<(FaceKey, u32), Option<Arc<crate::raster::Path>>>,
 }
+
+/// A decoration line to paint: its geometry, color and the x ranges it skips.
+type DecoLine = (crate::paint2::decoration::Geometry, Color, Vec<(f32, f32)>);
 
 /// What a fragment is for painting.
 #[derive(PartialEq)]
@@ -1364,6 +1472,11 @@ impl<'a> Painter<'a> {
             let d = self.style(p).display;
             d.is_flex() || d.is_grid()
         });
+        // a flex or grid item with a z-index stacks as if positioned (CSS Grid 1 §9.3.1,
+        // Flexbox 1 §4.3)
+        if in_flex_or_grid && !s.z_auto {
+            return Role::Layer(s.z_index);
+        }
         if matches!(node.kind, Kind::Replaced(_)) || s.display.is_inline_level() || in_flex_or_grid
         {
             return Role::Atomic;
@@ -1396,6 +1509,21 @@ impl<'a> Painter<'a> {
             bs.border = [Side::NONE; 4];
             bs.radii = [(Len::Px(0.), Len::Px(0.)); 4];
             bs.shadows.clear();
+            if s.background_color.a >= 1. {
+                // An opaque canvas color covers the whole surface, as in Chrome: at a fractional
+                // device scale the viewport ends inside the last device pixel, which would
+                // otherwise blend with the white base.
+                let surface = Rect {
+                    left: 0.,
+                    top: 0.,
+                    right: self.vw as f32 + 1.,
+                    bottom: self.vh as f32 + 1.,
+                };
+                ops.push(DrawOp::Rect(
+                    surface,
+                    paint2::Paint::fill(color(s.background_color)),
+                ));
+            }
             if s.background_color.a > 0. || !bs.layers.is_empty() {
                 ops.extend(paint2::record_box(&bs));
             }
@@ -1563,6 +1691,20 @@ impl Painter<'_> {
             .flat_map(|c| c.ops)
             .collect();
         ops.extend(self.clip_content(f, x, y, content));
+        // CSS 2 clip: rect() cuts the whole absolutely positioned box
+        let s = self.style(f.node);
+        if let Some([t, r, b, l]) = s.clip_rect
+            && matches!(s.position, Position::Absolute | Position::Fixed)
+        {
+            let (w, h) = (lu(f.w), lu(f.h));
+            let rect = Rect {
+                left: x + l.unwrap_or(0.),
+                top: y + t.unwrap_or(0.),
+                right: x + r.unwrap_or(w),
+                bottom: y + b.unwrap_or(h),
+            };
+            ops = vec![DrawOp::Clip(paint2::rrect::RRect::from_rect(rect), ops)];
+        }
         // a stacking context with blending descendants in it is an isolated group
         // (NeedsEffect: HasNonIsolatedDescendantWithBlendMode): SaveLayerAlphaOp(1)
         let root = self.tree.boxes[f.node].parent.is_none();
@@ -1936,11 +2078,7 @@ impl Painter<'_> {
             }
         }
         for img in &s.background_images {
-            let Some(image) = self.bg_image(img, (w, h)) else {
-                continue;
-            };
-            let is_gradient = matches!(image, BgImage::Gradient(_));
-            let size = match s.background_size.as_deref().map(str::trim) {
+            let mut size = match s.background_size.as_deref().map(str::trim) {
                 Some("cover") => BgSize::Cover,
                 Some("contain") => BgSize::Contain,
                 Some(v) => {
@@ -1952,6 +2090,38 @@ impl Painter<'_> {
                 }
                 None => BgSize::Explicit(None, None),
             };
+            // an SVG is drawn as vectors at the tile size, not scaled from its natural size:
+            // rasterize it at the tile and give the layer that size
+            let svg_tile = match img {
+                value::Image::Url(u) => self.svg(u).map(|d| {
+                    let pad_w = (w - border[1].width - border[3].width).max(0) as f32;
+                    let pad_h = (h - border[0].width - border[2].width).max(0) as f32;
+                    svg_tile_size(
+                        size,
+                        (pad_w, pad_h),
+                        crate::svg::intrinsic_of(&d),
+                        crate::svg::natural_ratio(&d),
+                    )
+                }),
+                _ => None,
+            };
+            let image = match (svg_tile, img) {
+                (Some((tw, th)), value::Image::Url(u)) => {
+                    let (tw, th) = (tw.round().max(1.), th.round().max(1.));
+                    let Some(d) = self.image(u, Some((tw as u32, th as u32))) else {
+                        continue;
+                    };
+                    size = BgSize::Explicit(Some(Len::Px(tw)), Some(Len::Px(th)));
+                    BgImage::Bitmap(d)
+                }
+                _ => {
+                    let Some(image) = self.bg_image(img, (w, h)) else {
+                        continue;
+                    };
+                    image
+                }
+            };
+            let is_gradient = matches!(image, BgImage::Gradient(_));
             let rep = if s.background_repeat || is_gradient {
                 Repeat::Repeat
             } else {
@@ -1962,11 +2132,12 @@ impl Painter<'_> {
                 image,
                 size,
                 position: (
-                    Len::Pct(s.background_position.0 * 100.),
-                    Len::Pct(s.background_position.1 * 100.),
+                    ppos(s.background_position_len.0),
+                    ppos(s.background_position_len.1),
                 ),
                 repeat: (rep, rep),
                 natural_scale,
+                nearest: s.image_pixelated,
             });
         }
         let mut background = (s.background_color.a > 0.).then(|| color(s.background_color));
@@ -2140,8 +2311,54 @@ impl Painter<'_> {
         if !paints {
             return Vec::new();
         }
-        let bs = self.layout_box_style(f, x, y);
+        let mut bs = self.layout_box_style(f, x, y);
+        // a piece of an inline box split over lines has no border or rounding on the
+        // sides where it goes on (box-decoration-break: slice)
+        for (bit, side, corners) in [(1u8, 3usize, [0usize, 3]), (2, 1, [1, 2])] {
+            if f.sliced & bit != 0 {
+                bs.border[side].width = 0;
+                for c in corners {
+                    bs.radii[c] = (Len::Px(0.), Len::Px(0.));
+                }
+            }
+        }
+        // collapsed table borders: none of the box's own; each edge it paints, centered
+        // on its border box's edge at the full width
+        let collapsed = s.collapsed.clone();
+        if collapsed.is_some() {
+            // the halves stay for the padding box (inset shadows, background clips)
+            for side in &mut bs.border {
+                side.color = Color::rgba(0, 0, 0, 0.);
+            }
+        }
         let mut ops = paint2::record_box_ex(&bs, !self.background_obscured(f));
+        if let Some(c) = collapsed {
+            let (l, t, r, b) = (x, y, x + lu(f.w), y + lu(f.h));
+            let half = |i: usize| c.sides[i].0 / 2.;
+            for i in 0..4 {
+                let (w, col, _) = c.sides[i];
+                if !c.paints[i] || w <= 0. || col.a <= 0. {
+                    continue;
+                }
+                // horizontal edges run over the vertical ones' halves
+                let rect = match i {
+                    0 => (l - half(3), t - w / 2., r + half(1), t + w / 2.),
+                    1 => (r - w / 2., t - half(0), r + w / 2., b + half(2)),
+                    2 => (l - half(3), b - w / 2., r + half(1), b + w / 2.),
+                    _ => (l - w / 2., t - half(0), l + w / 2., b + half(2)),
+                };
+                let px = |v: f32| snap(v) as f32;
+                let rect = Rect {
+                    left: px(rect.0),
+                    top: px(rect.1),
+                    right: px(rect.2),
+                    bottom: px(rect.3),
+                };
+                if rect.right > rect.left && rect.bottom > rect.top {
+                    ops.push(DrawOp::Rect(rect, paint2::Paint::fill(color(col))));
+                }
+            }
+        }
         if themed {
             ops.extend(control_marks(
                 s.control,
@@ -2300,6 +2517,7 @@ impl Painter<'_> {
                     position,
                     repeat: (rep, rep),
                     natural_scale,
+                    nearest: s.image_pixelated,
                 };
                 let bs = self.layout_box_style(f, x, y);
                 return paint2::record_mask(&bs, &[layer], s.opacity, v, ops);
@@ -2598,7 +2816,9 @@ impl Painter<'_> {
                 self.time_ms,
             );
         }
-        let src = el.value().attr("src").unwrap_or("").to_string();
+        let src = crate::layout2::tree::image_src(&el)
+            .unwrap_or("")
+            .to_string();
         if let Some(doc) = self.svg(&src) {
             // SVGImage::DrawForContainer: the record replayed at the destination
             // the container is the unsnapped content box (ImagePainter's dest_rect.size), or
@@ -2609,8 +2829,8 @@ impl Painter<'_> {
                 lu(f.w) - bw[1] - bw[3] - pad[1] - pad[3],
                 lu(f.h) - bw[0] - bw[2] - pad[0] - pad[2],
             );
-            let dst = match s.object_fit.as_str() {
-                "contain" | "cover" | "none" | "scale-down" => {
+            let dst = {
+                {
                     // LayoutReplaced::ComputeObjectFitAndPositionRect in LayoutUnits
                     use crate::layout2::unit::layout_ratio_from_sizef;
                     let (w0, h0, _) = crate::svg::intrinsic_of(&doc);
@@ -2622,7 +2842,7 @@ impl Painter<'_> {
                     let natural = (w0.map(Lu::from_f32_round), h0.map(Lu::from_f32_round));
                     let mut size = (bwid, bhgt);
                     let fit = s.object_fit.as_str();
-                    if fit != "none"
+                    if matches!(fit, "contain" | "cover" | "scale-down")
                         && let Some((rw, rh)) = crate::svg::natural_ratio(&doc)
                     {
                         // PhysicalSize::FitToAspectRatio
@@ -2635,15 +2855,35 @@ impl Painter<'_> {
                             (bwid, ch)
                         };
                     }
-                    if fit == "none"
-                        || (fit == "scale-down" && natural.0.is_some_and(|nw| size.0 > nw))
-                    {
-                        size = (natural.0.unwrap_or(bwid), natural.1.unwrap_or(bhgt));
+                    if matches!(fit, "none" | "scale-down") {
+                        // the default sizing algorithm with the content box as the default
+                        // object size: a missing natural side follows the ratio, and with
+                        // neither the image is contained in the box
+                        let r = crate::svg::natural_ratio(&doc)
+                            .map(|(rw, rh)| layout_ratio_from_sizef(rw, rh));
+                        let concrete = match (natural, r) {
+                            ((Some(w), Some(h)), _) => (w, h),
+                            ((Some(w), None), Some((aw, ah))) => (w, w.mul_div(ah, aw)),
+                            ((None, Some(h)), Some((aw, ah))) => (h.mul_div(aw, ah), h),
+                            ((None, None), Some((aw, ah))) => {
+                                let ch = bwid.mul_div(ah, aw);
+                                if ch > bhgt {
+                                    (bhgt.mul_div(aw, ah), bhgt)
+                                } else {
+                                    (bwid, ch)
+                                }
+                            }
+                            ((w, h), None) => (w.unwrap_or(bwid), h.unwrap_or(bhgt)),
+                        };
+                        // scale-down: the smaller of none and contain
+                        if fit == "none" || concrete.0 < size.0 || concrete.1 < size.1 {
+                            size = concrete;
+                        }
                     }
-                    // MinimumValueForLength of the object-position percentages
-                    let (px, py) = s.object_position;
-                    let ox = Lu::from_f32((bwid - size.0).to_f32() * (px * 100.) / 100.);
-                    let oy = Lu::from_f32((bhgt - size.1).to_f32() * (py * 100.) / 100.);
+                    // MinimumValueForLength of the object-position lengths
+                    let (px, py) = (ppos(s.object_position_len.0), ppos(s.object_position_len.1));
+                    let ox = Lu::from_f32(px.resolve((bwid - size.0).to_f32()));
+                    let oy = Lu::from_f32(py.resolve((bhgt - size.1).to_f32()));
                     let (l, t) = (bx + ox, by + oy);
                     container = (size.0.to_f32(), size.1.to_f32());
                     // ToPixelSnappedRect
@@ -2654,7 +2894,6 @@ impl Painter<'_> {
                         bottom: (t + size.1).round() as f32,
                     }
                 }
-                _ => inner,
             };
             if std::env::var_os("LZ_DEBUG").is_some() {
                 eprintln!("svg dst {dst:?} container {container:?} fw {:?}", lu(f.w));
@@ -2682,12 +2921,19 @@ impl Painter<'_> {
                     time_ms,
                 ))]
             };
-            return if dst.left < inner.left
-                || dst.top < inner.top
-                || dst.right > inner.right
-                || dst.bottom > inner.bottom
+            // replaced content clips to the content box (overflow-clip-margin: content-box)
+            let content = Rect {
+                left: inner.left + pad[3],
+                top: inner.top + pad[0],
+                right: (inner.right - pad[1]).max(inner.left + pad[3]),
+                bottom: (inner.bottom - pad[2]).max(inner.top + pad[0]),
+            };
+            return if dst.left < content.left
+                || dst.top < content.top
+                || dst.right > content.right
+                || dst.bottom > content.bottom
             {
-                vec![DrawOp::Clip(paint2::rrect::RRect::from_rect(inner), ops)]
+                vec![DrawOp::Clip(paint2::rrect::RRect::from_rect(content), ops)]
             } else {
                 ops
             };
@@ -2710,20 +2956,278 @@ impl Painter<'_> {
         let r = Replaced {
             image,
             fit,
-            position: (
-                Len::Pct(s.object_position.0 * 100.),
-                Len::Pct(s.object_position.1 * 100.),
-            ),
+            position: (ppos(s.object_position_len.0), ppos(s.object_position_len.1)),
             inset: [0, 1, 2, 3].map(|i| s.padding[i].px_or(0.)),
+            nearest: s.image_pixelated,
         };
         paint2::record_replaced(&bs, &r)
     }
 
-    /// A text fragment's glyphs: origins on quarter pixels, baseline on a whole pixel.
+    /// A text fragment (TextFragmentPainter): its underlines and overlines, the glyphs,
+    /// then its line-throughs.
     fn text(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         if f.node != usize::MAX {
             self.hit(f, x, y);
         }
+        if f.glyphs.is_none() || self.style(f.node).visibility_hidden {
+            return Vec::new();
+        }
+        if f.deco.is_none() {
+            return self.glyphs(f, x, y);
+        }
+        let (under, through) = self.text_decorations(f, x, y);
+        let mut glyphs = self.glyphs(f, x, y);
+        let shadows = self.style(f.node).text_shadow.clone();
+        if shadows.is_empty() {
+            let mut ops = Self::record_lines(&under, None);
+            ops.extend(glyphs);
+            ops.extend(Self::record_lines(&through, None));
+            return ops;
+        }
+        // with shadows: the text's shadows, then each decoration pass's shadows under it
+        // (PaintWithTextShadow), the text, the line-throughs
+        let mut ops = Vec::new();
+        if let [DrawOp::Text(t)] = glyphs.as_mut_slice() {
+            let (sh, main) = (**t).clone().split_shadows();
+            if let Some(sh) = sh {
+                ops.push(DrawOp::Text(Box::new(sh)));
+            }
+            **t = main;
+        }
+        let with_shadows = |lines: &[DecoLine], ops: &mut Vec<DrawOp>| {
+            for sh in shadows.iter().rev() {
+                if sh.color.a <= 0. || lines.is_empty() {
+                    continue;
+                }
+                let c = color(sh.color);
+                if sh.blur > 0. {
+                    let content = Self::record_lines(lines, None);
+                    let b = lines.iter().map(|l| l.0.bounds()).fold(
+                        Rect {
+                            left: f32::MAX,
+                            top: f32::MAX,
+                            right: f32::MIN,
+                            bottom: f32::MIN,
+                        },
+                        |a, r| Rect {
+                            left: a.left.min(r.left),
+                            top: a.top.min(r.top),
+                            right: a.right.max(r.right),
+                            bottom: a.bottom.max(r.bottom),
+                        },
+                    );
+                    let kind = FilterKind::DropShadow {
+                        dx: sh.x,
+                        dy: sh.y,
+                        sigma: sh.blur / 2.,
+                        color: c,
+                        only: true,
+                    };
+                    ops.push(DrawOp::Filter(Box::new(FilterOp::new(kind, b, content))));
+                } else {
+                    ops.push(DrawOp::Transform(
+                        Matrix::translate(sh.x, sh.y),
+                        Self::record_lines(lines, Some(c)),
+                    ));
+                }
+            }
+            ops.extend(Self::record_lines(lines, None));
+        };
+        with_shadows(&under, &mut ops);
+        ops.extend(glyphs);
+        with_shadows(&through, &mut ops);
+        ops
+    }
+
+    /// Decoration lines' ops, in their own colors or all in `color` (a shadow's).
+    fn record_lines(lines: &[DecoLine], color_override: Option<Color>) -> Vec<DrawOp> {
+        let mut ops = Vec::new();
+        for (g, c, skips) in lines {
+            ops.extend(crate::paint2::decoration::record(
+                g,
+                color_override.unwrap_or(*c),
+                skips,
+            ));
+        }
+        ops
+    }
+
+    /// A text fragment's decorations (TextDecorationPainter), as the ops under the text
+    /// (underlines and overlines) and over it (line-throughs). Each decoration is placed
+    /// by its decorating box: the underline below that box's baseline, all lines
+    /// sized by its font.
+    fn text_decorations(&mut self, f: &Frag, x: f32, y: f32) -> (Vec<DecoLine>, Vec<DecoLine>) {
+        use crate::paint2::decoration::{Geometry, Line};
+        use crate::style::{
+            DECO_LINE_THROUGH, DECO_OVERLINE, DECO_UNDERLINE, DecoLen, UNDER_FROM_FONT, UNDER_UNDER,
+        };
+        let (mut under, mut through) = (Vec::new(), Vec::new());
+        let Some(deco) = f.deco.clone() else {
+            return (under, through);
+        };
+        let s = self.style(f.node);
+        let decos = s.decos.clone();
+        let skip_ink = s.skip_ink != 1;
+        let target = font_spec(s);
+        let baseline = y + lu(self.fonts.metrics(&target).ascent);
+        // text-decoration-skip-spaces trims the decoration box and cuts out inner spaces
+        let (x, w) = (x + deco.start, (lu(f.w) - deco.start - deco.end).max(0.));
+        let gaps: Vec<(f32, f32)> = deco
+            .gaps
+            .iter()
+            .map(|&(a, b)| (x - deco.start + a, x - deco.start + b))
+            .collect();
+        // the ranges glyphs cover in each band, shared by the lines that ask for it
+        let skips_for = |p: &mut Self, g: &Geometry| -> Vec<(f32, f32)> {
+            if !skip_ink {
+                return gaps.clone();
+            }
+            let b = g.bounds();
+            // intersections thinner than half a pixel don't count
+            let (top, bottom) = (
+                b.top + 0.5 - baseline,
+                (b.bottom - 0.5).max(b.top + 0.5) - baseline,
+            );
+            let dilation = g.thickness.min(13.);
+            let mut v: Vec<(f32, f32)> = p
+                .intercepts(f, x - deco.start, top, bottom)
+                .into_iter()
+                .map(|(l, r)| (l - dilation, r + dilation))
+                .collect();
+            v.extend(gaps.iter().copied());
+            v
+        };
+        for (d, b) in decos.iter().zip(deco.boxes.iter()) {
+            let es = self.style(b.node);
+            let spec = font_spec(es);
+            let fs = spec.size;
+            let pos = es.underline_position;
+            let m = self.fonts.metrics(&spec);
+            let dm = self.fonts.deco_metrics(&spec);
+            let ascent = lu(m.ascent);
+            // TextDecorationThickness::Resolve, at least a pixel
+            let thickness = match d.thickness {
+                DecoLen::Auto => fs / 10.,
+                DecoLen::FromFont => dm.underline.map_or(fs / 10., |u| u.1),
+                l => l.px(fs).unwrap_or(0.).round(),
+            }
+            .max(1.);
+            let c = color(d.color);
+            // text-decoration-inset (ResolveDecorationInsets)
+            let (li, ri) = match d.inset {
+                _ if !d.has_inset() && d.inset.is_some() => (0., 0.),
+                // keep adjacent underlines apart without large trims for thick lines
+                None => {
+                    let a = (thickness / 2.).clamp(1., 4.);
+                    (a, a)
+                }
+                Some((s0, e0)) if !d.clone => {
+                    let total = b.before + w + b.after;
+                    let fit = |inset: f32, size: f32| {
+                        if inset <= 0. {
+                            if size == 0. { inset } else { 0. }
+                        } else {
+                            (inset - size).max(0.)
+                        }
+                    };
+                    (
+                        fit(s0.px(total).unwrap_or(0.), b.before),
+                        fit(e0.px(total).unwrap_or(0.), b.after),
+                    )
+                }
+                Some((s0, e0)) => (
+                    if b.prev { 0. } else { s0.px(w).unwrap_or(0.) },
+                    if b.next { 0. } else { e0.px(w).unwrap_or(0.) },
+                ),
+            };
+            let (x, w) = (x + li, (w - li - ri).max(0.));
+            if d.lines & DECO_UNDERLINE != 0 {
+                let off_px = d.underline_offset.px(fs);
+                let uo = off_px.unwrap_or(0.);
+                let auto = |a: f32| {
+                    let gap = if off_px.is_none() {
+                        ((thickness / 2.).ceil() as i32).max(1)
+                    } else {
+                        0
+                    };
+                    (a as i32 + gap + uo.round() as i32) as f32
+                };
+                // TextDecorationOffset::ComputeUnderlineOffset, from the decorating box's top
+                let off = if pos & UNDER_UNDER != 0 {
+                    // below the em box's bottom
+                    let desc = dm.em_height.map_or(lu(m.descent), |e| lu(e.1));
+                    let o = crate::layout2::Lu::from_f32_round(ascent + desc)
+                        + crate::layout2::Lu::from_f32_round(uo);
+                    (o.floor() + 1) as f32
+                } else if pos & UNDER_FROM_FONT != 0
+                    && let Some((upos, _)) = dm.underline
+                {
+                    (ascent + upos + uo).round()
+                } else {
+                    auto(ascent)
+                };
+                let g = Geometry::new(Line::Under, d.style, x, y + lu(b.dy) + off, w, thickness);
+                let skips = skips_for(self, &g);
+                under.push((g, c, skips));
+            }
+            if d.lines & DECO_OVERLINE != 0 {
+                // at the text's top, growing upwards
+                let g = Geometry::new(Line::Over, d.style, x, y - thickness.floor(), w, thickness);
+                let skips = skips_for(self, &g);
+                under.push((g, c, skips));
+            }
+            if d.lines & DECO_LINE_THROUGH != 0 {
+                let g = Geometry::new(
+                    Line::Through,
+                    d.style,
+                    x,
+                    y + 2. * ascent / 3. - thickness / 2.,
+                    w,
+                    thickness,
+                );
+                through.push((g, c, gaps.clone()));
+            }
+        }
+        (under, through)
+    }
+
+    /// The x ranges (local) where the fragment's glyphs cross the band `top..bottom` below
+    /// the baseline (Font::GetTextIntercepts).
+    fn intercepts(&mut self, f: &Frag, x: f32, top: f32, bottom: f32) -> Vec<(f32, f32)> {
+        let Some(glyphs) = f.glyphs.clone() else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        let mut pen: i64 = 0;
+        for g in glyphs.iter() {
+            let gx = x + ((pen + g.dx as i64) as f64 / 65536.0) as f32;
+            let gy = -g.dy as f32 / 65536.0;
+            pen += g.adv;
+            let key = (g.face, g.id);
+            if !self.glyph_paths.contains_key(&key) {
+                let font = self.fonts.face_font(g.face);
+                let p = crate::text2::glyph_path(
+                    &font,
+                    g.face.synthetic_italic,
+                    g.id,
+                    g.face.size,
+                    0.,
+                    0.,
+                )
+                .map(Arc::new);
+                self.glyph_paths.insert(key, p);
+            }
+            if let Some(p) = &self.glyph_paths[&key]
+                && let Some((l, r)) = crate::text2::intercept(p, top - gy, bottom - gy)
+            {
+                out.push((gx + l, gx + r));
+            }
+        }
+        out
+    }
+
+    /// A text fragment's glyphs: origins on quarter pixels, baseline on a whole pixel.
+    fn glyphs(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         let Some(glyphs) = &f.glyphs else {
             return Vec::new();
         };
@@ -3316,7 +3820,7 @@ fn parse_filter(f: &str, font_size: f32) -> Option<FilterKind> {
             if let Some(v) = value::parse_len(t, font_size).and_then(plen) {
                 lens.push(match v {
                     Len::Px(p) => p,
-                    Len::Pct(_) => 0.,
+                    Len::Pct(_) | Len::Calc(..) => 0.,
                 });
             } else if let Some(col) = value::parse_color(t) {
                 c = color(col);
@@ -3380,8 +3884,11 @@ fn css_with_imports(css: &str, url: &str, res: &dyn Resources, depth: u32) -> St
     let css = absolute_urls(css, url);
     let mut out = String::new();
     let mut rest = css.as_str();
+    // the sheet's own text before the current @import (imported sheets left out)
+    let mut own = String::new();
     while let Some(i) = rest.find("@import") {
         out.push_str(&rest[..i]);
+        own.push_str(&rest[..i]);
         let after = &rest[i + 7..];
         let Some(end) = after.find(';') else {
             rest = "";
@@ -3389,6 +3896,11 @@ fn css_with_imports(css: &str, url: &str, res: &dyn Resources, depth: u32) -> St
         };
         let stmt = after[..end].trim();
         rest = &after[end + 1..];
+        // @import only counts before any other rule (after @charset and other @imports)
+        if !only_imports_before(&own) {
+            continue;
+        }
+        own.push_str("@import;");
         // @import url("x.css") screen;  @import "x.css";
         let (target, media) = if let Some(u) = stmt.strip_prefix("url(") {
             let close = u.find(')').unwrap_or(u.len());
@@ -3413,7 +3925,13 @@ fn css_with_imports(css: &str, url: &str, res: &dyn Resources, depth: u32) -> St
         }
         let abs = crate::embed::resolve(Some(url), &target).unwrap_or(target);
         if let Some(b) = res.fetch(&abs) {
-            let inner = css_with_imports(&String::from_utf8_lossy(&b), &abs, res, depth + 1);
+            // CSS preprocessing: NUL becomes U+FFFD
+            let inner = css_with_imports(
+                &String::from_utf8_lossy(&b).replace('\0', "\u{FFFD}"),
+                &abs,
+                res,
+                depth + 1,
+            );
             // layer(...) and supports(...) conditions apply as written
             let media = media
                 .split_whitespace()
@@ -3422,13 +3940,31 @@ fn css_with_imports(css: &str, url: &str, res: &dyn Resources, depth: u32) -> St
                 .join(" ");
             if media.is_empty() || media == "all" {
                 out.push_str(&inner);
+                // an imported sheet is a sheet of its own: text it leaves unfinished (no
+                // block) ends with it instead of running into the next rule's selector
+                out.push_str("\n{}\n");
             } else {
-                out.push_str(&format!("@media {media} {{\n{inner}\n}}"));
+                out.push_str(&format!("@media {media} {{\n{inner}\n{{}}\n}}"));
             }
         }
     }
     out.push_str(rest);
     out
+}
+
+/// Whether a sheet's text so far holds only comments, @charset and @import statements.
+fn only_imports_before(css: &str) -> bool {
+    let mut rest = css;
+    loop {
+        rest = rest.trim_start();
+        if let Some(r) = rest.strip_prefix("/*") {
+            rest = r.split_once("*/").map_or("", |x| x.1);
+        } else if rest.starts_with("@charset") || rest.starts_with("@import") {
+            rest = rest.split_once(';').map_or("", |x| x.1);
+        } else {
+            return rest.is_empty() || rest.starts_with("<!--") || rest.starts_with("-->");
+        }
+    }
 }
 
 /// `url(...)` references in a sheet from `base`, made absolute.
@@ -3520,5 +4056,290 @@ fn control_marks(control: u8, checked: bool, x: f32, y: f32, w: f32, h: f32) -> 
             )]
         }
         _ => vec![],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Renders `html` at 800×600, scale 1, with data: URLs as the only resources.
+    fn draw(html: &str) -> Pixmap {
+        let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts");
+        let cache = std::env::temp_dir().join("lienzo-render2-tests");
+        let res = DiskCache {
+            dir: cache.clone(),
+            http: false,
+        };
+        let mut page = prepare_with(html, &fonts, &cache, &res, None);
+        page.scale = 1.;
+        render_at(&mut page, 800, 600, &res, 0.).0
+    }
+
+    fn at(p: &Pixmap, x: i32, y: i32) -> (u32, u32, u32) {
+        let v = p.data[(y * p.width + x) as usize];
+        ((v >> 16) & 255, (v >> 8) & 255, v & 255)
+    }
+
+    #[test]
+    fn underlines_go_under_the_text_and_line_throughs_over_it() {
+        // a green box of text (Ahem-like: a black 40px block) with a red underline below
+        // the baseline and a blue line-through across it
+        let p = draw(
+            "<body style='margin:0'><div style='font:40px/60px monospace;color:transparent;text-decoration:underline red 4px;text-decoration-skip-ink:none'>xxxx</div>\
+                      <div style='font:40px/60px monospace;color:transparent;text-decoration:line-through blue 4px'>xxxx</div>",
+        );
+        let row = |y0: i32, y1: i32, want: (u32, u32, u32)| (y0..y1).any(|y| at(&p, 20, y) == want);
+        assert!(row(0, 60, (255, 0, 0)), "underline");
+        assert!(row(60, 120, (0, 0, 255)), "line-through");
+        assert!(!row(0, 60, (0, 0, 255)));
+    }
+
+    #[test]
+    fn decorations_skip_spaces_at_the_line_ends() {
+        let p = draw(
+            "<body style='margin:0'><div style='font:40px/60px monospace;white-space:pre;text-decoration:underline red 4px'>    x    </div>",
+        );
+        let red = |x: i32| (0..60).any(|y| at(&p, x, y) == (255, 0, 0));
+        assert!(!red(10), "leading spaces");
+        assert!(red(4 * 24 + 5));
+        assert!(!red(7 * 24), "trailing spaces");
+    }
+
+    #[test]
+    fn import_only_before_other_rules() {
+        assert!(only_imports_before("@charset \"x\"; /* c */ @import;"));
+        assert!(!only_imports_before("p { color: green }"));
+    }
+
+    /// a 1×1 #008000 PNG
+    const GREEN_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgaGAAAAEEAIFw9selAAAAAElFTkSuQmCC";
+
+    #[test]
+    fn an_inline_box_split_over_lines_draws_no_border_where_it_goes_on() {
+        // two 50px pieces on two lines; the span's 4px blue border is sliced between them
+        let ib = "display:inline-block;width:50px;height:20px";
+        let p = draw(&format!(
+            "<body style='margin:0'><div style='width:70px;line-height:40px'><span style='border:4px solid blue'><i style='{ib}'></i> <i style='{ib}'></i></span></div>"
+        ));
+        let blue = (0, 0, 255);
+        // the first line: a left border at x 0..4, none after the piece (54..58)
+        assert_eq!(at(&p, 1, 20), blue);
+        assert_ne!(at(&p, 56, 20), blue);
+        // the second line: no left border, a right border after the piece
+        assert_ne!(at(&p, 1, 60), blue);
+        assert_eq!(at(&p, 52, 60), blue);
+    }
+
+    #[test]
+    fn zero_aspect_ratio_falls_back_to_the_natural_ratio() {
+        // aspect-ratio: 0/1 is degenerate and behaves as auto (WPT zero-or-infinity-006)
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{GREEN_PNG}" style="display:block;width:100px;aspect-ratio:0/1">"#
+        ));
+        assert_eq!(at(&p, 50, 95), (0, 128, 0));
+        assert_eq!(at(&p, 50, 105), (255, 255, 255));
+    }
+
+    #[test]
+    fn infinite_radial_gradient_paints_its_color() {
+        // WPT infinite-radial-gradient-refcrash: the center overflows f32
+        let p = draw(&format!(
+            r#"<body style="margin:0"><div style="width:300px;height:300px;background-image:repeating-radial-gradient(closest-corner circle at {}%, green, green)"></div>"#,
+            "9".repeat(100)
+        ));
+        assert_eq!(at(&p, 150, 150), (0, 128, 0));
+    }
+
+    #[test]
+    fn huge_backdrop_blur_is_the_mean() {
+        // WPT backdrop-filter-blur-large-value: blur(100000px) used to overflow a Vec
+        let p = draw(
+            r#"<div style="position:absolute;top:0;left:0;width:200px;height:200px;background:#f00"></div>
+            <div style="position:absolute;top:0;left:200px;width:200px;height:200px;background:#0f0"></div>
+            <div style="position:absolute;top:0;left:0;width:400px;height:200px;backdrop-filter:blur(100000px)"></div>"#,
+        );
+        assert_eq!(at(&p, 10, 10), (128, 128, 0));
+        assert_eq!(at(&p, 390, 190), (128, 128, 0));
+    }
+
+    #[test]
+    fn zero_width_view_box_background_draws_nothing() {
+        // WPT background-size/vector/zero-width-ratio-*: an infinite height from the
+        // 0-wide viewBox used to allocate a 17 GB raster
+        let svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8px' viewBox='0 0 0 8' preserveAspectRatio='none'%3E%3Crect width='100%25' height='100%25' fill='lime'/%3E%3C/svg%3E";
+        for size in ["5px auto", "auto 5px", "auto auto", "contain", "cover"] {
+            let p = draw(&format!(
+                r#"<body style="margin:0"><div style="background-image:url(&quot;{svg}&quot;);background-repeat:no-repeat;background-size:{size};height:500px;width:256px"></div>"#
+            ));
+            assert_eq!(at(&p, 2, 2), (255, 255, 255), "{size}");
+        }
+    }
+
+    /// a 2×1 PNG: red, then blue
+    const RED_BLUE_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg==";
+
+    fn greens(p: &Pixmap) -> usize {
+        p.data
+            .iter()
+            .filter(|&&v| v & 0xFF_FFFF == 0x00_8000)
+            .count()
+    }
+
+    #[test]
+    fn object_position_offsets_from_the_far_edges_in_the_content_box() {
+        // object-fit: none keeps the 1×1 image; `right 3px bottom 4px` places it in the
+        // 20×20 content box inside 2px of padding
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{GREEN_PNG}" style="display:block;width:20px;height:20px;padding:2px;object-fit:none;object-position:right 3px bottom 4px">"#
+        ));
+        assert_eq!(at(&p, 2 + 20 - 1 - 3, 2 + 20 - 1 - 4), (0, 128, 0));
+        assert_eq!(greens(&p), 1);
+    }
+
+    #[test]
+    fn object_fit_scale_down_keeps_a_small_image_small() {
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{GREEN_PNG}" style="display:block;width:20px;height:20px;object-fit:scale-down">"#
+        ));
+        assert_eq!(greens(&p), 1);
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{GREEN_PNG}" style="display:block;width:20px;height:10px;object-fit:contain">"#
+        ));
+        assert_eq!(greens(&p), 100);
+    }
+
+    #[test]
+    fn object_fit_cover_clips_to_the_content_box() {
+        // a 2×1 image covering 10×10 overflows sideways and is clipped to the box
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{RED_BLUE_PNG}" style="display:block;width:10px;height:10px;padding:5px;object-fit:cover;image-rendering:pixelated">"#
+        ));
+        assert_eq!(at(&p, 4, 10), (255, 255, 255));
+        assert_eq!(at(&p, 5, 10), (255, 0, 0));
+        assert_eq!(at(&p, 14, 10), (0, 0, 255));
+        assert_eq!(at(&p, 15, 10), (255, 255, 255));
+    }
+
+    #[test]
+    fn embed_object_and_poster_are_replaced_by_their_image() {
+        for tag in [
+            format!(r#"<embed src="{GREEN_PNG}""#),
+            format!(r#"<object data="{GREEN_PNG}""#),
+            format!(r#"<video poster="{GREEN_PNG}""#),
+        ] {
+            let p = draw(&format!(
+                r#"<body style="margin:0">{tag} style="display:block;width:10px;height:10px;object-fit:fill">"#
+            ));
+            assert_eq!(greens(&p), 100, "{tag}");
+        }
+        // an <object> whose data isn't an image shows its fallback content
+        let p = draw(
+            r#"<body style="margin:0"><object data="data:text/plain,x"><div style="width:7px;height:7px;background:#008000"></div></object>"#,
+        );
+        assert_eq!(greens(&p), 49);
+    }
+
+    #[test]
+    fn pixelated_images_scale_without_blending() {
+        let p = draw(&format!(
+            r#"<body style="margin:0"><img src="{RED_BLUE_PNG}" style="display:block;width:20px;height:10px;image-rendering:pixelated">"#
+        ));
+        assert_eq!(at(&p, 9, 5), (255, 0, 0));
+        assert_eq!(at(&p, 10, 5), (0, 0, 255));
+        let p = draw(&format!(
+            r#"<body style="margin:0"><div style="width:20px;height:10px;background:url({RED_BLUE_PNG}) 0 0 / 20px 10px no-repeat;image-rendering:pixelated">"#
+        ));
+        assert_eq!(at(&p, 9, 5), (255, 0, 0));
+        assert_eq!(at(&p, 10, 5), (0, 0, 255));
+    }
+
+    #[test]
+    fn svg_backgrounds_rasterize_at_the_tile_size() {
+        // a 2×1 SVG drawn at 20×10 has a hard edge between its halves, as vectors do
+        let svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='1' viewBox='0 0 2 1'%3E%3Crect width='1' height='1' fill='red'/%3E%3Crect x='1' width='1' height='1' fill='blue'/%3E%3C/svg%3E";
+        let p = draw(&format!(
+            r#"<body style="margin:0"><div style="width:20px;height:10px;background-image:url(&quot;{svg}&quot;);background-repeat:no-repeat;background-size:contain"></div>"#
+        ));
+        assert_eq!(at(&p, 9, 5), (255, 0, 0));
+        assert_eq!(at(&p, 10, 5), (0, 0, 255));
+    }
+
+    /// The height of the yellow box in `p`, measured right of the text.
+    fn yellow_rows(p: &Pixmap) -> i32 {
+        (0..p.height)
+            .filter(|&y| at(p, 700, y) == (255, 255, 0))
+            .count() as i32
+    }
+
+    fn clamp_page(style: &str) -> Pixmap {
+        draw(&format!(
+            r#"<body style="margin:0"><div style="font:16px/20px serif;white-space:pre;background:yellow;{style}">A
+B
+C
+D</div>"#
+        ))
+    }
+
+    #[test]
+    fn line_clamp_hides_the_lines_after_the_clamp() {
+        assert_eq!(yellow_rows(&clamp_page("")), 80);
+        assert_eq!(yellow_rows(&clamp_page("line-clamp:2")), 40);
+        assert_eq!(yellow_rows(&clamp_page("line-clamp:4")), 80);
+        assert_eq!(yellow_rows(&clamp_page("line-clamp:none")), 80);
+        // a multi-column container doesn't clamp
+        assert_eq!(yellow_rows(&clamp_page("line-clamp:2;columns:2")), 80);
+    }
+
+    #[test]
+    fn webkit_line_clamp_needs_a_vertical_webkit_box() {
+        assert_eq!(yellow_rows(&clamp_page("-webkit-line-clamp:2")), 80);
+        assert_eq!(
+            yellow_rows(&clamp_page(
+                "display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2"
+            )),
+            40
+        );
+        // the legacy shorthand sets the same value: the later declaration wins
+        assert_eq!(
+            yellow_rows(&clamp_page("line-clamp:2;-webkit-line-clamp:2")),
+            80
+        );
+        assert_eq!(
+            yellow_rows(&clamp_page("-webkit-line-clamp:3;line-clamp:2")),
+            40
+        );
+    }
+
+    #[test]
+    fn line_clamp_auto_stops_at_the_max_height() {
+        assert_eq!(
+            yellow_rows(&clamp_page(
+                "line-clamp:auto;max-height:50px;overflow:visible"
+            )),
+            40
+        );
+        assert_eq!(
+            yellow_rows(&clamp_page("line-clamp:auto;max-height:2.5lh")),
+            40
+        );
+    }
+
+    #[test]
+    fn the_last_clamped_line_ends_with_an_ellipsis() {
+        let ink = |p: &Pixmap| {
+            (0..p.width)
+                .filter(|&x| {
+                    (20..40).any(|y| at(p, x, y) != (255, 255, 0) && at(p, x, y) != (255, 255, 255))
+                })
+                .count()
+        };
+        // line 2 ("B") gets an ellipsis only when something follows it
+        assert!(ink(&clamp_page("line-clamp:2")) > ink(&clamp_page("")));
+        let two = draw(
+            r#"<body style="margin:0"><div style="font:16px/20px serif;white-space:pre;background:yellow;line-clamp:2">A
+B</div>"#,
+        );
+        assert_eq!(ink(&two), ink(&clamp_page("")));
     }
 }

@@ -3,7 +3,7 @@
 //! when no border, padding or formatting-context boundary separates them.
 
 use super::tree::Kind;
-use super::{Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins};
+use super::{Clamp, Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins};
 use crate::value::Len;
 
 pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
@@ -24,10 +24,24 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     let content_h;
     let mut bottom = Strut::of(own.bottom);
     let mut through = false;
-
-    // the content box's top-left in the BFC (the parent's guess for this box's border
-    // box, or the origin when the box starts its own BFC)
     let co = (ctx.bfc_pos.0 + bpad.left, ctx.bfc_pos.1 + bpad.top);
+    // line-clamp (css-overflow-4 continue: collapse): this box clamps its lines, or it is
+    // inside a container that does. A textarea and a fieldset clamp nothing: their content
+    // is in an inner box of its own
+    let fieldset = ctx.tree.boxes[n]
+        .dom
+        .is_some_and(|d| ctx.tree.elements[d].0 == "fieldset");
+    let own_clamp = if s.control == 6 || fieldset {
+        None
+    } else {
+        own_clamp(ctx, n, space, bpad, co.1)
+    };
+    let clamp = own_clamp.or(space.clamp);
+    let mut lines = 0u32;
+    let mut clamped = false;
+
+    // (co: the content box's top-left in the BFC, the parent's guess for this box's
+    // border box, or the origin when the box starts its own BFC)
     let anon = matches!(ctx.tree.boxes[n].kind, Kind::Anon);
     if ctx.children_inline(n)
         || (anon
@@ -36,7 +50,9 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 .iter()
                 .all(|&c| ctx.tree.boxes[c].is_oof()))
     {
-        let r = inline::layout(ctx, n, content_w, child_cb_h, co);
+        let r = inline::layout(ctx, n, content_w, child_cb_h, co, clamp);
+        lines = r.lines;
+        clamped = r.clamped;
         for p in r.kids {
             frag.place(p.x + bpad.left, p.y + bpad.top, p.frag);
         }
@@ -54,8 +70,16 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         let mut pending = Strut::default();
         let mut seen = false;
         let kids: Vec<usize> = ctx.tree.boxes[n].children.clone();
-        for c in kids {
+        for (ki, &c) in kids.iter().enumerate() {
             let cnode = &ctx.tree.boxes[c];
+            // past the clamp point nothing more is shown or takes room, but out-of-flow
+            // boxes still are (at the clamp point's static position)
+            if clamped || clamp.is_some_and(|c| lines >= c.lines) {
+                if cnode.is_oof() {
+                    frag.oof.push((c, bpad.left, bpad.top + y + pending.sum()));
+                }
+                continue;
+            }
             if cnode.is_oof() {
                 // static position: where the next in-flow block's border box would start
                 let off = if !seen && collapse_top {
@@ -63,7 +87,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 } else {
                     pending.sum()
                 };
-                frag.oof.push((c, bpad.left, bpad.top + y + off));
+                // in a right-to-left block the static position is the content box's right
+                // edge
+                if ctx.style(n).rtl {
+                    ctx.oof_rtl.insert(c);
+                    frag.oof.push((c, w - bpad.right, bpad.top + y + off));
+                } else {
+                    frag.oof.push((c, bpad.left, bpad.top + y + off));
+                }
                 continue;
             }
             if cnode.is_float() {
@@ -87,6 +118,9 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             // a container's text-align: -webkit-center / -webkit-right also moves block
             // children whose margins are not auto (the <center> element)
             let legacy = ctx.style(n).text_align.as_str();
+            // in a right-to-left container an over-constrained box keeps its right margin
+            // (and overflows to the left)
+            let rtl = ctx.style(n).rtl;
             // horizontal position with auto margins (ResolveInlineAutoMargins) in an
             // inline range of the given size
             let left_margin = |cw: Lu, range: Lu| {
@@ -99,6 +133,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                     cm.left + (free / 2).clamp_negative_to_zero()
                 } else if !auto_r && legacy == "-webkit-right" {
                     cm.left + free.clamp_negative_to_zero()
+                } else if !auto_r && rtl {
+                    cm.left + free
                 } else {
                     cm.left
                 }
@@ -110,6 +146,16 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 None
             };
             let child_fc = ctx.own_bfc(c, &child_space);
+            // lines in the same block formatting context count toward the clamp
+            let counts = !child_fc;
+            if let Some(cl) = clamp.filter(|_| counts) {
+                let more = cl.more || kids[ki + 1..].iter().any(|&k| has_content(ctx, k));
+                child_space.clamp = Some(Clamp {
+                    lines: cl.lines.saturating_sub(lines),
+                    more,
+                    ..cl
+                });
+            }
             // where the border box goes if its top margin collapses as usual
             let hyp_top = |top: Strut| {
                 let mut m = pending;
@@ -204,6 +250,10 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                     gy = cy;
                 }
             }
+            if counts && clamp.is_some() {
+                lines += laid.lines;
+                clamped |= laid.clamped;
+            }
             let (rx, ry) = ctx.relative_offset(c, content_w, child_cb_h);
             // clearance or floats pushed it below where its margins would put it
             let cleared = cy > hyp_top(laid.top);
@@ -296,11 +346,69 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             frag.last_baseline = None;
         }
     }
+    // the clamp ends inside a clamping box; its container's own clamp goes on
+    let clamped = clamped && own_clamp.is_none();
     Laid {
         frag,
         top,
         bottom,
         through,
+        lines,
+        clamped,
+    }
+}
+
+/// The clamp box `n` starts: line-clamp's line count, or for line-clamp: auto the
+/// bottom of its content box at its max-height (else its height), in BFC coordinates.
+fn own_clamp(
+    ctx: &Ctx,
+    n: usize,
+    space: &Space,
+    bpad: super::Sides,
+    content_top: Lu,
+) -> Option<Clamp> {
+    let s = ctx.style(n);
+    if let Some(lines) = s.clamp_lines() {
+        return Some(Clamp {
+            lines,
+            bottom: None,
+            more: false,
+        });
+    }
+    if !s.line_clamp_auto || s.multicol {
+        return None;
+    }
+    let limit = [s.max_height, s.height]
+        .into_iter()
+        .find_map(|l| super::len_lu(l, space.cb_h))?;
+    let content = if s.box_sizing_border {
+        (limit - bpad.v()).clamp_negative_to_zero()
+    } else {
+        limit
+    };
+    Some(Clamp {
+        lines: u32::MAX,
+        bottom: Some(content_top + content),
+        more: false,
+    })
+}
+
+/// Whether box `c` (an in-flow sibling after the clamp point) has anything to show.
+fn has_content(ctx: &Ctx, c: usize) -> bool {
+    let b = &ctx.tree.boxes[c];
+    if b.is_oof() {
+        return false;
+    }
+    match &b.kind {
+        Kind::Text(t) => !t.trim().is_empty(),
+        // an anonymous block or an inline box (the part of a split inline after its
+        // last block) with only white space in it shows nothing
+        Kind::Anon => b.children.iter().any(|&k| has_content(ctx, k)),
+        Kind::Element if b.style.display == crate::style::Display::Inline => {
+            b.children.iter().any(|&k| has_content(ctx, k))
+        }
+        Kind::Element => !b.children.is_empty(),
+        _ => true,
     }
 }
 

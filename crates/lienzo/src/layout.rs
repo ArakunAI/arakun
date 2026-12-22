@@ -10,7 +10,8 @@ use taffy::{GridTemplateComponent, MaxTrackSizingFunction, MinTrackSizingFunctio
 
 use crate::Resources;
 use crate::style::{
-    self, Computed, Display as CssDisplay, Position as CssPosition, Pseudo, Stylesheet, Track,
+    self, Computed, Display as CssDisplay, GridLine, Position as CssPosition, Pseudo, Stylesheet,
+    Track,
 };
 use crate::text::{Fonts, Paragraph, Span, collapse};
 use crate::value::Len;
@@ -649,7 +650,10 @@ fn has_box_paint(st: &Computed) -> bool {
 /// A grid item placed by a `grid-area` name: the rows and columns the name covers in
 /// the container's `grid-template-areas`, as line numbers.
 fn named_area(st: Rc<Computed>, grid: &Computed) -> Rc<Computed> {
-    let (Some(name), Some(areas)) = (st.grid_area.as_deref(), grid.grid_areas.as_deref()) else {
+    let (Some(lines), Some(areas)) = (st.grid_lines.as_deref(), grid.grid_areas.as_deref()) else {
+        return st;
+    };
+    let GridLine::Name(name) = &lines[0] else {
         return st;
     };
     let mut rows = (usize::MAX, 0);
@@ -665,19 +669,15 @@ fn named_area(st: Rc<Computed>, grid: &Computed) -> Rc<Computed> {
     if rows.0 == usize::MAX {
         return st;
     }
-    // (start line, end line + 1000): the explicit-end form `placement` reads
-    let lines = |(a, b): (usize, usize)| {
-        Some((
-            i16::try_from(a + 1).ok()?,
-            i16::try_from(b + 2 + 1000).ok()?,
-        ))
-    };
-    let (Some(r), Some(c)) = (lines(rows), lines(cols)) else {
-        return st;
-    };
+    let line = |i: usize| GridLine::Line(i as i32 + 1, None);
+    let area = [
+        line(rows.0),
+        line(cols.0),
+        line(rows.1 + 1),
+        line(cols.1 + 1),
+    ];
     let mut s = (*st).clone();
-    s.grid_row = Some(r);
-    s.grid_column = Some(c);
+    s.grid_lines = Some(std::sync::Arc::new(area));
     Rc::new(s)
 }
 
@@ -803,6 +803,7 @@ fn tracks(ts: &[Track], out: &mut Vec<GridTemplateComponent<String>>) {
                 MinTrackSizingFunction::auto(),
                 MaxTrackSizingFunction::fr(*f),
             ))),
+            Track::Names(_) | Track::AutoRepeat(..) | Track::Subgrid => {}
             other => out.push(GridTemplateComponent::Single(minmax(
                 min_track(other),
                 max_track(other),
@@ -811,28 +812,15 @@ fn tracks(ts: &[Track], out: &mut Vec<GridTemplateComponent<String>>) {
     }
 }
 
-fn placement(p: Option<(i16, i16)>) -> Line<GridPlacement<String>> {
-    match p {
-        None => Line {
-            start: GridPlacement::Auto,
-            end: GridPlacement::Auto,
-        },
-        Some((0, n)) => Line {
-            start: GridPlacement::Auto,
-            end: GridPlacement::Span(n.max(1) as u16),
-        },
-        Some((s, -1)) => Line {
-            start: line(s),
-            end: GridPlacement::Auto,
-        },
-        Some((s, e)) if e < 0 => Line {
-            start: line(s),
-            end: GridPlacement::Span((-e) as u16),
-        },
-        Some((s, e)) => Line {
-            start: line(s),
-            end: line(e - 1000),
-        },
+fn placement(c: &Computed, axis: usize) -> Line<GridPlacement<String>> {
+    let edge = |i: usize| match c.grid_lines.as_ref().map(|l| &l[i]) {
+        Some(GridLine::Line(n, None)) => line(*n as i16),
+        Some(GridLine::Span(n, None)) => GridPlacement::Span(*n as u16),
+        _ => GridPlacement::Auto,
+    };
+    Line {
+        start: edge(axis),
+        end: edge(axis + 2),
     }
 }
 
@@ -954,8 +942,8 @@ pub fn taffy_style(c: &Computed, kind: &Kind, inline_flow: bool) -> Style<String
     let mut rows = Vec::new();
     tracks(&c.grid_template_rows, &mut rows);
     s.grid_template_rows = rows;
-    s.grid_column = placement(c.grid_column);
-    s.grid_row = placement(c.grid_row);
+    s.grid_column = placement(c, 1);
+    s.grid_row = placement(c, 0);
     if matches!(kind, Kind::Image(_) | Kind::Svg(_)) && c.display == CssDisplay::Inline {
         s.display = taffy::Display::Block;
     }

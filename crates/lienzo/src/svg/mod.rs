@@ -878,6 +878,9 @@ impl<'a> Rec<'a> {
                 let y = self.len_attr(&el, &anim, "y", vh).unwrap_or(0.);
                 let w = self.len_attr(&el, &anim, "width", vw).unwrap_or(vw);
                 let h = self.len_attr(&el, &anim, "height", vh).unwrap_or(vh);
+                if view_box_disables(&el) {
+                    return None;
+                }
                 let vb = view_box_transform(&el, (w, h));
                 let t = Aff::translate(x as f64, y as f64).mul(&vb);
                 let (m, r) = (ctm.mul(&t), rel_own.mul(&t));
@@ -1828,6 +1831,15 @@ fn ops_bounds(ops: &[DrawOp]) -> Rect {
 }
 
 /// SVGFitToViewBox::ViewBoxToViewTransform with preserveAspectRatio.
+/// A viewBox whose width or height is zero or negative disables rendering of the element
+/// (SVGFitToViewBox: an empty viewBox paints nothing).
+fn view_box_disables(el: &ElementRef) -> bool {
+    el.value()
+        .attr("viewBox")
+        .map(path::numbers)
+        .is_some_and(|v| v.len() == 4 && (v[2] <= 0. || v[3] <= 0.))
+}
+
 fn view_box_transform(el: &ElementRef, viewport: (f32, f32)) -> Aff {
     let Some(vb) = el.value().attr("viewBox").map(path::numbers) else {
         return Aff::I;
@@ -1966,6 +1978,9 @@ fn record_root<'a>(
     let s = rec.style(&root, &host, &anim);
     let _ = rec.root_style.set(s.clone());
     if s.display_none {
+        return vec![];
+    }
+    if view_box_disables(&root) {
         return vec![];
     }
     let ctm = if image {
@@ -2175,11 +2190,15 @@ pub fn rasterize(bytes: &[u8], w: u32, h: u32) -> Option<crate::paint2::Pixmap> 
 
 /// `rasterize` with the document's animations at `time_ms`.
 pub fn rasterize_at(bytes: &[u8], w: u32, h: u32, time_ms: f64) -> Option<crate::paint2::Pixmap> {
+    // a degenerate natural size (an infinite ratio) must not reach the allocator
+    if !crate::raster::raster_fits(w as i64, h as i64) {
+        return None;
+    }
     let doc = Document::parse(bytes)?;
     let mut pix = crate::paint2::Pixmap {
         width: w as i32,
         height: h as i32,
-        data: vec![0; (w * h) as usize],
+        data: vec![0; crate::raster::raster_len(w as i32, h as i32)],
     };
     let ops = doc.record_at(
         Rect {
@@ -2235,11 +2254,12 @@ pub fn intrinsic_of(doc: &Document) -> (Option<f32>, Option<f32>, Option<f32>) {
             Len::Pct(_) => None,
         })
     };
+    // a viewBox with a zero side gives no ratio (it disables rendering instead)
     let ratio = root
         .value()
         .attr("viewBox")
         .map(path::numbers)
-        .and_then(|v| (v.len() == 4 && v[3] > 0.).then(|| v[2] / v[3]));
+        .and_then(|v| (v.len() == 4 && v[2] > 0. && v[3] > 0.).then(|| v[2] / v[3]));
     (px("width"), px("height"), ratio)
 }
 

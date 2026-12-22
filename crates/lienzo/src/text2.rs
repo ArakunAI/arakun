@@ -16,7 +16,7 @@ use std::sync::Arc;
 use harfrust::{Buffer, ShapeOptions, ShaperFont};
 use skrifa::{DrawMemory, HintOptions, RasterTarget, ScalerFont};
 
-use crate::raster::{FillRule, IntRect, Path, fill_path_coverage};
+use crate::raster::{FillRule, IntRect, Path, Point, fill_path_coverage};
 
 /// An RGBA8 premultiplied canvas (opaque in practice: designs paint a background).
 pub struct Canvas {
@@ -919,4 +919,108 @@ pub fn fake_bold_width(size: f32) -> f32 {
         1. / 24. + (size - 9.) / 27. * (1. / 32. - 1. / 24.)
     };
     size * scale
+}
+
+/// SkGlyph::ensureIntercepts: the leftmost and rightmost x where `path` lies in the band
+/// `top..=bottom` (y down), or None when it misses the band. Curves are flattened.
+pub fn intercept(path: &Path, top: f32, bottom: f32) -> Option<(f32, f32)> {
+    use crate::raster::Verb;
+    let b = path.bounds()?;
+    if b.bottom < top || bottom < b.top {
+        return None;
+    }
+    if b.top >= top && b.bottom <= bottom {
+        return Some((b.left, b.right));
+    }
+    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+    let mut seg = |a: Point, c: Point| {
+        // the part of segment a-c inside the band
+        if a == c {
+            return;
+        }
+        let (y0, y1) = (a.y.min(c.y), a.y.max(c.y));
+        if y1 < top || y0 > bottom {
+            return;
+        }
+        let at = |y: f32| {
+            if c.y == a.y {
+                a.x
+            } else {
+                a.x + (c.x - a.x) * (y - a.y) / (c.y - a.y)
+            }
+        };
+        let (ya, yb) = (y0.max(top), y1.min(bottom));
+        for x in [at(ya), at(yb)] {
+            lo = lo.min(x);
+            hi = hi.max(x);
+        }
+    };
+    let p = &path.pts;
+    let (mut pi, mut wi) = (0usize, 0usize);
+    let (mut cur, mut start) = (Point { x: 0., y: 0. }, Point { x: 0., y: 0. });
+    const N: usize = 16;
+    for v in &path.verbs {
+        match v {
+            Verb::Move => {
+                // an open contour closes for filling
+                seg(cur, start);
+                cur = p[pi];
+                start = cur;
+                pi += 1;
+            }
+            Verb::Line => {
+                seg(cur, p[pi]);
+                cur = p[pi];
+                pi += 1;
+            }
+            Verb::Quad | Verb::Conic => {
+                let (c, e) = (p[pi], p[pi + 1]);
+                let w = if *v == Verb::Conic {
+                    path.weights[wi]
+                } else {
+                    1.
+                };
+                let mut prev = cur;
+                for k in 1..=N {
+                    let t = k as f32 / N as f32;
+                    let (a, bb, cc) = ((1. - t) * (1. - t), 2. * t * (1. - t) * w, t * t);
+                    let d = a + bb + cc;
+                    let q = Point {
+                        x: (a * cur.x + bb * c.x + cc * e.x) / d,
+                        y: (a * cur.y + bb * c.y + cc * e.y) / d,
+                    };
+                    seg(prev, q);
+                    prev = q;
+                }
+                cur = e;
+                pi += 2;
+                if *v == Verb::Conic {
+                    wi += 1;
+                }
+            }
+            Verb::Cubic => {
+                let (c1, c2, e) = (p[pi], p[pi + 1], p[pi + 2]);
+                let mut prev = cur;
+                for k in 1..=N {
+                    let t = k as f32 / N as f32;
+                    let u = 1. - t;
+                    let (a, bb, cc, dd) = (u * u * u, 3. * u * u * t, 3. * u * t * t, t * t * t);
+                    let q = Point {
+                        x: a * cur.x + bb * c1.x + cc * c2.x + dd * e.x,
+                        y: a * cur.y + bb * c1.y + cc * c2.y + dd * e.y,
+                    };
+                    seg(prev, q);
+                    prev = q;
+                }
+                cur = e;
+                pi += 3;
+            }
+            Verb::Close => {
+                seg(cur, start);
+                cur = start;
+            }
+        }
+    }
+    seg(cur, start);
+    (lo < hi).then_some((lo, hi))
 }

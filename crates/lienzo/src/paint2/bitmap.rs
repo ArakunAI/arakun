@@ -469,7 +469,7 @@ fn mip_down(src: &Bitmap) -> Bitmap {
     };
     let (tx, ty) = (taps(src.width), taps(src.height));
     let shift = (tx.iter().sum::<u32>() * ty.iter().sum::<u32>()).trailing_zeros();
-    let mut px = vec![0u32; (w * h) as usize];
+    let mut px = vec![0u32; crate::raster::raster_len(w, h)];
     for y in 0..h {
         for x in 0..w {
             let mut sum = [0u32; 4];
@@ -501,7 +501,7 @@ fn mip_down(src: &Bitmap) -> Bitmap {
 /// scales the inverse by the level's size; SkBitmapDevice then fills the mapped image
 /// rect (rounded, no AA) through the legacy shader, src-over onto transparent.
 pub fn draw_image_medium(image: &Bitmap, ctm: &Matrix, w: i32, h: i32) -> Vec<u32> {
-    let mut out = vec![0u32; (w * h).max(0) as usize];
+    let mut out = vec![0u32; crate::raster::raster_len(w, h)];
     let Some(inv) = ctm.invert() else { return out };
     let m = &inv.0;
     // SkMatrix::decomposeScale
@@ -804,6 +804,7 @@ mod tests {
             fit: Fit::ScaleDown,
             position: (super::super::Len::Pct(0.), super::super::Len::Pct(0.)),
             inset: [0.; 4],
+            nearest: false,
         };
         let content = Rect {
             left: 0.,
@@ -842,6 +843,8 @@ pub struct Replaced {
     pub position: (super::Len, super::Len),
     /// The padding (top, right, bottom, left): the image fits the content box, inside it.
     pub inset: [f32; 4],
+    /// image-rendering: pixelated
+    pub nearest: bool,
 }
 
 /// LayoutUnit raw values (1/64 px).
@@ -888,6 +891,7 @@ pub fn replaced_rects(content: Rect, r: &Replaced) -> Option<(Rect, Rect)> {
         match l {
             super::Len::Px(v) => lu(v),
             super::Len::Pct(p) => lu((avail as f32 / 64.) * p / 100.),
+            super::Len::Calc(p, v) => lu((avail as f32 / 64.) * p / 100. + v),
         }
     };
     let (ox, oy) = (

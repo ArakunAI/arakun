@@ -147,6 +147,7 @@ fn position(l: Len, edge: f32) -> f32 {
     match l {
         Len::Px(v) => v,
         Len::Pct(p) => p / 100. * edge,
+        Len::Calc(p, v) => p / 100. * edge + v,
     }
 }
 
@@ -203,16 +204,26 @@ impl CssGradient {
                 Shader::linear(p0, p1, colors, pos, repeat, local)
             }
             Kind::Radial { circle, size, at } => {
-                let center = (position(at.0, w), position(at.1, h));
+                // Blink resolves lengths with ClampTo<float>: a huge percentage stays finite
+                let fin = |v: f32| {
+                    if v.is_nan() {
+                        0.
+                    } else {
+                        v.clamp(-f32::MAX, f32::MAX)
+                    }
+                };
+                let center = (fin(position(at.0, w)), fin(position(at.1, h)));
                 let (rx, ry) = match size {
                     RadialSize::Explicit(a, b) => {
                         let rx = match a {
                             Len::Px(v) => v.max(0.),
                             Len::Pct(p) => (w * p / 100.).max(0.),
+                            Len::Calc(p, v) => (w * p / 100. + v).max(0.),
                         };
                         let ry = match b {
                             Some(Len::Px(v)) => v.max(0.),
                             Some(Len::Pct(p)) => (h * p / 100.).max(0.),
+                            Some(Len::Calc(p, v)) => (h * p / 100. + v).max(0.),
                             None => rx,
                         };
                         (rx, ry)
@@ -226,6 +237,7 @@ impl CssGradient {
                         radius_to_corner(center, w, h, *circle, |a, b| a > b)
                     }
                 };
+                let (rx, ry) = (fin(rx), fin(ry));
                 let degenerate = rx == 0. || ry == 0.;
                 let mut r1 = if degenerate { 0. } else { rx };
                 let (offsets, colors) = self.resolve_stops(r1);
@@ -289,6 +301,10 @@ impl CssGradient {
                 }
                 Some(Len::Px(v)) => {
                     off[i] = if length > 0. { v / length } else { 0. };
+                    spec[i] = true;
+                }
+                Some(Len::Calc(p, v)) => {
+                    off[i] = p / 100. + if length > 0. { v / length } else { 0. };
                     spec[i] = true;
                 }
                 None => {
@@ -637,7 +653,16 @@ impl Pipeline {
         }
         // MatrixRec::apply: postInv · (ctm · local)⁻¹
         let total = Matrix::concat(ctm, &s.local);
-        let inv = total.invert().expect("invertible shader matrix");
+        // SkShaderBase::appendStages fails on a non-invertible matrix and nothing is drawn
+        let Some(inv) = total.invert() else {
+            return Pipeline {
+                matrix: Stage::None,
+                radial: false,
+                tile: None,
+                fill: Fill::Solid([0.; 4]),
+                opaque: false,
+            };
+        };
         let matrix = Stage::new(&Matrix::concat(&s.pts_to_unit, &inv));
         let tile = match s.tile {
             Tile::Repeat => Some(Tile::Repeat),
@@ -946,5 +971,21 @@ mod tests {
         let s = Shader::new(Matrix::I, false, c, vec![0., 0.3], false, Matrix::I);
         assert_eq!(s.positions.as_deref(), Some(&[0., 0.3, 1.][..]));
         assert_eq!(s.colors.len(), 3);
+    }
+
+    #[test]
+    fn non_invertible_matrix_draws_nothing() {
+        let c = vec![[0., 0.5, 0., 1.], [0., 0.5, 0., 1.]];
+        let s = Shader::new(
+            Matrix::I,
+            false,
+            c,
+            vec![0., 1.],
+            false,
+            Matrix::scale_translate(0., 0., 0., 0.),
+        );
+        let p = Pipeline::new(&s, &Matrix::I);
+        assert!(!p.opaque);
+        assert_eq!(p.shade(3, 3), [0.; 4]);
     }
 }

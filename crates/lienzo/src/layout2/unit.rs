@@ -119,6 +119,7 @@ impl Lu {
         self == Lu::INDEFINITE
     }
     /// MulDiv: `this * m / d` in 64 bits, the quotient truncated.
+    /// A zero divisor saturates (a degenerate ratio must not panic).
     pub fn mul_div(self, m: Lu, d: Lu) -> Lu {
         let n = self.0 as i64 * m.0 as i64;
         if d.0 == 0 {
@@ -212,6 +213,9 @@ impl Mul<i32> for Lu {
 impl Div for Lu {
     type Output = Lu;
     fn div(self, o: Lu) -> Lu {
+        if o.0 == 0 {
+            return self.mul_div(Lu::from_int(1), o);
+        }
         Lu(sat_i64(DENOM as i64 * self.0 as i64 / o.0 as i64))
     }
 }

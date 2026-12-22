@@ -60,6 +60,16 @@ pub fn filtered(
     )
     .intersect(&IntRect::new(0, 0, fw, fh))?;
     let (w, h) = (r.width(), r.height());
+    if sigma >= 2. * w.max(h) as f32 {
+        // a Gaussian much wider than the mirror-tiled backdrop's period (2w) leaves only
+        // its mean: the next term is damped by exp(-2π²σ²/(2w)²) < 1e-8
+        let img = Bitmap {
+            width: w,
+            height: h,
+            px: vec![mean(fb, fw, &r); crate::raster::raster_len(w, h)],
+        };
+        return clip_to(r, img, clip, pass);
+    }
     let sigma = clamp_sigma(sigma);
     // the backdrop mirror-tiled out to the blur radius: all the decal blur reads for r
     let rad = sigma_radius(sigma);
@@ -80,6 +90,28 @@ pub fn filtered(
                 blurred.px[((y + r.top - ob.top) * ob.width() + x + r.left - ob.left) as usize];
         }
     }
+    clip_to(r, img, clip, pass)
+}
+
+/// The rounded mean of the premultiplied pixels of `fb` in `r`, per channel.
+fn mean(fb: &[u32], fw: i32, r: &IntRect) -> u32 {
+    let mut sum = [0u64; 4];
+    for y in r.top..r.bottom {
+        for &p in &fb[(y * fw + r.left) as usize..(y * fw + r.right) as usize] {
+            for (k, s) in sum.iter_mut().enumerate() {
+                *s += ((p >> (8 * k)) & 255) as u64;
+            }
+        }
+    }
+    let n = (r.width() as u64 * r.height() as u64).max(1);
+    sum.iter()
+        .enumerate()
+        .fold(0, |c, (k, s)| c | (((s + n / 2) / n) as u32) << (8 * k))
+}
+
+/// The filtered backdrop `img` (at `r`) through the backdrop-filter bounds `clip`.
+fn clip_to(r: IntRect, img: Bitmap, clip: &RRect, pass: (i32, i32)) -> Option<(IntRect, Bitmap)> {
+    let (w, h) = (r.width(), r.height());
     if clip.is_rect() {
         // an integral rect clip is not anti-aliased: the image is copied as a sprite
         return Some((r, img));

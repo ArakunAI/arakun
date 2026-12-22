@@ -71,6 +71,8 @@ pub struct BgLayer {
     /// CSS px per pixel of a bitmap: 1 for a raster image, 1 / the device scale factor for
     /// an SVG rasterized at the device size.
     pub natural_scale: f32,
+    /// image-rendering: pixelated
+    pub nearest: bool,
 }
 
 impl BgLayer {
@@ -82,6 +84,7 @@ impl BgLayer {
             position: (Len::Px(0.), Len::Px(0.)),
             repeat: (Repeat::Repeat, Repeat::Repeat),
             natural_scale: 1.,
+            nearest: false,
         }
     }
 }
@@ -117,6 +120,8 @@ fn min_value(l: Len, max: Lu) -> Lu {
     match l {
         Len::Px(v) => lu(v),
         Len::Pct(p) => lu(lu_f(max) * p / 100.),
+        // a calculated length evaluates in float, then truncates to a LayoutUnit
+        Len::Calc(p, v) => lu(lu_f(max) * p / 100. + v),
     }
 }
 
@@ -559,7 +564,7 @@ fn draw_pattern(g: &CssGradient, geo: &Geometry, image_size: (f32, f32)) -> Draw
 /// and scaled to the tile, clamped on axes where one tile covers the destination
 /// (ComputeTileMode). Equal tile modes keep the legacy SkBitmapProcShader; mixed ones fall
 /// to the raster pipeline, which repeat_x keeps in highp.
-fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry) -> Vec<DrawOp> {
+fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool) -> Vec<DrawOp> {
     let (w, h) = (d.bitmap.width as f32, d.bitmap.height as f32);
     let near = |t: Lu, dd: Lu| if (t - dd).abs() <= ONE / 2 { dd } else { t };
     let scale = (
@@ -590,7 +595,16 @@ fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry) -> Vec<DrawOp
         mode(dest.left, dest.right, tile.left, tile.right),
         mode(dest.top, dest.bottom, tile.top, tile.bottom),
     );
-    let paint = if tmx == tmy {
+    let paint = if nearest {
+        Paint::image(ImageShader {
+            image: d.bitmap.clone(),
+            local,
+            tile: (tmx, tmy),
+            filter: Filter::Nearest,
+            opaque: d.opaque,
+            mats: vec![],
+        })
+    } else if tmx == tmy {
         let shader = super::BitmapShader {
             image: d.bitmap.clone(),
             opaque: d.opaque,
@@ -711,6 +725,7 @@ fn draw_image(
     dest: &Rect,
     src: &Rect,
     strict: bool,
+    nearest: bool,
 ) -> Vec<DrawOp> {
     match img {
         BgImage::Gradient(g) => draw_generated(g, size, dest, src).into_iter().collect(),
@@ -740,6 +755,7 @@ fn draw_image(
                 dst: *dest,
                 alpha: 1.,
                 strict,
+                nearest,
             }))]
         }
     }
@@ -753,6 +769,7 @@ fn draw_image_rrect(
     border: &FloatRoundedRect,
     src: &Rect,
     strict: bool,
+    nearest: bool,
 ) -> Vec<DrawOp> {
     let m = Matrix::rect_to_rect(src, &border.rect);
     match img {
@@ -777,7 +794,7 @@ fn draw_image_rrect(
                 // the clip-based fallback
                 return vec![DrawOp::Clip(
                     border.to_sk(),
-                    draw_image(img, size, &border.rect, src, strict),
+                    draw_image(img, size, &border.rect, src, strict, nearest),
                 )];
             }
             // ScopedRasterFlags::DecodeImageShader: the whole image through the decode cache
@@ -894,6 +911,7 @@ fn fill_layer(
                         &image_border,
                         &src,
                         strict,
+                        layer.nearest,
                     ));
                 } else {
                     ops.extend(draw_image(
@@ -902,6 +920,7 @@ fn fill_layer(
                         &image_border.rect,
                         &src,
                         strict,
+                        layer.nearest,
                     ));
                 }
             }
@@ -927,9 +946,10 @@ fn fill_layer(
                 &geo.snapped_dest.to_rect(),
                 &src,
                 true,
+                layer.nearest,
             )),
             (None, BgImage::Gradient(g)) => ops.push(draw_pattern(g, &geo, image_size)),
-            (None, BgImage::Bitmap(d)) => ops.extend(draw_bitmap_pattern(d, &geo)),
+            (None, BgImage::Bitmap(d)) => ops.extend(draw_bitmap_pattern(d, &geo, layer.nearest)),
         }
     }
     match rounded {

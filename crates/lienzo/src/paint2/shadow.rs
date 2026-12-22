@@ -171,7 +171,7 @@ impl TileClip {
             (Some(a), None) | (None, Some(a)) => a,
             (None, None) => return None,
         };
-        let mut cov = vec![0u8; (ib.width() * ib.height()) as usize];
+        let mut cov = vec![0u8; crate::raster::raster_len(ib.width(), ib.height())];
         let mut starts = vec![false; cov.len()];
         for y in ib.top..ib.bottom {
             for x in ib.left..ib.right {

@@ -607,7 +607,7 @@ impl Recorded {
 
 /// What a stylesheet at `base` will surely make the page fetch: its `@import`s, absolute.
 /// Fonts and backgrounds are fetched when an element uses them, as in Chrome.
-fn css_urls(css: &str, base: &str) -> Vec<String> {
+pub(crate) fn css_urls(css: &str, base: &str) -> Vec<String> {
     let mut out = Vec::new();
     let first_url = |s: &str| -> Option<String> {
         let after = &s[s.find("url(")? + 4..];
@@ -670,6 +670,7 @@ pub fn prefetch(html: &str, opts: &Options) {
                 if let Some(u) = v
                     .attr("src")
                     .or(v.attr("poster"))
+                    .or(v.attr("data"))
                     .and_then(|s| resolve(base, s))
                 {
                     first.push(u);
@@ -977,6 +978,18 @@ mod tests {
             }
         }
         b
+    }
+
+    #[test]
+    fn grid_and_flex_items_with_a_z_index_stack_without_being_positioned() {
+        for d in ["grid", "flex"] {
+            let html = format!(
+                "<body style='margin:0'><div style='display:{d}'><div style='z-index:1;grid-area:1/1;width:10px;height:10px;background:#0f0'></div><div style='grid-area:1/1;width:10px;height:10px;background:#f00;margin-left:-10px'></div></div>"
+            );
+            let r = render_html(&html, 20, 10, &Options::default());
+            let x = if d == "grid" { 5 } else { 2 };
+            assert_eq!(r.pixels[5 * 20 + x], 0xFF00_FF00, "{d}");
+        }
     }
 
     #[test]

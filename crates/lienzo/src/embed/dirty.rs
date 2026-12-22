@@ -77,14 +77,25 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
         s.italic.hash(&mut h);
         hf(&mut h, s.font_stretch);
         hf(&mut h, s.letter_spacing);
-        s.underline.hash(&mut h);
-        s.line_through.hash(&mut h);
+        for d in s.decos.iter() {
+            (d.lines, d.style).hash(&mut h);
+            c4(&mut h, &d.color);
+        }
+        s.skip_ink.hash(&mut h);
         return h.finish();
     }
     if replaced || s.control != 0 {
         c4(&mut h, &s.color);
     }
-    for c in std::iter::once(&s.background_color).chain(&s.border_color) {
+    // a side's color shows only where it has a width (a side without a color follows
+    // currentColor, which a color change moves)
+    let shown = s
+        .border_color
+        .iter()
+        .zip(&s.border_width)
+        .filter(|(_, w)| **w > 0.)
+        .map(|(c, _)| c);
+    for c in std::iter::once(&s.background_color).chain(shown) {
         c4(&mut h, c);
     }
     for v in s.border_width.iter().chain(&s.border_radius) {
@@ -102,6 +113,21 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
     s.object_fit.hash(&mut h);
     hf(&mut h, s.object_position.0);
     hf(&mut h, s.object_position.1);
+    for l in [
+        s.background_position_len.0,
+        s.background_position_len.1,
+        s.object_position_len.0,
+        s.object_position_len.1,
+    ] {
+        let (a, b) = match l {
+            crate::value::Len::Px(v) => (0., v),
+            crate::value::Len::Pct(p) => (p, 0.),
+            crate::value::Len::Calc(p, v) => (p, v),
+            crate::value::Len::Auto => (f32::NAN, f32::NAN),
+        };
+        hf(&mut h, a);
+        hf(&mut h, b);
+    }
     (s.control, s.control_checked, s.appearance_none).hash(&mut h);
     s.list_style_none.hash(&mut h);
     h.finish()
