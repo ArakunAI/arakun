@@ -240,6 +240,23 @@ it arrives. Nothing is sent anywhere for a widget, and the list is erased when y
 sign out. A widget on the Lock Screen shows a session's title and what it asks there;
 iOS hides both while the phone is locked if you have turned that on for the Lock Screen.
 
+## Live Activity
+
+On an iPhone, sessions at work show in a Live Activity on the Lock Screen and in the
+Dynamic Island. It starts when you have the app open while a session works, for the
+computer you opened last. That computer then sends each change: one session's title,
+its state, when its turn started, what it asks, and how many more work or wait.
+
+It goes the way a notification does, through Arakun's push service and Apple, sealed so
+only your phone can read it. Those two learn that an update came, when, how urgent it
+is, and whether it was the last one. The keys that open an update are made for the
+Live Activity only. They are kept where the app's widgets can read them, not in the
+Keychain, because iOS keeps the Keychain closed while it draws one.
+
+The title and what a session asks show on the Lock Screen; iOS hides both while the
+phone is locked if you have turned that on for the Lock Screen. Turn the Live Activity
+off under Notifications in the app's Settings. Signing out ends it and erases its keys.
+
 ## Cloud environments
 
 <!--

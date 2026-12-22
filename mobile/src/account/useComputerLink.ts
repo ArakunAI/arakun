@@ -9,6 +9,7 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { setActiveLink } from "../lib/api";
 import { createLink, type Link } from "../lib/link";
 import { setPairMessage } from "../lib/start";
+import { liveSignedOut } from "../live/start";
 import { demoLink } from "../screens/demo";
 import { toast } from "../ui";
 import { watchSignedOut } from "../watch/start";
@@ -48,13 +49,14 @@ export function useComputerLink(): Link | null {
   const link = useSyncExternalStore(subscribePool, () => (label ? peekLink(label) : null));
 
   // Signed out, the computer goes with the session, and every link with it;
-  // the watch and the widgets forget what they showed.
+  // the watch, the widgets and the Live Activity forget what they showed.
   useEffect(() => {
     if (session && !signedIn) {
       pick(null);
       closeAll();
       watchSignedOut();
       widgetsSignedOut();
+      liveSignedOut();
     }
   }, [session, signedIn]);
 

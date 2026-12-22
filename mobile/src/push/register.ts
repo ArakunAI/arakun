@@ -15,12 +15,14 @@ import { forgetKeys, subscriptionKeys } from "./keys";
  * Where the account host at `base` takes notices for this phone's token: the
  * token is hex from APNs and as FCM gave it from Firebase. A development
  * build's APNs token comes from the sandbox, and the host must send through it.
+ * `live` is a Live Activity's own APNs token (src/live).
  * Null unless `base` is https: the computer takes no other subscription.
  */
 export function endpoint(base: string, token: { type: string; data: string }, sandbox: boolean): string | null {
   if (!/^https:\/\/[^/]+/.test(base) || !token.data) return null;
   const root = base.replace(/\/+$/, "");
   if (token.type === "ios") return `${root}/push/v1/${sandbox ? "apns-sandbox" : "apns"}/${token.data.toLowerCase()}`;
+  if (token.type === "live") return `${root}/push/v1/${sandbox ? "apns-live-sandbox" : "apns-live"}/${token.data.toLowerCase()}`;
   if (token.type === "android") return `${root}/push/v1/fcm/${encodeURIComponent(token.data)}`;
   return null;
 }

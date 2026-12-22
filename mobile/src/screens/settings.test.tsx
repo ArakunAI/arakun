@@ -13,6 +13,11 @@ import { testAccount, type Answers } from "./test-account";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ canGoBack: () => true, back: jest.fn(), replace: jest.fn() }) }));
 
+let mockAllowed: boolean | null = null;
+let mockWant = true;
+const mockSetWant = jest.fn();
+jest.mock("../live/start", () => ({ liveAllowed: () => mockAllowed, useLiveWanted: () => mockWant, setLiveWanted: (on: boolean) => mockSetWant(on) }));
+
 const now = Math.floor(Date.now() / 1000);
 const devices = JSON.stringify([
   { id: "a".repeat(32), name: "Rik's iPhone", kind: "ios", last_used_at: now, current: true },
@@ -97,6 +102,46 @@ describe("settings", () => {
     ]);
     await show({ notices: { done: true, input: true, error: true } }, { "/machines": [200, two] });
     expect(screen.getByText("Notifications come only from the computer opened last, Studio.")).toBeTruthy();
+  });
+});
+
+describe("the Live Activity's switch", () => {
+  const notices = { done: true, input: true, error: true };
+  beforeEach(() => {
+    mockAllowed = true;
+    mockWant = true;
+    mockSetWant.mockClear();
+  });
+  afterEach(() => {
+    mockAllowed = null;
+  });
+
+  it("is on, and turns off", async () => {
+    await show({ notices, live: false });
+    const toggle = screen.getByRole("switch", { name: /^Live Activity/ });
+    expect(toggle).toBeChecked();
+    await fireEvent.press(toggle);
+    expect(mockSetWant).toHaveBeenCalledWith(false);
+  });
+
+  it("shows as off while the system has them off, and offers its settings", async () => {
+    mockAllowed = false;
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await show({ notices, live: false });
+    const toggle = screen.getByRole("switch", { name: /^Live Activity, Off in this phone's settings/ });
+    expect(toggle).not.toBeChecked();
+    await fireEvent.press(toggle);
+    expect(alert).toHaveBeenCalledWith("Live Activities are off for Arakun", expect.any(String), expect.any(Array));
+    alert.mockRestore();
+  });
+
+  it("is not there on a phone that has none, or with a computer that can't update one", async () => {
+    const { unmount } = await show({ notices }).then(() => screen);
+    expect(screen.queryByRole("switch", { name: /^Live Activity/ })).toBeNull();
+    await unmount();
+    mockAllowed = null;
+    await show({ notices, live: false });
+    expect(screen.queryByRole("switch", { name: /^Live Activity/ })).toBeNull();
   });
 });
 

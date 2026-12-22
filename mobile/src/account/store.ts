@@ -42,5 +42,8 @@ export const pushKeysStore = secureItem("push");
 /** "1" while the person wants notices on this phone (src/push/register.ts). */
 export const noticeWantStore = secureItem("notify");
 
+/** "0" once the person turned the Live Activity off (src/live). */
+export const liveWantStore = secureItem("live");
+
 /** "1" or "0" once the person answered whether to send crash reports (src/telemetry). */
 export const crashConsentStore = secureItem("crashReports");
