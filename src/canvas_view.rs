@@ -43,6 +43,7 @@ use gpui::{
     Window, canvas, div, point, px, size,
 };
 
+mod chrome;
 mod edit;
 mod elements;
 mod home;
@@ -502,6 +503,9 @@ pub struct CanvasView {
     /// fading out.
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
+    present_bar_out: ui::motion::Leaving<usize>,
+    /// The toolbar and panels around the stage, and whether they are hidden.
+    chrome: chrome::Chrome,
     wake: mpsc::UnboundedSender<()>,
     /// Renders and exact renders on the pool, of this canvas or one shown before (those
     /// stop early, `live`).
@@ -657,6 +661,8 @@ impl CanvasView {
             glide: Rc::default(),
             present: None,
             present_out: ui::motion::Leaving::default(),
+            present_bar_out: ui::motion::Leaving::default(),
+            chrome: chrome::Chrome::default(),
             wake,
             flight: schedule::Flight::default(),
             live: Arc::new(AtomicU64::new(0)),
@@ -998,7 +1004,10 @@ impl CanvasView {
                         stage.0,
                         stage.1,
                         (f.x, f.y, f.w as f32, f.h as f32),
-                        present.actual,
+                        present::View {
+                            scroll: if i == p { present.view.scroll } else { 0. },
+                            ..present.view
+                        },
                     );
                     (i, c.zoom * sf)
                 })
@@ -1941,6 +1950,28 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// Shift+2: the selected frames fill the stage.
+    fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
+        let (Some(b), Some(c)) = (self.stage.get(), self.canvas.as_ref()) else {
+            return;
+        };
+        let rect = c
+            .frames
+            .iter()
+            .filter(|f| self.selection.contains(&f.id))
+            .map(|f| (f.x, f.y, f.x + f.w as f32, f.y + f.h as f32))
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)));
+        let Some((x0, y0, x1, y1)) = rect else { return };
+        self.glide.set(None);
+        self.camera.set(fit_camera(
+            (b.size.width.as_f32(), b.size.height.as_f32()),
+            (x0, y0, x1 - x0, y1 - y0),
+            ZOOM_MAX,
+        ));
+        self.pump();
+        cx.notify();
+    }
+
     fn panning(&self) -> bool {
         self.tool == Tool::Hand || self.space
     }
@@ -1988,7 +2019,7 @@ impl CanvasView {
 
     fn on_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_moved(cx);
         }
         if let Some(b) = self.stage.get() {
             let at = e.position - b.origin;
@@ -2044,7 +2075,7 @@ impl CanvasView {
 
     fn on_scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_wheel(e, cx);
         }
         let Some(b) = self.stage.get() else { return };
         let mut cam = self.camera.get();
@@ -2117,6 +2148,9 @@ impl CanvasView {
             cx.notify();
             return;
         }
+        if self.chrome_key(ev, cx) {
+            return;
+        }
         if self.element_key(ev, cx) {
             cx.notify();
             return;
@@ -2144,6 +2178,7 @@ impl CanvasView {
             "v" if !k.modifiers.modified() => self.tool = Tool::Select,
             "1" | "!" if shift => return self.fit(cx),
             "0" | ")" if shift => return self.set_zoom(1., cx),
+            "2" | "@" if shift => return self.zoom_to_selection(cx),
             "=" | "+" => return self.set_zoom(zoom * 1.25, cx),
             "-" => return self.set_zoom(zoom / 1.25, cx),
             "escape" => {
@@ -2354,7 +2389,8 @@ impl CanvasView {
         )
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> gpui::Div {
+    /// The bar over the stage; `side` when there is a panel on the left to hide.
+    fn toolbar(&self, side: bool, cx: &mut Context<Self>) -> gpui::Div {
         let mut tools = ui::segmented();
         for (i, (tool, icon, label)) in [
             (Tool::Hand, "hand", t!("canvas-view-tool-hand")),
@@ -2463,6 +2499,7 @@ impl CanvasView {
             .py(crate::ui::sp(8.))
             .border_b_1()
             .border_color(theme::border_subtle())
+            .when(side, |d| d.child(self.left_panel_button(cx)))
             .child(
                 div()
                     .flex()
@@ -2522,14 +2559,17 @@ impl CanvasView {
                         .on_click(cx.listener(|this, _, _, cx| this.new_scene_frame(cx))),
                 )
             })
-            .when(one.is_some(), |d| {
-                d.child(
-                    ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
-                        ),
-                )
-            })
+            .when(
+                self.canvas.as_ref().is_some_and(|c| !c.frames.is_empty()),
+                |d| {
+                    d.child(
+                        ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.start_present(window, cx)),
+                            ),
+                    )
+                },
+            )
             .child(tools)
             .child(
                 ui::text(
@@ -2570,6 +2610,9 @@ impl CanvasView {
                     )
                     .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
                 )
+            })
+            .when(self.canvas.is_some(), |d| {
+                d.child(self.hide_chrome_button(cx))
             })
             .when(self.doc.is_some(), |d| {
                 d.child(
@@ -2612,8 +2655,10 @@ struct Scene {
     exact: Rc<RefCell<Exact>>,
     /// The wheel's zoom on its way: each paint takes it a step further.
     glide: Rc<Cell<Option<zoom::Glide>>>,
-    /// The frame presented, alone, and whether at 100 % rather than fitted.
-    present: Option<(usize, bool)>,
+    /// The frame presented, alone, and how it is scaled and scrolled.
+    present: Option<(usize, present::View)>,
+    /// The stage changed size with the chrome: keep the point in its middle there.
+    keep_center: bool,
     /// The frame whose name leaves room for the play button at its end.
     button: Option<usize>,
     /// The entered frame's hovered and selected elements.
@@ -2678,24 +2723,22 @@ fn paint_stage(
             bounds.size.height.as_f32() - 2. * FIT_PAD,
         );
         if bw > 0. && bh > 0. {
-            let zoom = (bw / w).min(bh / h).clamp(ZOOM_MIN, 1.);
-            cam.zoom = zoom;
-            cam.pan = point(
-                (bounds.size.width.as_f32() - w * zoom) / 2. - x * zoom,
-                (bounds.size.height.as_f32() - h * zoom) / 2. - y * zoom,
+            cam = fit_camera(
+                (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
+                (x, y, w, h),
+                1.,
             );
-            cam.fit = false;
             camera.set(cam);
         }
     }
-    if let Some((i, actual)) = scene.present
+    if let Some((i, view)) = scene.present
         && let Some(f) = scene.canvas.frames.get(i)
     {
         cam = present::camera(
             bounds.size.width.as_f32(),
             bounds.size.height.as_f32(),
             (f.x, f.y, f.w as f32, f.h as f32),
-            actual,
+            view,
         );
         camera.set(cam);
     }
@@ -3249,14 +3292,15 @@ impl Render for CanvasView {
         let leaving = self.present_leaving(window);
         let presenting = self
             .present_index()
-            .map(|i| (i, self.present.as_ref().is_some_and(|p| p.actual)));
+            .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
-        let toolbar = self.toolbar(cx);
         let pages = match self.layers_panel(cx) {
             Some(layers) => Some(layers),
             None => self.pages_panel(cx),
         };
+        let toolbar = self.toolbar(pages.is_some(), cx);
+        let pages = pages.filter(|_| !self.chrome.left_hidden);
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
             None => self.inspector_panel(window, cx),
@@ -3321,6 +3365,7 @@ impl Render for CanvasView {
                     exact: self.exact.clone(),
                     glide: self.glide.clone(),
                     present: presenting,
+                    keep_center: std::mem::take(&mut self.chrome.keep_center),
                     button: self.present_button_frame(),
                     marks: self.marks().filter(|_| presenting.is_none()),
                 };
@@ -3358,10 +3403,20 @@ impl Render for CanvasView {
                 }
             }
         };
+        // with the chrome hidden the stage has the tab to itself
+        let hidden = self.chrome.hidden && self.canvas.is_some();
+        let hint = self.chrome_hint(window);
+        let show_chrome = self.show_chrome_button(cx);
         let notice = self
             .notice
             .clone()
-            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()));
+            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()))
+            .filter(|_| !hidden);
+        let (toolbar, pages, inspector) = if hidden {
+            (None, None, None)
+        } else {
+            (Some(toolbar), pages, inspector)
+        };
         div()
             .id("canvas-view")
             .key_context("Canvas")
@@ -3384,7 +3439,7 @@ impl Render for CanvasView {
             .flex()
             .flex_col()
             .bg(theme::background())
-            .child(toolbar)
+            .children(toolbar)
             .when_some(notice, |d, text| {
                 d.child(
                     div()
@@ -3414,11 +3469,41 @@ impl Render for CanvasView {
                     .flex_1()
                     .min_h_0()
                     .children(pages)
-                    .child(div().flex().flex_col().flex_1().min_w_0().child(body))
+                    .child(
+                        div()
+                            .relative()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(body)
+                            .children(hint)
+                            .children(show_chrome),
+                    )
                     .children(inspector),
             )
             .children(leaving)
             .children(overlay)
+    }
+}
+
+/// The camera that shows the rect (x, y, w, h) whole in the middle of a stage of `size`,
+/// [`FIT_PAD`] in from its edges, zoomed in to `max` at most.
+fn fit_camera(size: (f32, f32), rect: (f32, f32, f32, f32), max: f32) -> Camera {
+    let (x, y, w, h) = rect;
+    let (bw, bh) = (size.0 - 2. * FIT_PAD, size.1 - 2. * FIT_PAD);
+    let zoom = if w > 0. && h > 0. && bw > 0. && bh > 0. {
+        (bw / w).min(bh / h).clamp(ZOOM_MIN, max)
+    } else {
+        1.
+    };
+    Camera {
+        pan: point(
+            (size.0 - w * zoom) / 2. - x * zoom,
+            (size.1 - h * zoom) / 2. - y * zoom,
+        ),
+        zoom,
+        fit: false,
     }
 }
 
@@ -3435,6 +3520,13 @@ fn canvas_element(
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox: Hitbox, window, cx| {
+            if scene.keep_center
+                && let Some(old) = stage.get()
+                && old.size != bounds.size
+            {
+                let size = |b: Bounds<Pixels>| (b.size.width.as_f32(), b.size.height.as_f32());
+                camera.set(chrome::keep_center(camera.get(), size(old), size(bounds)));
+            }
             stage.set(Some(bounds));
             paint_stage(&scene, bounds, &camera, &gpu, &stats, &bench, window, cx);
             window.set_cursor_style(cursor, &hitbox);
@@ -3525,6 +3617,19 @@ mod tests {
         assert_eq!(exact.flight(), Some(40));
         flight.land(40);
         assert_eq!(flight, schedule::Flight::default());
+    }
+
+    #[test]
+    fn a_selection_fills_the_stage_in_its_middle() {
+        // two phone frames side by side on a 1000×800 stage
+        let cam = fit_camera((1000., 800.), (100., 0., 800., 844.), ZOOM_MAX);
+        assert!((cam.zoom - (800. - 2. * FIT_PAD) / 844.).abs() < 1e-6);
+        // the rect's middle on the stage's
+        assert!((cam.pan.x + 500. * cam.zoom - 500.).abs() < 1e-3);
+        assert!((cam.pan.y + 422. * cam.zoom - 400.).abs() < 1e-3);
+        // a small frame zooms in past 100 %, up to the cap
+        assert!(fit_camera((1000., 800.), (0., 0., 100., 50.), ZOOM_MAX).zoom > 1.);
+        assert_eq!(fit_camera((1000., 800.), (0., 0., 10., 5.), 1.).zoom, 1.);
     }
 
     #[test]

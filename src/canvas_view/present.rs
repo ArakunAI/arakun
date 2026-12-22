@@ -1,8 +1,13 @@
 //! Present: one frame over the whole window on a dark background, fitted to the
 //! screen, as Figma presents a prototype. Shift+Space or the play button starts it on
 //! the selected frame; Left and Right (or Page Up and Page Down) step through the
-//! page's frames in reading order; 1 fits the frame and 0 shows it at 100 %; Esc goes
-//! back to the canvas where its camera was.
+//! page's frames in reading order; 1 fits the frame, 2 fits its width and 0 shows it at
+//! 100 %; Esc goes back to the canvas where its camera was.
+//!
+//! A wide frame more than two screens tall at its width (a landing page) starts fitted to
+//! the width, at its top, and scrolls: the wheel or touchpad, Up and Down, Space and
+//! Shift+Space a screen at a time, Home and End. Shift+Space leaves only a frame that
+//! does not scroll.
 //!
 //! The frame is drawn by the stage itself with a camera of its own, so it renders at the
 //! scale the screen needs (and past the raster's cap with sharp tiles) like any frame
@@ -19,15 +24,15 @@ use std::time::Instant;
 use super::{Camera, CanvasView, ZOOM_MAX, ZOOM_MIN};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type, motion};
+use crate::ui::{self, Type, motion};
 
 /// A frame being presented.
 #[derive(Clone)]
 pub(super) struct Present {
     /// The frame's id (a live edit can move it in the list).
     pub frame: String,
-    /// At 100 % instead of fitted to the screen.
-    pub actual: bool,
+    /// How it is scaled, and how far down it is scrolled.
+    pub view: View,
     /// The canvas's camera, for when it ends.
     pub restore: Camera,
     /// Whether presenting made the window full screen, so ending gives it back.
@@ -35,6 +40,15 @@ pub(super) struct Present {
     /// When the frame's page time 0 was, so its animations play from the start each
     /// time it is shown. None while its first moment is still rendering.
     pub started: Option<Instant>,
+    /// When the mouse last moved: the bar shows until [`BAR_IDLE`] after it.
+    moved: Instant,
+    /// The mouse is over the bar: it stays.
+    bar_hovered: bool,
+    /// How many times the bar came up, so each time fades it in.
+    bar_ups: usize,
+    bar_was_up: bool,
+    /// A timer to hide the bar is set.
+    bar_timer: bool,
 }
 
 impl Present {
@@ -43,11 +57,30 @@ impl Present {
     pub(super) fn new(frame: String, restore: Camera, window_fullscreen: bool) -> Present {
         Present {
             frame,
-            actual: false,
+            view: View::default(),
             restore,
             fullscreen: !window_fullscreen,
             started: None,
+            moved: Instant::now(),
+            bar_hovered: false,
+            bar_ups: 0,
+            bar_was_up: false,
+            bar_timer: false,
         }
+    }
+
+    fn bar_up(&self) -> bool {
+        self.bar_hovered || self.moved.elapsed() < BAR_IDLE
+    }
+
+    /// The bar's showing count while it is up (one more each time it comes up), or 0.
+    fn bar_shown(&mut self) -> usize {
+        let up = self.bar_up();
+        if up && !self.bar_was_up {
+            self.bar_ups += 1;
+        }
+        self.bar_was_up = up;
+        if up { self.bar_ups } else { 0 }
     }
 
     /// Ends it: the canvas's camera back, and whether to leave full screen (only if
@@ -101,24 +134,87 @@ pub(super) fn step(order: &[usize], current: usize, delta: isize) -> usize {
     order[to]
 }
 
-/// The camera that shows frame (x, y, w, h) in the middle of a `bw`×`bh` stage: fitted
-/// to it, or at 100 %.
-pub(super) fn camera(bw: f32, bh: f32, frame: (f32, f32, f32, f32), actual: bool) -> Camera {
-    let (x, y, w, h) = frame;
-    let zoom = if actual || w <= 0. || h <= 0. {
-        1.
+/// How a presented frame is scaled to the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Scale {
+    /// All of it on screen.
+    Fit,
+    /// Its width across the screen; it scrolls when taller.
+    Width,
+    /// At 100 %.
+    Actual,
+}
+
+/// The scale and scroll of the frame presented.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(super) struct View {
+    /// The scale picked from the bar or the keys; None picks it for each frame
+    /// (`auto`).
+    pub scale: Option<Scale>,
+    /// How far down the frame the top of the screen is, in the frame's pixels.
+    pub scroll: f32,
+}
+
+/// The scale a frame starts at on a `bw`×`bh` screen: fitted to the width when it is a
+/// wide frame (a page for a screen like this one) more than two screens tall at that
+/// width, else fitted whole. A phone frame, or a page a little taller than the screen,
+/// fits whole: fitting its width would zoom it in only to scroll a little.
+pub(super) fn auto(bw: f32, bh: f32, w: f32, h: f32) -> Scale {
+    if w > 0. && w * 2. >= bw && h * (bw / w) > 2. * bh {
+        Scale::Width
     } else {
-        (bw / w).min(bh / h)
+        Scale::Fit
     }
-    .clamp(ZOOM_MIN, ZOOM_MAX);
+}
+
+fn zoom_for(bw: f32, bh: f32, w: f32, h: f32, view: View) -> f32 {
+    if w <= 0. || h <= 0. {
+        return 1.;
+    }
+    match view.scale.unwrap_or_else(|| auto(bw, bh, w, h)) {
+        Scale::Fit => (bw / w).min(bh / h),
+        Scale::Width => bw / w,
+        Scale::Actual => 1.,
+    }
+    .clamp(ZOOM_MIN, ZOOM_MAX)
+}
+
+/// How far a frame `h` tall can scroll on a `bh` tall screen at `zoom`, in its pixels.
+fn scroll_max(bh: f32, h: f32, zoom: f32) -> f32 {
+    (h - bh / zoom).max(0.)
+}
+
+/// The camera that shows frame (x, y, w, h) on a `bw`×`bh` stage as `view` says: in the
+/// middle, or, when it is taller than the stage, from `view.scroll` down.
+pub(super) fn camera(bw: f32, bh: f32, frame: (f32, f32, f32, f32), view: View) -> Camera {
+    let (x, y, w, h) = frame;
+    let zoom = zoom_for(bw, bh, w, h, view);
+    let top = if h * zoom > bh {
+        -(y + view.scroll.clamp(0., scroll_max(bh, h, zoom))) * zoom
+    } else {
+        (bh - h * zoom) / 2. - y * zoom
+    };
     Camera {
-        pan: point(
-            (bw - w * zoom) / 2. - x * zoom,
-            (bh - h * zoom) / 2. - y * zoom,
-        ),
+        pan: point((bw - w * zoom) / 2. - x * zoom, top),
         zoom,
         fit: false,
     }
+}
+
+/// `view` scrolled by `by` screen pixels (down is positive), held to the frame (w, h) on
+/// a `bw`×`bh` stage.
+pub(super) fn scrolled(bw: f32, bh: f32, w: f32, h: f32, view: View, by: f32) -> View {
+    let zoom = zoom_for(bw, bh, w, h, view);
+    let max = scroll_max(bh, h, zoom);
+    View {
+        scroll: (view.scroll.clamp(0., max) + by / zoom).clamp(0., max),
+        ..view
+    }
+}
+
+/// Whether frame (w, h) scrolls on a `bw`×`bh` stage as `view` shows it.
+pub(super) fn scrolls(bw: f32, bh: f32, w: f32, h: f32, view: View) -> bool {
+    scroll_max(bh, h, zoom_for(bw, bh, w, h, view)) > 0.
 }
 
 impl CanvasView {
@@ -189,7 +285,7 @@ impl CanvasView {
                     b.size.width.as_f32(),
                     b.size.height.as_f32(),
                     (f.x, f.y, f.w as f32, f.h as f32),
-                    p.actual,
+                    p.view,
                 )
             }
             _ => self.camera.get(),
@@ -235,6 +331,7 @@ impl CanvasView {
             window.toggle_fullscreen();
         }
         self.show_presented();
+        self.present_moved(cx);
         self.focus(window, cx);
         let _ = self.wake.unbounded_send(());
         cx.notify();
@@ -273,6 +370,9 @@ impl CanvasView {
             && let Some(f) = c.frames.get(next)
         {
             p.frame = f.id.clone();
+            if next != current {
+                p.view.scroll = 0.;
+            }
         }
         if next != current {
             self.show_presented();
@@ -282,13 +382,102 @@ impl CanvasView {
         cx.notify();
     }
 
-    fn present_zoom(&mut self, actual: bool, cx: &mut Context<Self>) {
+    fn present_zoom(&mut self, scale: Scale, cx: &mut Context<Self>) {
         if let Some(p) = self.present.as_mut() {
-            p.actual = actual;
+            p.view = View {
+                scale: Some(scale),
+                scroll: 0.,
+            };
         }
         self.pump();
         let _ = self.wake.unbounded_send(());
         cx.notify();
+    }
+
+    /// The stage's size and the presented frame's (w, h), to scroll it.
+    fn present_dims(&self) -> Option<(f32, f32, f32, f32)> {
+        let b = self.stage.get()?;
+        let f = self.canvas.as_ref()?.frames.get(self.present_index()?)?;
+        Some((
+            b.size.width.as_f32(),
+            b.size.height.as_f32(),
+            f.w as f32,
+            f.h as f32,
+        ))
+    }
+
+    /// Whether the frame presented is taller than the screen as it shows.
+    fn present_scrolls(&self) -> bool {
+        match (self.present_dims(), self.present.as_ref()) {
+            (Some((bw, bh, w, h)), Some(p)) => scrolls(bw, bh, w, h, p.view),
+            _ => false,
+        }
+    }
+
+    /// Scrolls the frame presented by `by` screen pixels, or to an end (`to_end`: false
+    /// the top, true the bottom).
+    pub(super) fn present_scroll(&mut self, by: f32, to_end: Option<bool>, cx: &mut Context<Self>) {
+        let Some((bw, bh, w, h)) = self.present_dims() else {
+            return;
+        };
+        let Some(p) = self.present.as_mut() else {
+            return;
+        };
+        let by = match to_end {
+            Some(true) => f32::INFINITY,
+            Some(false) => f32::NEG_INFINITY,
+            None => by,
+        };
+        let next = scrolled(bw, bh, w, h, p.view, by);
+        if next != p.view {
+            p.view = next;
+            self.pump();
+            let _ = self.wake.unbounded_send(());
+            cx.notify();
+        }
+    }
+
+    /// The wheel or touchpad while presenting: scrolls a frame taller than the screen.
+    pub(super) fn present_wheel(&mut self, e: &gpui::ScrollEvent, cx: &mut Context<Self>) {
+        let dy = match e.delta {
+            gpui::ScrollDelta::Pixels(d) => d.y.as_f32(),
+            gpui::ScrollDelta::Lines(d) => d.y * 48.,
+        };
+        self.present_scroll(-dy, None, cx);
+    }
+
+    /// The mouse moved while presenting: the bar comes up, and goes [`BAR_IDLE`] after
+    /// it stops.
+    pub(super) fn present_moved(&mut self, cx: &mut Context<Self>) {
+        let Some(p) = self.present.as_mut() else {
+            return;
+        };
+        let was_up = p.bar_up();
+        p.moved = Instant::now();
+        if !was_up {
+            cx.notify();
+        }
+        if !p.bar_timer {
+            p.bar_timer = true;
+            cx.spawn(async move |this, cx| {
+                loop {
+                    let wait = this.update(cx, |v, cx| {
+                        let p = v.present.as_mut()?;
+                        let left = BAR_IDLE.saturating_sub(p.moved.elapsed());
+                        if left.is_zero() {
+                            // over the bar it stays; leaving it starts a new timer
+                            p.bar_timer = false;
+                            cx.notify();
+                            return None;
+                        }
+                        Some(left)
+                    });
+                    let Ok(Some(wait)) = wait else { break };
+                    cx.background_executor().timer(wait).await;
+                }
+            })
+            .detach();
+        }
     }
 
     /// A key while presenting: every key stops here, so none edits the canvas behind.
@@ -299,13 +488,25 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) {
         let k = &ev.keystroke;
+        // a screen at a time, keeping a line of the last one in sight
+        let page = self.stage.get().map_or(600., |b| b.size.height.as_f32()) - 48.;
         match k.key.as_str() {
             "escape" => self.stop_present(window, cx),
+            // Shift+Space started it; it ends it too, unless it scrolls the frame up
+            "space" if k.modifiers.shift && self.present_scrolls() => {
+                self.present_scroll(-page, None, cx)
+            }
             "space" if k.modifiers.shift && !ev.is_held => self.stop_present(window, cx),
+            "space" => self.present_scroll(page, None, cx),
+            "down" => self.present_scroll(PRESENT_LINE, None, cx),
+            "up" => self.present_scroll(-PRESENT_LINE, None, cx),
+            "home" => self.present_scroll(0., Some(false), cx),
+            "end" => self.present_scroll(0., Some(true), cx),
             "right" | "pagedown" => self.present_step(1, cx),
             "left" | "pageup" => self.present_step(-1, cx),
-            "1" | "!" => self.present_zoom(false, cx),
-            "0" | ")" => self.present_zoom(true, cx),
+            "1" | "!" => self.present_zoom(Scale::Fit, cx),
+            "2" | "@" => self.present_zoom(Scale::Width, cx),
+            "0" | ")" => self.present_zoom(Scale::Actual, cx),
             "p" if !k.modifiers.modified() => {
                 self.paused = !self.paused;
                 let _ = self.wake.unbounded_send(());
@@ -316,9 +517,9 @@ impl CanvasView {
     }
 
     /// The presentation over the whole window: the `stage` showing frame `index`, and a
-    /// bar to step, zoom and leave.
+    /// bar at the top to step, scale and leave, there while the mouse moves.
     pub(super) fn present_overlay(
-        &self,
+        &mut self,
         stage: AnyElement,
         index: usize,
         window: &mut Window,
@@ -326,29 +527,66 @@ impl CanvasView {
     ) -> AnyElement {
         let order = self.order();
         let at = order.iter().position(|&i| i == index).unwrap_or(0);
-        let name = self
-            .canvas
-            .as_ref()
-            .and_then(|c| c.frames.get(index))
-            .map(|f| f.name.clone())
-            .unwrap_or_default();
-        let actual = self.present.as_ref().is_some_and(|p| p.actual);
-        let last = order.len().saturating_sub(1);
+        let frame = self.canvas.as_ref().and_then(|c| c.frames.get(index));
+        let name = frame.map(|f| f.name.clone()).unwrap_or_default();
         let size = window.viewport_size();
+        let scale = match (frame, self.present.as_ref()) {
+            (Some(f), Some(p)) => p.view.scale.unwrap_or_else(|| {
+                auto(
+                    size.width.as_f32(),
+                    size.height.as_f32(),
+                    f.w as f32,
+                    f.h as f32,
+                )
+            }),
+            _ => Scale::Fit,
+        };
+        let last = order.len().saturating_sub(1);
+        let shown = self.present.as_mut().map(|p| p.bar_shown());
+        let up = shown.filter(|&n| n > 0);
+        let leaving = self.present_bar_out.track(up.as_ref(), window);
+        let mut scales = ui::segmented();
+        for (i, (s, label)) in [
+            (Scale::Fit, t!("canvas-view-present-fit")),
+            (Scale::Width, t!("canvas-view-present-fit-width")),
+            (Scale::Actual, "100%".into()),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            scales = scales.child(
+                ui::segment(("canvas-present-scale", i), None, label, s == scale).on_click(
+                    cx.listener(move |this, _, window, cx| {
+                        this.present_zoom(s, cx);
+                        this.focus(window, cx);
+                    }),
+                ),
+            );
+        }
         let bar = div()
             .id("canvas-present-bar")
             .occlude()
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if let Some(p) = this.present.as_mut() {
+                    p.bar_hovered = *over;
+                }
+                this.present_moved(cx);
+            }))
             .flex()
             .items_center()
             .gap(ui::sp(6.))
-            .px(ui::sp(10.))
+            .pl(ui::sp(12.))
+            .pr(ui::sp(4.))
             .py(ui::sp(4.))
-            .rounded(ui::rad(ui::RADIUS))
+            .rounded(ui::rad(ui::RADIUS_LG))
             .bg(theme::raised())
             .border_1()
             .border_color(theme::border_subtle())
-            .opacity(0.6)
-            .hover(|s| s.opacity(1.))
+            .child(
+                ui::text(Type::Label, theme::text(), name)
+                    .max_w(px(320.))
+                    .truncate(),
+            )
             .child(
                 ui::icon_button(
                     "canvas-present-prev",
@@ -367,14 +605,12 @@ impl CanvasView {
                     Type::Caption,
                     theme::text_subtle(),
                     t!(
-                        "canvas-view-present-position",
-                        name = name.clone(),
+                        "canvas-view-present-count",
                         at = at + 1,
                         total = order.len()
                     ),
                 )
-                .max_w(px(360.))
-                .truncate(),
+                .flex_none(),
             )
             .child(
                 ui::icon_button(
@@ -389,22 +625,7 @@ impl CanvasView {
                     this.focus(window, cx);
                 })),
             )
-            .child(
-                ui::button(
-                    "canvas-present-zoom",
-                    if actual {
-                        t!("canvas-view-present-fit")
-                    } else {
-                        "100%".into()
-                    },
-                    ButtonKind::Ghost,
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.present_zoom(!actual, cx);
-                    this.focus(window, cx);
-                })),
-            )
+            .child(scales)
             .child(
                 ui::icon_button(
                     "canvas-present-exit",
@@ -414,6 +635,16 @@ impl CanvasView {
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.stop_present(window, cx))),
             );
+        let bar = match (up, leaving) {
+            (Some(n), _) => Some(
+                motion::fade_in(bar, ("canvas-present-bar-in", n), motion::FAST).into_any_element(),
+            ),
+            (None, Some((_, t))) => {
+                let (opacity, _) = motion::leave_at(t, motion::From::Above, 0.);
+                Some(motion::inert(bar.opacity(opacity)))
+            }
+            (None, None) => None,
+        };
         let surface = div()
             .id("canvas-present")
             .occlude()
@@ -422,16 +653,16 @@ impl CanvasView {
             .flex()
             .bg(theme::brand_ink())
             .child(stage)
-            .child(
+            .children(bar.map(|bar| {
                 div()
                     .absolute()
-                    .bottom(ui::sp(16.))
+                    .top(ui::sp(16.))
                     .left_0()
                     .right_0()
                     .flex()
                     .justify_center()
-                    .child(bar),
-            );
+                    .child(bar)
+            }));
         gpui::deferred(
             gpui::anchored()
                 .position(point(px(0.), px(0.)))
@@ -506,6 +737,12 @@ impl CanvasView {
 /// How wide a selected frame must be on screen to hold the play button by its name.
 const PRESENT_BUTTON_MIN_W: f32 = 120.;
 
+/// How far Up and Down scroll a frame presented, in screen pixels.
+const PRESENT_LINE: f32 = 80.;
+
+/// How long the bar stays after the mouse stops.
+const BAR_IDLE: std::time::Duration = std::time::Duration::from_secs(2);
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,14 +774,53 @@ mod tests {
 
     #[test]
     fn the_frame_fits_the_screen_or_shows_at_100() {
-        let cam = camera(1920., 1080., (100., 200., 960., 720.), false);
+        let cam = camera(1920., 1080., (100., 200., 960., 720.), View::default());
         assert_eq!(cam.zoom, 1.5);
         // centered: its left edge on screen at (1920 - 1440) / 2
         assert_eq!(cam.pan.x + 100. * cam.zoom, 240.);
         assert_eq!(cam.pan.y + 200. * cam.zoom, 0.);
-        let cam = camera(1920., 1080., (100., 200., 960., 720.), true);
+        let actual = View {
+            scale: Some(Scale::Actual),
+            scroll: 0.,
+        };
+        let cam = camera(1920., 1080., (100., 200., 960., 720.), actual);
         assert_eq!(cam.zoom, 1.);
         assert_eq!(cam.pan.x + 100., 480.);
+    }
+
+    #[test]
+    fn a_tall_page_fits_its_width_from_the_top_and_a_phone_fits_whole() {
+        let page = (0., 50., 1440., 4400.);
+        assert_eq!(auto(1920., 1080., 1440., 4400.), Scale::Width);
+        let cam = camera(1920., 1080., page, View::default());
+        assert!((cam.zoom - 1920. / 1440.).abs() < 1e-6);
+        // its left edge on the screen's, its top on the screen's
+        assert!((cam.pan.x).abs() < 1e-3);
+        assert!((cam.pan.y + 50. * cam.zoom).abs() < 1e-3);
+        assert!(scrolls(1920., 1080., 1440., 4400., View::default()));
+        assert_eq!(auto(1920., 1080., 390., 844.), Scale::Fit);
+        assert!(!scrolls(1920., 1080., 390., 844., View::default()));
+        // a page up to two screens tall at its width fits whole
+        assert_eq!(auto(1920., 1080., 1920., 2100.), Scale::Fit);
+        assert_eq!(auto(1920., 1080., 960., 720.), Scale::Fit);
+    }
+
+    #[test]
+    fn scrolling_stays_within_the_frame() {
+        let (bw, bh, w, h) = (1920., 1080., 1440., 4400.);
+        let zoom = 1920. / 1440.;
+        let max = h - bh / zoom;
+        let v = scrolled(bw, bh, w, h, View::default(), 400.);
+        assert!((v.scroll - 400. / zoom).abs() < 1e-3);
+        let end = scrolled(bw, bh, w, h, v, f32::INFINITY);
+        assert!((end.scroll - max).abs() < 1e-3);
+        // the bottom of the frame on the bottom of the screen
+        let cam = camera(bw, bh, (0., 0., w, h), end);
+        assert!((cam.pan.y + h * zoom - bh).abs() < 1e-2);
+        assert_eq!(scrolled(bw, bh, w, h, end, f32::NEG_INFINITY).scroll, 0.);
+        // a frame that fits does not move
+        let still = scrolled(bw, bh, 390., 844., View::default(), 400.);
+        assert_eq!(still.scroll, 0.);
     }
 
     #[test]
@@ -555,7 +831,10 @@ mod tests {
             fit: false,
         };
         let p = Present::new("a".into(), before, false);
-        assert!(!p.actual && p.fullscreen, "it went full screen");
+        assert!(
+            p.view == View::default() && p.fullscreen,
+            "it went full screen"
+        );
         let (cam, leave) = p.clone().end(true);
         assert_eq!(
             (cam.pan, cam.zoom, cam.fit),
@@ -585,7 +864,7 @@ mod tests {
             sw as f32 / sf,
             sh as f32 / sf,
             (f.x, f.y, f.w as f32, f.h as f32),
-            false,
+            View::default(),
         );
         let device = cam.zoom * sf;
         let (x0, y0) = (cam.pan.x + f.x * cam.zoom, cam.pan.y + f.y * cam.zoom);
@@ -735,7 +1014,7 @@ mod tests {
             scene: false,
             locked: false,
         };
-        let cam = camera(1920., 1080., (f.x, f.y, 1280., 1100.), false);
+        let cam = camera(1920., 1080., (f.x, f.y, 1280., 1100.), View::default());
         assert!((cam.zoom - 1080. / 1100.).abs() < 1e-6);
         let (before, after) = present_exactly(&f, None, 1920, 1080, 1.);
         assert!(edge_energy(&after, 1920) > edge_energy(&before, 1920));
@@ -769,7 +1048,7 @@ mod tests {
             sw as f32 / sf,
             sh as f32 / sf,
             (f.x, f.y, f.w as f32, f.h as f32),
-            false,
+            View::default(),
         );
         let base = f.base_url.as_deref().or(doc.base_url.as_deref());
         let (before, after) = present_exactly(f, base, sw, sh, sf);
