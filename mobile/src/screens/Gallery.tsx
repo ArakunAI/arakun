@@ -6,6 +6,7 @@ import { useState, type ReactNode } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ArakunLive } from "../../modules/push/live";
 import { textStyles, useTheme, type TextVariant } from "../theme";
 import {
   Button,
@@ -56,6 +57,38 @@ The code is in [the repository](https://github.com/ArakunAI/arakun).
 \`\`\`sh
 npm test -- auth
 \`\`\``;
+
+/**
+ * A Live Activity that changes after 15 seconds, to lock the phone and see
+ * that a sealed update opens there: iOS may keep more from it than from the
+ * app. Only where the app has one.
+ */
+function LiveActivitySample() {
+  if (!ArakunLive) return null;
+  const live = ArakunLive;
+  const start = async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const session = { v: 1, id: "sample", title: "Fix the login redirect", since: now - 252 };
+    try {
+      if (!live.allowed()) return toast("Live Activities are off for Arakun in this phone's settings.");
+      await live.tryOut(
+        "studio",
+        JSON.stringify({ ...session, at: now, status: "working", asks: "", working: 3, waiting: 0 }),
+        JSON.stringify({ ...session, at: now + 15, status: "needs_input", asks: "Run: npm test", working: 2, waiting: 1 }),
+        15,
+      );
+      toast("Lock the phone. It changes in 15 seconds.");
+    } catch (e) {
+      toast(`Could not start it: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  return (
+    <Section title="Live Activity">
+      <Button label="Start a Live Activity" kind="outline" onPress={() => void start()} />
+      <Button label="End the Live Activity" kind="outline" onPress={() => void live.end()} />
+    </Section>
+  );
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const theme = useTheme();
@@ -203,6 +236,8 @@ export default function Gallery() {
         </Card>
         <OfflineBanner line="Offline since 14:02" note="What you see may be out of date." />
       </Section>
+
+      <LiveActivitySample />
 
       <Section title="Markdown">
         <Card>

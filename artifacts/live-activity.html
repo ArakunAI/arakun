@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Activity</title>
+<meta name="description" content="Mockups of Arakun's Live Activity on the iPhone's Lock Screen and in the Dynamic Island, and the later Android Live Update.">
+<style>
+  :root { --ground:#0b0b0b; --ink:#ebebeb; --mute:#9a9a9a; --line:#2a2a2a; color-scheme:dark;
+    /* design/tokens.json, the dark set. */
+    --text:#ebebeb; --subtle:rgba(235,235,235,.6); --accent:#ffb547; --link:#86a6f2; --error:#f85149; --card:#0b0b0b; }
+  @media (prefers-color-scheme: light) { :root { --ground:#fff; --ink:#121212; --mute:#5c5c5c; --line:#e3e3e3; color-scheme:light; } }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 24px 64px; background:var(--ground); color:var(--ink); font:15px/1.5 Geist,system-ui,-apple-system,sans-serif; }
+  main { max-width:1120px; margin:0 auto; }
+  .eyebrow { font:500 12px/1 "Geist Mono",ui-monospace,monospace; color:var(--mute); }
+  h1 { margin:10px 0 6px; font-size:32px; line-height:1.15; font-weight:600; letter-spacing:-.02em; }
+  h2 { margin:44px 0 4px; font-size:20px; font-weight:600; }
+  p { margin:0 0 8px; color:var(--mute); max-width:68ch; }
+  .grid { display:flex; flex-wrap:wrap; gap:28px 24px; margin-top:18px; align-items:flex-start; }
+  figure { margin:0; width:344px; max-width:100%; }
+  figcaption { margin-top:10px; font-size:13px; line-height:1.4; color:var(--mute); }
+  figcaption b { display:block; color:var(--ink); font-weight:600; }
+  .wall { border-radius:28px; padding:18px 12px; background:linear-gradient(170deg,#3b2f4a,#0f1320); }
+  .wall.top { padding:12px 10px 26px; display:flex; justify-content:center; }
+  .la { border-radius:22px; background:var(--card); color:var(--text); padding:14px 16px; font:15px/1.3 -apple-system,system-ui,sans-serif; }
+  .la.light { background:#fff; --text:#121212; --subtle:rgba(18,18,18,.72); --accent:#995c00; --link:#3b5fc0; }
+  .hd,.ln { display:flex; align-items:center; gap:8px; }
+  .hd { font-size:12px; font-weight:600; color:var(--subtle); margin-bottom:8px; }
+  .hd span:last-child,.r { margin-left:auto; }
+  .t { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .r { font-variant-numeric:tabular-nums; color:var(--subtle); flex:none; }
+  .s { font-size:13px; color:var(--subtle); margin:3px 0 0 17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .s.ask { color:var(--accent); } .s.bad { color:var(--error); }
+  .m { width:9px; height:9px; border-radius:50%; flex:none; }
+  .m.n { background:var(--accent); } .m.f { background:var(--error); } .m.w { border:1.5px solid var(--link); }
+  .isl { background:#000; color:var(--text); font:14px/1.3 -apple-system,system-ui,sans-serif; }
+  .isl.c { width:230px; height:37px; border-radius:19px; padding:0 14px; display:flex; align-items:center; justify-content:space-between; font-weight:600; }
+  .isl.min { width:37px; height:37px; border-radius:50%; display:grid; place-items:center; }
+  .isl.x { width:100%; border-radius:38px; padding:20px 22px; }
+  .num { font-variant-numeric:tabular-nums; color:var(--link); } .num.n { color:var(--accent); }
+  .chip { background:#fff; color:#121212; border-radius:16px; padding:4px 10px; font:600 13px/1.3 Roboto,system-ui,sans-serif; display:inline-flex; gap:6px; align-items:center; --link:#3b5fc0; }
+  table { border-collapse:collapse; margin-top:14px; width:100%; max-width:860px; font-size:14px; }
+  th,td { text-align:left; padding:8px 12px 8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; color:var(--mute); }
+</style>
+<main>
+  <div class="eyebrow">Design, approved 23 December 2026 · ARAKUN-733</div>
+  <h1>Live Activity</h1>
+  <p>One Live Activity for everything working on your computer. It names the session that matters most: one that needs you, else the one that has worked longest. Made-up sessions; the marks and colors are the widgets'.</p>
+
+  <h2>Lock Screen</h2>
+  <div class="grid">
+    <figure><div class="wall"><div class="la"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="m w"></span><span class="t">Fix the login redirect</span><span class="r">4:12</span></div><div class="s">Working · 2 more working</div></div></div><figcaption><b>Working</b>The clock runs on the phone, so it needs no updates.</figcaption></figure>
+    <figure><div class="wall"><div class="la"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="m n"></span><span class="t">Fix the login redirect</span></div><div class="s ask">Run: npm test</div></div></div><figcaption><b>Needs you</b>A tap opens the session. The usual notice still does the alerting, with Allow and Deny.</figcaption></figure>
+    <figure><div class="wall"><div class="la"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="t">Fix the login redirect</span><span class="r">12:40</span></div><div class="s" style="margin-left:0">Done</div></div></div><figcaption><b>Done</b>Shown once nothing works or waits. It leaves after 15 minutes.</figcaption></figure>
+    <figure><div class="wall"><div class="la"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="m f"></span><span class="t">Bump the parser</span></div><div class="s bad">Stopped with an error</div></div></div><figcaption><b>Failed</b></figcaption></figure>
+    <figure><div class="wall"><div class="la"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="t">Fix the login redirect</span></div><div class="s" style="margin-left:0">No news from studio since 14:05</div></div></div><figcaption><b>Out of date</b>The computer went to sleep or offline. The clock and the mark go, so it never claims work it can't see.</figcaption></figure>
+    <figure><div class="wall"><div class="la light"><div class="hd"><span>Arakun</span><span>studio</span></div><div class="ln"><span class="m w"></span><span class="t">Fix the login redirect</span><span class="r">4:12</span></div><div class="s">Working · 2 more working</div></div></div><figcaption><b>Light</b></figcaption></figure>
+  </div>
+
+  <h2>Dynamic Island</h2>
+  <div class="grid">
+    <figure><div class="wall top"><div class="isl c"><span class="m w"></span><span class="num">4:12</span></div></div><figcaption><b>Compact, working</b></figcaption></figure>
+    <figure><div class="wall top"><div class="isl c"><span class="m n"></span><span class="num n">Needs you</span></div></div><figcaption><b>Compact, needs you</b></figcaption></figure>
+    <figure><div class="wall top"><div class="isl min"><span class="m w"></span></div></div><figcaption><b>Minimal</b>When another app shares the island.</figcaption></figure>
+    <figure><div class="wall top"><div class="isl x"><div class="ln"><span class="m n"></span><span class="t">Fix the login redirect</span></div><div class="s ask">Run: npm test</div><div class="s">2 more working</div></div></div><figcaption><b>Expanded</b>On a long press.</figcaption></figure>
+  </div>
+
+  <h2>Later: Android Live Update</h2>
+  <p>The same content in a standard ongoing notification, which Android 16 can promote to a status bar chip.</p>
+  <div class="grid">
+    <figure><div class="wall top"><span class="chip"><span class="m w"></span>4:12</span></div><figcaption><b>Status bar chip</b>Android 16 and later, if the phone allows it. Older phones get the plain ongoing notification.</figcaption></figure>
+  </div>
+
+  <h2>What sends an update</h2>
+  <table>
+    <tr><th>When</th><th>What happens</th></tr>
+    <tr><td>You open the app while something works, or send a prompt from it</td><td>It starts, silently</td></tr>
+    <tr><td>A session starts, needs you, fails or finishes</td><td>The computer sends one sealed update</td></tr>
+    <tr><td>Nothing changed for 25 minutes</td><td>The computer sends the same again, so it does not go out of date</td></tr>
+    <tr><td>Nothing works or waits</td><td>It ends</td></tr>
+  </table>
+</main>
+</html>

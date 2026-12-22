@@ -8,18 +8,23 @@ const fs = require("fs");
 const path = require("path");
 
 const SOURCE = path.join(__dirname, "watch");
-const NOTE = "// Copied from targets/watch at prebuild (targets/share.js). Edit it there.\n";
+const ROOT = path.join(__dirname, "..");
+const note = (from) => `// Copied from ${from} at prebuild (targets/share.js). Edit it there.\n`;
 
-/** Copies `files` of targets/watch into `<targetDir>/Shared`, and removes what is no longer listed. */
+/**
+ * Copies `files` of targets/watch into `<targetDir>/Shared`, and removes what
+ * is no longer listed. One with a `/` is a path from mobile/ instead.
+ */
 module.exports = function share(targetDir, files, source = SOURCE) {
   const out = path.join(targetDir, "Shared");
   fs.mkdirSync(out, { recursive: true });
   for (const old of fs.readdirSync(out)) {
-    if (!files.includes(old)) fs.rmSync(path.join(out, old));
+    if (!files.some((f) => path.basename(f) === old)) fs.rmSync(path.join(out, old));
   }
   for (const file of files) {
-    const text = NOTE + fs.readFileSync(path.join(source, file), "utf8");
-    const to = path.join(out, file);
+    const elsewhere = file.includes("/");
+    const text = note(elsewhere ? path.dirname(file) : "targets/watch") + fs.readFileSync(path.join(elsewhere ? ROOT : source, file), "utf8");
+    const to = path.join(out, path.basename(file));
     // Left alone when it is current, so a prebuild does not rebuild the target for nothing.
     if (!fs.existsSync(to) || fs.readFileSync(to, "utf8") !== text) fs.writeFileSync(to, text);
   }

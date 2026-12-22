@@ -27,6 +27,13 @@ function words(node: Node | string): string {
   return (node.children ?? []).map(words).join("");
 }
 
+const mockLive = { allowed: jest.fn(() => true), tryOut: jest.fn(async () => {}), end: jest.fn(async () => {}) };
+jest.mock("../../modules/push/live", () => ({
+  get ArakunLive() {
+    return mockLive;
+  },
+}));
+
 describe("the gallery", () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -54,6 +61,13 @@ describe("the gallery", () => {
       .concat(controls.filter((n) => !n.props.accessibilityLabel && !n.props["aria-label"] && !words(n).trim()))
       .map((n) => JSON.stringify(n.props).slice(0, 120));
     expect(bare).toEqual([]);
+  });
+
+  it("starts a Live Activity that changes once the phone is locked", async () => {
+    await render(<Gallery />);
+    await fireEvent.press(screen.getByRole("button", { name: "Start a Live Activity" }));
+    const [computer, first, then, seconds] = mockLive.tryOut.mock.calls[0] as unknown as [string, string, string, number];
+    expect([computer, JSON.parse(first).status, JSON.parse(then).status, seconds]).toEqual(["studio", "working", "needs_input", 15]);
   });
 });
 
