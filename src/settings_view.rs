@@ -334,6 +334,8 @@ pub struct SettingsDialog {
     sent_log: Option<Vec<serde_json::Value>>,
     /// The row whose last change could not be saved, and what to say under it.
     save_error: Option<(Id, SharedString)>,
+    /// The agent whose default model is being chosen, its list open.
+    choosing_default: Option<AgentKind>,
     /// Whether arakun-pilot has settings, for the Account section.
     pilot: bool,
     /// The extension views the sidebar shows.
@@ -585,6 +587,7 @@ impl SettingsDialog {
             telemetry_error: None,
             sent_log: None,
             save_error: None,
+            choosing_default: None,
             pilot,
             views_on,
             project,
@@ -1720,6 +1723,9 @@ impl SettingsDialog {
                     .child(s.description()),
             );
         let q = self.query(cx);
+        let new_sessions = s
+            .agent()
+            .and_then(|agent| self.default_model_card(agent, &q, cx));
         let body: AnyElement = match s {
             Section::General => {
                 #[allow(unused_mut)]
@@ -2258,13 +2264,223 @@ impl SettingsDialog {
                     .flex_col()
                     .gap(crate::ui::sp(24.))
                     .child(head)
-                    .child(body),
+                    .child(body)
+                    .children(new_sessions),
                 "settings",
                 format!("{s:?}"),
                 Section::ALL.iter().position(|x| *x == s).unwrap_or(0),
                 crate::subnav::Run::Down,
             ))
             .into_any_element()
+    }
+
+    /// What an agent's new sessions start on: the model the user set, with
+    /// the list to choose it from under the row while it is open.
+    fn default_model_card(
+        &self,
+        agent: AgentKind,
+        q: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        use crate::agent::Setting;
+        use crate::model_default;
+        let id = Id::DefaultModel(agent);
+        let e = reg::entry(id);
+        let default = crate::settings::model_default(agent);
+        let mut picks = Vec::new();
+        if let Some(d) = &default {
+            model_default::fill(&mut picks, d);
+        }
+        let models = model_default::choices(agent, &picks, Setting::Model)
+            .map(|(_, options)| options)
+            .unwrap_or_default();
+        let hint = match &default {
+            None => e.hint.get(),
+            Some(d) => {
+                let model = crate::agent::acp_label(Setting::Model, &d.model, &models);
+                if !model_default::offered(agent, &d.model) {
+                    t!(
+                        "settings-default-model-gone",
+                        agent = agent.label(),
+                        model = model
+                    )
+                } else if let Some(r) = &d.reasoning {
+                    t!(
+                        "settings-default-model-set-reasoning",
+                        model = model,
+                        reasoning = crate::agent::effort_name(r)
+                    )
+                } else {
+                    t!("settings-default-model-set", model = model)
+                }
+            }
+        };
+        let open = self.choosing_default == Some(agent);
+        let label = if open {
+            t!("settings-default-model-done")
+        } else if default.is_some() {
+            t!("settings-default-model-change")
+        } else {
+            t!("settings-default-model-choose")
+        };
+        let control = div()
+            .flex()
+            .gap(crate::ui::sp(6.))
+            .child(
+                ui::button((e.key, 0usize), label, ButtonKind::Outline, true)
+                    // action: none, a setting of this dialog.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.choosing_default = (!open).then_some(agent);
+                        cx.notify();
+                    })),
+            )
+            .when(default.is_some(), |d| {
+                d.child(
+                    ui::button(
+                        (e.key, 1usize),
+                        t!("settings-default-model-clear"),
+                        ButtonKind::Ghost,
+                        true,
+                    )
+                    // action: none, a setting of this dialog.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.choosing_default = None;
+                        this.set_default_model(agent, None, cx);
+                    })),
+                )
+            });
+        let line = row(e.label, hint, control.into_any_element());
+        let body = div().flex().flex_col().child(line).when(open, |d| {
+            d.child(self.default_model_choices(agent, default, picks, models, cx))
+        });
+        Self::card(
+            q,
+            vec![(id, self.with_save_error(id, body.into_any_element()))],
+        )
+    }
+
+    /// The models to choose a default from, and the reasoning levels of the
+    /// one chosen.
+    fn default_model_choices(
+        &self,
+        agent: AgentKind,
+        default: Option<crate::settings::ModelDefault>,
+        picks: crate::model_default::Picks,
+        models: Vec<crate::agent::SettingOption>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        use crate::agent::Setting;
+        use crate::settings::ModelDefault;
+        let key = reg::entry(Id::DefaultModel(agent)).key;
+        let pane = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .px(crate::ui::sp(6.))
+            .pb(crate::ui::sp(12.));
+        let note = |text: SharedString| {
+            div()
+                .px(crate::ui::sp(8.))
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(text)
+        };
+        if models.is_empty() {
+            return pane.child(note(t!("menu-model-empty", agent = agent.label())));
+        }
+        let chosen = default.as_ref().map(|d| d.model.clone());
+        let rows: Vec<_> = models
+            .into_iter()
+            .filter(|o| o.disabled.is_none())
+            .enumerate()
+            .map(|(i, o)| {
+                let on = chosen.as_ref() == Some(&o.id);
+                let model = o.id.clone();
+                // Claude's "Default (recommended)" says which model it is.
+                let detail = (o.id == "default").then_some(o.description).flatten();
+                ui::choice_row(
+                    (SharedString::from(format!("{key}-model")), i),
+                    o.name.clone(),
+                    on,
+                )
+                .child(div().flex_1().min_w_0().truncate().child(o.name))
+                .when_some(detail, |d, text| {
+                    d.aria_description(text.clone()).child(note(text.into()))
+                })
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if !on {
+                        let model = model.clone();
+                        let reasoning = None;
+                        this.set_default_model(agent, Some(ModelDefault { model, reasoning }), cx);
+                    }
+                }))
+            })
+            .collect();
+        let list = div()
+            .id((key, 2usize))
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(2.))
+            .max_h(px(280.))
+            .overflow_y_scroll()
+            .children(rows);
+        let Some(default) = default else {
+            return pane.child(list);
+        };
+        let levels = crate::model_default::choices(agent, &picks, Setting::Effort)
+            .map(|(_, options)| options)
+            .unwrap_or_default();
+        if levels.len() < 2 {
+            return pane.child(list);
+        }
+        let mut seg = ui::segmented();
+        let auto = (None, t!("settings-default-model-reasoning-auto"));
+        let levels = levels
+            .into_iter()
+            .filter(|o| o.disabled.is_none() && o.id != "default")
+            .map(|o| (Some(o.id), o.name.into()));
+        for (i, (level, name)) in std::iter::once(auto).chain(levels).enumerate() {
+            let on = default.reasoning.as_deref().filter(|r| *r != "default") == level.as_deref();
+            let model = default.model.clone();
+            seg = seg.child(
+                ui::segment(
+                    (SharedString::from(format!("{key}-level")), i),
+                    None,
+                    name,
+                    on,
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let (model, reasoning) = (model.clone(), level.clone());
+                    this.set_default_model(agent, Some(ModelDefault { model, reasoning }), cx);
+                })),
+            );
+        }
+        pane.child(list).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(crate::ui::sp(8.))
+                .px(crate::ui::sp(8.))
+                .ty(Type::Body)
+                .child(t!("menu-model-reasoning"))
+                .child(seg),
+        )
+    }
+
+    fn set_default_model(
+        &mut self,
+        agent: AgentKind,
+        default: Option<crate::settings::ModelDefault>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = Id::DefaultModel(agent);
+        let saving = crate::settings::set_model_default(agent, default);
+        self.watch_save(id, saving, cx);
+        cx.emit(SettingsEvent::Switched(id));
+        cx.notify();
     }
 
     /// The Account section: who is signed in, and the ways the account signs

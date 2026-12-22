@@ -18,7 +18,7 @@ use gpui::{AppContext as _, Context, Window};
 use super::Shell;
 use super::linear_follow::needs_sign_in;
 use super::linear_sync::{Gate, may_sync};
-use super::sessions::queued_from;
+use super::sessions::{queued_from, spend_picks};
 use crate::cloud;
 use crate::linear::delegation::{
     Delegation, Refusal, project_for, project_of_repository, repositories_of, target_or_picked,
@@ -691,6 +691,8 @@ impl Shell {
             && env.sessions.is_empty()
         {
             settings.settle_in(env);
+            // A pick waiting there is for the user's own next session.
+            spend_picks(env, agent);
         }
         let asked = prepared.as_ref().map_or(Task::Issue, |p| p.task);
         let title = match asked {

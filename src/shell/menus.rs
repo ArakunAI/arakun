@@ -363,6 +363,7 @@ impl Shell {
                     keys.push(MenuKey::Fast(agent, current == "on"));
                 }
                 keys.push(MenuKey::Reset(agent));
+                keys.extend(self.default_key(agent, cx));
                 // Enter can move to the agent even before it has models.
                 if agent != self.composer_agent() {
                     keys.push(MenuKey::Agent(agent));
@@ -436,6 +437,7 @@ impl Shell {
                 self.menu = None;
                 self.reset_settings(agent, cx);
             }
+            MenuKey::Default(agent, default) => self.set_model_default(agent, default, cx),
             MenuKey::Agent(agent) => {
                 self.menu = None;
                 self.switch_agent(agent, window, cx);
@@ -468,6 +470,14 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// What the model menu's default button does: sets what is shown, or
+    /// clears the default that is shown.
+    fn default_key(&self, agent: AgentKind, cx: &App) -> Option<MenuKey> {
+        let shown = self.default_on_offer(agent, cx)?;
+        let is_default = crate::settings::model_default(agent).as_ref() == Some(&shown);
+        Some(MenuKey::Default(agent, (!is_default).then_some(shown)))
     }
 
     /// `agent`'s reasoning levels, when there are two or more to pick from.
@@ -893,6 +903,8 @@ impl Shell {
             .agent_choices(shown, Setting::Fast, cx)
             .map(|(c, _)| c == "on");
         let reset_ix = fast_ix + usize::from(fast.is_some());
+        let default = self.default_key(shown, cx);
+        let switch_ix = reset_ix + 1 + usize::from(default.is_some());
         let switch_label = if in_session {
             t!("menu-model-continue", agent = shown.label())
         } else {
@@ -944,7 +956,7 @@ impl Shell {
             self.render_effort_row(shown, &now, options, self.menu_focus(n_models), cx)
         });
 
-        // Fast mode and reset share the last row: both are small and rarely used.
+        // Fast mode and reset share a row: both are small and rarely used.
         let settings_row = div()
             .flex()
             .items_center()
@@ -991,6 +1003,26 @@ impl Shell {
                         this.menu_run(MenuKey::Reset(shown), window, cx)
                     })),
             );
+
+        let default_row = default.map(|key| {
+            let (label, tip) = match &key {
+                MenuKey::Default(_, None) => (
+                    t!("menu-model-clear-default"),
+                    t!("menu-model-clear-default-tip"),
+                ),
+                _ => (
+                    t!("menu-model-set-default"),
+                    t!("menu-model-set-default-tip", agent = shown.label()),
+                ),
+            };
+            ui::menu_item("model-default", "pin", label, false, true)
+                .when(self.menu_focus(reset_ix + 1), |d| d.bg(theme::fill_hover()))
+                .tooltip(ui::tip_text(tip))
+                // action: none, a setting, as Enter on the row does
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.menu_run(key.clone(), window, cx)),
+                )
+        });
 
         let agent_strip = (agents.len() > 1 || more).then(|| {
             div()
@@ -1073,10 +1105,11 @@ impl Shell {
             .child(ui::menu_divider())
             .children(effort_row)
             .child(settings_row)
+            .children(default_row)
             .when(shown != current, |d| {
                 d.child(
                     ui::menu_item("model-switch", "arrow-right01", switch_label, false, true)
-                        .when(self.menu_focus(reset_ix + 1), |d| d.bg(theme::fill_hover()))
+                        .when(self.menu_focus(switch_ix), |d| d.bg(theme::fill_hover()))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.menu_run(MenuKey::Agent(shown), window, cx)
                         })),
@@ -1295,6 +1328,10 @@ impl Shell {
     ) -> Vec<AnyElement> {
         use crate::agent::Setting;
         let (current, options) = self.agent_choices(agent, s, cx).unwrap_or_default();
+        let default = (s == Setting::Model && self.default_on_offer(agent, cx).is_some())
+            .then(|| crate::settings::model_default(agent))
+            .flatten()
+            .map(|d| d.model);
         options
             .into_iter()
             .enumerate()
@@ -1307,6 +1344,12 @@ impl Shell {
                         .then(|| o.description.clone())
                         .flatten()
                 });
+                let note = if default.as_ref() == Some(&o.id) {
+                    let mark = t!("menu-model-default").to_string();
+                    Some(note.map_or_else(|| mark.clone(), |n| format!("{n} · {mark}")))
+                } else {
+                    note
+                };
                 let description = o.description.filter(|_| describe);
                 // Plain children don't reach screen readers, so the row says
                 // what it shows next to its name: the description and the
@@ -1955,6 +1998,7 @@ fn same_action(a: &MenuKey, b: &MenuKey) -> bool {
             a1 == a2 && s1 == s2 && id1 == id2
         }
         (MenuKey::Fast(a1, _), MenuKey::Fast(a2, _)) => a1 == a2,
+        (MenuKey::Default(a1, _), MenuKey::Default(a2, _)) => a1 == a2,
         _ => a == b,
     }
 }

@@ -330,6 +330,15 @@ sense in the terminal app: `/clear`, `/cost`, `/keybindings-help`, `/login`, `/l
 `/output-style:new`, `/release-notes`, `/todos` and others Claude Code marks as
 terminal-only. The status line and keybindings from your settings don't apply in Arakun.
 
+An environment remembers the model and reasoning level you picked last for each agent, and
+its next session starts on them. To start every new session of an agent on the same ones,
+pick them in the model menu and choose **Set as default**, or use Settings › the agent's
+page › Default model. A model or reasoning level you pick then counts for that session
+only, and **Reset** goes back to your default. **Clear default** in the menu, or **Clear**
+in Settings, removes it. If the agent stops offering the model, new sessions start on the
+agent's own default. Sessions on a server keep what that server remembers, and agents from
+the ACP registry have no default.
+
 Workers AI reads the project's `AGENTS.md` (or `CLAUDE.md`) and can use skills: a
 folder with a `SKILL.md` in `~/.claude/skills`, `~/.agents/skills`, the project's
 `.claude/skills` or `.agents/skills`, or a Claude Code plugin you turned on. Its system
