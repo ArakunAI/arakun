@@ -898,6 +898,7 @@ mod tests {
                 p256dh: "k".into(),
                 auth: "a".into(),
             }),
+            live: None,
             notices,
             muted: Vec::new(),
         }

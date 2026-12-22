@@ -22,6 +22,7 @@ pub mod host;
 pub mod identity;
 pub mod lan;
 pub mod linear;
+pub mod live;
 pub mod notify;
 pub mod push;
 mod quiet;
@@ -608,7 +609,10 @@ pub struct Device {
     /// Where to push notifications to this phone, while it wants them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub push: Option<push::Subscription>,
-    /// Which of them it wants.
+    /// Where to send what its Live Activity shows, while it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<push::Subscription>,
+    /// Which of the notifications it wants.
     #[serde(default)]
     pub notices: Notices,
     /// Sessions it asked to hear nothing about, by the id the phone sees.
@@ -1163,6 +1167,27 @@ impl Access {
         }
     }
 
+    /// A phone started a Live Activity (with where to send what it shows) or
+    /// ended it. Only a device of the door it asked through.
+    pub fn set_live(&mut self, device: &str, door: Door, live: Option<push::Subscription>) -> bool {
+        match self.device_mut(device, door) {
+            Some(d) => {
+                d.live = live;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The Live Activity at `sub` is over. One the phone started since stays.
+    pub fn drop_live(&mut self, device: &str, door: Door, sub: &push::Subscription) {
+        if let Some(d) = self.device_mut(device, door)
+            && d.live.as_ref() == Some(sub)
+        {
+            d.live = None;
+        }
+    }
+
     /// A phone chose what to be told about. Only a device of the door it
     /// asked through.
     pub fn set_notices(&mut self, device: &str, door: Door, notices: Notices) -> bool {
@@ -1318,6 +1343,7 @@ impl Access {
             paired_at: now,
             last_seen: now,
             push: None,
+            live: None,
             notices: Notices::default(),
             muted: Vec::new(),
         };
@@ -1378,6 +1404,7 @@ impl Access {
             paired_at: now,
             last_seen: now,
             push: None,
+            live: None,
             notices: Notices::default(),
             muted: Vec::new(),
         };
@@ -1456,7 +1483,8 @@ pub const RELAY_PRUNE_EVERY: Duration = Duration::from_secs(15 * 60);
 
 /// Whether it is time to ask the account for its signed-in devices and drop
 /// the relay devices it no longer lists: only while signed in, only when a
-/// relay device has a push subscription (nobody else is notified), and not
+/// relay device has a push subscription or a Live Activity (nobody else is
+/// sent anything), and not
 /// within `RELAY_PRUNE_EVERY` of the last time it was asked.
 pub fn relay_prune_due(
     signed_in: bool,
@@ -1467,7 +1495,7 @@ pub fn relay_prune_due(
     signed_in
         && devices
             .iter()
-            .any(|d| Door::Relay.admits(d) && d.push.is_some())
+            .any(|d| Door::Relay.admits(d) && (d.push.is_some() || d.live.is_some()))
         && last.is_none_or(|at| now.saturating_duration_since(at) >= RELAY_PRUNE_EVERY)
 }
 
@@ -1983,7 +2011,7 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                     let body = serde_json::json!({
                         "id": d.id, "name": d.name, "host": host_name(), "paired_at": d.paired_at,
                         "push_key": push_key, "notifying": d.push.is_some(), "notices": d.notices,
-                        "muted": d.muted,
+                        "muted": d.muted, "live": d.live.is_some(),
                     });
                     (Reply::json(200, &body), Effect::None)
                 }
@@ -1992,7 +2020,8 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
             }
         }
         // The phone's push subscription (null to stop being notified) and/or
-        // which notices it wants; what the body leaves out stays as it was.
+        // which notices it wants, and its Live Activity's (`live`); what the body
+        // leaves out stays as it was.
         ("POST", "/push") => {
             let device = req.device(&mut access.lock().unwrap(), now);
             let Some(device) = device else {
@@ -2004,14 +2033,17 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 // l10n: HTTP for the phone page.
                 return (Reply::error(400, "bad request"), Effect::None);
             };
-            let sub = match ask.get("subscription") {
-                None => None,
-                Some(serde_json::Value::Null) => Some(None),
-                Some(v) => match push::Subscription::from_browser(v) {
-                    Some(s) => Some(Some(s)),
-                    // l10n: HTTP for the phone page.
-                    None => return (Reply::error(400, "bad subscription"), Effect::None),
-                },
+            // Left out, null, or a subscription; an error for anything else.
+            let given = |key: &str| match ask.get(key) {
+                None => Ok(None),
+                Some(serde_json::Value::Null) => Ok(Some(None)),
+                Some(v) => push::Subscription::from_browser(v)
+                    .map(|s| Some(Some(s)))
+                    .ok_or(()),
+            };
+            let (Ok(sub), Ok(live)) = (given("subscription"), given("live")) else {
+                // l10n: HTTP for the phone page.
+                return (Reply::error(400, "bad subscription"), Effect::None);
             };
             let notices = match ask.get("notices") {
                 None => None,
@@ -2022,10 +2054,13 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                 },
             };
             let door = req.door();
-            let (notifying, notices) = {
+            let (notifying, showing, notices) = {
                 let mut a = access.lock().unwrap();
                 if let Some(sub) = sub {
                     a.subscribe(&device.id, door, sub);
+                }
+                if let Some(live) = live {
+                    a.set_live(&device.id, door, live);
                 }
                 if let Some(change) = notices {
                     let current = a
@@ -2043,10 +2078,13 @@ pub fn route(req: &Head, body: Option<Vec<u8>>, access: &Shared, now: u64) -> (R
                     .find(|d| d.id == device.id && door.admits(d));
                 (
                     d.is_some_and(|d| d.push.is_some()),
+                    d.is_some_and(|d| d.live.is_some()),
                     d.map(|d| d.notices).unwrap_or_default(),
                 )
             };
-            let body = serde_json::json!({ "notifying": notifying, "notices": notices });
+            let body = serde_json::json!({
+                "notifying": notifying, "live": showing, "notices": notices,
+            });
             (Reply::json(200, &body), Effect::Subscribed)
         }
         // The phone mutes or unmutes one session's notices.
@@ -3029,6 +3067,7 @@ mod tests {
             paired_at: 1,
             last_seen: 1,
             push: None,
+            live: None,
             notices: Notices::default(),
             muted: Vec::new(),
         });
@@ -3342,6 +3381,7 @@ mod tests {
             paired_at: 0,
             last_seen: 0,
             push: None,
+            live: None,
             notices: Notices::default(),
             muted: Vec::new(),
         }
@@ -3514,6 +3554,17 @@ mod tests {
         assert!(a.subscribe("same", Door::Local, Some(sub)));
         assert!(a.devices[0].push.is_some());
         assert!(a.devices[1].push.is_none(), "the relay's is untouched");
+        let live = |n: &str| push::Subscription {
+            endpoint: format!("https://push.example/{n}"),
+            p256dh: "k".into(),
+            auth: "a".into(),
+        };
+        assert!(a.set_live("same", Door::Relay, Some(live("new"))));
+        assert!(a.devices[0].live.is_none(), "the network's is untouched");
+        a.drop_live("same", Door::Relay, &live("old"));
+        assert_eq!(a.devices[1].live, Some(live("new")), "a newer one stays");
+        a.drop_live("same", Door::Relay, &live("new"));
+        assert!(a.devices[1].live.is_none());
         assert!(a.unpair_through("same", Door::Relay));
         assert_eq!(a.devices.len(), 1);
         assert!(!a.devices[0].token_hash.is_empty(), "the network's stays");
@@ -4006,6 +4057,26 @@ mod tests {
             Some("https://push.example/x")
         );
         assert_eq!(phone.req("GET", "/me", &Value::Null).1["notifying"], true);
+
+        // Its Live Activity has a subscription of its own, on and off the same way.
+        assert_eq!(phone.req("GET", "/me", &Value::Null).1["live"], false);
+        let live =
+            json!({"live": browser_subscription("https://push.example/live")["subscription"]});
+        let (status, showing) = phone.req("POST", "/push", &live);
+        assert_eq!((status, &showing["live"]), (200, &json!(true)));
+        assert_eq!(showing["notifying"], true, "the notices' stays");
+        let first = access.lock().unwrap().devices[0].live.clone().unwrap();
+        assert_eq!(first.endpoint, "https://push.example/live");
+        assert_eq!(
+            phone
+                .req("POST", "/push", &json!({"live":{"endpoint":"x"}}))
+                .0,
+            400
+        );
+        assert_eq!(
+            phone.req("POST", "/push", &json!({"live":null})).1["live"],
+            false
+        );
         let broken = json!({"subscription":{"endpoint":"https://x/","keys":{}}});
         assert_eq!(phone.req("POST", "/push", &broken).0, 400);
 

@@ -92,7 +92,7 @@ pub fn with_reply(notice: String, reply: Option<serde_json::Value>) -> String {
 }
 
 /// `text` in at most `chars` characters, with an ellipsis where it was cut.
-fn shorten(text: &str, chars: usize) -> String {
+pub(super) fn shorten(text: &str, chars: usize) -> String {
     if text.chars().count() <= chars {
         return text.to_string();
     }
@@ -215,23 +215,60 @@ impl std::fmt::Display for Fail {
     }
 }
 
+/// What an update does to a Live Activity. The push service has to tell
+/// Apple, so it goes in the clear, beside the sealed update.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LiveEvent {
+    Update,
+    End,
+}
+
 /// Sends `payload` to one phone. Blocks on the network: for a background thread.
 pub fn send(vapid: &Vapid, sub: &Subscription, payload: &[u8], now: u64) -> Result<(), Fail> {
+    post(vapid, sub, payload, now, true, None)
+}
+
+/// Sends a Live Activity its next state (`live::Sender`). Blocks, as `send` does.
+pub fn send_live(
+    vapid: &Vapid,
+    sub: &Subscription,
+    payload: &[u8],
+    now: u64,
+    urgent: bool,
+    event: LiveEvent,
+) -> Result<(), Fail> {
+    post(vapid, sub, payload, now, urgent, Some(event))
+}
+
+fn post(
+    vapid: &Vapid,
+    sub: &Subscription,
+    payload: &[u8],
+    now: u64,
+    urgent: bool,
+    live: Option<LiveEvent>,
+) -> Result<(), Fail> {
     let body = encrypt(sub, payload)
         .ok_or_else(|| Fail::Other("the subscription's keys are malformed".into()))?;
     let auth = vapid
         .authorization(&sub.endpoint, now)
         .ok_or_else(|| Fail::Other("could not sign the request".into()))?;
-    let request = ureq::http::Request::builder()
+    let mut request = ureq::http::Request::builder()
         .method("POST")
         .uri(&sub.endpoint)
         .header("Content-Encoding", "aes128gcm")
         .header("Content-Type", "application/octet-stream")
         .header("TTL", TTL_SECS.to_string())
-        .header("Urgency", "high")
-        .header("Authorization", auth)
-        .body(body)
-        .map_err(|e| Fail::Other(e.to_string()))?;
+        .header("Urgency", if urgent { "high" } else { "normal" })
+        .header("Authorization", auth);
+    if let Some(event) = live {
+        let event = match event {
+            LiveEvent::Update => "update",
+            LiveEvent::End => "end",
+        };
+        request = request.header("Arakun-Live", event);
+    }
+    let request = request.body(body).map_err(|e| Fail::Other(e.to_string()))?;
     let mut response = agent()
         .run(request)
         .map_err(|e| Fail::Other(e.to_string()))?;
@@ -559,6 +596,26 @@ mod tests {
         assert!(
             matches!(send(&vapid, &sub, b"x", 1_700_000_000), Err(Fail::Other(e)) if e.contains("500"))
         );
+    }
+
+    #[test]
+    fn a_live_update_says_its_event_and_urgency_and_a_notice_has_none() {
+        let (endpoint, got) = service(&[201, 201, 201]);
+        let vapid = Vapid::generate();
+        let sub = Subscription {
+            endpoint,
+            ..Phone::new().subscription()
+        };
+        let mut heads = Vec::new();
+        send_live(&vapid, &sub, b"{}", 1, false, LiveEvent::Update).unwrap();
+        heads.push(got.recv().unwrap().to_ascii_lowercase());
+        send_live(&vapid, &sub, b"{}", 1, true, LiveEvent::End).unwrap();
+        heads.push(got.recv().unwrap().to_ascii_lowercase());
+        send(&vapid, &sub, b"{}", 1).unwrap();
+        heads.push(got.recv().unwrap().to_ascii_lowercase());
+        assert!(heads[0].contains("arakun-live: update") && heads[0].contains("urgency: normal"));
+        assert!(heads[1].contains("arakun-live: end") && heads[1].contains("urgency: high"));
+        assert!(!heads[2].contains("arakun-live") && heads[2].contains("urgency: high"));
     }
 
     #[test]
