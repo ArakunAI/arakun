@@ -532,6 +532,14 @@ pub fn rrect_path(rr: &RRect) -> Path {
     p
 }
 
+/// SkBitmapDevice::drawDRRect's path: `outer` with `inner` as a hole.
+pub fn drrect_path(outer: &RRect, inner: &RRect) -> Path {
+    let mut p = Path::new(FillRule::EvenOdd);
+    add_rrect(&mut p, outer, Dir::Cw);
+    add_rrect(&mut p, inner, Dir::Cw);
+    p
+}
+
 /// SkPath::Oval(oval): start index 1, clockwise (what drawOval draws).
 pub fn oval_path(r: &Rect) -> Path {
     let mut p = Path::new(FillRule::Winding);

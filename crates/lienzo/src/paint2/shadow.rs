@@ -497,15 +497,11 @@ pub(super) fn record_inset(s: &BoxStyle) -> Vec<DrawOp> {
             right: b.right.max(o.right),
             bottom: b.bottom.max(o.bottom),
         };
-        if sh.blur > 0. {
-            eprintln!("paint2: blurred inset shadows are not supported");
-            continue;
-        }
         let hole = inner.to_sk();
         ops.push(DrawOp::Shadow(Box::new(ShadowOp {
             clip: Some(clip),
             offset: (sh.x, sh.y),
-            sigma: 0.,
+            sigma: sh.blur * 0.5,
             color: sh.color,
             shape: Shape::Hole(outer, hole),
             nine: Default::default(),
@@ -519,9 +515,16 @@ impl Device<'_> {
     /// The clip-out for this device, if it touches it.
     pub(super) fn tile_clip(&self, clip: &OutClip) -> Option<TileClip> {
         match clip {
+            // SkRasterClip::op: a rect the CTM turns is a path, still without AA
+            OutClip::Rect(r) if !self.rect_stays_rect() => {
+                self.path_clip(&self.map_path(&rrect::rect_path(r)), false, false)
+            }
+            OutClip::InRect(r) if !self.rect_stays_rect() => {
+                self.path_clip(&self.map_path(&rrect::rect_path(r)), true, false)
+            }
             OutClip::Rect(r) => {
                 // SkRasterClip: a non-AA difference rect, rounded to integers
-                let d = moved(r, self.dx, self.dy);
+                let d = self.map_rect(r);
                 let ir = IntRect::new(round(d.left), round(d.top), round(d.right), round(d.bottom));
                 ir.intersect(&self.clip).map(|_| TileClip::Hole(ir))
             }
@@ -581,22 +584,26 @@ impl Device<'_> {
             self.lin = lin;
             return;
         }
-        if !self.is_translate() {
-            eprintln!("paint2: box shadows under a non-translate transform are not supported");
-            return;
-        }
         let clip = s
             .clip
             .as_ref()
             .and_then(|c| self.tile_clip(c))
             .map(std::rc::Rc::new);
-        if matches!(s.clip, Some(OutClip::InRRect(_))) && clip.is_none() {
+        let turned = !self.rect_stays_rect();
+        let inside = match s.clip {
+            Some(OutClip::InRRect(_)) => true,
+            Some(OutClip::InRect(_)) => turned,
+            _ => false,
+        };
+        if inside && clip.is_none() {
             return;
         }
         let mut device_clip = self.clip;
-        if let Some(OutClip::InRect(r)) = &s.clip {
+        if let Some(OutClip::InRect(r)) = &s.clip
+            && !turned
+        {
             // a BW clipRect: the device clip shrinks to the rect, rounded
-            let d = moved(r, self.dx, self.dy);
+            let d = self.map_rect(r);
             match IntRect::new(round(d.left), round(d.top), round(d.right), round(d.bottom))
                 .intersect(&self.clip)
             {
@@ -619,8 +626,7 @@ impl Device<'_> {
             (None, c) => c,
         };
         // the looper's translate
-        self.dx += s.offset.0;
-        self.dy += s.offset.1;
+        (self.dx, self.dy) = self.map(s.offset.0, s.offset.1);
         let paint = Paint::fill(s.color);
         if blur::has_no_blur(s.sigma) {
             match &s.shape {
@@ -646,7 +652,18 @@ impl Device<'_> {
     ) {
         let (dx, dy) = (self.dx, self.dy);
         let clip = self.clip;
+        // under any other CTM SkDraw blurs the mask of the device path, with the sigma the
+        // CTM gives (SkBlurMF::computeXformedSigma)
+        let mapped = !self.is_translate();
+        let sigma = if mapped {
+            self.ctm().map_radius(sigma)
+        } else {
+            sigma
+        };
         let patch = match shape {
+            Shape::Hole(o, i) => Err(rrect::drrect_path(&RRect::from_rect(*o), i)),
+            Shape::Rect(r) if mapped => Err(rrect::rect_path(r)),
+            Shape::RRect(rr) if mapped => Err(rrect::rrect_path(rr)),
             Shape::Rect(r) => {
                 blur::rect_nine(&moved(r, dx, dy), sigma).ok_or_else(|| rrect::rect_path(r))
             }
@@ -655,8 +672,8 @@ impl Device<'_> {
             Shape::RRect(rr) if rr.is_oval() => Err(rrect::oval_path(&rr.rect)),
             Shape::RRect(rr) => blur::rrect_nine(&rr.translated(dx, dy), sigma, nine)
                 .ok_or_else(|| rrect::rrect_path(rr)),
-            Shape::Hole(..) => return,
         };
+        let patch = patch.map_err(|path: Path| self.map_path(&path));
         self.with_blitter(paint, false, |b| match patch {
             // SkDraw::drawRRect's nine-patch goes through the device clip like any mask
             Ok(p) => blur::draw_nine(&p, &mut |op, x, y, w, a| {
@@ -666,7 +683,6 @@ impl Device<'_> {
                 }
             }),
             Err(path) => {
-                let path: Path = path.translated(dx, dy);
                 if let Some(m) = blur::path_mask(&path, clip, sigma) {
                     for y in m.bounds.top.max(clip.top)..m.bounds.bottom.min(clip.bottom) {
                         for x in m.bounds.left.max(clip.left)..m.bounds.right.min(clip.right) {

@@ -384,8 +384,16 @@ pub struct FilterOp {
     /// the content's visual bounds (the SaveLayerOp's bounds)
     pub bounds: Rect,
     pub content: Vec<DrawOp>,
-    /// the op in device pixels under a device scale factor's CTM, shared by the tiles
-    pub scaled: std::sync::OnceLock<Box<FilterOp>>,
+    /// the op in its layer's space under a CTM that isn't a translate, shared by the tiles
+    pub(super) mapped: std::sync::OnceLock<Box<Mapped>>,
+}
+
+/// skif::Mapping::decomposeCTM without the translate: the op in the layer's space, and the
+/// 2×2 [sx, kx, ky, sy] that takes the layer to the device when it isn't device space.
+#[derive(Clone, Debug)]
+pub(super) struct Mapped {
+    pub op: FilterOp,
+    pub rest: Option<[f32; 4]>,
 }
 
 impl FilterOp {
@@ -394,20 +402,46 @@ impl FilterOp {
             kind,
             bounds,
             content,
-            scaled: Default::default(),
+            mapped: Default::default(),
         }
     }
 
-    /// The op under a CTM of scale(k) and a translate: skif::Mapping::decomposeCTM keeps the
-    /// scale as the layer matrix, so the content draws scaled into the layer and the
-    /// filter's offsets, sigmas and crop map by it; the translate stays the device's.
-    pub(super) fn scaled_by(&self, k: f32) -> FilterOp {
-        let sr = |r: &Rect| Rect {
-            left: r.left * k,
-            top: r.top * k,
-            right: r.right * k,
-            bottom: r.bottom * k,
+    /// The op under a CTM whose 2×2 is `lin`. Color filters take any CTM as the layer's
+    /// matrix; blurs and shadows only a scale, the content drawing scaled into the layer
+    /// and the filter's offsets, sigmas and crop mapped by it. What is left of the CTM (a
+    /// rotation or skew) draws the filtered layer.
+    pub(super) fn under(&self, lin: [f32; 4]) -> Mapped {
+        let [sx, kx, ky, sy] = lin;
+        let straight = kx == 0. && ky == 0.;
+        let whole = match self.kind {
+            Kind::ColorMatrix(_) => true,
+            // a graph maps by a uniform positive scale only
+            Kind::Graph(_) => straight && sx == sy && sx > 0.,
+            _ => straight,
         };
+        if whole {
+            return Mapped {
+                op: self.mapped_by(lin),
+                rest: None,
+            };
+        }
+        // SkMatrix::decomposeScale
+        let (mut w, mut h) = ((sx * sx + ky * ky).sqrt(), (kx * kx + sy * sy).sqrt());
+        if w == 0. || h == 0. {
+            (w, h) = (1., 1.);
+        }
+        if matches!(self.kind, Kind::Graph(_)) {
+            (w, h) = ((w * h).sqrt(), (w * h).sqrt());
+        }
+        Mapped {
+            op: self.mapped_by([w, 0., 0., h]),
+            rest: Some([sx / w, kx / h, ky / w, sy / h]),
+        }
+    }
+
+    fn mapped_by(&self, lin: [f32; 4]) -> FilterOp {
+        let m = super::matrix::Matrix::affine(lin, 0., 0.);
+        let map = |r: &Rect| super::map_corners(&m, r);
         let kind = match &self.kind {
             Kind::DropShadow {
                 dx,
@@ -416,23 +450,22 @@ impl FilterOp {
                 color,
                 only,
             } => Kind::DropShadow {
-                dx: dx * k,
-                dy: dy * k,
-                sigma: sigma * k,
+                dx: dx * lin[0],
+                dy: dy * lin[3],
+                sigma: m.map_radius(*sigma),
                 color: *color,
                 only: *only,
             },
             Kind::ColorMatrix(m) => Kind::ColorMatrix(m.clone()),
             Kind::Blur { sigma, crop } => Kind::Blur {
-                sigma: sigma * k,
-                crop: sr(crop),
+                sigma: m.map_radius(*sigma),
+                crop: map(crop),
             },
-            Kind::Graph(g) => Kind::Graph(std::sync::Arc::new(g.scaled_by(k))),
+            Kind::Graph(g) => Kind::Graph(std::sync::Arc::new(g.scaled_by(lin[0]))),
         };
-        let m = super::matrix::Matrix::scale_translate(k, k, 0., 0.);
         FilterOp::new(
             kind,
-            sr(&self.bounds),
+            map(&self.bounds),
             vec![DrawOp::Transform(m, self.content.clone())],
         )
     }
