@@ -71,15 +71,16 @@ pub(super) fn key(keys: &str) -> gpui::Div {
     .flex_none()
 }
 
-/// Below this much stage beside the panel on the left, the bar drops its labels.
+/// Below this much stage between the panels, the bar drops its labels.
 const COMPACT_BELOW: f32 = 560.;
 
 impl CanvasView {
-    /// Whether the stage beside the panel is too narrow for the bar's labels.
+    /// Whether the stage between the panels is too narrow for the bar's labels.
     pub(super) fn bar_compact(&self) -> bool {
+        let (left, right) = self.bar_inset();
         self.stage
             .get()
-            .is_some_and(|b| b.size.width.as_f32() - self.stage_inset().left < COMPACT_BELOW)
+            .is_some_and(|b| b.size.width.as_f32() - left - right < COMPACT_BELOW)
     }
 
     /// A tool's button: the one in use filled, its icon in the accent.
@@ -267,12 +268,13 @@ impl CanvasView {
                         ),
                 )
             });
+        let (left, right) = self.bar_inset();
         Some(
-            // centred on what the panel on the left leaves of the stage
+            // centred on what the panels leave of the stage
             div()
                 .absolute()
-                .left(px(self.stage_inset().left))
-                .right_0()
+                .left(px(left))
+                .right(px(right))
                 .bottom(ui::sp(12.))
                 .flex()
                 .justify_center()

@@ -21,6 +21,8 @@ use crate::ui::{self, Type};
 /// The panel's width, and how far it and the bottom bar float from the sheet's edges.
 pub(super) const PANEL_W: f32 = 248.;
 pub(super) const EDGE: f32 = 8.;
+/// The right panel's width with an element's fields or a frame's HTML in it.
+const FIELDS_W: f32 = 340.;
 /// A frame's picture in the list.
 const THUMB: (f32, f32) = (28., 20.);
 /// The panel's padding, on all four sides.
@@ -34,25 +36,75 @@ pub(super) struct Side {
     _sub: Option<gpui::Subscription>,
 }
 
-/// The floating surface the panel's content sits on.
-pub(super) fn float_panel(content: impl IntoElement) -> gpui::Stateful<gpui::Div> {
+/// The surface a panel floats over the stage on.
+fn surface(id: &'static str) -> gpui::Stateful<gpui::Div> {
     div()
-        .id("canvas-side")
+        .id(id)
+        .flex()
+        .flex_col()
+        .rounded(ui::rad(ui::RADIUS_LG))
+        .bg(theme::raised())
+        .border_1()
+        .border_color(theme::border_subtle())
+        .occlude()
+}
+
+/// The panel on the left, over the stage's whole height.
+fn float_panel(content: impl IntoElement) -> gpui::Stateful<gpui::Div> {
+    surface("canvas-side")
         .absolute()
         .top(ui::sp(EDGE))
         .left(ui::sp(EDGE))
         .bottom(ui::sp(EDGE))
         .w(px(PANEL_W))
+        .p(ui::sp(PAD))
+        .overflow_hidden()
+        .child(content)
+}
+
+/// The panel on the right, by what it holds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Right {
+    /// The selected frames: as tall as what it says about them.
+    Frames,
+    /// An element's fields or a frame's HTML: the stage's whole height.
+    Fields,
+}
+
+impl Right {
+    /// What it covers of the stage's right side.
+    pub(super) fn inset(self) -> f32 {
+        EDGE + self.width()
+    }
+
+    fn width(self) -> f32 {
+        match self {
+            Right::Frames => PANEL_W,
+            Right::Fields => FIELDS_W,
+        }
+    }
+}
+
+/// The panel on the right, over the stage. Its content scrolls when it is taller than
+/// the stage.
+pub(super) fn right_panel(id: &'static str, kind: Right, content: impl IntoElement) -> gpui::Div {
+    // a strip as tall as the stage that takes no clicks: the panel in it hugs its content
+    // and still can't outgrow it
+    div()
+        .absolute()
+        .top(ui::sp(EDGE))
+        .right(ui::sp(EDGE))
+        .bottom(ui::sp(EDGE))
+        .w(px(kind.width()))
         .flex()
         .flex_col()
-        .p(ui::sp(PAD))
-        .rounded(ui::rad(ui::RADIUS_LG))
-        .bg(theme::raised())
-        .border_1()
-        .border_color(theme::border_subtle())
-        .overflow_hidden()
-        .occlude()
-        .child(content)
+        .child(
+            surface(id)
+                .min_h_0()
+                .when(kind == Right::Fields, |d| d.flex_1())
+                .overflow_y_scroll()
+                .child(content),
+        )
 }
 
 /// Whether a frame named `name` matches the search `query` (lower case).

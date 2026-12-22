@@ -15,9 +15,8 @@ use gpui::{
 };
 use lienzo::embed::{NodeRef, Page};
 
-use super::CanvasView;
-use super::edit::INSPECTOR_W;
 use super::elements::Cmd;
+use super::{CanvasView, side};
 use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
 use crate::input::{InputEvent, TextInput};
@@ -418,7 +417,7 @@ fn computed(page: &Page, n: NodeRef) -> HashMap<&'static str, String> {
 
 impl CanvasView {
     /// The selected element and its page, when one is selected in the entered frame.
-    fn inspected(&self) -> Option<(&Page, NodeRef)> {
+    pub(super) fn inspected(&self) -> Option<(&Page, NodeRef)> {
         let id = self.elements.frame.as_deref()?;
         let n = self.elements.node?;
         let page = self.element_page(id)?;
@@ -916,25 +915,20 @@ impl CanvasView {
 
         let view = cx.entity().downgrade();
         let dragging = self.elements.fields.scrub.is_some();
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .when(dragging, |d| d.child(scrub_listener(view)))
+            .child(
+                div()
+                    .px(ui::sp(12.))
+                    .pt(ui::sp(10.))
+                    .child(ui::overline("ELEMENT")),
+            )
+            .child(body);
         Some(
-            div()
-                .id("canvas-element-inspector")
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w(px(INSPECTOR_W))
-                .h_full()
-                .border_l_1()
-                .border_color(theme::border_subtle())
-                .overflow_y_scroll()
-                .when(dragging, |d| d.child(scrub_listener(view)))
-                .child(
-                    div()
-                        .px(ui::sp(12.))
-                        .pt(ui::sp(10.))
-                        .child(ui::overline("ELEMENT")),
-                )
-                .child(body)
+            side::right_panel("canvas-element-inspector", self.right_kind()?, content)
                 .into_any_element(),
         )
     }

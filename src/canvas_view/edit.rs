@@ -18,18 +18,18 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Point, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Point,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use serde_json::{Value, json};
 
-use super::CanvasView;
+use super::{CanvasView, side};
 use crate::canvas::model::{self as cm, Op};
 use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type};
+use crate::ui::{self, ButtonKind, Type, Typography as _};
 
 /// A frame made with New frame or pasted HTML.
 const NEW_FRAME: (f64, f64) = (1440., 1024.);
@@ -41,8 +41,6 @@ const HANDLE: f32 = 4.;
 const PRESENCE_EVERY: Duration = Duration::from_millis(100);
 /// After a fetch fails, sources wait this long before the next try.
 const FETCH_PAUSE: Duration = Duration::from_secs(5);
-/// Width of the panel for the selected frames.
-pub(super) const INSPECTOR_W: f32 = 340.;
 
 /// The account's canvases on the backend.
 #[derive(Default)]
@@ -182,6 +180,11 @@ pub(super) struct Inspector {
 }
 
 impl Inspector {
+    /// Whether the frame's HTML, or a scene's Rhai, is open in the panel.
+    pub(super) fn editing(&self) -> bool {
+        self.html.is_some()
+    }
+
     pub(super) fn close(&mut self) {
         self.frame = None;
         self.name = None;
@@ -1939,6 +1942,7 @@ impl CanvasView {
                                 .border_color(theme::border_strong())
                                 .bg(theme::background())
                                 .p(ui::sp(8.))
+                                .ty(Type::Mono)
                                 .child(input),
                         )
                         .child(
@@ -1976,26 +1980,18 @@ impl CanvasView {
                 }
             }
         }
-        Some(
-            div()
-                .id("canvas-inspector")
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w(px(INSPECTOR_W))
-                .h_full()
-                .border_l_1()
-                .border_color(theme::border_subtle())
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .px(ui::sp(12.))
-                        .pt(ui::sp(10.))
-                        .child(ui::overline(if n == 1 { "FRAME" } else { "SELECTION" })),
-                )
-                .child(body)
-                .into_any_element(),
-        )
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(
+                div()
+                    .px(ui::sp(12.))
+                    .pt(ui::sp(10.))
+                    .child(ui::overline(if n == 1 { "FRAME" } else { "SELECTION" })),
+            )
+            .child(body);
+        Some(side::right_panel("canvas-inspector", self.right_kind()?, content).into_any_element())
     }
 }
 
