@@ -41,6 +41,15 @@ pub fn lowp_src_over(s: u32, d: u32) -> u32 {
     out
 }
 
+/// The lowp pipeline's scale of a premultiplied source by coverage, before its srcover.
+pub fn lowp_scale(s: u32, coverage: u32) -> u32 {
+    if coverage == 255 {
+        return s;
+    }
+    let scale = |sh: u32| ((((s >> sh) & 255) * coverage + 255) >> 8) << sh;
+    scale(0) | scale(8) | scale(16) | scale(24)
+}
+
 /// The blurred, clipped backdrop for an element whose backdrop-filter bounds are `clip`
 /// (absolute pixels), read from `fb` (`fw`×`fh`); `pass` is the absolute origin of the
 /// element's render pass. Returns the bitmap and its rect.

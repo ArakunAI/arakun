@@ -1344,7 +1344,7 @@ pub fn scale_root(ops: Vec<DrawOp>, scale: f32) -> Vec<DrawOp> {
                     out.push(DrawOp::Transform(m, std::mem::take(&mut run)));
                 }
                 c.bounds = sr(&c.bounds);
-                c.content = vec![DrawOp::Transform(m, std::mem::take(&mut c.content))];
+                c.content = scale_root(std::mem::take(&mut c.content), scale);
                 out.push(DrawOp::Composited(c));
             }
             DrawOp::Backdrop(mut b) => {
@@ -1369,7 +1369,13 @@ pub fn scale_root(ops: Vec<DrawOp>, scale: f32) -> Vec<DrawOp> {
                         bottom: q.bottom as f32,
                     }))
                 });
-                b.content = vec![DrawOp::Transform(m, std::mem::take(&mut b.content))];
+                for rr in &mut b.quad_masks {
+                    *rr = RRect::from_rect_radii(
+                        sr(&rr.rect),
+                        rr.radii.map(|(x, y)| (x * scale, y * scale)),
+                    );
+                }
+                b.content = scale_root(std::mem::take(&mut b.content), scale);
                 out.push(DrawOp::Backdrop(b));
             }
             op => run.push(op),
@@ -1407,45 +1413,19 @@ pub fn play_tiles(pix: &mut Pixmap, ops: &[DrawOp], dirty: &[IntRect], backgroun
 /// so each pixel comes out as in a full `play`, except under a backdrop filter, which
 /// blurs only what the region holds near its edges.
 pub fn play_region(pix: &mut Pixmap, ops: &[DrawOp], page_w: i32, page_h: i32, ox: i32, oy: i32) {
-    play_window(pix, ops, (page_w, page_h, ox, oy), 0, 0, true);
+    play_window(pix, ops, (page_w, page_h, ox, oy), 0, 0);
 }
 
 /// `play_pass` into a window of the pass: the pass is `grid` (width, height) with its
-/// (0, 0) at absolute (ax, ay), and `pix` sits at `grid`'s (x, y) in it. `top`: the page
-/// itself, where backdrop filters run.
-fn play_window(
-    pix: &mut Pixmap,
-    ops: &[DrawOp],
-    grid: (i32, i32, i32, i32),
-    ax: i32,
-    ay: i32,
-    top: bool,
-) {
+/// (0, 0) at absolute (ax, ay), and `pix` sits at `grid`'s (x, y) in it.
+fn play_window(pix: &mut Pixmap, ops: &[DrawOp], grid: (i32, i32, i32, i32), ax: i32, ay: i32) {
     let (ox, oy) = (ax + grid.2, ay + grid.3);
     let mut start = 0;
     for (i, op) in ops.iter().enumerate() {
         match op {
             DrawOp::Backdrop(b) => {
                 play_tiled(pix, &ops[start..i], ox, oy, None, grid);
-                if top {
-                    // in the window's pixels; the content is recorded relative to the origin
-                    let (dx, dy) = (-ox as f32, -oy as f32);
-                    let shifted = BackdropOp {
-                        sigma: b.sigma,
-                        clip: RRect::from_rect_radii(moved(&b.clip.rect, dx, dy), b.clip.radii),
-                        bounds: moved(&b.bounds, dx, dy),
-                        origin: (b.origin.0 - ox, b.origin.1 - oy),
-                        content: b.content.clone(),
-                        quad_clip: b.quad_clip.map(|q| {
-                            IntRect::new(q.left - ox, q.top - oy, q.right - ox, q.bottom - oy)
-                        }),
-                    };
-                    draw_backdrop(pix, &shifted);
-                } else {
-                    eprintln!(
-                        "paint2: backdrop filters in an offset render pass are not supported"
-                    );
-                }
+                draw_backdrop(pix, b, ox, oy);
                 start = i + 1;
             }
             DrawOp::Composited(c) => {
@@ -1473,7 +1453,6 @@ fn play_window(
                         ),
                         lb.left,
                         lb.top,
-                        false,
                     );
                     composite_pass(pix, (part.left - win.left, part.top - win.top), &pass, c);
                 }
@@ -1552,10 +1531,7 @@ fn play_pass(pix: &mut Pixmap, ops: &[DrawOp], ox: i32, oy: i32, dirty: Option<&
             });
             match op {
                 _ if skip => {}
-                DrawOp::Backdrop(b) if (ox, oy) == (0, 0) => draw_backdrop(pix, b),
-                DrawOp::Backdrop(_) => {
-                    eprintln!("paint2: backdrop filters in an offset render pass are not supported")
-                }
+                DrawOp::Backdrop(b) => draw_backdrop(pix, b, ox, oy),
                 DrawOp::Composited(c) => draw_composited(pix, c, ox, oy),
                 _ => unreachable!(),
             }
@@ -1578,6 +1554,9 @@ pub struct BackdropOp {
     pub content: Vec<DrawOp>,
     /// the ancestors' overflow clip on its quads (cc's clip rect), when it cuts the bounds
     pub quad_clip: Option<IntRect>,
+    /// the ancestors' rounded overflow clips, which cut the quads anti-aliased (the
+    /// mask_filter_info of their synthesized effects)
+    pub quad_masks: Vec<RRect>,
 }
 
 /// A cc layer of its own, or an effect composited by viz as a render pass: its content
@@ -1644,41 +1623,52 @@ fn pass_alpha(opacity: f32) -> u32 {
     (opacity * 255.) as u32
 }
 
-/// The software compositor's backdrop pass, then the element's render pass over it; both
-/// quads are cut by the clip rect of the overflow clips above the element.
-fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp) {
+/// The software compositor's backdrop pass, then the element's render pass over it, in a
+/// pass whose pixel (0, 0) is absolute (ox, oy): what is behind the element is what that
+/// pass holds. Both quads are cut by the clips above the element.
+fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp, ox: i32, oy: i32) {
+    let (dx, dy) = (-ox as f32, -oy as f32);
     let page = IntRect::new(0, 0, pix.width, pix.height);
-    let quad = b
-        .quad_clip
-        .and_then(|c| c.intersect(&page))
-        .or(if b.quad_clip.is_none() {
-            Some(page)
-        } else {
-            None
-        });
+    let quad = match b.quad_clip {
+        Some(q) => {
+            IntRect::new(q.left - ox, q.top - oy, q.right - ox, q.bottom - oy).intersect(&page)
+        }
+        None => Some(page),
+    };
     let Some(quad) = quad else { return };
-    let pass = round_out(&b.bounds);
-    if let Some((r, img)) = backdrop::filtered(
+    let pass = round_out(&moved(&b.bounds, dx, dy));
+    let clip = RRect::from_rect_radii(moved(&b.clip.rect, dx, dy), b.clip.radii);
+    let behind = backdrop::filtered(
         &pix.data,
         pix.width,
         pix.height,
-        &b.clip,
+        &clip,
         (pass.left, pass.top),
         b.sigma,
-    ) && let Some(c) = r.intersect(&quad)
+    );
+    let Some(cut) = pass.intersect(&quad) else {
+        return;
+    };
+    // the clips' coverage over the part of the quads that shows
+    let mask = quad_coverage(&b.quad_masks, cut, dx, dy);
+    let cover = |x: i32, y: i32| match &mask {
+        Some(m) => m[((y - cut.top) * cut.width() + x - cut.left) as usize] as u32,
+        None => 255,
+    };
+    if let Some((r, img)) = behind
+        && let Some(c) = r.intersect(&cut)
     {
         for y in c.top..c.bottom {
             for x in c.left..c.right {
                 let i = (y * pix.width + x) as usize;
-                pix.data[i] = backdrop::lowp_src_over(
-                    img.px[((y - r.top) * r.width() + x - r.left) as usize],
-                    pix.data[i],
-                );
+                let s = img.px[((y - r.top) * r.width() + x - r.left) as usize];
+                pix.data[i] =
+                    backdrop::lowp_src_over(backdrop::lowp_scale(s, cover(x, y)), pix.data[i]);
             }
         }
     }
     // the render pass: its own cc layer, tiled from its origin, on a transparent surface
-    let Some(lb) = round_out(&b.bounds).intersect(&page) else {
+    let Some(lb) = pass.intersect(&page) else {
         return;
     };
     let mut layer = Pixmap {
@@ -1686,23 +1676,43 @@ fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp) {
         height: lb.height(),
         data: vec![0; crate::raster::raster_len(lb.width(), lb.height())],
     };
-    play_at(
+    play_pass(
         &mut layer,
         &b.content,
-        lb.left - b.origin.0,
-        lb.top - b.origin.1,
+        lb.left + ox - b.origin.0,
+        lb.top + oy - b.origin.1,
         None,
     );
-    let Some(c) = lb.intersect(&quad) else { return };
-    for y in c.top..c.bottom {
-        for x in c.left..c.right {
+    for y in cut.top..cut.bottom {
+        for x in cut.left..cut.right {
             let i = (y * pix.width + x) as usize;
-            pix.data[i] = blend::src_over(
-                layer.data[((y - lb.top) * lb.width() + x - lb.left) as usize],
-                pix.data[i],
-            );
+            let s = layer.data[((y - lb.top) * lb.width() + x - lb.left) as usize];
+            pix.data[i] = match cover(x, y) {
+                255 => blend::src_over(s, pix.data[i]),
+                0 => pix.data[i],
+                a => blend::blend_argb32(s, pix.data[i], a),
+            };
         }
     }
+}
+
+/// The anti-aliased coverage of the rounded clips `masks`, moved by (dx, dy), over `area`.
+fn quad_coverage(masks: &[RRect], area: IntRect, dx: f32, dy: f32) -> Option<Vec<u8>> {
+    let mut acc: Option<Vec<u8>> = None;
+    for m in masks {
+        let path = rrect::rrect_path(m).translated(dx, dy);
+        let mut cov = crate::raster::Canvas8::new(area, 0);
+        crate::raster::fill_path_ex(&path, area, &mut cov, false, true);
+        acc = Some(match acc {
+            None => cov.data,
+            Some(a) => a
+                .iter()
+                .zip(&cov.data)
+                .map(|(&a, &c)| filter::div255_accurate(a as u32 * c as u32) as u8)
+                .collect(),
+        });
+    }
+    acc
 }
 
 /// Plays `ops` into `pix`, a layer whose pixel (0, 0) is absolute (ox, oy), tile by tile.

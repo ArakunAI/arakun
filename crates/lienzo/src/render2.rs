@@ -1027,8 +1027,10 @@ fn raster_images(
         .collect()
 }
 
-/// paint2 runs backdrop filters and composited effects at the top level only: one inside overflow clips
-/// that don't cut it moves out, splitting the clip around it (same pixels).
+/// paint2 runs backdrop filters and composited effects between a pass' tiled ops, not inside
+/// them: one inside overflow clips moves out, splitting the clip around it. A backdrop
+/// filter takes the clip along for its quads; a composited effect moves only out of a clip
+/// that doesn't cut it.
 fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
     fn has(ops: &[DrawOp]) -> bool {
         ops.iter().any(|o| match o {
@@ -1037,6 +1039,9 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
             _ => false,
         })
     }
+    fn holds(clip: &Rect, r: &Rect) -> bool {
+        r.left >= clip.left && r.top >= clip.top && r.right <= clip.right && r.bottom <= clip.bottom
+    }
     let mut out = Vec::new();
     for op in ops {
         match op {
@@ -1044,22 +1049,10 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
                 let mut run = Vec::new();
                 for mut o in hoist_backdrops(inner) {
                     let inside = match &mut o {
-                        // a rect clip around the element's border box but cutting its
-                        // render pass (a shadow past it) stays as the quads' clip rect
                         DrawOp::Backdrop(b) => {
-                            let r = b.clip.rect;
-                            let fits = c.is_rect()
-                                && r.left >= c.rect.left
-                                && r.top >= c.rect.top
-                                && r.right <= c.rect.right
-                                && r.bottom <= c.rect.bottom;
-                            let v = &b.bounds;
-                            if fits
-                                && !(v.left >= c.rect.left
-                                    && v.top >= c.rect.top
-                                    && v.right <= c.rect.right
-                                    && v.bottom <= c.rect.bottom)
-                            {
+                            if !c.is_rect() {
+                                b.quad_masks.push(c);
+                            } else if !holds(&c.rect, &b.bounds) {
                                 // ToEnclosingRect of the clip in the target's space
                                 let cr = IntRect::new(
                                     c.rect.left.floor() as i32,
@@ -1072,16 +1065,9 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
                                     None => cr,
                                 });
                             }
-                            fits
+                            true
                         }
-                        DrawOp::Composited(b) => {
-                            let r = &b.bounds;
-                            c.is_rect()
-                                && r.left >= c.rect.left
-                                && r.top >= c.rect.top
-                                && r.right <= c.rect.right
-                                && r.bottom <= c.rect.bottom
-                        }
+                        DrawOp::Composited(b) => c.is_rect() && holds(&c.rect, &b.bounds),
                         _ => false,
                     };
                     if inside {
@@ -1096,6 +1082,14 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
                 if !run.is_empty() {
                     out.push(DrawOp::Clip(c, run));
                 }
+            }
+            DrawOp::Backdrop(mut b) => {
+                b.content = hoist_backdrops(std::mem::take(&mut b.content));
+                out.push(DrawOp::Backdrop(b));
+            }
+            DrawOp::Composited(mut b) => {
+                b.content = hoist_backdrops(std::mem::take(&mut b.content));
+                out.push(DrawOp::Composited(b));
             }
             op => out.push(op),
         }
@@ -1697,6 +1691,7 @@ impl<'a> Painter<'a> {
                 origin: (l, t),
                 content,
                 quad_clip: None,
+                quad_masks: Vec::new(),
             }))];
         }
         if let Some(m) = self.transform(f) {
@@ -4088,6 +4083,34 @@ mod tests {
         );
         assert_eq!(at(&p, 10, 10), (128, 128, 0));
         assert_eq!(at(&p, 390, 190), (128, 128, 0));
+    }
+
+    #[test]
+    fn a_backdrop_filter_inside_a_rounded_clip_blurs_and_is_cut_by_it() {
+        let p = draw(
+            r#"<body style="margin:0"><div style="position:relative;width:200px;height:200px;border-radius:60px;overflow:hidden;background:linear-gradient(90deg,#f00 50%,#00f 50%)">
+            <div style="position:absolute;inset:0;backdrop-filter:blur(10px)"></div></div>"#,
+        );
+        // blurred where the colors meet, untouched outside the corner
+        let (r, _, b) = at(&p, 100, 100);
+        assert!(
+            (100..160).contains(&r) && (100..160).contains(&b),
+            "{r} {b}"
+        );
+        assert_eq!(at(&p, 2, 2), (255, 255, 255));
+    }
+
+    #[test]
+    fn a_backdrop_filter_blurs_only_what_its_backdrop_parent_painted() {
+        let p = draw(
+            r#"<body style="margin:0;background:#0f0"><div style="position:absolute;left:20px;top:20px;width:200px;height:100px;backdrop-filter:blur(4px)">
+            <div style="position:absolute;left:0;top:0;width:100px;height:100px;background:#f00"></div>
+            <div style="position:absolute;inset:0;backdrop-filter:blur(10px)"></div></div>"#,
+        );
+        assert_eq!(at(&p, 40, 70), (255, 0, 0));
+        let (r, g, _) = at(&p, 120, 70);
+        assert!((90..165).contains(&r) && (90..165).contains(&g), "{r} {g}");
+        assert_eq!(at(&p, 200, 70), (0, 255, 0));
     }
 
     #[test]
