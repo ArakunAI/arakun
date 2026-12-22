@@ -126,16 +126,25 @@ pub fn text_lut(color: [u8; 3]) -> [u8; 256] {
     gamma_table(lum)
 }
 
-/// The scaler a face is drawn with: light autohinting, unhinted when skewed.
+/// Light hinting as FreeType does it: the automatic hinter, except that a PostScript font
+/// uses its own hints, which are vertical already (FT_LOAD_TARGET_LIGHT).
+pub fn light_hinting(font: &skrifa::Font) -> HintOptions {
+    use skrifa::raw::TableProvider;
+    let postscript = font.tables().cff().is_ok() || font.tables().cff2().is_ok();
+    if postscript {
+        HintOptions::interpreter()
+    } else {
+        HintOptions::auto()
+    }
+    .with_target(RasterTarget::Light)
+}
+
+/// The scaler a face is drawn with: light hinting, unhinted when skewed.
 pub fn glyph_scaler(font: &skrifa::Font, size: f32, synthetic_italic: bool) -> ScalerFont {
     if synthetic_italic {
         ScalerFont::unhinted(font.clone(), Some(size))
     } else {
-        ScalerFont::hinted(
-            font.clone(),
-            size,
-            HintOptions::auto().with_target(RasterTarget::Light),
-        )
+        ScalerFont::hinted(font.clone(), size, light_hinting(font))
     }
 }
 
@@ -226,11 +235,12 @@ pub fn scaler_matrices(m: [f32; 4], size: f32) -> Option<(f32, [f32; 4])> {
     Some((ys, [sa.0[0], sa.0[1], sa.0[3], sa.0[4]]))
 }
 
-/// A glyph's A8 coverage under a skewing scaler matrix: the unhinted outline at the
-/// scaler's size (Fontations drops hinting for non-axis-aligned text) mapped by `sa`
-/// (sx, kx, ky, sy), its origin at (gx, gy) on the quarter-pixel grid in both axes.
+/// A glyph's A8 coverage under a scaler matrix that isn't a plain scale: the outline at the
+/// scaler's size mapped by `sa` (sx, kx, ky, sy), its origin at (gx, gy).
+#[allow(clippy::too_many_arguments)]
 pub fn glyph_coverage_affine(
     scaler: &ScalerFont,
+    synthetic_italic: bool,
     glyph: u32,
     sa: [f32; 4],
     gx: f32,
@@ -238,7 +248,8 @@ pub fn glyph_coverage_affine(
     clip: IntRect,
 ) -> Option<(IntRect, Vec<u8>)> {
     let outline = scaler.outline(harfrust::GlyphId::new(glyph))?;
-    let mut sink = PathSink(Path::new(FillRule::Winding), 0.);
+    let skew = if synthetic_italic { 0.25 } else { 0. };
+    let mut sink = PathSink(Path::new(FillRule::Winding), skew);
     let _ = outline.draw(DrawMemory::Scratch, &mut sink);
     let mut path = sink.0;
     for p in &mut path.pts {
@@ -264,7 +275,14 @@ pub fn glyph_coverage_affine(
     ))
 }
 
-/// A glyph's A8 coverage framed by `stroke` (SkScalerContext::internalGetPath): the outline
+/// What frames a glyph's outline, in the text's own space.
+pub enum Pen {
+    Stroke(crate::paint2::stroke::StrokeStyle),
+    /// a synthetic bold: the outline and a stroke of this width around it
+    Bold(f32),
+}
+
+/// A glyph's A8 coverage framed by `pen` (SkScalerContext::internalGetPath): the outline
 /// goes back through the device 2×2 `m` to the text's own space, is stroked there and is
 /// mapped again. `sa` is the scaler's remaining matrix, as for `glyph_coverage_affine`.
 pub fn glyph_framed(
@@ -273,7 +291,7 @@ pub fn glyph_framed(
     glyph: u32,
     sa: [f32; 4],
     (gx, gy): (f32, f32),
-    stroke: &crate::paint2::stroke::StrokeStyle,
+    pen: &Pen,
     m: [f32; 4],
 ) -> Option<(IntRect, Vec<u8>)> {
     use crate::paint2::matrix::Matrix;
@@ -286,7 +304,10 @@ pub fn glyph_framed(
         (p.x, p.y) = (p.x * sa[0] + p.y * sa[1], p.x * sa[2] + p.y * sa[3]);
     }
     let path = path.translated(gx, gy);
-    let frame = |p: &Path| crate::paint2::stroke::stroke(p, stroke, 1.);
+    let frame = |p: &Path| match pen {
+        Pen::Stroke(s) => crate::paint2::stroke::stroke(p, s, 1.),
+        Pen::Bold(width) => embolden(p, *width),
+    };
     let path = if m == [1., 0., 0., 1.] {
         frame(&path)
     } else {

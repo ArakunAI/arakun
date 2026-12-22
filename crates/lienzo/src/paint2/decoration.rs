@@ -6,10 +6,12 @@
 
 use crate::raster::{FillRule, Path, Rect};
 use crate::style::DecoStyle;
+use crate::value::LineStyle;
 
 use super::rrect::RRect;
-use super::shape::{Dash, Geom, ShapeOp};
+use super::shape::{Geom, ShapeOp};
 use super::stroke::{Cap, Join, StrokeStyle};
+use super::styled_stroke;
 use super::{Color, DrawOp, Paint};
 
 /// Which line of a decoration.
@@ -210,45 +212,21 @@ fn clip_out(mut ops: Vec<DrawOp>, g: &Geometry, skips: &Skips) -> Vec<DrawOp> {
 /// dotted line thicker than 3 px is round dots).
 fn dashed(g: &Geometry, color: Color) -> Vec<DrawOp> {
     let (x0, x1, mid) = snapped_points(g);
-    let t = g.thickness.round() as i32;
-    let y = if t % 2 != 0 { mid + 0.5 } else { mid };
-    let tf = t as f32;
-    let len = x1 - x0;
-    let dotted = g.style == DecoStyle::Dotted;
-    let is_dashed = !dotted || tf <= 3.;
-    let (mut p0, mut p1) = (x0, x1);
-    if !is_dashed {
-        p0 += tf / 2.;
-        p1 -= tf / 2.;
-    }
-    // DashEffectFromStrokeStyle
-    let (intervals, cap) = if is_dashed {
-        let (mut dash, mut gap) = (tf, tf);
-        if !dotted {
-            dash *= if tf >= 3. { 2. } else { 3. };
-            gap *= if tf >= 3. { 1. } else { 2. };
-        }
-        if len <= dash * 2. {
-            (None, Cap::Butt)
-        } else if len <= 2. * dash + gap {
-            let m = len / (2. * dash + gap);
-            (Some(vec![dash * m, gap * m]), Cap::Butt)
-        } else {
-            let gap = if dotted {
-                gap
-            } else {
-                best_gap(len, dash, gap)
-            };
-            (Some(vec![dash, gap]), Cap::Butt)
-        }
-    } else if len < tf * 2. {
-        (Some(vec![0., tf * 2.]), Cap::Round)
+    let t = g.thickness.round();
+    let y = if t % 2. != 0. { mid + 0.5 } else { mid };
+    let style = if g.style == DecoStyle::Dotted {
+        LineStyle::Dotted
     } else {
-        (
-            Some(vec![0., best_gap(len, tf, tf) + tf - 1.0e-2]),
-            Cap::Round,
-        )
+        LineStyle::Dashed
     };
+    let (mut p0, mut p1) = (x0, x1);
+    if styled_stroke::has_round_dots(style, t) {
+        p0 += t / 2.;
+        p1 -= t / 2.;
+    }
+    // the dashes fit the rounded thickness, the stroke keeps its own
+    let (mut stroke, dash) = styled_stroke::styled(style, t, x1 - x0, false);
+    stroke.width = g.thickness;
     let mut p = Path::new(FillRule::Winding);
     p.move_to(p0, y);
     p.line_to(p1, y);
@@ -259,16 +237,6 @@ fn dashed(g: &Geometry, color: Color) -> Vec<DrawOp> {
         right: x1 + w,
         bottom: y + w,
     };
-    let stroke = StrokeStyle {
-        width: w,
-        miter_limit: 4.,
-        cap,
-        join: Join::Miter,
-    };
-    let dash = intervals.map(|intervals| Dash {
-        intervals,
-        phase: 0.,
-    });
     vec![DrawOp::Shape(Box::new(ShapeOp {
         mats: vec![],
         geom: Geom::Path(p),
@@ -277,20 +245,6 @@ fn dashed(g: &Geometry, color: Color) -> Vec<DrawOp> {
         stroke: Some((stroke, dash)),
         bounds,
     }))]
-}
-
-/// SelectBestDashGap for an open path: the gap closest to `gap` that fits whole dashes.
-fn best_gap(len: f32, dash: f32, gap: f32) -> f32 {
-    let avail = len + gap;
-    let min_n = (avail / (dash + gap)).floor();
-    let max_n = min_n + 1.;
-    let min_gap = (len - min_n * dash) / (min_n - 1.);
-    let max_gap = (len - max_n * dash) / (max_n - 1.);
-    if max_gap <= 0. || (min_gap - gap).abs() < (max_gap - gap).abs() {
-        min_gap
-    } else {
-        max_gap
-    }
 }
 
 /// PaintWavyTextDecoration: the wave's cubics, one per wavelength, stroked and clipped to
@@ -393,14 +347,6 @@ mod tests {
                 (60., 10., 100., 11.)
             ]
         );
-    }
-
-    #[test]
-    fn dash_gaps_fit_the_length() {
-        // 3 px dashes: 6 px on, 3 px off, adjusted to whole dashes over 100 px
-        let gap = best_gap(100., 6., 3.);
-        let n = ((100. + gap) / (6. + gap)).round();
-        assert!((n * 6. + (n - 1.) * gap - 100.).abs() < 1e-3);
     }
 
     #[test]

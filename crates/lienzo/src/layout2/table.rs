@@ -8,7 +8,7 @@
 
 use super::*;
 use crate::style::{Display, RowGroup};
-use crate::value::Color;
+use crate::value::{Color, LineStyle};
 use std::rc::Rc;
 use tree::Kind;
 
@@ -207,7 +207,7 @@ fn structure(tree: &tree::Tree, n: usize) -> Structure {
 
 /// The collapsing border model (CSS 2 §17.6.2): each cell side's border is the winner
 /// among the borders that meet there (the cell's, its neighbor's, the rows', row
-/// groups', columns' and the table's): visible over none, wider, solid over dashed, then
+/// groups', columns' and the table's): visible over none, wider, by style, then
 /// cell, row, row group, column, table, and the top or left one. Cells take half of
 /// each as their border, the table half of its outer edges; each edge is painted once,
 /// by the cell below or to the right of it (the last row and column paint their outer
@@ -280,29 +280,35 @@ pub fn collapse_borders(tree: &mut tree::Tree) {
                 }
             }
         }
-        // a candidate: (visible, width, solid, priority), its color and dashedness
-        type Cand = ((bool, f32, bool, u8), Color, bool);
+        // a candidate: (visible, width, rank of the style, priority), its color and style
+        type Cand = ((bool, f32, u8, u8), Color, LineStyle);
         let cand = |b: usize, side: usize, prio: u8| -> Cand {
             let s = &tree.boxes[b].style;
-            let w = if s.border_styled[side] {
-                s.border_spec[side]
-            } else {
-                0.
+            let w = match s.border_style[side] {
+                Some(_) => s.border_spec[side],
+                None => 0.,
             };
-            (
-                (w > 0., w, !s.border_dashed[side], prio),
-                s.border_color[side],
-                s.border_dashed[side],
-            )
+            let style = s.border_style[side].unwrap_or_default();
+            let rank = match style {
+                LineStyle::Double => 7,
+                LineStyle::Solid => 6,
+                LineStyle::Dashed => 5,
+                LineStyle::Dotted => 4,
+                LineStyle::Ridge => 3,
+                LineStyle::Outset => 2,
+                LineStyle::Groove => 1,
+                LineStyle::Inset => 0,
+            };
+            ((w > 0., w, rank, prio), s.border_paint(side), style)
         };
-        let best = |v: Vec<Cand>| -> (f32, Color, bool) {
+        let best = |v: Vec<Cand>| -> (f32, Color, LineStyle) {
             let w = v
                 .into_iter()
                 .max_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
                 .unwrap();
             (if w.0.0 { w.0.1 } else { 0. }, w.1, w.2)
         };
-        let mut resolved: Vec<[(f32, Color, bool); 4]> = Vec::new();
+        let mut resolved: Vec<[(f32, Color, LineStyle); 4]> = Vec::new();
         for c in &st.cells {
             let (r0, r1, c0, c1) = (
                 c.row,
@@ -310,7 +316,7 @@ pub fn collapse_borders(tree: &mut tree::Tree) {
                 c.col,
                 (c.col + c.cols).min(ncols) - 1,
             );
-            let mut sides = [(0., Color::BLACK, false); 4];
+            let mut sides = [(0., Color::BLACK, LineStyle::Solid); 4];
             for (side, slot) in sides.iter_mut().enumerate() {
                 let mut v = vec![cand(c.node, side, 6)];
                 let opp = (side + 2) % 4;
@@ -442,7 +448,7 @@ pub fn collapse_borders(tree: &mut tree::Tree) {
             tree.boxes[c.node].style = Rc::new(s);
         }
         let none = std::sync::Arc::new(crate::style::Collapsed {
-            sides: [(0., Color::BLACK, false); 4],
+            sides: [(0., Color::BLACK, LineStyle::Solid); 4],
             paints: [false; 4],
         });
         let mut s = (*tree.boxes[t].style).clone();

@@ -6,7 +6,7 @@ use crate::paint2::stroke::{Cap, Join, StrokeStyle};
 use crate::paint2::{Color, DrawOp, Paint, rrect::RRect};
 use crate::raster::{FillRule, Path, Rect};
 use crate::style::Computed;
-use crate::value;
+use crate::value::{self, LineStyle};
 
 /// `Computed::control`.
 const FIELD: u8 = 1;
@@ -22,7 +22,38 @@ pub struct Look {
     pub edge: Color,
     /// None: text fields and selects, whose one-pixel edge leaves only its corner pixels
     /// out, without anti-aliasing (`marks` draws them)
-    pub radius: Option<f32>,
+    pub radius: Option<Radius>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Radius {
+    Px(f32),
+    /// a circle
+    Half,
+}
+
+impl Radius {
+    pub fn of(self, width: i32) -> f32 {
+        match self {
+            Radius::Px(r) => r,
+            Radius::Half => width as f32 / 2.,
+        }
+    }
+}
+
+/// Where the theme draws a control in its border box (x, y, w, h): a checkbox and a radio
+/// in the largest square, centered.
+pub fn theme_rect(s: &Computed, r: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    let (x, y, w, h) = r;
+    if !matches!(s.control, CHECKBOX | RADIO) {
+        return r;
+    }
+    let side = w.min(h);
+    (x + (w - side) / 2, y + (h - side) / 2, side, side)
+}
+
+pub fn is_field(s: &Computed) -> bool {
+    s.control == FIELD
 }
 
 /// The theme's box for a control, or None when there is no control or the page paints it:
@@ -33,19 +64,30 @@ pub fn look(s: &Computed) -> Option<Look> {
     }
     let rgb = |v: u8, a: f32| value::Color::rgba8(v, v, v, a);
     let off = s.control_disabled;
-    let (width, border, background) = match s.control {
+    let (width, line, border, background) = match s.control {
         FIELD | TEXTAREA => (
             if s.control == FIELD { 2. } else { 1. },
+            if s.control == FIELD {
+                LineStyle::Inset
+            } else {
+                LineStyle::Solid
+            },
             rgb(118, if off { 0.3 } else { 1. }),
             if off { rgb(239, 0.3) } else { rgb(255, 1.) },
         ),
-        SELECT => (1., rgb(118, if off { 0.3 } else { 1. }), rgb(239, 1.)),
-        BUTTON if off => (2., rgb(118, 0.3), rgb(239, 0.3)),
-        BUTTON => (2., rgb(0, 1.), rgb(239, 1.)),
-        _ => (0., s.border_color[0], s.background_color),
+        SELECT => (
+            1.,
+            LineStyle::Solid,
+            rgb(118, if off { 0.3 } else { 1. }),
+            rgb(239, 1.),
+        ),
+        BUTTON if off => (2., LineStyle::Outset, rgb(118, 0.3), rgb(239, 0.3)),
+        BUTTON => (2., LineStyle::Outset, rgb(0, 1.), rgb(239, 1.)),
+        _ => (0., LineStyle::Solid, s.border_color[0], s.background_color),
     };
     let same = s.background_color == background
         && s.border_width.iter().all(|w| *w == width)
+        && s.border_style.iter().all(|l| *l == Some(line))
         && s.border_color.iter().all(|c| *c == border)
         && s.border_radius.iter().all(|r| *r == 0.);
     if !same && !matches!(s.control, CHECKBOX | RADIO) {
@@ -66,10 +108,10 @@ pub fn look(s: &Computed) -> Option<Look> {
         fill,
         edge,
         radius: match s.control {
-            CHECKBOX if s.control_checked => Some(2.),
+            CHECKBOX if s.control_checked => Some(Radius::Px(2.)),
             // the edge is a pixel wide line around a radius of 2
-            BUTTON | CHECKBOX => Some(2.5),
-            RADIO => Some(6.5),
+            BUTTON | CHECKBOX => Some(Radius::Px(2.5)),
+            RADIO => Some(Radius::Half),
             _ => None,
         },
     })

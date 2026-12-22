@@ -38,6 +38,29 @@ pub(super) fn unit_box(b: &RF) -> Aff {
     Aff::translate(b.x as f64, b.y as f64).mul(&Aff::scale(b.w as f64, b.h as f64))
 }
 
+/// `ops` cut by the `<clipPath>` with id `id` in the document of `from`, for the box
+/// `[x, y, w, h]` of the page.
+pub(crate) fn clip_box<'a>(
+    from: ElementRef<'a>,
+    id: &str,
+    sheet: &'a Stylesheet,
+    ids: &'a Ids,
+    [x, y, w, h]: [f32; 4],
+    ops: Vec<DrawOp>,
+    time_ms: f64,
+) -> Vec<DrawOp> {
+    let Some(clip) = ids
+        .find(from, id)
+        .filter(|e| e.value().name() == "clipPath")
+    else {
+        return ops;
+    };
+    let rec = Rec::outside(clip, sheet, ids, time_ms);
+    let at = Aff::translate(x as f64, y as f64);
+    let object = RF { x: 0., y: 0., w, h };
+    rec.clipped(id, &at, Some(object), ops, 0)
+}
+
 /// Twice the signed area the points of `p` go around: its sign is the path's direction.
 fn turn(p: &Path) -> f32 {
     let n = p.pts.len();
@@ -93,6 +116,7 @@ impl<'a> Rec<'a> {
             mats: self.mats(ctm),
             rect: Some(rect),
             path: None,
+            aa: true,
         };
         DrawOp::ClipPath(Box::new(op), ops)
     }
@@ -145,18 +169,13 @@ impl<'a> Rec<'a> {
     /// one a path can't hold (text, clipped children) cuts as a mask.
     pub(super) fn clipped(
         &self,
-        s: &Style,
+        id: &str,
         ctm: &Aff,
         object: Option<RF>,
         ops: Vec<DrawOp>,
         depth: u32,
     ) -> Vec<DrawOp> {
-        let Some(clip) = s
-            .clip_path
-            .as_deref()
-            .and_then(|id| self.find_id(id))
-            .filter(|e| e.value().name() == "clipPath")
-        else {
+        let Some(clip) = self.find_id(id).filter(|e| e.value().name() == "clipPath") else {
             return ops;
         };
         let Some(mut host) = self.resource_style(&clip) else {
@@ -173,8 +192,8 @@ impl<'a> Rec<'a> {
         };
         let own = self.own_transform(&host, &[], || None);
         // the clipPath's own clip narrows it
-        let ops = if host.clip_path.is_some() {
-            self.once(clip, || self.clipped(&host, &space, object, ops, depth))
+        let ops = if let Some(id) = &host.clip_path {
+            self.once(clip, || self.clipped(id, &space, object, ops, depth))
                 .unwrap_or_default()
         } else {
             ops
@@ -183,33 +202,14 @@ impl<'a> Rec<'a> {
             // a clipPath with no shapes clips everything away
             Some(shapes) if shapes.is_empty() => Vec::new(),
             Some(shapes) => match joined(&shapes) {
-                Some(path) => vec![self.clip_op(&space, &shapes, path, ops)],
+                Some(path) => {
+                    let op = ClipPathOp::new(self.mats(&space), path);
+                    vec![DrawOp::ClipPath(Box::new(op), ops)]
+                }
                 None => self.cut_by(clip, &host, &space.mul(&own), ops, depth),
             },
             None => self.cut_by(clip, &host, &space.mul(&own), ops, depth),
         }
-    }
-
-    /// UpdateClipPathClip: a clip node whose rect is the path itself when PathToRRect sees a
-    /// rect (SkPath::isRect) or rrect, else the enclosing rect of the clip's bounding box,
-    /// with the path on top (cc: ClipRectOp, then ClipPathOp).
-    fn clip_op(&self, space: &Aff, shapes: &[(Path, RF)], path: Path, ops: Vec<DrawOp>) -> DrawOp {
-        let mats = self.mats(space);
-        let as_rect = path.as_rect();
-        let bbox = shapes.iter().map(|s| s.1).reduce(RF::union);
-        let op = ClipPathOp {
-            mats,
-            rect: as_rect.or_else(|| {
-                bbox.and_then(|b| b.enclosing()).map(|b| Rect {
-                    left: b.x,
-                    top: b.y,
-                    right: b.right(),
-                    bottom: b.bottom(),
-                })
-            }),
-            path: as_rect.is_none().then_some(path),
-        };
-        DrawOp::ClipPath(Box::new(op), ops)
     }
 
     /// The clipPath's shapes as paths in its content's space with their boxes, or None when

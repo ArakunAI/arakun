@@ -63,9 +63,11 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         for (o, x, y) in r.oof {
             frag.oof.push((o, x + bpad.left, y + bpad.top));
         }
+        ctx.place_inline_oof(n, &mut frag, (content_w, child_cb_h));
         first_line = r.first_baseline.map(|b| (bpad.top, b));
         frag.first_baseline = r.first_baseline.map(|b| b + bpad.top);
         frag.last_baseline = r.last_baseline.map(|b| b + bpad.top);
+        frag.line_baseline = frag.last_baseline;
         content_h = r.height;
         if r.height == Lu(0) && collapse_top && collapse_bottom && !r.has_lines {
             through = true;
@@ -288,6 +290,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             if let Some(b) = laid.frag.last_baseline {
                 frag.last_baseline = Some(bpad.top + cy + b);
             }
+            let on_line = if ctx.style(c).scrolls() {
+                Some(laid.frag.h + cm.bottom)
+            } else {
+                laid.frag.line_baseline
+            };
+            if let Some(b) = on_line {
+                frag.line_baseline = Some(bpad.top + cy + b);
+            }
             y = cy + laid.frag.h;
             frag.place(bpad.left + opp_x + ml + rx, bpad.top + cy + ry, laid.frag);
             pending = laid.bottom;
@@ -324,9 +334,10 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     // a textarea's auto height shows `rows` lines (LayoutTextControlMultiLine)
     if s.control == 6 && content_sized(s.height) {
         let m = ctx.fonts.metrics(&super::font_spec(s));
-        content_h = Lu::from_int(
-            s.control_rows as i32 * inline::line_height(s, &m).to_f32().round() as i32,
-        );
+        content_h = inline::line_height(s, &m) * s.control_rows as i32;
+    }
+    if matches!(s.control, 3 | 4) && !s.appearance_none {
+        content_h = super::CHECK_SIZE;
     }
     let h = ctx.block_size(n, space, w, content_h, bpad);
     if through && (h != Lu(0) || s.min_height != Len::Auto && h != Lu(0)) {
@@ -341,21 +352,21 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     // text fields, buttons and selects center their content block vertically
     // (LayoutTextControlSingleLine's inner editor, the button's anonymous flex box)
     if matches!(s.control, 1 | 2 | 5) {
-        let free = (h - bpad.v() - content_h).clamp_negative_to_zero();
+        let free = h - bpad.v() - content_h;
+        // only a text field's line may stick out at both ends
+        let free = if s.control == 1 {
+            free
+        } else {
+            free.clamp_negative_to_zero()
+        };
         let shift = free / 2;
-        if shift > Lu(0) {
+        if shift != Lu(0) {
             for k in &mut frag.kids {
                 k.y += shift;
             }
             frag.first_baseline = frag.first_baseline.map(|b| b + shift);
             frag.last_baseline = frag.last_baseline.map(|b| b + shift);
-        }
-    }
-    if (s.overflow_hidden || ctx.is_inline_block(n)) && s.control == 0 {
-        // the last-line baseline of an inline-block, unless it clips (then the margin edge);
-        // a form control keeps its text's baseline
-        if s.overflow_hidden {
-            frag.last_baseline = None;
+            frag.line_baseline = frag.line_baseline.map(|b| b + shift);
         }
     }
     // the clamp ends inside a clamping box; its container's own clamp goes on
@@ -433,5 +444,53 @@ fn has_content(ctx: &Ctx, c: usize) -> bool {
 impl Ctx<'_> {
     pub fn is_inline_block(&self, n: usize) -> bool {
         self.style(n).display == crate::style::Display::InlineBlock
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{geometry_of, nth_rect};
+
+    fn size(html: &str, tag: &str) -> [f64; 2] {
+        let html = format!("<body style='margin:0;width:600px'>{html}");
+        let r = nth_rect(&geometry_of(&html, 800, 600), tag, 0);
+        [r[2], r[3]]
+    }
+
+    #[test]
+    fn a_block_control_shrinks_to_fit() {
+        for (html, tag) in [
+            ("<input>", "input"),
+            ("<button>ok</button>", "button"),
+            ("<select><option>ok</select>", "select"),
+            ("<textarea></textarea>", "textarea"),
+        ] {
+            let inline = size(html, tag)[0];
+            let block = html.replacen('>', " style='display:block'>", 1);
+            assert!(inline < 300., "{tag}: {inline}");
+            assert_eq!(size(&block, tag)[0], inline, "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_textarea_is_as_tall_as_its_rows() {
+        let height = |rows: &str, text: &str| {
+            let html = format!(
+                "<textarea {rows} style='line-height:20px;padding:0;border:0'>{text}</textarea>"
+            );
+            size(&html, "textarea")[1]
+        };
+        assert_eq!(height("", ""), 40.);
+        assert_eq!(height("rows=5", ""), 100.);
+        // what is typed does not change it
+        assert_eq!(height("rows=1", "a\nb\nc"), 20.);
+    }
+
+    #[test]
+    fn padding_does_not_grow_a_checkbox_or_a_radio() {
+        for kind in ["checkbox", "radio"] {
+            let html = format!("<input type={kind} style='padding:20px'>");
+            assert_eq!(size(&html, "input"), [13., 13.], "{kind}");
+        }
     }
 }

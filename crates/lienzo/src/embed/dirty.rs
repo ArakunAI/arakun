@@ -102,9 +102,13 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
     for v in s.border_width.iter().chain(&s.border_radius) {
         hf(&mut h, *v);
     }
-    s.border_dashed.hash(&mut h);
+    s.border_style.hash(&mut h);
     hd(&mut h, &s.background);
     hd(&mut h, &s.box_shadow);
+    if s.outline.drawn_width() > 0 {
+        hd(&mut h, &s.outline);
+        c4(&mut h, &s.color);
+    }
     s.object_fit.hash(&mut h);
     for l in [s.object_position.0, s.object_position.1] {
         let (a, b) = match l {
@@ -125,28 +129,32 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
 fn has_effects(s: &Computed) -> bool {
     s.opacity < 1.
         || s.filter.is_some()
+        || s.clip_path.is_some()
         || s.mask.has_image()
         || s.mix_blend_mode.is_some()
         || s.backdrop_blur > 0.
         || s.isolate
         || s.transform.is_some()
-        || s.overflow_hidden
+        || s.clips()
         || s.position != Position::Static
 }
 
 fn effects_hash(s: &Computed, h: &mut FxHasher) {
     hf(h, s.opacity);
     s.filter.hash(h);
+    if let Some(p) = &s.clip_path {
+        hd(h, p);
+    }
     if s.mask.has_image() {
         hd(h, &s.mask);
     }
     s.mix_blend_mode.hash(h);
     hf(h, s.backdrop_blur);
-    (s.isolate, s.overflow_hidden, s.z_index, s.z_auto).hash(h);
+    (s.isolate, s.overflow, s.z_index, s.z_auto).hash(h);
     hd(h, &s.position);
     s.transform.hash(h);
     s.transform_origin.hash(h);
-    if s.overflow_hidden {
+    if s.clips() {
         for v in s.border_width.iter().chain(&s.border_radius) {
             hf(h, *v);
         }
@@ -174,7 +182,7 @@ impl Sigs {
                 let mut h = FxHasher::default();
                 pc.hash(&mut h);
                 effects_hash(s, &mut h);
-                if s.overflow_hidden
+                if s.clips()
                     && let Some(i) = box_rec[b]
                 {
                     let r = &snap.hits[i];
@@ -239,6 +247,7 @@ impl Sigs {
                             || s.background_color.a > 0.
                             || s.background.has_image()
                             || !s.box_shadow.is_empty()
+                            || s.outline.drawn_width() > 0
                             || s.border_width.iter().any(|&w| w > 0.)
                     }
                 };
@@ -282,7 +291,7 @@ impl Sigs {
                     None => ident.hash(&mut h),
                 }
             }
-            // ink: shadows around the box, a little around glyphs
+            // ink: shadows and an outline around the box, a little around glyphs
             let [x, y, w, hh] = r.rect;
             let (mut l, mut t, mut rr, mut b) = (x, y, x + w, y + hh);
             let shadows = if r.kind == FragKind::Text {
@@ -293,7 +302,7 @@ impl Sigs {
             let base = if r.kind == FragKind::Text {
                 2. + s.text_stroke.0
             } else {
-                0.
+                s.outline.reach()
             };
             l -= base;
             t -= base;
@@ -491,5 +500,65 @@ mod tests {
             100,
         );
         assert_eq!(r, vec![[0, 0, 41, 41], [99, 99, 1, 1]]);
+    }
+
+    /// What changing `before` into `after` repaints in a 200×200 page.
+    fn repainted(before: &str, after: &str) -> Vec<[u32; 4]> {
+        let page = |body: &str| format!("<body style='margin:0;height:200px'>{body}");
+        let mut p = crate::embed::Page::new(&page(before), &Default::default());
+        p.record(200, 200, 0., 1.);
+        p.edit(&page(after), 200, 200, 0., 1.).dirty
+    }
+
+    fn covered(rects: &[[u32; 4]], x: u32, y: u32) -> bool {
+        rects
+            .iter()
+            .any(|&[l, t, w, h]| x >= l && x < l + w && y >= t && y < t + h)
+    }
+
+    #[test]
+    fn a_changed_outline_repaints_as_far_as_it_reached_and_reaches() {
+        let boxed =
+            |css: &str| format!("<div style='margin:50px;width:20px;height:20px;{css}'></div>");
+        let ringed = boxed("outline:5px solid red;outline-offset:5px");
+        for (a, b) in [(ringed.clone(), boxed("")), (boxed(""), ringed)] {
+            let dirty = repainted(&a, &b);
+            // the line is from 40 to 80
+            assert!(
+                covered(&dirty, 41, 41) && covered(&dirty, 78, 78),
+                "{dirty:?}"
+            );
+            assert!(!covered(&dirty, 150, 150), "{dirty:?}");
+        }
+    }
+
+    #[test]
+    fn a_changed_clip_path_repaints_what_it_covered_and_covers() {
+        let boxed = |inset: &str| {
+            format!(
+                "<div style='width:100px;height:100px;background:red;clip-path:inset({inset})'></div>"
+            )
+        };
+        for (a, b) in [("0", "40px"), ("40px", "0")] {
+            let dirty = repainted(&boxed(a), &boxed(b));
+            assert!(
+                covered(&dirty, 5, 5) && covered(&dirty, 95, 95),
+                "{dirty:?}"
+            );
+            assert!(!covered(&dirty, 150, 150), "{dirty:?}");
+        }
+    }
+
+    #[test]
+    fn a_list_bullet_counts_as_painting() {
+        let list = |color: &str| {
+            format!(
+                "<ul style='margin:0;font:16px/20px sans-serif'><li style='color:{color}'></ul>"
+            )
+        };
+        // nothing but the bullet, in the list's 40px of padding
+        let dirty = repainted(&list("black"), &list("red"));
+        assert!((20..40).any(|x| covered(&dirty, x, 10)), "{dirty:?}");
+        assert!(!covered(&dirty, 100, 100), "{dirty:?}");
     }
 }

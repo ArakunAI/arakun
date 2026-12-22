@@ -14,6 +14,7 @@ pub mod excl;
 mod flex;
 mod grid;
 pub mod inline;
+mod inline_layer;
 mod marker;
 pub mod table;
 
@@ -38,6 +39,9 @@ pub struct Frag {
     /// baselines from the border-box top
     pub first_baseline: Option<Lu>,
     pub last_baseline: Option<Lu>,
+    /// the last baseline as the line around an inline-block takes it: a table has none,
+    /// and a box that scrolls gives the bottom of its margin box
+    pub line_baseline: Option<Lu>,
     /// the content-based border-box block size, before height/min/max apply
     pub intrinsic_h: Lu,
     /// out-of-flow descendants waiting for their containing block: node, static
@@ -52,6 +56,9 @@ pub struct Frag {
     pub sliced: u8,
     /// a text fragment's first strong direction: Some(true) right to left (bidi)
     pub strong_rtl: Option<bool>,
+    /// a text fragment's top from the top of its line, or of the inline box around it that
+    /// has a fragment of its own: that top is painted on a whole pixel
+    pub in_line: Option<Lu>,
 }
 
 /// How a decorated text fragment's decorations run.
@@ -93,6 +100,8 @@ pub enum FragKind {
     Box,
     /// a piece of an inline box (span) on one line
     InlineBox,
+    /// an inline box that paints as a layer: its pieces and what is in it, on all the lines
+    InlineLayer,
     Text,
 }
 
@@ -113,12 +122,14 @@ impl Frag {
             kids: Vec::new(),
             first_baseline: None,
             last_baseline: None,
+            line_baseline: None,
             intrinsic_h: h,
             oof: Vec::new(),
             glyphs: None,
             deco: None,
             sliced: 0,
             strong_rtl: None,
+            in_line: None,
         }
     }
     /// Adds a child at (x, y), taking over its pending out-of-flow descendants.
@@ -157,6 +168,15 @@ impl Strut {
     pub fn sum(&self) -> Lu {
         self.pos + self.neg
     }
+}
+
+/// Which of its own sizes a replaced box follows (ReplacedSizeMode): all of them, or only
+/// the ones of one axis.
+#[derive(Clone, Copy, PartialEq)]
+enum Follow {
+    Lengths,
+    Widths,
+    Heights,
 }
 
 /// What the parent offers a child (ConstraintSpace).
@@ -424,7 +444,7 @@ impl<'a> Ctx<'a> {
         let s = self.style(n);
         space.new_fc
             || Some(n) == Some(self.tree.root)
-            || s.overflow_hidden
+            || s.scrolls()
             || s.flow_root
             || s.float != 0
             || matches!(
@@ -547,7 +567,8 @@ impl<'a> Ctx<'a> {
                 } else {
                     let m = margins(s, space.avail_w);
                     let stretch = space.avail_w - m.h();
-                    let w = if space.shrink {
+                    // a form control never fills its container
+                    let w = if space.shrink || s.control != 0 {
                         let (mn, mx) = self.min_max(n);
                         mx.min(mn.max(stretch))
                     } else {
@@ -603,7 +624,7 @@ impl<'a> Ctx<'a> {
     pub fn width_from_ratio(&mut self, n: usize, h: Option<Lu>, bpad: Sides) -> Option<Lu> {
         let w = self.width_from_height(n, h?, bpad)?;
         let s = self.style(n);
-        Some(if s.min_width == Len::Auto && !s.overflow_hidden {
+        Some(if s.min_width == Len::Auto && !s.scrolls() {
             w.max(self.min_max(n).0)
         } else {
             w
@@ -711,7 +732,7 @@ impl<'a> Ctx<'a> {
             None if matches!(s.height, Len::Size(k) if k != Sizing::Stretch) => content,
             None => match self.height_from_width(n, w, bpad) {
                 // the content is the automatic minimum of a box that doesn't clip
-                Some(h) if s.min_height == Len::Auto && !s.overflow_hidden => h.max(content),
+                Some(h) if s.min_height == Len::Auto && !s.scrolls() => h.max(content),
                 Some(h) => h,
                 None => content,
             },
@@ -779,8 +800,14 @@ impl<'a> Ctx<'a> {
             }
             let saved = (std::mem::take(&mut self.excl), self.bfc_pos);
             self.bfc_pos = (Lu(0), Lu(0));
-            let laid = self.layout_uncached(n, space);
+            let mut laid = self.layout_uncached(n, space);
             (self.excl, self.bfc_pos) = saved;
+            // a scroll container is aligned by what it shows before it is scrolled
+            if self.style(n).scrolls() {
+                let shown = |b: Lu| b.max(Lu(0)).min(laid.frag.h);
+                laid.frag.first_baseline = laid.frag.first_baseline.map(shown);
+                laid.frag.last_baseline = laid.frag.last_baseline.map(shown);
+            }
             if remeasured {
                 self.results.insert(key, laid.clone());
             }
@@ -840,7 +867,8 @@ impl<'a> Ctx<'a> {
         }
         let d = node.style.display;
         let mut laid = if d.is_flex() {
-            let f = flex::layout(self, n, space);
+            let mut f = flex::layout(self, n, space);
+            f.line_baseline = f.last_baseline;
             let m = margins(self.style(n), space.avail_w);
             Laid {
                 frag: f,
@@ -851,7 +879,8 @@ impl<'a> Ctx<'a> {
                 clamped: false,
             }
         } else if d.is_grid() {
-            let f = grid::layout(self, n, space);
+            let mut f = grid::layout(self, n, space);
+            f.line_baseline = f.last_baseline;
             let m = margins(self.style(n), space.avail_w);
             Laid {
                 frag: f,
@@ -876,19 +905,42 @@ impl<'a> Ctx<'a> {
             block::layout(self, n, space)
         };
         // out-of-flow descendants whose containing block this is
-        if self.style(n).position != Position::Static || n == self.tree.root {
+        if self.tree.boxes[n].holds_absolute() || n == self.tree.root {
             self.place_oof(n, &mut laid.frag);
         }
         laid
     }
 
     /// The replaced box's border-box size (ComputeReplacedSize, CSS 2.1 §10.3.2/§10.6.2).
-    pub fn replaced_size(&mut self, n: usize, space: &Space) -> (Lu, Lu) {
+    pub fn replaced_size(&self, n: usize, space: &Space) -> (Lu, Lu) {
+        self.replaced_size_in(n, space, Some(space.avail_w), Follow::Lengths)
+    }
+
+    /// What a replaced flex item's content measures on the main axis: its size without the
+    /// properties of that axis.
+    pub fn replaced_content(&self, n: usize, space: &Space, row: bool) -> Lu {
+        let cb_w = Some(space.avail_w);
+        if row {
+            self.replaced_size_in(n, space, cb_w, Follow::Heights).0
+        } else {
+            self.replaced_size_in(n, space, cb_w, Follow::Widths).1
+        }
+    }
+
+    /// `replaced_size` with percentage widths of `cb_w`. While a container is measured
+    /// there is none, and they act as if they were not set.
+    fn replaced_size_in(
+        &self,
+        n: usize,
+        space: &Space,
+        cb_w: Option<Lu>,
+        follow: Follow,
+    ) -> (Lu, Lu) {
         let s = self.style(n);
         let Kind::Replaced(intr) = &self.tree.boxes[n].kind else {
             unreachable!()
         };
-        let bpad = bp(s, space.avail_w);
+        let bpad = bp(s, cb_w.unwrap_or(Lu(0)));
         let content = |v: Option<Lu>, b: Lu| {
             v.map(|v| {
                 if s.box_sizing_border {
@@ -898,14 +950,6 @@ impl<'a> Ctx<'a> {
                 }
             })
         };
-        let mut w = space
-            .fixed_w
-            .map(|v| v - bpad.h())
-            .or(content(len_lu(s.width, Some(space.avail_w)), bpad.h()));
-        let mut h = space
-            .fixed_h
-            .map(|v| v - bpad.v())
-            .or(content(len_lu(s.height, space.cb_h), bpad.v()));
         // GetReplacedAspectRatio as LayoutUnits (LayoutRatioFromSizeF); sizes transfer
         // through it with MulDiv, truncating
         let own = s.aspect_ratio.map(|r| (r.w, r.h));
@@ -927,58 +971,78 @@ impl<'a> Ctx<'a> {
         // natural sizes: PhysicalSize::FromSizeFRound
         let iw = intr.w.map(Lu::from_f32_round);
         let ih = intr.h.map(Lu::from_f32_round);
-        match (w, h) {
-            (None, None) => match (iw, ih, ratio) {
-                // ComputeNormalizedNaturalSize reflects a natural size through the ratio
-                // (the block size always follows the inline size); the block size then
-                // resolves first and the inline size transfers back from it
-                (Some(a), _, Some(r)) => {
-                    h = Some(block_from(a, r));
-                    w = Some(inline_from(h.unwrap(), r));
-                }
-                (None, Some(b), Some(r)) => {
-                    h = Some(block_from(inline_from(b, r), r));
-                    w = Some(inline_from(h.unwrap(), r));
-                }
-                (None, None, Some(r)) => {
-                    // no natural size: stretch to the available width
-                    let a = (space.avail_w - margins(s, space.avail_w).h() - bpad.h())
-                        .clamp_negative_to_zero();
-                    w = Some(a);
-                    h = Some(block_from(a, r));
-                }
-                _ => {
-                    w = Some(iw.unwrap_or(Lu::from_int(300)));
-                    h = Some(ih.unwrap_or(Lu::from_int(150)));
-                }
-            },
-            (Some(a), None) => {
-                h = Some(match ratio {
-                    Some(r) => block_from(a, r),
-                    None => ih.unwrap_or(Lu::from_int(150)),
-                });
-            }
-            (None, Some(b)) => {
-                w = Some(match ratio {
-                    Some(r) => inline_from(b, r),
-                    None => iw.unwrap_or(Lu::from_int(300)),
-                });
-            }
-            _ => {}
-        }
-        let w = w.unwrap() + bpad.h();
-        let h = h.unwrap() + bpad.v();
-        let w = if space.fixed_w.is_some() {
-            w
-        } else {
-            self.clamp_width(n, w, space.avail_w, bpad)
+        // the limits on the content box; a minimum wins over a maximum
+        let room = |v: Lu, b: Lu| (v - b).clamp_negative_to_zero();
+        let wide = |l: Len| match l {
+            // a keyword asks for the size being computed here
+            Len::Size(_) => None,
+            l => content(len_lu(l, cb_w), bpad.h()),
         };
-        let h = if space.fixed_h.is_some() {
-            h
-        } else {
-            self.clamp_height(n, h, space.cb_h, bpad)
+        let tall = |l: Len| {
+            self.resolve_height(l, s, space.cb_h, bpad)
+                .map(|v| room(v, bpad.v()))
         };
-        (w, h)
+        let clamp = |v: Lu, (mn, mx): (Lu, Option<Lu>)| mx.map_or(v, |mx| v.min(mx)).max(mn);
+        let none = (Lu(0), None);
+        let (limits_w, w) = if follow == Follow::Heights {
+            (none, None)
+        } else {
+            let l = (wide(s.min_width).unwrap_or(Lu(0)), wide(s.max_width));
+            (
+                l,
+                content(len_lu(s.width, cb_w), bpad.h()).map(|v| clamp(v, l)),
+            )
+        };
+        let (limits_h, h) = if follow == Follow::Widths {
+            (none, None)
+        } else {
+            let l = (tall(s.min_height).unwrap_or(Lu(0)), tall(s.max_height));
+            (
+                l,
+                content(len_lu(s.height, space.cb_h), bpad.v()).map(|v| clamp(v, l)),
+            )
+        };
+        let w = space.fixed_w.map(|v| v - bpad.h()).or(w);
+        let h = space.fixed_h.map(|v| v - bpad.v()).or(h);
+        let (w, h) = match (w, h, ratio) {
+            (Some(w), Some(h), _) => (w, h),
+            (Some(w), None, Some(r)) => (w, clamp(block_from(w, r), limits_h)),
+            (None, Some(h), Some(r)) => (clamp(inline_from(h, r), limits_w), h),
+            (None, None, Some(r)) => {
+                // ComputeNormalizedNaturalSize: a natural width, or one that the natural
+                // height gives; without either the box fills the available width, and a
+                // percentage of a width nobody knows is one of the default size's
+                let natural = iw.or(ih.map(|h| inline_from(h, r)));
+                let w = natural.unwrap_or_else(|| {
+                    if cb_w.is_none() && matches!(s.width, Len::Pct(_)) {
+                        Lu::from_int(300)
+                    } else {
+                        room(space.avail_w - margins(s, space.avail_w).h(), bpad.h())
+                    }
+                });
+                if natural.is_none() && follow == Follow::Heights && cb_w.is_some() {
+                    let through = (
+                        inline_from(limits_h.0, r),
+                        limits_h.1.map(|mx| inline_from(mx.max(limits_h.0), r)),
+                    );
+                    let w = clamp(w, through);
+                    return (w + bpad.h(), block_from(w, r) + bpad.v());
+                }
+                // the height resolves first, inside its limits and the ones the width's
+                // transfer to it, and the width follows
+                let through = (
+                    block_from(limits_w.0, r),
+                    limits_w.1.map(|mx| block_from(mx.max(limits_w.0), r)),
+                );
+                let h = clamp(clamp(block_from(w, r), through), limits_h);
+                (clamp(inline_from(h, r), limits_w), h)
+            }
+            (w, h, None) => (
+                w.unwrap_or_else(|| clamp(iw.unwrap_or(Lu::from_int(300)), limits_w)),
+                h.unwrap_or_else(|| clamp(ih.unwrap_or(Lu::from_int(150)), limits_h)),
+            ),
+        };
+        (w + bpad.h(), h + bpad.v())
     }
 
     fn layout_replaced(&mut self, n: usize, space: &Space) -> Frag {
@@ -1000,7 +1064,7 @@ impl<'a> Ctx<'a> {
                     shrink: true,
                     ..Space::block(Lu(0), None)
                 };
-                let (w, _) = self.replaced_size(n, &sp);
+                let (w, _) = self.replaced_size_in(n, &sp, None, Follow::Heights);
                 (w, w)
             }
             Kind::Symbol(symbol) => {
@@ -1011,7 +1075,10 @@ impl<'a> Ctx<'a> {
                 let d = s.display;
                 let control = control_width(self, n);
                 let (a, b) = if let Some(w) = control {
-                    (w, w)
+                    // a field as wide as a share of its container may shrink to nothing
+                    let share = matches!(s.width, Len::Pct(_) | Len::Calc(..));
+                    let shrinks = share && matches!(s.control, 1 | 5 | 6);
+                    (if shrinks { Lu(0) } else { w }, w)
                 } else if d.is_flex() {
                     flex::min_max(self, n)
                 } else if d.is_grid() {
@@ -1099,7 +1166,7 @@ impl<'a> Ctx<'a> {
                         fixed_h: stretch_h,
                         ..Space::block(Lu(0), cb_h)
                     };
-                    let (w, _) = self.replaced_size(c, &sp);
+                    let (w, _) = self.replaced_size_in(c, &sp, None, Follow::Heights);
                     (w, w)
                 }
                 _ => {
@@ -1123,12 +1190,16 @@ impl<'a> Ctx<'a> {
             mn = self.clamp_contribution(c, mn, bpad);
             mx = self.clamp_contribution(c, mx, bpad);
         }
-        // a replaced element sized by a percentage is compressible: it adds nothing to
-        // the min-content size but its borders and padding (LayoutReplaced, CSS Sizing 5.2.2)
+        // an image as wide as a share of its container is compressible: it adds nothing to
+        // the min-content size but its borders, padding and min-width (CSS Sizing 3 §5.2.2)
+        let share = |l: Len| matches!(l, Len::Pct(_) | Len::Calc(..));
         if matches!(self.tree.boxes[c].kind, Kind::Replaced(_))
-            && (matches!(s.width, Len::Pct(_)) || matches!(s.max_width, Len::Pct(_)))
+            && (share(s.width) || share(s.max_width))
         {
-            mn = bpad.h();
+            mn = self
+                .resolve_width(s.min_width, s, Lu(0), bpad)
+                .filter(|_| !share(s.min_width))
+                .unwrap_or(bpad.h());
         }
         (mn + m.h(), mx + m.h())
     }
@@ -1235,9 +1306,7 @@ impl<'a> Ctx<'a> {
     /// (OutOfFlowLayoutPart; absolute_utils.cc ComputeOutOfFlow{Inline,Block}Dimensions).
     fn place_oof(&mut self, n: usize, frag: &mut Frag) {
         let is_root = n == self.tree.root;
-        let ns = self.style(n);
-        // fixed boxes belong to the viewport unless a transform or filter contains them
-        let holds_fixed = is_root || ns.transform.is_some() || ns.filter.is_some();
+        let holds_fixed = is_root || self.tree.boxes[n].holds_fixed();
         let mut kept = Vec::new();
         let mut pending = std::mem::take(&mut frag.oof);
         while !pending.is_empty() {
@@ -1245,7 +1314,7 @@ impl<'a> Ctx<'a> {
                 if !holds_fixed && self.style(c).position == Position::Fixed {
                     kept.push((c, sx, sy));
                 } else {
-                    self.place_one_oof(n, frag, c, sx, sy);
+                    self.place_one_oof(n, frag, c, (sx, sy), None);
                 }
             }
             // the root also places the fixed boxes its absolute children passed up
@@ -1258,23 +1327,87 @@ impl<'a> Ctx<'a> {
         frag.oof.extend(kept);
     }
 
-    fn place_one_oof(&mut self, n: usize, frag: &mut Frag, c: usize, sx: Lu, sy: Lu) {
+    /// Lays out the boxes positioned from an inline box of block `n`, from what its lines
+    /// passed up. `frag` holds the lines, and `cb` is the size they were laid out in.
+    fn place_inline_oof(&mut self, n: usize, frag: &mut Frag, cb: (Lu, Option<Lu>)) {
+        let holder = |t: &Tree, c: usize| {
+            let fixed = t.boxes[c].style.position == Position::Fixed;
+            let mut at = t.boxes[c].parent;
+            while let Some(p) = at.filter(|&p| p != n) {
+                let b = &t.boxes[p];
+                if b.holds_fixed() || !fixed && b.holds_absolute() {
+                    return Some(p);
+                }
+                at = b.parent;
+            }
+            None
+        };
+        for (c, mut sx, mut sy) in std::mem::take(&mut frag.oof) {
+            let Some(area) = holder(self.tree, c).and_then(|i| self.inline_area(frag, i)) else {
+                frag.oof.push((c, sx, sy));
+                continue;
+            };
+            // the lines leave its static position where it was before the inline boxes
+            // around it moved
+            let mut at = self.tree.boxes[c].parent;
+            while let Some(p) = at.filter(|&p| p != n) {
+                let (x, y) = self.own_relative_offset(p, cb.0, cb.1);
+                (sx, sy) = (sx + x, sy + y);
+                at = self.tree.boxes[p].parent;
+            }
+            self.place_one_oof(n, frag, c, (sx, sy), Some(area));
+        }
+    }
+
+    /// The containing block (x, y, width, height) an inline box makes in the block of its
+    /// lines: from the padding edge where its first piece starts to the one where its last
+    /// ends (ComputeInlineContainerGeometry).
+    fn inline_area(&self, frag: &Frag, i: usize) -> Option<[Lu; 4]> {
+        let mut pieces = frag
+            .kids
+            .iter()
+            .filter(|k| k.frag.node == i && k.frag.kind == FragKind::InlineBox);
+        let first = pieces.next()?;
+        let last = pieces.next_back().unwrap_or(first);
+        let b = borders(self.style(i));
+        let (x, y) = (first.x + b.left, first.y + b.top);
+        let (right, bottom) = (
+            last.x + last.frag.w - b.right,
+            last.y + last.frag.h - b.bottom,
+        );
+        Some([x, y, (right - x).max(Lu(0)), (bottom - y).max(Lu(0))])
+    }
+
+    /// `area`: the containing block (x, y, width, height) in `frag` when it isn't the
+    /// padding box of `n`.
+    fn place_one_oof(
+        &mut self,
+        n: usize,
+        frag: &mut Frag,
+        c: usize,
+        (sx, sy): (Lu, Lu),
+        area: Option<[Lu; 4]>,
+    ) {
         let b = borders(self.style(n));
-        // the padding box
-        let (cb_x, cb_y) = (b.left, b.top);
-        let root_icb = n == self.tree.root
+        let root_icb = area.is_none()
+            && n == self.tree.root
             && (self.style(n).position == Position::Static
                 || self.style(c).position == Position::Fixed);
-        let (pad_w, pad_h) = if root_icb {
-            (self.viewport.0, self.viewport.1)
-        } else {
-            (frag.w - b.h(), frag.h - b.v())
-        };
+        let [cb_x, cb_y, pad_w, pad_h] = area.unwrap_or_else(|| {
+            let (w, h) = if root_icb {
+                self.viewport
+            } else {
+                (frag.w - b.h(), frag.h - b.v())
+            };
+            [b.left, b.top, w, h]
+        });
         {
             let s = self.style(c);
             // a grid container's child: its grid area is the containing block
             let (ax, ay, cb_w, cb_h) = match self.oof_area.get(&c) {
-                Some(&r) if !root_icb && self.tree.boxes[c].parent == Some(n) => r,
+                Some(&r) if !root_icb && area.is_none() && self.tree.boxes[c].parent == Some(n) => {
+                    r
+                }
                 _ => (Lu(0), Lu(0), pad_w, pad_h),
             };
             // static position relative to the containing block's padding box
@@ -1313,14 +1446,26 @@ impl<'a> Ctx<'a> {
                 .resolve_height(s.height, s, Some(cb_h), bpad)
                 .map(|h| self.clamp_height(c, h, Some(cb_h), bpad))
                 .or(stretch_h);
+            // the room for its border box: between its insets, or on the static position's
+            // side(s)
+            let room = if left.is_none() && right.is_none() {
+                let side = match ex {
+                    0 => cb_w - sx,
+                    1 => (cb_w - sx).min(sx) * 2,
+                    _ => sx,
+                };
+                side - m.h()
+            } else {
+                avail
+            };
             // a replaced box takes both dimensions from ComputeReplacedSize at once (the
             // block size isn't transferred again from the rounded inline size)
             let replaced = is_replaced.then(|| {
                 let sp = Space {
                     shrink: true,
-                    ..Space::block(cb_w, Some(cb_h))
+                    ..Space::block(room + m.h(), Some(cb_h))
                 };
-                self.replaced_size(c, &sp)
+                self.replaced_size_in(c, &sp, Some(cb_w), Follow::Lengths)
             });
             let w = if let Some((w, _)) = replaced {
                 w
@@ -1343,21 +1488,10 @@ impl<'a> Ctx<'a> {
                         {
                             self.clamp_transferred(c, avail, Some(cb_h), bpad)
                         } else {
-                            let a = if left.is_none() && right.is_none() {
-                                // the room on the static position's side(s)
-                                let room = match ex {
-                                    0 => cb_w - sx,
-                                    1 => (cb_w - sx).min(sx) * 2,
-                                    _ => sx,
-                                };
-                                room - m.h()
-                            } else {
-                                avail
-                            };
                             match s.width {
-                                Len::Size(k) => self.keyword_width(c, k, a, bpad),
+                                Len::Size(k) => self.keyword_width(c, k, room, bpad),
                                 _ => {
-                                    let w = self.keyword_width(c, Sizing::FitContent, a, bpad);
+                                    let w = self.keyword_width(c, Sizing::FitContent, room, bpad);
                                     self.clamp_transferred(c, w, Some(cb_h), bpad)
                                 }
                             }
@@ -1468,12 +1602,12 @@ pub fn layout_document_ex(
         };
         let laid = ctx.layout(root, &space);
         let m = margins(ctx.style(root), ctx.viewport.0);
-        let clipped = ctx.style(root).overflow_y_clips
+        let clipped = ctx.style(root).cuts_off_below()
             || tree.viewport_clips
             || tree.boxes[root]
                 .children
                 .iter()
-                .any(|&c| ctx.style(c).overflow_y_clips && ctx.style(c).display != Display::None);
+                .any(|&c| ctx.style(c).cuts_off_below() && ctx.style(c).display != Display::None);
         let overflows = m.top + laid.frag.h + m.bottom > Lu::from_int(vh);
         if scrollbar && overflows && !clipped && vw > SCROLLBAR {
             (None, vw - SCROLLBAR)
@@ -1510,6 +1644,7 @@ pub fn layout_document_ex(
         stick(tree, &mut root_frag, Lu(0), Lu(0), viewport, viewport);
     }
     let geo = geometry(tree, &root_frag);
+    inline_layer::gather(tree, &mut root_frag);
     (root_frag, geo)
 }
 
@@ -1531,7 +1666,7 @@ fn stick(tree: &Tree, f: &mut Frag, x: Lu, y: Lu, port: [Lu; 4], cb: [Lu; 4]) {
     };
     // a scroll container is the scrollport of what it holds
     let port = match own {
-        Some(s) if s.overflow_y_clips || s.overflow_hidden => {
+        Some(s) if s.clips() => {
             let b = borders(s);
             [x + b.left, y + b.top, x + f.w - b.right, y + f.h - b.bottom]
         }
@@ -1605,42 +1740,7 @@ fn stick(tree: &Tree, f: &mut Frag, x: Lu, y: Lu, port: [Lu; 4], cb: [Lu; 4]) {
     }
 }
 
-/// Translations from `transform: translate…()` (the only transforms the dialect uses).
-fn translation(s: &Computed, w: Lu, h: Lu) -> (f64, f64) {
-    let Some(t) = s.transform.as_deref() else {
-        return (0., 0.);
-    };
-    let mut dx = 0.;
-    let mut dy = 0.;
-    let val = |v: &str, basis: Lu| -> f64 {
-        let v = v.trim();
-        if let Some(p) = v.strip_suffix('%') {
-            p.parse::<f64>().unwrap_or(0.) * basis.to_f64() / 100.
-        } else {
-            crate::value::parse_px(v, s.font_size).unwrap_or(0.) as f64
-        }
-    };
-    let mut rest = t;
-    while let Some(i) = rest.find('(') {
-        let name = rest[..i].trim();
-        let Some(j) = rest[i..].find(')') else { break };
-        let args: Vec<&str> = rest[i + 1..i + j].split(',').collect();
-        match name {
-            "translate" => {
-                dx += val(args[0], w);
-                if let Some(a) = args.get(1) {
-                    dy += val(a, h);
-                }
-            }
-            "translateX" => dx += val(args[0], w),
-            "translateY" => dy += val(args[0], h),
-            _ => {}
-        }
-        rest = &rest[i + j + 1..];
-    }
-    (dx, dy)
-}
-
+/// Every element's border box and every text's line boxes, before transforms.
 fn geometry(tree: &Tree, root: &Frag) -> Geometry {
     let mut els: Vec<(String, Option<[f64; 4]>)> = tree
         .elements
@@ -1655,7 +1755,6 @@ fn geometry(tree: &Tree, root: &Frag) -> Geometry {
     }
     let mut texts: HashMap<usize, Vec<[f64; 4]>> = HashMap::new();
     fn walk(
-        tree: &Tree,
         f: &Frag,
         x: f64,
         y: f64,
@@ -1663,12 +1762,6 @@ fn geometry(tree: &Tree, root: &Frag) -> Geometry {
         els: &mut Vec<(String, Option<[f64; 4]>)>,
         texts: &mut HashMap<usize, Vec<[f64; 4]>>,
     ) {
-        let (mut x, mut y) = (x, y);
-        if f.node != usize::MAX && f.kind == FragKind::Box {
-            let (dx, dy) = translation(&tree.boxes[f.node].style, f.w, f.h);
-            x += dx;
-            y += dy;
-        }
         let r = [x, y, f.w.to_f64(), f.h.to_f64()];
         match f.kind {
             FragKind::Text => texts.entry(f.node).or_default().push(r),
@@ -1690,7 +1783,6 @@ fn geometry(tree: &Tree, root: &Frag) -> Geometry {
         }
         for k in &f.kids {
             walk(
-                tree,
                 &k.frag,
                 x + k.x.to_f64(),
                 y + k.y.to_f64(),
@@ -1700,7 +1792,7 @@ fn geometry(tree: &Tree, root: &Frag) -> Geometry {
             );
         }
     }
-    walk(tree, root, 0., 0., &dom_of, &mut els, &mut texts);
+    walk(root, 0., 0., &dom_of, &mut els, &mut texts);
     let mut out_texts = Vec::new();
     for &tb in &tree.texts {
         if let (Some(rs), Some((p, k))) = (texts.get(&tb), tree.boxes[tb].text_slot) {
@@ -1720,28 +1812,33 @@ fn geometry(tree: &Tree, root: &Frag) -> Geometry {
     }
 }
 
+/// The side of a checkbox and a radio, which have no content.
+const CHECK_SIZE: Lu = Lu::from_int(13);
+
 /// A form control's default content width when its width is auto (Blink's
 /// LayoutTextControlSingleLine / MultiLine and LayoutMenuList): a text field fits `size`
 /// average characters plus the widest glyph's overhang, a textarea `cols` characters and
-/// its scrollbar, a select its widest option and its arrow.
+/// its scrollbar, a select its widest option and its arrow, a checkbox and a radio the
+/// theme's box.
 fn control_width(ctx: &mut Ctx, n: usize) -> Option<Lu> {
     let s = ctx.style(n);
-    if !matches!(s.control, 1 | 5 | 6) {
-        return None;
+    match s.control {
+        1 | 5 | 6 => {}
+        3 | 4 if !s.appearance_none => return Some(CHECK_SIZE),
+        _ => return None,
     }
     let spec = font_spec(s);
     match s.control {
         1 => {
             let (avg, max) = ctx.fonts.char_widths(&spec);
-            let a = avg.round();
-            Some(Lu::from_int(
-                (s.control_size as f32 * a + max - a).round() as i32
-            ))
+            let extra = max.map_or(0., |max| max.round() - avg);
+            let w = s.control_size as f32 * avg + extra;
+            Some(Lu::from_int(w.ceil() as i32))
         }
         6 => {
             let (avg, _) = ctx.fonts.char_widths(&spec);
             Some(Lu::from_int(
-                (s.control_size as f32 * avg.ceil()) as i32 + 15,
+                (s.control_size as f32 * avg).ceil() as i32 + 15,
             ))
         }
         _ => {
@@ -1940,5 +2037,28 @@ mod tests {
         assert_eq!(rect(far, "s")[1], 550.);
         let cb = "<style>body{margin:0}#s{position:sticky;bottom:0;height:50px}</style><div style='margin-top:700px;height:100px'><div id=s></div></div>";
         assert_eq!(rect(cb, "s")[1], 700.);
+    }
+
+    #[test]
+    fn an_absolute_box_in_a_relative_span_is_placed_from_the_span() {
+        let html = "<body style='margin:0'><div style='margin-top:30px'><i style='display:inline-block;width:50px;height:20px'></i><span id=s style='position:relative'><i style='display:inline-block;width:40px;height:20px'></i><b id=b style='position:absolute;left:3px;top:0;width:5px;height:5px'></b></span></div>";
+        let (s, b) = (rect(html, "s"), rect(html, "b"));
+        assert_eq!(s[0], 50.);
+        assert_eq!([b[0], b[1]], [53., s[1]]);
+        assert!(b[1] >= 30., "{b:?}");
+    }
+
+    #[test]
+    fn a_static_block_with_a_transform_or_filter_contains_absolute_boxes() {
+        let at = |css: &str| {
+            let html = format!(
+                "<body style='margin:0;height:300px'><div style='margin-left:40px;width:100px;height:100px;{css}'><div style='height:30px'></div><div><b id=b style='position:absolute;left:5px;top:7px;width:5px;height:5px'></b></div></div>"
+            );
+            let b = rect(&html, "b");
+            [b[0], b[1]]
+        };
+        assert_eq!(at(""), [5., 7.]);
+        assert_eq!(at("transform:translate(0px)"), [45., 7.]);
+        assert_eq!(at("filter:opacity(1)"), [45., 7.]);
     }
 }
