@@ -2,6 +2,7 @@
 //! tab is shown; only the pages on screen are marked visible so hidden tabs stay cheap.
 
 use std::path::Path;
+use std::time::Duration;
 
 use gpui::{AppContext as _, Context, Entity, EntityId, Focusable as _, SharedString, Window};
 
@@ -9,6 +10,7 @@ use super::Shell;
 use super::commands::port_open;
 use crate::browser::{BrowserEvent, BrowserView, HomeInfo, Server};
 use crate::model::{BrowserTab, Tab, TabKind};
+use crate::sidebar::View;
 use crate::t;
 
 /// Terminal lines searched for a dev server's address: enough to reach past a
@@ -40,7 +42,29 @@ fn local_ports(text: &str) -> Vec<u16> {
     out
 }
 
+/// How long after launch the browser's files are read: on the same disk, the window and
+/// the session in front come first.
+const PREPARE_AFTER: Duration = Duration::from_secs(3);
+
 impl Shell {
+    /// Reads the browser's files ahead of the first page, for someone who has the
+    /// Artifacts tab on or a page open. Others never pay for it.
+    pub(crate) fn prepare_browser(&self, cx: &mut Context<Self>) {
+        let pages = self
+            .strip
+            .tabs
+            .iter()
+            .any(|t| matches!(t.kind, TabKind::Browser { .. } | TabKind::Artifacts));
+        if !pages && !self.views.extensions.read(cx).shows(View::Artifacts) {
+            return;
+        }
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(PREPARE_AFTER).await;
+            cx.update(|cx| crate::browser::prepare(cx));
+        })
+        .detach();
+    }
+
     /// Opens a browser tab in the visible environment; an empty url focuses the address bar.
     pub(super) fn open_browser_tab(
         &mut self,

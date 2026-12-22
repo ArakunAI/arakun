@@ -44,6 +44,9 @@ impl PumpSignal {
 
 enum State {
     Uninit,
+    /// Its files are being read from disk; CEF starts once they are in memory.
+    #[cfg(windows)]
+    Starting,
     Running(Arc<PumpSignal>),
     Failed(String),
 }
@@ -161,16 +164,84 @@ pub fn timing() -> bool {
     crate::env_flag::on("ARAKUN_TIMING")
 }
 
-/// Starts CEF if it is not running yet. Must run on the main thread.
+/// Starts CEF if it is not running yet. Must run on the main thread. On Windows it may
+/// still be starting when this returns ([`starting`]); the views registered by then get
+/// their page, or the error, once it is done.
 pub fn ensure(cx: &mut App) -> Result<(), String> {
     let state = STATE.with(|s| match &*s.borrow() {
         State::Running(_) => Some(Ok(())),
+        #[cfg(windows)]
+        State::Starting => Some(Ok(())),
         State::Failed(e) => Some(Err(e.clone())),
         State::Uninit => None,
     });
     if let Some(result) = state {
         return result;
     }
+    #[cfg(windows)]
+    {
+        start_when_read(cx);
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    start_now(cx)
+}
+
+/// Whether CEF is on its way: a view has no page yet, and nothing went wrong.
+pub fn starting() -> bool {
+    #[cfg(windows)]
+    return STATE.with(|s| matches!(&*s.borrow(), State::Starting));
+    #[cfg(not(windows))]
+    false
+}
+
+/// Starts CEF once its files are in memory. `cef::initialize` has to run on the main
+/// thread, and on a hard disk its reads kept the window frozen for up to 20 s.
+#[cfg(windows)]
+fn start_when_read(cx: &mut App) {
+    STATE.with(|s| *s.borrow_mut() = State::Starting);
+    let read = read_files(cx);
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        read.await;
+        cx.update(|cx| {
+            let Err(error) = start_now(cx) else {
+                return;
+            };
+            let views: Vec<WeakEntity<BrowserView>> =
+                VIEWS.with(|v| v.borrow().iter().map(|r| r.view.clone()).collect());
+            for view in views {
+                let _ = view.update(cx, |view, cx| view.unavailable(&error, cx));
+            }
+        });
+    })
+    .detach();
+}
+
+#[cfg(windows)]
+fn read_files(cx: &App) -> gpui::Task<()> {
+    cx.background_executor().spawn(async {
+        let started = Instant::now();
+        // A panic in there leaves the files on disk, where the start finds them.
+        // l10n: for the log
+        let _ = crate::guard::run("reading the browser's files", loader::warm);
+        if timing() {
+            eprintln!(
+                "arakun-browser: read the runtime in {:?}",
+                started.elapsed()
+            );
+        }
+    })
+}
+
+/// Reads CEF's files ahead of the first page, without starting it.
+#[cfg(windows)]
+pub fn prepare(cx: &App) {
+    if STATE.with(|s| matches!(&*s.borrow(), State::Uninit)) {
+        read_files(cx).detach();
+    }
+}
+
+fn start_now(cx: &mut App) -> Result<(), String> {
     let result = start(cx);
     STATE.with(|s| {
         *s.borrow_mut() = match &result {

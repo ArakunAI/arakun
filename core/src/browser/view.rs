@@ -42,6 +42,9 @@ use crate::t;
 use crate::theme;
 use crate::ui::icon;
 
+/// How long the browser may take to start before the page says so (docs/design.md, Loading).
+const SLOW: Duration = Duration::from_millis(400);
+
 /// "No range" for CEF's IME calls. Passing none means 0..0, which makes Chromium replace from
 /// the start of the field: text lands at the beginning instead of at the caret.
 const NO_RANGE: cef::Range = cef::Range {
@@ -153,8 +156,9 @@ impl Focusable for BrowserView {
 }
 
 impl BrowserView {
-    /// Creates a tab. The first one starts CEF (a few tens of ms on the main thread); the
-    /// page itself loads asynchronously.
+    /// Creates a tab. The first one starts CEF (a few tens of ms on the main thread, on
+    /// Windows after its files are read in the background); the page itself loads
+    /// asynchronously.
     pub fn new(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::with_chrome(url, false, window, cx)
     }
@@ -179,6 +183,14 @@ impl BrowserView {
         let tab = TabState::new(1280, 800, window.scale_factor());
         if error.is_none() {
             runtime::register(&tab, cx.weak_entity());
+        }
+        if runtime::starting() {
+            // Draws again when the wait is long enough to say so.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SLOW).await;
+                let _ = this.update(cx, |_, cx| cx.notify());
+            })
+            .detach();
         }
         let page_focus = cx.focus_handle();
         let mut subscriptions = vec![
@@ -498,6 +510,16 @@ impl BrowserView {
                 host.invalidate(cef::PaintElementType::VIEW);
             }
         }
+    }
+
+    /// CEF could not start: there will be no page.
+    #[cfg(windows)]
+    pub(super) fn unavailable(&mut self, error: &str, cx: &mut Context<Self>) {
+        let error = SharedString::from(error.to_string());
+        self.runtime_error = Some(error.clone());
+        self.error = Some(error);
+        self.loading = false;
+        cx.notify();
     }
 
     // --- CEF → view ------------------------------------------------------------------------
@@ -1948,6 +1970,21 @@ impl Render for BrowserView {
                             .ty(Type::Caption)
                             .text_color(theme::text_muted())
                             .child(div().truncate().child(status)),
+                    )
+                },
+            )
+            .when(
+                runtime::starting() && !home && self.created_at.elapsed() >= SLOW,
+                |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(theme::background())
+                            .child(crate::ui::loading(t!("browser-starting"))),
                     )
                 },
             )

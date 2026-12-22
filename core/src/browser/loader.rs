@@ -23,7 +23,7 @@ pub use linux::load;
 #[cfg(target_os = "macos")]
 pub use macos::load;
 #[cfg(windows)]
-pub use windows::load;
+pub use windows::{load, warm};
 
 /// Where the CEF runtime lives: `$ARAKUN_CEF_DIR`, else on Linux and macOS
 /// `${XDG_DATA_HOME:-~/.local/share}/arakun/cef` (filled by `tools/install-cef.sh`) and on
@@ -263,12 +263,23 @@ mod macos {
 
 #[cfg(windows)]
 mod windows {
+    use std::fs::File;
+    use std::io::Read as _;
     use std::os::windows::ffi::OsStrExt as _;
-    use std::sync::OnceLock;
+    use std::os::windows::io::AsRawHandle as _;
+    use std::path::Path;
+    use std::sync::{Mutex, OnceLock, PoisonError};
 
+    use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::LibraryLoader::{
         LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
     };
+    use windows_sys::Win32::System::Memory::{
+        CreateFileMappingW, FILE_MAP_READ, MEM_COMMIT, MEMORY_BASIC_INFORMATION,
+        MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, PAGE_GUARD, PAGE_NOACCESS, PAGE_READONLY,
+        PrefetchVirtualMemory, SEC_IMAGE, UnmapViewOfFile, VirtualQuery, WIN32_MEMORY_RANGE_ENTRY,
+    };
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
     use super::runtime_dir;
 
@@ -306,5 +317,142 @@ mod windows {
                 Ok(())
             })
             .clone()
+    }
+
+    /// The DLLs `cef::initialize` runs code from, and the data files it reads.
+    const DLLS: [&str; 2] = ["chrome_elf.dll", "libcef.dll"];
+    const DATA: [&str; 5] = [
+        "icudtl.dat",
+        "v8_context_snapshot.bin",
+        "resources.pak",
+        "chrome_100_percent.pak",
+        "chrome_200_percent.pak",
+    ];
+
+    /// Reads the runtime's files into memory, so that loading them on the main thread
+    /// does not wait for the disk: libcef.dll alone is about 300 MB, many seconds of a
+    /// hard disk. Quick when Windows still has them in memory. Blocks; call it off the
+    /// main thread. A file it cannot read is left for `load` to report.
+    pub fn warm() {
+        // A second caller waits for the first instead of making the disk seek between two.
+        static READING: Mutex<()> = Mutex::new(());
+        let _reading = READING.lock().unwrap_or_else(PoisonError::into_inner);
+        let dir = runtime_dir();
+        for name in DLLS {
+            let _ = warm_dll(&dir.join(name));
+        }
+        let mut buffer = vec![0; 1024 * 1024];
+        for name in DATA {
+            if let Ok(mut file) = File::open(dir.join(name)) {
+                while matches!(file.read(&mut buffer), Ok(n) if n > 0) {}
+            }
+        }
+    }
+
+    /// Brings every page of a DLL into memory without running any of it, and gives how
+    /// many bytes that was. It is mapped the way the loader maps it: Windows keeps the
+    /// pages of a file read as data apart from those of one mapped as a program.
+    pub(super) fn warm_dll(path: &Path) -> std::io::Result<usize> {
+        let file = File::open(path)?;
+        // SAFETY: a file handle open for the call; the mapping holds its own reference.
+        let mapping = unsafe {
+            CreateFileMappingW(
+                file.as_raw_handle(),
+                std::ptr::null(),
+                PAGE_READONLY | SEC_IMAGE,
+                0,
+                0,
+                std::ptr::null(),
+            )
+        };
+        if mapping.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        // SAFETY: a valid mapping, closed once: the view keeps it alive.
+        let (view, error) = unsafe {
+            let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+            let error = std::io::Error::last_os_error();
+            CloseHandle(mapping);
+            (view, error)
+        };
+        if view.Value.is_null() {
+            return Err(error);
+        }
+        let read = read_view(view);
+        // SAFETY: the view mapped above, not used after this.
+        unsafe { UnmapViewOfFile(view) };
+        Ok(read)
+    }
+
+    /// Reads a mapped view, one region of equal protection at a time.
+    fn read_view(view: MEMORY_MAPPED_VIEW_ADDRESS) -> usize {
+        /// Windows reads a missing page together with the ones around it, so touching
+        /// one in each 64 KB is enough, and quick when they are all in memory.
+        const STEP: usize = 64 * 1024;
+        /// How much is asked of the disk at once.
+        const CHUNK: usize = 8 * 1024 * 1024;
+        let base = view.Value;
+        let mut at = base.cast::<u8>().cast_const();
+        let mut read = 0;
+        loop {
+            let mut info = MEMORY_BASIC_INFORMATION::default();
+            // SAFETY: VirtualQuery takes any address and fills a struct of the size given.
+            let known = unsafe {
+                VirtualQuery(at.cast(), &mut info, size_of::<MEMORY_BASIC_INFORMATION>())
+            };
+            // Past the end of the view: free memory, or somebody else's.
+            if known == 0 || info.AllocationBase != base {
+                return read;
+            }
+            if info.State == MEM_COMMIT && info.Protect & (PAGE_NOACCESS | PAGE_GUARD) == 0 {
+                for start in (0..info.RegionSize).step_by(CHUNK) {
+                    let len = CHUNK.min(info.RegionSize - start);
+                    // SAFETY: `start..start + len` is inside a committed, readable region
+                    // of a view that stays mapped until this returns.
+                    unsafe {
+                        let chunk = at.add(start);
+                        let range = WIN32_MEMORY_RANGE_ENTRY {
+                            VirtualAddress: chunk.cast_mut().cast(),
+                            NumberOfBytes: len,
+                        };
+                        // Large reads in file order. It is only a hint, so the pages are
+                        // also touched: that waits until they are there.
+                        PrefetchVirtualMemory(GetCurrentProcess(), 1, &range, 0);
+                        for page in (0..len).step_by(STEP) {
+                            std::ptr::read_volatile(chunk.add(page));
+                        }
+                    }
+                    read += len;
+                }
+            }
+            at = at.wrapping_add(info.RegionSize);
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::windows::warm_dll;
+
+    #[test]
+    fn warming_reads_a_whole_dll() {
+        let root = std::env::var("SystemRoot").unwrap();
+        let dll = std::path::Path::new(&root)
+            .join("System32")
+            .join("shell32.dll");
+        let size = std::fs::metadata(&dll).unwrap().len() as usize;
+        // Mapped, sections are rounded up to pages; the signature at the end is left out.
+        assert!(warm_dll(&dll).unwrap() > size / 2);
+    }
+
+    #[test]
+    fn warming_what_is_not_a_dll_is_an_error() {
+        let dir = std::env::temp_dir();
+        assert!(warm_dll(&dir.join("arakun-no-such.dll")).is_err());
+        let text = dir.join(format!("arakun-not-a-dll-{}.dll", std::process::id()));
+        std::fs::write(&text, "not a program").unwrap();
+        let result = warm_dll(&text);
+        let _ = std::fs::remove_file(&text);
+        assert!(result.is_err());
     }
 }

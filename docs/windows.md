@@ -398,7 +398,9 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
 - **Browser tabs are barely tested on real Windows** (see the top of this page). They use
   the same off-screen CEF as on Linux. `libcef.dll` is delay-loaded (`/DELAYLOAD`, see `build.rs`) and only loaded when
   the first tab opens, so Arakun starts without it and the copy of `arakun.exe` in
-  `%LOCALAPPDATA%\arakun\bin` does not need it. If the tab says it cannot find the
+  `%LOCALAPPDATA%\arakun\bin` does not need it. Before that it is read into memory in the
+  background, which on a hard disk takes several seconds: when a page needs it, or shortly
+  after launch if the Artifacts tab is on or a browser tab is open. If the tab says it cannot find the
   runtime, `libcef.dll` is missing next to `arakun.exe` (build again) or `ARAKUN_CEF_DIR`
   points at another folder. The browser profile lives in `%LOCALAPPDATA%\arakun\browser\`
   and the CEF log in `cef.log` inside it (`cef.previous.log` is the run before).
