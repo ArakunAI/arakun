@@ -1346,6 +1346,9 @@ production), 10 a minute per account; a stop is never refused.
   email only has no GitHub account to act for and is refused. Git LFS and
   `uploads.github.com` (release assets) get no token, and Cloudflare refuses a
   request body over 100 MiB, so a larger push fails with `413`.
+  Answers that come through the Worker have no length, which Cargo's default git
+  client cannot read: the start command (`startCommand`) sets `net.git-fetch-with-cli`
+  in `/.cargo/config.toml`, for every project on the disk.
   `gh` is in the image, with a dummy `GH_TOKEN` (`machine/as-agent`) so it sends
   requests without asking to log in; the Worker drops every `Authorization` the
   container sends to `api.github.com`. A REST request under

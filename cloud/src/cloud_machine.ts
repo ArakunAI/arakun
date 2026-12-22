@@ -904,10 +904,9 @@ export class MachineLife {
   }
 
   /// The part of a start that says what the machine can reach.
-  private network(closed: boolean, held: boolean): { enableInternet: boolean; entrypoint?: string[] } {
+  private network(closed: boolean, held: boolean): { enableInternet: boolean; entrypoint: string[] } {
     const shut = this.shut(closed);
-    const entrypoint = startCommand(shut, held);
-    return { enableInternet: !shut, ...(entrypoint && { entrypoint }) };
+    return { enableInternet: !shut, entrypoint: startCommand(shut, held) };
   }
 
   /// A token for an API request about `target`, or, when it names none, about
