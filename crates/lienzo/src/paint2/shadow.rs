@@ -14,8 +14,8 @@
 
 use super::blur::{self, mul_div_255_round};
 use super::rrect::{self, FloatRoundedRect, RRect};
-use super::{BoxStyle, Color, Device, DrawOp, Paint, Shadow};
-use crate::raster::{Blitter, Canvas8, Ink, IntRect, Op, Path, Rect, fill_path_ex};
+use super::{BoxStyle, Color, Device, DrawOp, Paint};
+use crate::raster::{Blitter, Canvas8, IntRect, Op, Path, Rect, fill_path_ex};
 
 /// The clip Blink installs around the shadows (layer coordinates): a clip-out of the border
 /// box for outer shadows, a clip to the padding box for inset ones.
@@ -101,12 +101,14 @@ pub(super) enum TileClip {
     /// coverage itself, zero outside (intersect)
     /// `starts` marks where the clip's RLE runs begin: SkAAClip keeps the builder's runs
     /// unmerged, and SkAAClipBlitter hands them on, so shaders shade one span per run.
+    /// `bw`: still an SkRegion, no antialiased clip having joined it.
     Aa {
         bounds: IntRect,
         cov: Vec<u8>,
         starts: Vec<bool>,
         inside: bool,
         clip_bounds: IntRect,
+        bw: bool,
     },
 }
 
@@ -116,13 +118,19 @@ impl TileClip {
     pub(super) fn scan_clip(&self, device: IntRect) -> (IntRect, bool) {
         match self {
             TileClip::Hole(_) => (device, false),
-            TileClip::Aa { clip_bounds, .. } => (
+            TileClip::Aa {
+                clip_bounds, bw, ..
+            } => (
                 clip_bounds
                     .intersect(&device)
                     .unwrap_or(IntRect::new(0, 0, 0, 0)),
-                true,
+                !bw,
             ),
         }
+    }
+
+    fn is_bw(&self) -> bool {
+        matches!(self, TileClip::Hole(_) | TileClip::Aa { bw: true, .. })
     }
 
     /// SkRasterClip::quickContains, which SkDraw's clipHandlesSprite asks before blitting a
@@ -171,7 +179,7 @@ impl TileClip {
             (Some(a), None) | (None, Some(a)) => a,
             (None, None) => return None,
         };
-        let mut cov = vec![0u8; (ib.width() * ib.height()) as usize];
+        let mut cov = vec![0u8; crate::raster::raster_len(ib.width(), ib.height())];
         let mut starts = vec![false; cov.len()];
         for y in ib.top..ib.bottom {
             for x in ib.left..ib.right {
@@ -180,7 +188,7 @@ impl TileClip {
                 starts[i] = x == ib.left || self.run_starts(x, y) || other.run_starts(x, y);
             }
         }
-        let mut built = Canvas8::new(ib, 0, Ink::Coverage);
+        let mut built = Canvas8::new(ib, 0);
         built.data.copy_from_slice(&cov);
         let clip_bounds = super::nonzero_bounds(&built)?;
         Some(TileClip::Aa {
@@ -189,6 +197,7 @@ impl TileClip {
             starts,
             inside: true,
             clip_bounds,
+            bw: self.is_bw() && other.is_bw(),
         })
     }
 
@@ -261,7 +270,7 @@ impl Blitter for ClipBlit<'_> {
     fn blit_op(&mut self, op: Op, x: i32, y: i32, width: i32, a: u8) {
         // neither clip blitter overrides blitAntiH2/V2: they arrive as blitAntiH
         let op = if op == Op::Interp { Op::AntiH } else { op };
-        let aa = matches!(self.clip, TileClip::Aa { .. });
+        let aa = !self.clip.is_bw();
         // the clip blitters pass runs on: a region splits where its spans do, an AA clip
         // where its RLE runs begin
         let mut xx = x;
@@ -517,25 +526,31 @@ impl Device<'_> {
                 ir.intersect(&self.clip).map(|_| TileClip::Hole(ir))
             }
             OutClip::InRect(_) => None,
-            OutClip::InRRect(rr) | OutClip::RRect(rr) => self.aa_clip(
+            OutClip::InRRect(rr) | OutClip::RRect(rr) => self.path_clip(
                 &self.map_path(&rrect::rrect_path(rr)),
                 matches!(clip, OutClip::InRRect(_)),
+                true,
             ),
         }
     }
 
-    /// An SkAAClip of a device path within the device clip: `inside` keeps the path (an
-    /// intersect clip), otherwise its outside (a difference clip).
-    pub(super) fn aa_clip(&self, p: &Path, inside: bool) -> Option<TileClip> {
+    /// A device path as a clip within the device clip: `inside` keeps the path (an
+    /// intersect clip), otherwise its outside (a difference clip). It is an SkAAClip, or an
+    /// SkRegion for a polygon that isn't antialiased.
+    pub(super) fn path_clip(&self, p: &Path, inside: bool, aa: bool) -> Option<TileClip> {
         let b = p.bounds()?;
         let ib = round_out(&b).intersect(&self.clip)?;
-        let mut built = Canvas8::new(ib, 0, Ink::Coverage);
+        let mut built = Canvas8::new(ib, 0);
         let mut rec = RunRecorder {
             inner: &mut built,
             bounds: ib,
             starts: vec![false; (ib.width() * ib.height()) as usize],
         };
-        fill_path_ex(p, ib, &mut rec, false, true);
+        if aa {
+            fill_path_ex(p, ib, &mut rec, false, true);
+        } else {
+            crate::raster::fill_polygon(p, ib, &mut rec);
+        }
         let starts = rec.starts;
         let nz = super::nonzero_bounds(&built);
         // SkAAClip::trimBounds: an intersect clip shrinks to its coverage
@@ -551,6 +566,7 @@ impl Device<'_> {
             starts,
             inside,
             clip_bounds,
+            bw: !aa,
         })
     }
 
@@ -666,19 +682,6 @@ impl Device<'_> {
 /// SkScalarRoundToInt
 fn round(v: f32) -> i32 {
     (v + 0.5).floor() as i32
-}
-
-impl Shadow {
-    pub fn new(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
-        Shadow {
-            x,
-            y,
-            blur,
-            spread,
-            color,
-            inset: false,
-        }
-    }
 }
 
 #[cfg(test)]

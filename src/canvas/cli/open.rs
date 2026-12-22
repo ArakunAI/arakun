@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use serde_json::json;
 
-use super::{Ctx, Fail, Res, canvas_state, fetch_frame, find_page, parse};
+use super::{Ctx, Fail, For, Res, canvas_state, fetch_frame, find_page, parse};
 use crate::canvas::client::CanvasState;
 use crate::control::{ActionRequest, Reply, Request};
 
@@ -59,7 +59,7 @@ fn open_with<W: std::io::Write>(
     }
     let canvas = match (a.pos.first(), &frame) {
         (Some(c), _) => c.clone(),
-        (None, Some(f)) => fetch_frame(ctx, f, None)?.value.canvas,
+        (None, Some(f)) => fetch_frame(ctx, f, None, For::Read)?.value.canvas,
         (None, None) => unreachable!("checked above"),
     };
     let state = canvas_state(ctx, &canvas)?.value;
@@ -164,6 +164,7 @@ mod tests {
         Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         }
     }

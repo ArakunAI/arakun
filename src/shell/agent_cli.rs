@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use futures::channel::oneshot;
 use gpui::{App, AppContext as _, Context, SharedString, Window};
 
-use super::sessions::{opencode_draft, status_of};
+use super::sessions::{next_picks, status_of};
 use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, plan, workers_ai};
@@ -314,7 +314,7 @@ impl Shell {
             (vec![(Setting::Model, m.id.to_string())], model.clone())
         } else if model.is_empty() {
             let draft = self.find_env(&env_path).and_then(|e| {
-                opencode_draft(e)
+                next_picks(e, AgentKind::OpenCode)
                     .into_iter()
                     .find(|(s, _)| *s == Setting::Model)
                     .map(|(_, v)| v)

@@ -381,6 +381,9 @@ enum MenuKey {
     Fast(AgentKind, bool),
     /// Back to the agent's default model, reasoning and fast mode.
     Reset(AgentKind),
+    /// Makes the shown model and reasoning the agent's default, or clears it
+    /// when it is that already (`None`).
+    Default(AgentKind, Option<crate::settings::ModelDefault>),
     /// Switches the composer to the agent, with the settings it remembers.
     Agent(AgentKind),
     /// Shows or hides a provider in the rail's usage card.
@@ -3783,6 +3786,7 @@ impl Shell {
             }
             Id::Background => self.save(cx),
             Id::Redacted | Id::HideSecrets => cx.refresh_windows(),
+            Id::DefaultModel(agent) => self.model_default_changed(agent, cx),
             _ => {}
         }
         cx.notify();

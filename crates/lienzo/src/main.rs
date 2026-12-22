@@ -1,4 +1,4 @@
-//! `lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms] [--fonts dir] [--cache dir] [--base url]`
+//! `lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms|settled] [--fonts dir] [--cache dir] [--base url]`
 //!
 //! Renders a page with the embed API (the layout2/paint2 pipeline, the pixels Arakun's
 //! canvas gets). `width`×`height` is the viewport in CSS px; with `--scale 2` the
@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use lienzo::embed::{self, Options};
 
-const USAGE: &str = "usage: lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms] [--fonts dir] [--cache dir] [--base url]";
+const USAGE: &str = "usage: lienzo <in.html> <out.png> <width> <height> [--scale dsf] [--t ms|settled] [--fonts dir] [--cache dir] [--base url]";
 
 /// The latest document time `--t` takes: a day. Animated images step through every frame
 /// up to it, so a time without a bound could run for hours.
@@ -58,6 +58,7 @@ fn parse_args(args: &[String]) -> anyhow::Result<Args> {
                 anyhow::ensure!(s > 0. && s.is_finite(), "--scale must be a positive number");
                 a.scale = Some(s);
             }
+            "--t" if v == "settled" => a.time_ms = lienzo::anim::SETTLED,
             "--t" => {
                 let t: f64 = v.parse()?;
                 anyhow::ensure!(

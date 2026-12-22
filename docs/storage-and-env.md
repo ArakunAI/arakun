@@ -18,8 +18,8 @@ test one `arakun dev` starts, then keeps its own files in that folder.
 If Arakun can't read one of its files, it renames it to `<name>.corrupt-<time>` and
 starts that part fresh. See [First launch](features.md#first-launch) for how to restore it.
 
-What you pick in Settings › General, Privacy and Branches is kept in one file,
-`settings.json` in the same folder, with one section per page. You can back it up, copy
+What you pick in Settings › General, Privacy and Branches, and each agent's default
+model, is kept in one file, `settings.json` in the same folder, with one section per page. You can back it up, copy
 it to another computer or edit it by hand; a setting it leaves out keeps its default.
 A running Arakun reads it again when it changes, except for the two Privacy switches
 and the language, which a hand edit changes at the next start. Older versions kept each of these
@@ -52,7 +52,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions that run without a window | `~/.local/share/arakun/headless/` |
 | The Chats space: the folder its sessions work in, and what they write there | `~/.local/share/arakun/chats/` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `~/.local/share/arakun/memory/` |
-| Your settings from Settings › General, Privacy and Branches | `~/.local/share/arakun/settings.json` |
+| Your settings from Settings › General, Privacy and Branches, and each agent's default model | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `~/.local/share/arakun/extensions.json` |
 | Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed | `~/.local/share/arakun/retired-tabs.json` |

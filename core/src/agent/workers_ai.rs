@@ -64,7 +64,7 @@ pub struct Model {
     pub api: Api,
 }
 
-pub const MODELS: [Model; 4] = [
+pub const MODELS: [Model; 6] = [
     Model {
         id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
         name: "DeepSeek V4.1 Flash",
@@ -109,6 +109,29 @@ pub const MODELS: [Model; 4] = [
         default_effort: "high",
         price: [2.00, 10.00, 0.10],
         cache_write: 2.50,
+        context: 1_000_000,
+        no_null_content: false,
+        api: Api::Anthropic,
+    },
+    // Not benched yet: they start at the API's own default effort.
+    Model {
+        id: "claude-sonnet-5-6",
+        name: "Claude Sonnet 5.6",
+        efforts: &["low", "medium", "high", "xhigh", "max"],
+        default_effort: "medium",
+        price: [2.00, 10.00, 0.10],
+        cache_write: 2.50,
+        context: 1_000_000,
+        no_null_content: false,
+        api: Api::Anthropic,
+    },
+    Model {
+        id: "claude-opus-5-6",
+        name: "Claude Opus 5.6",
+        efforts: &["low", "medium", "high", "xhigh", "max"],
+        default_effort: "medium",
+        price: [4.00, 20.00, 0.20],
+        cache_write: 5.00,
         context: 1_000_000,
         no_null_content: false,
         api: Api::Anthropic,
@@ -3783,6 +3806,17 @@ mod tests {
             ]
         );
         assert!((ds.cost(1_000_000, 0, 0, 1_000_000) - 1.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_5_6_models_go_through_anthropic_at_medium() {
+        for (id, input) in [("claude-sonnet-5-6", 2.), ("claude-opus-5-6", 4.)] {
+            let m = model(id).unwrap();
+            assert_eq!(m.api, Api::Anthropic);
+            assert_eq!(m.effort(None), "medium");
+            assert_eq!(m.price[0], input);
+            assert_eq!(request_body(m, "medium", &[])["model"], id);
+        }
     }
 
     #[test]

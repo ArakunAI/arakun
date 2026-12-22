@@ -3,8 +3,8 @@
 //! when no border, padding or formatting-context boundary separates them.
 
 use super::tree::Kind;
-use super::{Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins};
-use crate::value::Len;
+use super::{Clamp, Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins, marker};
+use crate::value::{Len, Sizing};
 
 pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     let s = ctx.style(n);
@@ -13,21 +13,39 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     let content_w = (w - bpad.h()).clamp_negative_to_zero();
     let new_fc = ctx.is_new_fc(n, space);
     let own = margins(s, space.avail_w);
-    let definite_h = ctx.definite_height(n, space, bpad);
+    let definite_h = ctx.definite_height(n, space, w, bpad);
     let child_cb_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
-    let height_auto = space.fixed_h.is_none() && s.height == Len::Auto;
+    // the margins of the last child collapse through the bottom only when the content
+    // alone gives the height
+    let height_auto = space.fixed_h.is_none() && content_sized(s.height) && !ctx.has_ratio(n);
 
     let mut frag = Frag::new(n, w, Lu(0));
     let collapse_top = !new_fc && bpad.top == Lu(0);
     let collapse_bottom = !new_fc && bpad.bottom == Lu(0) && height_auto;
     let mut top = Strut::of(own.top);
+    // where the child with the first line starts, and the line's baseline from there
+    let mut first_line = None;
     let content_h;
     let mut bottom = Strut::of(own.bottom);
     let mut through = false;
-
-    // the content box's top-left in the BFC (the parent's guess for this box's border
-    // box, or the origin when the box starts its own BFC)
     let co = (ctx.bfc_pos.0 + bpad.left, ctx.bfc_pos.1 + bpad.top);
+    // line-clamp (css-overflow-4 continue: collapse): this box clamps its lines, or it is
+    // inside a container that does. A textarea and a fieldset clamp nothing: their content
+    // is in an inner box of its own
+    let fieldset = ctx.tree.boxes[n]
+        .dom
+        .is_some_and(|d| ctx.tree.elements[d].0 == "fieldset");
+    let own_clamp = if s.control == 6 || fieldset {
+        None
+    } else {
+        own_clamp(ctx, n, space, bpad, co.1)
+    };
+    let clamp = own_clamp.or(space.clamp);
+    let mut lines = 0u32;
+    let mut clamped = false;
+
+    // (co: the content box's top-left in the BFC, the parent's guess for this box's
+    // border box, or the origin when the box starts its own BFC)
     let anon = matches!(ctx.tree.boxes[n].kind, Kind::Anon);
     if ctx.children_inline(n)
         || (anon
@@ -36,15 +54,20 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 .iter()
                 .all(|&c| ctx.tree.boxes[c].is_oof()))
     {
-        let r = inline::layout(ctx, n, content_w, child_cb_h, co);
+        let r = inline::layout(ctx, n, content_w, child_cb_h, co, clamp);
+        lines = r.lines;
+        clamped = r.clamped;
         for p in r.kids {
             frag.place(p.x + bpad.left, p.y + bpad.top, p.frag);
         }
         for (o, x, y) in r.oof {
             frag.oof.push((o, x + bpad.left, y + bpad.top));
         }
+        ctx.place_inline_oof(n, &mut frag, (content_w, child_cb_h));
+        first_line = r.first_baseline.map(|b| (bpad.top, b));
         frag.first_baseline = r.first_baseline.map(|b| b + bpad.top);
         frag.last_baseline = r.last_baseline.map(|b| b + bpad.top);
+        frag.line_baseline = frag.last_baseline;
         content_h = r.height;
         if r.height == Lu(0) && collapse_top && collapse_bottom && !r.has_lines {
             through = true;
@@ -54,8 +77,16 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         let mut pending = Strut::default();
         let mut seen = false;
         let kids: Vec<usize> = ctx.tree.boxes[n].children.clone();
-        for c in kids {
+        for (ki, &c) in kids.iter().enumerate() {
             let cnode = &ctx.tree.boxes[c];
+            // past the clamp point nothing more is shown or takes room, but out-of-flow
+            // boxes still are (at the clamp point's static position)
+            if clamped || clamp.is_some_and(|c| lines >= c.lines) {
+                if cnode.is_oof() {
+                    frag.oof.push((c, bpad.left, bpad.top + y + pending.sum()));
+                }
+                continue;
+            }
             if cnode.is_oof() {
                 // static position: where the next in-flow block's border box would start
                 let off = if !seen && collapse_top {
@@ -63,7 +94,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 } else {
                     pending.sum()
                 };
-                frag.oof.push((c, bpad.left, bpad.top + y + off));
+                // in a right-to-left block the static position is the content box's right
+                // edge
+                if ctx.style(n).rtl {
+                    ctx.oof_rtl.insert(c);
+                    frag.oof.push((c, w - bpad.right, bpad.top + y + off));
+                } else {
+                    frag.oof.push((c, bpad.left, bpad.top + y + off));
+                }
                 continue;
             }
             if cnode.is_float() {
@@ -87,6 +125,9 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             // a container's text-align: -webkit-center / -webkit-right also moves block
             // children whose margins are not auto (the <center> element)
             let legacy = ctx.style(n).text_align.as_str();
+            // in a right-to-left container an over-constrained box keeps its right margin
+            // (and overflows to the left)
+            let rtl = ctx.style(n).rtl;
             // horizontal position with auto margins (ResolveInlineAutoMargins) in an
             // inline range of the given size
             let left_margin = |cw: Lu, range: Lu| {
@@ -99,6 +140,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                     cm.left + (free / 2).clamp_negative_to_zero()
                 } else if !auto_r && legacy == "-webkit-right" {
                     cm.left + free.clamp_negative_to_zero()
+                } else if !auto_r && rtl {
+                    cm.left + free
                 } else {
                     cm.left
                 }
@@ -110,6 +153,16 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                 None
             };
             let child_fc = ctx.own_bfc(c, &child_space);
+            // lines in the same block formatting context count toward the clamp
+            let counts = !child_fc;
+            if let Some(cl) = clamp.filter(|_| counts) {
+                let more = cl.more || kids[ki + 1..].iter().any(|&k| has_content(ctx, k));
+                child_space.clamp = Some(Clamp {
+                    lines: cl.lines.saturating_sub(lines),
+                    more,
+                    ..cl
+                });
+            }
             // where the border box goes if its top margin collapses as usual
             let hyp_top = |top: Strut| {
                 let mut m = pending;
@@ -204,6 +257,10 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
                     gy = cy;
                 }
             }
+            if counts && clamp.is_some() {
+                lines += laid.lines;
+                clamped |= laid.clamped;
+            }
             let (rx, ry) = ctx.relative_offset(c, content_w, child_cb_h);
             // clearance or floats pushed it below where its margins would put it
             let cleared = cy > hyp_top(laid.top);
@@ -227,10 +284,19 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             if frag.first_baseline.is_none()
                 && let Some(b) = laid.frag.first_baseline
             {
+                first_line = Some((bpad.top + cy, b));
                 frag.first_baseline = Some(bpad.top + cy + b);
             }
             if let Some(b) = laid.frag.last_baseline {
                 frag.last_baseline = Some(bpad.top + cy + b);
+            }
+            let on_line = if ctx.style(c).scrolls() {
+                Some(laid.frag.h + cm.bottom)
+            } else {
+                laid.frag.line_baseline
+            };
+            if let Some(b) = on_line {
+                frag.line_baseline = Some(bpad.top + cy + b);
             }
             y = cy + laid.frag.h;
             frag.place(bpad.left + opp_x + ml + rx, bpad.top + cy + ry, laid.frag);
@@ -254,19 +320,26 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             content_h = y + pending.sum();
         }
     }
-    // a formatting context root grows to contain its floats
     let mut content_h = content_h;
+    if s.list_item {
+        let content = (bpad.left, bpad.top, content_w);
+        let (moved, alone) = marker::place(ctx, n, &mut frag, content, first_line);
+        content_h = (content_h + moved).max(alone);
+        through &= alone == Lu(0);
+    }
+    // a formatting context root grows to contain its floats
     if new_fc && let Some(b) = ctx.excl.max_bottom() {
         content_h = content_h.max(b - co.1);
     }
     // a textarea's auto height shows `rows` lines (LayoutTextControlMultiLine)
-    if s.control == 6 && s.height == Len::Auto {
+    if s.control == 6 && content_sized(s.height) {
         let m = ctx.fonts.metrics(&super::font_spec(s));
-        content_h = Lu::from_int(
-            s.control_rows as i32 * inline::line_height(s, &m).to_f32().round() as i32,
-        );
+        content_h = inline::line_height(s, &m) * s.control_rows as i32;
     }
-    let h = ctx.block_size(n, space, content_h, bpad);
+    if matches!(s.control, 3 | 4) && !s.appearance_none {
+        content_h = super::CHECK_SIZE;
+    }
+    let h = ctx.block_size(n, space, w, content_h, bpad);
     if through && (h != Lu(0) || s.min_height != Len::Auto && h != Lu(0)) {
         through = false;
     }
@@ -279,33 +352,145 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     // text fields, buttons and selects center their content block vertically
     // (LayoutTextControlSingleLine's inner editor, the button's anonymous flex box)
     if matches!(s.control, 1 | 2 | 5) {
-        let free = (h - bpad.v() - content_h).clamp_negative_to_zero();
+        let free = h - bpad.v() - content_h;
+        // only a text field's line may stick out at both ends
+        let free = if s.control == 1 {
+            free
+        } else {
+            free.clamp_negative_to_zero()
+        };
         let shift = free / 2;
-        if shift > Lu(0) {
+        if shift != Lu(0) {
             for k in &mut frag.kids {
                 k.y += shift;
             }
             frag.first_baseline = frag.first_baseline.map(|b| b + shift);
             frag.last_baseline = frag.last_baseline.map(|b| b + shift);
+            frag.line_baseline = frag.line_baseline.map(|b| b + shift);
         }
     }
-    if (s.overflow_hidden || ctx.is_inline_block(n)) && s.control == 0 {
-        // the last-line baseline of an inline-block, unless it clips (then the margin edge);
-        // a form control keeps its text's baseline
-        if s.overflow_hidden {
-            frag.last_baseline = None;
-        }
-    }
+    // the clamp ends inside a clamping box; its container's own clamp goes on
+    let clamped = clamped && own_clamp.is_none();
     Laid {
         frag,
         top,
         bottom,
         through,
+        lines,
+        clamped,
+    }
+}
+
+/// Whether a height is the content's: auto, or a keyword that means the same in the
+/// block direction.
+fn content_sized(h: Len) -> bool {
+    matches!(h, Len::Auto | Len::Size(_)) && h != Len::Size(Sizing::Stretch)
+}
+
+/// The clamp box `n` starts: line-clamp's line count, or for line-clamp: auto the
+/// bottom of its content box at its max-height (else its height), in BFC coordinates.
+fn own_clamp(
+    ctx: &Ctx,
+    n: usize,
+    space: &Space,
+    bpad: super::Sides,
+    content_top: Lu,
+) -> Option<Clamp> {
+    let s = ctx.style(n);
+    if let Some(lines) = s.clamp_lines() {
+        return Some(Clamp {
+            lines,
+            bottom: None,
+            more: false,
+        });
+    }
+    if !s.line_clamp_auto || s.multicol {
+        return None;
+    }
+    let limit = [s.max_height, s.height]
+        .into_iter()
+        .find_map(|l| super::len_lu(l, space.cb_h))?;
+    let content = if s.box_sizing_border {
+        (limit - bpad.v()).clamp_negative_to_zero()
+    } else {
+        limit
+    };
+    Some(Clamp {
+        lines: u32::MAX,
+        bottom: Some(content_top + content),
+        more: false,
+    })
+}
+
+/// Whether box `c` (an in-flow sibling after the clamp point) has anything to show.
+fn has_content(ctx: &Ctx, c: usize) -> bool {
+    let b = &ctx.tree.boxes[c];
+    if b.is_oof() {
+        return false;
+    }
+    match &b.kind {
+        Kind::Text(t) => !t.trim().is_empty(),
+        // an anonymous block or an inline box (the part of a split inline after its
+        // last block) with only white space in it shows nothing
+        Kind::Anon => b.children.iter().any(|&k| has_content(ctx, k)),
+        Kind::Element if b.style.display == crate::style::Display::Inline => {
+            b.children.iter().any(|&k| has_content(ctx, k))
+        }
+        Kind::Element => !b.children.is_empty(),
+        _ => true,
     }
 }
 
 impl Ctx<'_> {
     pub fn is_inline_block(&self, n: usize) -> bool {
         self.style(n).display == crate::style::Display::InlineBlock
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{geometry_of, nth_rect};
+
+    fn size(html: &str, tag: &str) -> [f64; 2] {
+        let html = format!("<body style='margin:0;width:600px'>{html}");
+        let r = nth_rect(&geometry_of(&html, 800, 600), tag, 0);
+        [r[2], r[3]]
+    }
+
+    #[test]
+    fn a_block_control_shrinks_to_fit() {
+        for (html, tag) in [
+            ("<input>", "input"),
+            ("<button>ok</button>", "button"),
+            ("<select><option>ok</select>", "select"),
+            ("<textarea></textarea>", "textarea"),
+        ] {
+            let inline = size(html, tag)[0];
+            let block = html.replacen('>', " style='display:block'>", 1);
+            assert!(inline < 300., "{tag}: {inline}");
+            assert_eq!(size(&block, tag)[0], inline, "{tag}");
+        }
+    }
+
+    #[test]
+    fn a_textarea_is_as_tall_as_its_rows() {
+        let height = |rows: &str, text: &str| {
+            let html = format!(
+                "<textarea {rows} style='line-height:20px;padding:0;border:0'>{text}</textarea>"
+            );
+            size(&html, "textarea")[1]
+        };
+        assert_eq!(height("", ""), 40.);
+        assert_eq!(height("rows=5", ""), 100.);
+        // what is typed does not change it
+        assert_eq!(height("rows=1", "a\nb\nc"), 20.);
+    }
+
+    #[test]
+    fn padding_does_not_grow_a_checkbox_or_a_radio() {
+        for kind in ["checkbox", "radio"] {
+            let html = format!("<input type={kind} style='padding:20px'>");
+            assert_eq!(size(&html, "input"), [13., 13.], "{kind}");
+        }
     }
 }

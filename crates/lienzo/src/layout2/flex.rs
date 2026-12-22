@@ -7,7 +7,7 @@
 use super::tree::Kind;
 use super::{Ctx, Frag, Lu, Sides, Space, bp, len_lu, margins};
 use crate::style::Display;
-use crate::value::Len;
+use crate::value::{Len, Sizing};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Align {
@@ -105,9 +105,53 @@ pub enum Dist {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Pos {
+    FlexStart,
+    FlexEnd,
+    /// of the writing direction
     Start,
-    Center,
     End,
+    Left,
+    Right,
+    Center,
+}
+
+/// How a flex axis runs against the page: right and down unless flipped.
+#[derive(Clone, Copy)]
+pub struct Axis {
+    /// main or cross start is the right or bottom edge
+    flipped: bool,
+    /// the horizontal axis of a right-to-left container
+    rtl: bool,
+    horizontal: bool,
+}
+
+impl Axis {
+    /// Whether a position is at the right or bottom edge.
+    fn at_end(self, pos: Pos) -> bool {
+        match pos {
+            Pos::FlexStart | Pos::Center => self.flipped,
+            Pos::FlexEnd => !self.flipped,
+            Pos::Start => self.rtl,
+            Pos::End => !self.rtl,
+            // on a vertical axis these are start
+            Pos::Left => false,
+            Pos::Right => self.horizontal,
+        }
+    }
+}
+
+/// The main and cross axes of a flex container.
+fn axes(s: &crate::style::Computed) -> (Axis, Axis) {
+    let row = !s.flex_direction_column;
+    let axis = |inline: bool, reversed: bool| Axis {
+        flipped: reversed != (inline && s.rtl),
+        rtl: inline && s.rtl,
+        horizontal: inline,
+    };
+    (
+        axis(row, s.flex_reverse),
+        axis(!row, s.flex_wrap_reverse && s.flex_wrap),
+    )
 }
 
 pub fn parse_content(v: Option<&str>) -> (Dist, Pos) {
@@ -117,56 +161,56 @@ pub fn parse_content(v: Option<&str>) -> (Dist, Pos) {
         .trim_start_matches("safe ")
         .trim_start_matches("unsafe ")
     {
-        "space-between" => (Dist::Between, Pos::Start),
-        "space-around" => (Dist::Around, Pos::Start),
-        "space-evenly" => (Dist::Evenly, Pos::Start),
-        "stretch" => (Dist::Stretch, Pos::Start),
+        "space-between" => (Dist::Between, Pos::FlexStart),
+        "space-around" => (Dist::Around, Pos::FlexStart),
+        "space-evenly" => (Dist::Evenly, Pos::FlexStart),
+        "stretch" => (Dist::Stretch, Pos::FlexStart),
         "center" => (Dist::Default, Pos::Center),
-        "end" | "flex-end" | "right" => (Dist::Default, Pos::End),
-        _ => (Dist::Default, Pos::Start),
+        "flex-end" => (Dist::Default, Pos::FlexEnd),
+        "start" => (Dist::Default, Pos::Start),
+        "end" => (Dist::Default, Pos::End),
+        "left" => (Dist::Default, Pos::Left),
+        "right" => (Dist::Default, Pos::Right),
+        _ => (Dist::Default, Pos::FlexStart),
     }
 }
 
-/// InitialContentPositionOffset.
-pub fn initial_offset(d: (Dist, Pos), free: Lu, n: usize, reverse: bool) -> Lu {
+/// InitialContentPositionOffset, from the left or top edge.
+fn initial_offset((dist, pos): (Dist, Pos), free: Lu, n: usize, axis: Axis) -> Lu {
     let n = n as i32;
-    match d.0 {
-        Dist::Between | Dist::Stretch => {
-            if d.0 == Dist::Between && free > Lu(0) && n > 1 {
-                return Lu(0);
-            }
-            return if reverse { free } else { Lu(0) };
-        }
-        Dist::Around => {
-            if free > Lu(0) && n > 0 {
-                return free / (2 * n);
-            }
-            return (free / 2).clamp_negative_to_zero();
-        }
-        Dist::Evenly => {
-            if free > Lu(0) && n > 0 {
-                return free / (n + 1);
-            }
-            return (free / 2).clamp_negative_to_zero();
-        }
-        Dist::Default => {}
+    let packed = if axis.at_end(pos) { free } else { Lu(0) };
+    match dist {
+        Dist::Between if free > Lu(0) && n > 1 => Lu(0),
+        Dist::Around if free > Lu(0) && n > 0 => free / (2 * n),
+        Dist::Evenly if free > Lu(0) && n > 0 => free / (n + 1),
+        Dist::Around | Dist::Evenly => (free / 2).clamp_negative_to_zero(),
+        Dist::Between | Dist::Stretch => packed,
+        Dist::Default if pos == Pos::Center => free / 2,
+        Dist::Default => packed,
     }
-    match d.1 {
-        Pos::Center => free / 2,
-        Pos::End => {
-            if reverse {
-                Lu(0)
-            } else {
-                free
-            }
+}
+
+/// An item's align-self against the page: Start is the top or left edge.
+fn align_item(ctx: &Ctx, container: usize, item: usize, cross: Axis) -> Align {
+    let own = ctx.style(item).align_self.as_deref();
+    let v = own
+        .filter(|v| *v != "auto")
+        .or(ctx.style(container).align_items.as_deref())
+        .unwrap_or("normal");
+    let edge = |pos: Pos| {
+        if cross.at_end(pos) {
+            Align::End
+        } else {
+            Align::Start
         }
-        Pos::Start => {
-            if reverse {
-                free
-            } else {
-                Lu(0)
-            }
-        }
+    };
+    let word = v.rsplit(' ').next().unwrap_or(v);
+    match word {
+        "flex-start" => edge(Pos::FlexStart),
+        "flex-end" => edge(Pos::FlexEnd),
+        "start" | "self-start" => edge(Pos::Start),
+        "end" | "self-end" => edge(Pos::End),
+        _ => parse_align(v),
     }
 }
 
@@ -325,10 +369,28 @@ pub fn min_max(ctx: &mut Ctx, n: usize) -> (Lu, Lu) {
     let row = !s.flex_direction_column;
     let items = ordered_items(ctx, n);
     let (_, col_gap) = gaps(ctx, n, Lu(0), None);
+    // a row of its own definite height gives its items' widths through their ratios
+    let bpad = bp(s, Lu(0));
+    let inner_h = ctx
+        .resolve_height(s.height, s, None, bpad)
+        .filter(|_| row)
+        .map(|h| (ctx.clamp_height(n, h, None, bpad) - bpad.v()).clamp_negative_to_zero());
     let mut mn = Lu(0);
     let mut mx = Lu(0);
     for (i, &c) in items.iter().enumerate() {
-        let (a, b) = ctx.contribution(c, Lu(0));
+        let cs = ctx.style(c);
+        let stretched = inner_h.filter(|_| {
+            !s.flex_wrap
+                && cs.height == Len::Auto
+                && align_self(ctx, n, c) == Align::Stretch
+                && cs.margin[0] != Len::Auto
+                && cs.margin[2] != Len::Auto
+        });
+        let stretched = stretched.map(|h| {
+            let h = h - margins(cs, Lu(0)).v();
+            ctx.clamp_height(c, h, inner_h, bp(cs, Lu(0)))
+        });
+        let (a, b) = ctx.contribution_at(c, Lu(0), inner_h, stretched);
         if row {
             let g = if i > 0 { col_gap } else { Lu(0) };
             mx += b + g;
@@ -348,12 +410,12 @@ pub fn min_max(ctx: &mut Ctx, n: usize) -> (Lu, Lu) {
 pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     let s = ctx.style(n);
     let row = !s.flex_direction_column;
-    let reverse = s.flex_reverse;
+    let (main_axis, cross_axis) = axes(s);
     let multi = s.flex_wrap;
     let w = ctx.inline_size(n, space);
     let bpad = bp(s, space.avail_w);
     let inner_w = (w - bpad.h()).clamp_negative_to_zero();
-    let definite_h = ctx.definite_height(n, space, bpad);
+    let definite_h = ctx.definite_height(n, space, w, bpad);
     let inner_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
     let (row_gap, col_gap) = gaps(ctx, n, inner_w, inner_h);
     let (gap_items, gap_lines) = if row {
@@ -368,11 +430,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         let cs = ctx.style(c);
         let m = margins(cs, inner_w);
         let cbp = bp(cs, inner_w);
-        let align = align_self(ctx, n, c);
+        let align = align_item(ctx, n, c, cross_axis);
         let main_bp = if row { cbp.h() } else { cbp.v() };
         let is_replaced = matches!(ctx.tree.boxes[c].kind, Kind::Replaced(_));
         // the space for measuring the item when its main size is its content
-        let cross_stretch_w = if !row && align == Align::Stretch && cs.width == Len::Auto {
+        let auto_margin =
+            |a: usize, b: usize| cs.margin[a] == Len::Auto || cs.margin[b] == Len::Auto;
+        let stretches = align == Align::Stretch && !auto_margin(1, 3) && cs.width == Len::Auto;
+        let cross_stretch_w = if !row && stretches {
             Some(ctx.clamp_width(c, inner_w - m.h(), inner_w, cbp))
         } else {
             None
@@ -386,6 +451,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: !row,
+            clamp: None,
         };
         // flex base size (border box)
         let basis = cs.flex_basis;
@@ -396,55 +462,97 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                 ctx.resolve_height(l, cs, inner_h, cbp)
             }
         };
-        let content_main = |ctx: &mut Ctx| -> Lu {
-            if row {
-                if is_replaced {
-                    ctx.replaced_size(c, &measure_space).0
-                } else {
-                    ctx.min_max(c).1
-                }
-            } else {
-                let laid = ctx.layout(c, &measure_space);
-                laid.frag.intrinsic_h
+        // a length, or a keyword measured from the item's contents
+        let main_size = |ctx: &mut Ctx, l: Len| -> Option<Lu> {
+            match l {
+                Len::Size(Sizing::Stretch) if !row => main_len(ctx, l),
+                Len::Size(_) if is_replaced => Some(ctx.replaced_content(c, &measure_space, row)),
+                Len::Size(_) if row => ctx.width_of(c, l, inner_w, cbp),
+                Len::Size(_) => Some(ctx.layout(c, &measure_space).frag.intrinsic_h),
+                _ => main_len(ctx, l),
             }
         };
-        let base_border = match main_len(ctx, basis) {
+        // a definite cross size transfers through the aspect ratio: the item's height, or
+        // the single line's that it stretches to
+        let stretched_h = inner_h
+            .filter(|_| row && !multi && align == Align::Stretch && cs.height == Len::Auto)
+            .filter(|_| !auto_margin(0, 2))
+            .map(|h| ctx.clamp_height(c, h - m.v(), inner_h, cbp));
+        let replaced_main = |ctx: &Ctx| {
+            let space = Space {
+                fixed_h: stretched_h,
+                ..measure_space
+            };
+            ctx.replaced_content(c, &space, row)
+        };
+        let content_main = |ctx: &mut Ctx| -> Lu {
+            if is_replaced {
+                return replaced_main(ctx);
+            }
+            if row {
+                let h = ctx
+                    .resolve_height(cs.height, cs, inner_h, cbp)
+                    .map(|h| ctx.clamp_height(c, h, inner_h, cbp))
+                    .or(stretched_h);
+                match h.and_then(|h| ctx.width_from_height(c, h, cbp)) {
+                    Some(w) => w,
+                    None => {
+                        let w = ctx.min_max(c).1;
+                        ctx.clamp_transferred(c, w, inner_h, cbp)
+                    }
+                }
+            } else {
+                let w = ctx.inline_size(c, &measure_space);
+                match ctx.height_from_width(c, w, cbp) {
+                    Some(h) if cs.height == Len::Auto => h,
+                    _ => ctx.layout(c, &measure_space).frag.intrinsic_h,
+                }
+            }
+        };
+        // a percentage of a main size nobody knows yet is the content's, not the item's
+        // own size
+        let basis = match basis {
+            Len::Auto if row => cs.width,
+            Len::Auto => cs.height,
+            basis => basis,
+        };
+        let base_border = match main_size(ctx, basis) {
             Some(v) => v,
-            None => match main_len(ctx, if row { cs.width } else { cs.height }) {
-                Some(v) => v,
-                None => content_main(ctx),
-            },
+            None => content_main(ctx),
         };
         let base = (base_border - main_bp).clamp_negative_to_zero();
         // the automatic minimum size
         let min_spec = if row { cs.min_width } else { cs.min_height };
         let max_spec = if row { cs.max_width } else { cs.max_height };
         let mut min_b = match min_spec {
-            Len::Auto if !cs.overflow_hidden => {
+            Len::Auto if !cs.scrolls() => {
                 let specified =
                     main_len(ctx, if row { cs.width } else { cs.height }).unwrap_or(Lu::MAX);
                 let content = if specified <= base_border && cs.flex_shrink == 0.0 {
                     Lu::MAX
                 } else if row {
                     if is_replaced {
-                        ctx.replaced_size(c, &measure_space).0
+                        replaced_main(ctx)
                     } else {
-                        ctx.min_max(c).0
+                        let w = ctx.min_max(c).0;
+                        ctx.clamp_transferred(c, w, inner_h, cbp)
                     }
+                } else if is_replaced {
+                    replaced_main(ctx)
                 } else {
-                    let laid = ctx.layout(c, &measure_space);
-                    laid.frag.intrinsic_h
+                    // what is inside, even past the height an aspect ratio gives
+                    ctx.layout(c, &measure_space).frag.intrinsic_h
                 };
                 let mut v = specified.min(content);
                 // the content size suggestion is capped by the max size
-                if let Some(mx) = main_len(ctx, max_spec) {
+                if let Some(mx) = main_size(ctx, max_spec) {
                     v = v.min(mx);
                 }
                 v
             }
-            _ => main_len(ctx, min_spec).unwrap_or(Lu(0)),
+            _ => main_size(ctx, min_spec).unwrap_or(Lu(0)),
         };
-        let max_b = main_len(ctx, max_spec).unwrap_or(Lu::MAX);
+        let max_b = main_size(ctx, max_spec).unwrap_or(Lu::MAX);
         min_b = min_b.max(main_bp);
         let min = (min_b - main_bp).clamp_negative_to_zero();
         let max = if max_b == Lu::MAX {
@@ -511,6 +619,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                         fixed_h: None,
                         ..*space
                     },
+                    w,
                     max_sum,
                     bpad,
                 );
@@ -528,6 +637,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         free: Lu,
         cross: Lu,
         major_ascent: Lu,
+        /// from the top of the baseline-aligned items to their bottom
+        baseline_group: Lu,
         auto_margins: u32,
     }
     let mut flines: Vec<Line> = Vec::new();
@@ -555,12 +666,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             let size = if row { f.h } else { f.w };
             let mut outer = size + if row { it.m.v() } else { it.m.h() };
             if baseline {
-                let b = if it.align == Align::LastBaseline {
-                    f.last_baseline
-                } else {
-                    f.first_baseline
-                };
-                let asc = (if row { it.m.top } else { it.m.left }) + b.unwrap_or(size);
+                let asc = cross_ascent(it, &f, row);
                 let desc = outer - asc;
                 max_asc = max_asc.max(asc);
                 max_desc = max_desc.max(desc);
@@ -575,6 +681,11 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             free,
             cross,
             major_ascent: max_asc,
+            baseline_group: if max_asc == Lu::MIN {
+                Lu(0)
+            } else {
+                max_asc + max_desc
+            },
             auto_margins: autos,
         });
     }
@@ -587,7 +698,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     } else {
         max_sum
     };
-    let h = ctx.block_size(n, space, intrinsic_content, bpad);
+    let h = ctx.block_size(n, space, w, intrinsic_content, bpad);
     let mut frag = Frag::new(n, w, h);
     frag.intrinsic_h = intrinsic_content + bpad.v();
     let cross_content = if row {
@@ -615,8 +726,12 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     }
     let mut between_lines = distribution(align_content, cross_free, flines.len());
     let mut line_offset = (if row { bpad.top } else { bpad.left })
-        + initial_offset(align_content, cross_free, flines.len(), false);
+        + initial_offset(align_content, cross_free, flines.len(), cross_axis);
     let justify = parse_content(s.justify_content.as_deref());
+    // the lines from the top or left: a reversed cross axis stacks them the other way
+    if cross_axis.flipped {
+        flines.reverse();
+    }
     let nlines = flines.len();
     for (li, l) in flines.iter().enumerate() {
         let apply_auto = l.auto_margins > 0 && l.free > Lu(0);
@@ -629,8 +744,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         let count = l.end - l.start;
         let mut between = distribution(justify, free, count);
         let mut main = (if row { bpad.left } else { bpad.top })
-            + initial_offset(justify, free, count, reverse);
-        let idx: Vec<usize> = if reverse {
+            + initial_offset(justify, free, count, main_axis);
+        let idx: Vec<usize> = if main_axis.flipped {
             (l.start..l.end).rev().collect()
         } else {
             (l.start..l.end).collect()
@@ -697,16 +812,19 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             } else {
                 match it.align {
                     Align::Center => space_c / 2,
+                    // what does not stretch stays at the cross start
+                    Align::Stretch if cross_axis.flipped => space_c,
                     Align::Start | Align::Stretch => Lu(0),
                     Align::End => space_c,
                     Align::Baseline | Align::LastBaseline => {
-                        let b = if it.align == Align::LastBaseline {
-                            f.last_baseline
+                        let asc = cross_ascent(it, &f, row);
+                        // first baselines sit at the cross start, last ones at the end
+                        let start = if cross_axis.flipped == (it.align == Align::Baseline) {
+                            l.cross - l.baseline_group
                         } else {
-                            f.first_baseline
+                            Lu(0)
                         };
-                        let asc = (if row { it.m.top } else { it.m.left }) + b.unwrap_or(size);
-                        l.major_ascent - asc
+                        start + l.major_ascent - asc
                     }
                 }
             };
@@ -737,16 +855,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     for c in ctx.tree.boxes[n].children.clone() {
         if ctx.tree.boxes[c].is_oof() {
             let main = match parse_content(s.justify_content.as_deref()) {
-                (Dist::Around | Dist::Evenly, _) => 1,
-                (Dist::Between | Dist::Stretch, _) => 0,
-                (_, Pos::Center) => 1,
-                (_, Pos::End) => 2,
-                _ => 0,
+                (Dist::Around | Dist::Evenly, _) | (Dist::Default, Pos::Center) => 1,
+                (_, pos) => 2 * main_axis.at_end(pos) as u8,
             };
-            let main = if reverse { 2 - main } else { main };
-            let cross = match align_self(ctx, n, c) {
+            let cross = match align_item(ctx, n, c, cross_axis) {
                 Align::Center => 1,
                 Align::End => 2,
+                Align::Stretch | Align::Baseline if cross_axis.flipped => 2,
+                Align::LastBaseline if !cross_axis.flipped => 2,
                 _ => 0,
             };
             let (ex, ey) = if row { (main, cross) } else { (cross, main) };
@@ -760,6 +876,20 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     }
     let _ = Display::Flex;
     frag
+}
+
+/// From an item's cross margin edge (top or left) to the baseline it is aligned by. A
+/// column's is its items' left edge.
+fn cross_ascent(it: &Item, f: &Frag, row: bool) -> Lu {
+    if !row {
+        return it.m.left;
+    }
+    let b = if it.align == Align::LastBaseline {
+        f.last_baseline
+    } else {
+        f.first_baseline
+    };
+    it.m.top + b.unwrap_or(f.h)
 }
 
 /// BuildSpaceForLayout: the flexed main size fixed, the cross size stretched when the
@@ -802,6 +932,7 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            clamp: None,
         }
     } else {
         let fixed_w = match (stretch, cross_known) {
@@ -817,13 +948,14 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            clamp: None,
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{geometry_of, rect};
+    use super::super::tests::{geometry_of, nth_rect};
 
     #[test]
     fn auto_cross_margin_overrides_align_self() {
@@ -833,6 +965,100 @@ mod tests {
             400,
             300,
         );
-        assert_eq!(rect(&geo, "p", 0)[1], 80.);
+        assert_eq!(nth_rect(&geo, "p", 0)[1], 80.);
+    }
+
+    fn boxes(css: &str, items: &str) -> Vec<[f64; 4]> {
+        let html = format!("<body style='margin:0'><div style='display:flex;{css}'>{items}</div>");
+        let geo = geometry_of(&html, 400, 300);
+        geo.iter()
+            .filter(|(t, _)| t == "p")
+            .map(|(_, r)| *r)
+            .collect()
+    }
+
+    #[test]
+    fn wrap_reverse_stacks_lines_from_the_cross_end() {
+        let p = "<p style='margin:0;width:60px;height:20px'></p>";
+        let found = boxes(
+            "flex-wrap:wrap-reverse;align-content:flex-start;width:100px;height:100px",
+            &p.repeat(2),
+        );
+        assert_eq!([found[0][1], found[1][1]], [80., 60.]);
+    }
+
+    #[test]
+    fn a_right_to_left_row_starts_on_the_right() {
+        let p = "<p style='margin:0;width:20px;height:20px'></p>";
+        let found = boxes("direction:rtl;width:200px", &p.repeat(2));
+        assert_eq!([found[0][0], found[1][0]], [180., 160.]);
+    }
+
+    #[test]
+    fn start_and_left_ignore_that_the_row_is_reversed() {
+        let p = "<p style='margin:0;width:20px;height:20px'></p>";
+        for (justify, want) in [
+            ("flex-start", [180., 160.]),
+            ("start", [20., 0.]),
+            ("left", [20., 0.]),
+        ] {
+            let css = format!("flex-direction:row-reverse;width:200px;justify-content:{justify}");
+            let found = boxes(&css, &p.repeat(2));
+            assert_eq!([found[0][0], found[1][0]], want, "{justify}");
+        }
+    }
+
+    #[test]
+    fn content_taller_than_the_aspect_ratio_is_the_automatic_minimum() {
+        let item = |min: &str| {
+            let items = format!(
+                "<p style='margin:0;aspect-ratio:2;{min}'><span style='display:block;height:80px'></span></p>"
+            );
+            boxes("flex-direction:column;width:100px;height:300px", &items)[0]
+        };
+        assert_eq!(item("")[3], 80.);
+        assert_eq!(item("min-height:0")[3], 50.);
+    }
+
+    #[test]
+    fn a_form_field_with_a_percentage_width_lets_its_container_shrink() {
+        for (tag, field) in [
+            ("input", "<input size=40 STYLE>"),
+            ("textarea", "<textarea cols=40 STYLE></textarea>"),
+            (
+                "select",
+                "<select STYLE><option>a very long option that needs a lot of room</select>",
+            ),
+        ] {
+            // the wrapper's automatic minimum is its min-content size
+            let widths = |css: &str| {
+                let field = field.replace("STYLE", &format!("style='{css}'"));
+                let html = format!(
+                    "<body style='margin:0'><div style='display:flex;width:100px'><div>{field}</div><p style='margin:0;width:50px;flex:none'></p></div>"
+                );
+                let geo = geometry_of(&html, 400, 300);
+                (nth_rect(&geo, "div", 1)[2], nth_rect(&geo, tag, 0)[2])
+            };
+            assert!(widths("").0 > 100., "{tag}");
+            assert_eq!(
+                widths("box-sizing:border-box;width:100%"),
+                (50., 50.),
+                "{tag}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_image_with_a_percentage_width_lets_its_container_shrink() {
+        // a 200×10 green image beside a 50px black box in 100px
+        let px = |css: &str| {
+            let html = format!(
+                "<body style='margin:0;background:white'><div style='display:flex;width:100px'><div><img style='display:block;height:10px;{css}' src=\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='10'><rect width='200' height='10' fill='green'/></svg>\"></div><p style='margin:0;width:50px;height:10px;flex:none;background:black'></p></div>"
+            );
+            let r = crate::embed::render_html(&html, 300, 20, &Default::default());
+            [45, 55, 205].map(|x| r.pixels[(5 * r.width + x) as usize] & 0xFF_FFFF)
+        };
+        assert_eq!(px(""), [0x00_8000, 0x00_8000, 0]);
+        assert_eq!(px("width:100%"), [0x00_8000, 0, 0xFF_FFFF]);
     }
 }

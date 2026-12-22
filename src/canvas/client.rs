@@ -305,6 +305,35 @@ pub struct Applied {
     pub results: Vec<OpResult>,
 }
 
+/// One op as a canvas's log keeps it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LoggedOp {
+    pub seq: u64,
+    /// Milliseconds since the epoch.
+    #[serde(default)]
+    pub at: u64,
+    /// The id the sender gave: `cli-…` for one `arakun canvas` run, `app-…` for the
+    /// Canvas tab.
+    #[serde(default)]
+    pub client: Option<String>,
+    /// The account that sent it.
+    #[serde(default)]
+    pub account: Option<String>,
+    /// The op as applied, with the ids the server made filled in.
+    pub op: Value,
+}
+
+/// The ops after a seq. `reset` means some of them are gone: the log keeps only the
+/// last ones, and an import starts it over.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OpLog {
+    pub seq: u64,
+    #[serde(default)]
+    pub reset: bool,
+    #[serde(default)]
+    pub ops: Vec<LoggedOp>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Asset {
     pub url: String,
@@ -551,6 +580,11 @@ impl Client {
         }
     }
 
+    /// Whether the session is the app's, from the keyring or the cache beside it.
+    pub(crate) fn shared_session(&self) -> bool {
+        self.shared_session
+    }
+
     /// The session, for the canvas's WebSocket handshake. Never print it.
     pub(crate) fn session(&self) -> &str {
         &self.session
@@ -609,6 +643,13 @@ impl Client {
         })
     }
 
+    /// A frame as it was at `seq`, which the server rebuilds from its versions and log.
+    /// Costs like a write: ask only for what the log here can't tell (`oplog::shown_at`).
+    pub fn frame_at(&self, id: &str, canvas: &str, seq: u64) -> Result<Frame> {
+        let path = format!("{}&at={seq}", frame_path(id, Some(canvas), false));
+        decode(self.call_json("GET", &path, Body::None)?)
+    }
+
     /// Only a frame's source (HTML or Rhai).
     pub fn frame_source(&self, id: &str, canvas: Option<&str>) -> Result<String> {
         let (status, bytes) = self.call("GET", &frame_path(id, canvas, true), &Body::None)?;
@@ -644,11 +685,29 @@ impl Client {
         })
     }
 
-    /// Deletes a canvas for good (owner only); the server keeps a last snapshot. Only
-    /// the end-to-end test uses it so far, to clean up its canvas.
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// Deletes a canvas for good (owner only); the server keeps a last snapshot:
+    /// `{deleted, snapshot:{id, seq, key}}`.
     pub fn delete_canvas(&self, canvas: &str) -> Result<Value> {
         self.call_json("DELETE", &format!("/canvases/{}", seg(canvas)), Body::None)
+    }
+
+    /// Saves the whole canvas as a version on the server: `{id, seq, bytes}`.
+    pub fn snapshot(&self, canvas: &str, label: Option<&str>) -> Result<Value> {
+        let body = match label {
+            Some(l) => Body::Json(json!({"label": l}).to_string()),
+            None => Body::None,
+        };
+        self.call_json("POST", &format!("/canvases/{}/versions", seg(canvas)), body)
+    }
+
+    /// The ops applied on `canvas` after seq `since`.
+    pub fn ops_since(&self, canvas: &str, since: u64) -> Result<Answer<OpLog>> {
+        let path = format!("/canvases/{}/ops?since={since}", seg(canvas));
+        let json = self.call_json("GET", &path, Body::None)?;
+        Ok(Answer {
+            value: decode(json.clone())?,
+            json,
+        })
     }
 
     /// Who has a role on a canvas (owner only): `{access:[{account, role, createdAt}]}`.

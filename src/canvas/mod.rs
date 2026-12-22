@@ -2,6 +2,7 @@
 //! threads and shown as images on a pannable, zoomable plane (`crate::canvas_view`), so
 //! moving around doesn't run a web page per frame.
 
+pub mod ask;
 pub mod cli;
 pub mod client;
 pub mod cover;
@@ -11,6 +12,7 @@ pub mod lazy;
 pub mod live;
 pub mod load;
 pub mod model;
+pub mod oplog;
 pub mod props;
 pub mod query;
 pub mod raster;
@@ -70,6 +72,7 @@ impl Document {
             .unwrap_or(0)
     }
 
+    #[cfg(test)]
     pub fn frame_count(&self) -> usize {
         self.pages.iter().map(|p| p.frames.len()).sum()
     }

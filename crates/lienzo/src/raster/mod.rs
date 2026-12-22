@@ -9,6 +9,7 @@
 mod aaa;
 mod blit;
 mod builder;
+mod bw;
 mod clip;
 mod edge;
 pub mod fixed;
@@ -16,8 +17,31 @@ pub(crate) mod geometry;
 pub use geometry::find_unit_quad_roots;
 pub(crate) mod path;
 
-pub use blit::{Blitter, Canvas8, Ink, IntRect, Op};
+pub use blit::{Blitter, Canvas8, IntRect, Op};
 pub use path::{FillRule, Path, Point, Rect, Verb};
+
+/// The most pixels one raster buffer may hold: 2^27 (16384×8192, 512 MB at 32 bits a
+/// pixel). Anything bigger comes from a degenerate size (an infinite ratio, a huge
+/// length), not from a page that can be drawn, so it must never reach the allocator.
+pub const MAX_RASTER_PIXELS: u64 = 1 << 27;
+
+/// Whether a `w`×`h` raster buffer is within [`MAX_RASTER_PIXELS`].
+pub fn raster_fits(w: i64, h: i64) -> bool {
+    w >= 0 && h >= 0 && (w as u64).saturating_mul(h as u64) <= MAX_RASTER_PIXELS
+}
+
+/// The length of a `w`×`h` raster buffer; negative sides count as 0. Panics past
+/// [`MAX_RASTER_PIXELS`]: callers that size buffers from page input clamp or check
+/// [`raster_fits`] first, so this is the backstop that turns a runaway allocation into
+/// an error instead of an out-of-memory kill.
+pub fn raster_len(w: i32, h: i32) -> usize {
+    let (w, h) = (w.max(0) as i64, h.max(0) as i64);
+    assert!(
+        raster_fits(w, h),
+        "raster buffer {w}x{h} is over the {MAX_RASTER_PIXELS} pixel cap"
+    );
+    (w * h) as usize
+}
 
 /// Fills `path` into any destination, exactly as SkDraw::drawPath with antialiasing.
 pub fn fill_path(path: &Path, clip: IntRect, dst: &mut dyn Blitter) {
@@ -36,6 +60,12 @@ pub fn fill_path_ex(
     aaa::anti_fill_path_ex(path, clip, dst, inverse, force_rle);
 }
 
+/// Fills a path of straight lines without antialiasing: whole pixels, those whose center it
+/// holds.
+pub fn fill_polygon(path: &Path, clip: IntRect, dst: &mut dyn Blitter) {
+    bw::fill_polygon(&path.pts, clip, dst);
+}
+
 /// The A8 coverage of `path` over its pixel bounds (clipped to `clip`): what Skia would
 /// leave in a zeroed A8 mask. Returns None when nothing is covered.
 pub fn fill_path_coverage(path: &Path, clip: IntRect) -> Option<(IntRect, Vec<u8>)> {
@@ -47,7 +77,7 @@ pub fn fill_path_coverage(path: &Path, clip: IntRect) -> Option<(IntRect, Vec<u8
         b.bottom.ceil() as i32,
     );
     let bounds = ir.intersect(&clip)?;
-    let mut mask = Canvas8::new(bounds, 0, Ink::Coverage);
+    let mut mask = Canvas8::new(bounds, 0);
     aaa::anti_fill_path(path, clip, &mut mask);
     Some((bounds, mask.data))
 }
@@ -114,6 +144,31 @@ mod tests {
     }
 
     #[test]
+    fn a_polygon_without_antialiasing_takes_whole_pixels() {
+        // the corner of a 10 px border: its two halves share no pixel and miss none
+        let quad = |pts: [(f32, f32); 4]| {
+            let mut p = Path::new(FillRule::Winding);
+            p.move_to(pts[0].0, pts[0].1);
+            for q in &pts[1..] {
+                p.line_to(q.0, q.1);
+            }
+            let mut c = Canvas8::new(IntRect::new(0, 0, 40, 40), 0);
+            fill_polygon(&p, c.bounds, &mut c);
+            c.data
+        };
+        let top = quad([(0., 0.), (10., 10.), (30., 10.), (40., 0.)]);
+        let left = quad([(0., 40.), (10., 30.), (10., 10.), (0., 0.)]);
+        assert!(top.iter().chain(&left).all(|&a| a == 0 || a == 255));
+        for y in 0..10 {
+            for x in 0..10 {
+                let i = y * 40 + x;
+                assert_eq!(top[i] as i32 + left[i] as i32, 255, "({x},{y})");
+            }
+        }
+        assert_eq!((top[5 * 40 + 20], left[20 * 40 + 5]), (255, 255));
+    }
+
+    #[test]
     fn even_odd_hole() {
         let mut p = Path::new(FillRule::EvenOdd);
         p.move_to(0., 0.)
@@ -140,5 +195,14 @@ mod tests {
         let mut v: Vec<(i32, i32)> = (0..40).map(|i| (i % 3, i)).collect();
         aaa::tqsort(&mut v, |a, b| a.0 < b.0);
         assert!(v.windows(2).all(|w| w[0].0 <= w[1].0));
+    }
+
+    #[test]
+    fn raster_cap() {
+        assert!(raster_fits(16384, 8192));
+        assert!(!raster_fits(8, u32::MAX as i64));
+        assert!(!raster_fits(-1, 1));
+        assert_eq!(raster_len(-5, 10), 0);
+        assert!(std::panic::catch_unwind(|| raster_len(i32::MAX, 8)).is_err());
     }
 }

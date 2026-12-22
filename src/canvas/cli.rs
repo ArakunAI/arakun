@@ -18,6 +18,8 @@ mod comp;
 mod el;
 mod guide;
 mod images;
+mod known;
+mod log;
 mod lookup;
 mod open;
 mod page;
@@ -27,18 +29,20 @@ mod share;
 mod sheet;
 mod shot;
 mod table;
+mod undrawn;
 mod up;
+mod versions;
 mod write;
 
 use args::{Args, need_point, need_seq, need_size, one_pos, parse, parse_point, stdin_text};
-use lookup::{applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas};
+use lookup::{For, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas, learn};
 use table::{num, size, table};
 
 /// The words after `arakun canvas` this module answers; anything else opens the tab.
 pub const COMMANDS: &[&str] = &[
-    "ls", "show", "pages", "cat", "tokens", "comp", "shot", "create", "new", "put", "edit",
+    "ls", "show", "pages", "cat", "tokens", "log", "comp", "shot", "create", "new", "put", "edit",
     "apply", "mv", "rm", "dup", "page", "share", "unshare", "access", "up", "find", "el", "set",
-    "mv-el", "guide", "scene", "open", "help",
+    "mv-el", "rm-el", "dup-el", "guide", "scene", "open", "snapshot", "drop", "help",
 ];
 
 /// The overview's first line.
@@ -48,12 +52,19 @@ const TITLE: &str = "arakun canvas — design canvases on canvas.arakun.ai, for 
 const SECTIONS: &[(&str, &[&str])] = &[
     (
         "Read",
-        &[read::HELP, comp::HELP_READ, shot::HELP, open::HELP],
+        &[
+            read::HELP,
+            log::HELP,
+            comp::HELP_READ,
+            shot::HELP,
+            open::HELP,
+        ],
     ),
     (
         "Write",
         &[
             share::HELP,
+            versions::HELP,
             write::HELP,
             page::HELP,
             comp::HELP_WRITE,
@@ -100,9 +111,11 @@ static HELP: LazyLock<String> = LazyLock::new(|| {
 /// Each group's command help, as `help <command>` prints it.
 const COMMAND_HELP: &[&[(&str, &str)]] = &[
     read::COMMAND_HELP,
+    log::COMMAND_HELP,
     comp::COMMAND_HELP,
     shot::COMMAND_HELP,
     share::COMMAND_HELP,
+    versions::COMMAND_HELP,
     write::COMMAND_HELP,
     page::COMMAND_HELP,
     up::COMMAND_HELP,
@@ -131,9 +144,12 @@ pub fn run(args: &[String]) -> i32 {
     let mut ctx = Ctx {
         json,
         client: None,
+        known: known::Known::default(),
         out: std::io::stdout().lock(),
     };
-    match dispatch(&mut ctx, &args) {
+    let done = dispatch(&mut ctx, &args);
+    ctx.known.save();
+    match done {
         Ok(()) => 0,
         Err(Fail::Usage(cmd, why)) => {
             if !why.is_empty() {
@@ -172,6 +188,8 @@ type Res<T = ()> = Result<T, Fail>;
 struct Ctx<W: std::io::Write> {
     json: bool,
     client: Option<Client>,
+    /// Ids earlier runs learned; loaded with the client made from the app's session.
+    known: known::Known,
     out: W,
 }
 
@@ -179,9 +197,17 @@ impl<W: std::io::Write> Ctx<W> {
     /// The client, made on first use: help, guide and local shots need no session.
     fn client(&mut self) -> Res<&Client> {
         if self.client.is_none() {
-            self.client = Some(Client::from_env()?);
+            let client = Client::from_env()?;
+            self.known = known::Known::load(&client);
+            self.client = Some(client);
         }
         Ok(self.client.as_ref().expect("just set"))
+    }
+
+    /// The ids earlier runs learned, which come with the client.
+    fn known(&mut self) -> Res<&mut known::Known> {
+        self.client()?;
+        Ok(&mut self.known)
     }
 
     fn print(&mut self, text: &str) -> Res {
@@ -239,12 +265,15 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "pages" => read::pages(ctx, rest),
         "cat" => read::cat(ctx, rest),
         "tokens" => read::tokens(ctx, rest),
+        "log" => log::log(ctx, rest),
         "comp" => comp::comp(ctx, rest),
         "shot" => shot::shot(ctx, rest),
         "create" => share::create(ctx, rest),
         "share" => share::share(ctx, rest),
         "unshare" => share::unshare(ctx, rest),
         "access" => share::access(ctx, rest),
+        "snapshot" => versions::snapshot(ctx, rest),
+        "drop" => versions::drop_canvas(ctx, rest),
         "new" => write::new_frame(ctx, rest),
         "put" => write::put(ctx, rest),
         "edit" => write::edit(ctx, rest),
@@ -256,6 +285,8 @@ fn dispatch<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         "el" => el::el(ctx, rest),
         "set" => el::set(ctx, rest),
         "mv-el" => el::mv_el(ctx, rest),
+        "rm-el" => el::rm_el(ctx, rest),
+        "dup-el" => el::dup_el(ctx, rest),
         "page" => page::page(ctx, rest),
         "up" => up::up(ctx, rest),
         "open" => open::open(ctx, rest),
@@ -330,6 +361,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             let res = dispatch(&mut ctx, &args);
@@ -363,6 +395,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         dispatch(&mut ctx, &s(&["edit", "--help"])).unwrap();
@@ -374,8 +407,8 @@ mod tests {
     }
 
     /// Against the real backend, with the app's session: ARAKUN_CANVAS_E2E=<canvas name>
-    /// (made when missing; the backend has no route to delete a canvas, so reuse one).
-    /// Adds a frame, edits, reads and shoots it, then deletes it.
+    /// (made when missing and kept for the next run; `arakun canvas drop` deletes it).
+    /// Adds a frame, edits, reads and shoots it, saves a version, then deletes the frame.
     #[test]
     fn end_to_end_against_the_backend() {
         let Some(name) = std::env::var("ARAKUN_CANVAS_E2E")
@@ -389,6 +422,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             dispatch(&mut ctx, &s(args)).unwrap_or_else(|e| panic!("{args:?}: {e:?}"));
@@ -451,6 +485,8 @@ mod tests {
         assert!(out.contains(" 600x400 "), "{out}");
         let out = run_cmd(&["show", &canvas]);
         assert!(out.contains(&frame), "{out}");
+        let out = run_cmd(&["snapshot", &canvas, "--label", "e2e"]);
+        assert!(out.contains(" seq "), "{out}");
         run_cmd(&["rm", &frame, "--canvas", &canvas, "--yes"]);
         let _ = std::fs::remove_file(ops);
     }
