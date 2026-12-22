@@ -121,6 +121,11 @@ pub(crate) fn parse(v: &str, font_size: f32, current: Color) -> Option<Vec<Funct
     (!out.is_empty()).then_some(out)
 }
 
+/// Whether lienzo draws `filter: v`.
+pub(crate) fn draws(v: &str) -> bool {
+    parse(v, 16., Color::rgb(0, 0, 0)).is_some()
+}
+
 /// How far a `filter` value can move pixels, roughly and on the safe side.
 pub(crate) fn reach(v: &str, font_size: f32) -> f32 {
     let functions = parse(v, font_size, Color::rgb(0, 0, 0)).unwrap_or_default();

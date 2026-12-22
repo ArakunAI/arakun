@@ -101,6 +101,21 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   is no file, and an `/assets/…` URL the server does not have, print a warning on stderr;
   the frame is still sent. `--strict` turns any warning into an error that changes nothing.
   Web, `data:` and `{{placeholder}}` values, and `srcset`, are left alone.
+- lienzo draws the CSS that frames use, not all of CSS. `shot`, `new`, `put`, `edit` and
+  `set` warn on stderr about what is not drawn as asked, one line per thing: the path and
+  name of the first element it applies to, how many elements have it, the CSS as written
+  and why. A line without an element is a rule of the stylesheet, such as a selector
+  lienzo does not read. A font that the frame names without its `<link>` or `@font-face`
+  is one too. `edit` and `set` say only what the change brings; with `--strict`, `new`,
+  `put` and `edit` change nothing when there is something to warn about. `shot --json`
+  has the list in `undrawn`, and `shot --page` names the frames that have any.
+
+  ```text
+  warning: not drawn as asked:
+    1 body: font-family: Inter (no such font: add its Google Fonts <link> or an @font-face)
+    1.0.3 div.card, 4 elements: translate: 0 4px (not supported)
+    1.2 a.link: outline: 2px auto red (auto is drawn as a solid line)
+  ```
 - `shot` renders with lienzo on this machine. A frame's relative asset paths load from the
   server. The PNG goes to `arakun-canvas/` in the system temp folder (`$TMPDIR`, else
   `/tmp`; `%TEMP%` on Windows) unless `-o` says otherwise; the command prints its path. With

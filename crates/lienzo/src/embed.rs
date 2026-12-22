@@ -18,6 +18,7 @@ pub use inspect::{LayoutMode, NodeBoxes, NodeRef, Quad, Slot, StyleRange};
 pub use source::{Edit, SourceAttr, SourceElement, apply_edits};
 
 pub use crate::anim::SETTLED;
+pub use crate::support::{Unsupported, suspect};
 
 /// Where fonts and fetched sub-resources live, and what relative URLs resolve against.
 #[derive(Clone, Debug)]

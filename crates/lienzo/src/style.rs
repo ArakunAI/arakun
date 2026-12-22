@@ -93,6 +93,16 @@ impl RuleKey {
     }
 }
 
+/// A rule a stylesheet asks for that the parser leaves out, or reads only in part.
+#[derive(Clone)]
+struct Unread {
+    /// its selector or at-rule, as written
+    css: String,
+    problem: &'static str,
+    /// the `@media` preludes around it
+    media: Vec<String>,
+}
+
 pub struct Stylesheet {
     rules: Vec<Rule>,
     /// a shadow root's sheet: its :host rules (matched against the host) and ::slotted
@@ -116,6 +126,8 @@ pub struct Stylesheet {
     media_cache: std::sync::Mutex<((f32, f32, f32), HashMap<usize, bool>)>,
     pub keyframes: HashMap<String, Vec<(f32, Vec<(String, String)>)>>,
     pub font_faces: Vec<FontFace>,
+    /// the rules left out, or read only in part
+    unread: Vec<Unread>,
     /// the document time CSS animations are sampled at, in milliseconds
     pub time_ms: f64,
 }
@@ -134,6 +146,7 @@ impl Clone for Stylesheet {
             hides_scrollbar: self.hides_scrollbar,
             media_cache: std::sync::Mutex::new(((0., 0., 0.), HashMap::new())),
             keyframes: self.keyframes.clone(),
+            unread: self.unread.clone(),
             font_faces: self.font_faces.clone(),
             time_ms: self.time_ms,
         }
@@ -372,6 +385,7 @@ impl Stylesheet {
             index: Default::default(),
             keyframes: HashMap::new(),
             font_faces: Vec::new(),
+            unread: Vec::new(),
             time_ms: 0.,
             viewport: (1280., 800.),
             inline: true,
@@ -507,15 +521,34 @@ impl Stylesheet {
                 || prelude.starts_with("@container")
             {
                 // assumed supported; cascade layers and container queries apply as written
+                if prelude.starts_with("@container") {
+                    self.leave_out(&prelude, "its rules apply at every size", media);
+                }
                 self.parse_block(body, order, media, scope);
             } else if let Some(p) = prelude.strip_prefix("@scope") {
                 // `@scope (root)`; a `to (limit)` is not modelled
+                if p.contains(" to ") || p.contains(")to") {
+                    self.leave_out(&prelude, "its rules apply below the limit too", media);
+                }
                 let root = p
                     .trim()
                     .strip_prefix('(')
                     .and_then(|r| closing_paren(r).map(|e| r[..e].trim().to_string()));
                 self.parse_block(body, order, media, root.as_deref().or(scope));
+            } else if prelude.starts_with("@property") && body.contains("initial-value")
+                || prelude.starts_with("@counter-style")
+            {
+                self.leave_out(&prelude, "not supported", media);
             } else if !prelude.starts_with('@') {
+                let (body, nested) = without_nested(body);
+                for rule in nested {
+                    self.leave_out(
+                        &format!("{prelude} {{ {rule} }}"),
+                        "nested rules are not read",
+                        media,
+                    );
+                }
+                let body = body.as_ref();
                 // a scrollbar hidden for the whole page takes no room in the viewport
                 if media.is_empty() {
                     let sels: Vec<String> = split_top(&prelude, ',')
@@ -634,10 +667,22 @@ impl Stylesheet {
                         None => (None, None),
                     };
                     let (base, pseudo) = split_pseudo(scoped_sel.as_deref().unwrap_or(sel));
-                    let Some(base) = base else { continue };
+                    let Some(base) = base else {
+                        if undrawn_pseudo_element(sel) {
+                            self.leave_out(sel, "the pseudo-element is not drawn", media);
+                        }
+                        continue;
+                    };
                     let Ok(selector) =
                         Selector::parse(if base.trim().is_empty() { "*" } else { &base })
                     else {
+                        if !never_holds(sel) {
+                            self.leave_out(
+                                sel,
+                                "the selector is not supported or not valid",
+                                media,
+                            );
+                        }
                         continue;
                     };
                     let spec = specificity(sel);
@@ -666,6 +711,23 @@ impl Stylesheet {
             }
             rest = &rest[close + 1..];
         }
+    }
+
+    /// Notes a rule that is left out, or read only in part.
+    fn leave_out(&mut self, css: &str, problem: &'static str, media: &[String]) {
+        self.unread.push(Unread {
+            css: css.split_whitespace().collect::<Vec<_>>().join(" "),
+            problem,
+            media: media.to_vec(),
+        });
+    }
+
+    /// The rules for this viewport that were left out or read only in part, with why.
+    pub(crate) fn unread(&self) -> impl Iterator<Item = (&str, &'static str)> {
+        self.unread
+            .iter()
+            .filter(|u| u.media.iter().all(|q| media_matches(q, self.viewport)))
+            .map(|u| (u.css.as_str(), u.problem))
     }
 
     /// Declarations that apply to `el` (or its pseudo-element), lowest priority first.
@@ -864,6 +926,91 @@ impl Stylesheet {
         }
         decls
     }
+}
+
+/// A rule's body without the rules nested in it, and the selectors or at-rules of those.
+fn without_nested(body: &str) -> (std::borrow::Cow<'_, str>, Vec<String>) {
+    if !body.contains('{') {
+        return (body.into(), Vec::new());
+    }
+    let (mut out, mut nested) = (String::new(), Vec::new());
+    // where the declaration or rule being read starts, and how deep in braces it is
+    let (mut from, mut depth, mut quote) = (0, 0, None);
+    for (i, c) in body.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if q == c => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '{') => depth += 1,
+            (None, '}') => {
+                depth -= 1;
+                let part = body[from..i].trim_start();
+                // `--x: {…}` is a value
+                if depth == 0 && !part.starts_with("--") {
+                    nested.extend(part.split('{').next().map(|p| p.trim().to_string()));
+                    from = i + 1;
+                }
+            }
+            (None, ';') if depth == 0 => {
+                out.push_str(&body[from..=i]);
+                from = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push_str(&body[from..]);
+    (out.into(), nested)
+}
+
+/// Whether `sel`, which `split_pseudo` drops, styles something a page at rest shows.
+fn undrawn_pseudo_element(sel: &str) -> bool {
+    let Some((base, name)) = sel.split_once("::") else {
+        return false;
+    };
+    !base.contains(":hover")
+        && !base.contains(":focus")
+        && !base.contains(":active")
+        && ![
+            "selection",
+            "highlight",
+            "target-text",
+            "spelling-error",
+            "grammar-error",
+            "backdrop",
+            "cue",
+            "view-transition",
+            "scroll-",
+            "-moz-",
+            "-ms-",
+            "-webkit-scrollbar",
+            "-webkit-resizer",
+            "-webkit-search-",
+            "-webkit-inner-spin-button",
+            "-webkit-outer-spin-button",
+            "-webkit-details-marker",
+        ]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// Whether `sel` asks for a state a page nobody touched is never in, or for another engine.
+fn never_holds(sel: &str) -> bool {
+    [
+        ":target",
+        ":popover-open",
+        ":modal",
+        ":fullscreen",
+        ":-webkit-full-screen",
+        "autofill",
+        ":user-valid",
+        ":user-invalid",
+        ":indeterminate",
+        ":playing",
+        ":picture-in-picture",
+        ":-moz-",
+        ":-ms-",
+    ]
+    .iter()
+    .any(|s| sel.contains(s))
 }
 
 /// A selector with `::before`, `::after`, `::first-letter` or `::first-line` (or their
@@ -5660,6 +5807,17 @@ fn take_wrap_mode(c: &mut Computed, from: &Computed) {
     c.white_space = with_wrap_mode(&c.white_space, nowrap).to_string();
 }
 
+/// A declaration as `apply` takes it: a logical property as its physical longhands.
+pub(crate) fn physical<'a>(k: &'a str, v: &str) -> Vec<(&'a str, String)> {
+    match logical(k, v) {
+        Some(l) => l
+            .into_iter()
+            .map(|(k, own)| (k, if own.is_empty() { v.to_string() } else { own }))
+            .collect(),
+        None => vec![(k, v.to_string())],
+    }
+}
+
 /// A logical property as its physical longhands in horizontal-tb, ltr. Empty values take
 /// the declared value as is; two-value shorthands (margin-block: a b) are split.
 fn logical(k: &str, v: &str) -> Option<Vec<(&'static str, String)>> {
@@ -6142,6 +6300,22 @@ mod tests {
         }
         let c = styled("", "<textarea></textarea>", "textarea");
         assert_eq!(c.overflow, (Overflow::Scroll, Overflow::Scroll));
+    }
+
+    #[test]
+    fn a_rule_keeps_its_declarations_around_the_rules_nested_in_it() {
+        let (body, nested) = without_nested(
+            "color: red; & .a { top: 0 } .b { @media x { left: 0 } } margin: 1px; --x: {a:b}; content: \"{;}\"",
+        );
+        assert_eq!(
+            body,
+            "color: red; margin: 1px; --x: {a:b}; content: \"{;}\""
+        );
+        assert_eq!(nested, ["& .a", ".b"]);
+        assert!(matches!(
+            without_nested("top: 0; left: 1px").0,
+            std::borrow::Cow::Borrowed("top: 0; left: 1px")
+        ));
     }
 
     #[test]
