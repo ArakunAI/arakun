@@ -1819,6 +1819,24 @@ mod tests {
     }
 
     #[test]
+    fn the_pad_reads_a_grid_from_its_computed_styles() {
+        use crate::canvas::element::Session;
+        use std::sync::Arc;
+        let at = |style: &str| {
+            let html = format!("<body><div style='display:grid;{style}'><p>hi</p></div></body>");
+            let s = Session::open("f".into(), Arc::from(html), 200, 100, None, 1., 0.);
+            let p = s.page();
+            let c = computed(p, p.children(p.body().unwrap())[0]);
+            ["justify-items", "align-items"].map(|k| c.get(k).and_then(|v| third(v)))
+        };
+        assert_eq!(at(""), [Some(0), Some(0)]);
+        assert_eq!(
+            at("justify-items:end;align-items:center"),
+            [Some(2), Some(1)]
+        );
+    }
+
+    #[test]
     fn a_typed_value_edits_the_page_and_undo_restores_it() {
         use crate::canvas::element::patch;
         use crate::canvas::model::apply_edits;
