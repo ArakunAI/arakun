@@ -163,7 +163,7 @@ fn png(html: &str, w: u32, h: u32, scale: f32, base: Option<&str>) -> Result<Vec
     let opts = raster::options(base, scale);
     // lienzo is young: a page it chokes on must end in an error, not a crash.
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        lienzo::embed::render_html(html, w, h, &opts)
+        lienzo::embed::render_html_at(html, w, h, &opts, lienzo::embed::SETTLED)
     }))
     .map_err(|_| "lienzo could not render this frame".to_string())?; // l10n: lienzo's failure, shown as {error}
     let mut out = Vec::new();
