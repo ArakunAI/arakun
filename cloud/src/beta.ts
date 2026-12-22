@@ -159,7 +159,7 @@ async function notify(env: Env, platform: Platform, accountId: number, login: st
   const connected = await alertDiscord(env, "beta", {
     title: `${platform === "ios" ? "iOS" : "Android"} beta sign-up from ${name ?? NO_LOGIN}`,
     page: "/beta",
-    fields: profileFields(accountId, signals, at),
+    account: profileFields(accountId, signals, at),
   });
   if (connected || !env.BETA_REQUESTS_WEBHOOK) return;
   const lines = [`New ${STORE[platform]} beta sign-up from ${name === null ? NO_LOGIN : `\`${name}\``} (account ${accountId})`, ...profileLines(login, signals, at)];

@@ -365,7 +365,7 @@ async function notify(env: Env, kind: AccessKind, accountId: number, login: stri
   const connected = await alertDiscord(env, "access", {
     title: `${kind.name[0]!.toUpperCase()}${kind.name.slice(1)} request from ${name ?? NO_LOGIN}`,
     page: `/${kind.key}`,
-    fields: profileFields(accountId, signals, at),
+    account: profileFields(accountId, signals, at),
   });
   if (connected || !env.CLOUD_REQUESTS_WEBHOOK) return;
   const who = name === null ? NO_LOGIN : `\`${name}\``;

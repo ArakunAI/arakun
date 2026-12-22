@@ -45,10 +45,31 @@ export const webhook = {
   outage: null as "throw" | number | null,
 };
 
+/// A Discord message component, with the parts the alerts use.
+export interface CardComponent {
+  type: number;
+  content?: string;
+  label?: string;
+  url?: string;
+  accent_color?: number;
+  components?: CardComponent[];
+  items?: { label: string; components: CardComponent[] }[];
+}
+
+/// What a card shows: its text, what is folded away, and where its button goes.
+export function shown(post: { components: [CardComponent] }): { text: string; folded: string; link: string | undefined } {
+  const parts = post.components[0].components ?? [];
+  return {
+    text: parts.filter((c) => c.type === 10).map((c) => c.content).join("\n"),
+    folded: parts.flatMap((c) => c.items ?? []).flatMap((i) => i.components).map((c) => c.content).join("\n"),
+    link: parts.flatMap((c) => (c.type === 1 ? c.components! : [])).find((c) => c.url)?.url,
+  };
+}
+
 /// The Discord webhook an operator connects in the admin panel.
 export const discordHook = {
   url: `https://discord.com/api/webhooks/123456789012345678/${"t".repeat(68)}`,
-  posts: [] as { embeds: { title: string; description?: string; url?: string; color: number; fields?: { name: string; value: string }[] }[]; allowed_mentions: unknown }[],
+  posts: [] as { flags: number; components: [CardComponent]; allowed_mentions: unknown }[],
   /// "throw": the network fails; a number: Discord answers with it.
   outage: null as "throw" | number | null,
 };
@@ -100,7 +121,8 @@ export function fakeGitHub(): void {
       if (pushover.outage === "throw") throw new TypeError("Network connection lost.");
       return pushover.outage === null ? Response.json({ status: 1, request: "x" }) : Response.json({ status: 0 }, { status: pushover.outage });
     }
-    if (req.url === discordHook.url) {
+    // A post without with_components would lose its components at Discord.
+    if (req.url === (req.method === "POST" ? `${discordHook.url}?with_components=true` : discordHook.url)) {
       if (req.method === "POST") discordHook.posts.push(await req.json());
       if (discordHook.outage === "throw") throw new TypeError("Network connection lost.");
       if (discordHook.outage !== null) return Response.json({ message: "no" }, { status: discordHook.outage });
