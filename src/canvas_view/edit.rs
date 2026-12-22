@@ -64,6 +64,8 @@ pub(super) struct Peer {
 pub(super) struct Remote {
     pub(super) id: String,
     client: Arc<client::Client>,
+    /// The canvas's design tokens.
+    pub(super) tokens: Vec<client::Token>,
     sync: cm::Sync,
     /// `sync.view()`, kept: what the stage shows.
     pub(super) view: cm::Model,
@@ -458,6 +460,7 @@ impl CanvasView {
         self.remote = Some(Remote {
             id: state.id.clone(),
             client: Arc::new(c),
+            tokens: state.tokens.clone(),
             view: view.clone(),
             sync,
             link: Some(link),
@@ -661,6 +664,7 @@ impl CanvasView {
                     .cloned()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
+                super::tokens::land(&mut r.tokens, &m["ops"]);
                 let landed = r.sync.land(&ops);
                 let seq = r.sync.confirmed.seq;
                 if let Some(link) = &r.link {
@@ -776,6 +780,7 @@ impl CanvasView {
                             }
                         }
                         r.sync.reload(next);
+                        r.tokens = state.tokens;
                         r.history.clear();
                         r.catch_up = None;
                         if let Some(link) = &r.link {

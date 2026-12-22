@@ -16,7 +16,7 @@ use gpui::{
 use lienzo::embed::{NodeRef, Page};
 
 use super::elements::Cmd;
-use super::{CanvasView, side};
+use super::{CanvasView, side, tokens};
 use crate::canvas::element;
 use crate::canvas::props::{self, Kind};
 use crate::input::{InputEvent, TextInput};
@@ -319,10 +319,12 @@ pub(super) struct Fields {
     /// The shadow's own field, and the advanced fields, are open.
     shadow_open: bool,
     advanced: bool,
+    /// The color field whose tokens are listed under it.
+    pub(super) tokens: Option<&'static str>,
 }
 
 impl Fields {
-    fn input(&self, key: &str) -> Option<&Entity<TextInput>> {
+    pub(super) fn input(&self, key: &str) -> Option<&Entity<TextInput>> {
         self.inputs
             .iter()
             .find(|(p, _)| p.key == key)
@@ -330,8 +332,31 @@ impl Fields {
     }
 }
 
-/// A field's value as the inspector shows it, from `computed`.
-fn value(p: &Prop, computed: &HashMap<&str, String>) -> String {
+/// What the fields show: the element's computed styles, and the token each of its colors
+/// comes from, by field.
+struct Values {
+    styles: HashMap<&'static str, String>,
+    tokens: HashMap<&'static str, String>,
+}
+
+impl std::ops::Deref for Values {
+    type Target = HashMap<&'static str, String>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.styles
+    }
+}
+
+/// A field's value as the inspector shows it: a color by its token's name.
+fn value(p: &Prop, c: &Values) -> String {
+    match c.tokens.get(p.key) {
+        Some(name) => name.clone(),
+        None => plain(p, c),
+    }
+}
+
+/// A field's value, from `computed`.
+fn plain(p: &Prop, computed: &HashMap<&str, String>) -> String {
     let raw = match p.read {
         Read::Own => computed.get(p.key).map_or("", String::as_str),
         Read::Side(of, i) => {
@@ -409,8 +434,12 @@ fn edit(p: &Prop, typed: &str, computed: &HashMap<&str, String>) -> Option<Cmd> 
     }
 }
 
-fn computed(page: &Page, n: NodeRef) -> HashMap<&'static str, String> {
-    page.computed(n).into_iter().collect()
+fn computed(page: &Page, n: NodeRef) -> Values {
+    let styles = page.computed(n).into_iter().collect();
+    Values {
+        tokens: tokens::used(page, n, &styles),
+        styles,
+    }
 }
 
 impl CanvasView {
@@ -447,13 +476,24 @@ impl CanvasView {
                     i.caret_to_start(cx);
                     i
                 });
-                let sub = cx.subscribe(
+                let sub = cx.subscribe_in(
                     &input,
-                    move |this: &mut Self, input, ev: &InputEvent, cx| match ev {
+                    window,
+                    move |this: &mut Self, input, ev: &InputEvent, window, cx| match ev {
                         InputEvent::Submit => {
                             let typed = input.read(cx).text().to_string();
                             this.elements.fields.editing = None;
-                            this.submit_prop(p, &typed, cx);
+                            this.submit_field(p, &typed, cx);
+                        }
+                        // a name typed in a color field opens its tokens, and searches them
+                        InputEvent::Changed
+                            if p.kind == Kind::Color
+                                && input.focus_handle(cx).is_focused(window) =>
+                        {
+                            if input.read(cx).text().starts_with("--") {
+                                this.elements.fields.tokens = Some(p.key);
+                            }
+                            cx.notify();
                         }
                         InputEvent::Cancel => {
                             let now = this
@@ -461,6 +501,7 @@ impl CanvasView {
                                 .map(|(page, n)| value(p, &computed(page, n)))
                                 .unwrap_or_default();
                             this.elements.fields.editing = None;
+                            this.elements.fields.tokens = None;
                             input.update(cx, |i, cx| {
                                 i.set_text(now, cx);
                                 i.caret_to_start(cx);
@@ -522,6 +563,32 @@ impl CanvasView {
         }
     }
 
+    /// Enter in a field: its value, or the token the open list found.
+    fn submit_field(&mut self, p: &'static Prop, typed: &str, cx: &mut Context<Self>) {
+        let listed = self.elements.fields.tokens.take() == Some(p.key);
+        let found = self
+            .inspected()
+            .filter(|_| listed)
+            .map(|(page, n)| value(p, &computed(page, n)))
+            .and_then(|now| self.token_found(typed, &now));
+        match found {
+            Some(name) => self.pick_token(p.key, &name, cx),
+            None => self.submit_prop(p, typed, cx),
+        }
+    }
+
+    /// Sets a color to a token picked in the list.
+    pub(super) fn pick_token(&mut self, key: &'static str, name: &str, cx: &mut Context<Self>) {
+        self.elements.fields.tokens = None;
+        if let Some(input) = self.elements.fields.input(key).cloned() {
+            input.update(cx, |i, cx| {
+                i.set_text(name.to_string(), cx);
+                i.caret_to_start(cx);
+            });
+        }
+        self.submit_prop(at(key), name, cx);
+    }
+
     fn submit_prop(&mut self, p: &'static Prop, typed: &str, cx: &mut Context<Self>) {
         let Some((page, n)) = self.inspected() else {
             return;
@@ -531,7 +598,14 @@ impl CanvasView {
             cx.notify();
             return;
         }
-        match edit(p, typed, &c) {
+        // a token goes by its name
+        let edit = match typed.trim() {
+            name if name.starts_with("--") => {
+                self.token_css(name).and_then(|css| edit(p, &css, &c))
+            }
+            _ => edit(p, typed, &c),
+        };
+        match edit {
             Some(cmd) => self.element_edit(cmd, cx),
             None => {
                 self.notice = Some(
@@ -761,7 +835,11 @@ impl CanvasView {
                     .child(cell(self.slider("letter-spacing", &c, cx))),
             )
             .child(choice("text-align", TEXT_ALIGN, &c, cx))
-            .child(self.boxed("color", &c));
+            .child(
+                self.boxed("color", &c)
+                    .children(self.tokens_button("color", cx)),
+            )
+            .children(self.token_list("color", &value(at("color"), &c), cx));
 
         // fill and stroke: a line with + until there is one
         let fill = has_fill(&c);
@@ -776,7 +854,10 @@ impl CanvasView {
             }),
         ));
         if fill {
-            body = body.child(self.boxed("background-color", &c));
+            let key = "background-color";
+            body = body
+                .child(self.boxed(key, &c).children(self.tokens_button(key, cx)))
+                .children(self.token_list(key, &value(at(key), &c), cx));
         }
         let stroke = has_border(&c);
         body = body.child(section(
@@ -798,13 +879,17 @@ impl CanvasView {
             }),
         ));
         if stroke {
-            body = body.child(
-                div()
-                    .flex()
-                    .gap(ui::sp(8.))
-                    .child(cell(self.slider("border-width", &c, cx)))
-                    .child(cell(self.boxed("border-color", &c))),
-            );
+            let key = "border-color";
+            let color = self.boxed(key, &c).children(self.tokens_button(key, cx));
+            body = body
+                .child(
+                    div()
+                        .flex()
+                        .gap(ui::sp(8.))
+                        .child(cell(self.slider("border-width", &c, cx)))
+                        .child(cell(color)),
+                )
+                .children(self.token_list(key, &value(at(key), &c), cx));
         }
 
         // what is rarely changed
@@ -865,12 +950,7 @@ impl CanvasView {
 
     /// A number as a row one drags: the label on the left, the value on the right and a
     /// bar for where it sits in its range. A click types in it.
-    fn slider(
-        &self,
-        key: &'static str,
-        c: &HashMap<&str, String>,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    fn slider(&self, key: &'static str, c: &Values, cx: &mut Context<Self>) -> gpui::AnyElement {
         let p = at(key);
         let Some((min, max, _)) = p.range else {
             return self.boxed(key, c).into_any_element();
@@ -949,10 +1029,10 @@ impl CanvasView {
     }
 
     /// A field with its label inside, and a swatch of its color when it holds one.
-    fn boxed(&self, key: &'static str, c: &HashMap<&str, String>) -> gpui::Div {
+    fn boxed(&self, key: &'static str, c: &Values) -> gpui::Div {
         let p = at(key);
         let swatch = (p.kind == Kind::Color)
-            .then(|| props::parse_color(&value(p, c)))
+            .then(|| props::parse_color(&plain(p, c)))
             .flatten();
         ui::field()
             .w_full()
@@ -966,7 +1046,7 @@ impl CanvasView {
     }
 
     /// A row of fields that share it.
-    fn row(&self, keys: &[&'static str], c: &HashMap<&str, String>) -> gpui::Div {
+    fn row(&self, keys: &[&'static str], c: &Values) -> gpui::Div {
         div()
             .flex()
             .gap(ui::sp(6.))
@@ -979,7 +1059,7 @@ impl CanvasView {
         &self,
         shorthand: &'static str,
         title: &str,
-        c: &HashMap<&str, String>,
+        c: &Values,
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let four = self.elements.fields.split.contains(shorthand) || uneven(shorthand, c);
@@ -1062,12 +1142,7 @@ impl CanvasView {
 
     /// The 3×3 pad: the cell lit is where the items sit, and a click puts them there.
     /// Spread items light their whole line.
-    fn align_pad(
-        &self,
-        flex: bool,
-        c: &HashMap<&str, String>,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
+    fn align_pad(&self, flex: bool, c: &Values, cx: &mut Context<Self>) -> gpui::Div {
         let column = flex
             && c.get("flex-direction")
                 .is_some_and(|d| d.starts_with("column"));
@@ -1315,7 +1390,7 @@ fn cell(field: impl IntoElement) -> gpui::Div {
 }
 
 /// A small square of a color.
-fn swatch_of(c: [u8; 4]) -> gpui::Div {
+pub(super) fn swatch_of(c: [u8; 4]) -> gpui::Div {
     let color = gpui::Rgba {
         r: c[0] as f32 / 255.,
         g: c[1] as f32 / 255.,
@@ -1383,8 +1458,11 @@ fn spread(c: &HashMap<&str, String>, cx: &mut Context<CanvasView>) -> gpui::Div 
 mod tests {
     use super::*;
 
-    fn c(pairs: &[(&'static str, &str)]) -> HashMap<&'static str, String> {
-        pairs.iter().map(|(k, v)| (*k, v.to_string())).collect()
+    fn c(pairs: &[(&'static str, &str)]) -> Values {
+        Values {
+            styles: pairs.iter().map(|(k, v)| (*k, v.to_string())).collect(),
+            tokens: HashMap::new(),
+        }
     }
 
     #[test]
