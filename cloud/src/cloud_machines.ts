@@ -64,6 +64,7 @@ import {
   readStoppedAll,
   type Limit,
 } from "./cloud_meter";
+import { hostsOf } from "./cloud_egress";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -76,7 +77,7 @@ const DEFAULT_NAME = "Cloud";
 /// A Google credentials file is a few kilobytes.
 const MAX_MODEL_BODY = 32 * 1024;
 const ROUTE =
-  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit)(?:\/([a-z]+))?)?$/;
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(
@@ -134,6 +135,8 @@ export async function cloudMachines(
     await stub.sleep("asked by the owner");
     return new Response(null, { status: 204 });
   }
+  if (action === "hosts" && request.method === "GET")
+    return Response.json(await hostsOf(env, label));
   if (action === "run-limit") {
     if (request.method !== "PUT") return error(404, "not found");
     const body = await jsonBody(request, MAX_BODY);
@@ -466,6 +469,7 @@ export async function removeMachine(
     env.DB.prepare(
       "DELETE FROM machines WHERE label = ? AND account_id = ?",
     ).bind(label, accountId),
+    env.DB.prepare("DELETE FROM cloud_hosts WHERE label = ?").bind(label),
   ]);
   await recheckMachine(env, label);
 }

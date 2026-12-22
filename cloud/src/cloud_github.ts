@@ -37,6 +37,7 @@
 // the owner's own GitHub account must be able to read the repository, and to
 // write to it for a push. The agent never gets more than its owner has.
 
+import { noteHost } from "./cloud_egress";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { b64url, type Env } from "./util";
 import { guardClass, report } from "./telemetry";
@@ -464,6 +465,7 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     if (url.protocol !== "https:" || (host !== GITHUB_HOST && host !== API_HOST) || (url.port !== "" && url.port !== "443")) {
       return refusal(421, `Arakun Cloud: this connection is for ${GITHUB_HOST} and ${API_HOST} only.\n`);
     }
+    this.ctx.waitUntil(noteHost(this.env, this.ctx.props.label, host));
     if (host === API_HOST) return this.api(request, url);
     const git = parseGitRequest(url);
     if (!git) return fetch(request, { redirect: "manual" });

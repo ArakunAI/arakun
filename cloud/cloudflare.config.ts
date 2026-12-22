@@ -72,8 +72,11 @@ export default defineConfig(({ mode }) => {
       // On or after 2026-04-07, so the runtime answers a WebSocket client's
       // close by itself (src/channel.ts relies on it).
       compatibilityDate: "2026-11-01",
-      // @cloudflare/sandbox reads Linux error names from node:os.
-      compatibilityFlags: ["nodejs_compat"],
+      // @cloudflare/sandbox reads Linux error names from node:os. And a fetch
+      // to a host of our own zones goes through its front door, as anyone's
+      // does, not straight to its origin past Access: a cloud machine picks the
+      // host (src/cloud_egress.ts).
+      compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
       // The phone page, as built into mobile/dist (`npm run build:web` in mobile/
       // writes it, and it is committed): the Worker runs first and hands the
       // rest to the assets.

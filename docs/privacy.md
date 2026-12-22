@@ -285,8 +285,9 @@ machines; GitHub signs you in.
 - **What the people who run the service did:** a grant, a decline, a stop or a
   block, with who did it and when. This record is kept, also after the account is
   deleted.
-- **Hosts reached:** coming with the network limits (#1510). The names of the
-  hosts each cloud environment reached, kept 30 days.
+- **Hosts reached:** the names of the hosts each cloud environment reached on the
+  web, by day, kept 30 days. Not the addresses of pages, and nothing of what was
+  sent or received.
 
 **Removing a cloud environment** stops it and deletes its record, its keys, its
 model credentials and the copy of its files at once. Its last snapshot stays at Cloudflare for up to
