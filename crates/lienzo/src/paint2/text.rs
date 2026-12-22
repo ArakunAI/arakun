@@ -18,6 +18,7 @@
 
 use super::blend::{mask_blend, mul_div_255_round};
 use super::blur::{Mask, blur_mask, has_no_blur};
+use super::matrix::Matrix;
 use super::shadow::TileClip;
 use super::{Color, Rect};
 use crate::raster::IntRect;
@@ -32,6 +33,9 @@ pub struct GlyphPass {
     /// `masks[i]` at its other x phase, taken when the device translate says so
     pub alts: Vec<(usize, XPhase, Mask)>,
     pub color: Color,
+    /// what the masks let through instead of the color, which then only gives its alpha;
+    /// placed as a ShapeOp's
+    pub shader: Option<std::sync::Arc<super::Shader>>,
 }
 
 /// A color glyph's premultiplied N32 image (a kARGB32 mask), which SkDraw::paintMasks
@@ -50,28 +54,21 @@ pub struct TextOp {
     /// When the run is the content of its own positioned box: that box's border box, which
     /// with the ink makes the run's own paint chunk (layerization looks at chunk bounds).
     pub chunk: Option<Rect>,
-    /// The device scale factor the masks were made at: they sit in device pixels, relative
-    /// to the floor of the device translate, while the op is recorded in CSS px.
-    pub scale: f32,
+    /// The device matrix the masks were made under: its 2×2 and the fraction of its
+    /// translate. They sit in device pixels from the translate's whole pixels, while the op
+    /// is recorded in the space under the matrix.
+    pub lin: [f32; 4],
+    pub fraction: (f32, f32),
 }
 
-/// A text-shadow as the looper applies it.
+/// A text-shadow as the looper applies it, in device pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct TextShadow {
-    pub dx: f32,
-    pub dy: f32,
-    /// CSS blur radius; the mask filter's sigma is half of it (BlurRadiusToStdDev)
+    /// how far the looper's translate moves the glyph origins, before they go to the grid
+    pub offset: (f32, f32),
+    /// the blur radius; the mask filter's sigma is half of it (BlurRadiusToStdDev)
     pub blur: f32,
     pub color: Color,
-}
-
-impl TextShadow {
-    /// Where the looper's translate puts a glyph origin: x keeps its fraction (the strike
-    /// quantizes it to quarter pixels later), y is rounded to whole pixels
-    /// (halfAxisSampleFreq 0.5 then floor) because only x is subpixel-positioned.
-    pub fn origin(&self, x: f32, baseline: f32) -> (f32, f32) {
-        (x + self.dx, (baseline + self.dy + 0.5).floor())
-    }
 }
 
 fn apply_lut(g: &GlyphMask, lut: &[u8; 256]) -> Mask {
@@ -89,8 +86,8 @@ fn alts(gs: &[GlyphMask], f: impl Fn(&GlyphMask) -> Mask) -> Vec<(usize, XPhase,
 }
 
 impl TextOp {
-    /// `glyphs` is the run at its own position; `shadow_glyphs[i]` the same run at shadow
-    /// i's origin (`TextShadow::origin`); `lut(color)` the pre-blend table for a color.
+    /// `glyphs` is the run at its own position; `shadows[i].1` the same run moved by the
+    /// shadow's offset; `lut(color)` the pre-blend table for a color.
     pub fn new(
         glyphs: &[GlyphMask],
         color: Color,
@@ -133,6 +130,7 @@ impl TextOp {
                 images: vec![],
                 alts,
                 color: s.color,
+                shader: None,
             });
         }
         let t = lut(color);
@@ -142,18 +140,46 @@ impl TextOp {
             images: vec![],
             alts: a,
             color,
+            shader: None,
         });
         TextOp {
             passes,
             chunk: None,
-            scale: 1.,
+            lin: super::IDENTITY,
+            fraction: (0., 0.),
         }
+    }
+
+    /// The shadow passes apart from the text's own (Blink paints a decorated run's shadows
+    /// before its decorations).
+    pub fn split_shadows(mut self) -> (Option<TextOp>, TextOp) {
+        if self.passes.len() < 2 {
+            return (None, self);
+        }
+        let main = self.passes.pop().unwrap();
+        let shadows = TextOp {
+            passes: std::mem::take(&mut self.passes),
+            ..self
+        };
+        let main = TextOp {
+            passes: vec![main],
+            ..self
+        };
+        (Some(shadows), main)
     }
 
     /// Adds color glyphs to the unshadowed pass: `(i, image)` draws before its `i`th mask.
     pub fn with_images(mut self, images: Vec<(usize, GlyphImage)>) -> TextOp {
         if let Some(p) = self.passes.last_mut() {
             p.images = images;
+        }
+        self
+    }
+
+    /// Paints the unshadowed pass with `shader`, at the color's alpha.
+    pub fn with_shader(mut self, shader: Option<std::sync::Arc<super::Shader>>) -> TextOp {
+        if let Some(p) = self.passes.last_mut() {
+            p.shader = shader;
         }
         self
     }
@@ -187,25 +213,56 @@ impl TextOp {
         }
     }
 
-    /// The masks made at device scale factor `scale`.
-    pub fn with_scale(mut self, scale: f32) -> TextOp {
-        self.scale = scale;
+    /// The masks made under the device matrix `ctm`.
+    pub fn under(mut self, ctm: &Matrix) -> TextOp {
+        self.lin = ctm.linear();
+        self.fraction = (ctm.0[2] - ctm.0[2].floor(), ctm.0[5] - ctm.0[5].floor());
         self
+    }
+
+    /// Where the masks' (0, 0) lands under a device translate, which differs from the
+    /// recorder's by whole pixels (a tile's or a layer's offset).
+    pub fn origin(&self, dx: f32, dy: f32) -> (i32, i32) {
+        (
+            (dx - self.fraction.0).round() as i32,
+            (dy - self.fraction.1).round() as i32,
+        )
     }
 
     /// Visual bounds of everything the op paints, in the recording's space.
     pub fn bounds(&self) -> Option<IntRect> {
         let b = self.device_bounds()?;
-        if self.scale == 1. {
+        if self.lin == super::IDENTITY {
             return Some(b);
         }
-        let s = self.scale;
+        let inverse = Matrix::affine(self.lin, self.fraction.0, self.fraction.1).invert()?;
+        let r = super::map_corners(
+            &inverse,
+            &Rect {
+                left: b.left as f32,
+                top: b.top as f32,
+                right: b.right as f32,
+                bottom: b.bottom as f32,
+            },
+        );
         Some(IntRect::new(
-            (b.left as f32 / s).floor() as i32 - 1,
-            (b.top as f32 / s).floor() as i32 - 1,
-            (b.right as f32 / s).ceil() as i32 + 1,
-            (b.bottom as f32 / s).ceil() as i32 + 1,
+            r.left.floor() as i32 - 1,
+            r.top.floor() as i32 - 1,
+            r.right.ceil() as i32 + 1,
+            r.bottom.ceil() as i32 + 1,
         ))
+    }
+
+    /// The masks' bounds in device pixels under a device translate.
+    pub fn placed_bounds(&self, dx: f32, dy: f32) -> Option<Rect> {
+        let b = self.device_bounds()?;
+        let (x, y) = self.origin(dx, dy);
+        Some(Rect {
+            left: (b.left + x) as f32,
+            top: (b.top + y) as f32,
+            right: (b.right + x) as f32,
+            bottom: (b.bottom + y) as f32,
+        })
     }
 
     /// The bounds of the masks as placed (device pixels).
@@ -243,8 +300,8 @@ impl TextOp {
     }
 }
 
-/// Blits every pass into `px` (stride `stride`), keeping to `area` given in absolute
-/// pixels; `(ox, oy)` is the absolute position of px's pixel 0. Under an AA clip
+/// Blits every pass that paints a color into `px` (stride `stride`), keeping to `area`
+/// given in absolute pixels; `(ox, oy)` is the absolute position of px's pixel 0. Under an AA clip
 /// (with the absolute → clip offset), SkAAClipBlitter::blitMask merges the clip's
 /// coverage into the A8 mask first (SkMulDiv255Round) and blits the merged mask.
 /// `dx` is the device translate's x (glyphs near a phase boundary pick their mask by it).
@@ -265,7 +322,12 @@ pub(super) fn draw(
         }
         let mut images = p.images.iter().peekable();
         let mut alts = p.alts.iter().peekable();
-        for (i, m) in p.masks.iter().enumerate() {
+        let masks = if p.shader.is_some() {
+            &[]
+        } else {
+            &p.masks[..]
+        };
+        for (i, m) in masks.iter().enumerate() {
             while let Some((_, g)) = images.next_if(|(k, _)| *k <= i) {
                 sprite(g, c >> 24, px, stride, ox, oy, area, clip);
             }
@@ -328,20 +390,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shadow_origin_rounds_y_only() {
-        let s = TextShadow {
-            dx: 1.3,
-            dy: 2.5,
-            blur: 0.,
-            color: Color::rgb(0, 0, 0),
+    fn masks_follow_whole_pixels_of_the_translate() {
+        let g = GlyphMask {
+            bounds: IntRect::new(2, 3, 6, 9),
+            cov: vec![255; 24],
+            alt: None,
         };
-        assert_eq!(s.origin(10.25, 40.), (11.55, 43.));
-        let s = TextShadow {
-            dx: 0.,
-            dy: -0.5,
-            ..s
+        let op = |m: Matrix| {
+            TextOp::new(std::slice::from_ref(&g), Color::rgb(0, 0, 0), &[], |_| {
+                [0; 256]
+            })
+            .under(&m)
         };
-        assert_eq!(s.origin(0., 40.), (0., 40.));
+        // the recorder's translate, then a tile's offset with the sum rounded off
+        let t = op(Matrix::translate(100.99999, -7.25));
+        assert_eq!(t.origin(100.99999, -7.25), (100, -8));
+        assert_eq!(t.origin(-153.0, -263.25), (-154, -264));
+        // a quarter turn: the bounds go back to the recording's space
+        let t = op(Matrix::affine([0., -1., 1., 0.], 50., 60.));
+        assert_eq!(t.origin(50., 60.), (50, 60));
+        assert_eq!(t.bounds(), Some(IntRect::new(2, -7, 10, -1)));
     }
 
     #[test]
@@ -352,8 +420,7 @@ mod tests {
             alt: None,
         }];
         let a = TextShadow {
-            dx: 0.,
-            dy: 0.,
+            offset: (0., 0.),
             blur: 0.,
             color: Color::rgb(255, 0, 0),
         };

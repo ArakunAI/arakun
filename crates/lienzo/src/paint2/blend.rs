@@ -138,8 +138,7 @@ pub fn mask_blend(d: u32, color: u32, aa: u32) -> u32 {
     out
 }
 
-/// The separable blend modes the lowp raster pipeline runs (SkRasterPipeline_opts.h
-/// lowp BLEND_MODE stages); the others are highp-only.
+/// How a source meets what is under it (SkBlendMode).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendMode {
     Multiply,
@@ -151,10 +150,23 @@ pub enum BlendMode {
     Exclusion,
     HardLight,
     Plus,
+    ColorDodge,
+    ColorBurn,
+    SoftLight,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+    /// feComposite's operators
+    Over,
+    In,
+    Out,
+    Atop,
+    Xor,
 }
 
 impl BlendMode {
-    /// A CSS mix-blend-mode keyword (None: normal, or a mode lowp can't run).
+    /// A CSS mix-blend-mode keyword (None: normal).
     pub fn parse(v: &str) -> Option<BlendMode> {
         // CSS keywords are ASCII case-insensitive
         Some(match v.trim().to_ascii_lowercase().as_str() {
@@ -167,9 +179,168 @@ impl BlendMode {
             "exclusion" => BlendMode::Exclusion,
             "hard-light" => BlendMode::HardLight,
             "plus-lighter" => BlendMode::Plus,
+            "color-dodge" => BlendMode::ColorDodge,
+            "color-burn" => BlendMode::ColorBurn,
+            "soft-light" => BlendMode::SoftLight,
+            "hue" => BlendMode::Hue,
+            "saturation" => BlendMode::Saturation,
+            "color" => BlendMode::Color,
+            "luminosity" => BlendMode::Luminosity,
             _ => return None,
         })
     }
+
+    /// Whether the lowp raster pipeline has a stage for it (SkRasterPipeline_opts.h).
+    fn lowp(self) -> bool {
+        use BlendMode::*;
+        matches!(
+            self,
+            Multiply
+                | Screen
+                | Overlay
+                | Darken
+                | Lighten
+                | Difference
+                | Exclusion
+                | HardLight
+                | Plus
+        )
+    }
+}
+
+/// `s` onto `d`, premultiplied [r, g, b, a], in the float stages' arithmetic.
+pub fn mix(mode: BlendMode, s: [f32; 4], d: [f32; 4]) -> [f32; 4] {
+    use BlendMode::*;
+    let (sa, da) = (s[3], d[3]);
+    let (isa, ida) = (1. - sa, 1. - da);
+    let over = |s: f32, d: f32| d * isa + s;
+    let all = |f: &dyn Fn(f32, f32) -> f32| [0, 1, 2, 3].map(|i| f(s[i], d[i]));
+    // the color by `f`, the alpha as if over
+    let color = |f: &dyn Fn(f32, f32) -> f32| {
+        let c = [0, 1, 2].map(|i| f(s[i], d[i]));
+        [c[0], c[1], c[2], over(sa, da)]
+    };
+    // what each leaves of itself where the other isn't
+    let rest = |s: f32, d: f32| s * ida + d * isa;
+    let hard = |s: f32, d: f32, dark: bool| {
+        rest(s, d)
+            + if dark {
+                2. * s * d
+            } else {
+                sa * da - 2. * (da - d) * (sa - s)
+            }
+    };
+    match mode {
+        Over => all(&over),
+        In => all(&|s, _| s * da),
+        Out => all(&|s, _| s * ida),
+        Atop => all(&|s, d| s * da + d * isa),
+        Xor => all(&rest),
+        Plus => all(&|s, d| (s + d).min(1.)),
+        Multiply => all(&|s, d| s * d + rest(s, d)),
+        Screen => all(&|s, d| s + d - s * d),
+        Darken => color(&|s, d| s + d - (s * da).max(d * sa)),
+        Lighten => color(&|s, d| s + d - (s * da).min(d * sa)),
+        Difference => color(&|s, d| s + d - 2. * (s * da).min(d * sa)),
+        Exclusion => color(&|s, d| s + d - 2. * (s * d)),
+        HardLight => color(&|s, d| hard(s, d, 2. * s <= sa)),
+        Overlay => color(&|s, d| hard(s, d, 2. * d <= da)),
+        ColorBurn => color(&|s, d| {
+            if d == da {
+                d + s * ida
+            } else if s == 0. {
+                d * isa
+            } else {
+                sa * (da - da.min((da - d) * sa / s)) + rest(s, d)
+            }
+        }),
+        ColorDodge => color(&|s, d| {
+            if d == 0. {
+                s * ida
+            } else if s == sa {
+                s + d * isa
+            } else {
+                sa * da.min(d * sa / (sa - s)) + rest(s, d)
+            }
+        }),
+        SoftLight => color(&|s, d| {
+            let m = if da > 0. { d / da } else { 0. };
+            let (s2, m4) = (2. * s, 4. * m);
+            rest(s, d)
+                + if s2 <= sa {
+                    d * (sa + (s2 - sa) * (1. - m))
+                } else {
+                    let light = if 4. * d <= da {
+                        (m4 * m4 + m4) * (m - 1.) + 7. * m
+                    } else {
+                        m.sqrt() - m
+                    };
+                    d * sa + da * (s2 - sa) * light
+                }
+        }),
+        Hue | Saturation | Color | Luminosity => {
+            let rgb = |c: [f32; 4], k: f32| [c[0] * k, c[1] * k, c[2] * k];
+            let (sc, dc) = (rgb(s, 1.), rgb(d, 1.));
+            let c = match mode {
+                Hue => with_lum(with_sat(rgb(s, sa), sat(dc) * sa), lum(dc) * sa),
+                Saturation => with_lum(with_sat(rgb(d, sa), sat(sc) * da), lum(dc) * sa),
+                Color => with_lum(rgb(s, da), lum(dc) * sa),
+                _ => with_lum(rgb(d, sa), lum(sc) * da),
+            };
+            let c = clip_color(c, sa * da);
+            let c = [0, 1, 2].map(|i| s[i] * ida + d[i] * isa + c[i]);
+            [c[0], c[1], c[2], sa + da - sa * da]
+        }
+    }
+}
+
+fn largest(c: [f32; 3]) -> f32 {
+    c[0].max(c[1]).max(c[2])
+}
+
+fn smallest(c: [f32; 3]) -> f32 {
+    c[0].min(c[1]).min(c[2])
+}
+
+fn sat(c: [f32; 3]) -> f32 {
+    largest(c) - smallest(c)
+}
+
+fn lum([r, g, b]: [f32; 3]) -> f32 {
+    r * 0.30 + g * 0.59 + b * 0.11
+}
+
+/// set_sat: the smallest channel to 0, the largest to `s`, the other in between.
+fn with_sat(c: [f32; 3], s: f32) -> [f32; 3] {
+    let (low, range) = (smallest(c), sat(c));
+    c.map(|v| {
+        if range == 0. {
+            0.
+        } else {
+            (v - low) * s / range
+        }
+    })
+}
+
+/// set_lum
+fn with_lum(c: [f32; 3], l: f32) -> [f32; 3] {
+    let diff = l - lum(c);
+    c.map(|v| v + diff)
+}
+
+/// clip_color: back into 0..=a, around the luminance.
+fn clip_color(c: [f32; 3], a: f32) -> [f32; 3] {
+    let (low, high, l) = (smallest(c), largest(c), lum(c));
+    c.map(|v| {
+        let mut v = v;
+        if low < 0. && l != low {
+            v = (v - l) * (l / (l - low)) + l;
+        }
+        if high > a && l != high {
+            v = (v - l) * ((a - l) / (high - l)) + l;
+        }
+        v.max(0.)
+    })
 }
 
 /// lowp div255 on x86: (v + 255) / 256, never off by more than one.
@@ -183,11 +354,17 @@ fn div255_accurate(v: u32) -> u32 {
     (v + (v >> 8)) >> 8
 }
 
-/// One premultiplied pixel through a lowp blend stage: `s` the source (already scaled
-/// by the paint alpha), `d` the destination. The first group blends all four channels
-/// alike; the second blends color and takes srcover for alpha.
-pub fn blend_lowp(mode: BlendMode, s: u32, d: u32) -> u32 {
+/// One premultiplied pixel through a blend stage: `s` the source (already scaled by the
+/// paint alpha), `d` the destination. The modes lowp has no stage for run in floats; of the
+/// others the first group blends all four channels alike, and the second blends color and
+/// takes srcover for alpha.
+pub fn blend_px(mode: BlendMode, s: u32, d: u32) -> u32 {
     let ch = |v: u32, sh: u32| (v >> sh) & 0xFF;
+    if !mode.lowp() {
+        let floats = |v: u32| [16, 8, 0, 24].map(|sh| ch(v, sh) as f32 * (1. / 255.));
+        let [r, g, b, a] = mix(mode, floats(s), floats(d)).map(super::gradient::to_unorm);
+        return a << 24 | r << 16 | g << 8 | b;
+    }
     let (sa, da) = (ch(s, 24), ch(d, 24));
     let inv = |v: u32| 255 - v;
     let mut out = 0;
@@ -222,6 +399,7 @@ pub fn blend_lowp(mode: BlendMode, s: u32, d: u32) -> u32 {
                     };
                     div255((sc * inv(da) + dc * inv(sa)).wrapping_add(term) & 0xFFFF)
                 }
+                _ => sc,
             }
         };
         out |= (v & 0xFF) << sh;
@@ -308,15 +486,15 @@ mod tests {
     fn lowp_blend_modes() {
         let d = 0xFF10_2030;
         // screen with transparent source leaves dst; with white makes white
-        assert_eq!(blend_lowp(BlendMode::Screen, 0, d), d);
-        assert_eq!(blend_lowp(BlendMode::Screen, 0xFFFF_FFFF, d), 0xFFFF_FFFF);
+        assert_eq!(blend_px(BlendMode::Screen, 0, d), d);
+        assert_eq!(blend_px(BlendMode::Screen, 0xFFFF_FFFF, d), 0xFFFF_FFFF);
         // screen of 0x80 over 0x80: 128 + 128 - round(16384 / 255) = 192
         assert_eq!(
-            blend_lowp(BlendMode::Screen, 0xFF80_8080, 0xFF80_8080) & 0xFF,
+            blend_px(BlendMode::Screen, 0xFF80_8080, 0xFF80_8080) & 0xFF,
             192
         );
-        assert_eq!(blend_lowp(BlendMode::Multiply, 0xFFFF_FFFF, d), d);
-        assert_eq!(blend_lowp(BlendMode::Difference, d, d) & 0xFF_FFFF, 0);
+        assert_eq!(blend_px(BlendMode::Multiply, 0xFFFF_FFFF, d), d);
+        assert_eq!(blend_px(BlendMode::Difference, d, d) & 0xFF_FFFF, 0);
         assert_eq!(BlendMode::parse("normal"), None);
         assert_eq!(BlendMode::parse(" Multiply "), Some(BlendMode::Multiply));
         assert_eq!(BlendMode::parse("HARD-LIGHT"), Some(BlendMode::HardLight));

@@ -21,9 +21,9 @@ use gpui::{
 };
 use lienzo::embed::{NodeBoxes, NodeRef, Quad};
 
-use super::{CanvasView, Done, PAGES_W};
+use super::{CanvasView, Done};
 use crate::canvas::Frame;
-use crate::canvas::element::{self, Row, Session, Up};
+use crate::canvas::element::{self, Nudge, Row, Session, Up};
 use crate::canvas::model::Op;
 use crate::canvas::raster::{self, Raster};
 use crate::t;
@@ -50,8 +50,14 @@ pub(super) struct Elements {
     /// node of the session's page.
     pub(super) path: Option<Vec<u32>>,
     pub(super) node: Option<NodeRef>,
-    /// The other elements a marquee took besides `path`, by path.
+    /// The other elements selected besides `path`, by path.
     pub(super) also: Vec<Vec<u32>>,
+    /// The HTML our last element edit left the frame with, and the page's structure while
+    /// several elements are selected (`element::shape`). A layout of other HTML with
+    /// another structure means the frame changed elsewhere, and `also`'s paths may name
+    /// other elements.
+    expect: Option<Arc<str>>,
+    shape: Option<u64>,
     /// A marquee being dragged over empty space in the frame.
     pub(super) marquee: Option<Marquee>,
     /// The element under the pointer on the stage, and the layer under it in the list.
@@ -88,6 +94,8 @@ impl Default for Elements {
             path: None,
             node: None,
             also: Vec::new(),
+            expect: None,
+            shape: None,
             marquee: None,
             hover: None,
             layer_hover: None,
@@ -111,19 +119,41 @@ impl Default for Elements {
 pub(super) struct Marquee {
     start: (f32, f32),
     end: (f32, f32),
+    /// Shift was held: what it takes joins the selection.
+    add: bool,
 }
+
+/// Declarations of an inline style; one with an empty value goes.
+pub(super) type Decls = Vec<(&'static str, String)>;
 
 /// An edit of the selected element.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Cmd {
-    /// Sets (or with an empty value removes) a declaration of its inline style.
-    Style { prop: &'static str, value: String },
     /// Makes its content this text, a line break between lines.
     Text(String),
-    /// Sets several declarations of its inline style in one edit.
-    Styles(Vec<(&'static str, String)>),
+    /// Sets declarations of its inline style.
+    Styles(Decls),
+    /// Sets declarations of the inline style of each of these elements.
+    Each(Vec<(Vec<u32>, Decls)>),
+    /// Sets the inspector's field `key` of it and of the elements `also` to what was
+    /// typed in it.
+    Field {
+        key: &'static str,
+        typed: String,
+        also: Vec<Vec<u32>>,
+    },
     /// Moves it into the element at `parent` (a path) before its child at `index`.
     Move { parent: Vec<u32>, index: usize },
+    /// Removes it and these others (the rest of what a marquee took).
+    Remove(Vec<Vec<u32>>),
+    /// Puts a copy of it, and of these others, right after each; the copies become the
+    /// selection.
+    Duplicate(Vec<Vec<u32>>),
+    /// Puts this HTML right after it, or at the end of the body when it is the body; what
+    /// was pasted becomes the selection.
+    Paste(String),
+    /// Moves it as an arrow key does (`element::nudge`), by CSS px.
+    Nudge { dx: f32, dy: f32 },
 }
 
 /// A session back from the pool.
@@ -206,7 +236,7 @@ pub(super) struct Marks {
     pub(super) frame: usize,
     pub(super) hover: Option<NodeBoxes>,
     pub(super) selected: Option<NodeBoxes>,
-    /// The rest of what a marquee took.
+    /// The rest of the selection.
     pub(super) also: Vec<NodeBoxes>,
     /// The marquee being dragged (x, y, width, height in the frame).
     pub(super) marquee: Option<[f32; 4]>,
@@ -389,6 +419,14 @@ impl CanvasView {
                 }
             }
         }
+        // the frame changed by other hands, and not only in its text and styles: the other
+        // paths may have shifted
+        let shape = (!self.elements.also.is_empty()).then(|| element::shape(s.page()));
+        let ours = self.elements.expect.take();
+        if ours.is_none_or(|e| *e != **s.html()) && shape != self.elements.shape {
+            self.elements.also.clear();
+        }
+        self.elements.shape = shape;
         self.elements.session = Some(s);
         self.elements.version += 1;
         // the same element in the new layout (of the entered frame: a session that
@@ -462,20 +500,40 @@ impl CanvasView {
             let Some(n) = page.node_at_path(&path) else {
                 continue;
             };
-            let edits: Vec<lienzo::embed::Edit> = match &cmd {
-                Cmd::Style { prop, value } => {
-                    page.set_inline_style(n, prop, value).into_iter().collect()
-                }
-                Cmd::Text(text) => element::text_edit(page, n, text).into_iter().collect(),
-                Cmd::Styles(decls) => {
-                    let mut style = page.attr(n, "style").unwrap_or_default().to_string();
-                    for (prop, value) in decls {
-                        style = lienzo::embed::source::set_declaration(&style, prop, value);
+            // a nudge is a style or a move, and a field's value the styles it sets, once the
+            // page they are read from is the current one
+            let cmd = match cmd {
+                Cmd::Nudge { dx, dy } => match element::nudge(page, n, dx, dy) {
+                    Some(Nudge::Styles(decls)) => Cmd::Styles(decls),
+                    Some(Nudge::Move { parent, index }) => Cmd::Move { parent, index },
+                    None => continue,
+                },
+                Cmd::Field { key, typed, also } => {
+                    let all = [std::slice::from_ref(&path), &also[..]].concat();
+                    let canvas = self.canvas_tokens();
+                    match super::inspect::field_edits(page, &all, key, &typed, canvas) {
+                        Some(each) => Cmd::Each(each),
+                        None => {
+                            let no =
+                                t!("canvas-view-value-rejected", value = typed, property = key);
+                            self.notice = Some(no.into());
+                            continue;
+                        }
                     }
-                    page.set_attr(n, "style", Some(&style))
-                        .into_iter()
-                        .collect()
                 }
+                cmd => cmd,
+            };
+            // the selection after the edit, when it changes it
+            let mut selects: Option<Vec<Vec<u32>>> = None;
+            let edits: Vec<lienzo::embed::Edit> = match &cmd {
+                Cmd::Text(text) => element::text_edit(page, n, text).into_iter().collect(),
+                Cmd::Styles(decls) => element::style_edit(page, n, decls).into_iter().collect(),
+                Cmd::Each(all) => all
+                    .iter()
+                    .filter_map(|(p, decls)| {
+                        element::style_edit(page, page.node_at_path(p)?, decls)
+                    })
+                    .collect(),
                 Cmd::Move { parent, index } => {
                     let moved = page
                         .node_at_path(parent)
@@ -488,15 +546,58 @@ impl CanvasView {
                         }
                     }
                 }
+                Cmd::Remove(others) => {
+                    match element::remove_edits(
+                        page,
+                        &[std::slice::from_ref(&path), &others[..]].concat(),
+                    ) {
+                        Ok(e) => {
+                            selects = Some(Vec::new());
+                            e
+                        }
+                        Err(_) => {
+                            self.notice = Some(t!("canvas-view-element-not-in-html").into());
+                            continue;
+                        }
+                    }
+                }
+                Cmd::Duplicate(others) => {
+                    let all = [std::slice::from_ref(&path), &others[..]].concat();
+                    match element::duplicate_edits(page, &all) {
+                        Ok((e, mut copies)) => {
+                            // the copy of the element the inspector shows leads
+                            let kept = element::outermost(&all);
+                            if let Some(i) = kept.iter().position(|p| *p == path) {
+                                copies[..=i].rotate_right(1);
+                            }
+                            selects = Some(copies);
+                            e
+                        }
+                        Err(_) => {
+                            self.notice = Some(t!("canvas-view-element-not-in-html").into());
+                            continue;
+                        }
+                    }
+                }
+                Cmd::Paste(html) => match element::paste_edit(page, &path, html) {
+                    Some((e, landed)) => {
+                        selects = Some(vec![landed]);
+                        vec![e]
+                    }
+                    None => {
+                        self.notice = Some(t!("canvas-view-cannot-paste").into());
+                        continue;
+                    }
+                },
+                // made styles or a move above
+                Cmd::Nudge { .. } | Cmd::Field { .. } => continue,
             };
             let Some(p) = element::patch(s.html(), &edits) else {
                 continue;
             };
-            // the element moved: the selection follows it
-            if let Cmd::Move { parent, index } = &cmd
-                && self.elements.path.as_ref() == Some(&path)
-            {
-                self.elements.path = Some(element::moved_path(&path, parent, *index));
+            if let Cmd::Move { parent, index } = &cmd {
+                let selected = self.elements.path.as_deref();
+                selects = Some(moved_selection(&path, selected, parent, *index));
             }
             let op = |edits| Op::PatchHtml {
                 frame: f.id.clone(),
@@ -506,6 +607,18 @@ impl CanvasView {
             if !self.commit_with(forward, Some(inverse), cx) {
                 self.elements.queue.clear();
                 return;
+            }
+            self.elements.expect = Some(Arc::from(p.html));
+            if let Some(paths) = selects {
+                let mut paths = paths.into_iter();
+                self.elements.path = paths.next();
+                self.elements.node = None;
+                self.elements.also = paths.collect();
+                if let Some(p) = &self.elements.path {
+                    self.elements.open.extend(element::ancestors(p));
+                }
+                self.elements.rows_dirty = true;
+                self.elements.reveal = true;
             }
             self.sync_elements();
         }
@@ -525,6 +638,44 @@ impl CanvasView {
         self.elements.reveal = true;
     }
 
+    /// The selected elements in the session's page, the inspector's first.
+    pub(super) fn chosen(&self) -> Vec<NodeRef> {
+        let Some((page, n)) = self.inspected() else {
+            return Vec::new();
+        };
+        let also = self.elements.also.iter();
+        std::iter::once(n)
+            .chain(also.filter_map(|p| page.node_at_path(p)))
+            .collect()
+    }
+
+    /// Selects `nodes` together: the first is the inspector's.
+    fn select_nodes(&mut self, nodes: &[NodeRef]) {
+        self.select_node(nodes.first().copied());
+        let id = self.elements.frame.clone().unwrap_or_default();
+        let Some(page) = self.session_for(&id).map(Session::page) else {
+            return;
+        };
+        let also: Vec<Vec<u32>> = nodes.iter().skip(1).map(|&n| page.path(n)).collect();
+        self.elements.shape = (!also.is_empty()).then(|| element::shape(page));
+        let open: Vec<_> = also.iter().flat_map(|p| element::ancestors(p)).collect();
+        self.elements.open.extend(open);
+        self.elements.also = also;
+    }
+
+    /// Adds element `n` to the selection, or takes it out when it is in it.
+    fn toggle_node(&mut self, n: NodeRef) {
+        let mut nodes = self.chosen();
+        match nodes.iter().position(|&x| x == n) {
+            Some(i) => {
+                nodes.remove(i);
+            }
+            None => nodes.push(n),
+        }
+        self.select_nodes(&nodes);
+        self.elements.reveal = false;
+    }
+
     /// Selects what a click at (`x`, `y`) in the entered frame selects.
     fn pick_at(&mut self, x: f32, y: f32, alt: bool) {
         let t = Instant::now();
@@ -540,6 +691,25 @@ impl CanvasView {
             t.elapsed().as_secs_f32() * 1000.,
         );
         self.select_node(n);
+    }
+
+    /// A Shift+press at (`x`, `y`) in the entered frame: the element there joins the
+    /// selection or leaves it, and a drag over nothing adds what it meets.
+    fn add_at(&mut self, x: f32, y: f32) {
+        let id = self.elements.frame.clone().unwrap_or_default();
+        let Some(s) = self.session_for(&id) else {
+            return;
+        };
+        match element::pick(s.page(), x, y, None, false) {
+            Some(n) => self.toggle_node(n),
+            None => {
+                self.elements.marquee = Some(Marquee {
+                    start: (x, y),
+                    end: (x, y),
+                    add: true,
+                })
+            }
+        }
     }
 
     /// Where `at` (stage pixels) is in frame `i`'s CSS px.
@@ -572,6 +742,10 @@ impl CanvasView {
                 return false;
             };
             self.commit_inline(cx);
+            if m.shift && !m.alt {
+                self.add_at(x, y);
+                return true;
+            }
             self.pick_at(x, y, m.alt);
             if clicks >= 2 && !m.alt {
                 self.start_inline(cx);
@@ -582,6 +756,7 @@ impl CanvasView {
                 self.elements.marquee = Some(Marquee {
                     start: (x, y),
                     end: (x, y),
+                    add: false,
                 });
             }
             return true;
@@ -602,7 +777,7 @@ impl CanvasView {
         true
     }
 
-    fn enter_frame(&mut self, f: &Frame) {
+    pub(super) fn enter_frame(&mut self, f: &Frame) {
         self.selection = vec![f.id.clone()];
         self.gesture = None;
         self.elements.frame = Some(f.id.clone());
@@ -638,8 +813,7 @@ impl CanvasView {
     }
 
     /// The marquee ended: it selects what it met, the first in the document as the
-    /// element (the inspector's) and the rest beside it. A click that hardly moved took
-    /// nothing.
+    /// inspector's, or adds it to the selection. A click that hardly moved took nothing.
     pub(super) fn element_marquee_release(&mut self) {
         let Some(m) = self.elements.marquee.take() else {
             return;
@@ -652,15 +826,14 @@ impl CanvasView {
         let Some(page) = self.session_for(&id).map(|s| s.page()) else {
             return;
         };
-        let found: Vec<NodeRef> = element::marquee_pick(page, rect);
-        let paths: Vec<Vec<u32>> = found.iter().map(|&n| page.path(n)).collect();
-        self.select_node(found.first().copied());
-        let open = paths
-            .iter()
-            .flat_map(|p| element::ancestors(p))
-            .collect::<Vec<_>>();
-        self.elements.open.extend(open);
-        self.elements.also = paths.into_iter().skip(1).collect();
+        let found = element::marquee_pick(page, rect);
+        let mut nodes = if m.add { self.chosen() } else { Vec::new() };
+        for n in found {
+            if !nodes.contains(&n) {
+                nodes.push(n);
+            }
+        }
+        self.select_nodes(&nodes);
     }
 
     /// The pointer moved over the stage at `at` with nothing pressed: the element under
@@ -715,9 +888,70 @@ impl CanvasView {
                 self.start_inline(cx);
                 true
             }
-            "delete" | "backspace" | "left" | "right" | "up" | "down" | "n" => true,
-            "d" | "a" | "v" | "[" | "]" | "{" | "}" if cmd => true,
+            "delete" | "backspace" => {
+                self.element_edit(Cmd::Remove(self.elements.also.clone()), cx);
+                true
+            }
+            "left" | "right" | "up" | "down" => {
+                let step = if k.modifiers.shift { 10. } else { 1. };
+                let (dx, dy) = match k.key.as_str() {
+                    "left" => (-step, 0.),
+                    "right" => (step, 0.),
+                    "up" => (0., -step),
+                    _ => (0., step),
+                };
+                self.element_edit(Cmd::Nudge { dx, dy }, cx);
+                true
+            }
+            "d" if cmd => {
+                self.element_edit(Cmd::Duplicate(self.elements.also.clone()), cx);
+                true
+            }
+            "c" if cmd => {
+                self.copy_elements(&id, cx);
+                true
+            }
+            "v" if cmd => {
+                self.paste_element(&id, cx);
+                true
+            }
+            "n" => true,
+            "a" | "[" | "]" | "{" | "}" if cmd => true,
             _ => false,
+        }
+    }
+
+    /// Puts the selected elements' HTML on the clipboard.
+    fn copy_elements(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(path) = self.elements.path.clone() else {
+            return;
+        };
+        let all = [&[path], &self.elements.also[..]].concat();
+        let html = self
+            .session_for(id)
+            .and_then(|s| element::copied_html(s.page(), &all));
+        if let Some(html) = html {
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(html));
+        }
+    }
+
+    /// Pastes the clipboard's HTML after the selected element, or at the end of the
+    /// frame's body with nothing selected.
+    fn paste_element(&mut self, id: &str, cx: &mut Context<Self>) {
+        let text = cx
+            .read_from_clipboard()
+            .and_then(|c| c.text())
+            .unwrap_or_default();
+        if !text.trim_start().starts_with('<') {
+            self.notice = Some(t!("canvas-view-paste-no-elements").into());
+            return;
+        }
+        let at = self.elements.path.clone().or_else(|| {
+            let page = self.session_for(id)?.page();
+            Some(page.path(page.body()?))
+        });
+        if let Some(at) = at {
+            self.element_edit_at(at, Cmd::Paste(text), cx);
         }
     }
 
@@ -793,7 +1027,8 @@ impl CanvasView {
             cx.processor(move |_this, range: std::ops::Range<usize>, _, cx| {
                 range
                     .map(|ix| {
-                        layer_row(ix, &rows[ix], selected, &also, hovered, cx).into_any_element()
+                        let row = layer_row(ix, &rows[ix], selected, &also, hovered, cx);
+                        div().w_full().px(ui::sp(4.)).child(row).into_any_element()
                     })
                     .collect::<Vec<_>>()
             }),
@@ -807,11 +1042,7 @@ impl CanvasView {
                 .id("canvas-layers-panel")
                 .flex()
                 .flex_col()
-                .flex_none()
-                .w(px(PAGES_W))
-                .h_full()
-                .border_r_1()
-                .border_color(theme::border_subtle())
+                .size_full()
                 .child(
                     div()
                         .flex()
@@ -896,10 +1127,10 @@ fn layer_row(
         .flex_none()
         .items_center()
         .gap(ui::sp(4.))
+        .w_full()
         .h(px(ROW_H))
         .pl(ui::sp(4. + r.depth as f32 * INDENT))
         .pr(ui::sp(8.))
-        .mx(px(4.))
         .rounded(ui::rad(ui::RADIUS_SM))
         .cursor_pointer()
         .when(on, |d| d.bg(theme::fill_selected()))
@@ -921,8 +1152,13 @@ fn layer_row(
             }
             cx.notify();
         }))
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.select_node(Some(node));
+        .on_click(cx.listener(move |this, e: &gpui::ClickEvent, window, cx| {
+            let m = e.modifiers();
+            if m.shift || m.control || m.platform {
+                this.toggle_node(node);
+            } else {
+                this.select_node(Some(node));
+            }
             this.elements.reveal = false;
             this.focus(window, cx);
             cx.notify();
@@ -1001,6 +1237,22 @@ fn shade(
     }
 }
 
+/// The selection after the element at `path` moved into `parent` before its child at
+/// `index`: the element, when it was the one selected, alone. The rest of a marquee's
+/// paths may now name its siblings, so they go.
+fn moved_selection(
+    path: &[u32],
+    selected: Option<&[u32]>,
+    parent: &[u32],
+    index: usize,
+) -> Vec<Vec<u32>> {
+    if selected == Some(path) {
+        vec![element::moved_path(path, parent, index)]
+    } else {
+        Vec::new()
+    }
+}
+
 /// An element's outline: each fragment of an inline broken over lines, else its border box.
 fn outline_boxes(
     b: &NodeBoxes,
@@ -1068,6 +1320,39 @@ fn ring(outer: [f32; 4], inner: [f32; 4]) -> [[f32; 4]; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_arrow_then_delete_leaves_the_siblings_alone() {
+        let html = "<body><div><p>p0</p><b style='position:absolute'>b1</b><p>p2</p></div></body>";
+        let open = |h: &str| Session::open("f".into(), Arc::from(h), 300, 200, None, 1., 0.);
+        let s = open(html);
+        let page = s.page();
+        // p0 and b1 selected; Down skips b1 (out of the flow) and puts p0 after p2
+        let (path, also) = (vec![1, 0, 0], vec![vec![1, 0, 1]]);
+        let n = page.node_at_path(&path).unwrap();
+        let Some(element::Nudge::Move { parent, index }) = element::nudge(page, n, 0., 1.) else {
+            panic!("a move");
+        };
+        let edits = page
+            .move_node(n, page.node_at_path(&parent).unwrap(), index)
+            .unwrap();
+        let moved = element::patch(html, &edits).unwrap().html;
+        assert!(moved.contains("<b style='position:absolute'>b1</b><p>p2</p><p>p0</p>"));
+        let sel = moved_selection(&path, Some(&path), &parent, index);
+        assert_eq!(sel, vec![vec![1, 0, 2]]);
+        assert!(!sel.contains(&also[0]));
+        // Delete then takes p0 alone
+        let s = open(&moved);
+        let out = element::patch(&moved, &element::remove_edits(s.page(), &sel).unwrap())
+            .unwrap()
+            .html;
+        assert_eq!(
+            out,
+            "<body><div><b style='position:absolute'>b1</b><p>p2</p></div></body>"
+        );
+        // a move of an element that wasn't the selection drops the selection
+        assert!(moved_selection(&[1, 0, 2], Some(&path), &parent, 0).is_empty());
+    }
 
     #[test]
     fn a_ring_is_four_bands_around_the_inner_box() {

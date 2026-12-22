@@ -2,10 +2,14 @@
 
 use std::path::{Path, PathBuf};
 
+use lienzo::embed::SETTLED;
 use serde_json::json;
 
-use super::{Args, Ctx, Fail, Res, canvas_id, fetch_frame, need_size, num, one_pos, parse, size};
-use crate::canvas::client;
+use super::undrawn::{self, Undrawn};
+use super::{
+    Args, Ctx, Fail, For, Res, canvas_id, fetch_frame, need_size, num, one_pos, parse, size,
+};
+use crate::canvas::{client, raster};
 
 /// This group's lines in `arakun canvas --help`, under "Read".
 pub(super) const HELP: &str =
@@ -18,7 +22,10 @@ pub(super) const HELP: &str =
 /// Each command's help: its usage lines, then what it prints.
 pub(super) const COMMAND_HELP: &[(&str, &str)] = &[(
     "shot",
-    "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n\
+    "arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]\n                   [--el <path> [--pad PX]] [--t SECONDS]\n  Renders with lienzo on this machine (no browser) and prints: path WxH size.\n  Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.\n  A local .html renders at --size (default 1440x900), assets from the server:\n  check a frame before you send it. --el: only the element at that path (from\n  find), its border box and --pad px around it (default 16), inside the frame.\n  \
+Animations are drawn finished; --t: that many seconds after the page loads.\n  \
+A warning on stderr lists what is not drawn as asked, CSS lienzo does not\n  \
+take or a font nobody brings: the first element, the CSS as written, and why.\n\
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]\n  \
 One contact sheet of every HTML frame on page P (id, name or number): frames\n  \
 tiled top to bottom, left to right, each labeled with its frame id and name.\n  \
@@ -38,6 +45,18 @@ pub(super) fn shot_scale(cmd: &'static str, a: &Args) -> Res<f32> {
     }
 }
 
+/// `--t` of a shot in ms: seconds into the frame's animations, or the frame at rest.
+pub(super) fn shot_time(a: &Args) -> Res<f64> {
+    let Some(t) = a.val("--t") else {
+        return Ok(SETTLED);
+    };
+    t.parse::<f64>()
+        .ok()
+        .filter(|t| t.is_finite() && *t >= 0.)
+        .map(|t| t * 1000.)
+        .ok_or_else(|| Fail::Usage("shot", format!("--t {t}: seconds into the animations")))
+}
+
 /// The largest render `shot` makes, in device pixels.
 pub(super) const MAX_SHOT_PX: f64 = 80e6;
 
@@ -46,7 +65,7 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
         "shot",
         args,
         &[
-            "--scale", "--out", "--size", "--canvas", "--el", "--pad", "--page",
+            "--scale", "--out", "--size", "--canvas", "--el", "--pad", "--page", "--t",
         ],
         &[],
     )?;
@@ -58,6 +77,7 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
         };
         return super::sheet::shot_page(ctx, &a, scale);
     }
+    let time_ms = shot_time(&a)?;
     let target = one_pos("shot", &a, "frame or .html file")?;
     let scale = shot_scale("shot", &a)?;
     let el = a
@@ -98,7 +118,7 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             Some(c) => Some(canvas_id(ctx, c)?),
             None => None,
         };
-        let f = fetch_frame(ctx, &target, canvas.as_deref())?.value;
+        let f = fetch_frame(ctx, &target, canvas.as_deref(), For::Read)?.value;
         if f.info.kind == "scene" {
             return Err(Fail::Msg(format!(
                 "{target} is a scene frame; use `arakun canvas scene shot {target}`"
@@ -131,103 +151,62 @@ pub(super) fn shot<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
     // Read after the fetch: it may have moved to the server's former name.
     let base = format!("{}/", client::base_url());
     let t0 = std::time::Instant::now();
-    let (pw, ph, bytes) = match &el {
-        Some(path) => render_element_png(&html, w, h, scale, &base, path, pad, &out),
-        None => render_png(&html, w, h, scale, &base, &out),
-    }
-    .map_err(Fail::Msg)?;
+    let view = View {
+        html: &html,
+        w,
+        h,
+        scale,
+        time_ms,
+        el: el.as_deref().map(|path| (path, pad)),
+    };
+    let png = render(&view, &base, &out).map_err(Fail::Msg)?;
     if ctx.json {
         return ctx.json(&json!({
             "path": out.display().to_string(),
-            "width": pw,
-            "height": ph,
-            "bytes": bytes,
+            "width": png.w,
+            "height": png.h,
+            "bytes": png.bytes,
             "ms": t0.elapsed().as_millis() as u64,
+            "undrawn": png.undrawn.iter().map(Undrawn::json).collect::<Vec<_>>(),
         }));
     }
-    ctx.print(&format!("{} {pw}x{ph} {}\n", out.display(), size(bytes)))
+    undrawn::warn(&png.undrawn);
+    ctx.print(&format!(
+        "{} {}x{} {}\n",
+        out.display(),
+        png.w,
+        png.h,
+        size(png.bytes)
+    ))
 }
 
-/// Renders the part of `html` (in a `w`×`h` viewport at `scale`) around the border box
-/// of the element at `path`, `pad` CSS px out on each side and inside the frame, and
-/// writes a PNG; (width, height, bytes) of the file. Only that part is painted.
-#[allow(clippy::too_many_arguments)]
-fn render_element_png(
-    html: &str,
+/// A frame to draw: its HTML in a `w`×`h` viewport, at a scale and a moment (ms into its
+/// animations).
+struct View<'a> {
+    html: &'a str,
     w: u32,
     h: u32,
     scale: f32,
-    base: &str,
-    path: &[u32],
-    pad: f32,
-    out: &Path,
-) -> Result<(u32, u32, u64), String> {
-    let opts = lienzo::embed::Options {
-        base_url: Some(base.to_string()),
-        scale,
-        ..lienzo::embed::Options::default()
-    };
-    let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut page = lienzo::embed::Page::new(html, &opts);
-        let rec = page.record(w, h, 0., scale);
-        let n = page.node_at_path(path).ok_or_else(|| {
-            format!(
-                "no element at {}; `arakun canvas find` prints paths",
-                crate::canvas::query::fmt_path(path)
-            )
-        })?;
-        let [x, y, bw, bh] = page
-            .boxes(n)
-            .ok_or("the element draws nothing (display: none)")?
-            .border
-            .bounds();
-        let (s, (pw, ph)) = (rec.scale(), rec.size());
-        let x0 = ((x - pad) * s).floor().clamp(0., pw as f32) as u32;
-        let y0 = ((y - pad) * s).floor().clamp(0., ph as f32) as u32;
-        let x1 = ((x + bw + pad) * s).ceil().clamp(0., pw as f32) as u32;
-        let y1 = ((y + bh + pad) * s).ceil().clamp(0., ph as f32) as u32;
-        if x1 <= x0 || y1 <= y0 {
-            return Err("the element is outside the frame".to_string());
-        }
-        Ok(rec.render_region([x0, y0, x1 - x0, y1 - y0]))
-    }))
-    .map_err(|_| "lienzo could not render this frame (it panicked)".to_string())??;
-    if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    image::save_buffer_with_format(
-        out,
-        &rendered.rgba(),
-        rendered.width,
-        rendered.height,
-        image::ColorType::Rgba8,
-        image::ImageFormat::Png,
-    )
-    .map_err(|e| format!("{}: {e}", out.display()))?;
-    let bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
-    Ok((rendered.width, rendered.height, bytes))
+    time_ms: f64,
+    /// The part around an element's border box, this many CSS px out on each side; the
+    /// whole frame without one.
+    el: Option<(&'a [u32], f32)>,
 }
 
-/// Renders `html` in a `w`×`h` viewport at `scale` and writes a PNG; (width, height,
-/// bytes) of the file.
-fn render_png(
-    html: &str,
+/// The file `render` wrote.
+struct Png {
     w: u32,
     h: u32,
-    scale: f32,
-    base: &str,
-    out: &Path,
-) -> Result<(u32, u32, u64), String> {
-    let opts = lienzo::embed::Options {
-        base_url: Some(base.to_string()),
-        scale,
-        ..lienzo::embed::Options::default()
-    };
+    bytes: u64,
+    undrawn: Vec<Undrawn>,
+}
+
+/// Draws `view` with assets from `base` into a PNG at `out`.
+fn render(view: &View, base: &str, out: &Path) -> Result<Png, String> {
     // lienzo is young: a page it chokes on must end in an error, not a crash.
-    let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        lienzo::embed::render_html(html, w, h, &opts)
-    }))
-    .map_err(|_| "lienzo could not render this frame (it panicked)".to_string())?;
+    let (rendered, undrawn) =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draw(view, base)))
+            .map_err(|_| "lienzo could not render this frame (it panicked)".to_string())??;
     if let Some(dir) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -240,8 +219,42 @@ fn render_png(
         image::ImageFormat::Png,
     )
     .map_err(|e| format!("{}: {e}", out.display()))?;
-    let bytes = std::fs::metadata(out).map(|m| m.len()).unwrap_or(0);
-    Ok((rendered.width, rendered.height, bytes))
+    Ok(Png {
+        w: rendered.width,
+        h: rendered.height,
+        bytes: std::fs::metadata(out).map(|m| m.len()).unwrap_or(0),
+        undrawn,
+    })
+}
+
+/// The pixels of `view`, and what lienzo left out of the frame.
+fn draw(view: &View, base: &str) -> Result<(lienzo::embed::Rendered, Vec<Undrawn>), String> {
+    let mut page = lienzo::embed::Page::new(view.html, &raster::options(Some(base), view.scale));
+    let undrawn = undrawn::of(&page, view.w as f64, view.h as f64);
+    let Some((path, pad)) = view.el else {
+        return Ok((page.render(view.w, view.h, view.time_ms).0, undrawn));
+    };
+    let rec = page.record(view.w, view.h, view.time_ms, view.scale);
+    let n = page.node_at_path(path).ok_or_else(|| {
+        format!(
+            "no element at {}; `arakun canvas find` prints paths",
+            crate::canvas::query::fmt_path(path)
+        )
+    })?;
+    let [x, y, bw, bh] = page
+        .boxes(n)
+        .ok_or("the element draws nothing (display: none)")?
+        .border
+        .bounds();
+    let (s, (pw, ph)) = (rec.scale(), rec.size());
+    let x0 = ((x - pad) * s).floor().clamp(0., pw as f32) as u32;
+    let y0 = ((y - pad) * s).floor().clamp(0., ph as f32) as u32;
+    let x1 = ((x + bw + pad) * s).ceil().clamp(0., pw as f32) as u32;
+    let y1 = ((y + bh + pad) * s).ceil().clamp(0., ph as f32) as u32;
+    if x1 <= x0 || y1 <= y0 {
+        return Err("the element is outside the frame".to_string());
+    }
+    Ok((rec.render_region([x0, y0, x1 - x0, y1 - y0]), undrawn))
 }
 
 #[cfg(test)]
@@ -264,6 +277,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -281,6 +295,44 @@ mod tests {
         let img = image::open(&out).unwrap().to_rgba8();
         assert_eq!(img.dimensions(), (400, 200));
         assert_eq!(img.get_pixel(390, 190).0, [0x12, 0x34, 0x56, 0xff]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shot_draws_animations_finished_and_says_what_is_not_drawn() {
+        let dir = std::env::temp_dir().join(format!("arakun-canvas-rest-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let html = dir.join("p.html");
+        std::fs::write(
+            &html,
+            "<style>body{margin:0} @keyframes in{from{opacity:0}}
+             p{margin:0;height:50px;background:#000;animation:in 1s both;zoom:2}</style><p>",
+        )
+        .unwrap();
+        let out = dir.join("p.png");
+        let taken = |t: &[&str]| {
+            let mut ctx = Ctx {
+                json: true,
+                client: None,
+                known: Default::default(),
+                out: Vec::new(),
+            };
+            let mut args = s(&[html.to_str().unwrap(), "--size", "40x40"]);
+            args.extend(s(&["-o", out.to_str().unwrap()]));
+            args.extend(s(t));
+            shot(&mut ctx, &args).unwrap();
+            let printed: serde_json::Value = serde_json::from_slice(&ctx.out).unwrap();
+            let img = image::open(&out).unwrap().to_rgba8();
+            (img.get_pixel(5, 5).0[0], printed["undrawn"].clone())
+        };
+        let found = json!([{
+            "path": "1.0", "element": "p", "count": 1,
+            "css": "zoom: 2", "problem": "not supported",
+        }]);
+        assert_eq!(taken(&[]), (0, found.clone()));
+        assert_eq!(taken(&["--t", "0"]), (255, found));
+        let halfway = taken(&["--t", "0.5"]).0;
+        assert!((1..255).contains(&halfway), "{halfway}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -338,6 +390,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: Some(Client::new(&url, "test-session".into())),
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -374,6 +427,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args))
@@ -420,6 +474,7 @@ mod tests {
             let mut ctx = Ctx {
                 json: false,
                 client: None,
+                known: Default::default(),
                 out: Vec::new(),
             };
             shot(&mut ctx, &s(args)).map(|_| String::from_utf8(ctx.out).unwrap())

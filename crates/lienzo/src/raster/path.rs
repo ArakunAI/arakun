@@ -140,6 +140,19 @@ impl Path {
         self
     }
 
+    /// Adds `other`'s contours after this path's (SkPath::addPath).
+    pub fn append(&mut self, other: &Path) {
+        if other.verbs.is_empty() {
+            return;
+        }
+        self.last_move = self.pts.len() + other.last_move;
+        self.needs_move = other.needs_move;
+        self.pts.extend(&other.pts);
+        self.verbs.extend(&other.verbs);
+        self.weights.extend(&other.weights);
+        self.convexity = None;
+    }
+
     /// The path moved by (dx, dy), as SkMatrix::Translate maps points (one float add each).
     pub fn translated(&self, dx: f32, dy: f32) -> Path {
         let mut p = self.clone();

@@ -1,4 +1,5 @@
-//! The element commands of `arakun canvas`: `find`, `el`, `set`, `mv-el` and the crop
+//! The element commands of `arakun canvas`: `find`, `el`, `set`, `mv-el`, `rm-el`,
+//! `dup-el` and the crop
 //! of `shot --el`. They lay the frame out here with lienzo, as the Canvas tab does, find
 //! elements by their path (`1.0.2`, child indices from `<html>`) and change them with the
 //! tab's edits (`canvas::element`), sent as one `patch_html` of exactly the bytes they
@@ -10,7 +11,10 @@ use lienzo::embed::{Edit, NodeRef, Page, source};
 use rayon::prelude::*;
 use serde_json::{Value, json};
 
-use super::{Args, Ctx, Fail, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse};
+use super::{
+    Args, Ctx, Fail, For, Res, canvas_id, canvas_state, client, fetch_frame, find_page, parse,
+    undrawn,
+};
 use crate::canvas::element::{self, Session};
 use crate::canvas::props::{self, Kind};
 use crate::canvas::query::{self, Selector, fmt_path};
@@ -25,6 +29,8 @@ pub(super) const HELP: &str =
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 ";
 
@@ -76,6 +82,21 @@ Moves the element's HTML into the element at --into, before its child N\n  \
 rules apply as when dragging in the Canvas tab: no block in a paragraph, list\n  \
 items only in lists, nothing into itself. Prints the element's line at its new\n  \
 path, then the seq. Other paths after it in the old or new parent shift.\n",
+    ),
+    (
+        "rm-el",
+        "arakun canvas rm-el <frame> <path…> [--canvas C]\n\
+arakun canvas rm-el <frame>:<path>… [--canvas C]\n  \
+Removes the elements' HTML (with their line when one is alone on it) in one\n  \
+patch, as Delete does in the Canvas tab; what is inside one goes with it. Prints\n  \
+the line each had, then the seq. Later siblings' paths drop by one.\n",
+    ),
+    (
+        "dup-el",
+        "arakun canvas dup-el <frame> <path> [--canvas C]\n  \
+Puts a copy of the element's HTML right after it (on its own line when the\n  \
+element has one) in one patch, as Ctrl+D does in the Canvas tab. Prints the\n  \
+copy's line at its path, then the seq. Later siblings' paths grow by one.\n",
     ),
 ];
 
@@ -134,12 +155,17 @@ impl Laid {
     }
 }
 
-pub(super) fn lay_out<W: std::io::Write>(ctx: &mut Ctx<W>, frame: &str, a: &Args) -> Res<Laid> {
+pub(super) fn lay_out<W: std::io::Write>(
+    ctx: &mut Ctx<W>,
+    frame: &str,
+    a: &Args,
+    use_: For,
+) -> Res<Laid> {
     let canvas = match a.val("--canvas") {
         Some(c) => Some(canvas_id(ctx, c)?),
         None => None,
     };
-    let f = fetch_frame(ctx, frame, canvas.as_deref())?.value;
+    let f = fetch_frame(ctx, frame, canvas.as_deref(), use_)?.value;
     if f.info.kind == "scene" {
         return Err(Fail::Msg(format!(
             "{frame} is a scene frame; elements are in HTML frames only"
@@ -320,7 +346,7 @@ pub(super) fn find<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
             "--page goes with --canvas C and no frame".into(),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let page = laid.page();
     let found = q.run(page);
     if found.is_empty() {
@@ -635,7 +661,7 @@ pub(super) fn el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             format!("--styles {group}: key, box, text or all"),
         ));
     }
-    let laid = lay_out(ctx, &frame, &a)?;
+    let laid = lay_out(ctx, &frame, &a, For::Read)?;
     let n = laid.node(&path)?;
     let page = laid.page();
     let outer = page
@@ -822,7 +848,7 @@ fn frame_edits(page: &Page, nodes: &[(Vec<u32>, NodeRef)], ch: &Changes) -> Res<
 
 /// The frames and paths `set` changes: `<frame> <path…>`, or `<frame>:<path>…` (as
 /// `find --canvas` prints them), in order, a frame's paths together.
-fn set_targets(pos: &[String]) -> Res<Vec<(String, Vec<Vec<u32>>)>> {
+fn set_targets(cmd: &'static str, pos: &[String]) -> Res<Vec<(String, Vec<Vec<u32>>)>> {
     let mut out: Vec<(String, Vec<Vec<u32>>)> = Vec::new();
     let mut add = |frame: &str, path: Vec<u32>| match out.iter_mut().find(|(f, _)| f == frame) {
         Some((_, paths)) => {
@@ -833,11 +859,11 @@ fn set_targets(pos: &[String]) -> Res<Vec<(String, Vec<Vec<u32>>)>> {
         None => out.push((frame.to_string(), vec![path])),
     };
     match pos.first() {
-        None => return Err(Fail::Usage("set", "which frame and elements?".into())),
+        None => return Err(Fail::Usage(cmd, "which frame and elements?".into())),
         Some(first) if split_target(first).is_some() => {
             for t in pos {
                 let (f, p) = split_target(t).ok_or_else(|| {
-                    Fail::Usage("set", format!("{t}: give every target as <frame>:<path>"))
+                    Fail::Usage(cmd, format!("{t}: give every target as <frame>:<path>"))
                 })?;
                 add(f, p);
             }
@@ -845,12 +871,12 @@ fn set_targets(pos: &[String]) -> Res<Vec<(String, Vec<Vec<u32>>)>> {
         Some(frame) => {
             if pos.len() < 2 {
                 return Err(Fail::Usage(
-                    "set",
+                    cmd,
                     "which element? give its path from find".into(),
                 ));
             }
             for p in &pos[1..] {
-                add(frame, need_path("set", p)?);
+                add(frame, need_path(cmd, p)?);
             }
         }
     }
@@ -890,7 +916,7 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         &[],
     )?;
     let ch = Changes::from_args(&a).map_err(|e| Fail::Usage("set", e))?;
-    let targets = set_targets(&a.pos)?;
+    let targets = set_targets("set", &a.pos)?;
     let prefixed = targets.len() > 1 || a.pos.first().is_some_and(|p| split_target(p).is_some());
     struct Planned {
         laid: Laid,
@@ -899,7 +925,7 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     }
     let mut plans = Vec::new();
     for (frame, paths) in &targets {
-        let laid = lay_out(ctx, frame, &a)?;
+        let laid = lay_out(ctx, frame, &a, For::Write)?;
         if laid.info.locked {
             return Err(Fail::Msg(format!(
                 "frame {frame} is locked; unlock it in the Canvas tab first"
@@ -940,7 +966,16 @@ pub(super) fn set<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
     // the command with nothing written. Style, attribute and text edits keep every path.
     for p in &mut plans {
         if let Some(patch) = &p.patch {
+            let (w, h) = (p.laid.info.w, p.laid.info.h);
+            let look = patch
+                .forward
+                .iter()
+                .any(|e| lienzo::embed::suspect(&e.replace));
+            let before = look.then(|| undrawn::of(p.laid.page(), w, h));
             relayout(&mut p.laid, &patch.html)?;
+            if let Some(before) = before {
+                undrawn::warn(&undrawn::added(&before, undrawn::of(p.laid.page(), w, h)));
+            }
         }
     }
     // One frame: refuse if it changed after the source read here.
@@ -1042,12 +1077,7 @@ pub(super) fn mv_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
                 .map_err(|_| Fail::Usage("mv-el", format!("--index {s}: a position from 0")))
         })
         .transpose()?;
-    let mut laid = lay_out(ctx, &frame, &a)?;
-    if laid.info.locked {
-        return Err(Fail::Msg(format!(
-            "frame {frame} is locked; unlock it in the Canvas tab first"
-        )));
-    }
+    let mut laid = lay_out_unlocked(ctx, &frame, &a)?;
     laid.node(&path)?;
     laid.node(&into)?;
     let (edits, landed) = move_edits(laid.page(), &path, &into, index).map_err(Fail::Msg)?;
@@ -1055,6 +1085,28 @@ pub(super) fn mv_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
         let line = Hit::of(laid.page(), laid.node(&path)?).line("");
         return ctx.print(&format!("{line}\nok already there\n"));
     };
+    let seq = send_patch(ctx, &mut laid, &patch)?;
+    let page = laid.page();
+    let hit = page.node_at_path(&landed).map(|n| Hit::of(page, n));
+    if ctx.json {
+        return ctx.json(&json!({
+            "seq": seq,
+            "path": fmt_path(&landed),
+            "element": hit.map(|h| h.json(Some(&laid.info.id))),
+        }));
+    }
+    let line = hit.map_or_else(|| fmt_path(&landed), |h| h.line(""));
+    ctx.print(&format!("{line}\nok seq {seq}\n"))
+}
+
+/// Lays the frame out as `patch` leaves it, then sends the patch, refused if the frame
+/// changed after it was read; the seq it got. A page lienzo can't lay out stops it with
+/// nothing written.
+fn send_patch<W: std::io::Write>(
+    ctx: &mut Ctx<W>,
+    laid: &mut Laid,
+    patch: &element::Patch,
+) -> Res<u64> {
     let op = client::Op::PatchHtml {
         frame: laid.info.id.clone(),
         edits: patch
@@ -1063,22 +1115,76 @@ pub(super) fn mv_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
             .map(|e| (e.find.clone(), e.replace.clone()))
             .collect(),
     };
-    relayout(&mut laid, &patch.html)?;
+    relayout(laid, &patch.html)?;
     let r = ctx
         .client()?
         .submit(&laid.canvas, &[op.to_json()], Some(laid.info.rev))
         .map_err(explain_patch)?;
+    Ok(r.value.seq)
+}
+
+/// A frame with elements to change, laid out; refused when it is locked.
+fn lay_out_unlocked<W: std::io::Write>(ctx: &mut Ctx<W>, frame: &str, a: &Args) -> Res<Laid> {
+    let laid = lay_out(ctx, frame, a, For::Write)?;
+    if laid.info.locked {
+        return Err(Fail::Msg(format!(
+            "frame {frame} is locked; unlock it in the Canvas tab first"
+        )));
+    }
+    Ok(laid)
+}
+
+// ── rm-el and dup-el ────────────────────────────────────────────────────────
+
+pub(super) fn rm_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("rm-el", args, &["--canvas"], &[])?;
+    let targets = set_targets("rm-el", &a.pos)?;
+    let [(frame, paths)] = targets.as_slice() else {
+        return Err(Fail::Usage("rm-el", "one frame at a time".into()));
+    };
+    let mut laid = lay_out_unlocked(ctx, frame, &a)?;
+    let page = laid.page();
+    let gone: Vec<Hit> = element::outermost(paths)
+        .iter()
+        .map(|p| laid.node(p).map(|n| Hit::of(page, n)))
+        .collect::<Res<_>>()?;
+    let edits = element::remove_edits(page, paths).map_err(Fail::Msg)?;
+    let Some(patch) = element::patch(page.html(), &edits) else {
+        return ctx.print("ok nothing to change\n");
+    };
+    let seq = send_patch(ctx, &mut laid, &patch)?;
+    if ctx.json {
+        let removed: Vec<Value> = gone.iter().map(|h| h.json(Some(&laid.info.id))).collect();
+        return ctx.json(&json!({ "seq": seq, "removed": removed }));
+    }
+    let mut out: String = gone.iter().map(|h| h.line("") + "\n").collect();
+    out.push_str(&format!("ok seq {seq}\n"));
+    ctx.print(&out)
+}
+
+pub(super) fn dup_el<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
+    let a = parse("dup-el", args, &["--canvas"], &[])?;
+    let (frame, path) = frame_and_path("dup-el", &a.pos)?;
+    let mut laid = lay_out_unlocked(ctx, &frame, &a)?;
+    laid.node(&path)?;
+    let (edits, landed) =
+        element::duplicate_edits(laid.page(), std::slice::from_ref(&path)).map_err(Fail::Msg)?;
+    let landed = landed.into_iter().next().unwrap_or_default();
+    let Some(patch) = element::patch(laid.page().html(), &edits) else {
+        return ctx.print("ok nothing to change\n");
+    };
+    let seq = send_patch(ctx, &mut laid, &patch)?;
     let page = laid.page();
     let hit = page.node_at_path(&landed).map(|n| Hit::of(page, n));
     if ctx.json {
         return ctx.json(&json!({
-            "seq": r.value.seq,
+            "seq": seq,
             "path": fmt_path(&landed),
             "element": hit.map(|h| h.json(Some(&laid.info.id))),
         }));
     }
     let line = hit.map_or_else(|| fmt_path(&landed), |h| h.line(""));
-    ctx.print(&format!("{line}\nok seq {}\n", r.value.seq))
+    ctx.print(&format!("{line}\nok seq {seq}\n"))
 }
 
 #[cfg(test)]
@@ -1325,11 +1431,11 @@ mod tests {
     fn set_targets_group_paths_by_frame() {
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            set_targets(&v(&["F", "1.0", "1.2", "1.0"])).unwrap(),
+            set_targets("set", &v(&["F", "1.0", "1.2", "1.0"])).unwrap(),
             vec![("F".to_string(), vec![vec![1, 0], vec![1, 2]])]
         );
         assert_eq!(
-            set_targets(&v(&["A:1.0", "B:1", "A:1.1"])).unwrap(),
+            set_targets("set", &v(&["A:1.0", "B:1", "A:1.1"])).unwrap(),
             vec![
                 ("A".to_string(), vec![vec![1, 0], vec![1, 1]]),
                 ("B".to_string(), vec![vec![1]])
@@ -1337,7 +1443,7 @@ mod tests {
         );
         for bad in [&[][..], &["F"], &["F", "x"], &["A:1.0", "1.1"]] {
             assert!(
-                matches!(set_targets(&v(bad)), Err(Fail::Usage("set", _))),
+                matches!(set_targets("set", &v(bad)), Err(Fail::Usage("set", _))),
                 "{bad:?}"
             );
         }
@@ -1386,6 +1492,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -1396,6 +1503,30 @@ mod tests {
         ] {
             assert!(
                 matches!(mv_el(&mut ctx, &v(bad)), Err(Fail::Usage("mv-el", _))),
+                "{bad:?}"
+            );
+        }
+        assert!(ctx.client.is_none());
+    }
+
+    #[test]
+    fn rm_el_and_dup_el_need_targets_in_one_frame() {
+        let mut ctx = Ctx {
+            json: false,
+            client: None,
+            out: Vec::new(),
+            known: Default::default(),
+        };
+        let v = |x: &[&str]| x.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        for bad in [&[][..], &["F"], &["F", "x"], &["F:1.0", "G:1.1"]] {
+            assert!(
+                matches!(rm_el(&mut ctx, &v(bad)), Err(Fail::Usage("rm-el", _))),
+                "{bad:?}"
+            );
+        }
+        for bad in [&[][..], &["F"], &["F", "1.0", "1.1"], &["F", "x"]] {
+            assert!(
+                matches!(dup_el(&mut ctx, &v(bad)), Err(Fail::Usage("dup-el", _))),
                 "{bad:?}"
             );
         }

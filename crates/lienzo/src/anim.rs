@@ -189,6 +189,10 @@ impl AnimImage {
         if n < 2 {
             return (0, None);
         }
+        if t_ms.is_infinite() {
+            let last = matches!(self.loops, Loops::Times(_));
+            return (if last { n - 1 } else { 0 }, None);
+        }
         // the last begin frame at or before t
         let now = ((t_ms * 1000.) as i64).div_euclid(TICK_US) * TICK_US;
         // SnappedTickTimeFromFrameTime: the tick at or before the desired time
@@ -260,6 +264,10 @@ pub enum RegionKind {
     /// an HTML element with a CSS animation (its paint bounds over the animation)
     Element,
 }
+
+/// The document time of a page at rest: every animation that ends has ended, and those
+/// that loop forever do nothing (what a still picture of the page should show).
+pub const SETTLED: f64 = f64::INFINITY;
 
 /// What the canvas needs to repaint a page over time.
 #[derive(Clone, Debug, Default)]

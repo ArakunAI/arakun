@@ -42,7 +42,8 @@ pub fn render(
     let (w, h) = (w.max(1), h.max(1));
     let (scale, vw, vh, ox, oy) = place(w, h, size);
     let mut page = lienzo::embed::Page::new(html, &raster::options(base_url, scale));
-    let (rendered, _) = page.render(vw, vh, 0.);
+    // at rest: at the start of its animations a frame that fades in is blank
+    let (rendered, _) = page.render(vw, vh, lienzo::embed::SETTLED);
     let mut out = vec![SURFACE; (size.0 * size.1) as usize];
     for y in 0..rendered.height {
         if oy + y >= size.1 {
@@ -95,6 +96,15 @@ mod tests {
         assert_eq!((vw, vh), (390, 844));
         assert!(s < 0.6);
         assert!(x > 100 && y > 0);
+    }
+
+    #[test]
+    fn a_frame_that_fades_in_is_drawn_as_it_ends() {
+        let html = "<style>body{margin:0} @keyframes in{from{opacity:0}}
+            p{margin:0;height:100px;background:#123456;animation:in 1s both}</style><p>";
+        let cover = render(html, WIDE, 100, None, (60, 10));
+        let px = &cover.as_bytes(0).unwrap()[..4];
+        assert_eq!(px, [0x56, 0x34, 0x12, 0xff]);
     }
 
     #[test]

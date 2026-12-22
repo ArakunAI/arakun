@@ -320,9 +320,10 @@ copy of it, rename it back, and start a version that can read it.
 | Cloudflare Workers AI | A tool loop Arakun runs itself against the Workers AI API |
 | Agents from the ACP registry | The npm package the [registry](https://agentclientprotocol.com/registry) pins, installed by Arakun |
 
-The Claude Code adapter runs the Claude Code binary bundled with it (the `claude` on
-your `PATH` only when that one is missing; `CLAUDE_CODE_EXECUTABLE` picks another), so
-its version can differ from the `claude` in your terminal. It loads your user, project
+The Claude Code adapter runs the Claude Code binary bundled with it, or the `claude` on
+your `PATH` when that one is newer or the bundled one is missing
+(`CLAUDE_CODE_EXECUTABLE` picks another). The model menu lists the models that binary
+knows, so updating Claude Code brings new models to Arakun before the adapter catches up. It loads your user, project
 and local settings, so your skills, hooks, plugins, MCP servers, `CLAUDE.md` and
 permission rules work as they do in the terminal. It leaves out commands that only make
 sense in the terminal app: `/clear`, `/cost`, `/keybindings-help`, `/login`, `/logout`,

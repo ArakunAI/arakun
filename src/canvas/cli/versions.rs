@@ -172,6 +172,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let long = "x".repeat(MAX_LABEL + 1);

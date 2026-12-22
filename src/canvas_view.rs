@@ -43,15 +43,24 @@ use gpui::{
     Window, canvas, div, point, px, size,
 };
 
+mod ask;
+mod bar;
+mod chrome;
+mod device;
 mod edit;
 mod elements;
+mod guides;
 mod home;
 mod inline;
 mod inspect;
+mod menu;
+mod past;
 mod present;
 mod reorder;
 mod scenes;
 mod schedule;
+mod side;
+mod tokens;
 mod zoom;
 
 use crate::canvas::exact::{self, Exact};
@@ -60,7 +69,7 @@ use crate::canvas::sharp::{self, Sharp};
 use crate::canvas::{Canvas, Document, load};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type};
+use crate::ui::{self, Type};
 
 /// Animated frames repainting at once (a third of the cores, 2 to 8): each tick also spreads over the pool, and a cap
 /// keeps the UI thread's share of the machine while many animations are on screen (the
@@ -99,8 +108,6 @@ const ZOOM_MIN: f32 = 0.02;
 const ZOOM_MAX: f32 = 8.;
 /// Room around the frames when fitting them.
 const FIT_PAD: f32 = 48.;
-/// Width of the Pages list.
-const PAGES_W: f32 = 220.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tool {
@@ -127,6 +134,15 @@ impl Camera {
         );
         self.zoom = zoom;
     }
+}
+
+/// How far in from each edge of the stage the floating chrome reaches, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Inset {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
 }
 
 /// The tiles in the sprite atlas, so uploads can be paced and old tiles evicted.
@@ -437,7 +453,7 @@ struct AnimStats {
 
 /// What the Canvas tab asks of the rest of the app.
 pub enum CanvasEvent {
-    /// Start an agent turn on `prompt` (about an element of a frame).
+    /// Start an agent turn on `prompt` (about an element of a frame, or whole frames).
     Ask { title: String, prompt: String },
 }
 
@@ -502,6 +518,23 @@ pub struct CanvasView {
     /// fading out.
     present: Option<present::Present>,
     present_out: ui::motion::Leaving<()>,
+    present_bar_out: ui::motion::Leaving<usize>,
+    /// The toolbar and panels around the stage, and whether they are hidden.
+    chrome: chrome::Chrome,
+    /// The panel on the left's search.
+    side: side::Side,
+    /// The next paint zooms to the selected frames, at the stage's size then.
+    zoom_pending: bool,
+    /// The bottom bar's zoom menu is open.
+    zoom_menu: bool,
+    /// The bottom bar's device popover.
+    device: device::Device,
+    /// The menu a right click opened, and the export it asked for while the frame's
+    /// source loads.
+    menu: Option<menu::Menu>,
+    export: Option<menu::Export>,
+    /// A line that says what was saved or copied, and when it went up.
+    flash: Option<(String, Instant)>,
     wake: mpsc::UnboundedSender<()>,
     /// Renders and exact renders on the pool, of this canvas or one shown before (those
     /// stop early, `live`).
@@ -530,8 +563,14 @@ pub struct CanvasView {
     opens: u64,
     /// A drag that moves, resizes or selects frames.
     gesture: Option<edit::Gesture>,
+    /// What the frame being dragged is lined up with.
+    guides: Vec<guides::Guide>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
+    /// The selected frames' history, open in the inspector's place.
+    past: Option<past::Past>,
+    /// The field that asks an agent about what is selected; its text stays as that moves.
+    ask: Option<gpui::Entity<crate::input::TextInput>>,
     /// The frame entered to select and edit its elements.
     elements: elements::Elements,
     /// The last thing that went wrong with an edit or the connection, until the next one
@@ -657,6 +696,15 @@ impl CanvasView {
             glide: Rc::default(),
             present: None,
             present_out: ui::motion::Leaving::default(),
+            present_bar_out: ui::motion::Leaving::default(),
+            chrome: chrome::Chrome::default(),
+            side: side::Side::default(),
+            zoom_pending: false,
+            zoom_menu: false,
+            device: device::Device::default(),
+            menu: None,
+            export: None,
+            flash: None,
             wake,
             flight: schedule::Flight::default(),
             live: Arc::new(AtomicU64::new(0)),
@@ -677,7 +725,10 @@ impl CanvasView {
             index: home::Index::default(),
             opens: 0,
             gesture: None,
+            guides: Vec::new(),
             inspector: edit::Inspector::default(),
+            past: None,
+            ask: None,
             elements: elements::Elements::default(),
             notice: None,
             gpu: Rc::default(),
@@ -998,7 +1049,10 @@ impl CanvasView {
                         stage.0,
                         stage.1,
                         (f.x, f.y, f.w as f32, f.h as f32),
-                        present.actual,
+                        present::View {
+                            scroll: if i == p { present.view.scroll } else { 0. },
+                            ..present.view
+                        },
                     );
                     (i, c.zoom * sf)
                 })
@@ -1941,6 +1995,76 @@ impl CanvasView {
         cx.notify();
     }
 
+    /// The selected frames' bounds (x, y, w, h).
+    fn selection_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        let (x0, y0, x1, y1) = self
+            .canvas
+            .as_ref()?
+            .frames
+            .iter()
+            .filter(|f| self.selection.contains(&f.id))
+            .map(|f| (f.x, f.y, f.x + f.w as f32, f.y + f.h as f32))
+            .reduce(|a, b| (a.0.min(b.0), a.1.min(b.1), a.2.max(b.2), a.3.max(b.3)))?;
+        Some((x0, y0, x1 - x0, y1 - y0))
+    }
+
+    /// Shift+2: the selected frames fill the stage.
+    fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
+        let (Some(b), Some(rect)) = (self.stage.get(), self.selection_rect()) else {
+            return;
+        };
+        self.glide.set(None);
+        self.camera.set(fit_camera(
+            (b.size.width.as_f32(), b.size.height.as_f32()),
+            self.stage_inset(),
+            rect,
+            ZOOM_MAX,
+        ));
+        self.pump();
+        cx.notify();
+    }
+
+    /// What the floating panels and bar cover of the stage.
+    fn stage_inset(&self) -> Inset {
+        let hidden = self.chrome.hidden;
+        let panel = !hidden && !self.chrome.left_hidden;
+        Inset {
+            left: if panel {
+                side::EDGE + side::PANEL_W
+            } else {
+                0.
+            },
+            right: self.right_kind().map_or(0., side::Right::inset),
+            bottom: if hidden { 0. } else { 12. + ui::TOOLBAR_H },
+            ..Inset::default()
+        }
+    }
+
+    /// What the panels leave the bottom bar to center on: how far in from the left and
+    /// from the right. A right panel that stops above the bar doesn't move it.
+    fn bar_inset(&self) -> (f32, f32) {
+        let right = self
+            .right_kind()
+            .filter(|k| *k == side::Right::Fields)
+            .map_or(0., side::Right::inset);
+        (self.stage_inset().left, right)
+    }
+
+    /// What the right panel holds now, None while it doesn't show.
+    fn right_kind(&self) -> Option<side::Right> {
+        if self.chrome.hidden || self.canvas.is_none() {
+            None
+        } else if self.inspecting() {
+            Some(side::Right::Fields)
+        } else if self.remote.is_none() || self.selection.is_empty() {
+            None
+        } else if self.inspector.editing() {
+            Some(side::Right::Fields)
+        } else {
+            Some(side::Right::Frames)
+        }
+    }
+
     fn panning(&self) -> bool {
         self.tool == Tool::Hand || self.space
     }
@@ -1965,11 +2089,17 @@ impl CanvasView {
             return;
         }
         let Some(b) = self.stage.get() else { return };
+        if e.button == MouseButton::Right {
+            self.open_menu(e.position, cx);
+            return;
+        }
         let pan =
             e.button == MouseButton::Middle || (e.button == MouseButton::Left && self.panning());
         if pan {
             self.drag = Some(e.position);
         } else if e.button == MouseButton::Left {
+            // what it starts (a drag, an element) works on the frames as they are
+            self.pick_past(None, cx);
             let at = e.position - b.origin;
             let at_f = point(at.x.as_f32(), at.y.as_f32());
             if self.element_press(at_f, e.modifiers, e.click_count, cx) {
@@ -1988,7 +2118,7 @@ impl CanvasView {
 
     fn on_move(&mut self, e: &MouseMoveEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_moved(cx);
         }
         if let Some(b) = self.stage.get() {
             let at = e.position - b.origin;
@@ -2015,7 +2145,8 @@ impl CanvasView {
                 if e.pressed_button.is_none() {
                     return self.release(cx);
                 }
-                self.drag_to(at);
+                let free = e.modifiers.control || e.modifiers.platform;
+                self.drag_to(at, free);
                 self.hover_at(at);
                 cx.notify();
                 return;
@@ -2044,7 +2175,7 @@ impl CanvasView {
 
     fn on_scroll(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
         if self.present.is_some() {
-            return;
+            return self.present_wheel(e, cx);
         }
         let Some(b) = self.stage.get() else { return };
         let mut cam = self.camera.get();
@@ -2117,6 +2248,14 @@ impl CanvasView {
             cx.notify();
             return;
         }
+        if (self.menu.is_some() || self.zoom_menu || self.device.open)
+            && ev.keystroke.key == "escape"
+        {
+            return self.close_menu(cx);
+        }
+        if self.chrome_key(ev, cx) || self.past_key(ev, cx) {
+            return;
+        }
         if self.element_key(ev, cx) {
             cx.notify();
             return;
@@ -2142,8 +2281,10 @@ impl CanvasView {
             "space" => self.space = true,
             "h" if !k.modifiers.modified() => self.tool = Tool::Hand,
             "v" if !k.modifiers.modified() => self.tool = Tool::Select,
+            "a" if !k.modifiers.modified() => return self.focus_ask(cx),
             "1" | "!" if shift => return self.fit(cx),
             "0" | ")" if shift => return self.set_zoom(1., cx),
+            "2" | "@" if shift => return self.zoom_to_selection(cx),
             "=" | "+" => return self.set_zoom(zoom * 1.25, cx),
             "-" => return self.set_zoom(zoom / 1.25, cx),
             "escape" => {
@@ -2192,396 +2333,6 @@ impl CanvasView {
         })
         .detach();
     }
-
-    /// The open document's pages, to pick the one on the stage; None with one page and
-    /// nothing to edit. On a canvas from the backend it also makes, renames, reorders and
-    /// deletes pages.
-    fn pages_panel(&self, cx: &mut Context<Self>) -> Option<gpui::Stateful<gpui::Div>> {
-        let editable = self.remote.is_some();
-        let doc = self
-            .doc
-            .as_ref()
-            .filter(|d| d.pages.len() > 1 || editable)?;
-        let mut list = div()
-            .id("canvas-pages")
-            .flex()
-            .flex_col()
-            .gap(ui::sp(2.))
-            .p(ui::sp(8.))
-            .overflow_y_scroll();
-        for (i, page) in doc.pages.iter().enumerate() {
-            let on = i == self.page;
-            let name: SharedString = page.name.clone().into();
-            if let Some(input) = self.page_rename_input(&page.id) {
-                list = list.child(ui::field().h(px(28.)).child(input));
-                continue;
-            }
-            let pid = page.id.clone();
-            list = list.child(
-                div()
-                    .id(("canvas-page", i))
-                    .map(|d| ui::labelled(d, gpui::Role::Tab, name.clone()))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(ui::sp(8.))
-                    .h(px(28.))
-                    .px(ui::sp(8.))
-                    .rounded(ui::rad(ui::RADIUS_SM))
-                    .cursor_pointer()
-                    .when(on, |d| d.bg(theme::fill_selected()))
-                    .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
-                    .child(
-                        ui::text(
-                            Type::Label,
-                            if on {
-                                theme::content()
-                            } else {
-                                theme::text_subtle()
-                            },
-                            name,
-                        )
-                        .flex_1()
-                        .min_w_0()
-                        .truncate(),
-                    )
-                    .child(ui::text(
-                        Type::Caption,
-                        theme::text_faint(),
-                        page.frames.len().to_string(),
-                    ))
-                    .on_click(cx.listener(move |this, ev: &gpui::ClickEvent, window, cx| {
-                        this.set_page(i);
-                        if ev.click_count() >= 2 && this.remote.is_some() {
-                            this.start_page_rename(pid.clone(), cx);
-                        } else {
-                            this.focus(window, cx);
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        let current = doc.pages.get(self.page);
-        let actions = current.filter(|_| editable).map(|p| {
-            let (a, b, c, d) = (p.id.clone(), p.id.clone(), p.id.clone(), p.id.clone());
-            let empty = p.frames.is_empty() && doc.pages.len() > 1;
-            div()
-                .flex()
-                .items_center()
-                .gap(ui::sp(4.))
-                .px(ui::sp(8.))
-                .py(ui::sp(6.))
-                .border_t_1()
-                .border_color(theme::border_subtle())
-                .child(
-                    ui::icon_button(
-                        "canvas-page-rename",
-                        "pencil-edit01",
-                        14.,
-                        t!("canvas-view-page-rename"),
-                    )
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.start_page_rename(a.clone(), cx)),
-                    ),
-                )
-                .child(
-                    ui::icon_button(
-                        "canvas-page-up",
-                        "arrow-up01",
-                        14.,
-                        t!("canvas-view-page-up"),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.move_page(&b, -1, cx))),
-                )
-                .child(
-                    ui::icon_button(
-                        "canvas-page-down",
-                        "arrow-down01",
-                        14.,
-                        t!("canvas-view-page-down"),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| this.move_page(&c, 1, cx))),
-                )
-                .child(div().flex_1())
-                .when(empty, |row| {
-                    row.child(
-                        ui::icon_button(
-                            "canvas-page-delete",
-                            "delete02",
-                            14.,
-                            t!("canvas-view-page-delete"),
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| this.delete_page(&d, cx))),
-                    )
-                })
-        });
-        Some(
-            div()
-                .id("canvas-pages-panel")
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w(px(PAGES_W))
-                .h_full()
-                .border_r_1()
-                .border_color(theme::border_subtle())
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .px(ui::sp(16.))
-                        .pt(ui::sp(10.))
-                        .child(ui::overline(&t!(
-                            "canvas-view-pages-heading",
-                            pages = doc.pages.len(),
-                            count = doc.frame_count()
-                        )))
-                        .child(div().flex_1())
-                        .when(editable, |d| {
-                            d.child(
-                                ui::icon_button(
-                                    "canvas-page-add",
-                                    "add01",
-                                    14.,
-                                    t!("canvas-view-page-new"),
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| this.add_page(cx))),
-                            )
-                        }),
-                )
-                .child(list.flex_1().min_h_0())
-                .children(actions),
-        )
-    }
-
-    fn toolbar(&self, cx: &mut Context<Self>) -> gpui::Div {
-        let mut tools = ui::segmented();
-        for (i, (tool, icon, label)) in [
-            (Tool::Hand, "hand", t!("canvas-view-tool-hand")),
-            (Tool::Select, "cursor01", t!("canvas-view-tool-select")),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            tools = tools.child(
-                ui::segment(("canvas-tool", i), Some(icon), label, self.tool == tool).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.tool = tool;
-                        cx.notify();
-                    }),
-                ),
-            );
-        }
-        let zoom = self.camera.get().zoom;
-        let (title, detail, source) = match &self.canvas {
-            Some(c) => {
-                let total = c.frames.len();
-                // scene frames play without a lienzo render
-                let scenes = c.frames.iter().filter(|f| f.scene).count();
-                let title = match &self.doc {
-                    Some(d) if d.pages.len() > 1 => format!("{} · {}", d.name, c.name),
-                    Some(d) => d.name.clone(),
-                    None => c.name.clone(),
-                };
-                let done = self.rendered_count();
-                // frames with nothing to show: a lower scale that worked is shown
-                let failed = (self.fails.iter().zip(&self.rasters))
-                    .filter(|(f, r)| f.dead && r.is_none())
-                    .count();
-                let mut state = if done + failed + scenes < total {
-                    t!("canvas-view-rendering", done = done, total = total - scenes).to_string()
-                } else {
-                    t!("canvas-view-frames", count = total).to_string()
-                };
-                if failed > 0 {
-                    state += &t!("canvas-view-failed", count = failed);
-                }
-                let playing = self
-                    .anims
-                    .iter()
-                    .flatten()
-                    .filter(|a| a.next_ms.is_some())
-                    .count();
-                if playing > 0 {
-                    state += &if self.paused {
-                        t!("canvas-view-animated-paused", count = playing)
-                    } else {
-                        t!("canvas-view-animated", count = playing)
-                    };
-                }
-                let source = self
-                    .doc
-                    .as_ref()
-                    .map(|d| d.source.clone())
-                    .unwrap_or_default();
-                (title, state, source)
-            }
-            None => ("Canvas".into(), String::new(), String::new()),
-        };
-        let one = match self.selection.as_slice() {
-            [id] => self
-                .canvas
-                .as_ref()
-                .and_then(|c| c.frames.iter().position(|f| &f.id == id)),
-            _ => None,
-        };
-        let many = (self.selection.len() > 1)
-            .then(|| t!("canvas-view-selected", count = self.selection.len()).to_string());
-        let selected = one
-            .and_then(|i| self.canvas.as_ref()?.frames.get(i))
-            .map(|f| {
-                let ms = one.and_then(|i| match self.anims.get(i)?.as_ref() {
-                    Some(a) if a.ticks > 0 => Some(
-                        t!("canvas-view-tick-cost", ms = format!("{:.0}", a.cost_ms)).to_string(),
-                    ),
-                    _ => self
-                        .rasters
-                        .get(i)?
-                        .as_ref()
-                        .map(|r| format!(" · {:.0} ms", r.render_ms)),
-                });
-                format!(
-                    "{} ({}) · {}×{}{}",
-                    f.name,
-                    f.id,
-                    f.w,
-                    f.h,
-                    ms.unwrap_or_default()
-                )
-            })
-            .or(many);
-        let live = self.remote.as_ref().map(|r| r.status_line());
-        let (can_undo, can_redo) = self.remote.as_ref().map_or((false, false), |r| {
-            (r.history.can_undo(), r.history.can_redo())
-        });
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(crate::ui::sp(10.))
-            .px(crate::ui::sp(16.))
-            .py(crate::ui::sp(8.))
-            .border_b_1()
-            .border_color(theme::border_subtle())
-            .child(
-                div()
-                    .flex()
-                    .items_baseline()
-                    .gap(crate::ui::sp(8.))
-                    .min_w_0()
-                    .overflow_hidden()
-                    .child(
-                        ui::text(Type::Heading, theme::text(), title)
-                            .min_w_0()
-                            .truncate(),
-                    )
-                    // the count stays whole; the title and source give way first
-                    .child(ui::text(Type::Caption, theme::text_subtle(), detail).flex_none())
-                    .when_some(selected, |d, s| {
-                        d.child(ui::text(Type::Caption, theme::text_muted(), s))
-                    })
-                    .when(self.selection.is_empty() && live.is_none(), |d| {
-                        d.child(
-                            ui::text(Type::Mono, theme::text_faint(), source)
-                                .min_w_0()
-                                .truncate(),
-                        )
-                    })
-                    .when_some(live, |d, s| {
-                        d.child(ui::text(Type::Caption, theme::text_faint(), s))
-                    }),
-            )
-            .child(div().flex_1())
-            .when(self.remote.is_some(), |d| {
-                d.child(
-                    ui::icon_button("canvas-undo", "undo", 14., t!("canvas-view-undo"))
-                        .when(!can_undo, |b| b.opacity(0.4))
-                        .on_click(cx.listener(|this, _, _, cx| this.undo(false, cx))),
-                )
-                .child(
-                    ui::icon_button(
-                        "canvas-redo",
-                        "arrow-turn-forward",
-                        14.,
-                        t!("canvas-view-redo"),
-                    )
-                    .when(!can_redo, |b| b.opacity(0.4))
-                    .on_click(cx.listener(|this, _, _, cx| this.undo(true, cx))),
-                )
-                .child(
-                    ui::icon_button(
-                        "canvas-new-frame",
-                        "add01",
-                        14.,
-                        t!("canvas-view-new-frame"),
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.new_frame(None, cx))),
-                )
-                .child(
-                    ui::icon_button("canvas-new-scene", "cube", 14., t!("canvas-view-new-scene"))
-                        .on_click(cx.listener(|this, _, _, cx| this.new_scene_frame(cx))),
-                )
-            })
-            .when(one.is_some(), |d| {
-                d.child(
-                    ui::icon_button("canvas-present", "play", 14., t!("canvas-view-present"))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.start_present(window, cx)),
-                        ),
-                )
-            })
-            .child(tools)
-            .child(
-                ui::text(
-                    Type::Mono,
-                    theme::text_subtle(),
-                    format!("{:.0}%", zoom * 100.),
-                )
-                .w(px(48.))
-                .text_right(),
-            )
-            .child(
-                ui::button_with(
-                    "canvas-fit",
-                    Some("fit-to-screen"),
-                    "Fit",
-                    ButtonKind::Outline,
-                    self.canvas.is_some(),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.fit(cx))),
-            )
-            .child(
-                ui::button(
-                    "canvas-100",
-                    "100%",
-                    ButtonKind::Outline,
-                    self.canvas.is_some(),
-                )
-                .on_click(cx.listener(|this, _, _, cx| this.set_zoom(1., cx))),
-            )
-            .when(self.remote.is_none(), |d| {
-                d.child(
-                    ui::button_with(
-                        "canvas-open",
-                        Some("folder01"),
-                        "Open…",
-                        ButtonKind::Outline,
-                        true,
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.open_dialog(cx))),
-                )
-            })
-            .when(self.doc.is_some(), |d| {
-                d.child(
-                    ui::icon_button("canvas-home", "home01", 14., "Canvases").on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.go_home(cx);
-                            this.focus(window, cx);
-                        }),
-                    ),
-                )
-            })
-    }
 }
 
 /// "1 frame", "11 frames".
@@ -2594,6 +2345,7 @@ struct Scene {
     handles: Option<usize>,
     /// The selection box being drawn, on the canvas.
     marquee: Option<edit::Rect>,
+    guides: Vec<guides::Guide>,
     /// Frames other clients have selected, and where their pointers are.
     peer_frames: Vec<usize>,
     cursors: Vec<edit::Cursor>,
@@ -2612,12 +2364,20 @@ struct Scene {
     exact: Rc<RefCell<Exact>>,
     /// The wheel's zoom on its way: each paint takes it a step further.
     glide: Rc<Cell<Option<zoom::Glide>>>,
-    /// The frame presented, alone, and whether at 100 % rather than fitted.
-    present: Option<(usize, bool)>,
+    /// The frame presented, alone, and how it is scaled and scrolled.
+    present: Option<(usize, present::View)>,
+    /// The stage changed size with the chrome: keep the point in its middle there.
+    keep_center: bool,
     /// The frame whose name leaves room for the play button at its end.
     button: Option<usize>,
     /// The entered frame's hovered and selected elements.
     marks: Option<elements::Marks>,
+    /// Each frame's place in present order, from 1.
+    numbers: Vec<usize>,
+    /// What the floating chrome covers of the stage: fitting leaves it clear.
+    inset: Inset,
+    /// The rect (x, y, w, h) this paint zooms to, at the stage's size now.
+    zoom_to: Option<(f32, f32, f32, f32)>,
 }
 
 fn paint_stage(
@@ -2678,24 +2438,32 @@ fn paint_stage(
             bounds.size.height.as_f32() - 2. * FIT_PAD,
         );
         if bw > 0. && bh > 0. {
-            let zoom = (bw / w).min(bh / h).clamp(ZOOM_MIN, 1.);
-            cam.zoom = zoom;
-            cam.pan = point(
-                (bounds.size.width.as_f32() - w * zoom) / 2. - x * zoom,
-                (bounds.size.height.as_f32() - h * zoom) / 2. - y * zoom,
+            cam = fit_camera(
+                (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
+                scene.inset,
+                (x, y, w, h),
+                1.,
             );
-            cam.fit = false;
             camera.set(cam);
         }
     }
-    if let Some((i, actual)) = scene.present
+    if let Some(rect) = scene.zoom_to {
+        cam = fit_camera(
+            (bounds.size.width.as_f32(), bounds.size.height.as_f32()),
+            scene.inset,
+            rect,
+            ZOOM_MAX,
+        );
+        camera.set(cam);
+    }
+    if let Some((i, view)) = scene.present
         && let Some(f) = scene.canvas.frames.get(i)
     {
         cam = present::camera(
             bounds.size.width.as_f32(),
             bounds.size.height.as_f32(),
             (f.x, f.y, f.w as f32, f.h as f32),
-            actual,
+            view,
         );
         camera.set(cam);
     }
@@ -2773,18 +2541,33 @@ fn paint_stage(
                 0.
             };
             if scene.present.is_none() && (x1 - x0) > 40. + room {
-                let text: SharedString = f.name.clone().into();
-                let run = TextRun {
-                    len: text.len(),
+                // its place in present order, then its name: brighter when selected
+                let number = match scene.numbers.get(i) {
+                    Some(&n) if n > 0 => format!("{n}  "),
+                    _ => String::new(),
+                };
+                let text: SharedString = format!("{number}{}", f.name).into();
+                let run = |len: usize, color: gpui::Hsla| TextRun {
+                    len,
                     font: font.clone(),
-                    color: theme::text_subtle(),
+                    color,
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
+                let name_color = if scene.selected.contains(&i) {
+                    theme::text()
+                } else {
+                    theme::text_subtle()
+                };
+                let mut runs = Vec::with_capacity(2);
+                if !number.is_empty() {
+                    runs.push(run(number.len(), theme::text_faint()));
+                }
+                runs.push(run(text.len() - number.len(), name_color));
                 let line = window
                     .text_system()
-                    .shape_line(text, label_size, &[run], None);
+                    .shape_line(text, label_size, &runs, None);
                 // cut at the frame's width, as Figma and Doop do
                 let at = point(px(snap(x0)), px(snap(y0 - 20.)));
                 let mask = gpui::ContentMask {
@@ -3025,6 +2808,7 @@ fn paint_stage(
         {
             elements::paint_marks(m, f, &to_screen, window);
         }
+        guides::paint(&scene.guides, &to_screen, window, cx);
         if let Some(f) = scene.handles.and_then(|i| scene.canvas.frames.get(i)) {
             let r = (f.x, f.y, f.w as f32, f.h as f32);
             for (hx, hy) in edit::handle_points(r) {
@@ -3249,18 +3033,19 @@ impl Render for CanvasView {
         let leaving = self.present_leaving(window);
         let presenting = self
             .present_index()
-            .map(|i| (i, self.present.as_ref().is_some_and(|p| p.actual)));
+            .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
-        let toolbar = self.toolbar(cx);
-        let pages = match self.layers_panel(cx) {
-            Some(layers) => Some(layers),
-            None => self.pages_panel(cx),
-        };
+        self.sync_past(cx);
+        let order = self.order();
+        let side = self.side_panel(&order, cx);
+        self.sync_device(window, cx);
+        // before the bar, which makes room for it
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
             None => self.inspector_panel(window, cx),
         };
+        let bar = self.bottom_bar(cx);
         let inline = self.inline_overlay(window, cx);
         let body = match (self.staged(), &self.loading) {
             (_, Some(source)) => div()
@@ -3307,6 +3092,7 @@ impl Render for CanvasView {
                     selected,
                     handles,
                     marquee: self.marquee().filter(|_| presenting.is_none()),
+                    guides: self.guides.clone(),
                     peer_frames,
                     cursors,
                     generation: self.generation,
@@ -3321,8 +3107,22 @@ impl Render for CanvasView {
                     exact: self.exact.clone(),
                     glide: self.glide.clone(),
                     present: presenting,
+                    keep_center: std::mem::take(&mut self.chrome.keep_center),
                     button: self.present_button_frame(),
                     marks: self.marks().filter(|_| presenting.is_none()),
+                    numbers: {
+                        let mut n = vec![0; canvas.frames.len()];
+                        for (k, &i) in order.iter().enumerate() {
+                            if let Some(slot) = n.get_mut(i) {
+                                *slot = k + 1;
+                            }
+                        }
+                        n
+                    },
+                    inset: self.stage_inset(),
+                    zoom_to: std::mem::take(&mut self.zoom_pending)
+                        .then(|| self.selection_rect())
+                        .flatten(),
                 };
                 let (camera, stage, gpu, stats) = (
                     self.camera.clone(),
@@ -3358,10 +3158,23 @@ impl Render for CanvasView {
                 }
             }
         };
+        // with the chrome hidden the stage has the tab to itself
+        let hidden = self.chrome.hidden && self.canvas.is_some();
+        let hint = self.chrome_hint(window);
+        let flash = self.flash_line();
+        let menu = self.menu_layer(window, cx);
+        let show_chrome = self.show_chrome_button(cx);
         let notice = self
             .notice
             .clone()
-            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()));
+            .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()))
+            .filter(|_| !hidden);
+        let staged = self.staged().is_some() && self.loading.is_none();
+        let (side, bar, inspector) = if staged {
+            (side, bar, inspector)
+        } else {
+            (None, None, None)
+        };
         div()
             .id("canvas-view")
             .key_context("Canvas")
@@ -3384,41 +3197,118 @@ impl Render for CanvasView {
             .flex()
             .flex_col()
             .bg(theme::background())
-            .child(toolbar)
-            .when_some(notice, |d, text| {
-                d.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .px(crate::ui::sp(16.))
-                        .py(crate::ui::sp(6.))
-                        .child(
-                            ui::text(Type::Caption, theme::error().into(), text)
-                                .flex_1()
-                                .min_w_0(),
-                        )
-                        .child(
-                            ui::icon_button("canvas-notice-close", "cancel01", 12., "Dismiss")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.notice = None;
-                                    this.error = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-            })
             .child(
                 div()
+                    .relative()
                     .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .children(pages)
-                    .child(div().flex().flex_col().flex_1().min_w_0().child(body))
-                    .children(inspector),
+                    .child(body)
+                    .children(side)
+                    .children(inspector)
+                    .children(bar)
+                    .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
+                    .children(flash)
+                    .children(hint)
+                    .children(show_chrome),
             )
+            .children((self.zoom_menu || self.device.open).then(|| {
+                // a click anywhere else closes the zoom menu or the device popover
+                div()
+                    .id("canvas-menu-backdrop")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .occlude()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            this.zoom_menu = false;
+                            this.device.open = false;
+                            cx.notify();
+                        }),
+                    )
+            }))
+            .children(menu)
             .children(leaving)
             .children(overlay)
+    }
+}
+
+impl CanvasView {
+    /// What went wrong, over the top of the stage until it is dismissed.
+    fn notice_pill(&self, text: String, cx: &mut Context<Self>) -> gpui::Div {
+        let inset = self.stage_inset();
+        div()
+            .absolute()
+            .top(ui::sp(12.))
+            .left(px(inset.left))
+            .right(px(inset.right))
+            .px(ui::sp(12.))
+            .flex()
+            .justify_center()
+            .child(
+                div()
+                    .id("canvas-notice")
+                    .occlude()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .max_w(px(560.))
+                    .p(ui::sp(4.))
+                    .rounded(ui::rad(ui::RADIUS_LG))
+                    .bg(theme::raised())
+                    .border_1()
+                    .border_color(theme::border_subtle())
+                    .child(
+                        ui::text(Type::Caption, theme::error().into(), text)
+                            .flex_1()
+                            .pl(ui::sp(4.))
+                            .min_w_0(),
+                    )
+                    .child(
+                        ui::icon_button("canvas-notice-close", "cancel01", 12., "Dismiss")
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.notice = None;
+                                this.error = None;
+                                cx.notify();
+                            })),
+                    ),
+            )
+    }
+}
+
+/// The camera that shows the rect (x, y, w, h) whole in the middle of a stage of `size`,
+/// [`FIT_PAD`] in from its edges, zoomed in to `max` at most.
+fn fit_camera(size: (f32, f32), inset: Inset, rect: (f32, f32, f32, f32), max: f32) -> Camera {
+    let (x, y, w, h) = rect;
+    // what the floating chrome covers is left out, unless that leaves too little
+    let inset = if size.0 - inset.left - inset.right > 4. * FIT_PAD
+        && size.1 - inset.top - inset.bottom > 4. * FIT_PAD
+    {
+        inset
+    } else {
+        Inset::default()
+    };
+    let (iw, ih) = (
+        size.0 - inset.left - inset.right,
+        size.1 - inset.top - inset.bottom,
+    );
+    let (bw, bh) = (iw - 2. * FIT_PAD, ih - 2. * FIT_PAD);
+    let zoom = if w > 0. && h > 0. && bw > 0. && bh > 0. {
+        (bw / w).min(bh / h).clamp(ZOOM_MIN, max)
+    } else {
+        1.
+    };
+    Camera {
+        pan: point(
+            inset.left + (iw - w * zoom) / 2. - x * zoom,
+            inset.top + (ih - h * zoom) / 2. - y * zoom,
+        ),
+        zoom,
+        fit: false,
     }
 }
 
@@ -3435,6 +3325,13 @@ fn canvas_element(
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox: Hitbox, window, cx| {
+            if scene.keep_center
+                && let Some(old) = stage.get()
+                && old.size != bounds.size
+            {
+                let size = |b: Bounds<Pixels>| (b.size.width.as_f32(), b.size.height.as_f32());
+                camera.set(chrome::keep_center(camera.get(), size(old), size(bounds)));
+            }
             stage.set(Some(bounds));
             paint_stage(&scene, bounds, &camera, &gpu, &stats, &bench, window, cx);
             window.set_cursor_style(cursor, &hitbox);
@@ -3525,6 +3422,68 @@ mod tests {
         assert_eq!(exact.flight(), Some(40));
         flight.land(40);
         assert_eq!(flight, schedule::Flight::default());
+    }
+
+    #[test]
+    fn a_selection_fills_the_stage_in_its_middle() {
+        // two phone frames side by side on a 1000×800 stage
+        let cam = fit_camera(
+            (1000., 800.),
+            Inset::default(),
+            (100., 0., 800., 844.),
+            ZOOM_MAX,
+        );
+        assert!((cam.zoom - (800. - 2. * FIT_PAD) / 844.).abs() < 1e-6);
+        // the rect's middle on the stage's
+        assert!((cam.pan.x + 500. * cam.zoom - 500.).abs() < 1e-3);
+        assert!((cam.pan.y + 422. * cam.zoom - 400.).abs() < 1e-3);
+        // a small frame zooms in past 100 %, up to the cap
+        assert!(
+            fit_camera(
+                (1000., 800.),
+                Inset::default(),
+                (0., 0., 100., 50.),
+                ZOOM_MAX
+            )
+            .zoom
+                > 1.
+        );
+        assert_eq!(
+            fit_camera((1000., 800.), Inset::default(), (0., 0., 10., 5.), 1.).zoom,
+            1.
+        );
+    }
+
+    #[test]
+    fn a_fit_leaves_the_floating_chrome_clear() {
+        let inset = Inset {
+            left: 256.,
+            bottom: 52.,
+            ..Inset::default()
+        };
+        let cam = fit_camera((1400., 900.), inset, (0., 0., 1000., 500.), 1.);
+        // the rect's middle on the middle of what is left
+        let mid = (256. + (1400. - 256.) / 2., (900. - 52.) / 2.);
+        assert!((cam.pan.x + 500. * cam.zoom - mid.0).abs() < 1e-3);
+        assert!((cam.pan.y + 250. * cam.zoom - mid.1).abs() < 1e-3);
+        assert!(cam.pan.x >= 256. + FIT_PAD - 1e-3);
+        // and beside the panel on the right
+        let right = side::Right::Fields.inset();
+        let cam = fit_camera(
+            (1400., 900.),
+            Inset { right, ..inset },
+            (0., 0., 1000., 500.),
+            1.,
+        );
+        let mid = 256. + (1400. - 256. - right) / 2.;
+        assert!((cam.pan.x + 500. * cam.zoom - mid).abs() < 1e-3);
+        assert!(cam.pan.x + 1000. * cam.zoom <= 1400. - right - FIT_PAD + 1e-3);
+        // a stage too small for it fits over all of it
+        let small = fit_camera((300., 200.), inset, (0., 0., 100., 100.), 1.);
+        assert_eq!(
+            small.pan,
+            fit_camera((300., 200.), Inset::default(), (0., 0., 100., 100.), 1.).pan
+        );
     }
 
     #[test]

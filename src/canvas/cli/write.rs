@@ -5,8 +5,9 @@ use std::io::{IsTerminal as _, Write as _};
 use serde_json::Value;
 
 use super::{
-    Args, Ctx, Fail, Res, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas,
-    need_point, need_seq, need_size, num, one_pos, parse, parse_point, stdin_text, table,
+    Args, Ctx, Fail, For, Res, applied, canvas_id, canvas_state, fetch_frame, find_page,
+    frame_canvas, learn, need_point, need_seq, need_size, num, one_pos, parse, parse_point,
+    stdin_text, table,
 };
 use crate::canvas::client::{self, Applied, CanvasState, Op};
 
@@ -33,7 +34,7 @@ pub(super) const COMMAND_HELP: &[(&str, &str)] = &[
     ),
     (
         "put",
-        "arakun canvas put <frame> [--canvas C] [--strict] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n  Pictures (new, put and edit's --replace): a src=\"…\" or url(…) that names a file\n  here (absolute, ~/ or relative to the current folder) is uploaded, as `up`\n  does, and becomes /assets/<hash>.<ext>. A path that is no file, and an\n  /assets/ URL the server does not have, print a warning on stderr; --strict\n  makes any warning an error that changes nothing.\n",
+        "arakun canvas put <frame> [--canvas C] [--strict] < frame.html\n  Replaces the frame's HTML; prints the new seq.\n  Pictures (new, put and edit's --replace): a src=\"…\" or url(…) that names a file\n  here (absolute, ~/ or relative to the current folder) is uploaded, as `up`\n  does, and becomes /assets/<hash>.<ext>. A path that is no file, and an\n  /assets/ URL the server does not have, print a warning on stderr; --strict\n  makes any warning an error that changes nothing.\n  CSS that lienzo does not draw and fonts nobody brings are a warning too.\n",
     ),
     (
         "edit",
@@ -100,6 +101,7 @@ pub(super) fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) ->
     let at = need_point("new", &a)?;
     let html = new_html(a.has("--empty"), stdin_text)?;
     let html = super::images::ready(ctx, &html, a.has("--strict"))?;
+    super::undrawn::check(&html, w, h, a.has("--strict"))?;
     let state = canvas_state(ctx, &canvas)?.value;
     let page = match a.val("--page") {
         Some(p) => find_page(&state, p)?.clone(),
@@ -120,15 +122,18 @@ pub(super) fn new_frame<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) ->
         html,
     };
     let r = ctx.client()?.apply(&state.id, &[op])?;
-    if ctx.json {
-        return ctx.json(&r.json);
-    }
     let id = r
         .value
         .results
         .first()
         .and_then(|x| x.id.clone())
         .unwrap_or_default();
+    if !id.is_empty() {
+        ctx.known.add_frame(&id, &state.id);
+    }
+    if ctx.json {
+        return ctx.json(&r.json);
+    }
     ctx.print(&format!(
         "{id} page {} at {},{} {}x{} seq {}\n",
         page.id,
@@ -147,6 +152,8 @@ pub(super) fn put<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| Fail::Usage("put", "pipe the HTML on stdin: put <frame> < f.html".into()))?;
     let html = super::images::ready(ctx, &html, a.has("--strict"))?;
+    // the frame's size is not known here; it only picks the @media rules
+    super::undrawn::check(&html, 1440., 900., a.has("--strict"))?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
     let r = ctx
         .client()?
@@ -168,6 +175,14 @@ pub(super) fn edit<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res 
     }
     let base = need_seq("edit", &a)?;
     let canvas = frame_canvas(ctx, &frame, &a)?;
+    // Most edits bring nothing to look at: they are sent without reading the frame.
+    if pairs.iter().any(|(_, r)| lienzo::embed::suspect(r)) {
+        let f = fetch_frame(ctx, &frame, Some(&canvas), For::Write)?.value;
+        // a find that does not match is the server's to explain
+        if let Some(html) = patched(&f.source, &pairs) {
+            super::undrawn::check_edit(&f.source, &html, f.info.w, f.info.h, a.has("--strict"))?;
+        }
+    }
     let op = Op::PatchHtml {
         frame: frame.clone(),
         edits: pairs.clone(),
@@ -245,8 +260,20 @@ fn explain_edit(e: client::Error, frame: &str, pairs: &[(String, String)]) -> Fa
     ))
 }
 
-/// A find text as an error quotes it: one line, at most 60 characters.
-fn snippet(s: &str) -> String {
+/// `source` with every pair applied in order, as the server does it; None when a find
+/// does not occur exactly once.
+fn patched(source: &str, pairs: &[(String, String)]) -> Option<String> {
+    let mut html = source.to_string();
+    for (find, replace) in pairs {
+        let mut at = html.match_indices(find.as_str()).map(|(i, _)| i);
+        let i = at.next().filter(|_| at.next().is_none())?;
+        html.replace_range(i..i + find.len(), replace);
+    }
+    Some(html)
+}
+
+/// A find text or a declaration as a message quotes it: one line, at most 60 characters.
+pub(super) fn snippet(s: &str) -> String {
     let one: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if one.chars().count() > 60 {
         format!("{}…", one.chars().take(60).collect::<String>())
@@ -278,10 +305,11 @@ pub(super) fn apply<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res
                     )
                 })?
                 .to_string();
-            fetch_frame(ctx, &frame, None)?.value.canvas
+            frame_canvas(ctx, &frame, &a)?
         }
     };
     let r = ctx.client()?.submit(&canvas, &ops, base)?;
+    learn(ctx, &canvas, &ops, &r.value);
     if ctx.json {
         return ctx.json(&r.json);
     }
@@ -399,7 +427,7 @@ pub(super) fn rm<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
             Some(c) => Some(canvas_id(ctx, c)?),
             None => None,
         };
-        let f = fetch_frame(ctx, &frame, given.as_deref())?.value;
+        let f = fetch_frame(ctx, &frame, given.as_deref(), For::Write)?.value;
         eprint!(
             "delete frame {} \"{}\" ({}x{}) from canvas {}? [y/N] ",
             f.info.id,
@@ -416,7 +444,13 @@ pub(super) fn rm<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         }
         f.canvas
     };
-    let r = ctx.client()?.apply(&canvas, &[Op::Delete { frame }])?;
+    let r = ctx.client()?.apply(
+        &canvas,
+        &[Op::Delete {
+            frame: frame.clone(),
+        }],
+    )?;
+    ctx.known.drop_frame(&frame);
     applied(ctx, &r)
 }
 
@@ -531,6 +565,11 @@ pub(super) fn dup<W: std::io::Write>(ctx: &mut Ctx<W>, args: &[String]) -> Res {
         });
     }
     let r = ctx.client()?.apply(&state.id, &ops)?;
+    for made in &r.value.results {
+        if let Some(id) = &made.id {
+            ctx.known.add_frame(id, &state.id);
+        }
+    }
     if ctx.json {
         return ctx.json(&r.json);
     }
@@ -574,6 +613,23 @@ mod tests {
         );
         let html = new_html(true, || panic!("--empty must not read stdin")).unwrap();
         assert_eq!(html, "");
+    }
+
+    #[test]
+    fn an_edit_is_tried_here_as_the_server_applies_it() {
+        let pairs = |p: &[(&str, &str)]| -> Vec<(String, String)> {
+            p.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        };
+        let html = "<p>one</p><b>two</b>";
+        assert_eq!(
+            patched(html, &pairs(&[("one", "three"), ("three</p>", "3</p>")])).as_deref(),
+            Some("<p>3</p><b>two</b>")
+        );
+        // twice, and not there
+        assert_eq!(patched(html, &pairs(&[("o", "0")])), None);
+        assert_eq!(patched(html, &pairs(&[("one", "1"), ("one", "2")])), None);
     }
 
     #[test]
@@ -651,6 +707,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let usage = |ctx: &mut Ctx<Vec<u8>>, v: &[&str]| {
