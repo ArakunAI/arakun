@@ -80,6 +80,7 @@ pub fn place(
         }
         frag.first_baseline = frag.first_baseline.map(|b| b + moved);
         frag.last_baseline = frag.last_baseline.map(|b| b + moved);
+        frag.line_baseline = frag.line_baseline.map(|b| b + moved);
     }
     frag.place(x, y, marker);
     (moved, alone)

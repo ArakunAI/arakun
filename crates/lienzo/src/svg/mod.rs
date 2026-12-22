@@ -33,11 +33,12 @@ use crate::paint2::shape::{Dash, Geom, ShapeOp};
 use crate::paint2::stroke::{Cap, Join, StrokeStyle};
 use crate::raster::{FillRule, Path, Rect};
 use crate::style::{Computed, Pseudo, Stylesheet};
+pub(crate) use clip::clip_box;
 use css::{Num, Rgba};
 pub(crate) use filter::filter_nodes;
 use gradient::{Server, href};
-pub(crate) use style::hints_box;
 use style::{Len, Paint, Style, TransformBox, length};
+pub(crate) use style::{draws, hints_box};
 pub use text::{Placed, Run};
 
 /// AffineTransform: x' = a·x + c·y + e, y' = b·x + d·y + f, in double.
@@ -653,7 +654,10 @@ impl<'a> Rec<'a> {
         } else if effect {
             ops = vec![self.faded(&s, &ctm, drew.visual, filter_out, ops)];
         }
-        out.extend(self.clipped(&s, &ctm, drew.object, ops, depth));
+        out.extend(match &s.clip_path {
+            Some(id) => self.clipped(id, &ctm, drew.object, ops, depth),
+            None => ops,
+        });
         drawn
     }
 
@@ -1481,19 +1485,28 @@ fn record_root<'a>(
     (ops, s.overflow_visible)
 }
 
-/// An inline `<svg>` of a page: `content` is its pixel-snapped content box in page pixels,
-/// `style` its computed style; its animations run on the page's clock (`time_ms`).
+/// Where a page lays out the content box of an inline `<svg>`.
+pub struct RootBox {
+    /// the whole pixels it covers, which clip it
+    pub clip: Rect,
+    /// its exact size, which the viewBox fits
+    pub size: (f32, f32),
+    /// where its corner is drawn: the border box moves to a whole pixel
+    pub origin: (f32, f32),
+}
+
+/// An inline `<svg>` of a page, laid out in `root`; `style` is its computed style, and its
+/// animations run on the page's clock (`time_ms`).
 pub fn record_inline<'a>(
     el: ElementRef<'a>,
     sheet: &'a Stylesheet,
     ids: &'a Ids,
-    content: Rect,
+    root: RootBox,
     style: &Computed,
     host: &'a HostCell<'a>,
     time_ms: f64,
 ) -> Vec<DrawOp> {
-    let (w, h) = (content.right - content.left, content.bottom - content.top);
-    if w <= 0. || h <= 0. {
+    if root.size.0 <= 0. || root.size.1 <= 0. {
         return vec![];
     }
     // an inline <svg> is an atomic box: the decorations around it don't reach its text
@@ -1504,8 +1517,8 @@ pub fn record_inline<'a>(
     let place = Place {
         prefix: vec![],
         prefix_aff: Aff::I,
-        above: Aff::translate(content.left as f64, content.top as f64),
-        viewport: (w, h),
+        above: Aff::translate(root.origin.0 as f64, root.origin.1 as f64),
+        viewport: root.size,
         container_scale: (1., 1.),
         host_style: Style::initial([c.r, c.g, c.b, c.a], vars, Rc::new(text)),
         host: Some(host),
@@ -1516,7 +1529,7 @@ pub fn record_inline<'a>(
         return ops;
     }
     vec![DrawOp::Clip(
-        crate::paint2::rrect::RRect::from_rect(content),
+        crate::paint2::rrect::RRect::from_rect(root.clip),
         ops,
     )]
 }
@@ -1793,5 +1806,120 @@ mod tests {
         let r = parse_transform("rotate(90 5 5)", false, (0., 0.)).unwrap();
         let (x, y) = r.map(10., 5.);
         assert!((x - 5.).abs() < 1e-12 && (y - 10.).abs() < 1e-12);
+    }
+
+    const BLACK: u32 = 0;
+    const WHITE: u32 = 0xFF_FFFF;
+
+    /// The colors of `html`, on a white 200×100 page without margins, at each point.
+    fn pixels<const N: usize>(html: &str, at: [(u32, u32); N]) -> [u32; N] {
+        let html =
+            format!("<style>body{{margin:0;background:white}}svg{{display:block}}</style>{html}");
+        let r = crate::embed::render_html(&html, 200, 100, &Default::default());
+        at.map(|(x, y)| r.pixels[(y * r.width + x) as usize] & 0x00FF_FFFF)
+    }
+
+    fn page_svg(inner: &str) -> String {
+        format!("<svg width='200' height='100'>{inner}</svg>")
+    }
+
+    #[test]
+    fn ids_are_found_in_the_other_svgs_of_the_page() {
+        let html =
+            "<svg width='0' height='0'><defs><rect id='r' width='20' height='20'/></defs></svg>"
+                .to_string()
+                + &page_svg("<use href='#r' x='30' y='10'/>");
+        assert_eq!(pixels(&html, [(40, 20), (10, 10)]), [BLACK, WHITE]);
+    }
+
+    #[test]
+    fn a_used_symbol_fills_the_viewport_the_use_gives_it() {
+        let html = page_svg(
+            "<symbol id='s' viewBox='0 0 10 10'><rect width='10' height='10'/></symbol><use href='#s' width='40' height='40'/>",
+        );
+        assert_eq!(pixels(&html, [(35, 35), (45, 45)]), [BLACK, WHITE]);
+    }
+
+    #[test]
+    fn text_anchor_puts_the_text_before_around_or_after_its_point() {
+        // whether there is ink left and right of x = 100
+        let sides = |anchor: &str| {
+            let html = format!(
+                "<body style='margin:0;background:white'>{}",
+                page_svg(&format!(
+                    "<text x='100' y='60' font-size='40' text-anchor='{anchor}'>HH</text>"
+                ))
+            );
+            let r = crate::embed::render_html(&html, 200, 100, &Default::default());
+            let ink = |from: u32, to: u32| {
+                (0..100)
+                    .any(|y| (from..to).any(|x| r.pixels[(y * r.width + x) as usize] & 0xFF < 128))
+            };
+            (ink(0, 98), ink(102, 200))
+        };
+        assert_eq!(sides("start"), (false, true));
+        assert_eq!(sides("middle"), (true, true));
+        assert_eq!(sides("end"), (true, false));
+    }
+
+    #[test]
+    fn a_mask_and_a_clip_path_keep_what_their_shapes_cover() {
+        let html = page_svg(
+            "<mask id='m'><rect width='30' height='100' fill='white'/></mask><rect width='60' height='40' mask='url(#m)'/>",
+        );
+        assert_eq!(pixels(&html, [(15, 20), (45, 20)]), [BLACK, WHITE]);
+        // the union of the children
+        let html = page_svg(
+            "<clipPath id='c'><rect width='20' height='40'/><rect x='40' width='20' height='40'/></clipPath><rect width='100' height='40' clip-path='url(#c)'/>",
+        );
+        assert_eq!(
+            pixels(&html, [(10, 20), (30, 20), (50, 20), (80, 20)]),
+            [BLACK, WHITE, BLACK, WHITE]
+        );
+    }
+
+    #[test]
+    fn path_length_scales_the_dashes() {
+        // 100px said to be 10 long: dashes of 5 are 50px
+        let html = page_svg(
+            "<line x1='0' y1='20' x2='100' y2='20' stroke='black' stroke-width='10' pathLength='10' stroke-dasharray='5'/>",
+        );
+        assert_eq!(
+            pixels(&html, [(25, 20), (45, 20), (55, 20), (75, 20)]),
+            [BLACK, BLACK, WHITE, WHITE]
+        );
+    }
+
+    #[test]
+    fn transform_box_fill_box_takes_the_origin_from_the_shape() {
+        let html = page_svg(
+            "<rect x='50' y='30' width='20' height='20' style='transform-box:fill-box;transform-origin:center;transform:scale(2)'/>",
+        );
+        // twice as large around (60, 40): 40..80 by 20..60
+        assert_eq!(
+            pixels(&html, [(42, 22), (78, 58), (38, 40), (82, 40)]),
+            [BLACK, BLACK, WHITE, WHITE]
+        );
+    }
+
+    #[test]
+    fn filter_primitives_read_each_others_results_by_name() {
+        let html = page_svg(
+            "<filter id='f'><feFlood flood-color='blue' result='ink'/><feFlood flood-color='red'/><feComposite in='ink' in2='SourceAlpha' operator='in'/></filter><rect width='40' height='40' filter='url(#f)'/>",
+        );
+        assert_eq!(pixels(&html, [(20, 20)]), [0x00_00FF]);
+    }
+
+    #[test]
+    fn fe_blend_takes_its_mode() {
+        let of = |mode: &str| {
+            let html = page_svg(&format!(
+                "<filter id='f' color-interpolation-filters='sRGB'><feFlood flood-color='lime' result='g'/><feBlend in='SourceGraphic' in2='g' mode='{mode}'/></filter><rect width='40' height='40' fill='red' filter='url(#f)'/>"
+            ));
+            pixels(&html, [(20, 20)])[0]
+        };
+        assert_eq!(of("normal"), 0xFF_0000);
+        assert_eq!(of("multiply"), BLACK);
+        assert_eq!(of("screen"), 0xFF_FF00);
     }
 }

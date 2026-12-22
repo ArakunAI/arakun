@@ -18,7 +18,7 @@ use super::source::{self, Edit, SourceElement};
 use crate::layout2::tree::Kind;
 use crate::layout2::{FragKind, Lu};
 use crate::render2::{HitRec, Snapshot};
-use crate::style::{Computed, Display, Position};
+use crate::style::{Computed, Display, Overflow, Position};
 use crate::transform2::Affine;
 use crate::value::{Color, Image, Len, Stop};
 
@@ -346,20 +346,19 @@ fn containing_block(snap: &Snapshot, b: usize) -> Option<usize> {
     if !matches!(bx.kind, Kind::Element | Kind::Replaced(_)) {
         return bx.parent;
     }
-    match bx.style.position {
-        Position::Fixed => None,
-        Position::Absolute => {
-            let mut p = bx.parent;
-            while let Some(x) = p {
-                if snap.tree.boxes[x].style.position != Position::Static {
-                    return Some(x);
-                }
-                p = snap.tree.boxes[x].parent;
-            }
-            None
-        }
-        _ => bx.parent,
+    let fixed = bx.style.position == Position::Fixed;
+    if !bx.is_oof() {
+        return bx.parent;
     }
+    let mut p = bx.parent;
+    while let Some(x) = p {
+        let b = &snap.tree.boxes[x];
+        if b.holds_fixed() || !fixed && b.holds_absolute() {
+            return Some(x);
+        }
+        p = b.parent;
+    }
+    None
 }
 
 impl Page {
@@ -401,11 +400,13 @@ impl Page {
         let mut d = r.node;
         while let Some(c) = containing_block(snap, d) {
             let cs = &snap.tree.boxes[c].style;
-            if cs.overflow_hidden
+            if cs.clips()
                 && let Some(ci) = geo.box_rec[c]
             {
                 let cr = &snap.hits[ci as usize];
-                let pad = inset(cr.rect, sides(crate::layout2::borders(cs)));
+                let [l, t, w, h] = inset(cr.rect, sides(crate::layout2::borders(cs)));
+                let [l, t, r, b] = cs.overflow_clip([l, t, l + w, t + h]);
+                let pad = [l, t, r - l, b - t];
                 match &geo.inv[ci as usize] {
                     Some(m) => {
                         let (cx, cy) = m.map(x as f64, y as f64);
@@ -614,6 +615,25 @@ impl Page {
         out
     }
 
+    /// The CSS and the elements of the page that lienzo does not draw as a browser would in
+    /// a `width`×`height` viewport, each once: the rules it leaves out, then the rest in
+    /// document order.
+    pub fn unsupported(&self, width: u32, height: u32) -> Vec<crate::support::Unsupported> {
+        let mut sheet = std::borrow::Cow::Borrowed(&self.prepared.sheet);
+        let viewport = (width as f32, height as f32);
+        if sheet.viewport != viewport {
+            sheet.to_mut().viewport = viewport;
+        }
+        let nodes: Vec<_> = (0..self.map.nodes.len() as u32)
+            .filter_map(|i| {
+                let n = NodeRef(i);
+                Some((n, self.element(n)?, self.parent(n).map(|p| p.0 as usize)))
+            })
+            .collect();
+        let fonts = &self.prepared.fonts;
+        crate::support::page(&sheet, &nodes, &|family| fonts.declares(family))
+    }
+
     pub fn node_at_path(&self, path: &[u32]) -> Option<NodeRef> {
         let mut n = self.root()?;
         for &i in path {
@@ -743,7 +763,12 @@ impl Page {
             ));
             out.push((
                 "flex-wrap",
-                if s.flex_wrap { "wrap" } else { "nowrap" }.into(),
+                match (s.flex_wrap, s.flex_wrap_reverse) {
+                    (true, true) => "wrap-reverse",
+                    (true, false) => "wrap",
+                    _ => "nowrap",
+                }
+                .into(),
             ));
         }
         if s.display.is_flex() || s.display.is_grid() {
@@ -806,6 +831,7 @@ impl Page {
         out.push((
             "line-height",
             match s.line_height {
+                Some(crate::style::LineHeight::AsNormal(v)) => fmt_px(v),
                 None | Some(crate::style::LineHeight::NoGap) => "normal".into(),
                 Some(crate::style::LineHeight::Px(v)) => fmt_px(v),
                 Some(crate::style::LineHeight::Factor(f)) => fmt_px(f * s.font_size),
@@ -850,12 +876,9 @@ impl Page {
         out.push((
             "border-style",
             four(&std::array::from_fn::<String, 4, _>(|i| {
-                if s.border_width[i] <= 0. {
-                    "none".into()
-                } else if s.border_dashed[i] {
-                    "dashed".into()
-                } else {
-                    "solid".into()
+                match s.border_style[i] {
+                    Some(st) if s.border_width[i] > 0. => st.css().into(),
+                    _ => "none".into(),
                 }
             })),
         ));
@@ -870,18 +893,29 @@ impl Page {
                 }
             })),
         ));
+        let o = &s.outline;
+        if let Some(st) = o.style.filter(|_| o.drawn_width() > 0) {
+            let c = fmt_color(o.color.unwrap_or(s.color));
+            out.push(("outline", format!("{c} {} {}px", st.css(), o.drawn_width())));
+            out.push(("outline-offset", format!("{}px", o.drawn_offset())));
+        }
         out.push(("box-shadow", shadows(&s.box_shadow)));
         out.push(("text-shadow", shadows(&s.text_shadow)));
         out.push(("opacity", num(s.opacity)));
-        out.push((
-            "overflow",
-            if s.overflow_hidden {
-                "hidden"
+        out.push(("overflow", {
+            let word = |o| match o {
+                Overflow::Visible => "visible",
+                Overflow::Clip => "clip",
+                Overflow::Hidden => "hidden",
+                Overflow::Scroll => "auto",
+            };
+            let (x, y) = s.overflow;
+            if x == y {
+                word(x).into()
             } else {
-                "visible"
+                format!("{} {}", word(x), word(y))
             }
-            .into(),
-        ));
+        }));
         out.push((
             "z-index",
             if s.z_auto {

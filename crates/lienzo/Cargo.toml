@@ -34,8 +34,8 @@ harfrust = "0.16"
 # grapheme clusters: ::first-letter, breaks inside a word; line breaks outside ASCII
 unicode-segmentation.workspace = true
 unicode-linebreak = "0.1.5"
-# general categories: ::first-letter, capitalize
-unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category"] }
+# general categories: ::first-letter, capitalize; emoji: which font shows them
+unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category", "emoji"] }
 # parallel tile raster
 rayon = "1.11"
 # PNG output: deflate strips in parallel

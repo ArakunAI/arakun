@@ -176,15 +176,18 @@ pub fn parse(v: &str, w: f32, h: f32, font_size: f32) -> Option<Affine> {
         let owned = crate::value::split_top(&rest[open + 1..close], ',');
         let args: Vec<&str> = owned.iter().map(|a| a.trim()).collect();
         rest = rest[close + 1..].trim_start();
-        let num = |i: usize| args.get(i).and_then(|a| a.parse::<f64>().ok());
+        let num = |i: usize| args.get(i).and_then(|a| value::number(a));
         let op = match name {
-            "translate" => Affine::translate(
+            // without perspective, moving or scaling along z changes nothing
+            "translateZ" => length(args[0], 0., font_size).map(|_| Affine::I)?,
+            "scaleZ" => num(0).map(|_| Affine::I)?,
+            "translate" | "translate3d" => Affine::translate(
                 length(args[0], w, font_size)?,
                 args.get(1).map_or(Some(0.), |a| length(a, h, font_size))?,
             ),
             "translateX" => Affine::translate(length(args[0], w, font_size)?, 0.),
             "translateY" => Affine::translate(0., length(args[0], h, font_size)?),
-            "scale" => {
+            "scale" | "scale3d" => {
                 let sx = num(0)?;
                 Affine {
                     a: sx,
@@ -305,6 +308,16 @@ mod tests {
         assert!(m.is_translate());
         let m = parse("translateY(-50%) translateX(2em)", 10., 33., 10.).unwrap();
         assert_eq!((m.e, m.f), (20., -16.5));
+    }
+
+    #[test]
+    fn functions_that_only_move_along_z_change_nothing_flat() {
+        let m = |v: &str| parse(v, 100., 50., 16.);
+        assert_eq!(m("translateZ(0)"), Some(Affine::I));
+        assert_eq!(m("translate3d(10px, 20%, 5px)"), m("translate(10px, 20%)"));
+        assert_eq!(m("scale3d(2, 3, 4) scaleZ(9)"), m("scale(2, 3)"));
+        assert_eq!(m("scale(calc(1 / 4))"), m("scale(.25)"));
+        assert_eq!(m("rotateX(10deg)"), None);
     }
 
     #[test]

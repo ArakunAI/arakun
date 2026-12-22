@@ -12,7 +12,7 @@ use scraper::{ElementRef, Html, Node};
 
 use crate::Resources;
 use crate::list::{ListStyle, Symbol, is_list};
-use crate::style::{self, Computed, Display, Position, Pseudo, Stylesheet};
+use crate::style::{self, Computed, Display, Overflow, Position, Pseudo, Stylesheet};
 
 #[derive(Clone, Debug)]
 pub struct Intrinsic {
@@ -52,6 +52,21 @@ impl BoxNode {
     }
     pub fn is_oof(&self) -> bool {
         matches!(self.style.position, Position::Absolute | Position::Fixed)
+    }
+    /// Whether it is the containing block of the absolutely positioned boxes in it
+    /// (LayoutObject::ComputeIsAbsoluteContainer).
+    pub fn holds_absolute(&self) -> bool {
+        self.style.position != Position::Static || self.holds_fixed()
+    }
+    /// Whether it is the containing block of the fixed boxes in it, instead of the viewport
+    /// (LayoutObject::ComputeIsFixedContainer). Transforms don't apply to inline boxes.
+    pub fn holds_fixed(&self) -> bool {
+        let s = &self.style;
+        s.filter.is_some() || s.backdrop_blur > 0. || s.transform.is_some() && !self.is_inline_box()
+    }
+    /// An inline box, whose content goes on the lines around it.
+    pub fn is_inline_box(&self) -> bool {
+        matches!(self.kind, Kind::Element) && self.style.display == Display::Inline
     }
     /// A floated box (float is dropped on out-of-flow boxes and flex/grid items when
     /// the tree is built).
@@ -311,20 +326,48 @@ pub fn image_src<'b>(el: &ElementRef<'b>) -> Option<&'b str> {
     }
 }
 
-fn svg_intrinsic(el: &ElementRef) -> Intrinsic {
+/// An inline `<svg>`'s natural size: its `width` and `height` attributes unless they are
+/// percentages, and the ratio of the two, or else its viewBox's.
+fn svg_intrinsic(el: &ElementRef, font_size: f32) -> Intrinsic {
     let e = el.value();
+    let side = |name: &str| {
+        let v = e.attr(name)?.trim();
+        v.parse()
+            .ok()
+            .or_else(|| crate::value::parse_px(v, font_size))
+            .filter(|v: &f32| *v >= 0.)
+    };
+    let (w, h) = (side("width"), side("height"));
     let vb: Option<Vec<f32>> = e.attr("viewBox").map(|v| {
         v.split(|c: char| c == ',' || c.is_whitespace())
             .filter_map(|n| n.parse().ok())
             .collect()
     });
-    let ratio = vb
-        .filter(|v| v.len() == 4 && v[2] > 0. && v[3] > 0.)
-        .map(|v| (v[2], v[3]));
+    let ratio = match (w, h) {
+        (Some(w), Some(h)) if w > 0. && h > 0. => Some((w, h)),
+        _ => vb
+            .filter(|v| v.len() == 4 && v[2] > 0. && v[3] > 0.)
+            .map(|v| (v[2], v[3])),
+    };
+    Intrinsic { w, h, ratio }
+}
+
+/// The natural size of a `<canvas>`, a frame or a `<video>` with no picture: what its
+/// attributes say, or else 300×150.
+fn default_intrinsic(el: &ElementRef) -> Intrinsic {
+    let side = |name: &str, default: f32| {
+        el.value()
+            .attr(name)
+            .filter(|_| el.value().name() == "canvas")
+            .and_then(|v| v.trim().parse::<u16>().ok())
+            .map_or(default, f32::from)
+    };
+    let (w, h) = (side("width", 300.), side("height", 150.));
     Intrinsic {
-        w: None,
-        h: None,
-        ratio,
+        w: Some(w),
+        h: Some(h),
+        // a frame has no ratio of its own
+        ratio: (el.value().name() != "iframe").then_some((w, h)),
     }
 }
 
@@ -550,31 +593,28 @@ impl<'a> Builder<'a> {
         if matches!(
             style.display,
             Display::TableRow | Display::TableRowGroup(_) | Display::TableColumn
-        ) && (style.overflow_hidden || style.overflow_y_clips)
+        ) && style.clips()
         {
             let mut s = (*style).clone();
-            s.overflow_hidden = false;
-            s.overflow_y_clips = false;
+            s.overflow = Default::default();
             style = Rc::new(s);
         }
         // the root's overflow, or the body's when the root's is visible, applies to the
         // viewport: the body itself doesn't clip or start a formatting context then
         // (not past containment on either, which Chrome applies for every type)
         if tag == "body"
-            && (style.overflow_hidden || style.overflow_y_clips)
+            && style.clips()
             && !style.contained
             && parent.is_some_and(|p| {
                 let ps = &self.tree.boxes[p].style;
                 p == self.tree.root
                     && self.els_tag(p) == Some("html")
-                    && !ps.overflow_hidden
-                    && !ps.overflow_y_clips
+                    && !ps.clips()
                     && !ps.contained
             })
         {
             let mut s = (*style).clone();
-            s.overflow_hidden = false;
-            s.overflow_y_clips = false;
+            s.overflow = Default::default();
             style = Rc::new(s);
             self.tree.viewport_clips = true;
         }
@@ -626,8 +666,12 @@ impl<'a> Builder<'a> {
             self.tree.elements[idx].1 = Some(b);
             return b;
         }
-        if tag == "svg" {
-            let intr = svg_intrinsic(&el);
+        if matches!(tag.as_str(), "svg" | "canvas" | "video" | "iframe") {
+            let intr = if tag == "svg" {
+                svg_intrinsic(&el, style.font_size)
+            } else {
+                default_intrinsic(&el)
+            };
             let style = with_display(
                 style.clone(),
                 if style.display == Display::Inline {
@@ -1929,7 +1973,7 @@ fn menu_text_style(select: &Computed) -> Computed {
     use crate::value::Len;
     let mut s = select.inherit();
     s.display = Display::Block;
-    s.overflow_hidden = true;
+    s.overflow = (Overflow::Clip, Overflow::Clip);
     let (start, end) = (Len::Px(MENU_START as f32), Len::Px(MENU_END as f32));
     (s.margin[3], s.margin[1]) = if s.rtl { (end, start) } else { (start, end) };
     s.padding[0] = Len::Px(1.);
@@ -1971,10 +2015,12 @@ fn control_text(el: &ElementRef) -> Option<(String, bool)> {
                 },
             }
         }
-        "textarea" if el.text().all(str::is_empty) => e
-            .attr("placeholder")
-            .filter(|v| !v.is_empty())
-            .map(|p| (p.to_string(), true)),
+        // an empty one still has its line
+        "textarea" if el.text().all(str::is_empty) => Some(
+            e.attr("placeholder")
+                .filter(|v| !v.is_empty())
+                .map_or((" ".into(), false), |p| (p.to_string(), true)),
+        ),
         "select" => {
             let opts: Vec<ElementRef> = el
                 .descendants()

@@ -5,6 +5,7 @@
 //! No scripts, no forms, no interaction. Anything outside it is ignored.
 
 pub mod anim;
+mod clip_path;
 mod controls;
 pub mod embed;
 mod filters;
@@ -17,6 +18,7 @@ pub mod png;
 mod raster;
 pub mod render2;
 mod style;
+mod support;
 pub mod svg;
 mod text2;
 pub mod transform2;

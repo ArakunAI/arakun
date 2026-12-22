@@ -198,49 +198,13 @@ pub fn parse_len(s: &str, font_size: f32) -> Option<Len> {
     if s == "auto" {
         return Some(Len::Auto);
     }
-    // clamp(min, v, max) = max(min, min(v, max)) of absolute lengths
-    if let Some(inner) = s.strip_prefix("clamp(").and_then(|r| r.strip_suffix(')')) {
-        let parts = split_top(inner, ',');
-        if let [a, b, c] = parts.as_slice() {
-            let px = |t: &str| match parse_len(t, font_size)? {
-                Len::Px(v) => Some(v),
-                _ => None,
-            };
-            return Some(Len::Px(px(a)?.max(px(b)?.min(px(c)?))));
-        }
-        return None;
-    }
-    // max(a, b) / min(a, b) of absolute lengths
-    for (f, pick) in [
-        ("max(", f32::max as fn(f32, f32) -> f32),
-        ("min(", f32::min),
-    ] {
-        if let Some(inner) = s.strip_prefix(f).and_then(|r| r.strip_suffix(')')) {
-            let vals: Option<Vec<f32>> = split_top(inner, ',')
-                .iter()
-                .map(|t| match parse_len(t, font_size)? {
-                    Len::Px(v) => Some(v),
-                    _ => None,
-                })
-                .collect();
-            return vals.and_then(|v| v.into_iter().reduce(pick)).map(Len::Px);
-        }
-    }
-    if let Some(inner) = s.strip_prefix("calc(").and_then(|r| r.strip_suffix(')')) {
-        // `*` and `/` need no white space around them (`12.5%*2`)
-        let spaced;
-        let inner = if inner.contains(['*', '/']) {
-            spaced = inner.replace('*', " * ").replace('/', " / ");
-            spaced.as_str()
-        } else {
-            inner
+    if is_math(s) {
+        return match math(s, font_size)? {
+            Math::Length(0., px) => Some(Len::Px(clamped(px))),
+            Math::Length(pct, px) => Some(Len::Calc(pct as f32, clamped(px))),
+            // a bare number is only a length when it is zero
+            Math::Number(n) => (n == 0.).then_some(Len::Px(0.)),
         };
-        let (pct, px) = parse_calc_pct(inner, font_size)?;
-        return Some(if pct == 0. {
-            Len::Px(px)
-        } else {
-            Len::Calc(pct, px)
-        });
     }
     if let Some(v) = s.strip_suffix('%') {
         return v.trim().parse().ok().map(Len::Pct);
@@ -285,101 +249,153 @@ pub fn parse_px(s: &str, font_size: f32) -> Option<f32> {
     s.parse::<f32>().ok().filter(|v| *v == 0.).map(|_| 0.)
 }
 
-/// `a% + b - c` with percentage and length terms: (sum of %, sum of px).
-fn parse_calc_pct(s: &str, font_size: f32) -> Option<(f32, f32)> {
-    let (mut pct, mut px) = (0f32, 0f32);
-    let mut sign = 1.;
-    // terms split at the top level (min(a, b) is one term); a term is a product of
-    // numbers and at most one length (`3 * 14px * -1`, `100% / 2`)
-    let parts = split_top(s, ' ');
-    let toks: Vec<&str> = parts
-        .iter()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-        .collect();
-    let mut i = 0;
-    while i < toks.len() {
-        match toks[i] {
-            "+" => {
-                sign = 1.;
-                i += 1;
-                continue;
-            }
-            "-" => {
-                sign = -1.;
-                i += 1;
-                continue;
-            }
-            _ => {}
-        }
-        let (mut k, mut len, mut divide) = (1f32, None::<(f32, f32)>, false);
-        loop {
-            let t = toks[i];
-            match t.parse::<f32>() {
-                Ok(n) if divide => {
-                    if n == 0. {
-                        return None;
-                    }
-                    k /= n;
-                }
-                Ok(n) => k *= n,
-                Err(_) => {
-                    if divide || len.is_some() {
-                        return None;
-                    }
-                    len = Some(match parse_len(t, font_size)? {
-                        Len::Px(v) => (0., v),
-                        Len::Pct(p) => (p, 0.),
-                        Len::Calc(p, v) => (p, v),
-                        Len::Auto | Len::Size(_) => return None,
-                    });
-                }
-            }
-            i += 1;
-            match toks.get(i) {
-                Some(&"*") | Some(&"/") => {
-                    divide = toks[i] == "/";
-                    i += 1;
-                    if i >= toks.len() {
-                        return None;
-                    }
-                }
-                _ => break,
-            }
-        }
-        // a bare number is only a length when it is zero
-        let (p, v) = match len {
-            Some(l) => l,
-            None if k == 0. => (0., 0.),
-            None => return None,
-        };
-        pct += sign * k * p;
-        px += sign * k * v;
-        sign = 1.;
-    }
-    Some((pct, px))
+/// What a math function comes to: a number, or a percentage and px.
+#[derive(Clone, Copy, Debug)]
+enum Math {
+    Number(f64),
+    Length(f64, f64),
 }
 
-#[allow(dead_code)]
-fn parse_calc(s: &str, font_size: f32) -> Option<f32> {
-    // `a + b - c`; terms are lengths
-    let mut total = 0.;
+const MATH: [&str; 4] = ["calc(", "min(", "max(", "clamp("];
+
+fn is_math(s: &str) -> bool {
+    s.ends_with(')') && MATH.iter().any(|f| s.starts_with(f))
+}
+
+/// `calc(infinity * 1px)` is the longest length layout knows, as in Blink.
+fn clamped(px: f64) -> f32 {
+    px.clamp(-33554428., 33554428.) as f32
+}
+
+/// A math function, or a sum inside one, in doubles as Blink works it out. `min()`, `max()`
+/// and `clamp()` compare numbers or px, not percentages, whose base is not known here.
+fn math(s: &str, font_size: f32) -> Option<Math> {
+    let s = s.trim();
+    let arguments = |f: &str| {
+        let inner = s.strip_prefix(f)?.strip_suffix(')')?;
+        // the parenthesis at the end is the one the function opens
+        (crate::style::closing_paren(&s[f.len()..]) == Some(inner.len())).then_some(inner)
+    };
+    if let Some(inner) = arguments("calc(").or_else(|| arguments("(")) {
+        return math(inner, font_size);
+    }
+    for f in ["min(", "max(", "clamp("] {
+        let Some(inner) = arguments(f) else { continue };
+        let (mut values, mut length) = (Vec::new(), false);
+        for a in split_top(inner, ',') {
+            values.push(match math(&a, font_size)? {
+                Math::Number(n) => n,
+                Math::Length(0., px) => {
+                    length = true;
+                    px
+                }
+                Math::Length(..) => return None,
+            });
+        }
+        let v = match (f, values.as_slice()) {
+            ("min(", v) => v.iter().copied().reduce(f64::min)?,
+            ("max(", v) => v.iter().copied().reduce(f64::max)?,
+            (_, [low, v, high]) => low.max(v.min(*high)),
+            _ => return None,
+        };
+        return Some(if length {
+            Math::Length(0., v)
+        } else {
+            Math::Number(v)
+        });
+    }
+    // `*` and `/` need no white space around them (`12.5%*2`)
+    let spaced = s.replace('*', " * ").replace('/', " / ");
+    let terms = split_top(&spaced, ' ');
+    let mut terms = terms.iter().map(|t| t.trim()).filter(|t| !t.is_empty());
+    let value = |t: &str| {
+        if let Ok(n) = t.parse::<f64>() {
+            return Some(Math::Number(n));
+        }
+        if t.starts_with('(') || is_math(t) {
+            return math(t, font_size);
+        }
+        match parse_len(t, font_size)? {
+            Len::Px(px) => Some(Math::Length(0., px as f64)),
+            Len::Pct(pct) => Some(Math::Length(pct as f64, 0.)),
+            _ => None,
+        }
+    };
+    // the sum so far, and the product being read with its sign
+    let mut sum: Option<Math> = None;
+    let mut product = value(terms.next()?)?;
     let mut sign = 1.;
-    for tok in s.split_whitespace() {
-        match tok {
-            "+" => sign = 1.,
-            "-" => sign = -1.,
-            _ => {
-                total += sign * parse_px(tok, font_size)?;
-                sign = 1.;
+    let add = |sum: Option<Math>, sign: f64, v: Math| {
+        Some(match (sum, v) {
+            (None, v) => scaled(v, sign),
+            (Some(Math::Number(a)), Math::Number(b)) => Math::Number(a + sign * b),
+            (Some(Math::Length(p, a)), Math::Length(q, b)) => {
+                Math::Length(p + sign * q, a + sign * b)
             }
+            // a bare zero passes for a length
+            (Some(Math::Number(0.)), v @ Math::Length(..)) => scaled(v, sign),
+            (Some(v @ Math::Length(..)), Math::Number(0.)) => v,
+            _ => return None,
+        })
+    };
+    while let Some(op) = terms.next() {
+        let next = value(terms.next()?)?;
+        match (op, product, next) {
+            ("*", v, Math::Number(n)) | ("*", Math::Number(n), v) => product = scaled(v, n),
+            ("/", v, Math::Number(n)) if n != 0. => {
+                product = match v {
+                    Math::Number(a) => Math::Number(a / n),
+                    Math::Length(p, a) => Math::Length(p / n, a / n),
+                }
+            }
+            ("+" | "-", ..) => {
+                sum = add(sum, sign, product);
+                sum?;
+                (product, sign) = (next, if op == "-" { -1. } else { 1. });
+            }
+            _ => return None,
         }
     }
-    Some(total)
+    add(sum, sign, product)
+}
+
+fn scaled(v: Math, k: f64) -> Math {
+    // no part of a length stays none of it, times infinity too
+    let times = |a: f64| if a == 0. { 0. } else { a * k };
+    match v {
+        Math::Number(n) => Math::Number(times(n)),
+        Math::Length(pct, px) => Math::Length(times(pct), times(px)),
+    }
 }
 
 pub fn parse_number(s: &str) -> Option<f32> {
-    s.trim().parse().ok()
+    let s = s.trim();
+    if is_math(s) {
+        return number(s).map(|n| n as f32);
+    }
+    s.parse().ok()
+}
+
+/// A number, written out or as a math function.
+pub fn number(s: &str) -> Option<f64> {
+    let s = s.trim();
+    if is_math(s) {
+        return match math(s, 16.)? {
+            Math::Number(n) => Some(n),
+            Math::Length(..) => None,
+        };
+    }
+    s.parse().ok()
+}
+
+/// A whole number, as `z-index` and `order` take: a math function's rounds.
+pub fn parse_integer(s: &str) -> Option<i32> {
+    let s = s.trim();
+    s.parse().ok().or_else(|| {
+        is_math(s)
+            .then(|| number(s))?
+            .map(|n| (n + 0.5).floor() as i32)
+    })
 }
 
 /// A color function's components: up to `n` numbers (percentages as given fractions of
@@ -825,6 +841,10 @@ pub fn parse_color(s: &str) -> Option<Color> {
         return Some(c);
     }
     if let Some(hex) = s.strip_prefix('#') {
+        // the digits are cut out by bytes
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
         let h = |i: usize, n: usize| u8::from_str_radix(&hex[i..i + n], 16).ok();
         return match hex.len() {
             3 => Some(Color::rgba8(
@@ -1528,6 +1548,65 @@ pub fn parse_shadows(s: &str, font_size: f32) -> Vec<Shadow> {
         .collect()
 }
 
+/// The line of a border or an outline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum LineStyle {
+    #[default]
+    Solid,
+    Dashed,
+    Dotted,
+    Double,
+    // the carved ones: lit from the top left
+    Inset,
+    Outset,
+    Groove,
+    Ridge,
+}
+
+impl LineStyle {
+    /// border-style and outline-style: `Some(None)` draws nothing, None isn't a style.
+    pub fn parse(s: &str) -> Option<Option<LineStyle>> {
+        Some(Some(match s {
+            "none" | "hidden" => return Some(None),
+            "solid" => LineStyle::Solid,
+            "groove" => LineStyle::Groove,
+            "ridge" => LineStyle::Ridge,
+            "inset" => LineStyle::Inset,
+            "outset" => LineStyle::Outset,
+            "dashed" => LineStyle::Dashed,
+            "dotted" => LineStyle::Dotted,
+            "double" => LineStyle::Double,
+            _ => return None,
+        }))
+    }
+
+    pub fn css(self) -> &'static str {
+        match self {
+            LineStyle::Solid => "solid",
+            LineStyle::Dashed => "dashed",
+            LineStyle::Dotted => "dotted",
+            LineStyle::Double => "double",
+            LineStyle::Inset => "inset",
+            LineStyle::Outset => "outset",
+            LineStyle::Groove => "groove",
+            LineStyle::Ridge => "ridge",
+        }
+    }
+
+    /// Whether a side of it covers all of its width.
+    pub fn fills(self) -> bool {
+        !matches!(
+            self,
+            LineStyle::Dashed | LineStyle::Dotted | LineStyle::Double
+        )
+    }
+
+    /// Whether its sides are lighter or darker than its color.
+    pub fn is_carved(self) -> bool {
+        self.fills() && self != LineStyle::Solid
+    }
+}
+
 /// Expands a 1-4 value box shorthand (margin, padding, inset) to top, right, bottom, left.
 pub fn four<T: Clone>(v: &[T]) -> Option<[T; 4]> {
     Some(match v {
@@ -1613,6 +1692,44 @@ mod tests {
             Some(Len::Calc(50., -3.))
         );
         assert_eq!(parse_len("calc(10px/2)", 16.), Some(Len::Px(5.)));
+    }
+
+    #[test]
+    fn math_functions_nest_and_take_sums() {
+        let len = |s: &str| parse_len(s, 16.);
+        assert_eq!(len("calc((100% - 20px) / 2)"), Some(Len::Calc(50., -10.)));
+        assert_eq!(len("calc((1 - .5) * 100%)"), Some(Len::Calc(50., 0.)));
+        assert_eq!(len("calc(2 * (3px + (1em - 4px)))"), Some(Len::Px(30.)));
+        assert_eq!(len("calc(calc(2px * 3) - 1px)"), Some(Len::Px(5.)));
+        assert_eq!(len("calc(10px - (4px - 1px) - 2px)"), Some(Len::Px(5.)));
+        assert_eq!(len("clamp(1rem, 8px + 1em, 3rem)"), Some(Len::Px(24.)));
+        assert_eq!(len("clamp(20px, 8px, 30px)"), Some(Len::Px(20.)));
+        assert_eq!(len("max(10px, calc(4px * 3), 1px)"), Some(Len::Px(12.)));
+        assert_eq!(len("calc(infinity * 1px)"), Some(Len::Px(33554428.)));
+        // not a length, or not one yet
+        for bad in [
+            "calc(2 + 3)",
+            "calc(1px + 1)",
+            "calc(2px * 3px)",
+            "calc(1px / 0)",
+            "calc(1px +)",
+            "calc()",
+            "min(100%, 640px)",
+            "calc(1px) solid (2px)",
+        ] {
+            assert_eq!(len(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn numbers_may_be_math_functions() {
+        assert_eq!(parse_number("calc(.5 + .25)"), Some(0.75));
+        assert_eq!(parse_number("clamp(0, 4, 1)"), Some(1.));
+        assert_eq!(parse_number("calc(1px * 2)"), None);
+        assert_eq!(parse_integer("calc(9 + 1)"), Some(10));
+        assert_eq!(parse_integer("calc(-1 * 2.5)"), Some(-2));
+        assert_eq!(parse_integer("-3"), Some(-3));
+        assert_eq!(parse_integer("1.5"), None);
     }
 
     #[test]
