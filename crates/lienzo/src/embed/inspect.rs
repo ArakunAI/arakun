@@ -781,6 +781,12 @@ impl Page {
                 s.align_items.clone().unwrap_or_else(|| "normal".into()),
             ));
         }
+        if s.display.is_grid() {
+            out.push((
+                "justify-items",
+                s.justify_items.clone().unwrap_or_else(|| "normal".into()),
+            ));
+        }
         out.push((
             "align-self",
             s.align_self.clone().unwrap_or_else(|| "auto".into()),
