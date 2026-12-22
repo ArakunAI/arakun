@@ -3630,6 +3630,7 @@ dependencies = [
  "skrifa 0.50.0",
  "taffy",
  "tiny-skia 0.12.0",
+ "unicode-linebreak",
  "unicode-properties",
  "unicode-segmentation",
  "ureq",

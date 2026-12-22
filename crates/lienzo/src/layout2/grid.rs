@@ -9,7 +9,7 @@ use super::tree::Kind;
 use super::{Ctx, Frag, Lu, Space, borders, bp, len_lu, margins};
 use crate::style::Position;
 use crate::style::{GRID_FLOW_COLUMN, GRID_FLOW_DENSE, GridLine, Track};
-use crate::value::Len;
+use crate::value::{Len, Sizing};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Breadth {
@@ -1212,17 +1212,25 @@ fn find_fr_size(sets: &[Set], idx: Vec<usize>, space: Lu, gutter: Lu) -> f32 {
     0.
 }
 
-fn contribution_w(ctx: &mut Ctx, c: usize, spans_auto_min: bool, special: bool) -> Contrib {
+fn contribution_w(
+    ctx: &mut Ctx,
+    n: usize,
+    c: usize,
+    area_h: Option<Lu>,
+    spans_auto_min: bool,
+    special: bool,
+) -> Contrib {
     let s = ctx.style(c);
     let m = margins(s, Lu(0));
-    let (mn, mx) = ctx.contribution(c, Lu(0));
+    let stretch_h = area_h
+        .filter(|_| stretches(ctx, c, ctx.style(n).align_items.as_deref()))
+        .map(|h| h - m.v());
+    let (mn, mx) = ctx.contribution_at(c, Lu(0), area_h, stretch_h);
     let bpad = bp(s, Lu(0));
     let imin = if s.width != Len::Auto && !matches!(s.width, Len::Pct(_)) {
         mn
     } else if s.min_width != Len::Auto || !spans_auto_min || special || s.overflow_hidden {
-        ctx.resolve_width(s.min_width, s, Lu(0), bpad)
-            .unwrap_or(Lu(0))
-            + m.h()
+        ctx.width_of(c, s.min_width, Lu(0), bpad).unwrap_or(Lu(0)) + m.h()
     } else {
         mn
     };
@@ -1243,6 +1251,7 @@ fn column_sets(
     avail: Option<Lu>,
     constraint: Constraint,
     col_gap: Lu,
+    heights: &[Option<Lu>],
 ) -> (Vec<Set>, Vec<usize>) {
     // a subgrid's items contribute to the tracks they sit in; the subgrid itself adds
     // nothing in its subgridded axes (CSS Grid 2 §9)
@@ -1306,7 +1315,8 @@ fn column_sets(
         let auto_min = (sp.0..sp.1).any(|i| sets[i].def.min == Breadth::Auto);
         let flex = (sp.0..sp.1).any(|i| sets[i].is_flex());
         let tracks: usize = (sp.0..sp.1).map(|i| sets[i].count).sum();
-        let (a, b, c) = contribution_w(ctx, node, auto_min, flex && tracks > 1);
+        let area_h = heights.get(k).copied().flatten();
+        let (a, b, c) = contribution_w(ctx, n, node, area_h, auto_min, flex && tracks > 1);
         contribs.push((a + edge, b + edge, c + edge));
     }
     let s = ctx.style(n);
@@ -1355,8 +1365,8 @@ pub fn min_max(ctx: &mut Ctx, n: usize) -> (Lu, Lu) {
     let space = repeat_space(s, Len::Auto, s.min_width, s.max_width, None, bpad.h());
     let bspace = repeat_space(s, s.height, s.min_height, s.max_height, None, bpad.v());
     let g = build_grid(ctx, n, space, bspace, (Lu(0), col_gap));
-    let (a, _) = column_sets(ctx, n, &g, None, Constraint::MinContent, col_gap);
-    let (b, _) = column_sets(ctx, n, &g, None, Constraint::MaxContent, col_gap);
+    let (a, _) = column_sets(ctx, n, &g, None, Constraint::MinContent, col_gap, &[]);
+    let (b, _) = column_sets(ctx, n, &g, None, Constraint::MaxContent, col_gap, &[]);
     (total_size(&a, col_gap), total_size(&b, col_gap))
 }
 
@@ -1414,58 +1424,93 @@ fn self_align(v: Option<&str>, fallback: Option<&str>) -> Option<Align> {
     Some(parse_align(v))
 }
 
-pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
-    let s = ctx.style(n);
-    let w = ctx.inline_size(n, space);
-    let bpad = bp(s, space.avail_w);
-    let inner_w = (w - bpad.h()).clamp_negative_to_zero();
-    let definite_h = ctx.definite_height(n, space, bpad);
-    let inner_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
-    let (row_gap, col_gap) = gaps(ctx, n, inner_w, inner_h);
-    // a subgrid's gaps: its own, or its parent's where it says normal
-    let sub = ctx.subgrid.get(&n).cloned().unwrap_or_default();
-    let col_gap = sub
-        .cols
-        .as_ref()
-        .map_or(col_gap, |a| a.own_gap.unwrap_or(a.gap));
-    let row_gap = sub
-        .rows
-        .as_ref()
-        .map_or(row_gap, |a| a.own_gap.unwrap_or(a.gap));
-    let bspace = match inner_h {
-        Some(h) => Some((h, false)),
-        None => repeat_space(
-            s,
-            Len::Auto,
-            s.min_height,
-            s.max_height,
-            space.cb_h,
-            bpad.v(),
-        ),
+/// The sized tracks of both axes.
+struct Axes {
+    csets: Vec<Set>,
+    /// each item's first and last column set, in pairs
+    cspans: Vec<usize>,
+    col_off: Vec<Lu>,
+    col_step: Lu,
+    rsets: Vec<Set>,
+    rspans: Vec<(usize, usize)>,
+    /// the lines and heights that sized the rows: the items', then the subgrids' items'
+    row_lines: Vec<(usize, usize)>,
+    contribs: Vec<Contrib>,
+}
+
+/// An area's offset and size between two sets' offsets.
+fn area(off: &[Lu], step: Lu, a: usize, b: usize) -> (Lu, Lu) {
+    (off[a], (off[b] - step - off[a]).clamp_negative_to_zero())
+}
+
+/// The height of the area of each item whose width depends on it (none for the others):
+/// one with an aspect ratio, of its own or natural, that stretches to the row or whose
+/// height is a percentage of it.
+fn row_heights(ctx: &Ctx, n: usize, g: &Grid, axes: &Axes, row_gap: Lu) -> Vec<Option<Lu>> {
+    let align_items = ctx.style(n).align_items.as_deref();
+    let (off, step) = offsets(&axes.rsets, row_gap, Lu(0), None);
+    let of_area = |l: Len| matches!(l, Len::Pct(_) | Len::Calc(..) | Len::Size(Sizing::Stretch));
+    g.items
+        .iter()
+        .zip(&axes.rspans)
+        .map(|(it, &(a, b))| {
+            let s = ctx.style(it.node);
+            let ratio = match &ctx.tree.boxes[it.node].kind {
+                Kind::Replaced(r) => s.aspect_ratio.is_some() || r.ratio.is_some(),
+                _ => ctx.has_ratio(it.node),
+            };
+            let depends = ratio
+                && s.width == Len::Auto
+                && (stretches(ctx, it.node, align_items)
+                    || of_area(s.height)
+                    || s.height == Len::Auto && (of_area(s.min_height) || of_area(s.max_height)));
+            depends.then(|| area(&off, step, a, b).1)
+        })
+        .collect()
+}
+
+/// Whether align-self stretches item `c`; normal does unless it is replaced.
+fn stretches(ctx: &Ctx, c: usize, align_items: Option<&str>) -> bool {
+    let s = ctx.style(c);
+    let align = match self_align(s.align_self.as_deref(), align_items) {
+        None => !matches!(ctx.tree.boxes[c].kind, Kind::Replaced(_)),
+        a => a == Some(Align::Stretch),
     };
-    let g = build_grid(ctx, n, Some((inner_w, false)), bspace, (row_gap, col_gap));
+    align && s.height == Len::Auto && s.margin[0] != Len::Auto && s.margin[2] != Len::Auto
+}
+
+/// Sizes the columns, then the rows with the items laid out at those widths. `heights`:
+/// the areas' heights from an earlier pass, for the items whose width depends on them.
+#[allow(clippy::too_many_arguments)]
+fn size_axes(
+    ctx: &mut Ctx,
+    n: usize,
+    g: &Grid,
+    inner_w: Lu,
+    inner_h: Option<Lu>,
+    (row_gap, col_gap): (Lu, Lu),
+    sub: &Sub,
+    heights: &[Option<Lu>],
+) -> Axes {
     let s = ctx.style(n);
-    let (mut jc, mut ac) = (s.justify_content.clone(), s.align_content.clone());
-    if sub.cols.is_some() {
-        jc = None;
-    }
-    if sub.rows.is_some() {
-        ac = None;
-    }
-    let (csets, cspans) = column_sets(ctx, n, &g, Some(inner_w), Constraint::Layout, col_gap);
+    let jc = s.justify_content.clone().filter(|_| sub.cols.is_none());
+    let ac = s.align_content.clone().filter(|_| sub.rows.is_none());
+    let (csets, cspans) = column_sets(
+        ctx,
+        n,
+        g,
+        Some(inner_w),
+        Constraint::Layout,
+        col_gap,
+        heights,
+    );
     let (col_off, col_step) = offsets(
         &csets,
         col_gap,
         inner_w - total_size(&csets, col_gap),
         jc.as_deref(),
     );
-    let area_w = |k: usize| -> (Lu, Lu) {
-        let (a, b) = (cspans[2 * k], cspans[2 * k + 1]);
-        (
-            col_off[a],
-            (col_off[b] - col_step - col_off[a]).clamp_negative_to_zero(),
-        )
-    };
+    let area_w = |k: usize| area(&col_off, col_step, cspans[2 * k], cspans[2 * k + 1]);
     // rows: contributions are the items' block sizes at their column widths; a subgrid
     // in the row axis gives its items' instead (measured by its own layout)
     let mut row_spans_lines: Vec<(usize, usize)> = g.items.iter().map(|i| i.row).collect();
@@ -1475,8 +1520,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     let mut virtual_contribs = Vec::new();
     for (k, it) in g.items.iter().enumerate() {
         let (_, aw) = area_w(k);
-        let cols = sub_axis(ctx, &g, it, true, &csets, &col_off, col_step, aw);
-        let rows = sub_axis(ctx, &g, it, false, &[], &[], row_gap, aw);
+        let cols = sub_axis(ctx, g, it, true, &csets, &col_off, col_step, aw);
+        let rows = sub_axis(ctx, g, it, false, &[], &[], row_gap, aw);
         if cols.is_some() || rows.is_some() {
             ctx.subgrid.insert(
                 it.node,
@@ -1549,8 +1594,81 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
         &contribs,
         stretch_rows,
     );
+    Axes {
+        csets,
+        cspans,
+        col_off,
+        col_step,
+        rsets,
+        rspans,
+        row_lines: row_spans_lines,
+        contribs,
+    }
+}
+
+pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
+    let s = ctx.style(n);
+    let w = ctx.inline_size(n, space);
+    let bpad = bp(s, space.avail_w);
+    let inner_w = (w - bpad.h()).clamp_negative_to_zero();
+    let definite_h = ctx.definite_height(n, space, w, bpad);
+    let inner_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
+    let (row_gap, col_gap) = gaps(ctx, n, inner_w, inner_h);
+    // a subgrid's gaps: its own, or its parent's where it says normal
+    let sub = ctx.subgrid.get(&n).cloned().unwrap_or_default();
+    let col_gap = sub
+        .cols
+        .as_ref()
+        .map_or(col_gap, |a| a.own_gap.unwrap_or(a.gap));
+    let row_gap = sub
+        .rows
+        .as_ref()
+        .map_or(row_gap, |a| a.own_gap.unwrap_or(a.gap));
+    let bspace = match inner_h {
+        Some(h) => Some((h, false)),
+        None => repeat_space(
+            s,
+            Len::Auto,
+            s.min_height,
+            s.max_height,
+            space.cb_h,
+            bpad.v(),
+        ),
+    };
+    let g = build_grid(ctx, n, Some((inner_w, false)), bspace, (row_gap, col_gap));
+    let s = ctx.style(n);
+    let ac = s.align_content.clone().filter(|_| sub.rows.is_none());
+    let mut axes = size_axes(ctx, n, &g, inner_w, inner_h, (row_gap, col_gap), &sub, &[]);
+    // the width of an item with an aspect ratio may come from its row's height: then the
+    // columns are sized again with those heights, and the rows again after them, once
+    // (css-grid-2 §12.1 step 3)
+    let heights = row_heights(ctx, n, &g, &axes, row_gap);
+    if heights.iter().any(Option::is_some) {
+        axes = size_axes(
+            ctx,
+            n,
+            &g,
+            inner_w,
+            inner_h,
+            (row_gap, col_gap),
+            &sub,
+            &heights,
+        );
+    }
+    let Axes {
+        csets,
+        cspans,
+        col_off,
+        col_step,
+        mut rsets,
+        rspans,
+        row_lines: row_spans_lines,
+        contribs,
+    } = axes;
+    let area_w = |k: usize| area(&col_off, col_step, cspans[2 * k], cspans[2 * k + 1]);
+    let stretch_rows = matches!(ac.as_deref(), None | Some("normal") | Some("stretch"));
     let mut content_h = total_size(&rsets, row_gap);
-    let h = ctx.block_size(n, space, content_h, bpad);
+    let h = ctx.block_size(n, space, w, content_h, bpad);
     let intrinsic_h = content_h + bpad.v();
     // percentage rows of an auto-height grid sized as auto; they resolve against the
     // height that gave (grid_layout_algorithm.cc sizes the rows again)
@@ -1872,20 +1990,18 @@ fn item_space(
     let cbp = bp(cs, aw);
     let js = self_align(cs.justify_self.as_deref(), s.justify_items.as_deref());
     let al = self_align(cs.align_self.as_deref(), s.align_items.as_deref());
-    let stretch_w = match js {
+    // under normal alignment an item with an aspect ratio sizes like a block: as wide as
+    // the area unless its height is known, and as tall as the ratio says
+    let ratio = ctx.has_ratio(c);
+    let stretch_h = (al.is_some() || !ratio) && stretches(ctx, c, s.align_items.as_deref());
+    let fills_w = match js {
         None => !replaced,
         Some(Align::Stretch) => true,
         _ => false,
     } && cs.width == Len::Auto
         && cs.margin[1] != Len::Auto
         && cs.margin[3] != Len::Auto;
-    let stretch_h = match al {
-        None => !replaced,
-        Some(Align::Stretch) => true,
-        _ => false,
-    } && cs.height == Len::Auto
-        && cs.margin[0] != Len::Auto
-        && cs.margin[2] != Len::Auto;
+    let stretch_w = fills_w && (js.is_some() || !ratio);
     let fixed_w = if stretch_w {
         Some(ctx.clamp_width(c, aw - m.h(), aw, cbp))
     } else {
@@ -1900,7 +2016,7 @@ fn item_space(
         cb_h,
         fixed_w,
         fixed_h,
-        shrink: true,
+        shrink: !fills_w,
         new_fc: true,
         fixed_h_definite: true,
         block_indefinite: false,

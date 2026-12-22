@@ -14,12 +14,13 @@ pub mod excl;
 mod flex;
 mod grid;
 pub mod inline;
+mod marker;
 pub mod table;
 
 use std::collections::HashMap;
 
 use crate::style::{Computed, Display, Position};
-use crate::value::Len;
+use crate::value::{Len, Sizing};
 use fonts::{FontDb, FontSpec};
 use std::sync::Arc;
 use tree::{Kind, Tree};
@@ -246,7 +247,8 @@ pub fn len_lu(l: Len, base: Option<Lu>) -> Option<Lu> {
     match l {
         Len::Px(v) => Some(Lu::from_f32(v)),
         Len::Pct(p) => base.map(|b| Lu::from_f32(b.to_f32() * p / 100.0)),
-        Len::Auto => None,
+        // a keyword's size comes from the box's contents (Ctx::width_of)
+        Len::Auto | Len::Size(_) => None,
         Len::Calc(p, px) => base.map(|b| Lu::from_f32(b.to_f32() * p / 100.0 + px)),
     }
 }
@@ -320,6 +322,7 @@ pub fn font_spec(s: &Computed) -> FontSpec {
         stretch: s.font_stretch,
         size: s.font_size,
         letter_spacing: s.letter_spacing,
+        features: s.font_features.clone(),
     }
 }
 
@@ -535,20 +538,118 @@ impl<'a> Ctx<'a> {
         }
         let s = self.style(n);
         let bpad = bp(s, space.avail_w);
-        let size = match self.resolve_width(s.width, s, space.avail_w, bpad) {
+        let size = match self.width_of(n, s.width, space.avail_w, bpad) {
             Some(w) => w,
             None => {
-                let m = margins(s, space.avail_w);
-                let stretch = space.avail_w - m.h();
-                if space.shrink {
-                    let (mn, mx) = self.min_max(n);
-                    mx.min(mn.max(stretch))
+                let h = self.definite_height_alone(n, space, bpad);
+                if let Some(w) = self.width_from_ratio(n, h, bpad) {
+                    w
                 } else {
-                    stretch
+                    let m = margins(s, space.avail_w);
+                    let stretch = space.avail_w - m.h();
+                    let w = if space.shrink {
+                        let (mn, mx) = self.min_max(n);
+                        mx.min(mn.max(stretch))
+                    } else {
+                        stretch
+                    };
+                    self.clamp_transferred(n, w, space.cb_h, bpad)
                 }
             }
         };
         self.clamp_width(n, size, space.avail_w, bpad)
+    }
+
+    /// The preferred aspect ratio of a box that is not replaced, as LayoutUnits, and
+    /// whether it is the border box's (else the content box's).
+    fn ratio(&self, n: usize) -> Option<((Lu, Lu), bool)> {
+        let node = &self.tree.boxes[n];
+        if matches!(node.kind, Kind::Replaced(_)) {
+            return None;
+        }
+        let r = node.style.aspect_ratio?;
+        let lu = unit::layout_ratio_from_sizef(r.w, r.h);
+        // a ratio too small for a LayoutUnit can't transfer a size
+        (lu.0.0 > 0 && lu.1.0 > 0).then_some((lu, node.style.box_sizing_border && !r.auto))
+    }
+
+    pub fn has_ratio(&self, n: usize) -> bool {
+        self.ratio(n).is_some()
+    }
+
+    /// The border-box height the aspect ratio gives for border-box width `w`
+    /// (BlockSizeFromAspectRatio).
+    pub fn height_from_width(&self, n: usize, w: Lu, bpad: Sides) -> Option<Lu> {
+        let ((rw, rh), border) = self.ratio(n)?;
+        Some(if border {
+            w.mul_div(rh, rw).max(bpad.v())
+        } else {
+            (w - bpad.h()).clamp_negative_to_zero().mul_div(rh, rw) + bpad.v()
+        })
+    }
+
+    /// The border-box width the aspect ratio gives for border-box height `h`.
+    pub fn width_from_height(&self, n: usize, h: Lu, bpad: Sides) -> Option<Lu> {
+        let ((rw, rh), border) = self.ratio(n)?;
+        Some(if border {
+            h.mul_div(rw, rh).max(bpad.h())
+        } else {
+            (h - bpad.v()).clamp_negative_to_zero().mul_div(rw, rh) + bpad.h()
+        })
+    }
+
+    /// The width a definite height gives through the aspect ratio, never under the
+    /// min-content width unless the box clips or has a min-width (css-sizing-4 §5.2.1).
+    pub fn width_from_ratio(&mut self, n: usize, h: Option<Lu>, bpad: Sides) -> Option<Lu> {
+        let w = self.width_from_height(n, h?, bpad)?;
+        let s = self.style(n);
+        Some(if s.min_width == Len::Auto && !s.overflow_hidden {
+            w.max(self.min_max(n).0)
+        } else {
+            w
+        })
+    }
+
+    /// An automatic width inside the limits that a definite min-height and max-height
+    /// transfer through the aspect ratio.
+    fn clamp_transferred(&self, n: usize, w: Lu, cb_h: Option<Lu>, bpad: Sides) -> Lu {
+        if !self.has_ratio(n) {
+            return w;
+        }
+        let s = self.style(n);
+        let limit = |l: Len| {
+            self.resolve_height(l, s, cb_h, bpad)
+                .and_then(|h| self.width_from_height(n, h, bpad))
+        };
+        let w = limit(s.max_height).map_or(w, |mx| w.min(mx));
+        limit(s.min_height).map_or(w, |mn| w.max(mn))
+    }
+
+    /// A width as a border-box size: a length, or a keyword measured from the box's
+    /// contents and the room in its containing block.
+    pub fn width_of(&mut self, n: usize, l: Len, cb_w: Lu, bpad: Sides) -> Option<Lu> {
+        let s = self.style(n);
+        let Len::Size(k) = l else {
+            return self.resolve_width(l, s, cb_w, bpad);
+        };
+        let room = cb_w - margins(s, cb_w).h();
+        Some(self.keyword_width(n, k, room, bpad))
+    }
+
+    /// A sizing keyword as a border-box width, with `room` for the border box.
+    fn keyword_width(&mut self, n: usize, k: Sizing, room: Lu, bpad: Sides) -> Lu {
+        if k == Sizing::Stretch {
+            return room.max(bpad.h());
+        }
+        // percentage paddings are zero in the content's own sizes
+        let extra = bpad.h() - bp(self.style(n), Lu(0)).h();
+        let (mn, mx) = self.min_max(n);
+        let (mn, mx) = (mn + extra, mx + extra);
+        match k {
+            Sizing::MinContent => mn,
+            Sizing::MaxContent => mx,
+            _ => mx.min(mn.max(room)),
+        }
     }
 
     /// width/min-width/max-width to a border-box size, if it is not auto.
@@ -563,11 +664,17 @@ impl<'a> Ctx<'a> {
 
     pub fn clamp_width(&mut self, n: usize, size: Lu, cb_w: Lu, bpad: Sides) -> Lu {
         let s = self.style(n);
+        // a replaced box's keywords ask for the size being computed here
+        let replaced = matches!(self.tree.boxes[n].kind, Kind::Replaced(_));
+        let mut limit = |l: Len| match l {
+            Len::Size(_) if replaced => None,
+            l => self.width_of(n, l, cb_w, bpad),
+        };
         let mut w = size;
-        if let Some(mx) = self.resolve_width(s.max_width, s, cb_w, bpad) {
+        if let Some(mx) = limit(s.max_width) {
             w = w.min(mx);
         }
-        if let Some(mn) = self.resolve_width(s.min_width, s, cb_w, bpad) {
+        if let Some(mn) = limit(s.min_width) {
             w = w.max(mn);
         }
         w.max(bpad.h())
@@ -580,6 +687,9 @@ impl<'a> Ctx<'a> {
         cb_h: Option<Lu>,
         bpad: Sides,
     ) -> Option<Lu> {
+        if l == Len::Size(Sizing::Stretch) {
+            return cb_h.map(|h| (h - margins(s, Lu(0)).v()).max(bpad.v()));
+        }
         let v = len_lu(l, cb_h)?;
         Some(if s.box_sizing_border {
             v.max(bpad.v())
@@ -588,16 +698,28 @@ impl<'a> Ctx<'a> {
         })
     }
 
-    /// The border-box block size from the content's (ComputeBlockSizeForFragment).
-    pub fn block_size(&self, n: usize, space: &Space, content_h: Lu, bpad: Sides) -> Lu {
+    /// The border-box block size of a box `w` wide, from its content's
+    /// (ComputeBlockSizeForFragment).
+    pub fn block_size(&self, n: usize, space: &Space, w: Lu, content_h: Lu, bpad: Sides) -> Lu {
         if let Some(h) = space.fixed_h {
             return h;
         }
         let s = self.style(n);
-        let h = self
-            .resolve_height(s.height, s, space.cb_h, bpad)
-            .unwrap_or(content_h + bpad.v());
-        self.clamp_height(n, h, space.cb_h, bpad)
+        let content = content_h + bpad.v();
+        let h = match self.resolve_height(s.height, s, space.cb_h, bpad) {
+            Some(h) => h,
+            None if matches!(s.height, Len::Size(k) if k != Sizing::Stretch) => content,
+            None => match self.height_from_width(n, w, bpad) {
+                // the content is the automatic minimum of a box that doesn't clip
+                Some(h) if s.min_height == Len::Auto && !s.overflow_hidden => h.max(content),
+                Some(h) => h,
+                None => content,
+            },
+        };
+        let limit = |l: Len| matches!(l, Len::Size(k) if k != Sizing::Stretch).then_some(content);
+        let h = limit(s.max_height).map_or(h, |mx| h.min(mx));
+        let h = self.clamp_height(n, h, space.cb_h, bpad);
+        limit(s.min_height).map_or(h, |mn| h.max(mn))
     }
 
     pub fn clamp_height(&self, n: usize, h: Lu, cb_h: Option<Lu>, bpad: Sides) -> Lu {
@@ -612,8 +734,19 @@ impl<'a> Ctx<'a> {
         h.max(bpad.v())
     }
 
-    /// Whether the box's block size is definite before layout (for % children).
-    pub fn definite_height(&self, n: usize, space: &Space, bpad: Sides) -> Option<Lu> {
+    /// The block size of a box `w` wide when it is definite before layout (for %
+    /// children): its height, or its width through the aspect ratio.
+    pub fn definite_height(&self, n: usize, space: &Space, w: Lu, bpad: Sides) -> Option<Lu> {
+        self.definite_height_alone(n, space, bpad).or_else(|| {
+            let auto = !matches!(self.style(n).height, Len::Size(_));
+            let h = self
+                .height_from_width(n, w, bpad)
+                .filter(|_| auto && space.fixed_h.is_none())?;
+            Some(self.clamp_height(n, h, space.cb_h, bpad))
+        })
+    }
+
+    fn definite_height_alone(&self, n: usize, space: &Space, bpad: Sides) -> Option<Lu> {
         if let Some(h) = space.fixed_h {
             return space.fixed_h_definite.then_some(h);
         }
@@ -694,6 +827,17 @@ impl<'a> Ctx<'a> {
                 clamped: false,
             };
         }
+        if let Kind::Symbol(symbol) = node.kind {
+            let (w, h) = marker::symbol_size(self, n, symbol);
+            return Laid {
+                frag: Frag::new(n, w, h),
+                top: Strut::default(),
+                bottom: Strut::default(),
+                through: false,
+                lines: 0,
+                clamped: false,
+            };
+        }
         let d = node.style.display;
         let mut laid = if d.is_flex() {
             let f = flex::layout(self, n, space);
@@ -764,17 +908,22 @@ impl<'a> Ctx<'a> {
             .or(content(len_lu(s.height, space.cb_h), bpad.v()));
         // GetReplacedAspectRatio as LayoutUnits (LayoutRatioFromSizeF); sizes transfer
         // through it with MulDiv, truncating
-        let ratio = s
-            .aspect_ratio
-            // a degenerate ratio is invalid (css-sizing-4): the natural ratio applies
-            .filter(|r| r.is_finite() && *r > 0.)
-            .map(|r| (r, 1.))
-            .or(intr.ratio)
-            .map(|(rw, rh)| unit::layout_ratio_from_sizef(rw, rh))
-            // a ratio too small for a LayoutUnit can't transfer a size
-            .filter(|(rw, rh)| rw.0 > 0 && rh.0 > 0);
-        let block_from = |a: Lu, (rw, rh): (Lu, Lu)| a.mul_div(rh, rw).max(Lu(0));
-        let inline_from = |b: Lu, (rw, rh): (Lu, Lu)| b.mul_div(rw, rh).max(Lu(0));
+        let own = s.aspect_ratio.map(|r| (r.w, r.h));
+        let ratio = match s.aspect_ratio {
+            // with `auto`, the natural ratio goes first
+            Some(r) if r.auto => intr.ratio.or(own),
+            _ => own.or(intr.ratio),
+        }
+        .map(|(rw, rh)| unit::layout_ratio_from_sizef(rw, rh))
+        // a ratio too small for a LayoutUnit can't transfer a size
+        .filter(|(rw, rh)| rw.0 > 0 && rh.0 > 0);
+        // aspect-ratio is the border box's under box-sizing: border-box, unless it is auto
+        let (eh, ev) = match s.aspect_ratio {
+            Some(r) if !r.auto && s.box_sizing_border => (bpad.h(), bpad.v()),
+            _ => (Lu(0), Lu(0)),
+        };
+        let block_from = |a: Lu, (rw, rh): (Lu, Lu)| ((a + eh).mul_div(rh, rw) - ev).max(Lu(0));
+        let inline_from = |b: Lu, (rw, rh): (Lu, Lu)| ((b + ev).mul_div(rw, rh) - eh).max(Lu(0));
         // natural sizes: PhysicalSize::FromSizeFRound
         let iw = intr.w.map(Lu::from_f32_round);
         let ih = intr.h.map(Lu::from_f32_round);
@@ -854,6 +1003,10 @@ impl<'a> Ctx<'a> {
                 let (w, _) = self.replaced_size(n, &sp);
                 (w, w)
             }
+            Kind::Symbol(symbol) => {
+                let (w, _) = marker::symbol_size(self, n, *symbol);
+                (w, w)
+            }
             _ => {
                 let d = s.display;
                 let control = control_width(self, n);
@@ -915,6 +1068,18 @@ impl<'a> Ctx<'a> {
     /// A child's min/max-content contribution: its size property or its content,
     /// clamped, plus its fixed margins (ComputeMinAndMaxContentContribution).
     pub fn contribution(&mut self, c: usize, cb_w: Lu) -> (Lu, Lu) {
+        self.contribution_at(c, cb_w, None, None)
+    }
+
+    /// `contribution` in a containing block of known height `cb_h`, where the box may
+    /// stretch to a border-box height: an aspect ratio turns either into a width.
+    pub fn contribution_at(
+        &mut self,
+        c: usize,
+        cb_w: Lu,
+        cb_h: Option<Lu>,
+        stretch_h: Option<Lu>,
+    ) -> (Lu, Lu) {
         let s = self.style(c);
         let bpad = bp(s, Lu(0));
         let m = margins(s, Lu(0));
@@ -924,7 +1089,35 @@ impl<'a> Ctx<'a> {
                 let w = self.resolve_width(s.width, s, cb_w, bpad).unwrap();
                 (w, w)
             }
-            _ => self.min_max(c),
+            _ => match s.width {
+                Len::Size(Sizing::MinContent) => (self.min_max(c).0, self.min_max(c).0),
+                Len::Size(Sizing::MaxContent) => (self.min_max(c).1, self.min_max(c).1),
+                Len::Size(_) => self.min_max(c),
+                _ if cb_h.is_some() && matches!(self.tree.boxes[c].kind, Kind::Replaced(_)) => {
+                    let sp = Space {
+                        shrink: true,
+                        fixed_h: stretch_h,
+                        ..Space::block(Lu(0), cb_h)
+                    };
+                    let (w, _) = self.replaced_size(c, &sp);
+                    (w, w)
+                }
+                _ => {
+                    let h = stretch_h
+                        .or(self.resolve_height(s.height, s, cb_h, bpad))
+                        .map(|h| self.clamp_height(c, h, cb_h, bpad));
+                    match self.width_from_ratio(c, h, bpad) {
+                        Some(w) => (w, w),
+                        None => {
+                            let (mn, mx) = self.min_max(c);
+                            (
+                                self.clamp_transferred(c, mn, cb_h, bpad),
+                                self.clamp_transferred(c, mx, cb_h, bpad),
+                            )
+                        }
+                    }
+                }
+            },
         };
         if !matches!(self.tree.boxes[c].kind, Kind::Anon) {
             mn = self.clamp_contribution(c, mn, bpad);
@@ -940,25 +1133,25 @@ impl<'a> Ctx<'a> {
         (mn + m.h(), mx + m.h())
     }
 
-    fn clamp_contribution(&self, c: usize, v: Lu, bpad: Sides) -> Lu {
+    fn clamp_contribution(&mut self, c: usize, v: Lu, bpad: Sides) -> Lu {
         let s = self.style(c);
+        let replaced = matches!(self.tree.boxes[c].kind, Kind::Replaced(_));
+        let mut limit = |l: Len| match l {
+            Len::Size(Sizing::MinContent) if !replaced => Some(self.min_max(c).0),
+            Len::Size(Sizing::MaxContent) if !replaced => Some(self.min_max(c).1),
+            l => len_lu(l, None).map(|x| {
+                if s.box_sizing_border {
+                    x.max(bpad.h())
+                } else {
+                    x + bpad.h()
+                }
+            }),
+        };
         let mut v = v;
-        if let Some(mx) = len_lu(s.max_width, None).map(|x| {
-            if s.box_sizing_border {
-                x.max(bpad.h())
-            } else {
-                x + bpad.h()
-            }
-        }) {
+        if let Some(mx) = limit(s.max_width) {
             v = v.min(mx);
         }
-        if let Some(mn) = len_lu(s.min_width, None).map(|x| {
-            if s.box_sizing_border {
-                x.max(bpad.h())
-            } else {
-                x + bpad.h()
-            }
-        }) {
+        if let Some(mn) = limit(s.min_width) {
             v = v.max(mn);
         }
         v.max(bpad.h())
@@ -1102,6 +1295,24 @@ impl<'a> Ctx<'a> {
             // inline axis
             let w_spec = self.resolve_width(s.width, s, cb_w, bpad);
             let avail = cb_w - left.unwrap_or(Lu(0)) - right.unwrap_or(Lu(0)) - m.h();
+            let has_ratio = self.has_ratio(c);
+            // the height the insets stretch it to; with an aspect ratio only one axis
+            // stretches, the inline one first
+            let stretch_h = match (top, bottom) {
+                (Some(t), Some(b))
+                    if !is_replaced
+                        && s.height == Len::Auto
+                        && !(has_ratio
+                            && (s.width != Len::Auto || left.is_some() && right.is_some())) =>
+                {
+                    Some(self.clamp_height(c, cb_h - t - b - m.v(), Some(cb_h), bpad))
+                }
+                _ => None,
+            };
+            let h_spec = self
+                .resolve_height(s.height, s, Some(cb_h), bpad)
+                .map(|h| self.clamp_height(c, h, Some(cb_h), bpad))
+                .or(stretch_h);
             // a replaced box takes both dimensions from ComputeReplacedSize at once (the
             // block size isn't transferred again from the rounded inline size)
             let replaced = is_replaced.then(|| {
@@ -1119,8 +1330,18 @@ impl<'a> Ctx<'a> {
                     None => {
                         // a table fits its content even between two insets
                         let table = s.display.is_table();
-                        let target = if left.is_some() && right.is_some() && !table {
-                            avail
+                        let from_ratio = match s.width {
+                            Len::Auto => self.width_from_ratio(c, h_spec, bpad),
+                            _ => None,
+                        };
+                        let target = if let Some(w) = from_ratio {
+                            w
+                        } else if left.is_some()
+                            && right.is_some()
+                            && !table
+                            && s.width == Len::Auto
+                        {
+                            self.clamp_transferred(c, avail, Some(cb_h), bpad)
                         } else {
                             let a = if left.is_none() && right.is_none() {
                                 // the room on the static position's side(s)
@@ -1133,8 +1354,13 @@ impl<'a> Ctx<'a> {
                             } else {
                                 avail
                             };
-                            let (mn, mx) = self.min_max(c);
-                            mx.min(mn.max(a))
+                            match s.width {
+                                Len::Size(k) => self.keyword_width(c, k, a, bpad),
+                                _ => {
+                                    let w = self.keyword_width(c, Sizing::FitContent, a, bpad);
+                                    self.clamp_transferred(c, w, Some(cb_h), bpad)
+                                }
+                            }
                         };
                         self.clamp_width(c, target, cb_w, bpad)
                     }
@@ -1161,15 +1387,7 @@ impl<'a> Ctx<'a> {
                 }
             };
             // block axis: lay out at the resolved width, then place
-            let h_spec = self.resolve_height(s.height, s, Some(cb_h), bpad);
-            let fixed_h = match h_spec {
-                Some(h) => Some(self.clamp_height(c, h, Some(cb_h), bpad)),
-                None if top.is_some() && bottom.is_some() && !is_replaced => {
-                    let h = cb_h - top.unwrap() - bottom.unwrap() - m.v();
-                    Some(self.clamp_height(c, h, Some(cb_h), bpad))
-                }
-                _ => replaced.map(|(_, h)| h),
-            };
+            let fixed_h = h_spec.filter(|_| !is_replaced).or(replaced.map(|(_, h)| h));
             let space = Space {
                 avail_w: cb_w,
                 cb_h: Some(cb_h),
@@ -1527,10 +1745,24 @@ fn control_width(ctx: &mut Ctx, n: usize) -> Option<Lu> {
             ))
         }
         _ => {
+            // measured word by word, with no kerning against the spaces
             let text = s.select_widest.clone().unwrap_or_default();
-            let g = ctx.fonts.shape(&text, &spec);
-            let w = fonts::FontDb::width_of(&g, 0..usize::MAX);
-            Some(Lu::from_int(w.ceil() as i32 + 16))
+            let mut w = 0.;
+            for word in text.split_inclusive(' ') {
+                for part in [
+                    word.trim_end_matches(' '),
+                    &word[word.trim_end_matches(' ').len()..],
+                ] {
+                    let g = ctx.fonts.shape(part, &spec);
+                    w += fonts::FontDb::width_of(&g, 0..usize::MAX);
+                }
+            }
+            let around = if s.appearance_none {
+                0
+            } else {
+                tree::MENU_START + tree::MENU_END
+            };
+            Some(Lu::from_int(w.ceil() as i32 + around))
         }
     }
 }
@@ -1569,6 +1801,42 @@ mod tests {
             .nth(nth)
             .map(|(_, r)| *r)
             .unwrap_or_else(|| panic!("no <{tag}> #{nth}"))
+    }
+
+    #[test]
+    fn a_marker_sits_beside_its_item_without_taking_room() {
+        let ul = |li: &str| {
+            let html = format!(
+                "<style>body{{margin:0}}ul{{margin:0;font:16px/20px sans-serif}}</style><ul>{li}</ul>"
+            );
+            let geo = geometry_of(&html, 400, 300);
+            (nth_rect(&geo, "li", 0), nth_rect(&geo, "ul", 0))
+        };
+        assert_eq!(ul("<li>a").0, [40., 0., 360., 20.]);
+        // an item with nothing in it is as tall as its marker
+        assert_eq!(ul("<li>").0[3], 20.);
+        assert_eq!(ul("<li style='list-style:none'>").0[3], 0.);
+        // a marker taller than the first line pushes the item's content down
+        let tall = "<style>li::marker{font-size:40px;line-height:60px}</style><li>a";
+        assert!(ul(tall).0[3] > 30., "{:?}", ul(tall));
+        // and it adds nothing to the width the item asks for
+        let html = "<ol style='float:left;padding:0;font:16px sans-serif'><li><div style='width:50px'>a</div></ol>";
+        assert_eq!(nth_rect(&geometry_of(html, 400, 300), "ol", 0)[2], 50.);
+    }
+
+    #[test]
+    fn a_select_fits_its_widest_option_and_its_arrow() {
+        let width = |css: &str| {
+            let html = format!(
+                "<select style='font:16px sans-serif;{css}'><option>ab<option>abcdef</select><span style='font:16px sans-serif'>abcdef</span>"
+            );
+            let geo = geometry_of(&html, 400, 300);
+            (nth_rect(&geo, "select", 0)[2], nth_rect(&geo, "span", 0)[2])
+        };
+        let (select, text) = width("");
+        assert_eq!(select, text.ceil() + 2. + 4. + 16.);
+        let (plain, text) = width("appearance:none;padding:0 5px");
+        assert_eq!(plain, text.ceil() + 2. + 10.);
     }
 
     #[test]

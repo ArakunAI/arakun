@@ -39,8 +39,12 @@ td, th { display: table-cell; vertical-align: inherit; padding: 1px }
 th { font-weight: bold; text-align: -internal-center }
 caption { display: table-caption; text-align: -webkit-center }
 li { display: list-item }
-summary { display: list-item }
+details > summary:first-of-type { display: list-item; list-style: disclosure-closed inside }
+details[open] > summary:first-of-type { list-style-type: disclosure-open }
+ul, menu, dir { list-style-type: disc }
 ol { list-style-type: decimal }
+ul ul, ol ul { list-style-type: circle }
+ol ol ul, ol ul ul, ul ol ul, ul ul ul { list-style-type: square }
 menu, dir { margin-top: 1em; margin-bottom: 1em; padding-left: 40px }
 fieldset { margin-left: 2px; margin-right: 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove rgb(192, 192, 192) }
 legend { padding-left: 2px; padding-right: 2px }
@@ -52,8 +56,11 @@ input[type="submit"], input[type="button"], input[type="reset"], input[type="fil
 button { display: inline-block }
 input[type="checkbox"] { margin: 3px 3px 3px 4px; padding: 0; border: none; background-color: transparent; width: 13px; height: 13px; box-sizing: border-box }
 input[type="radio"] { margin: 3px 3px 0 5px; padding: 0; border: none; background-color: transparent; width: 13px; height: 13px; box-sizing: border-box }
-select { display: inline-block; padding: 1px 0 1px 4px; border: 1px solid rgb(118, 118, 118); background-color: white; white-space: pre; overflow: hidden }
-textarea { display: inline-block; font-family: monospace; padding: 2px; border: 1px solid rgb(118, 118, 118); background-color: white; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden }
+select { display: inline-block; box-sizing: border-box; border: 1px solid rgb(118, 118, 118); background-color: rgb(239, 239, 239); white-space: pre; overflow: hidden }
+textarea { display: inline-block; font-family: monospace; padding: 2px; border: 1px solid rgb(118, 118, 118); background-color: white; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; resize: both }
+input:disabled, textarea:disabled { color: rgb(84, 84, 84); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3) }
+input[type="submit"]:disabled, input[type="button"]:disabled, input[type="reset"]:disabled, button:disabled { color: rgba(16, 16, 16, 0.3); background-color: rgba(239, 239, 239, 0.3); border-color: rgba(118, 118, 118, 0.3) }
+select:disabled { color: rgb(128, 128, 128); border-color: rgba(118, 118, 118, 0.3); opacity: 0.7 }
 "#;
 
 fn ua_sheet() -> &'static Stylesheet {
@@ -288,6 +295,19 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
         )
     {
         push(out, "vertical-align", v);
+    }
+    if matches!(tag, "ol" | "ul" | "li")
+        && let Some(t) = attr("type")
+    {
+        let style = match t {
+            "1" => "decimal".into(),
+            "a" => "lower-alpha".into(),
+            "A" => "upper-alpha".into(),
+            "i" => "lower-roman".into(),
+            "I" => "upper-roman".into(),
+            t => t.to_ascii_lowercase(),
+        };
+        push(out, "list-style-type", style);
     }
     if matches!(tag, "td" | "th") && attr("nowrap").is_some() {
         push(out, "white-space", "nowrap".into());

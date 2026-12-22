@@ -14,7 +14,10 @@ use super::unit::Lu;
 use super::{
     Clamp, Ctx, Deco, DecoBox, Frag, FragKind, Placed, Space, bp, font_spec, len_lu, margins,
 };
-use crate::style::{Computed, Display, LineHeight, SKIP_ALL, SKIP_END, SKIP_START};
+use crate::style::{
+    Computed, Display, LineHeight, OverflowWrap, SKIP_ALL, SKIP_END, SKIP_START, TabSize,
+    WordBreak, WrapStyle,
+};
 use crate::value::Len;
 
 pub struct IfcResult {
@@ -32,7 +35,8 @@ pub struct IfcResult {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Atom {
-    /// a character of text item `item` at char index `i`
+    /// a character of text item `item` at char index `i`; `space`: a space that takes no
+    /// room at the end of a line (collapsible, or hanging: white-space: pre-wrap)
     Char {
         item: usize,
         i: usize,
@@ -58,6 +62,23 @@ struct TextItem {
     sorted: bool,
     /// white-space allows soft wrapping here
     wrap: bool,
+    /// white-space: break-spaces (a line may break after every space)
+    break_spaces: bool,
+    word_break: WordBreak,
+    /// a word that doesn't fit on a line of its own may break anywhere
+    anywhere: Anywhere,
+}
+
+/// Whether a line may break between any two characters when nothing else makes it fit
+/// (overflow-wrap).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd)]
+enum Anywhere {
+    #[default]
+    No,
+    /// when laying out, but not for the min-content size (break-word)
+    Layout,
+    /// in both (anywhere, and word-break: break-word)
+    Always,
 }
 
 impl TextItem {
@@ -73,6 +94,32 @@ impl TextItem {
             FontDb::width_of(g, ci0..ci1)
         }
     }
+
+    /// Where each character starts and the last one ends, rounded up to LayoutUnits.
+    /// Empty when the glyphs are not in character order.
+    fn snapped_positions(&self) -> Vec<Lu> {
+        if !self.sorted {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(self.chars.len() + 1);
+        // as FontDb::width_of: the advances add up in fixed point inside a run of one face
+        let (mut done, mut sum, mut face) = (0f32, 0i64, None);
+        for g in self.glyphs.iter() {
+            let x = Lu::from_f32_ceil(done + sum.max(0) as f32 / 65536.0);
+            while out.len() <= g.ch {
+                out.push(x);
+            }
+            if face.is_some_and(|f| f != g.face) {
+                done += sum.max(0) as f32 / 65536.0;
+                sum = 0;
+            }
+            face = Some(g.face);
+            sum += g.adv;
+        }
+        let x = Lu::from_f32_ceil(done + sum.max(0) as f32 / 65536.0);
+        out.resize(self.chars.len() + 1, x);
+        out
+    }
 }
 
 pub(crate) struct Para {
@@ -80,16 +127,26 @@ pub(crate) struct Para {
     items: Vec<TextItem>,
     /// a soft break is allowed before atom i
     break_before: Vec<bool>,
+    /// a break inside a word is allowed before atom i (empty: nowhere)
+    anywhere_before: Vec<Anywhere>,
     /// atomic inlines inside a box that doesn't wrap (white-space: nowrap or pre)
     nowrap_atomics: std::collections::HashSet<usize>,
 }
 
 fn collapses(s: &Computed) -> bool {
-    !s.white_space.starts_with("pre") || s.white_space == "pre-line"
+    !matches!(s.white_space.as_str(), "pre" | "pre-wrap" | "break-spaces")
 }
 
 fn wraps(s: &Computed) -> bool {
     !(s.white_space == "nowrap" || s.white_space == "pre")
+}
+
+fn breaks_anywhere(s: &Computed) -> Anywhere {
+    match (s.word_break, s.overflow_wrap) {
+        (WordBreak::BreakWord, _) | (_, OverflowWrap::Anywhere) => Anywhere::Always,
+        (_, OverflowWrap::BreakWord) => Anywhere::Layout,
+        _ => Anywhere::No,
+    }
 }
 
 /// text-transform of a text: `prev` is the character before it in the inline content
@@ -197,6 +254,7 @@ fn collect(
                 let collapse = collapses(s);
                 // pre-line collapses spaces but keeps newlines as forced breaks
                 let keep_newlines = s.white_space == "pre-line";
+                let hang = s.white_space == "pre-wrap";
                 let wide = s
                     .text_transform
                     .split_whitespace()
@@ -243,7 +301,7 @@ fn collect(
                         p.atoms.push(Atom::Char {
                             item,
                             i: chars.len(),
-                            space: false,
+                            space: hang && matches!(ch, ' ' | '\t'),
                         });
                         chars.push(ch);
                     }
@@ -254,6 +312,9 @@ fn collect(
                     glyphs: Arc::new(Vec::new()),
                     sorted: false,
                     wrap: wraps(s),
+                    break_spaces: s.white_space == "break-spaces",
+                    word_break: s.word_break,
+                    anywhere: breaks_anywhere(s),
                 });
             }
             Kind::Br => {
@@ -278,62 +339,131 @@ fn collect(
     }
 }
 
-/// Soft wrap opportunities (a UAX #14 subset): after a run of spaces, around em/en
-/// dashes, after hyphens and slashes not followed by a digit, around atomic inlines.
+/// Soft wrap opportunities (LazyLineBreakIterator): after a run of spaces, around atomic
+/// inlines, between printable ASCII characters by Blink's own table, and between the rest
+/// by UAX #14; word-break adds or removes some, and overflow-wrap marks where a word that
+/// doesn't fit may break.
 fn breaks(p: &mut Para) {
+    use unicode_linebreak::BreakClass;
+    use unicode_segmentation::UnicodeSegmentation;
     let n = p.atoms.len();
     p.break_before = vec![false; n + 1];
-    // the visible "character" of each atom, tags skipped
-    let ch_of = |p: &Para, a: Atom| -> Option<(char, bool)> {
-        match a {
-            Atom::Char { item, i, .. } => Some((p.items[item].chars[i], p.items[item].wrap)),
-            Atom::Atomic(c) => Some(('\u{FFFC}', !p.nowrap_atomics.contains(&c))),
+    // the visible characters, tags skipped: (atom, character, its text item)
+    let visible: Vec<(usize, char, Option<usize>)> = p
+        .atoms
+        .iter()
+        .enumerate()
+        .filter_map(|(k, a)| match *a {
+            Atom::Char { item, i, .. } => Some((k, p.items[item].chars[i], Some(item))),
+            Atom::Atomic(_) => Some((k, OBJECT, None)),
             _ => None,
+        })
+        .collect();
+    let ascii = |c: char| ('!'..='\x7f').contains(&c);
+    // where UAX #14 and the grapheme clusters let a line break, by visible character
+    let text = || -> String { visible.iter().map(|v| v.1).collect() };
+    let at_chars = |offsets: Vec<usize>, text: &str| {
+        let mut on = vec![false; visible.len() + 1];
+        let mut offsets = offsets.into_iter().peekable();
+        for (i, (at, _)) in text.char_indices().enumerate() {
+            on[i] = offsets.next_if_eq(&at).is_some();
         }
+        on
     };
-    let mut prev: Option<(char, bool, usize)> = None;
-    let mut prev2: char = '\0';
-    for k in 0..n {
-        let Some((c, wrap)) = ch_of(p, p.atoms[k]) else {
-            continue;
+    let uax14 = if visible
+        .iter()
+        .all(|v| ascii(v.1) || matches!(v.1, ' ' | OBJECT))
+    {
+        Vec::new()
+    } else {
+        let t = text();
+        at_chars(unicode_linebreak::linebreaks(&t).map(|b| b.0).collect(), &t)
+    };
+    let anywhere = |item: Option<usize>| item.map_or(Anywhere::No, |i| p.items[i].anywhere);
+    let clusters = if visible.iter().all(|v| anywhere(v.2) == Anywhere::No) {
+        Vec::new()
+    } else {
+        p.anywhere_before = vec![Anywhere::No; n + 1];
+        let t = text();
+        at_chars(t.grapheme_indices(true).map(|g| g.0).collect(), &t)
+    };
+    let class = |c: char| unicode_linebreak::break_property(c as u32);
+    for v in 1..visible.len() {
+        let ((pk, pc, pitem), (k, c, item)) = (visible[v - 1], visible[v]);
+        let wrap = |k: usize, item: Option<usize>| match (item, p.atoms[k]) {
+            (Some(i), _) => p.items[i].wrap,
+            (None, Atom::Atomic(c)) => !p.nowrap_atomics.contains(&c),
+            _ => true,
         };
-        if let Some((pc, pwrap, pk)) = prev {
-            let ascii = ('!'..='\x7f').contains(&pc) && ('!'..='\x7f').contains(&c);
-            let allowed = pwrap
-                && wrap
-                && if ascii {
-                    if pc == '-' && c.is_ascii_digit() {
-                        // 'ABCD-1234' breaks, a minus sign doesn't (ShouldBreakFast)
-                        prev2.is_ascii_alphanumeric()
-                    } else {
-                        fast_ascii_break(pc, c)
-                    }
-                } else {
-                    (pc == ' ' && c != ' ')
-                        || (c == '\u{FFFC}' && pc != ' ')
-                        || (pc == '\u{FFFC}' && c != ' ')
-                        || (matches!(pc, '—' | '–') && c != ' ')
-                        || (matches!(c, '—') && pc != ' ' && !matches!(pc, '—'))
-                        || (matches!(pc, '-' | '/')
-                            && !c.is_ascii_digit()
-                            && c != ' '
-                            && pc != c
-                            && !matches!(c, '-' | '/'))
-                };
-            if allowed {
-                // the break goes after the closing tags that follow the previous
-                // character, before any opening tag
-                let mut at = pk + 1;
-                while at < k && matches!(p.atoms[at], Atom::Close(_)) {
-                    at += 1;
-                }
-                p.break_before[at] = true;
-            }
+        // never before a space: a line's trailing spaces stay on it
+        let every_space = pc == ' ' && item.is_some_and(|i| p.items[i].break_spaces);
+        if (c == ' ' && !every_space) || !wrap(pk, pitem) || !wrap(k, item) {
+            continue;
         }
-        prev2 = prev.map_or('\0', |p| p.0);
-        prev = Some((c, wrap, k));
+        let word_break = item.map_or(WordBreak::Normal, |i| p.items[i].word_break);
+        let allowed = if pc == ' ' || pc == OBJECT || c == OBJECT {
+            true
+        } else if ascii(pc) && ascii(c) {
+            if pc == '-' && c.is_ascii_digit() {
+                // 'ABCD-1234' breaks, a minus sign doesn't (ShouldBreakFast)
+                v > 1 && visible[v - 2].1.is_ascii_alphanumeric()
+            } else {
+                fast_ascii_break(pc, c)
+            }
+        } else if word_break == WordBreak::KeepAll && pc.is_alphanumeric() && c.is_alphanumeric() {
+            false
+        } else {
+            uax14[v]
+        };
+        let allowed =
+            allowed || word_break == WordBreak::BreakAll && breaks_all(class(pc), class(c));
+        let inside = if clusters.get(v) == Some(&true) {
+            anywhere(item)
+        } else {
+            Anywhere::No
+        };
+        if !allowed && inside == Anywhere::No {
+            continue;
+        }
+        // the break goes after the closing tags that follow the previous character, before
+        // any opening tag
+        let mut at = pk + 1;
+        while at < k && matches!(p.atoms[at], Atom::Close(_)) {
+            at += 1;
+        }
+        if allowed {
+            p.break_before[at] = true;
+        } else {
+            p.anywhere_before[at] = inside;
+        }
+    }
+
+    /// word-break: break-all's pairs (kBreakAllLineBreakClassTable): letters, digits and
+    /// symbols break like ideographs, and punctuation keeps to its side.
+    fn breaks_all(last: BreakClass, next: BreakClass) -> bool {
+        use BreakClass::*;
+        let letter = |c| {
+            matches!(
+                c,
+                Alphabetic | Numeric | HebrewLetter | Ambiguous | ComplexContext | After | Hyphen
+            )
+        };
+        let closing = matches!(last, ClosePunctuation | CloseParenthesis | Symbol);
+        match last {
+            InfixSeparator => letter(next) || next == OpenPunctuation,
+            Exclamation | Postfix | Hyphen => {
+                letter(next) || matches!(next, OpenPunctuation | Prefix | Postfix)
+            }
+            _ if letter(last) || closing => {
+                letter(next) || matches!(next, OpenPunctuation | Prefix)
+            }
+            _ => false,
+        }
     }
 }
+
+/// The character that stands for an atomic inline in the text.
+const OBJECT: char = '\u{FFFC}';
 
 /// Blink's line breaking table for printable ASCII pairs (LineBreakData::FillAscii): no
 /// break between ASCII characters except before opening brackets and after '-' and '?'.
@@ -395,6 +525,10 @@ fn indented(s: &Computed, first_formatted: bool, after_forced: bool) -> bool {
 struct Measure {
     /// atom index → margin-box inline size of an atomic inline
     atomic: Vec<Option<(Frag, Lu, Lu, Lu, Lu)>>,
+    /// for the min-content size: each text item's character positions, snapped to
+    /// LayoutUnits before a word's width is taken from them
+    /// (LineBreaker::HandleTextForFastMinContent)
+    snapped: Vec<Vec<Lu>>,
 }
 
 fn edges(s: &Computed, cb_w: Lu) -> (Lu, Lu, Lu, Lu) {
@@ -426,7 +560,10 @@ fn line_width(
                 let e = k.min(end).max(s);
                 let (ci0, ci1) = char_range(p, s, e);
                 if ci1 > ci0 {
-                    w += Lu::from_f32_ceil(p.items[item].width(ci0, ci1));
+                    w += match me.snapped.get(item).filter(|x| ci1 < x.len()) {
+                        Some(x) => x[ci1] - x[ci0],
+                        None => Lu::from_f32_ceil(p.items[item].width(ci0, ci1)),
+                    };
                 }
                 continue;
             }
@@ -538,7 +675,25 @@ fn break_one(
             break;
         }
     }
-    best.unwrap_or(n)
+    let end = best.unwrap_or(n);
+    // a word too wide for a line of its own breaks at the last character that fits (or
+    // after its first one)
+    let least = match minmax {
+        Some(_) => Anywhere::Always,
+        None => Anywhere::Layout,
+    };
+    let inside = |k: usize| p.anywhere_before.get(k).is_some_and(|a| *a >= least);
+    if (start + 1..end).any(inside) && line_width(ctx, p, me, start, end, cb_w, minmax) > avail {
+        let mut last = None;
+        for k in (start + 1..end).filter(|&k| inside(k)) {
+            if last.is_some() && line_width(ctx, p, me, start, k, cb_w, minmax) > avail {
+                break;
+            }
+            last = Some(k);
+        }
+        return last.unwrap_or(end);
+    }
+    end
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -571,6 +726,7 @@ pub fn line_height(s: &Computed, m: &Metrics) -> Lu {
             Lu::from_f32(fs.to_f32() * pct / 100.0)
         }
         Some(LineHeight::Px(px)) => Lu::from_f32_round(px),
+        Some(LineHeight::NoGap) => m.ascent + m.descent,
     }
 }
 
@@ -667,6 +823,10 @@ fn atomic_baseline(ctx: &Ctx, c: usize, f: &Frag, mt: Lu, mb: Lu) -> Lu {
     if matches!(ctx.tree.boxes[c].kind, Kind::Replaced(_)) {
         return margin_box;
     }
+    // a checkbox and a radio sit on the baseline whatever their bottom margins
+    if matches!(s.control, 3 | 4) {
+        return mt + f.h;
+    }
     let b = match s.display {
         Display::InlineBlock => f.last_baseline,
         _ => f.first_baseline,
@@ -713,13 +873,54 @@ fn build_paragraph(ctx: &mut Ctx, n: usize, first_line: bool) -> Para {
         atoms: Vec::new(),
         items: Vec::new(),
         break_before: Vec::new(),
+        anywhere_before: Vec::new(),
         nowrap_atomics: Default::default(),
     };
     let mut prev_space = true;
     collect(ctx, n, &mut p, &mut prev_space, &mut ' ', first_line);
     shape(ctx, &mut p);
+    tab_stops(ctx, &mut p);
     breaks(&mut p);
     p
+}
+
+/// Widens each preserved tab to the next tab stop (Font::TabWidth), counted from the last
+/// forced break: right for text that doesn't wrap, as code does not.
+fn tab_stops(ctx: &mut Ctx, p: &mut Para) {
+    if !p.items.iter().any(|i| i.chars.contains(&'\t')) {
+        return;
+    }
+    let mut x = 0f32;
+    for k in 0..p.atoms.len() {
+        match p.atoms[k] {
+            Atom::Char { item, i, .. } if p.items[item].chars[i] == '\t' => {
+                let s = ctx.style(p.items[item].node);
+                let (spec, size) = (font_spec(s), s.tab_size);
+                let space = FontDb::width_of(&ctx.fonts.shape(" ", &spec), 0..1);
+                let stop = match size {
+                    TabSize::Spaces(n) => n * space,
+                    TabSize::Px(px) => px,
+                };
+                // the text before a tab and the tab are items of their own, each a whole
+                // number of LayoutUnits wide
+                let from = Lu::from_f32_ceil(x).to_f32();
+                let mut w = if stop > 0. { stop - from % stop } else { 0. };
+                if w < space / 2. {
+                    w += stop;
+                }
+                let end = from + Lu::from_f32_ceil(w).to_f32();
+                for g in Arc::make_mut(&mut p.items[item].glyphs) {
+                    if g.ch == i {
+                        g.adv = ((end - x) * 65536.) as i64;
+                    }
+                }
+                x = end;
+            }
+            Atom::Char { item, i, .. } => x += p.items[item].width(i, i + 1),
+            Atom::Br(_) | Atom::Newline(_) => x = 0.,
+            _ => {}
+        }
+    }
 }
 
 /// Shapes runs of text items that share a font as one text, across inline box edges
@@ -780,7 +981,12 @@ fn shape(ctx: &mut Ctx, p: &mut Para) {
         let mut starts = Vec::new();
         for &i in &g {
             starts.push(text.chars().count());
-            text.extend(p.items[i].chars.iter());
+            text.extend(
+                p.items[i]
+                    .chars
+                    .iter()
+                    .map(|&c| if c == '\t' { ' ' } else { c }),
+            );
         }
         let glyphs = ctx.fonts.shape(&text, &spec);
         for (k, &i) in g.iter().enumerate() {
@@ -820,8 +1026,9 @@ fn shape(ctx: &mut Ctx, p: &mut Para) {
 
 pub fn min_max(ctx: &mut Ctx, n: usize) -> (Lu, Lu) {
     let p = paragraph(ctx, n);
-    let me = Measure {
+    let measure = |snapped| Measure {
         atomic: vec![None; p.atoms.len()],
+        snapped,
     };
     let mut mins = vec![Lu(0); p.atoms.len()];
     let mut maxs = vec![Lu(0); p.atoms.len()];
@@ -838,32 +1045,33 @@ pub fn min_max(ctx: &mut Ctx, n: usize) -> (Lu, Lu) {
     let (indent, first_formatted) = text_indent(ctx_ro, n, None);
     let block_style = ctx_ro.style(n);
     // the widest line, the first one with its ::first-line style
-    let widest = |avail: Lu, v: &[Lu]| {
+    let plain = measure(Vec::new());
+    let widest = |avail: Lu, v: &[Lu], me: &Measure| {
         let mut w = Lu(0);
         let mut pos = 0;
         let mut first = true;
         let mut after_forced = true;
         while pos < p.atoms.len() {
-            let pp: &Para = if first {
-                p1.as_deref().unwrap_or(&p)
-            } else {
-                &p
+            let (pp, me): (&Para, &Measure) = match p1.as_deref() {
+                Some(p1) if first => (p1, &plain),
+                _ => (&p, me),
             };
-            let end = break_one(ctx_ro, pp, &me, pos, avail, Lu(0), Some(v));
+            let end = break_one(ctx_ro, pp, me, pos, avail, Lu(0), Some(v));
             let ind = if indented(block_style, first && first_formatted, after_forced) {
                 indent
             } else {
                 Lu(0)
             };
-            w = w.max(line_width(ctx_ro, pp, &me, pos, end, Lu(0), Some(v)) + ind);
+            w = w.max(line_width(ctx_ro, pp, me, pos, end, Lu(0), Some(v)) + ind);
             after_forced = matches!(pp.atoms[end - 1], Atom::Br(_) | Atom::Newline(_));
             pos = end;
             first = false;
         }
         w
     };
-    let mut mn = widest(Lu(0), &mins);
-    let mut mx = widest(Lu::MAX, &maxs);
+    let snapped = p.items.iter().map(TextItem::snapped_positions).collect();
+    let mut mn = widest(Lu(0), &mins, &measure(snapped));
+    let mut mx = widest(Lu::MAX, &maxs, &plain);
     // floats sit beside the lines: each one's min-content alone, their max-content side
     // by side with the widest line
     let mut floats_mx = Lu(0);
@@ -1601,6 +1809,103 @@ fn ellipsis(ctx: &mut Ctx, n: usize) -> (Frag, Lu) {
     (f, m.ascent)
 }
 
+/// Whether lines of block container `n` that overflow it end in an ellipsis
+/// (LayoutBlockFlow::ShouldTruncateOverflowingText): an anonymous block goes by its
+/// parent's style, and an anonymous flex or grid item has none.
+fn truncates(ctx: &Ctx, n: usize) -> bool {
+    let node = &ctx.tree.boxes[n];
+    let owner = if matches!(node.kind, Kind::Anon) {
+        let Some(p) = node.parent else { return false };
+        let d = ctx.style(p).display;
+        if d.is_flex() || d.is_grid() {
+            return false;
+        }
+        p
+    } else {
+        n
+    };
+    let s = ctx.style(owner);
+    s.text_ellipsis && s.overflow_hidden
+}
+
+/// Ends a line in an ellipsis within `avail` (LineTruncator::TruncateLine): what lies past
+/// it goes, and the text it falls in is cut at the last character that fits. The first
+/// piece of the line stays, cut to one character at least.
+fn truncate_line(ctx: &mut Ctx, n: usize, frags: &mut Vec<Placed>, avail: Lu) {
+    let (dots, ascent) = ellipsis(ctx, n);
+    let leaves: Vec<usize> = (0..frags.len())
+        .filter(|&i| match frags[i].frag.kind {
+            FragKind::Text => frags[i].frag.glyphs.is_some(),
+            FragKind::Box => true,
+            FragKind::InlineBox => false,
+        })
+        .collect();
+    let mut gone = vec![false; frags.len()];
+    let mut end = None;
+    for &i in leaves.iter().rev() {
+        let first = i == leaves[0];
+        let room = avail - frags[i].x - dots.w;
+        if avail > frags[i].x {
+            let f = &mut frags[i].frag;
+            if room >= f.w || cut_text(f, room, first) || (first && f.kind != FragKind::Text) {
+                end = Some(i);
+                break;
+            }
+        }
+        gone[i] = !first;
+    }
+    let Some(at) = end else { return };
+    let x = frags[at].x + frags[at].frag.w;
+    let mut i = 0;
+    frags.retain(|_| {
+        i += 1;
+        !gone[i - 1]
+    });
+    frags.push(Placed {
+        x,
+        y: -ascent,
+        frag: dots,
+    });
+}
+
+/// Cuts a text fragment to the characters that fit in `room` (LineTruncator::TruncateChild).
+/// False when none does, or all do; `first` keeps one, or drops the last, instead.
+fn cut_text(f: &mut Frag, room: Lu, first: bool) -> bool {
+    let Some(glyphs) = f.glyphs.as_ref().filter(|_| room > Lu(0) || first) else {
+        return false;
+    };
+    // the glyphs of the characters that fit (glyphs of one character stay together)
+    let (mut fit, mut width, mut clusters) = (0, 0i64, vec![0]);
+    let mut i = 0;
+    while i < glyphs.len() {
+        let next = (i..glyphs.len())
+            .find(|&k| glyphs[k].ch != glyphs[i].ch)
+            .unwrap_or(glyphs.len());
+        width += glyphs[i..next].iter().map(|g| g.adv).sum::<i64>();
+        clusters.push(next);
+        if width as f32 / 65536. <= room.to_f32() {
+            fit = clusters.len() - 1;
+        }
+        i = next;
+    }
+    let all = clusters.len() - 1;
+    if fit == 0 || fit == all {
+        if !first || all == 0 {
+            return false;
+        }
+        fit = if fit == 0 { 1 } else { all - 1 };
+    }
+    let kept: Vec<super::fonts::Glyph> = glyphs[..clusters[fit]].to_vec();
+    f.w = Lu::from_f32_ceil(FontDb::width_of(&kept, 0..usize::MAX));
+    f.glyphs = Some(Arc::new(kept));
+    if let Some(d) = f.deco.as_mut() {
+        let d = Arc::make_mut(d);
+        d.gaps.retain(|g| g.1 <= f.w.to_f32());
+        (d.trail, d.end) = (0., 0.);
+    }
+    true
+}
+
 /// A float's margin-box inline size, as it will be laid out.
 fn float_width(ctx: &mut Ctx, c: usize, content_w: Lu, cb_h: Option<Lu>) -> Lu {
     let space = Space {
@@ -1611,6 +1916,114 @@ fn float_width(ctx: &mut Ctx, c: usize, content_w: Lu, cb_h: Option<Lu>) -> Lu {
     let f = ctx.layout(c, &space).frag;
     let m = margins(ctx.style(c), content_w);
     (m.left + f.w + m.right).clamp_negative_to_zero()
+}
+
+/// Where the lines of a paragraph end when text-wrap asks for more than filling each line
+/// in turn: balance, or pretty. None leaves the lines as they come.
+///
+/// As Chromium breaks them (ScoreLineBreaker, checked against 1500 paragraphs): the same
+/// number of lines, with the least sum of the squares of what each line leaves free.
+/// `balance` counts every line of a paragraph of up to six; `pretty` steps in when a
+/// single short word is left on the last line, and breaks the last four lines again so
+/// that it has company there.
+fn planned_lines(
+    ctx: &Ctx,
+    p: &Para,
+    p1: Option<&Para>,
+    me: &Measure,
+    n: usize,
+    avail: Lu,
+    indent: Lu,
+) -> Option<Vec<usize>> {
+    const MOST_BALANCED: usize = 6;
+    const LAST_LINES: usize = 4;
+    let style = ctx.style(n).wrap_style;
+    let atoms = p.atoms.len();
+    if style == WrapStyle::Auto || atoms == 0 {
+        return None;
+    }
+    let para = |line: usize| if line == 0 { p1.unwrap_or(p) } else { p };
+    let room = |line: usize| if line == 0 { avail - indent } else { avail };
+    let mut ends = Vec::new();
+    let mut from = 0;
+    while from < atoms {
+        let line = ends.len();
+        from = break_one(ctx, para(line), me, from, room(line), avail, None);
+        ends.push(from);
+        if style == WrapStyle::Balance && ends.len() > MOST_BALANCED {
+            return None;
+        }
+    }
+    let lines = ends.len();
+    if lines < 2 || p.atoms[..ends[lines - 2]].iter().any(is_forced_break) {
+        return None;
+    }
+    let inside = |a: usize, b: usize| (a + 1..b).any(|k| p.break_before[k]);
+    let width =
+        |line: usize, a: usize, b: usize| line_width(ctx, para(line), me, a, b, avail, None);
+    let kept = match style {
+        WrapStyle::Balance => 0,
+        _ => {
+            let last = ends[lines - 2];
+            if inside(last, atoms) || width(lines - 1, last, atoms) * 3 >= room(lines - 1) {
+                return None;
+            }
+            lines.saturating_sub(LAST_LINES)
+        }
+    };
+    let start = if kept == 0 { 0 } else { ends[kept - 1] };
+    let stops: Vec<usize> = std::iter::once(start)
+        .chain((start + 1..atoms).filter(|&k| p.break_before[k]))
+        .chain([atoms])
+        .collect();
+    // least[i]: the best way to end a line at stops[i], as (cost, the stop it starts at),
+    // for each line in turn
+    let mut table: Vec<Vec<Option<(f64, usize)>>> = Vec::new();
+    for line in kept..lines {
+        let last = line + 1 == lines;
+        let mut least = vec![None; stops.len()];
+        let ends = if last {
+            stops.len() - 1..stops.len()
+        } else {
+            1..stops.len() - 1
+        };
+        for e in ends {
+            for s in (0..e).rev() {
+                let before = match table.last() {
+                    None if s == 0 => 0.,
+                    None => continue,
+                    Some(t) => match t[s] {
+                        Some((cost, _)) => cost,
+                        None => continue,
+                    },
+                };
+                let free = room(line) - width(line, stops[s], stops[e]);
+                if free < Lu(0) {
+                    break;
+                }
+                let cost = match (style, last) {
+                    (WrapStyle::Pretty, true) if e - s == 1 => continue,
+                    (WrapStyle::Pretty, true) => 0.,
+                    _ => (free.to_f32() as f64).powi(2),
+                };
+                if least[e].is_none_or(|(c, _)| before + cost < c) {
+                    least[e] = Some((before + cost, s));
+                }
+            }
+        }
+        table.push(least);
+    }
+    let mut at = stops.len() - 1;
+    for (i, least) in table.iter().enumerate().rev() {
+        let (_, s) = least[at]?;
+        ends[kept + i] = stops[at];
+        at = s;
+    }
+    Some(ends)
+}
+
+fn is_forced_break(a: &Atom) -> bool {
+    matches!(a, Atom::Br(_) | Atom::Newline(_))
 }
 
 /// Lays out the lines of block container `n` whose content box starts at `co` in its
@@ -1633,6 +2046,7 @@ pub fn layout(
     // atomic inlines are laid out once, before breaking
     let mut me = Measure {
         atomic: vec![None; p.atoms.len()],
+        snapped: Vec::new(),
     };
     for (k, a) in p.atoms.iter().enumerate() {
         if let Atom::Atomic(c) = *a {
@@ -1684,6 +2098,16 @@ pub fn layout(
     let (indent, first_formatted) = text_indent(ctx, n, Some(content_w));
     // the line about to be made follows a forced break (or starts the block)
     let mut after_forced = true;
+    let planned = if has_floats || clamp.is_some() || ctx.excl.any_below(co.1) {
+        None
+    } else {
+        let first = if indented(ctx.style(n), first_formatted, true) {
+            indent
+        } else {
+            Lu(0)
+        };
+        planned_lines(ctx, &p, p1.as_deref(), &me, n, content_w, first)
+    };
     while pos < atoms {
         if out.clamped || clamp.is_some_and(|c| out.lines >= c.lines) {
             // out-of-flow boxes past the clamp point still show
@@ -1740,7 +2164,10 @@ pub fn layout(
                 (cl, cr, false)
             };
             let avail = r - l;
-            let end = break_one(ctx, pl, &me, pos, avail - ind, content_w, None);
+            let end = match &planned {
+                Some(ends) => ends[ends.partition_point(|&e| e <= pos)],
+                None => break_one(ctx, pl, &me, pos, avail - ind, content_w, None),
+            };
             if has_floats {
                 // a float inside the line goes on it if it fits beside what precedes it;
                 // then the line is broken again in the narrower band
@@ -1846,7 +2273,7 @@ pub fn layout(
             mut frags,
             oofs,
             empty,
-            mut used,
+            used,
             ascent: baseline,
             height,
             ..
@@ -1857,16 +2284,21 @@ pub fn layout(
             && clamp.is_some_and(|c| {
                 out.lines + 1 == c.lines && (c.more || has_content_from(ctx, &p, end))
             });
+        // either ellipsis leaves the line aligned by the width it had without it
         if last {
             let (f, ascent) = ellipsis(ctx, n);
-            let w = f.w;
-            frags.push(Placed {
-                x: used,
-                y: -ascent,
-                frag: f,
-            });
-            used += w;
+            if used + f.w > r - l {
+                truncate_line(ctx, n, &mut frags, r - l);
+            } else {
+                frags.push(Placed {
+                    x: used,
+                    y: -ascent,
+                    frag: f,
+                });
+            }
             out.clamped = true;
+        } else if used > r - l && truncates(ctx, n) {
+            truncate_line(ctx, n, &mut frags, r - l);
         }
         let align = line_align(ctx.style(n), pl, end, ctx);
         // unicode-bidi: plaintext takes each line's direction from its first strong

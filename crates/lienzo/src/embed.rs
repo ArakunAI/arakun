@@ -848,7 +848,6 @@ mod tests {
         assert_eq!(smil("2"), 0xFF00FF00);
         assert_eq!(smil("indefinite"), 0xFF0000FF);
     }
-
     #[test]
     fn animated_pages_update_to_the_full_frame() {
         let html = "<style>@keyframes m{to{transform:translateX(300px)}}div{width:20px;height:20px;background:#08f;animation:m 1s linear infinite}</style><body style='margin:0'><div></div>";

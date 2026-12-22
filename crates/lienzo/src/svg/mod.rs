@@ -1880,13 +1880,8 @@ fn image_view_box_transform(root: &ElementRef, viewport: (f32, f32)) -> Aff {
     let Some((w, h)) = synthesized_view_box(root) else {
         return view_box_transform(root, viewport);
     };
-    view_box_to_view(
-        [0., 0., w, h],
-        root.value()
-            .attr("preserveAspectRatio")
-            .unwrap_or("xMidYMid meet"),
-        viewport,
-    )
+    // CurrentPreserveAspectRatio: `none`, whatever the attribute says
+    view_box_to_view([0., 0., w, h], "none", viewport)
 }
 
 /// SVGFitToViewBox::ViewBoxToViewTransform of a viewBox (x, y, w, h).

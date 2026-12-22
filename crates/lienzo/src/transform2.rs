@@ -114,7 +114,7 @@ fn length(s: &str, basis: f32, font_size: f32) -> Option<f64> {
         Len::Px(v) => Some(v as f64),
         Len::Pct(p) => Some((p * basis / 100.) as f64),
         Len::Calc(p, px) => Some((p * basis / 100. + px) as f64),
-        Len::Auto => None,
+        Len::Auto | Len::Size(_) => None,
     }
 }
 

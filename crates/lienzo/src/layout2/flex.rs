@@ -7,7 +7,7 @@
 use super::tree::Kind;
 use super::{Ctx, Frag, Lu, Sides, Space, bp, len_lu, margins};
 use crate::style::Display;
-use crate::value::Len;
+use crate::value::{Len, Sizing};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Align {
@@ -353,7 +353,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     let w = ctx.inline_size(n, space);
     let bpad = bp(s, space.avail_w);
     let inner_w = (w - bpad.h()).clamp_negative_to_zero();
-    let definite_h = ctx.definite_height(n, space, bpad);
+    let definite_h = ctx.definite_height(n, space, w, bpad);
     let inner_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
     let (row_gap, col_gap) = gaps(ctx, n, inner_w, inner_h);
     let (gap_items, gap_lines) = if row {
@@ -397,21 +397,49 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                 ctx.resolve_height(l, cs, inner_h, cbp)
             }
         };
+        // a length, or a keyword measured from the item's contents
+        let main_size = |ctx: &mut Ctx, l: Len| -> Option<Lu> {
+            match l {
+                Len::Size(Sizing::Stretch) if !row => main_len(ctx, l),
+                Len::Size(_) if is_replaced => Some(ctx.replaced_size(c, &measure_space).0),
+                Len::Size(_) if row => ctx.width_of(c, l, inner_w, cbp),
+                Len::Size(_) => Some(ctx.layout(c, &measure_space).frag.intrinsic_h),
+                _ => main_len(ctx, l),
+            }
+        };
         let content_main = |ctx: &mut Ctx| -> Lu {
             if row {
                 if is_replaced {
-                    ctx.replaced_size(c, &measure_space).0
-                } else {
-                    ctx.min_max(c).1
+                    return ctx.replaced_size(c, &measure_space).0;
+                }
+                // a definite cross size transfers through the aspect ratio: the item's
+                // height, or the single line's that it stretches to
+                let h = match ctx.resolve_height(cs.height, cs, inner_h, cbp) {
+                    Some(h) => Some(h),
+                    None => inner_h
+                        .filter(|_| !multi && align == Align::Stretch && cs.height == Len::Auto)
+                        .filter(|_| cs.margin[0] != Len::Auto && cs.margin[2] != Len::Auto)
+                        .map(|h| h - m.v()),
+                }
+                .map(|h| ctx.clamp_height(c, h, inner_h, cbp));
+                match h.and_then(|h| ctx.width_from_height(c, h, cbp)) {
+                    Some(w) => w,
+                    None => {
+                        let w = ctx.min_max(c).1;
+                        ctx.clamp_transferred(c, w, inner_h, cbp)
+                    }
                 }
             } else {
-                let laid = ctx.layout(c, &measure_space);
-                laid.frag.intrinsic_h
+                let w = ctx.inline_size(c, &measure_space);
+                match ctx.height_from_width(c, w, cbp) {
+                    Some(h) if cs.height == Len::Auto => h,
+                    _ => ctx.layout(c, &measure_space).frag.intrinsic_h,
+                }
             }
         };
-        let base_border = match main_len(ctx, basis) {
+        let base_border = match main_size(ctx, basis) {
             Some(v) => v,
-            None => match main_len(ctx, if row { cs.width } else { cs.height }) {
+            None => match main_size(ctx, if row { cs.width } else { cs.height }) {
                 Some(v) => v,
                 None => content_main(ctx),
             },
@@ -430,7 +458,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                     if is_replaced {
                         ctx.replaced_size(c, &measure_space).0
                     } else {
-                        ctx.min_max(c).0
+                        let w = ctx.min_max(c).0;
+                        ctx.clamp_transferred(c, w, inner_h, cbp)
                     }
                 } else {
                     let laid = ctx.layout(c, &measure_space);
@@ -438,14 +467,14 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                 };
                 let mut v = specified.min(content);
                 // the content size suggestion is capped by the max size
-                if let Some(mx) = main_len(ctx, max_spec) {
+                if let Some(mx) = main_size(ctx, max_spec) {
                     v = v.min(mx);
                 }
                 v
             }
-            _ => main_len(ctx, min_spec).unwrap_or(Lu(0)),
+            _ => main_size(ctx, min_spec).unwrap_or(Lu(0)),
         };
-        let max_b = main_len(ctx, max_spec).unwrap_or(Lu::MAX);
+        let max_b = main_size(ctx, max_spec).unwrap_or(Lu::MAX);
         min_b = min_b.max(main_bp);
         let min = (min_b - main_bp).clamp_negative_to_zero();
         let max = if max_b == Lu::MAX {
@@ -512,6 +541,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
                         fixed_h: None,
                         ..*space
                     },
+                    w,
                     max_sum,
                     bpad,
                 );
@@ -588,7 +618,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     } else {
         max_sum
     };
-    let h = ctx.block_size(n, space, intrinsic_content, bpad);
+    let h = ctx.block_size(n, space, w, intrinsic_content, bpad);
     let mut frag = Frag::new(n, w, h);
     frag.intrinsic_h = intrinsic_content + bpad.v();
     let cross_content = if row {

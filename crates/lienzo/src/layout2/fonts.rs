@@ -12,6 +12,7 @@ use harfrust::{Buffer, ShapeOptions, ShaperFont};
 use skrifa::{HintOptions, RasterTarget, ScalerFont};
 
 use super::unit::Lu;
+use crate::style::{FontFeature, FontFeatures};
 
 #[cfg(windows)]
 mod windows;
@@ -38,7 +39,7 @@ struct Declared {
     italic: bool,
     file: usize,
     /// unicode-range (empty: everything)
-    ranges: Vec<(u32, u32)>,
+    ranges: Ranges,
     /// font-stretch (a range for variable faces), percent
     stretch: (f32, f32),
 }
@@ -48,7 +49,7 @@ type PlanKey = (
     harfrust::Direction,
     Option<harfrust::Script>,
     Option<harfrust::Language>,
-    bool,
+    Vec<FontFeature>,
 );
 
 /// A face picked for a style: file, used axis values and synthesis.
@@ -87,7 +88,15 @@ pub struct Glyph {
 
 /// What a shaped text depends on: text, primary face, letter-spacing, families,
 /// weight and italic.
-type ShapeKey = (String, FaceKey, u32, Vec<String>, u32, bool);
+type ShapeKey = (
+    String,
+    FaceKey,
+    u32,
+    Vec<String>,
+    u32,
+    bool,
+    Arc<FontFeatures>,
+);
 
 /// What text needs from a computed style.
 #[derive(Clone, Debug, PartialEq)]
@@ -98,6 +107,27 @@ pub struct FontSpec {
     pub stretch: f32,
     pub size: f32,
     pub letter_spacing: f32,
+    pub features: Arc<FontFeatures>,
+}
+
+impl FontSpec {
+    /// The OpenType features text is shaped with, in the order Blink appends them
+    /// (FontFeatures::Initialize): a later one wins over an earlier one with its tag.
+    fn features(&self) -> Vec<FontFeature> {
+        let f = &self.features;
+        let mut out = Vec::new();
+        if f.no_kerning {
+            out.push((*b"kern", 0));
+        }
+        out.extend(&f.ligatures);
+        if self.letter_spacing != 0. {
+            out.extend([(*b"liga", 0), (*b"clig", 0), (*b"calt", 0)]);
+        }
+        for list in [&f.east_asian, &f.numeric, &f.settings] {
+            out.extend(list);
+        }
+        out
+    }
 }
 
 /// Rounded ascent and descent of a primary font, its unrounded line gap.
@@ -151,8 +181,32 @@ pub struct ColorBitmap {
     pub upem: f32,
 }
 
-/// A family's matched face: file, used weight, synthetic italic, unicode-range.
-type FamilyMatch = (usize, f32, bool, Vec<(u32, u32)>);
+/// The characters a face is for: its unicode-range, sorted and without overlaps (empty:
+/// every character the file has).
+type Ranges = Arc<[(u32, u32)]>;
+
+fn sorted_ranges(ranges: &[(u32, u32)]) -> Ranges {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_unstable();
+    let mut out: Vec<(u32, u32)> = Vec::with_capacity(sorted.len());
+    for (a, b) in sorted {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out.into()
+}
+
+fn covers(ranges: &Ranges, ch: char) -> bool {
+    let ch = ch as u32;
+    let i = ranges.partition_point(|r| r.1 < ch);
+    ranges.is_empty() || ranges.get(i).is_some_and(|r| r.0 <= ch)
+}
+
+/// A family's matched face: its subsets (file and characters, the last one declared
+/// first), the used weight, synthetic italic.
+type FamilyMatch = (Vec<(usize, Ranges)>, f32, bool);
 
 enum Pending {
     Bytes(Vec<u8>),
@@ -174,7 +228,7 @@ pub struct FontDb {
     /// web fonts not loaded yet, by file index: fetched bytes, or a URL to fetch first
     pending: HashMap<usize, Pending>,
     shaped: HashMap<ShapeKey, Arc<Vec<Glyph>>>,
-    /// shape plans by face and segment properties (and whether ligatures are off)
+    /// shape plans by face, segment properties and features
     plans: HashMap<PlanKey, harfrust::ShapePlan>,
     /// matching ignores the document's web fonts (an SVG image's own document)
     system_only: bool,
@@ -317,7 +371,7 @@ impl FontDb {
                         weight,
                         italic,
                         file,
-                        ranges: Vec::new(),
+                        ranges: Ranges::default(),
                         stretch: (100., 100.),
                     });
                 }
@@ -326,8 +380,9 @@ impl FontDb {
     }
 
     /// Declares the faces of a Google Fonts stylesheet as Chrome receives it: one face
-    /// per weight/style and unicode-range subset.
-    pub fn declare_google_css(&mut self, css: &str) {
+    /// per weight/style and unicode-range subset. A bundled family uses its bundled file;
+    /// the files of any other come through `fetch` when text first uses them.
+    pub fn declare_google_css(&mut self, css: &str, fetch: Option<&crate::Fetcher>) {
         for block in css.split("@font-face").skip(1) {
             let body = block.split('}').next().unwrap_or("");
             let body = body.split_once('{').map(|b| b.1).unwrap_or(body);
@@ -357,7 +412,7 @@ impl FontDb {
                     }
                 })
                 .unwrap_or((400., 400.));
-            let ranges = unicode_ranges(&get("unicode-range").unwrap_or_default());
+            let ranges = sorted_ranges(&unicode_ranges(&get("unicode-range").unwrap_or_default()));
             if let Some(file) = self.local(&family, italic, weight.0) {
                 self.declared.push(Declared {
                     family,
@@ -367,6 +422,14 @@ impl FontDb {
                     ranges,
                     stretch: (100., 100.),
                 });
+            } else if let Some(fetch) = fetch
+                && let Some(url) = get("src").and_then(|s| crate::render2::font_src(&s))
+            {
+                let n = self.declared.len();
+                self.declare_face_url(&family, &url, fetch.clone(), Some(weight), italic);
+                for d in &mut self.declared[n..] {
+                    d.ranges = ranges.clone();
+                }
             }
         }
     }
@@ -403,7 +466,7 @@ impl FontDb {
                 weight,
                 italic,
                 file,
-                ranges: Vec::new(),
+                ranges: Ranges::default(),
                 stretch: (100., 100.),
             });
         }
@@ -450,7 +513,7 @@ impl FontDb {
             weight,
             italic,
             file,
-            ranges: Vec::new(),
+            ranges: Ranges::default(),
             stretch: (100., 100.),
         });
         true
@@ -487,7 +550,7 @@ impl FontDb {
             weight: weight.unwrap_or((400., 400.)),
             italic,
             file,
-            ranges: Vec::new(),
+            ranges: Ranges::default(),
             stretch: (100., 100.),
         });
     }
@@ -514,7 +577,19 @@ impl FontDb {
                 true
             }
             None => {
-                self.declared.retain(|d| d.file != file);
+                // not a font, or not there (offline): the bundled face of that family
+                for i in (0..self.declared.len()).rev() {
+                    let d = &self.declared[i];
+                    if d.file != file {
+                        continue;
+                    }
+                    match self.local(&d.family, d.italic, d.weight.0) {
+                        Some(f) => self.declared[i].file = f,
+                        None => {
+                            self.declared.remove(i);
+                        }
+                    }
+                }
                 false
             }
         }
@@ -668,8 +743,9 @@ impl FontDb {
 
     /// Gives the faces declared since `from` an `@font-face` unicode-range.
     pub fn set_ranges_from(&mut self, from: usize, ranges: &[(u32, u32)]) {
+        let ranges = sorted_ranges(ranges);
         for d in self.declared.iter_mut().skip(from) {
-            d.ranges = ranges.to_vec();
+            d.ranges = ranges.clone();
         }
     }
 
@@ -687,35 +763,11 @@ impl FontDb {
         italic: bool,
         stretch: f32,
     ) -> Option<FamilyMatch> {
-        loop {
-            let m = self.match_family_once(family, weight, italic, stretch);
-            match m {
-                Some((file, ..))
-                    if self.pending.contains_key(&file) && !self.ensure_loaded(file) =>
-                {
-                    continue;
-                }
-                m => return m,
-            }
-        }
-    }
-
-    fn match_family_once(
-        &mut self,
-        family: &str,
-        weight: f32,
-        italic: bool,
-        stretch: f32,
-    ) -> Option<FamilyMatch> {
         let fam = family.to_lowercase();
-        let mut faces: Vec<Declared> = if self.system_only {
+        let mut faces: Vec<&Declared> = if self.system_only {
             Vec::new()
         } else {
-            self.declared
-                .iter()
-                .filter(|d| d.family == fam)
-                .cloned()
-                .collect()
+            self.declared.iter().filter(|d| d.family == fam).collect()
         };
         // font-stretch narrows the faces first (CSS Fonts 4 §5.2): the closest width,
         // narrower ones first at or below normal and wider ones first above it
@@ -737,30 +789,20 @@ impl FontDb {
         };
         if let Some(best) = faces
             .iter()
-            .map(sdist)
+            .map(|d| sdist(d))
             .min_by(|a, b| a.partial_cmp(b).unwrap())
         {
-            let keep: Vec<(f32, f32)> = faces
-                .iter()
-                .filter(|d| sdist(d) == best)
-                .map(|d| d.stretch)
-                .collect();
-            faces.retain(|d| keep.contains(&d.stretch));
+            faces.retain(|d| sdist(d) == best);
         }
         if faces.is_empty() {
             let file = self.system_family(&fam, weight, italic)?;
             let f = &self.files[file];
             let w = weight.clamp(f.weight.0, f.weight.1);
-            return Some((file, w, italic && !f.italic, Vec::new()));
+            return Some((vec![(file, Ranges::default())], w, italic && !f.italic));
         }
-        let styled: Vec<&Declared> = {
-            let want: Vec<&Declared> = faces.iter().filter(|d| d.italic == italic).collect();
-            if want.is_empty() {
-                faces.iter().collect()
-            } else {
-                want
-            }
-        };
+        if faces.iter().any(|d| d.italic == italic) {
+            faces.retain(|d| d.italic == italic);
+        }
         let dist = |d: &Declared| -> (i32, f32) {
             let (lo, hi) = d.weight;
             if weight >= lo && weight <= hi {
@@ -787,63 +829,67 @@ impl FontDb {
                 (2, weight - hi)
             }
         };
-        let best = styled
+        let best = faces
             .iter()
             .min_by(|a, b| dist(a).partial_cmp(&dist(b)).unwrap())?;
         let used = weight.clamp(best.weight.0, best.weight.1);
-        let file = best.file;
         let synthetic_italic = italic && !best.italic;
-        // the segmented face: every subset declared with the same weight and style
-        let mut ranges = Vec::new();
-        for d in &faces {
-            if d.weight == best.weight && d.italic == best.italic {
-                if d.ranges.is_empty() {
-                    ranges.clear();
-                    break;
-                }
-                ranges.extend_from_slice(&d.ranges);
-            }
-        }
-        Some((file, used, synthetic_italic, ranges))
+        // the segmented face: every subset declared with that weight and style
+        let subsets = faces
+            .iter()
+            .rev()
+            .filter(|d| d.weight == best.weight && d.italic == best.italic)
+            .map(|d| (d.file, d.ranges.clone()))
+            .collect();
+        Some((subsets, used, synthetic_italic))
     }
 
-    fn face_key(&mut self, spec: &FontSpec, family: &str) -> Option<FaceKey> {
-        self.face_key_ranges(spec, family).map(|k| k.0)
-    }
-
-    fn face_key_ranges(
+    /// The faces `family` has for `chars`, each with the characters it is for. A web
+    /// font's file is fetched here, the first time text needs it, as in Chrome.
+    fn faces_for(
         &mut self,
         spec: &FontSpec,
         family: &str,
-    ) -> Option<(FaceKey, Vec<(u32, u32)>)> {
-        let (file, weight, synthetic_italic, ranges) =
-            self.match_family(family, spec.weight, spec.italic, spec.stretch)?;
+        chars: &[char],
+    ) -> Vec<(FaceKey, Ranges)> {
+        let needed = |r: &Ranges| chars.iter().any(|&c| covers(r, c));
+        let (subsets, weight, synthetic_italic) = loop {
+            let found = self.match_family(family, spec.weight, spec.italic, spec.stretch);
+            let Some(mut found) = found else {
+                return Vec::new();
+            };
+            found.0.retain(|(_, r)| needed(r));
+            // a file that fails to load takes its faces with it: match again
+            if found.0.iter().all(|&(file, _)| self.ensure_loaded(file)) {
+                break found;
+            }
+        };
         // FontDescription::EffectiveFontSize: the font cache's 1/100 precision, floored
         let size = (spec.size * 100.).floor() / 100.;
-        Some((
-            FaceKey {
-                file,
-                weight,
-                stretch: spec.stretch,
-                size,
-                synthetic_italic,
-            },
-            ranges,
-        ))
+        subsets
+            .into_iter()
+            .map(|(file, ranges)| {
+                let key = FaceKey {
+                    file,
+                    weight,
+                    stretch: spec.stretch,
+                    size,
+                    synthetic_italic,
+                };
+                (key, ranges)
+            })
+            .collect()
     }
 
     /// The primary font: the first family of the list that resolves.
     pub fn primary(&mut self, spec: &FontSpec) -> Option<FaceKey> {
-        for f in &spec.families {
-            // the first available font covers U+0020 (a unicode-range that leaves the space
-            // out skips the face)
-            if let Some((k, ranges)) = self.face_key_ranges(spec, f)
-                && (ranges.is_empty() || ranges.iter().any(|&(a, b)| (a..=b).contains(&0x20)))
-            {
-                return Some(k);
-            }
-        }
-        self.face_key(spec, "serif")
+        // the first available font covers U+0020 (a unicode-range that leaves the space
+        // out skips the face)
+        let serif = "serif".to_string();
+        spec.families
+            .iter()
+            .chain([&serif])
+            .find_map(|f| self.faces_for(spec, f, &[' ']).first().map(|k| k.0))
     }
 
     fn instance(&mut self, key: FaceKey) -> &(skrifa::Font, harfrust::Font, Arc<Vec<i32>>) {
@@ -1079,36 +1125,31 @@ impl FontDb {
             spec.families.clone(),
             spec.weight.to_bits(),
             spec.italic,
+            spec.features.clone(),
         );
         if let Some(v) = self.shaped.get(&cache_key) {
             return v.clone();
         }
-        let mut keys: Vec<(FaceKey, Vec<(u32, u32)>)> = Vec::new();
+        let chars: Vec<char> = text.chars().collect();
+        let mut keys: Vec<(FaceKey, Ranges)> = Vec::new();
         for f in &spec.families {
-            if let Some(k) = self.face_key_ranges(spec, f) {
-                keys.push(k);
-            }
+            keys.extend(self.faces_for(spec, f, &chars));
         }
         if keys.is_empty() {
-            keys.push((primary, Vec::new()));
+            keys.push((primary, Ranges::default()));
         }
         // with the families exhausted, the user's standard font (Times New Roman) comes
         // before system fallback (FontFallbackList::GetFontData, -webkit-standard)
-        if let Some((k, r)) = self.face_key_ranges(spec, "serif")
-            && !keys.iter().any(|(q, _)| *q == k)
-        {
-            keys.push((k, r));
+        for (k, r) in self.faces_for(spec, "serif", &chars) {
+            if !keys.iter().any(|(q, _)| *q == k) {
+                keys.push((k, r));
+            }
         }
         // the font of each character: the family list, then system fallback
-        let chars: Vec<char> = text.chars().collect();
         let mut face: Vec<Option<FaceKey>> = vec![None; chars.len()];
         for (k, ranges) in &keys {
             for (i, &ch) in chars.iter().enumerate() {
-                let cp = ch as u32;
-                if face[i].is_none()
-                    && (ranges.is_empty() || ranges.iter().any(|&(a, b)| cp >= a && cp <= b))
-                    && self.has_char(*k, ch)
-                {
+                if face[i].is_none() && covers(ranges, ch) && self.has_char(*k, ch) {
                     face[i] = Some(*k);
                 }
             }
@@ -1203,22 +1244,18 @@ impl FontDb {
             let mut buf = Buffer::new();
             buf.push_str(&run);
             buf.guess_segment_properties();
-            // letter-spacing turns off liga, clig and calt (FontFeatures::Initialize)
-            let off: Vec<harfrust::Feature> = if spec.letter_spacing != 0.0 {
-                [b"liga", b"clig", b"calt"]
-                    .iter()
-                    .map(|t| harfrust::Feature::new(harfrust::Tag::new(t), 0, ..))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let wanted = spec.features();
+            let features: Vec<harfrust::Feature> = wanted
+                .iter()
+                .map(|(tag, on)| harfrust::Feature::new(harfrust::Tag::new(tag), *on, ..))
+                .collect();
             // the plan depends on the face and segment properties only (hb_shape_plan_create_cached)
             let pk = (
                 key,
                 buf.direction(),
                 buf.script(),
                 buf.language().cloned(),
-                !off.is_empty(),
+                wanted,
             );
             let plan = (buf.direction() != harfrust::Direction::Invalid).then(|| {
                 &*self.plans.entry(pk).or_insert_with(|| {
@@ -1227,14 +1264,14 @@ impl FontDb {
                         buf.direction(),
                         buf.script(),
                         buf.language(),
-                        &off,
+                        &features,
                     )
                 })
             });
             if harfrust::shape(
                 &shaper,
                 &mut buf,
-                ShapeOptions::new().features(&off).plan(plan),
+                ShapeOptions::new().features(&features).plan(plan),
             )
             .is_err()
             {
@@ -1513,6 +1550,7 @@ mod tests {
             stretch: 100.,
             size: 16.,
             letter_spacing: 0.,
+            features: Default::default(),
         }
     }
 
@@ -1540,6 +1578,62 @@ mod tests {
         assert_ne!(faces(&a), faces(&b));
         let fresh = db().shape(text, &mono);
         assert_eq!(faces(&b), faces(&fresh));
+    }
+
+    #[test]
+    fn a_google_family_loads_the_subset_files_its_text_needs() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/fonts"));
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let fetch: crate::Fetcher = Arc::new(move |url: &str| {
+            log.lock().unwrap().push(url.to_string());
+            let file = match url {
+                "https://f/cyrillic" => "JetBrainsMono[wght].ttf",
+                "https://f/latin" => "InstrumentSerif-Regular.ttf",
+                _ => return None,
+            };
+            std::fs::read(dir.join(file)).ok()
+        });
+        let face = |family: &str, name: &str, range: &str| {
+            format!(
+                "@font-face {{ font-family: '{family}'; font-weight: 400; \
+                 src: url(https://f/{name}) format('woff2'); unicode-range: {range}; }}"
+            )
+        };
+        let mut db = FontDb::new(dir);
+        let css = face("Cut", "cyrillic", "U+0301, U+0400-045F")
+            + &face("Cut", "latin", "U+0000-00FF, U+2000-206F")
+            + &face("Gone", "gone", "U+0000-00FF");
+        db.declare_google_css(&css, Some(&fetch));
+        let cut = spec(&["cut", "inter"]);
+        let latin = db.shape("a b", &cut);
+        assert_eq!(*asked.lock().unwrap(), ["https://f/latin"]);
+        assert_eq!(db.files[latin[0].face.file].family, "instrument serif");
+        let both = db.shape("a\u{0431}", &cut);
+        let family = |g: &Glyph| db.files[g.face.file].family.clone();
+        assert_eq!(
+            both.iter().map(family).collect::<Vec<_>>(),
+            ["instrument serif", "jetbrains mono"]
+        );
+        // a file that cannot be fetched leaves the text to the next family
+        let next = db.shape("a", &spec(&["gone", "cut"]));
+        assert_eq!(next[0].face, latin[0].face);
+        assert_eq!(asked.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn unicode_ranges_are_searched_in_order() {
+        let r = sorted_ranges(&unicode_ranges("U+4??, U+0-7F, U+60-90, U+2122"));
+        assert_eq!(&*r, [(0, 0x90), (0x400, 0x4FF), (0x2122, 0x2122)]);
+        for (ch, want) in [
+            ('a', true),
+            ('\u{91}', false),
+            ('\u{4FF}', true),
+            ('\u{2123}', false),
+        ] {
+            assert_eq!(covers(&r, ch), want, "{ch:?}");
+        }
+        assert!(covers(&Ranges::default(), 'a'));
     }
 
     #[test]

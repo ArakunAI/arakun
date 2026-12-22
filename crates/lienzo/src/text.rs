@@ -126,7 +126,7 @@ impl Fonts {
         match style.line_height {
             Some(LineHeight::Px(p)) => p,
             Some(LineHeight::Factor(f)) => f * style.font_size,
-            None => {
+            None | Some(LineHeight::NoGap) => {
                 let fam = self.resolve(&style.font_family);
                 self.normal_factor(&fam, style.font_weight) * style.font_size
             }
