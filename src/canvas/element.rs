@@ -20,6 +20,7 @@ use super::model as cm;
 use super::props;
 use super::query::fmt_path;
 use super::raster::{self, Level, Mip, PxRect, Raster, TILE};
+use crate::theme;
 
 /// A frame's lienzo page, laid out at the frame's size, for the element tools.
 pub struct Session {
@@ -326,6 +327,50 @@ pub fn editable_text(page: &Page, n: NodeRef) -> Option<String> {
         .collect();
     let text = lines.join("\n");
     (!text.trim().is_empty()).then_some(text)
+}
+
+/// The color to put behind `n`'s text, in `text`'s color, while it is edited over the
+/// page: what is seen behind it, from its own background and its ancestors' down to the
+/// page's white. Over an image or a gradient, or where that color would hide the text,
+/// black or white, whichever the text reads better on.
+pub fn text_backdrop(page: &Page, n: NodeRef, text: [u8; 4]) -> [u8; 4] {
+    const WHITE: [u8; 4] = [255; 4];
+    const BLACK: [u8; 4] = [0, 0, 0, 255];
+    let mut layers = Vec::new();
+    let mut image = false;
+    let mut at = Some(n);
+    while let Some(n) = at {
+        let computed = page.computed(n);
+        let value = |prop| computed.iter().find(|(k, _)| *k == prop).map(|(_, v)| v);
+        image |= value("background-image").is_some_and(|v| v != "none");
+        if let Some(c) = value("background-color").and_then(|v| props::parse_color(v)) {
+            layers.push(c);
+            if c[3] == 255 {
+                break;
+            }
+        }
+        at = page.parent(n);
+    }
+    let seen = layers
+        .into_iter()
+        .rev()
+        .fold(WHITE, |under, c| over(c, under));
+    let solid = |[r, g, b, _]: [u8; 4]| gpui::rgb(u32::from_be_bytes([0, r, g, b]));
+    let contrast = |bg| theme::contrast(solid(over(text, bg)), solid(bg));
+    if !image && contrast(seen) >= 1.5 {
+        seen
+    } else if contrast(BLACK) > contrast(WHITE) {
+        BLACK
+    } else {
+        WHITE
+    }
+}
+
+/// `c` painted over the opaque `under`.
+fn over(c: [u8; 4], under: [u8; 4]) -> [u8; 4] {
+    let a = c[3] as f32 / 255.;
+    let mix = |i: usize| (c[i] as f32 * a + under[i] as f32 * (1. - a)).round() as u8;
+    [mix(0), mix(1), mix(2), 255]
 }
 
 /// `raw` HTML cut at each `<br>` (any case, with or without a slash).
@@ -1422,6 +1467,55 @@ mod tests {
         let one = text_edit(p, a, "Plain").unwrap();
         assert_eq!(one.text, "Plain");
         assert_eq!(split_br("a<br >b<brx>c"), ["a", "b<brx>c"]);
+    }
+
+    #[test]
+    fn edited_text_sits_on_the_color_seen_behind_it() {
+        const BLACK: [u8; 4] = [0, 0, 0, 255];
+        const WHITE: [u8; 4] = [255; 4];
+        let behind = |body: &str, html: &str, text| {
+            let s = laid(&format!("<body style='{body}'>{html}</body>"));
+            let p = s.page();
+            let mut n = p.body().unwrap();
+            while let Some(&c) = p.children(n).first() {
+                n = c;
+            }
+            text_backdrop(p, n, text)
+        };
+        // nothing painted: the page's white
+        assert_eq!(behind("", "<p>x</p>", BLACK), WHITE);
+        // the nearest opaque one, its own first
+        let dark = "background:#101820";
+        assert_eq!(
+            behind(dark, "<div><p>x</p></div>", WHITE),
+            [16, 24, 32, 255]
+        );
+        assert_eq!(
+            behind(
+                dark,
+                "<div style='background:#fafafa'><p>x</p></div>",
+                BLACK
+            ),
+            [250, 250, 250, 255]
+        );
+        assert_eq!(
+            behind(dark, "<p style='background:#ffcc00'>x</p>", BLACK),
+            [255, 204, 0, 255]
+        );
+        // a translucent one tints what is under it
+        assert_eq!(
+            behind(
+                "background:#000",
+                "<div style='background:rgba(255,255,255,.2)'><p>x</p></div>",
+                WHITE
+            ),
+            [51, 51, 51, 255]
+        );
+        // an image or a gradient, or a color that hides the text: whatever it reads on
+        let hero = "<div style='background:linear-gradient(#111,#333)'><p>x</p></div>";
+        assert_eq!(behind("", hero, [204, 204, 204, 255]), BLACK);
+        assert_eq!(behind("", hero, [17, 17, 17, 255]), WHITE);
+        assert_eq!(behind("", "<p>x</p>", WHITE), BLACK);
     }
 
     #[test]

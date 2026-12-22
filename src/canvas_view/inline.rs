@@ -3,11 +3,12 @@
 //! its colors. Enter (or clicking away) applies it, Shift+Enter breaks the line (a
 //! `<br>`), Esc leaves it as it was.
 
-use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _,
     IntoElement, ParentElement as _, Styled as _, Window, div, px,
 };
+
+use lienzo::embed::{NodeRef, Page};
 
 use super::CanvasView;
 use super::elements::Cmd;
@@ -25,6 +26,18 @@ pub(super) struct Inline {
     /// It has had the focus: losing it applies the text.
     had_focus: bool,
     _sub: gpui::Subscription,
+}
+
+/// The color `n`'s text is drawn in.
+fn text_color(page: &Page, n: NodeRef) -> [u8; 4] {
+    page.computed_value(n, "color")
+        .and_then(|v| props::parse_color(&v))
+        .unwrap_or([0, 0, 0, 255])
+}
+
+fn rgba(c: [u8; 4]) -> gpui::Rgba {
+    let [r, g, b, a] = c.map(|v| v as f32 / 255.);
+    gpui::Rgba { r, g, b, a }
 }
 
 impl CanvasView {
@@ -47,8 +60,12 @@ impl CanvasView {
             self.notice = Some(t!("canvas-view-read-only").into());
             return;
         }
+        let color = text_color(page, n);
         let input = cx.new(|cx| {
-            let mut i = TextInput::new("Text", cx).multiline(1, 12);
+            // the theme's caret can be the color of the frame
+            let mut i = TextInput::new("Text", cx)
+                .multiline(1, 12)
+                .caret_color(rgba(color).into());
             i.set_text(text.clone(), cx);
             i.select_all_text(cx);
             i
@@ -125,17 +142,8 @@ impl CanvasView {
             .get("line-height")
             .and_then(|v| v.trim_end_matches("px").parse::<f32>().ok())
             .unwrap_or(font * 1.25);
-        let color = c.get("color").and_then(|v| props::parse_color(v));
-        let bg = c
-            .get("background-color")
-            .and_then(|v| props::parse_color(v))
-            .filter(|b| b[3] == 255);
-        let rgba = |c: [u8; 4]| gpui::Rgba {
-            r: c[0] as f32 / 255.,
-            g: c[1] as f32 / 255.,
-            b: c[2] as f32 / 255.,
-            a: c[3] as f32 / 255.,
-        };
+        let color = text_color(page, n);
+        let bg = element::text_backdrop(page, n, color);
         let input = inl.input.clone();
         let commit_input = input.clone();
         Some(
@@ -147,11 +155,8 @@ impl CanvasView {
                 .min_h(px((h * z).max(line * z)))
                 .text_size(px(font * z))
                 .line_height(px(line * z))
-                .map(|d| match bg {
-                    Some(b) => d.bg(rgba(b)),
-                    None => d.bg(theme::background()),
-                })
-                .when_some(color, |d, c| d.text_color(rgba(c)))
+                .bg(rgba(bg))
+                .text_color(rgba(color))
                 .occlude()
                 .border_1()
                 .border_color(theme::accent())
