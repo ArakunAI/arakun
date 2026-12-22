@@ -298,6 +298,20 @@ impl CanvasView {
                     // The heading is set in capitals, so it names the kind of thing, not
                     // the frame: a name someone typed would come out changed.
                     .child(ui::menu_heading(&t!("canvas-menu-frame-heading")))
+                    .when(editable, |d| {
+                        d.child(
+                            row(
+                                "canvas-menu-ask",
+                                "sparkles",
+                                t!("canvas-menu-ask"),
+                                Some("A"),
+                                true,
+                            )
+                            // action: none, fills this view's request field.
+                            .on_click(self.act(|this, _, cx| this.focus_ask(cx), cx)),
+                        )
+                        .child(ui::menu_divider())
+                    })
                     .child(
                         row(
                             "canvas-menu-copy",
@@ -331,6 +345,17 @@ impl CanvasView {
                             )
                             // action: none, changes this view's selected frame.
                             .on_click(self.act(|this, _, cx| this.rename_selected(cx), cx)),
+                        )
+                        .child(
+                            row(
+                                "canvas-menu-past",
+                                "clock01",
+                                t!("canvas-past-open"),
+                                None,
+                                true,
+                            )
+                            // action: none, shows the history of this view's frames.
+                            .on_click(self.act(|this, _, cx| this.open_past(cx), cx)),
                         )
                     })
                     .child(ui::menu_divider())
@@ -640,11 +665,12 @@ impl CanvasView {
             self.flash = None;
             return None;
         }
+        let (left, right) = self.bar_inset();
         Some(
             div()
                 .absolute()
-                .left(px(self.stage_inset().left))
-                .right_0()
+                .left(px(left))
+                .right(px(right))
                 .bottom(ui::sp(12. + ui::TOOLBAR_H + 8.))
                 .flex()
                 .justify_center()
@@ -687,10 +713,7 @@ impl CanvasView {
     fn frame_html(&self, id: &str) -> Option<(String, String, u32, u32, Option<String>)> {
         let c = self.canvas.as_ref()?;
         let f = c.frames.iter().find(|f| f.id == id)?;
-        let html = match self.remote.as_ref() {
-            Some(_) => self.view_frame(id)?.source.clone()?,
-            None => f.loaded.then(|| f.html.clone())?,
-        };
+        let html = f.loaded.then(|| f.html.clone())?;
         let base = f.base_url.clone().or_else(|| c.base_url.clone());
         Some((html.to_string(), f.name.clone(), f.w, f.h, base))
     }

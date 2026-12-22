@@ -14,7 +14,7 @@ pub(crate) mod dirty;
 mod inspect;
 pub mod source;
 
-pub use inspect::{LayoutMode, NodeBoxes, NodeRef, Quad, Slot, StyleRange};
+pub use inspect::{LayoutMode, NodeBoxes, NodeRef, Quad, Slot, StyleRange, color};
 pub use source::{Edit, SourceAttr, SourceElement, apply_edits};
 
 pub use crate::anim::SETTLED;

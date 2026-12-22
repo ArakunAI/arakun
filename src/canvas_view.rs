@@ -43,20 +43,24 @@ use gpui::{
     Window, canvas, div, point, px, size,
 };
 
+mod ask;
 mod bar;
 mod chrome;
 mod device;
 mod edit;
 mod elements;
+mod guides;
 mod home;
 mod inline;
 mod inspect;
 mod menu;
+mod past;
 mod present;
 mod reorder;
 mod scenes;
 mod schedule;
 mod side;
+mod tokens;
 mod zoom;
 
 use crate::canvas::exact::{self, Exact};
@@ -449,7 +453,7 @@ struct AnimStats {
 
 /// What the Canvas tab asks of the rest of the app.
 pub enum CanvasEvent {
-    /// Start an agent turn on `prompt` (about an element of a frame).
+    /// Start an agent turn on `prompt` (about an element of a frame, or whole frames).
     Ask { title: String, prompt: String },
 }
 
@@ -559,8 +563,14 @@ pub struct CanvasView {
     opens: u64,
     /// A drag that moves, resizes or selects frames.
     gesture: Option<edit::Gesture>,
+    /// What the frame being dragged is lined up with.
+    guides: Vec<guides::Guide>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
+    /// The selected frames' history, open in the inspector's place.
+    past: Option<past::Past>,
+    /// The field that asks an agent about what is selected; its text stays as that moves.
+    ask: Option<gpui::Entity<crate::input::TextInput>>,
     /// The frame entered to select and edit its elements.
     elements: elements::Elements,
     /// The last thing that went wrong with an edit or the connection, until the next one
@@ -715,7 +725,10 @@ impl CanvasView {
             index: home::Index::default(),
             opens: 0,
             gesture: None,
+            guides: Vec::new(),
             inspector: edit::Inspector::default(),
+            past: None,
+            ask: None,
             elements: elements::Elements::default(),
             notice: None,
             gpu: Rc::default(),
@@ -2011,7 +2024,7 @@ impl CanvasView {
         cx.notify();
     }
 
-    /// What the floating panel and bar cover of the stage.
+    /// What the floating panels and bar cover of the stage.
     fn stage_inset(&self) -> Inset {
         let hidden = self.chrome.hidden;
         let panel = !hidden && !self.chrome.left_hidden;
@@ -2021,8 +2034,34 @@ impl CanvasView {
             } else {
                 0.
             },
+            right: self.right_kind().map_or(0., side::Right::inset),
             bottom: if hidden { 0. } else { 12. + ui::TOOLBAR_H },
             ..Inset::default()
+        }
+    }
+
+    /// What the panels leave the bottom bar to center on: how far in from the left and
+    /// from the right. A right panel that stops above the bar doesn't move it.
+    fn bar_inset(&self) -> (f32, f32) {
+        let right = self
+            .right_kind()
+            .filter(|k| *k == side::Right::Fields)
+            .map_or(0., side::Right::inset);
+        (self.stage_inset().left, right)
+    }
+
+    /// What the right panel holds now, None while it doesn't show.
+    fn right_kind(&self) -> Option<side::Right> {
+        if self.chrome.hidden || self.canvas.is_none() {
+            None
+        } else if self.inspecting() {
+            Some(side::Right::Fields)
+        } else if self.remote.is_none() || self.selection.is_empty() {
+            None
+        } else if self.inspector.editing() {
+            Some(side::Right::Fields)
+        } else {
+            Some(side::Right::Frames)
         }
     }
 
@@ -2059,6 +2098,8 @@ impl CanvasView {
         if pan {
             self.drag = Some(e.position);
         } else if e.button == MouseButton::Left {
+            // what it starts (a drag, an element) works on the frames as they are
+            self.pick_past(None, cx);
             let at = e.position - b.origin;
             let at_f = point(at.x.as_f32(), at.y.as_f32());
             if self.element_press(at_f, e.modifiers, e.click_count, cx) {
@@ -2104,7 +2145,8 @@ impl CanvasView {
                 if e.pressed_button.is_none() {
                     return self.release(cx);
                 }
-                self.drag_to(at);
+                let free = e.modifiers.control || e.modifiers.platform;
+                self.drag_to(at, free);
                 self.hover_at(at);
                 cx.notify();
                 return;
@@ -2211,7 +2253,7 @@ impl CanvasView {
         {
             return self.close_menu(cx);
         }
-        if self.chrome_key(ev, cx) {
+        if self.chrome_key(ev, cx) || self.past_key(ev, cx) {
             return;
         }
         if self.element_key(ev, cx) {
@@ -2239,6 +2281,7 @@ impl CanvasView {
             "space" => self.space = true,
             "h" if !k.modifiers.modified() => self.tool = Tool::Hand,
             "v" if !k.modifiers.modified() => self.tool = Tool::Select,
+            "a" if !k.modifiers.modified() => return self.focus_ask(cx),
             "1" | "!" if shift => return self.fit(cx),
             "0" | ")" if shift => return self.set_zoom(1., cx),
             "2" | "@" if shift => return self.zoom_to_selection(cx),
@@ -2302,6 +2345,7 @@ struct Scene {
     handles: Option<usize>,
     /// The selection box being drawn, on the canvas.
     marquee: Option<edit::Rect>,
+    guides: Vec<guides::Guide>,
     /// Frames other clients have selected, and where their pointers are.
     peer_frames: Vec<usize>,
     cursors: Vec<edit::Cursor>,
@@ -2764,6 +2808,7 @@ fn paint_stage(
         {
             elements::paint_marks(m, f, &to_screen, window);
         }
+        guides::paint(&scene.guides, &to_screen, window, cx);
         if let Some(f) = scene.handles.and_then(|i| scene.canvas.frames.get(i)) {
             let r = (f.x, f.y, f.w as f32, f.h as f32);
             for (hx, hy) in edit::handle_points(r) {
@@ -2991,14 +3036,16 @@ impl Render for CanvasView {
             .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
+        self.sync_past(cx);
         let order = self.order();
         let side = self.side_panel(&order, cx);
         self.sync_device(window, cx);
-        let bar = self.bottom_bar(cx);
+        // before the bar, which makes room for it
         let inspector = match self.element_inspector(window, cx) {
             Some(i) => Some(i),
             None => self.inspector_panel(window, cx),
         };
+        let bar = self.bottom_bar(cx);
         let inline = self.inline_overlay(window, cx);
         let body = match (self.staged(), &self.loading) {
             (_, Some(source)) => div()
@@ -3045,6 +3092,7 @@ impl Render for CanvasView {
                     selected,
                     handles,
                     marquee: self.marquee().filter(|_| presenting.is_none()),
+                    guides: self.guides.clone(),
                     peer_frames,
                     cursors,
                     generation: self.generation,
@@ -3121,9 +3169,12 @@ impl Render for CanvasView {
             .clone()
             .or_else(|| self.error.clone().filter(|_| self.canvas.is_some()))
             .filter(|_| !hidden);
-        let inspector = inspector.filter(|_| !hidden);
         let staged = self.staged().is_some() && self.loading.is_none();
-        let (side, bar) = if staged { (side, bar) } else { (None, None) };
+        let (side, bar, inspector) = if staged {
+            (side, bar, inspector)
+        } else {
+            (None, None, None)
+        };
         div()
             .id("canvas-view")
             .key_context("Canvas")
@@ -3148,25 +3199,19 @@ impl Render for CanvasView {
             .bg(theme::background())
             .child(
                 div()
+                    .relative()
                     .flex()
+                    .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .child(
-                        div()
-                            .relative()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(body)
-                            .children(side)
-                            .children(bar)
-                            .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
-                            .children(flash)
-                            .children(hint)
-                            .children(show_chrome),
-                    )
-                    .children(inspector),
+                    .child(body)
+                    .children(side)
+                    .children(inspector)
+                    .children(bar)
+                    .when_some(notice, |d, text| d.child(self.notice_pill(text, cx)))
+                    .children(flash)
+                    .children(hint)
+                    .children(show_chrome),
             )
             .children((self.zoom_menu || self.device.open).then(|| {
                 // a click anywhere else closes the zoom menu or the device popover
@@ -3195,11 +3240,13 @@ impl Render for CanvasView {
 impl CanvasView {
     /// What went wrong, over the top of the stage until it is dismissed.
     fn notice_pill(&self, text: String, cx: &mut Context<Self>) -> gpui::Div {
+        let inset = self.stage_inset();
         div()
             .absolute()
             .top(ui::sp(12.))
-            .left_0()
-            .right_0()
+            .left(px(inset.left))
+            .right(px(inset.right))
+            .px(ui::sp(12.))
             .flex()
             .justify_center()
             .child(
@@ -3420,6 +3467,17 @@ mod tests {
         assert!((cam.pan.x + 500. * cam.zoom - mid.0).abs() < 1e-3);
         assert!((cam.pan.y + 250. * cam.zoom - mid.1).abs() < 1e-3);
         assert!(cam.pan.x >= 256. + FIT_PAD - 1e-3);
+        // and beside the panel on the right
+        let right = side::Right::Fields.inset();
+        let cam = fit_camera(
+            (1400., 900.),
+            Inset { right, ..inset },
+            (0., 0., 1000., 500.),
+            1.,
+        );
+        let mid = 256. + (1400. - 256. - right) / 2.;
+        assert!((cam.pan.x + 500. * cam.zoom - mid).abs() < 1e-3);
+        assert!(cam.pan.x + 1000. * cam.zoom <= 1400. - right - FIT_PAD + 1e-3);
         // a stage too small for it fits over all of it
         let small = fit_camera((300., 200.), inset, (0., 0., 100., 100.), 1.);
         assert_eq!(
