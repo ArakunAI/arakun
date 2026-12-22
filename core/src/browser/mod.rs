@@ -3,8 +3,9 @@
 //! - `handle_subprocess()` first thing in `main`: CEF re-executes this binary for its
 //!   renderer/GPU/utility processes (`--type=...`); for the app itself it only scans argv.
 //! - CEF is loaded (`dlopen`) and initialized when the first [`BrowserView`] is created,
-//!   never before; all views share that one context. It opens no remote debugging port
-//!   unless `ARAKUN_CDP_PORT` asks for one ([`cdp_port`]).
+//!   never before; all views share that one context. On Windows its files are first read
+//!   on a background thread, which [`prepare`] can do ahead of time. It opens no remote
+//!   debugging port unless `ARAKUN_CDP_PORT` asks for one ([`cdp_port`]).
 //! - Without the `browser` cargo feature `BrowserView` is a placeholder with the same API.
 
 // Without CEF the placeholder draws in place of the view, and these are only the view's.
@@ -268,6 +269,15 @@ pub fn handle_subprocess() {
         );
         std::process::exit(code.max(0));
     }
+}
+
+/// Reads the browser's files into memory in the background, for someone likely to open a
+/// page soon: the first one then does not wait for the disk. Only Windows needs it.
+pub fn prepare(cx: &gpui::App) {
+    #[cfg(all(feature = "browser", windows))]
+    runtime::prepare(cx);
+    #[cfg(not(all(feature = "browser", windows)))]
+    let _ = cx;
 }
 
 /// The Chrome DevTools Protocol port (bound to 127.0.0.1) once CEF is running. `None`

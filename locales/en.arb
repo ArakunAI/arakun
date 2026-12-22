@@ -1691,6 +1691,10 @@
   "@browser-retry": {
     "description": "Browser tab: the button under a page that did not load. It loads the page again."
   },
+  "browser-starting": "Starting the browser",
+  "@browser-starting": {
+    "description": "Browser tab and Artifacts tab: next to a spinner in the page's place, while the built-in browser starts for the first page. On a slow disk it takes several seconds."
+  },
   "browser-create-failed": "Chromium could not create the page",
   "@browser-create-failed": {
     "description": "Browser tab: the reason under \"The browser is not available\" when Chromium made no page. Chromium is a product name."

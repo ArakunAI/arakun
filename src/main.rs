@@ -328,6 +328,7 @@ fn main() {
             shell.ask_after_crash(cx);
             shell.sync_island(window, cx);
             shell.start_survey_card(window, cx);
+            shell.prepare_browser(cx);
             #[cfg(feature = "team")]
             shell.sync_team(window, cx);
             // After the first frame, so warming the syntax colors doesn't
