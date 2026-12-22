@@ -26,7 +26,7 @@ const FIELDS_W: f32 = 340.;
 /// A frame's picture in the list.
 const THUMB: (f32, f32) = (28., 20.);
 /// The panel's padding, on all four sides.
-const PAD: f32 = 8.;
+pub(super) const PAD: f32 = 8.;
 
 #[derive(Default)]
 pub(super) struct Side {

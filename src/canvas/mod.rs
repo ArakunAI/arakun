@@ -12,6 +12,7 @@ pub mod lazy;
 pub mod live;
 pub mod load;
 pub mod model;
+pub mod oplog;
 pub mod props;
 pub mod query;
 pub mod raster;

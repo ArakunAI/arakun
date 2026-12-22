@@ -97,6 +97,7 @@ impl CanvasView {
         if self.chrome.hidden {
             self.toggle_chrome(cx);
         }
+        self.close_past(cx);
         self.inspector.focus = Some(self.ask_input(cx).focus_handle(cx));
         cx.notify();
     }
@@ -111,7 +112,7 @@ impl CanvasView {
             return;
         }
         let ask = match self.inspected() {
-            Some(_) => self.ask_about_element(&request),
+            Some(_) => self.ask_about_elements(&request),
             None => self.ask_about_frames(&request),
         };
         if let Some(ask) = ask {
@@ -166,14 +167,20 @@ impl CanvasView {
         Some(CanvasEvent::Ask { title, prompt })
     }
 
-    fn ask_about_element(&self, request: &str) -> Option<CanvasEvent> {
+    fn ask_about_elements(&self, request: &str) -> Option<CanvasEvent> {
         let (remote, doc) = (self.remote.as_ref()?, self.doc.as_ref()?);
         let f = &self.canvas.as_ref()?.frames[self.entered_index()?];
-        let (page, n) = self.inspected()?;
-        let outer = page
-            .source(n)
-            .map(|s| page.html()[s.outer()].to_string())
-            .unwrap_or_default();
+        let (page, _) = self.inspected()?;
+        let asked = |n| element::Asked {
+            tag: page.tag(n).to_string(),
+            name: page.display_name(n),
+            path: page.path(n),
+            outer: page
+                .source(n)
+                .map(|s| page.html()[s.outer()].to_string())
+                .unwrap_or_default(),
+        };
+        let elements: Vec<_> = self.chosen().into_iter().map(asked).collect();
         let prompt = element::agent_prompt(
             &element::Ask {
                 canvas: &remote.id,
@@ -181,10 +188,7 @@ impl CanvasView {
                 frame: &f.id,
                 frame_name: &f.name,
                 size: (f.w, f.h),
-                tag: page.tag(n),
-                name: &page.display_name(n),
-                path: &page.path(n),
-                outer: &outer,
+                elements: &elements,
             },
             request,
         );
@@ -220,12 +224,12 @@ impl CanvasView {
     /// The panel's section: the field, what is often asked of frames, and where it goes.
     pub(super) fn ask_section(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let input = self.ask_input(cx);
-        let kind = self
-            .inspected()
-            .is_none()
-            .then(|| self.ask_kind())
-            .flatten();
-        let several = kind.is_some_and(|k| k.frames > 1);
+        let elements = match self.inspecting() {
+            true => self.elements.also.len() + 1,
+            false => 0,
+        };
+        let kind = (elements == 0).then(|| self.ask_kind()).flatten();
+        let several = elements > 1 || kind.is_some_and(|k| k.frames > 1);
         input.update(cx, |i, cx| {
             i.set_placeholder(
                 if several {
@@ -295,6 +299,7 @@ impl CanvasView {
                 theme::text_faint(),
                 match kind {
                     Some(_) => t!("canvas-view-ask-frames-hint"),
+                    None if several => t!("canvas-view-ask-hint-many"),
                     None => t!("canvas-view-ask-hint"),
                 },
             ))

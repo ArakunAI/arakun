@@ -49,15 +49,18 @@ mod chrome;
 mod device;
 mod edit;
 mod elements;
+mod guides;
 mod home;
 mod inline;
 mod inspect;
 mod menu;
+mod past;
 mod present;
 mod reorder;
 mod scenes;
 mod schedule;
 mod side;
+mod tokens;
 mod zoom;
 
 use crate::canvas::exact::{self, Exact};
@@ -560,8 +563,12 @@ pub struct CanvasView {
     opens: u64,
     /// A drag that moves, resizes or selects frames.
     gesture: Option<edit::Gesture>,
+    /// What the frame being dragged is lined up with.
+    guides: Vec<guides::Guide>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
+    /// The selected frames' history, open in the inspector's place.
+    past: Option<past::Past>,
     /// The field that asks an agent about what is selected; its text stays as that moves.
     ask: Option<gpui::Entity<crate::input::TextInput>>,
     /// The frame entered to select and edit its elements.
@@ -718,7 +725,9 @@ impl CanvasView {
             index: home::Index::default(),
             opens: 0,
             gesture: None,
+            guides: Vec::new(),
             inspector: edit::Inspector::default(),
+            past: None,
             ask: None,
             elements: elements::Elements::default(),
             notice: None,
@@ -2045,7 +2054,7 @@ impl CanvasView {
     fn right_kind(&self) -> Option<side::Right> {
         if self.chrome.hidden || self.canvas.is_none() {
             None
-        } else if self.inspected().is_some() {
+        } else if self.inspecting() {
             Some(side::Right::Fields)
         } else if self.remote.is_none() || self.selection.is_empty() {
             None
@@ -2089,6 +2098,8 @@ impl CanvasView {
         if pan {
             self.drag = Some(e.position);
         } else if e.button == MouseButton::Left {
+            // what it starts (a drag, an element) works on the frames as they are
+            self.pick_past(None, cx);
             let at = e.position - b.origin;
             let at_f = point(at.x.as_f32(), at.y.as_f32());
             if self.element_press(at_f, e.modifiers, e.click_count, cx) {
@@ -2134,7 +2145,8 @@ impl CanvasView {
                 if e.pressed_button.is_none() {
                     return self.release(cx);
                 }
-                self.drag_to(at);
+                let free = e.modifiers.control || e.modifiers.platform;
+                self.drag_to(at, free);
                 self.hover_at(at);
                 cx.notify();
                 return;
@@ -2241,7 +2253,7 @@ impl CanvasView {
         {
             return self.close_menu(cx);
         }
-        if self.chrome_key(ev, cx) {
+        if self.chrome_key(ev, cx) || self.past_key(ev, cx) {
             return;
         }
         if self.element_key(ev, cx) {
@@ -2333,6 +2345,7 @@ struct Scene {
     handles: Option<usize>,
     /// The selection box being drawn, on the canvas.
     marquee: Option<edit::Rect>,
+    guides: Vec<guides::Guide>,
     /// Frames other clients have selected, and where their pointers are.
     peer_frames: Vec<usize>,
     cursors: Vec<edit::Cursor>,
@@ -2795,6 +2808,7 @@ fn paint_stage(
         {
             elements::paint_marks(m, f, &to_screen, window);
         }
+        guides::paint(&scene.guides, &to_screen, window, cx);
         if let Some(f) = scene.handles.and_then(|i| scene.canvas.frames.get(i)) {
             let r = (f.x, f.y, f.w as f32, f.h as f32);
             for (hx, hy) in edit::handle_points(r) {
@@ -3022,6 +3036,7 @@ impl Render for CanvasView {
             .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
+        self.sync_past(cx);
         let order = self.order();
         let side = self.side_panel(&order, cx);
         self.sync_device(window, cx);
@@ -3077,6 +3092,7 @@ impl Render for CanvasView {
                     selected,
                     handles,
                     marquee: self.marquee().filter(|_| presenting.is_none()),
+                    guides: self.guides.clone(),
                     peer_frames,
                     cursors,
                     generation: self.generation,
