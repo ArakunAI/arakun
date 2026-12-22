@@ -1844,6 +1844,34 @@ impl Thread {
         self.session_id.as_deref()
     }
 
+    /// A setting's choices before the agent has reported its own: `cached`,
+    /// with a pick waiting for the agent as the current value. None once the
+    /// agent has connected, and for a server's session, which has only the
+    /// server's list.
+    pub fn setting_before_connect(
+        &self,
+        s: Setting,
+        cached: Option<(String, Vec<SettingOption>)>,
+    ) -> Option<(String, Vec<SettingOption>)> {
+        let native = self.backend == Backend::Native;
+        let waiting = self.session_id.is_none() || (native && self.native.settings.is_none());
+        if self.remote || !waiting {
+            return None;
+        }
+        let (_, options) = cached.filter(|(_, o)| !o.is_empty())?;
+        let wants = if native {
+            &self.native.want
+        } else {
+            &self.want_config
+        };
+        let current = wants
+            .iter()
+            .find(|(w, _)| *w == s)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default();
+        Some((current, options))
+    }
+
     /// The agent's own name and version from `initialize`, e.g. "Factory Droid 0.240.1".
     pub fn agent_title(&self) -> Option<&str> {
         self.agent_title.as_deref()
@@ -6190,6 +6218,41 @@ mod tests {
         assert_eq!(t.remote_sign_in(), Some("claude /login"));
         t.remote_sign_in = None;
         assert_eq!(t.remote_sign_in(), None);
+    }
+
+    #[test]
+    fn the_cached_models_show_until_the_agent_connects() {
+        let option = |id: &str| SettingOption {
+            id: id.into(),
+            name: id.into(),
+            detail: None,
+            description: None,
+            disabled: None,
+        };
+        let cached = || Some(("sonnet".to_string(), vec![option("sonnet"), option("opus")]));
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        let (current, options) = t.setting_before_connect(Setting::Model, cached()).unwrap();
+        assert_eq!(current, "", "the session's model is not known yet");
+        assert_eq!(options.len(), 2);
+        assert_eq!(t.setting_before_connect(Setting::Model, None), None);
+
+        t.want_config.push((Setting::Model, "opus".into()));
+        let (current, _) = t.setting_before_connect(Setting::Model, cached()).unwrap();
+        assert_eq!(current, "opus", "the pick waiting for the agent");
+
+        t.session_id = Some("s".into());
+        assert_eq!(
+            t.setting_before_connect(Setting::Model, cached()),
+            None,
+            "the agent's own list from here on"
+        );
+
+        let mut remote = Thread::new(AgentKind::Claude, "/p".into(), None);
+        remote.set_remote();
+        assert_eq!(
+            remote.setting_before_connect(Setting::Model, cached()),
+            None
+        );
     }
 
     #[test]
