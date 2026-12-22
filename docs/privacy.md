@@ -269,6 +269,12 @@ machines; GitHub signs you in.
   sessions and files. It lives at Cloudflare. When a cloud environment sleeps,
   Cloudflare saves its disk as a snapshot, and keeps it for 30 days. A disk that
   sleeps for 30 days is gone. Arakun's cloud has no route that reads your files.
+- **A copy of your files:** each time a cloud environment sleeps, its work folder and
+  the agents' home folder are copied to Arakun's storage at Cloudflare (R2), so a new
+  system or a lost disk does not lose your work. The copy before is deleted. Left out
+  are the folders a tool makes again, such as `node_modules`, and the places where
+  tools keep sign-ins and keys in the home folder. A secret in a file of your project,
+  such as `.env`, is in the copy. Kept until you remove the cloud environment.
 - **Model credentials:** an API key you give is kept encrypted, and no route gives
   it back. A sign-in to your plan stays on the disk, and a snapshot holds it only
   encrypted, under a key kept apart from the snapshot. A GitHub token for one of
@@ -282,8 +288,8 @@ machines; GitHub signs you in.
 - **Hosts reached:** coming with the network limits (#1510). The names of the
   hosts each cloud environment reached, kept 30 days.
 
-**Removing a cloud environment** stops it and deletes its record, its keys and
-its model credentials at once. Its last snapshot stays at Cloudflare for up to
+**Removing a cloud environment** stops it and deletes its record, its keys, its
+model credentials and the copy of its files at once. Its last snapshot stays at Cloudflare for up to
 30 days, because Cloudflare gives no way to delete one. Nothing in Arakun points
 to it after the removal, and the plan sign-in in it stays encrypted under a key
 that is gone.

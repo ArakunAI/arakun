@@ -18,7 +18,6 @@
 //
 //   node scripts/machine-check.ts --before-deploy        # keeps the machine asleep, prints a nonce
 //   node scripts/machine-check.ts --after-deploy <nonce> # the file is still there
-//   node scripts/machine-check.ts --after-new-image      # the disk started empty
 
 import { parseArgs } from "node:util";
 import { check, openLink, workerApi } from "./machine_check.ts";
@@ -35,20 +34,17 @@ if (!/^https?:\/\/[^/]+$/.test(base) || !session) {
 }
 
 const { values: flags } = parseArgs({
-  options: { "before-deploy": { type: "boolean" }, "after-deploy": { type: "string" }, "after-new-image": { type: "boolean" } },
+  options: { "before-deploy": { type: "boolean" }, "after-deploy": { type: "string" } },
 });
-const halves = [flags["before-deploy"], flags["after-deploy"] !== undefined, flags["after-new-image"]].filter(Boolean).length;
-if (halves > 1) {
-  console.error("Give one of --before-deploy, --after-deploy <nonce> and --after-new-image.");
+if (flags["before-deploy"] && flags["after-deploy"] !== undefined) {
+  console.error("Give one of --before-deploy and --after-deploy <nonce>.");
   process.exit(2);
 }
 const across = flags["before-deploy"]
   ? "before"
   : flags["after-deploy"] !== undefined
     ? { after: flags["after-deploy"] }
-    : flags["after-new-image"]
-      ? { after: null }
-      : undefined;
+    : undefined;
 
 const stop = new AbortController();
 for (const sig of ["SIGINT", "SIGTERM"]) {

@@ -72,6 +72,8 @@ export default defineConfig(({ mode }) => {
       // On or after 2026-04-07, so the runtime answers a WebSocket client's
       // close by itself (src/channel.ts relies on it).
       compatibilityDate: "2026-11-01",
+      // @cloudflare/sandbox reads Linux error names from node:os.
+      compatibilityFlags: ["nodejs_compat"],
       // The phone page, as built into mobile/dist (`npm run build:web` in mobile/
       // writes it, and it is committed): the Worker runs first and hands the
       // rest to the assets.
@@ -190,6 +192,8 @@ export default defineConfig(({ mode }) => {
         // artifacts Worker (cloud/artifacts) reads the same bucket and serves
         // them.
         ARTIFACTS: bindings.r2({ name: prod ? "arakun-artifacts" : "arakun-artifacts-dev" }),
+        // The copies of the cloud machines' files (src/cloud_copy.ts).
+        COPIES: bindings.r2({ name: prod ? "arakun-cloud-copies" : "arakun-cloud-copies-dev" }),
         // Email Sending, for the sign-in codes. The domain is onboarded once
         // per Cloudflare account. The binding may only send from EMAIL_FROM.
         EMAIL: bindings.sendEmail({ allowedSenderAddresses: ["sign-in@arakun.ai"] }),

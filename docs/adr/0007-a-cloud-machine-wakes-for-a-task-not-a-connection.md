@@ -19,7 +19,9 @@ We did not use the Sandbox SDK (`@cloudflare/sandbox`). Its 0.x line gets fixes 
 until 2026-12-31 and cannot start a container under the `durable_object` policy that
 snapshots need; 1.0 leaves the lifecycle to `ctx.container`, which the machine's object
 already drives, and its helpers need a binary in the image, which would reset every
-disk (ADR 0005).
+disk (ADR 0005). Since #3162 the machine uses one part of 1.0, `DirectoryBackup`, for
+the copy of its files: it runs on our own `ctx.container`, and each machine fetches the
+binary itself. The lifecycle stays ours.
 
 The cost: a device from before `?wake=` keeps a machine awake while connected, as
 before, because it cannot wake it when its person acts; that goes once those app

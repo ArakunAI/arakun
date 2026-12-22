@@ -6,8 +6,8 @@
 // check ends.
 //
 // Across a deploy, in two runs: `before` stops after the sleep and keeps the
-// machine; `after` wakes it from its snapshot on the new deploy, finds the
-// file (or, after a new image, finds it gone) and removes the machine. That is
+// machine; `after` wakes it on the new deploy, from its snapshot or, after a
+// new image, from its copy, finds the file and removes the machine. That is
 // how a deploy is shown to keep the disks (cloud/README.md, "Cloud machines").
 //
 // It reaches the machine as a device of the account does: through the relay's
@@ -524,8 +524,8 @@ export interface Deps {
   signal?: AbortSignal;
   /// Half of a check across a deploy: `before` keeps the machine asleep with
   /// the file; `after` wakes the kept one and expects the file to hold the
-  /// nonce `before` wrote, or, when null, the disk to have started empty.
-  across?: "before" | { after: string | null };
+  /// nonce `before` wrote.
+  across?: "before" | { after: string };
 }
 
 /// How long the server may take to dial the relay after a start.
@@ -592,30 +592,18 @@ export async function check(deps: Deps): Promise<Result> {
         return found[0]!.label;
       });
       const l = label;
-      await step("wake from the snapshot", async () => {
+      await step("wake with its files", async () => {
         await api.wake(l);
         await online(l);
       });
       await server(l);
-      if (across.after === null) {
-        await step("find the file gone", () =>
-          linked(l, async (link) => {
-            const text = await link.readFile(PLACE, FILE).catch((e: unknown) => {
-              if (e instanceof NoFile) return null;
-              throw e;
-            });
-            if (text !== null) throw new Error(`${FILE} is still there: the disk was kept`);
-          }),
-        );
-      } else {
-        const nonce = across.after;
-        await step("find the file", () =>
-          linked(l, async (link) => {
-            const text = await link.readFile(PLACE, FILE);
-            if (text.trim() !== nonce) throw new Error(`${FILE} holds ${JSON.stringify(text.slice(0, 100))}, not ${nonce}`);
-          }),
-        );
-      }
+      const nonce = across.after;
+      await step("find the file", () =>
+        linked(l, async (link) => {
+          const text = await link.readFile(PLACE, FILE);
+          if (text.trim() !== nonce) throw new Error(`${FILE} holds ${JSON.stringify(text.slice(0, 100))}, not ${nonce}`);
+        }),
+      );
     } catch {
       // Named in `failed` by the step; the machine goes below.
     } finally {

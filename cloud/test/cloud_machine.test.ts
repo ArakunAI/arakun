@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
+  RESTORE_TRIES,
   CHECK_MS,
   FIRST_START_CHECK_MS,
   GRACE_MS,
@@ -40,6 +41,8 @@ import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
+import { HELD, R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy";
+import { SandboxBackupError } from "@cloudflare/sandbox";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
 import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
 
@@ -96,6 +99,7 @@ class FakeBox implements Box {
   /// The hosts handed to a handler, with how many starts came before each.
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
+  async interceptOutboundHttp(): Promise<void> {}
   async interceptOutboundHttps(addr: string, binding: Fetcher): Promise<void> {
     this.intercepts.push({ host: addr, binding, startsBefore: this.starts.length });
   }
@@ -182,11 +186,12 @@ async function withLife<T>(
   box: FakeBox,
   body: (life: MachineLife, storage: DurableObjectStorage) => Promise<T>,
   git?: GitHandler,
+  copies?: Copies,
 ): Promise<T> {
   const ns = env.CLOUD_MACHINE!;
   const stub = ns.get(ns.idFromName(m.label));
   return runInDurableObject(stub, async (_instance, state) => {
-    const life = new MachineLife(state.storage, box, env, git);
+    const life = new MachineLife(state.storage, box, env, git, copies);
     if (!(await life.record())) await life.create(m);
     return body(life, state.storage);
   });
@@ -2014,5 +2019,170 @@ describe("a machine's run limit", () => {
       await life.setRunLimit(480);
       expect(await storage.getAlarm()).toBe(due);
     });
+  });
+});
+
+/// Copies that only say what was asked of them.
+class FakeCopies implements Copies {
+  saved: Copy[] = [];
+  restored: Copy[] = [];
+  swept: Copy[][] = [];
+  failRestore: unknown = null;
+  /// Runs while a save waits.
+  onSave: ((signal: AbortSignal) => Promise<void>) | null = null;
+  constructor(private readonly box: FakeBox) {}
+
+  async save(_box: unknown, _label: string, signal: AbortSignal): Promise<Copy> {
+    // The sign-ins and the agents are gone by now, and nothing is snapshotted yet.
+    expect(this.box.execs.at(-1)!.cmd).toEqual([MODEL_ENV, "forget"]);
+    await this.onSave?.(signal);
+    const copy = copyOf(`save-${this.saved.length + 1}`);
+    this.saved.push(copy);
+    return copy;
+  }
+  async restore(_box: unknown, _label: string, copy: Copy): Promise<void> {
+    if (this.failRestore) throw this.failRestore;
+    this.restored.push(copy);
+  }
+  async sweep(_label: string, keep: Copy[]): Promise<void> {
+    this.swept.push(keep);
+  }
+}
+
+function copyOf(id: string): Copy {
+  const folder = (name: string, dir: string) => ({ id: `${id}-${name}`, dir, size: 10, sha256: "0".repeat(64), format: "tar+zstd/1" as const });
+  return { at: Date.now(), folders: { work: folder("work", "/work"), home: folder("home", "/home/agent") } };
+}
+
+const released = (box: FakeBox) => box.execs.some((e) => e.cmd[0] === "touch");
+
+describe("the copy of a machine's files", () => {
+  it("is saved before each snapshot, in place of the one before", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      expect(box.starts[0]!.entrypoint).toBeUndefined();
+      await life.sleep("test");
+      await life.wake();
+      await life.sleep("test");
+      expect(copies.saved).toHaveLength(2);
+      expect(copies.swept.at(-1)).toEqual([copies.saved[1]]);
+      expect((await life.state())!.copy_at).toBe(copies.saved[1]!.at);
+      // A snapshot has the files: nothing to put back.
+      expect(copies.restored).toHaveLength(0);
+    }, undefined, copies);
+  });
+
+  it("is put back on a new image, before the server may start", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      await life.sleep("test");
+      box.images = { [IMAGE]: "registry.test/server@sha256:two" };
+      await life.wake();
+      expect(box.starts.at(-1)).toMatchObject({ image: "registry.test/server@sha256:two", entrypoint: HELD });
+      expect(copies.restored).toEqual(copies.saved);
+      expect(released(box)).toBe(true);
+    }, undefined, copies);
+  });
+
+  it("does not hold up a sleep that fails to save it, and the one before stays", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("test");
+      copies.onSave = () => Promise.reject(new Error("R2 is down"));
+      await life.wake();
+      expect(await life.sleep("test")).toBe(true);
+      expect(await storage.get("copy")).toEqual(copies.saved[0]);
+      expect(copies.swept).toHaveLength(1);
+    }, undefined, copies);
+  });
+
+  it("is given up when a wake comes, which then starts from the snapshot", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      let saving!: () => void;
+      const began = new Promise<void>((r) => (saving = r));
+      copies.onSave = (signal) =>
+        new Promise((_, no) => {
+          signal.addEventListener("abort", () => no(signal.reason));
+          saving();
+        });
+      const slept = life.sleep("test");
+      await began;
+      expect(await life.wake()).toBe("running");
+      expect(await slept).toBe(true);
+      expect(box.starts.at(-1)).toMatchObject({ containerSnapshot: { id: "snap-1" } });
+      expect(copies.saved).toHaveLength(0);
+    }, undefined, copies);
+  });
+
+  it("fails the start when it does not go back, then is set aside and never replaced", async () => {
+    const who = await owner();
+    const m = await machineOf(who);
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("test");
+      box.images = { [IMAGE]: "registry.test/server@sha256:two" };
+      copies.failRestore = new Error("the network is down");
+      for (let i = 1; i < RESTORE_TRIES; i++) {
+        await expect(life.wake()).rejects.toThrow("the network is down");
+        expect(box.running).toBe(false);
+        expect(released(box)).toBe(false);
+        expect(await storage.get("copy")).toEqual(copies.saved[0]);
+      }
+      expect(await life.wake()).toBe("running");
+      expect(released(box)).toBe(true);
+      const told = await env.DB.prepare("SELECT COUNT(*) AS n FROM notices WHERE account_id = ? AND text LIKE '%without its files%'").bind(who.account_id).first<number>("n");
+      expect(told).toBe(1);
+      await life.sleep("test");
+      expect(copies.swept.at(-1)).toEqual([copies.saved[1], copies.saved[0]]);
+    }, undefined, copies);
+  });
+
+  it("starts clean at once when the copy itself is gone", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("test");
+      box.images = { [IMAGE]: "registry.test/server@sha256:two" };
+      copies.failRestore = Object.assign(new Error("gone"), { name: "SandboxBackupError", code: "BACKUP_NOT_FOUND", operation: "restore", path: "/work", detail: "gone" });
+      expect(SandboxBackupError.is(copies.failRestore)).toBe(true);
+      expect(await life.wake()).toBe("running");
+      expect(await storage.get("copy")).toBeUndefined();
+    }, undefined, copies);
+  });
+
+  it("goes with the machine, and the daily run removes what was left behind", async () => {
+    const who = await owner();
+    const made = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+    const bucket = env.COPIES!;
+    const kept = copyOf("kept");
+    const r2 = new R2Copies(() => { throw new Error("not used"); }, bucket);
+    await bucket.put(`${made.label}/kept-work.tar.zst`, "a");
+    await bucket.put(`${made.label}/kept-home.tar.zst`, "b");
+    await bucket.put(`${made.label}/old-work.tar.zst`, "c");
+    await bucket.put("gonegonegonegone/x-work.tar.zst", "d");
+    await r2.sweep(made.label, [kept]);
+    const keys = async () => (await bucket.list()).objects.map((o) => o.key).sort();
+    expect(await keys()).toEqual([`${made.label}/kept-home.tar.zst`, `${made.label}/kept-work.tar.zst`, "gonegonegonegone/x-work.tar.zst"].sort());
+    await sweepCopies(env);
+    expect(await keys()).toEqual([`${made.label}/kept-home.tar.zst`, `${made.label}/kept-work.tar.zst`]);
+    expect((await call("DELETE", `/cloud/machines/${made.label}`, as(who.session))).status).toBe(204);
+    expect(await keys()).toEqual([]);
   });
 });
