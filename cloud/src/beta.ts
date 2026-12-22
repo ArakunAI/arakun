@@ -160,9 +160,11 @@ async function notify(env: Env, platform: Platform, accountId: number, login: st
     title: `${platform === "ios" ? "iOS" : "Android"} beta sign-up from ${name ?? NO_LOGIN}`,
     page: "/beta",
     account: profileFields(accountId, signals, at),
-    // No Approve: the email has to be added in the store first, and it stays
-    // out of Discord.
-    decide: [{ id: `beta.decline:${platform}:${accountId}`, label: "Decline" }],
+    // Admit opens a dialog with the email, which only the presser sees.
+    decide: [
+      { id: `beta.admit:${platform}:${accountId}`, label: "Admit", main: true },
+      { id: `beta.decline:${platform}:${accountId}`, label: "Decline" },
+    ],
   });
   if (connected || !env.BETA_REQUESTS_WEBHOOK) return;
   const lines = [`New ${STORE[platform]} beta sign-up from ${name === null ? NO_LOGIN : `\`${name}\``} (account ${accountId})`, ...profileLines(login, signals, at)];
@@ -313,6 +315,17 @@ export async function decideSignup(
   const row = await env.DB.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
   if (!row) return error(404, "no sign-up from this account for this platform");
   return Response.json(signupJson(row));
+}
+
+/// Where the operator adds a tester for each platform.
+export const INVITE_IN: Record<Platform, string> = { ios: "App Store Connect, under TestFlight", android: "Play Console, in the testing track's testers" };
+
+/// The email of a pending sign-up, or null when there is none.
+export async function pendingEmail(env: Env, id: number, platform: Platform): Promise<string | null> {
+  const row = await env.DB.prepare("SELECT email FROM beta_signups WHERE account_id = ?1 AND platform = ?2 AND status = 'pending'")
+    .bind(id, platform)
+    .first<{ email: string }>();
+  return row?.email ?? null;
 }
 
 /// Makes and logs the decision, and says whether it changed anything. With

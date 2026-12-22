@@ -12,14 +12,16 @@
 // - what it decides is still open. A card can be older than a decision made
 //   in the panel, and pressing it must not undo that.
 //
-// Declining and pulling open a dialog first. Each decision is in the admin log
+// Admitting, declining and pulling open a dialog first. Admitting's shows the
+// sign-up's email, which stays out of the channel: a dialog is seen only by
+// whoever pressed. Each decision is in the admin log
 // under the operator's email, as made in Discord.
 //
 // https://docs.discord.com/developers/interactions/receiving-and-responding
 
 import { DECLINE_COOLDOWN_DAYS, decideAccess, kindOf } from "./access_requests";
 import type { Operator } from "./admin_log";
-import { decideBeta, isPlatform } from "./beta";
+import { INVITE_IN, decideBeta, isPlatform, pendingEmail } from "./beta";
 import { ACTION_ROW, IS_COMPONENTS_V2, TEXT, connectedChannel, linkButton, panelUrl, plain } from "./discord_alerts";
 import { operatorOf } from "./discord_bot";
 import { NUMERIC_ID, bodyText, error, isObject, now, utf8, type Env } from "./util";
@@ -96,8 +98,8 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
   const op: Operator = { id: null, login: email, via: "discord" };
   const by = email.length <= MAX_BY ? email : email.slice(0, email.indexOf("@"));
   const name = plain(operator.name);
-  const settled = (changed: boolean, what: string, color = GREEN) =>
-    changed ? updated(sent, env, `${what} by ${name}`, color) : updated(sent, env, "Already decided. Nothing was changed.", GRAY);
+  const already = () => updated(sent, env, "Already decided. Nothing was changed.", GRAY);
+  const settled = (changed: boolean, what: string, color = GREEN) => (changed ? updated(sent, env, `${what} by ${name}`, color) : already());
 
   switch (action) {
     case "access.grant":
@@ -113,6 +115,15 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
       if (!isPlatform(subject) || !NUMERIC_ID.test(rest)) return unknown();
       if (!dialogSent) return declineDialog(id, "Decline this sign-up?", "sign up");
       return settled(await decideBeta(env, ctx, Number(rest), subject, "decline", by, op, true), "Declined", GRAY);
+    }
+    case "beta.admit": {
+      if (!isPlatform(subject) || !NUMERIC_ID.test(rest)) return unknown();
+      if (!dialogSent) {
+        const email = await pendingEmail(env, Number(rest), subject);
+        if (email === null) return already();
+        return admitDialog(id, email, INVITE_IN[subject]);
+      }
+      return settled(await decideBeta(env, ctx, Number(rest), subject, "admit", by, op, true), "Admitted");
     }
     case "reports.close":
     case "version.pull": {
@@ -143,6 +154,11 @@ function reply(content: string): object {
 function declineDialog(id: string, title: string, again: string): object {
   const content = `They can ${again} again in ${DECLINE_COOLDOWN_DAYS} days.`;
   return { type: OPEN_DIALOG, data: { custom_id: id, title, components: [{ type: TEXT, content }] } };
+}
+
+function admitDialog(id: string, email: string, where: string): object {
+  const content = `Add **${plain(email)}** as a tester in ${where} first. Admitting tells them the invite is on its way.`;
+  return { type: OPEN_DIALOG, data: { custom_id: id, title: "Admit this sign-up?", components: [{ type: TEXT, content }] } };
 }
 
 function pullDialog(id: string, version: string): object {

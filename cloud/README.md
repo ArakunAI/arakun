@@ -1689,7 +1689,9 @@ To remove a tester, remove them in the store, then decline the sign-up.
 
 The admin panel's **Phone betas** screen does this: it lists sign-ups by status and
 platform, copies one platform's emails at once to paste into the store, and asks
-before it admits or declines. Without the panel, use curl as below.
+before it admits or declines. With the bot connected (see Alerts in Discord), a
+sign-up's card can admit it too: its dialog, seen only by whoever pressed, shows the
+email to add. Without the panel, use curl as below.
 
 With `BETA_REQUESTS_WEBHOOK` set and no webhook connected in the admin panel (see
 Alerts in Discord), each new sign-up is posted to that Discord webhook,
@@ -1821,7 +1823,7 @@ account to it (`src/discord_bot.ts`). Set it up once:
 6. Each operator presses **Link my Discord account** on the same screen.
 
 A linked operator can then decide on the card (`src/discord_actions.ts`): approve or
-decline an access request, decline a beta sign-up, and close a widget version's reports or
+decline an access request, admit or decline a beta sign-up, and close a widget version's reports or
 pull the version, which closes them too. A press counts only when Discord signed it, it
 comes from the connected channel and what it decides is still open. The admin log has it
 under the operator's email, with `"via": "discord"`. Whoever takes over a linked Discord
