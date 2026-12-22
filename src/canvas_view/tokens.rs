@@ -26,7 +26,7 @@ const ROWS: f32 = 6.5;
 
 /// A color with a name.
 #[derive(Clone, Debug, PartialEq)]
-struct Token {
+pub(super) struct Token {
     name: String,
     /// The value that uses it in a declaration.
     css: String,
@@ -49,7 +49,7 @@ fn with_value(t: &client::Token) -> String {
 }
 
 /// The color tokens among `page`, the custom properties an element sees, and `canvas`.
-fn colors(page: &[(String, String)], canvas: &[client::Token]) -> Vec<Token> {
+pub(super) fn colors(page: &[(String, String)], canvas: &[client::Token]) -> Vec<Token> {
     let declared: HashSet<&str> = page.iter().map(|(name, _)| name.as_str()).collect();
     let own = page
         .iter()
@@ -129,6 +129,15 @@ pub(super) fn used(
     out
 }
 
+/// The value that uses token `name` on `n`, whatever it holds: with the canvas's value
+/// along when the element doesn't see it. None when there isn't one.
+pub(super) fn css(page: &Page, n: NodeRef, canvas: &[client::Token], name: &str) -> Option<String> {
+    if page.variables(n).iter().any(|(k, _)| k == name) {
+        return Some(format!("var({name})"));
+    }
+    canvas.iter().find(|t| t.name == name).map(with_value)
+}
+
 /// What is typed in a field, when it searches the tokens: not its value, nor a color.
 fn query<'a>(typed: &'a str, value: &str) -> Option<&'a str> {
     let q = typed.trim();
@@ -137,18 +146,25 @@ fn query<'a>(typed: &'a str, value: &str) -> Option<&'a str> {
 
 /// The tokens whose names have `query` in them, its dashes aside: `--sand` finds
 /// `--color-sand`. All of them without one.
-fn search(mut tokens: Vec<Token>, query: Option<&str>) -> Vec<Token> {
-    if let Some(q) = query {
-        let q = q.trim_start_matches('-').to_lowercase();
-        tokens.retain(|t| t.name.to_lowercase().contains(&q));
-    }
-    tokens
+fn search<'a>(tokens: &'a [Token], query: Option<&str>) -> Vec<&'a Token> {
+    let q = query.map(|q| q.trim_start_matches('-').to_lowercase());
+    let has = |t: &&Token| (q.as_ref()).is_none_or(|q| t.name.to_lowercase().contains(q));
+    tokens.iter().filter(has).collect()
 }
 
-/// Applies the `set_tokens` among `ops`, as the server sends them, to `tokens`.
-pub(super) fn land(tokens: &mut Vec<client::Token>, ops: &Value) {
+/// The token Enter picks in a color field with its list open: the first one found.
+pub(super) fn found(tokens: &[Token], typed: &str, value: &str) -> Option<String> {
+    let first = search(tokens, Some(query(typed, value)?));
+    first.first().map(|t| t.name.clone())
+}
+
+/// Applies the `set_tokens` among `ops`, as the server sends them, to `tokens`. False when
+/// there are none.
+pub(super) fn land(tokens: &mut Vec<client::Token>, ops: &Value) -> bool {
+    let mut any = false;
     let ops = ops.as_array().into_iter().flatten().map(|o| &o["op"]);
     for op in ops.filter(|op| op["op"] == "set_tokens") {
+        any = true;
         let new: Vec<client::Token> =
             serde_json::from_value(op["tokens"].clone()).unwrap_or_default();
         let removed: Vec<String> = serde_json::from_value(op["remove"].clone()).unwrap_or_default();
@@ -163,45 +179,21 @@ pub(super) fn land(tokens: &mut Vec<client::Token>, ops: &Value) {
             }
         }
     }
+    any
 }
 
 impl CanvasView {
-    /// The color tokens the selected element can take.
-    fn color_tokens(&self) -> Vec<Token> {
-        let Some((page, n)) = self.inspected() else {
-            return Vec::new();
-        };
-        let canvas = self.remote.as_ref().map_or(&[][..], |r| &r.tokens);
-        colors(&page.variables(n), canvas)
-    }
-
-    /// The value that uses token `name`, whatever it holds; None when there isn't one.
-    pub(super) fn token_css(&self, name: &str) -> Option<String> {
-        let (page, n) = self.inspected()?;
-        if page.variables(n).iter().any(|(k, _)| k == name) {
-            return Some(format!("var({name})"));
-        }
-        let canvas = &self.remote.as_ref()?.tokens;
-        canvas.iter().find(|t| t.name == name).map(with_value)
-    }
-
-    /// The token Enter picks in a color field with its list open: the first one found.
-    pub(super) fn token_found(&self, typed: &str, value: &str) -> Option<String> {
-        let q = query(typed, value)?;
-        let first = search(self.color_tokens(), Some(q)).into_iter().next()?;
-        Some(first.name)
-    }
-
     /// The button in a color field that opens its list of tokens, when there are any.
     pub(super) fn tokens_button(
         &self,
         key: &'static str,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        if self.color_tokens().is_empty() {
+        let fields = &self.elements.fields;
+        if fields.shown.as_ref().is_none_or(|s| s.colors.is_empty()) {
             return None;
         }
-        let open = self.elements.fields.tokens == Some(key);
+        let open = fields.tokens == Some(key);
         Some(
             div()
                 .id(("inspect-tokens", key.len()))
@@ -242,7 +234,8 @@ impl CanvasView {
             return None;
         }
         let typed = fields.input(key)?.read(cx).text().to_string();
-        let tokens = search(self.color_tokens(), query(&typed, value));
+        let shown = fields.shown.clone()?;
+        let tokens = search(&shown.colors, query(&typed, value));
         let mut list = div()
             .id("inspect-token-list")
             .flex()
@@ -390,7 +383,7 @@ mod tests {
                 &[],
             )
         };
-        let found = |typed: &str| search(all(), query(typed, "--color-line")).len();
+        let found = |typed: &str| search(&all(), query(typed, "--color-line")).len();
         assert_eq!((found("ACC"), found("--acc"), found("--")), (1, 1, 2));
         assert_eq!(found("--color"), 2);
         assert_eq!(found("nothing"), 0);

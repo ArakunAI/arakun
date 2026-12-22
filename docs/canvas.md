@@ -152,8 +152,11 @@ Inside a frame, as in Figma: with a frame selected, double-click it (or Ctrl/Cmd
 any frame) to enter it and select the element under the pointer. A click then selects
 the deepest element there that stands on its own (a paragraph rather than a `b` in it),
 Alt-click goes down the stack under the pointer, and Esc selects the parent, then leaves
-the frame. While a frame is entered the Layers list replaces the Pages list: click a layer
-to select it, hover one to see it on the stage. The frame's page is laid out on the render
+the frame. Shift+click adds an element to the selection or takes it out, and a drag over
+an empty part of the frame selects what it meets (with Shift, as well as what was
+selected). While a frame is entered the Layers list replaces the Pages list: click a layer
+to select it, Shift or Ctrl/Cmd+click it to add it, hover one to see it on the stage. The
+frame's page is laid out on the render
 threads as soon as the frame is selected, so hovering and clicking only read that layout;
 `arakun canvas --stats` has an `elements` line with what hit tests and layouts cost.
 
@@ -174,6 +177,12 @@ out again on the render threads and only the tiles it changes are painted and up
 again (the `elements` line of `--stats` says how long that took, the share of the frame
 it repainted and the tiles). Ctrl+Z and Ctrl+Shift+Z undo and redo each change. Edits from
 the CLI or an agent repaint the same way while the frame is selected.
+
+With several elements selected, a change in the panel goes to all of them in one edit that
+one Ctrl+Z undoes. Each keeps what the field doesn't show, such as the other sides of its
+padding, and one that has the value already is left as it was written. A field that says
+Mixed holds more than one value among them; a value typed or dragged in it replaces them
+all.
 
 A text, fill or border color that comes from a design token shows the token's name, such
 as `--color-accent`. The button in the field lists the color tokens: the custom
@@ -206,8 +215,8 @@ remove and duplicate elements the same way.
 
 Ask an agent, at the top of the Element panel, sends what you type (Enter; Shift+Enter
 breaks the line) to the agent of the environment in front, with the canvas and frame ids,
-the element's path and HTML, and the instruction to edit only with `arakun canvas
-cat`/`edit`/`shot`. Its latest session takes it, so the canvas stays in front and shows
+the path and HTML of each selected element, and the instruction to edit only with `arakun
+canvas cat`/`edit`/`shot`. Its latest session takes it, so the canvas stays in front and shows
 the edit as it lands; without a session, a new one starts.
 
 The Frame panel has the same field for whole frames, one or several: a change to them, or
@@ -271,6 +280,12 @@ HTML are saved to the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else
 `~/Downloads`), and Copy as PNG puts a 2x image on the clipboard. A right click on the
 empty canvas offers Paste, Add frame, Zoom to fit and Present. Esc or a click elsewhere
 closes the menu.
+
+Drag a frame to move it with the rest of the selection, or a handle of the one selected
+to resize it. Its edges and center snap to those of the other frames on screen, and its
+distance to a neighbor to a gap the row or column has already, or to the middle between
+two. Lines show what it is lined up with, and equal gaps show their size. Hold Ctrl (Cmd
+on macOS) while you drag to place it freely.
 
 With one frame selected, the bottom bar shows its device and width. Its button opens the
 device popover: size the frame to a desktop (1440 × 900), laptop (1280 × 800), tablet

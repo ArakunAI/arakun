@@ -49,6 +49,7 @@ mod chrome;
 mod device;
 mod edit;
 mod elements;
+mod guides;
 mod home;
 mod inline;
 mod inspect;
@@ -562,6 +563,8 @@ pub struct CanvasView {
     opens: u64,
     /// A drag that moves, resizes or selects frames.
     gesture: Option<edit::Gesture>,
+    /// What the frame being dragged is lined up with.
+    guides: Vec<guides::Guide>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
     /// The selected frames' history, open in the inspector's place.
@@ -722,6 +725,7 @@ impl CanvasView {
             index: home::Index::default(),
             opens: 0,
             gesture: None,
+            guides: Vec::new(),
             inspector: edit::Inspector::default(),
             past: None,
             ask: None,
@@ -2050,7 +2054,7 @@ impl CanvasView {
     fn right_kind(&self) -> Option<side::Right> {
         if self.chrome.hidden || self.canvas.is_none() {
             None
-        } else if self.inspected().is_some() {
+        } else if self.inspecting() {
             Some(side::Right::Fields)
         } else if self.remote.is_none() || self.selection.is_empty() {
             None
@@ -2141,7 +2145,8 @@ impl CanvasView {
                 if e.pressed_button.is_none() {
                     return self.release(cx);
                 }
-                self.drag_to(at);
+                let free = e.modifiers.control || e.modifiers.platform;
+                self.drag_to(at, free);
                 self.hover_at(at);
                 cx.notify();
                 return;
@@ -2340,6 +2345,7 @@ struct Scene {
     handles: Option<usize>,
     /// The selection box being drawn, on the canvas.
     marquee: Option<edit::Rect>,
+    guides: Vec<guides::Guide>,
     /// Frames other clients have selected, and where their pointers are.
     peer_frames: Vec<usize>,
     cursors: Vec<edit::Cursor>,
@@ -2802,6 +2808,7 @@ fn paint_stage(
         {
             elements::paint_marks(m, f, &to_screen, window);
         }
+        guides::paint(&scene.guides, &to_screen, window, cx);
         if let Some(f) = scene.handles.and_then(|i| scene.canvas.frames.get(i)) {
             let r = (f.x, f.y, f.w as f32, f.h as f32);
             for (hx, hy) in edit::handle_points(r) {
@@ -3085,6 +3092,7 @@ impl Render for CanvasView {
                     selected,
                     handles,
                     marquee: self.marquee().filter(|_| presenting.is_none()),
+                    guides: self.guides.clone(),
                     peer_frames,
                     cursors,
                     generation: self.generation,
