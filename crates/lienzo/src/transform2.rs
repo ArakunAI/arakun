@@ -90,8 +90,14 @@ fn sin_cos_degrees(deg: f64) -> (f64, f64) {
 }
 
 /// An angle in degrees (deg, rad, grad, turn; a bare 0).
-fn angle(s: &str) -> Option<f64> {
+pub(crate) fn angle(s: &str) -> Option<f64> {
     let s = s.trim();
+    if s.contains('(') {
+        return match value::parse_len(&degrees_as_px(s), 0.)? {
+            Len::Px(d) => Some(d as f64),
+            _ => None,
+        };
+    }
     let num = |t: &str| t.trim().parse::<f64>().ok();
     if let Some(v) = s.strip_suffix("deg") {
         return num(v);
@@ -106,6 +112,30 @@ fn angle(s: &str) -> Option<f64> {
         return num(v).map(|t| t * 360.);
     }
     num(s).filter(|v| *v == 0.)
+}
+
+/// `s` with every angle in it as that many degrees in px, so that lengths' calc() works
+/// it out.
+pub(crate) fn degrees_as_px(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_digit() || c == '.') {
+        let tail = &rest[start..];
+        let end = tail
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+            .unwrap_or(tail.len());
+        let number = &tail[..end];
+        out.push_str(&rest[..start]);
+        // a number without a unit is a factor
+        let has_unit = number.ends_with(|c: char| c.is_ascii_alphabetic());
+        match angle(number).filter(|_| has_unit) {
+            Some(d) => out.push_str(&format!("{d}px")),
+            None => out.push_str(number),
+        }
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// FloatValueForLength: a percentage of `basis` in float.

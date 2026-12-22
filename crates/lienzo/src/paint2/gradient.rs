@@ -2,8 +2,8 @@
 //!
 //! - Blink (CSSGradientValue::CreateGradient, Gradient::FillSkiaStops) resolves the end
 //!   points / radii, the stop offsets (normalized for repeating gradients) and pads the
-//!   stops to [0, 1]; colors interpolate premultiplied in sRGB, and Gradient::ApplyToFlags
-//!   always sets dither.
+//!   stops to [0, 1]; colors interpolate in sRGB, premultiplied for CSS and not for SVG
+//!   (Gradient::ColorInterpolation), and Gradient::ApplyToFlags always sets dither.
 //! - Skia (SkGradientBaseShader) pins and dedups the positions, treats uniform stops as
 //!   implicit, and appends raster-pipeline stages: seed_shader, the inverse of CTM·local
 //!   matrix concatenated with the points-to-unit matrix, xy_to_radius for radial, the tile
@@ -56,6 +56,11 @@ pub enum Kind {
         size: RadialSize,
         at: (Len, Len),
     },
+    /// from `from` degrees clockwise from the top
+    Conic {
+        from: f32,
+        at: (Len, Len),
+    },
 }
 
 /// A CSS gradient image as specified.
@@ -63,13 +68,58 @@ pub enum Kind {
 pub struct CssGradient {
     pub kind: Kind,
     pub repeating: bool,
-    pub stops: Vec<(Color, Option<Len>)>,
+    /// a stop without a color is a hint: where its neighbours mix evenly
+    pub stops: Vec<(Option<Color>, Option<Len>)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tile {
     Clamp,
     Repeat,
+    Mirror,
+}
+
+/// An SVG gradient's `spreadMethod`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spread {
+    Pad,
+    Repeat,
+    Reflect,
+}
+
+impl From<Spread> for Tile {
+    fn from(s: Spread) -> Tile {
+        match s {
+            Spread::Pad => Tile::Clamp,
+            Spread::Repeat => Tile::Repeat,
+            Spread::Reflect => Tile::Mirror,
+        }
+    }
+}
+
+/// How a point in unit space becomes the gradient's parameter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Geometry {
+    Linear,
+    /// the distance from the center
+    Radial,
+    /// between two circles with one center: the distance, scaled and moved
+    /// (SkConicalGradient::Type::kRadial)
+    Concentric {
+        scale: f32,
+        bias: f32,
+    },
+    /// from a circle to one around it with another center (kFocal, well behaved):
+    /// √(x² + y²) − x · slope + focal
+    Focal {
+        slope: f32,
+        focal: f32,
+    },
+    /// the angle around the center as a fraction of a turn, moved and scaled
+    Sweep {
+        scale: f32,
+        bias: f32,
+    },
 }
 
 /// The Skia-level gradient: the shader Blink asks for, already through SkGradientBaseShader's
@@ -78,7 +128,7 @@ enum Tile {
 pub struct Shader {
     pts_to_unit: Matrix,
     local: Matrix,
-    radial: bool,
+    geometry: Geometry,
     tile: Tile,
     /// unpremultiplied sRGB stop colors
     colors: Vec<[f32; 4]>,
@@ -87,6 +137,8 @@ pub struct Shader {
     opaque: bool,
     /// a degenerate gradient that became a solid color (premultiplied)
     solid: Option<[f32; 4]>,
+    /// the colors mix before they are multiplied by their alpha (SVG)
+    unpremul: bool,
 }
 
 /// Color::ToGradientStopSkColor4f: gfx::SRGBLegacyToSRGB (a double division) and the
@@ -160,6 +212,7 @@ impl CssGradient {
     /// shader's local matrix (image space → the box: SkMatrix::RectToRect).
     pub fn shader(&self, w: f32, h: f32, local: Matrix) -> Shader {
         let repeat = self.repeating;
+        let tile = if repeat { Tile::Repeat } else { Tile::Clamp };
         match &self.kind {
             Kind::Linear(dir) => {
                 let (mut p0, mut p1) = match dir {
@@ -192,16 +245,15 @@ impl CssGradient {
                 };
                 let len = hypot(p1.0 - p0.0, p1.1 - p0.1);
                 let (offsets, colors) = self.resolve_stops(len);
-                let (offsets, range) = normalize(offsets, repeat, false);
+                let (offsets, colors, range) = normalize(offsets, colors, repeat);
                 if let Some((f, l)) = range {
                     let d = (p1.0 - p0.0, p1.1 - p0.1);
                     let base = p0;
                     p0 = (base.0 + d.0 * f, base.1 + d.1 * f);
                     p1 = (base.0 + d.0 * l, base.1 + d.1 * l);
                 }
-                let colors: Vec<[f32; 4]> = colors.into_iter().map(stop_color).collect();
                 let (colors, pos) = fill_skia_stops(&offsets, &colors);
-                Shader::linear(p0, p1, colors, pos, repeat, local)
+                Shader::linear(p0, p1, colors, pos, tile, local)
             }
             Kind::Radial { circle, size, at } => {
                 // Blink resolves lengths with ClampTo<float>: a huge percentage stays finite
@@ -240,56 +292,52 @@ impl CssGradient {
                 let (rx, ry) = (fin(rx), fin(ry));
                 let degenerate = rx == 0. || ry == 0.;
                 let mut r1 = if degenerate { 0. } else { rx };
-                let (offsets, colors) = self.resolve_stops(r1);
-                let mut offsets = offsets;
-                let needs = repeat
-                    || offsets.first().is_some_and(|&o| o < 0.)
-                    || offsets.last().is_some_and(|&o| o > 1.);
+                let (mut offsets, mut colors) = self.resolve_stops(r1);
+                if !repeat {
+                    clamp_negative(&mut offsets, &mut colors);
+                }
+                let (offsets, colors, range) = normalize(offsets, colors, repeat);
                 let mut r0 = 0f32;
-                if needs {
-                    if !repeat && offsets.iter().any(|&o| o < 0.) {
-                        // ClampNegativeOffsets would interpolate a color at 0; not used by
-                        // our designs
-                        eprintln!("paint2: negative radial stop offsets are not supported");
-                        for o in offsets.iter_mut() {
-                            *o = o.max(0.);
-                        }
+                if let Some((f, l)) = range {
+                    // AdjustGradientRadiiForOffsetRange
+                    let (mut a0, mut a1) = (r1 * f, r1 * l);
+                    if a0 < 0. {
+                        let span = a1 - a0;
+                        let shift = span * (-a0 / span).ceil();
+                        a0 += shift;
+                        a1 += shift;
                     }
-                    let (n, range) = normalize(offsets.clone(), repeat, true);
-                    let (f, l) =
-                        range.unwrap_or((*offsets.first().unwrap(), *offsets.last().unwrap()));
-                    if range.is_some() || !repeat {
-                        // AdjustGradientRadiiForOffsetRange
-                        let (mut a0, mut a1) = (r1 * f, r1 * l);
-                        if a0 < 0. {
-                            let span = a1 - a0;
-                            let shift = span * (-a0 / span).ceil();
-                            a0 += shift;
-                            a1 += shift;
-                        }
-                        r0 = a0;
-                        r1 = a1;
-                    }
-                    offsets = n;
+                    r0 = a0;
+                    r1 = a1;
                 }
                 let aspect = if degenerate { 1. } else { rx / ry };
-                let colors: Vec<[f32; 4]> = colors.into_iter().map(stop_color).collect();
                 let (colors, pos) = fill_skia_stops(&offsets, &colors);
                 let mut lm = local;
                 if aspect != 1. {
                     lm = lm.pre_scale_about(1., 1. / aspect, center.0, center.1);
                 }
-                if r0 > DEGENERATE {
-                    eprintln!("paint2: two-point conical gradients are not supported");
-                }
-                Shader::radial(center, r1, colors, pos, repeat, lm)
+                Shader::circles((center, r0), (center, r1), colors, pos, tile, lm)
+            }
+            Kind::Conic { from, at } => {
+                let center = (position(at.0, w), position(at.1, h));
+                let (offsets, colors) = self.resolve_stops(0.);
+                let (offsets, colors, range) = normalize(offsets, colors, repeat);
+                let (first, last) = range.unwrap_or((0., 1.));
+                let (colors, pos) = fill_skia_stops(&offsets, &colors);
+                // Skia's sweep starts at the x axis, not the top
+                let turn = (from - 90.) * (std::f32::consts::PI / 180.);
+                let snap = |v: f32| if v.abs() <= NEARLY { 0. } else { v };
+                let turned =
+                    Matrix::sin_cos(snap(turn.sin()), snap(turn.cos()), center.0, center.1);
+                let lm = Matrix::concat(&local, &turned);
+                Shader::sweep(center, 360. * first, 360. * last, colors, pos, tile, lm)
             }
         }
     }
 
     /// CSSGradientValue::AddStops for resolved colors: offsets in gradient-length units,
-    /// monotonic, unspecified runs spread evenly.
-    fn resolve_stops(&self, length: f32) -> (Vec<f32>, Vec<Color>) {
+    /// monotonic, unspecified runs spread evenly, the hints turned into stops.
+    fn resolve_stops(&self, length: f32) -> (Vec<f32>, Vec<[f32; 4]>) {
         let n = self.stops.len();
         let mut off = vec![0f32; n];
         let mut spec = vec![false; n];
@@ -344,33 +392,119 @@ impl CssGradient {
                 i += 1;
             }
         }
-        (off, self.stops.iter().map(|s| s.0).collect())
+        let colors: Vec<Option<[f32; 4]>> =
+            self.stops.iter().map(|s| s.0.map(stop_color)).collect();
+        replace_hints(&off, &colors)
+    }
+}
+
+/// Blink's Blend of two colors: premultiplied.
+fn blend(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    let (pa, pb) = (premul(a), premul(b));
+    let m = [0, 1, 2, 3].map(|i| pa[i] + (pb[i] - pa[i]) * t);
+    if m[3] <= 0. {
+        return [0.; 4];
+    }
+    [m[0] / m[3], m[1] / m[3], m[2] / m[3], m[3]]
+}
+
+/// ReplaceColorHintsWithColorStops: a hint off the middle becomes nine stops on the curve
+/// css-images gives it.
+fn replace_hints(off: &[f32], colors: &[Option<[f32; 4]>]) -> (Vec<f32>, Vec<[f32; 4]>) {
+    let (mut o, mut c) = (Vec::with_capacity(off.len()), Vec::with_capacity(off.len()));
+    for i in 0..off.len() {
+        if let Some(color) = colors[i] {
+            o.push(off[i]);
+            c.push(color);
+            continue;
+        }
+        // the parser keeps a color on both sides of a hint
+        let (Some(Some(from)), Some(Some(to))) = (
+            i.checked_sub(1).and_then(|k| colors.get(k)),
+            colors.get(i + 1),
+        ) else {
+            continue;
+        };
+        let (left, right) = (off[i] - off[i - 1], off[i + 1] - off[i]);
+        if nearly(left, right) {
+            continue;
+        }
+        if nearly(left, 0.) || nearly(right, 0.) {
+            o.push(off[i]);
+            c.push(if nearly(left, 0.) { *to } else { *from });
+            continue;
+        }
+        let at: [f32; 9] = std::array::from_fn(|y| {
+            let k = y as f32;
+            match (left > right, y) {
+                (true, 0..7) => off[i - 1] + left * (7. + k) / 13.,
+                (true, _) => off[i] + right * (k - 6.) / 3.,
+                (false, 0..2) => off[i - 1] + left * (k + 1.) / 3.,
+                (false, _) => off[i] + right * (k - 2.) / 13.,
+            }
+        });
+        let total = left + right;
+        let power = 0.5f32.ln() / (left / total).ln();
+        for t in at {
+            let weight = ((t - off[i - 1]) / total).powf(power);
+            o.push(t);
+            c.push(if weight.is_finite() {
+                blend(*from, *to, weight)
+            } else {
+                *from
+            });
+        }
+    }
+    (o, c)
+}
+
+fn nearly(a: f32, b: f32) -> bool {
+    (a - b).abs() <= NEARLY
+}
+
+/// ClampNegativeOffsets: a radial gradient that doesn't repeat starts at its center, with
+/// the color its stops have there.
+fn clamp_negative(off: &mut [f32], colors: &mut [[f32; 4]]) {
+    let mut last = 0f32;
+    for i in 0..off.len() {
+        if off[i] >= 0. {
+            if i > 0 && last < 0. {
+                colors[i - 1] = blend(colors[i - 1], colors[i], -last / (off[i] - last));
+            }
+            return;
+        }
+        last = off[i];
+        off[i] = 0.;
     }
 }
 
 /// NormalizeAndAddStops when RequiresStopsNormalization holds (repeating, or offsets outside
-/// [0, 1]); returns the offsets and the (first, last) range the geometry must be fitted to.
-fn normalize(off: Vec<f32>, repeat: bool, radial: bool) -> (Vec<f32>, Option<(f32, f32)>) {
-    let needs =
-        repeat || off.first().is_some_and(|&o| o < 0.) || off.last().is_some_and(|&o| o > 1.);
-    if !needs || off.is_empty() {
-        return (off, None);
+/// [0, 1]); returns the stops and the (first, last) range the geometry must be fitted to.
+fn normalize(
+    off: Vec<f32>,
+    colors: Vec<[f32; 4]>,
+    repeat: bool,
+) -> (Vec<f32>, Vec<[f32; 4]>, Option<(f32, f32)>) {
+    let (Some(&first), Some(&last)) = (off.first(), off.last()) else {
+        return (off, colors, None);
+    };
+    if !repeat && first >= 0. && last <= 1. {
+        return (off, colors, None);
     }
-    let _ = radial;
-    let (first, last) = (off[0], *off.last().unwrap());
     let span = (last - first).max(0.).min(f32::MAX);
-    if span.abs() < f32::EPSILON {
+    if span < f32::EPSILON {
+        // every stop in one place: the last color repeated, or the first and the last on
+        // each side of it
         let c = first.clamp(0., 1.);
-        // the colors are picked by the caller's color list: first and last
-        let v = if repeat { vec![c] } else { vec![c, c] };
-        eprintln!("paint2: coincident gradient stops are not supported");
-        return (v, None);
+        let ends = [colors[0], colors[colors.len() - 1]];
+        let keep = if repeat { &ends[1..] } else { &ends[..] };
+        return (vec![c; keep.len()], keep.to_vec(), None);
     }
     let n = off
         .iter()
         .map(|&o| (o - first).min(f32::MAX) / span)
         .collect();
-    (n, Some((first, last)))
+    (n, colors, Some((first, last)))
 }
 
 /// Gradient::FillSkiaStops: stops padded to 0 and 1 with copies of the end colors.
@@ -390,6 +524,16 @@ fn fill_skia_stops(off: &[f32], colors: &[[f32; 4]]) -> (Vec<[f32; 4]>, Vec<f32>
         c.push(*c.last().unwrap());
     }
     (c, p)
+}
+
+/// An SVG gradient's stops: the colors take the stops' own float alphas.
+fn svg_stops(offsets: &[f32], colors: &[Color], alphas: &[f32]) -> (Vec<[f32; 4]>, Vec<f32>) {
+    let stops: Vec<[f32; 4]> = colors
+        .iter()
+        .zip(alphas)
+        .map(|(&c, &a)| [stop_color(c)[0], stop_color(c)[1], stop_color(c)[2], a])
+        .collect();
+    fill_skia_stops(offsets, &stops)
 }
 
 fn radius_to_side(p: Pt, w: f32, h: f32, circle: bool, cmp: fn(f32, f32) -> bool) -> (f32, f32) {
@@ -429,6 +573,18 @@ fn radius_to_corner(p: Pt, w: f32, h: f32, circle: bool, cmp: fn(f32, f32) -> bo
     (a, a / ar)
 }
 
+/// average_gradient_color: what a gradient without room repeats to, each stretch weighed by
+/// its length (the stops cover [0, 1]).
+fn average(colors: &[[f32; 4]], pos: &[f32]) -> [f32; 4] {
+    let mut sum = [0f32; 4];
+    for (c, p) in colors.windows(2).zip(pos.windows(2)) {
+        let p0 = p[0].clamp(0., 1.);
+        let w = p[1].clamp(p0, 1.) - p0;
+        sum = std::array::from_fn(|i| sum[i] + 0.5 * w * (c[0][i] + c[1][i]));
+    }
+    sum
+}
+
 impl Shader {
     /// An SVG linearGradient (Gradient::CreateLinear with the element's stops, already
     /// clamped and monotonic): padded to [0, 1] like CSS stops, pad or repeat spread.
@@ -441,16 +597,93 @@ impl Shader {
         offsets: &[f32],
         colors: &[Color],
         alphas: &[f32],
-        repeat: bool,
+        spread: Spread,
         local: Matrix,
     ) -> Shader {
-        let stops: Vec<[f32; 4]> = colors
-            .iter()
-            .zip(alphas)
-            .map(|(&c, &a)| [stop_color(c)[0], stop_color(c)[1], stop_color(c)[2], a])
-            .collect();
-        let (colors, pos) = fill_skia_stops(offsets, &stops);
-        Shader::linear(p0, p1, colors, pos, repeat, local)
+        let (colors, pos) = svg_stops(offsets, colors, alphas);
+        Shader {
+            unpremul: true,
+            ..Shader::linear(p0, p1, colors, pos, spread.into(), local)
+        }
+    }
+
+    /// An SVG radialGradient (Gradient::CreateRadial): from the focal circle to the end
+    /// circle, each a center and a radius.
+    pub fn svg_radial(
+        from: (Pt, f32),
+        to: (Pt, f32),
+        offsets: &[f32],
+        colors: &[Color],
+        alphas: &[f32],
+        spread: Spread,
+        local: Matrix,
+    ) -> Shader {
+        let (colors, pos) = svg_stops(offsets, colors, alphas);
+        Shader {
+            unpremul: true,
+            ..Shader::circles(from, to, colors, pos, spread.into(), local)
+        }
+    }
+
+    /// SkGradientShader::MakeTwoPointConical.
+    fn circles(
+        (p0, r0): (Pt, f32),
+        (p1, r1): (Pt, f32),
+        colors: Vec<[f32; 4]>,
+        pos: Vec<f32>,
+        tile: Tile,
+        local: Matrix,
+    ) -> Shader {
+        let (dx, dy) = (p1.0 - p0.0, p1.1 - p0.1);
+        let d = hypot(dx, dy);
+        if d <= DEGENERATE {
+            if r0 <= DEGENERATE || (r1 - r0).abs() <= DEGENERATE {
+                return Shader::radial(p1, r1, colors, pos, tile, local);
+            }
+            let far = r0.max(r1);
+            let inv = 1. / far;
+            let m = Matrix::scale_translate(inv, inv, -p1.0 * inv, -p1.1 * inv);
+            let g = Geometry::Concentric {
+                scale: far / (r1 - r0),
+                bias: -r0 / (r1 - r0),
+            };
+            return Shader::new(m, g, colors, pos, tile, local);
+        }
+        // a start circle that touches the end circle or leaves it makes a cone; it is
+        // moved back inside, as SVG 1.1 has it
+        let room = (r1 - r0) * 0.999;
+        if room <= 0. {
+            return Shader::degenerate(&colors, &pos, tile, local);
+        }
+        let k = if d < room { 1. } else { room / d };
+        let (dx, dy, d) = (dx * k, dy * k, d * k);
+        let start = (p1.0 - dx, p1.1 - dy);
+        // MapToUnitX: the centers onto (0, 0) and (1, 0)
+        let (a, b) = (dx / (d * d), dy / (d * d));
+        let unit = Matrix([
+            a,
+            b,
+            -(start.0 * a + start.1 * b),
+            -b,
+            a,
+            start.0 * b - start.1 * a,
+            0.,
+            0.,
+            1.,
+        ]);
+        // FocalData::set: the point both circles shrink to onto the origin
+        let focal = (r0 / d) / ((r0 - r1) / d);
+        let s = 1. - focal;
+        let r = r1 / d / s;
+        let m = unit
+            .post_translate(-focal, 0.)
+            .post_scale(1. / s, 1. / s)
+            .post_scale(r / (r * r - 1.) * s, s / (r * r - 1.).sqrt());
+        let g = Geometry::Focal {
+            slope: 1. / r,
+            focal,
+        };
+        Shader::new(m, g, colors, pos, tile, local)
     }
 
     fn linear(
@@ -458,14 +691,14 @@ impl Shader {
         p1: Pt,
         colors: Vec<[f32; 4]>,
         pos: Vec<f32>,
-        repeat: bool,
+        tile: Tile,
         local: Matrix,
     ) -> Shader {
         // SkPoint::length
         let (vx, vy) = (p1.0 - p0.0, p1.1 - p0.1);
         let mag = (vx * vx + vy * vy).sqrt();
         if mag.abs() <= DEGENERATE {
-            return Shader::degenerate(&colors, repeat, local);
+            return Shader::degenerate(&colors, &pos, tile, local);
         }
         // pts_to_unit_matrix
         let inv = if mag != 0. { 1. / mag } else { 0. };
@@ -473,7 +706,7 @@ impl Shader {
         let m = Matrix::sin_cos(-uy, ux, p0.0, p0.1)
             .post_translate(-p0.0, -p0.1)
             .post_scale(inv, inv);
-        Shader::new(m, false, colors, pos, repeat, local)
+        Shader::new(m, Geometry::Linear, colors, pos, tile, local)
     }
 
     fn radial(
@@ -481,46 +714,78 @@ impl Shader {
         r: f32,
         colors: Vec<[f32; 4]>,
         pos: Vec<f32>,
-        repeat: bool,
+        tile: Tile,
         local: Matrix,
     ) -> Shader {
         if r.abs() <= DEGENERATE {
-            return Shader::degenerate(&colors, repeat, local);
+            return Shader::degenerate(&colors, &pos, tile, local);
         }
         // rad_to_unit_matrix
         let inv = 1. / r;
         let m = Matrix::scale_translate(inv, inv, -center.0 * inv, -center.1 * inv);
-        Shader::new(m, true, colors, pos, repeat, local)
+        Shader::new(m, Geometry::Radial, colors, pos, tile, local)
+    }
+
+    /// SkGradientShader::MakeSweep from `a0` to `a1` degrees.
+    fn sweep(
+        center: Pt,
+        a0: f32,
+        a1: f32,
+        colors: Vec<[f32; 4]>,
+        pos: Vec<f32>,
+        tile: Tile,
+        local: Matrix,
+    ) -> Shader {
+        if (a1 - a0).abs() <= DEGENERATE {
+            if tile == Tile::Clamp && a1 > DEGENERATE {
+                // the first color up to the angle, then the last
+                let (first, last) = (colors[0], colors[colors.len() - 1]);
+                let (colors, pos) = (vec![first, first, last], vec![0., 1., 1.]);
+                return Shader::sweep(center, 0., a1, colors, pos, tile, local);
+            }
+            return Shader::degenerate(&colors, &pos, tile, local);
+        }
+        let whole = a0 <= 0. && a1 >= 360.;
+        let tile = if whole { Tile::Clamp } else { tile };
+        let (t0, t1) = (a0 / 360., a1 / 360.);
+        let scale = 1. / (t1 - t0);
+        let geometry = Geometry::Sweep {
+            scale,
+            bias: scale * -t0,
+        };
+        let m = Matrix::translate(-center.0, -center.1);
+        Shader::new(m, geometry, colors, pos, tile, local)
     }
 
     /// MakeDegenerateGradient: clamp keeps the last color; repeat averages the stops.
-    fn degenerate(colors: &[[f32; 4]], repeat: bool, local: Matrix) -> Shader {
-        if repeat {
-            eprintln!("paint2: degenerate repeating gradients are not supported");
-        }
-        let c = *colors.last().unwrap();
+    fn degenerate(colors: &[[f32; 4]], pos: &[f32], tile: Tile, local: Matrix) -> Shader {
+        let c = if tile == Tile::Clamp {
+            colors[colors.len() - 1]
+        } else {
+            average(colors, pos)
+        };
         Shader {
             pts_to_unit: Matrix::I,
             local,
-            radial: false,
+            geometry: Geometry::Linear,
             tile: Tile::Clamp,
             colors: vec![c],
             positions: None,
             opaque: c[3] == 1.,
             solid: Some(premul(c)),
+            unpremul: false,
         }
     }
 
     /// SkGradientBaseShader::SkGradientBaseShader with explicit positions.
     fn new(
         pts_to_unit: Matrix,
-        radial: bool,
+        geometry: Geometry,
         colors_in: Vec<[f32; 4]>,
         pos: Vec<f32>,
-        repeat: bool,
+        tile: Tile,
         local: Matrix,
     ) -> Shader {
-        let tile = if repeat { Tile::Repeat } else { Tile::Clamp };
         let first_implicit = pos[0] > 0.;
         let mut last_implicit = *pos.last().unwrap() != 1.;
         let mut colors = vec![];
@@ -584,17 +849,14 @@ impl Shader {
         Shader {
             pts_to_unit,
             local,
-            radial,
+            geometry,
             tile,
             colors: out_c,
             positions,
             opaque,
             solid: None,
+            unpremul: false,
         }
-    }
-
-    pub fn is_opaque(&self) -> bool {
-        self.opaque
     }
 }
 
@@ -629,10 +891,12 @@ enum Fill {
 #[derive(Clone, Debug)]
 pub struct Pipeline {
     matrix: Stage,
-    radial: bool,
+    geometry: Geometry,
     tile: Option<Tile>,
     fill: Fill,
     pub opaque: bool,
+    /// a premul stage after the colors
+    premul: bool,
 }
 
 fn sub4(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
@@ -645,10 +909,11 @@ impl Pipeline {
         if let Some(c) = s.solid {
             return Pipeline {
                 matrix: Stage::None,
-                radial: false,
+                geometry: Geometry::Linear,
                 tile: None,
                 fill: Fill::Solid(c),
                 opaque: s.opaque,
+                premul: false,
             };
         }
         // MatrixRec::apply: postInv · (ctm · local)⁻¹
@@ -657,41 +922,58 @@ impl Pipeline {
         let Some(inv) = total.invert() else {
             return Pipeline {
                 matrix: Stage::None,
-                radial: false,
+                geometry: Geometry::Linear,
                 tile: None,
                 fill: Fill::Solid([0.; 4]),
                 opaque: false,
+                premul: false,
             };
         };
         let matrix = Stage::new(&Matrix::concat(&s.pts_to_unit, &inv));
         let tile = match s.tile {
-            Tile::Repeat => Some(Tile::Repeat),
             Tile::Clamp => s.positions.is_none().then_some(Tile::Clamp),
+            tile => Some(tile),
         };
         // SkColor4fXformer: sRGB to sRGB is the identity, then premul
-        let pm: Vec<[f32; 4]> = s.colors.iter().map(|&c| premul(c)).collect();
-        let fill = append_fill(&pm, s.positions.as_deref());
+        let late = s.unpremul && !s.opaque;
+        let of = |&c: &[f32; 4]| if late { c } else { premul(c) };
+        let colors: Vec<[f32; 4]> = s.colors.iter().map(of).collect();
+        let fill = append_fill(&colors, s.positions.as_deref());
         Pipeline {
             matrix,
-            radial: s.radial,
+            geometry: s.geometry,
             tile,
             fill,
             opaque: s.opaque,
+            premul: late,
         }
     }
 
     /// The shader's premultiplied color at device pixel (x, y), before dither.
     #[inline]
     fn shade(&self, x: i32, y: i32) -> [f32; 4] {
+        let c = self.color(x, y);
+        if self.premul { premul(c) } else { c }
+    }
+
+    #[inline]
+    fn color(&self, x: i32, y: i32) -> [f32; 4] {
         let (mut r, g) = self.matrix.apply(x as f32 + 0.5, y as f32 + 0.5);
-        if self.radial {
-            let (x2, y2) = (r * r, g * g);
-            r = (x2 + y2).sqrt();
+        let length = |x: f32, y: f32| (x * x + y * y).sqrt();
+        match self.geometry {
+            Geometry::Linear => {}
+            Geometry::Radial => r = length(r, g),
+            Geometry::Concentric { scale, bias } => r = mad(length(r, g), scale, bias),
+            Geometry::Focal { slope, focal } => r = length(r, g) - r * slope + focal,
+            Geometry::Sweep { scale, bias } => r = mad(unit_angle(r, g), scale, bias),
         }
         let clamp01 = |v: f32| v.max(0.).min(1.);
         match self.tile {
             Some(Tile::Clamp) => r = clamp01(r),
             Some(Tile::Repeat) => r = clamp01(r - r.floor()),
+            Some(Tile::Mirror) => {
+                r = clamp01(((r - 1.) - 2. * ((r - 1.) * 0.5).floor() - 1.).abs())
+            }
             None => {}
         }
         let t = r;
@@ -723,6 +1005,26 @@ impl Pipeline {
             }
         }
     }
+}
+
+/// The xy_to_unit_angle stage: atan2 as a fraction of a turn, by a polynomial.
+fn unit_angle(x: f32, y: f32) -> f32 {
+    let (ax, ay) = (x.abs(), y.abs());
+    let slope = ax.min(ay) / ax.max(ay);
+    let s = slope * slope;
+    let p = mad(s, -7.054_738_2e-3, 2.476_102e-2);
+    let p = mad(s, p, -5.185_397e-2);
+    let mut phi = slope * mad(s, p, 0.159_121_17);
+    if ax < ay {
+        phi = 0.25 - phi;
+    }
+    if x < 0. {
+        phi = 0.5 - phi;
+    }
+    if y < 0. {
+        phi = 1. - phi;
+    }
+    if phi.is_nan() { 0. } else { phi }
 }
 
 /// SkGradientBaseShader::AppendGradientFillStages
@@ -963,12 +1265,16 @@ mod tests {
         assert!((p1.0 - 10.).abs() < 1e-5 && (p1.1 - 0.).abs() < 1e-5);
     }
 
+    fn made(colors: Vec<[f32; 4]>, pos: Vec<f32>, local: Matrix) -> Shader {
+        Shader::new(Matrix::I, Geometry::Linear, colors, pos, Tile::Clamp, local)
+    }
+
     #[test]
     fn uniform_stops_become_implicit() {
         let c = vec![[0., 0., 0., 1.], [1., 1., 1., 1.]];
-        let s = Shader::new(Matrix::I, false, c.clone(), vec![0., 1.], false, Matrix::I);
+        let s = made(c.clone(), vec![0., 1.], Matrix::I);
         assert!(s.positions.is_none() && s.opaque);
-        let s = Shader::new(Matrix::I, false, c, vec![0., 0.3], false, Matrix::I);
+        let s = made(c, vec![0., 0.3], Matrix::I);
         assert_eq!(s.positions.as_deref(), Some(&[0., 0.3, 1.][..]));
         assert_eq!(s.colors.len(), 3);
     }
@@ -976,14 +1282,7 @@ mod tests {
     #[test]
     fn non_invertible_matrix_draws_nothing() {
         let c = vec![[0., 0.5, 0., 1.], [0., 0.5, 0., 1.]];
-        let s = Shader::new(
-            Matrix::I,
-            false,
-            c,
-            vec![0., 1.],
-            false,
-            Matrix::scale_translate(0., 0., 0., 0.),
-        );
+        let s = made(c, vec![0., 1.], Matrix::scale_translate(0., 0., 0., 0.));
         let p = Pipeline::new(&s, &Matrix::I);
         assert!(!p.opaque);
         assert_eq!(p.shade(3, 3), [0.; 4]);

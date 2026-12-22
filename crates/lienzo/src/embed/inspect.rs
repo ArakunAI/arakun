@@ -20,7 +20,7 @@ use crate::layout2::{FragKind, Lu};
 use crate::render2::{HitRec, Snapshot};
 use crate::style::{Computed, Display, Position};
 use crate::transform2::Affine;
-use crate::value::{Color, Image, Len};
+use crate::value::{Color, Image, Len, Stop};
 
 /// An element of the page's document, by its place in document order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -773,14 +773,14 @@ impl Page {
         out.push(("background-color", fmt_color(s.background_color)));
         out.push((
             "background-image",
-            if s.background_images.is_empty() {
-                "none".into()
-            } else {
-                s.background_images
-                    .iter()
+            if s.background.has_image() {
+                s.background
+                    .images()
                     .map(image_summary)
                     .collect::<Vec<_>>()
                     .join(", ")
+            } else {
+                "none".into()
             },
         ));
         out.push((
@@ -1255,28 +1255,51 @@ fn fmt_color(c: Color) -> String {
 }
 
 fn image_summary(i: &Image) -> String {
+    let gradient = |repeating: bool, kind: &str, shape: String, stops: &[Stop]| {
+        let mut args = vec![shape];
+        args.extend(stops.iter().filter_map(|s| s.color).map(fmt_color));
+        args.retain(|a| !a.is_empty());
+        let again = if repeating { "repeating-" } else { "" };
+        format!("{again}{kind}-gradient({})", args.join(", "))
+    };
     match i {
         Image::Linear {
             angle,
             stops,
             repeating,
+            corner,
+        } => {
+            let shape = match corner {
+                Some((right, bottom)) => format!(
+                    "to {} {}",
+                    if *bottom { "bottom" } else { "top" },
+                    if *right { "right" } else { "left" }
+                ),
+                None => format!("{}deg", num(*angle)),
+            };
+            gradient(*repeating, "linear", shape, stops)
+        }
+        Image::Radial {
+            circle,
+            stops,
+            repeating,
             ..
         } => {
-            let s: Vec<String> = stops.iter().map(|s| fmt_color(s.color)).collect();
-            format!(
-                "{}linear-gradient({}deg, {})",
-                if *repeating { "repeating-" } else { "" },
-                num(*angle),
-                s.join(", ")
-            )
+            let shape = if *circle { "circle" } else { "ellipse" };
+            gradient(*repeating, "radial", shape.into(), stops)
         }
-        Image::Radial { circle, stops, .. } => {
-            let s: Vec<String> = stops.iter().map(|s| fmt_color(s.color)).collect();
-            format!(
-                "radial-gradient({}, {})",
-                if *circle { "circle" } else { "ellipse" },
-                s.join(", ")
-            )
+        Image::Conic {
+            from,
+            stops,
+            repeating,
+            ..
+        } => {
+            let shape = if *from == 0. {
+                String::new()
+            } else {
+                format!("from {}deg", num(*from))
+            };
+            gradient(*repeating, "conic", shape, stops)
         }
         Image::Url(u) => {
             let short = if u.starts_with("data:") {

@@ -1,6 +1,8 @@
 //! Parsing of the CSS values lienzo's dialect allows: lengths, colors, gradients,
 //! shadows. Anything outside the dialect parses to `None` and the declaration is dropped.
 
+use crate::transform2::{angle, degrees_as_px};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {
     pub r: f32,
@@ -47,16 +49,6 @@ impl Color {
             a: self.a * k,
             ..self
         }
-    }
-
-    pub fn to_skia(self) -> tiny_skia::Color {
-        tiny_skia::Color::from_rgba(
-            self.r.clamp(0., 1.),
-            self.g.clamp(0., 1.),
-            self.b.clamp(0., 1.),
-            self.a.clamp(0., 1.),
-        )
-        .unwrap_or(tiny_skia::Color::TRANSPARENT)
     }
 }
 
@@ -1047,14 +1039,27 @@ pub fn parse_color(s: &str) -> Option<Color> {
     })
 }
 
-#[derive(Clone, Debug)]
+/// A gradient's color stop, or a color hint between two of them.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stop {
-    pub color: Color,
+    /// None: a hint, the point where its neighbours mix evenly
+    pub color: Option<Color>,
     /// where along the gradient line, when given: a percentage or a length
     pub pos: Option<Len>,
 }
 
-#[derive(Clone, Debug)]
+/// How far a radial gradient reaches.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RadialSize {
+    ClosestSide,
+    ClosestCorner,
+    FarthestSide,
+    FarthestCorner,
+    /// a circle's radius, or an ellipse's two
+    Explicit(Len, Option<Len>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Image {
     /// angle in degrees, CSS convention (0 = to top, 90 = to right)
     /// `corner`: `to <x> <y>` as (right, bottom), whose angle depends on the box
@@ -1064,12 +1069,21 @@ pub enum Image {
         repeating: bool,
         corner: Option<(bool, bool)>,
     },
-    /// ellipse at `at` (fractions of the box); `circle` when true
+    /// ellipse at `at`; `circle` when true
     Radial {
-        at: (f32, f32),
+        at: (Len, Len),
         circle: bool,
-        size: Option<(Len, Len)>,
+        size: RadialSize,
         stops: Vec<Stop>,
+        repeating: bool,
+    },
+    /// around `at` from `from` degrees (0 = the top), clockwise; stops as percentages of a
+    /// turn
+    Conic {
+        from: f32,
+        at: (Len, Len),
+        stops: Vec<Stop>,
+        repeating: bool,
     },
     Url(String),
 }
@@ -1101,6 +1115,14 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     if space.is_empty() || space == "srgb" || stops.len() < 2 {
         return stops;
     }
+    // hints keep the sRGB mix
+    let Some(colors) = stops
+        .iter()
+        .map(|s| s.color)
+        .collect::<Option<Vec<Color>>>()
+    else {
+        return stops;
+    };
     let as_calc = |l: Len| match l {
         Len::Pct(p) => (p, 0.),
         Len::Px(v) => (0., v),
@@ -1142,16 +1164,15 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     for k in 0..n {
         let p = pos[k].unwrap();
         out.push(Stop {
-            color: stops[k].color,
+            color: Some(colors[k]),
             pos: Some(len(p)),
         });
         if k + 1 < n {
             let q = pos[k + 1].unwrap();
             for step in 1..16 {
                 let t = step as f32 / 16.;
-                let color = mix_in(&stops[k].color, &stops[k + 1].color, t, space, hue);
                 out.push(Stop {
-                    color,
+                    color: Some(mix_in(&colors[k], &colors[k + 1], t, space, hue)),
                     pos: Some(len((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t))),
                 });
             }
@@ -1160,167 +1181,211 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
     out
 }
 
-fn parse_stops(parts: &[String]) -> Option<Vec<Stop>> {
-    let mut stops = Vec::new();
+/// The color stops and hints of a gradient; `angles`: a conic one's, whose positions come out
+/// as percentages of a turn.
+fn parse_stops(
+    parts: &[String],
+    angles: bool,
+    font_size: f32,
+    color: impl Fn(&str) -> Option<Color>,
+) -> Option<Vec<Stop>> {
+    let place = |t: &str| {
+        if angles && let Some(a) = angle(t) {
+            return Some(Len::Pct((a / 3.6) as f32));
+        }
+        let t = if angles { &degrees_as_px(t) } else { t };
+        match parse_len(t, font_size)? {
+            Len::Px(_) if angles => None,
+            Len::Calc(p, degrees) if angles => Some(Len::Pct(p + degrees / 3.6)),
+            l @ (Len::Px(_) | Len::Pct(_) | Len::Calc(..)) => Some(l),
+            Len::Auto | Len::Size(_) => None,
+        }
+    };
+    let mut stops: Vec<Stop> = Vec::new();
     for p in parts {
         let toks = tokens(p);
-        let color = parse_color(toks.first()?)?;
-        let positions: Vec<Option<Len>> = toks[1..].iter().map(|t| parse_len(t, 16.)).collect();
-        if positions.is_empty() {
-            stops.push(Stop { color, pos: None });
-        }
-        for pos in positions {
-            stops.push(Stop { color, pos });
+        let (color, at) = match color(toks.first()?) {
+            Some(c) => (Some(c), &toks[1..]),
+            None => (None, &toks[..]),
+        };
+        let at: Vec<Len> = at.iter().map(|t| place(t)).collect::<Option<_>>()?;
+        match (color, &at[..]) {
+            (Some(_), []) => stops.push(Stop { color, pos: None }),
+            (Some(_), [_] | [_, _]) => {
+                stops.extend(at.iter().map(|&l| Stop {
+                    color,
+                    pos: Some(l),
+                }));
+            }
+            // a hint sits between two colors
+            (None, [l]) if stops.last().is_some_and(|s| s.color.is_some()) => stops.push(Stop {
+                color,
+                pos: Some(*l),
+            }),
+            _ => return None,
         }
     }
-    (stops.len() >= 2).then_some(stops)
+    (stops.len() >= 2 && stops.last()?.color.is_some()).then_some(stops)
 }
 
-pub fn parse_image(s: &str) -> Option<Image> {
-    let s = s.trim();
-    if let Some(inner) = s.strip_prefix("url(").and_then(|r| r.strip_suffix(')')) {
-        return Some(Image::Url(
-            inner
-                .trim()
-                .trim_matches(|c| c == '"' || c == '\'')
-                .to_string(),
-        ));
+/// A linear gradient's angle, or the corner it runs to as (right, bottom).
+fn linear_direction(s: &str) -> Option<(f32, Option<(bool, bool)>)> {
+    if s.is_empty() {
+        return Some((180., None));
     }
-    let (repeating, rest) = match s.strip_prefix("repeating-") {
-        Some(r) => (true, r),
-        None => (false, s),
+    let Some(to) = s.strip_prefix("to ") else {
+        return Some((angle(s)? as f32, None));
     };
-    if let Some(inner) = rest
-        .strip_prefix("linear-gradient(")
-        .and_then(|r| r.strip_suffix(')'))
-    {
-        let mut parts: Vec<String> = split_top(inner, ',')
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .collect();
-        let (first, (space, hue)) = interpolation(parts.first()?);
-        if first.is_empty() {
-            parts.remove(0);
-        } else {
-            parts[0] = first;
-        }
-        let first = parts.first()?;
-        let mut corner = None;
-        let (angle, stops_from) = if let Some(d) = first.strip_suffix("deg") {
-            (d.trim().parse().ok()?, 1)
-        } else if let Some(dir) = first.strip_prefix("to ") {
-            let a = match dir.trim() {
-                "top" => 0.,
-                "right" => 90.,
-                "bottom" => 180.,
-                "left" => 270.,
-                "top right" | "right top" => 45.,
-                "bottom right" | "right bottom" => 135.,
-                "bottom left" | "left bottom" => 225.,
-                "top left" | "left top" => 315.,
-                _ => 180.,
-            };
-            if a % 90. != 0. {
-                corner = Some((a < 180., a > 90. && a < 270.));
-            }
-            (a, 1)
-        } else {
-            (180., 0)
+    let (mut right, mut bottom) = (None, None);
+    for t in to.split_whitespace() {
+        let (axis, end) = match t {
+            "left" => (&mut right, false),
+            "right" => (&mut right, true),
+            "top" => (&mut bottom, false),
+            "bottom" => (&mut bottom, true),
+            _ => return None,
         };
-        let stops = stops_in_space(parse_stops(&parts[stops_from..])?, &space, &hue);
-        return Some(Image::Linear {
-            angle,
-            stops,
-            repeating,
-            corner,
-        });
-    }
-    if let Some(inner) = rest
-        .strip_prefix("radial-gradient(")
-        .and_then(|r| r.strip_suffix(')'))
-    {
-        let mut parts: Vec<String> = split_top(inner, ',')
-            .into_iter()
-            .map(|p| p.trim().to_string())
-            .collect();
-        let (first, (space, hue)) = interpolation(parts.first()?);
-        if first.is_empty() {
-            parts.remove(0);
-        } else {
-            parts[0] = first;
+        if axis.replace(end).is_some() {
+            return None;
         }
-        let first = parts.first()?;
-        let starts_with_color = parse_color(tokens(first).first()?).is_some();
-        let (mut at, mut circle, mut size) = ((0.5, 0.5), false, None);
-        let stops_from = if starts_with_color {
-            0
-        } else {
-            let (shape, pos) = match first.split_once(" at ") {
-                Some((a, b)) => (a.trim().to_string(), Some(b.trim().to_string())),
-                None if first.starts_with("at ") => (String::new(), Some(first[3..].to_string())),
-                None => (first.clone(), None),
-            };
-            circle = shape.contains("circle");
-            let dims: Vec<Len> = tokens(&shape)
-                .iter()
-                .filter_map(|t| parse_len(t, 16.))
-                .collect();
-            if dims.len() == 2 {
-                size = Some((dims[0], dims[1]));
-            } else if dims.len() == 1 {
-                size = Some((dims[0], dims[0]));
-                circle = true;
-            }
-            if let Some(pos) = pos {
-                at = parse_position(&pos);
-            }
-            1
-        };
-        let stops = stops_in_space(parse_stops(&parts[stops_from..])?, &space, &hue);
-        return Some(Image::Radial {
-            at,
-            circle,
-            size,
-            stops,
-        });
     }
-    None
+    match (right, bottom) {
+        (Some(r), Some(b)) => Some((0., Some((r, b)))),
+        (Some(r), None) => Some((if r { 90. } else { 270. }, None)),
+        (None, Some(b)) => Some((if b { 180. } else { 0. }, None)),
+        (None, None) => None,
+    }
 }
 
-/// `background-position`-like keywords and percentages, as fractions of the box.
-pub fn parse_position(s: &str) -> (f32, f32) {
+const CENTER: (Len, Len) = (Len::Pct(50.), Len::Pct(50.));
+
+/// A radial gradient's `[<shape> || <size>]? [at <position>]?`.
+fn radial_shape(s: &str, font_size: f32) -> Option<(bool, RadialSize, (Len, Len))> {
     let toks = tokens(s);
-    let frac = |t: &str, horizontal: bool| -> Option<f32> {
-        Some(match t {
-            "left" | "top" => 0.,
-            "right" | "bottom" => 1.,
-            "center" => 0.5,
-            // a zero length is 0% whatever the box
-            "0" | "0px" => 0.,
-            _ => {
-                let _ = horizontal;
-                t.strip_suffix('%')?.parse::<f32>().ok()? / 100.
-            }
-        })
+    let at = toks.iter().position(|t| t == "at").unwrap_or(toks.len());
+    let center = match toks.get(at + 1..) {
+        Some(p) => parse_position_len(&p.join(" "), font_size)?,
+        None => CENTER,
     };
-    match toks.as_slice() {
-        [a] => match a.as_str() {
-            "top" | "bottom" => (0.5, frac(a, false).unwrap_or(0.5)),
-            _ => (frac(a, true).unwrap_or(0.5), 0.5),
-        },
-        [a, b, ..] => {
-            // keywords may come in either order
-            let (h, v) = if matches!(a.as_str(), "top" | "bottom")
-                || matches!(b.as_str(), "left" | "right")
-            {
-                (b, a)
-            } else {
-                (a, b)
-            };
-            (frac(h, true).unwrap_or(0.5), frac(v, false).unwrap_or(0.5))
+    let (mut circle, mut size, mut radii) = (None, None, Vec::new());
+    for t in &toks[..at] {
+        let named = match t.as_str() {
+            "circle" | "ellipse" => {
+                if circle.replace(t == "circle").is_some() {
+                    return None;
+                }
+                continue;
+            }
+            "closest-side" => RadialSize::ClosestSide,
+            "closest-corner" => RadialSize::ClosestCorner,
+            "farthest-side" => RadialSize::FarthestSide,
+            "farthest-corner" => RadialSize::FarthestCorner,
+            _ => {
+                radii.push(parse_len(t, font_size)?);
+                continue;
+            }
+        };
+        if size.replace(named).is_some() {
+            return None;
         }
-        _ => (0.5, 0.5),
     }
+    let size = match (size, &radii[..], circle) {
+        (size, [], _) => size.unwrap_or(RadialSize::FarthestCorner),
+        (None, [r], None | Some(true)) => {
+            circle = Some(true);
+            RadialSize::Explicit(*r, None)
+        }
+        (None, [x, y], None | Some(false)) => RadialSize::Explicit(*x, Some(*y)),
+        _ => return None,
+    };
+    Some((circle.unwrap_or(false), size, center))
+}
+
+/// A conic gradient's `[from <angle>]? [at <position>]?`.
+fn conic_shape(s: &str, font_size: f32) -> Option<(f32, (Len, Len))> {
+    let toks = tokens(s);
+    let (from, rest) = match &toks[..] {
+        [f, a, rest @ ..] if f == "from" => (angle(a)? as f32, rest),
+        rest => (0., rest),
+    };
+    let at = match rest {
+        [] => CENTER,
+        [a, p @ ..] if a == "at" => parse_position_len(&p.join(" "), font_size)?,
+        _ => return None,
+    };
+    Some((from, at))
+}
+
+/// A CSS `<image>`: `url()` or a gradient. `current` is the element's color.
+pub fn parse_image(s: &str, font_size: f32, current: Color) -> Option<Image> {
+    let (name, inner) = s.trim().strip_suffix(')')?.split_once('(')?;
+    let name = name.to_ascii_lowercase();
+    if name == "url" {
+        let url = inner.trim().trim_matches(|c| c == '"' || c == '\'');
+        return Some(Image::Url(url.to_string()));
+    }
+    let (name, repeating) = match name.strip_prefix("repeating-") {
+        Some(n) => (n, true),
+        None => (name.as_str(), false),
+    };
+    if !matches!(
+        name,
+        "linear-gradient" | "radial-gradient" | "conic-gradient"
+    ) {
+        return None;
+    }
+    let color = |t: &str| {
+        if t.eq_ignore_ascii_case("currentcolor") {
+            Some(current)
+        } else {
+            parse_color(t)
+        }
+    };
+    let mut parts: Vec<String> = split_top(inner, ',')
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .collect();
+    let (first, (space, hue)) = interpolation(parts.first()?);
+    // the first argument says the shape, unless it is a stop already
+    let shape = if tokens(&first).first().is_some_and(|t| color(t).is_some()) {
+        parts[0] = first;
+        String::new()
+    } else {
+        parts.remove(0);
+        first
+    };
+    let stops = parse_stops(&parts, name == "conic-gradient", font_size, color)?;
+    let stops = stops_in_space(stops, &space, &hue);
+    Some(match name {
+        "linear-gradient" => {
+            let (angle, corner) = linear_direction(&shape)?;
+            Image::Linear {
+                angle,
+                stops,
+                repeating,
+                corner,
+            }
+        }
+        "radial-gradient" => {
+            let (circle, size, at) = radial_shape(&shape, font_size)?;
+            Image::Radial {
+                at,
+                circle,
+                size,
+                stops,
+                repeating,
+            }
+        }
+        _ => {
+            let (from, at) = conic_shape(&shape, font_size)?;
+            Image::Conic {
+                from,
+                at,
+                stops,
+                repeating,
+            }
+        }
+    })
 }
 
 /// A `<position>` (css-values-4, with the 3- and 4-value `<bg-position>` forms) as

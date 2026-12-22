@@ -14,8 +14,8 @@
 
 use super::blur::{self, mul_div_255_round};
 use super::rrect::{self, FloatRoundedRect, RRect};
-use super::{BoxStyle, Color, Device, DrawOp, Paint, Shadow};
-use crate::raster::{Blitter, Canvas8, Ink, IntRect, Op, Path, Rect, fill_path_ex};
+use super::{BoxStyle, Color, Device, DrawOp, Paint};
+use crate::raster::{Blitter, Canvas8, IntRect, Op, Path, Rect, fill_path_ex};
 
 /// The clip Blink installs around the shadows (layer coordinates): a clip-out of the border
 /// box for outer shadows, a clip to the padding box for inset ones.
@@ -180,7 +180,7 @@ impl TileClip {
                 starts[i] = x == ib.left || self.run_starts(x, y) || other.run_starts(x, y);
             }
         }
-        let mut built = Canvas8::new(ib, 0, Ink::Coverage);
+        let mut built = Canvas8::new(ib, 0);
         built.data.copy_from_slice(&cov);
         let clip_bounds = super::nonzero_bounds(&built)?;
         Some(TileClip::Aa {
@@ -529,7 +529,7 @@ impl Device<'_> {
     pub(super) fn aa_clip(&self, p: &Path, inside: bool) -> Option<TileClip> {
         let b = p.bounds()?;
         let ib = round_out(&b).intersect(&self.clip)?;
-        let mut built = Canvas8::new(ib, 0, Ink::Coverage);
+        let mut built = Canvas8::new(ib, 0);
         let mut rec = RunRecorder {
             inner: &mut built,
             bounds: ib,
@@ -666,19 +666,6 @@ impl Device<'_> {
 /// SkScalarRoundToInt
 fn round(v: f32) -> i32 {
     (v + 0.5).floor() as i32
-}
-
-impl Shadow {
-    pub fn new(x: f32, y: f32, blur: f32, spread: f32, color: Color) -> Shadow {
-        Shadow {
-            x,
-            y,
-            blur,
-            spread,
-            color,
-            inset: false,
-        }
-    }
 }
 
 #[cfg(test)]

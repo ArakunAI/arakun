@@ -25,6 +25,7 @@ mod border;
 pub mod dash;
 pub mod decode;
 pub mod decoration;
+pub mod effects;
 pub mod filter;
 pub mod gradient;
 mod hair;
@@ -40,7 +41,8 @@ mod solid;
 pub mod stroke;
 pub mod text;
 
-use crate::raster::{Blitter, Canvas8, FillRule, Ink, IntRect, Op, Path, Rect, fill_path_ex};
+use crate::layers::Area;
+use crate::raster::{Blitter, Canvas8, FillRule, IntRect, Op, Path, Rect, fill_path_ex};
 use rrect::{FloatRoundedRect, RRect, Radii};
 use shadow::{ClipBlit, TileClip};
 use std::sync::Arc;
@@ -108,6 +110,16 @@ impl Color {
     }
     pub fn is_transparent(&self) -> bool {
         self.a <= 0.
+    }
+    /// The color in linear light (InterpolationSpaceUtilities::ConvertColor).
+    fn linear(&self) -> Color {
+        let f = |v: u8| (icc::to_linear(v as f32 / 255.) * 255. + 0.5) as u8;
+        Color {
+            r: f(self.r),
+            g: f(self.g),
+            b: f(self.b),
+            a: self.a,
+        }
     }
 }
 
@@ -323,6 +335,8 @@ pub struct BitmapShader {
     pub local: matrix::Matrix,
     /// SkTileMode::kRepeat in both directions instead of kClamp
     pub repeat: bool,
+    /// the nearest pixel instead (image-rendering: pixelated)
+    pub nearest: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -510,6 +524,33 @@ impl Device<'_> {
         }
     }
 
+    /// A glyph run painted with a shader: each A8 mask through
+    /// SkRasterPipelineBlitter::blitMask. The masks sit at (ax, ay).
+    fn shade_glyphs(&mut self, p: &text::GlyphPass, ax: i32, ay: i32) {
+        let Some(k) = self.keep.intersect(&self.clip) else {
+            return;
+        };
+        let paint = Paint {
+            shader: p.shader.clone(),
+            ..Paint::fill(p.color)
+        };
+        self.with_blitter(&paint, false, |b| {
+            for m in &p.masks {
+                let r = m.bounds;
+                let r = IntRect::new(r.left + ax, r.top + ay, r.right + ax, r.bottom + ay);
+                let Some(r) = r.intersect(&k) else { continue };
+                for y in r.top..r.bottom {
+                    for x in r.left..r.right {
+                        match m.at(x - ax, y - ay) {
+                            0 => {}
+                            a => b.blit(x, y, 1, a),
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// Runs `f` with the blitter SkBlitter::Choose picks for `paint`: an SkARGB32 color
     /// blitter, or SkRasterPipelineBlitter for a shader; behind the clip's blitter when the
     /// device has an AA or region clip.
@@ -531,7 +572,7 @@ impl Device<'_> {
                     b.opaque,
                     &total,
                     alpha,
-                    true,
+                    !b.nearest,
                     b.repeat,
                 ) else {
                     return;
@@ -795,13 +836,12 @@ impl Device<'_> {
             let paint = Paint {
                 color: Color::rgba(0, 0, 0, d.alpha),
                 style: Style::Fill,
-                shader: Some(Arc::new(Shader::Image(image::ImageShader {
+                shader: Some(Arc::new(Shader::Bitmap(BitmapShader {
                     image: crop(img, &src),
-                    local: m.pre_translate(src.left.floor(), src.top.floor()),
-                    tile: (image::TileMode::Clamp, image::TileMode::Clamp),
-                    filter: image::Filter::Nearest,
                     opaque: d.image.opaque,
-                    mats: vec![],
+                    local: m.pre_translate(src.left.floor(), src.top.floor()),
+                    repeat: false,
+                    nearest: true,
                 }))),
             };
             return self.draw_rect(&dst, &paint);
@@ -816,6 +856,7 @@ impl Device<'_> {
                     opaque: d.image.opaque,
                     local: m,
                     repeat: false,
+                    nearest: false,
                 }))),
             };
             return self.draw_rect(&dst, &paint);
@@ -847,6 +888,7 @@ impl Device<'_> {
                         opaque: d.image.opaque,
                         local: m,
                         repeat: false,
+                        nearest: false,
                     }))),
                 };
                 return self.draw_rect(&dst, &paint);
@@ -900,6 +942,7 @@ impl Device<'_> {
                 opaque: d.image.opaque,
                 local: m,
                 repeat: false,
+                nearest: false,
             }))),
         };
         self.draw_rect(&r, &paint);
@@ -1130,7 +1173,7 @@ fn tiles(w: i32, h: i32) -> Vec<(IntRect, IntRect)> {
 /// Plays `ops` into `pix` as Chrome's tiled software raster would.
 /// A conservative device-space bound of what an op can touch (None: anywhere), so
 /// playback skips tiles it can't reach; the pixels are the same either way.
-fn op_bounds(op: &DrawOp) -> Option<Rect> {
+pub(crate) fn op_bounds(op: &DrawOp) -> Option<Rect> {
     let out = |r: &Rect, e: f32| Rect {
         left: r.left - e,
         top: r.top - e,
@@ -1148,6 +1191,7 @@ fn op_bounds(op: &DrawOp) -> Option<Rect> {
         DrawOp::ClipLayer(c, _) | DrawOp::Clip(c, _) => out(&c.rect, 2.),
         DrawOp::Layer(l) => out(&l.bounds, 2.),
         DrawOp::Blend(b) => out(&b.bounds, 2.),
+        DrawOp::Mask(m) => out(&m.bounds, 2.),
         DrawOp::Image(d) => out(&d.dst, 2.),
         DrawOp::Shadow(sh) => {
             let r = match &sh.shape {
@@ -1475,18 +1519,6 @@ pub struct BackdropOp {
     pub quad_clip: Option<IntRect>,
 }
 
-/// A box tree moved by whole pixels.
-fn shifted(n: &BoxNode, dx: i32, dy: i32) -> BoxNode {
-    let mut out = n.clone();
-    out.style.x += dx;
-    out.style.y += dy;
-    for t in &mut out.text {
-        t.translate(dx, dy);
-    }
-    out.children = n.children.iter().map(|c| shifted(c, dx, dy)).collect();
-    out
-}
-
 /// A cc layer of its own, or an effect composited by viz as a render pass: its content
 /// rasters in its own space (tiles and dither from the enclosing rect of `bounds`) on a
 /// transparent surface, then draws over what is under it.
@@ -1539,7 +1571,7 @@ fn composite_pass(pix: &mut Pixmap, at: (i32, i32), pass: &Pixmap, c: &Composite
             }
             Some(m) => {
                 for (d, &s) in dst.iter_mut().zip(src) {
-                    *d = blend::blend_lowp(m, blend::scale_lowp(s, c.alpha), *d);
+                    *d = blend::blend_px(m, blend::scale_lowp(s, c.alpha), *d);
                 }
             }
         }
@@ -1883,6 +1915,9 @@ fn run(dev: &mut Device, op: &DrawOp, full: IntRect) {
                 clip,
                 dev.dx,
             );
+            for p in t.passes.iter().filter(|p| p.shader.is_some()) {
+                dev.shade_glyphs(p, ax, ay);
+            }
         }
     }
 }
@@ -2190,7 +2225,7 @@ fn clip_layer(dev: &mut Device, clip: &RRect, ops: &[DrawOp], full: IntRect) {
     let Some(ib) = round_out(&b).intersect(&dev.clip_bounds()) else {
         return;
     };
-    let mut built = Canvas8::new(ib, 0, Ink::Coverage);
+    let mut built = Canvas8::new(ib, 0);
     fill_path_ex(&cpath, ib, &mut built, false, true);
     // SkAAClip::trimBounds: the clip's bounds shrink to its non-zero coverage, and the
     // layer (sized by devClipBounds) with them, which can clip the layer's own draws
@@ -2371,6 +2406,7 @@ fn restore_layer(dev: &mut Device, lb: IntRect, layer: Vec<u32>, alpha: f32) {
                 opaque: false,
                 local,
                 repeat: false,
+                nearest: false,
             }))),
         };
         let saved = (dev.dx, dev.dy, dev.lin);
@@ -2521,7 +2557,7 @@ fn blend_layer(dev: &mut Device, b: &BlendOp, full: IntRect) {
             let s = blend::scale_lowp(layer[((y - lb.top) * lw + (x - lb.left)) as usize], b.alpha);
             let di = ((y + dev.oy) * dev.stride + x + dev.ox) as usize;
             let d = dev.px[di];
-            let r = blend::blend_lowp(b.mode, s, d);
+            let r = blend::blend_px(b.mode, s, d);
             dev.px[di] = match &clip {
                 None => r,
                 Some(c) => {
@@ -2546,6 +2582,8 @@ pub struct MaskOp {
     pub content: Vec<DrawOp>,
     pub mask_bounds: Rect,
     pub mask: Vec<DrawOp>,
+    /// the mask's luminance cuts the content, not its alpha (an SVG mask by default)
+    pub luminance: bool,
 }
 
 /// A transparent layer device over `bounds` (rounded out, within the device clip) with
@@ -2608,7 +2646,8 @@ fn mask_layer(dev: &mut Device, m: &MaskOp, full: IntRect) {
         if let Some((mb, mask)) = layer_of(&ldev, &m.mask_bounds, &m.mask, full) {
             for y in mb.top..mb.bottom {
                 for x in mb.left..mb.right {
-                    let sa = mask[((y - mb.top) * mb.width() + x - mb.left) as usize] >> 24;
+                    let px = mask[((y - mb.top) * mb.width() + x - mb.left) as usize];
+                    let sa = if m.luminance { luminance(px) } else { px >> 24 };
                     let i = (y * lw + x) as usize;
                     let d = layer[i];
                     let mut out = 0;
@@ -2625,6 +2664,12 @@ fn mask_layer(dev: &mut Device, m: &MaskOp, full: IntRect) {
         }
     }
     restore_layer(dev, lb, layer, m.alpha);
+}
+
+/// SkLumaColorFilter on a premultiplied pixel: the alpha a luminance mask gives it.
+fn luminance(px: u32) -> u32 {
+    let ch = |sh: u32| ((px >> sh) & 0xFF) as f32 * (1. / 255.);
+    gradient::to_unorm(ch(16) * 0.2126 + ch(8) * 0.7152 + ch(0) * 0.0722)
 }
 
 /// The bounds of the non-zero pixels of a coverage mask.
@@ -2717,13 +2762,34 @@ pub struct BoxStyle {
     pub border: [Side; 4],
     /// (horizontal, vertical) per corner: top-left, top-right, bottom-right, bottom-left
     pub radii: [(Len, Len); 4],
-    /// background-image layers in CSS order (the first is painted on top)
+    /// the padding around the content, in 1/64 px
+    pub padding: [i32; 4],
+    /// background layers in CSS order (the first is painted on top)
     pub layers: Vec<background::BgLayer>,
+    /// what the color fills when there are no layers
+    pub color_clip: Area,
+    /// the box's text in black, for the layers it cuts (`background-clip: text`)
+    pub text: Vec<DrawOp>,
     /// box-shadow, in CSS order (the first is painted on top)
     pub shadows: Vec<Shadow>,
     /// the unsnapped layout rect (x, y, w, h in 1/64 px) whose pixel snap is x, y, w, h;
     /// background geometry sizes and places tiles from it (None: the integer rect)
     pub layout: Option<[i32; 4]>,
+    /// for a piece of an inline box split over lines, the box on one line
+    pub strip: Option<Strip>,
+    /// an inline box: it paints with the text, where Blink keeps no background from
+    /// showing under its border's antialiased edges
+    pub inline: bool,
+}
+
+/// The one long line an inline box split over lines paints its background images on.
+#[derive(Clone, Copy, Debug)]
+pub struct Strip {
+    /// where the piece starts in it, and its length, in 1/64 px
+    pub start: i32,
+    pub length: i32,
+    /// the borders of its two ends, which the piece may lack
+    pub border: [Side; 4],
 }
 
 /// One box-shadow.
@@ -2735,24 +2801,6 @@ pub struct Shadow {
     pub spread: f32,
     pub color: Color,
     pub inset: bool,
-}
-
-/// A box with its (absolutely positioned) children, optionally in an opacity group.
-#[derive(Clone, Debug)]
-pub struct BoxNode {
-    pub style: BoxStyle,
-    /// replaced content (<img>), painted after the decorations
-    pub image: Option<bitmap::Replaced>,
-    /// mask-image layers (CSS order)
-    pub mask: Vec<background::BgLayer>,
-    /// a CSS filter
-    pub filter: Option<filter::Kind>,
-    pub opacity: Option<f32>,
-    /// glyph runs (with their text shadows), painted after the replaced content
-    pub text: Vec<text::TextOp>,
-    /// backdrop-filter: blur(σ)
-    pub backdrop: Option<f32>,
-    pub children: Vec<BoxNode>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -2817,19 +2865,50 @@ impl BoxStyle {
         f
     }
 
+    /// The content box with the radii left inside the border and the padding
+    /// (PixelSnappedContouredBorderWithOutsets).
+    fn content(&self) -> FloatRoundedRect {
+        let [x, y, w, h] = self
+            .layout
+            .unwrap_or([self.x, self.y, self.w, self.h].map(|v| v * 64));
+        let [t, r, b, l]: [i32; 4] =
+            std::array::from_fn(|i| self.border[i].width * 64 + self.padding[i]);
+        let px = |v: i32| ((v + 32).div_euclid(64)) as f32;
+        let (left, top) = (px(x + l), px(y + t));
+        let rect = Rect {
+            left,
+            top,
+            right: px(x + w - r).max(left),
+            bottom: px(y + h - b).max(top),
+        };
+        let mut f = FloatRoundedRect::new(rect, Radii::default());
+        if self.has_radius() {
+            let mut o = self.outer();
+            let [t, r, b, l] = [t, r, b, l].map(|v| v as f32 / 64.);
+            o.outset(-t, -r, -b, -l);
+            f.radii = o.radii;
+        }
+        f
+    }
+
+    fn has_image(&self) -> bool {
+        self.layers.iter().any(|l| l.image.is_some())
+    }
+
     /// BoxDecorationData::ComputeBleedAvoidance
     fn bleed(&self) -> Bleed {
         // ComputeShouldPaintBorder: HasVisibleBorderDecoration, so a border that is all
         // transparent leaves the background without bleed avoidance
         let paints_border = self.border.iter().any(|s| s.renders());
         let has_color = self.background.is_some_and(|c| !c.is_transparent());
-        if !has_color && self.layers.is_empty() {
+        if self.inline || (!has_color && !self.has_image()) {
             return Bleed::None;
         }
         if !paints_border || !self.has_radius() {
             // an image over something else with rounded corners: the AA edges would bleed, so
             // everything goes into one clipped layer unless the top layer occludes the rest
             if let Some(top) = self.layers.first()
+                && self.has_image()
                 && self.has_radius()
                 && (has_color || self.layers.len() > 1)
                 && !background::occludes(top)
@@ -3252,85 +3331,6 @@ fn side_rect(r: &Rect, side: usize, w: i32) -> Rect {
     }
 }
 
-/// A box's own decoration, then its children; an opacity below 1 makes the whole a layer
-/// (cc's SaveLayerAlphaOp).
-pub fn record_node(n: &BoxNode) -> Vec<DrawOp> {
-    let mut ops = record_box(&n.style);
-    if let Some(img) = &n.image {
-        ops.extend(record_replaced(&n.style, img));
-    }
-    ops.extend(n.text.iter().map(|t| DrawOp::Text(Box::new(t.clone()))));
-    for c in &n.children {
-        ops.extend(record_node(c));
-    }
-    // the parent effects' layers cover what the filter outputs
-    let mut v = visual_rect(n);
-    if let Some(k) = &n.filter {
-        // the filter effect sits inside the opacity / mask isolation effect
-        let f = filter::FilterOp::new(k.clone(), v, ops);
-        v = f.output_rect();
-        ops = vec![DrawOp::Filter(Box::new(f))];
-    }
-    if !n.mask.is_empty() {
-        return record_mask(&n.style, &n.mask, n.opacity.unwrap_or(1.), v, ops);
-    }
-    if let Some(sigma) = n.backdrop {
-        if n.opacity.is_some() || n.filter.is_some() || !n.mask.is_empty() {
-            eprintln!("paint2: backdrop-filter with other effects is not supported");
-        }
-        // a composited element paints in its own space (its PaintOffsetTranslation): the
-        // geometry is relative to its border box, which changes AAA's float coordinates
-        let origin = (n.style.x, n.style.y);
-        let local = shifted(
-            &BoxNode {
-                backdrop: None,
-                ..n.clone()
-            },
-            -origin.0,
-            -origin.1,
-        );
-        return vec![DrawOp::Backdrop(Box::new(BackdropOp {
-            sigma: filter::clamp_sigma(sigma),
-            clip: n.style.outer().to_sk(),
-            origin,
-            bounds: v,
-            content: record_node(&local),
-            quad_clip: None,
-        }))];
-    }
-    match n.opacity {
-        Some(o) if o < 1. => {
-            let layers = effect_layers(n);
-            if layers.len() > 1 {
-                let bounds = layers
-                    .iter()
-                    .skip(1)
-                    .fold(layers[0], |u, r| union_rect(&u, r));
-                return vec![DrawOp::Composited(Box::new(CompositedOp {
-                    alpha: o,
-                    mode: None,
-                    bounds,
-                    content: ops,
-                }))];
-            }
-            // PlaybackFoldingIterator: a lone draw inside SaveLayerAlpha/Restore takes the
-            // alpha in its flags instead (color alpha · opacity)
-            if let [op] = ops.as_slice()
-                && let Some(folded) = fold_alpha(op, o)
-            {
-                return vec![folded];
-            }
-            vec![DrawOp::Layer(Box::new(AlphaLayer {
-                alpha: o,
-                bounds: v,
-                ops,
-                init_previous: false,
-            }))]
-        }
-        _ => ops,
-    }
-}
-
 /// A masked element's painting `ops` (visual bounds `v`): the mask clip (border box), the
 /// isolation group (with the opacity), the mask layers.
 pub fn record_mask(
@@ -3353,6 +3353,7 @@ pub fn record_mask(
         content: ops,
         mask_bounds: r,
         mask: background::record_mask(s, mask),
+        luminance: false,
     };
     vec![DrawOp::Clip(
         RRect::from_rect(r),
@@ -3473,132 +3474,6 @@ pub(crate) fn merge_layer(layers: &mut Vec<Rect>, b: Rect) {
         }
     }
     layers.push(b);
-}
-
-/// The paint chunk of a box's own painting: its border box (hit testing records it even
-/// without decorations) with outer shadows, plus text that has no box of its own.
-fn own_chunk(n: &BoxNode) -> Option<Rect> {
-    let r = n.style.rect();
-    let mut out = if rect_area(&r) > 0. {
-        Some(decoration_rect(n))
-    } else {
-        None
-    };
-    for b in n
-        .text
-        .iter()
-        .filter(|t| t.chunk.is_none())
-        .filter_map(|t| t.bounds())
-    {
-        let b = Rect {
-            left: b.left as f32,
-            top: b.top as f32,
-            right: b.right as f32,
-            bottom: b.bottom as f32,
-        };
-        out = Some(out.map_or(b, |o| union_rect(&o, &b)));
-    }
-    out
-}
-
-/// Appends the chunks `n` paints in the current effect group, merging as Blink does.
-fn add_chunks(n: &BoxNode, layers: &mut Vec<Rect>) {
-    if let Some(r) = own_chunk(n) {
-        merge_layer(layers, r);
-    }
-    for t in &n.text {
-        let Some(c) = t.chunk else { continue };
-        let ink = t.bounds().map(|b| Rect {
-            left: b.left as f32,
-            top: b.top as f32,
-            right: b.right as f32,
-            bottom: b.bottom as f32,
-        });
-        merge_layer(layers, ink.map_or(c, |i| union_rect(&c, &i)));
-    }
-    for c in &n.children {
-        if c.backdrop.is_some() {
-            // directly composited
-            layers.push(visual_rect(c));
-        } else if c.opacity.is_some() || c.filter.is_some() || !c.mask.is_empty() {
-            // a subgroup decomposites into the parent only when it made a single layer
-            let sub = effect_layers(c);
-            if let [one] = sub.as_slice() {
-                merge_layer(layers, *one);
-            } else {
-                layers.extend(sub);
-            }
-        } else {
-            add_chunks(c, layers);
-        }
-    }
-}
-
-/// The pending layers an element's effect group ends up with; more than one means the
-/// effect can't be decomposited and becomes a render surface.
-fn effect_layers(n: &BoxNode) -> Vec<Rect> {
-    let mut layers = vec![];
-    add_chunks(n, &mut layers);
-    layers
-}
-
-/// A box's border box with its outer shadows, enclosed in whole pixels.
-fn decoration_rect(n: &BoxNode) -> Rect {
-    let r = n.style.rect();
-    // ShadowList::RectOutsetsIncludingOriginal: ceil(3σ) + spread, shifted by the offset
-    let (mut l, mut t, mut rt, mut b) = (0f32, 0f32, 0f32, 0f32);
-    for sh in n.style.shadows.iter().filter(|s| !s.inset) {
-        let e = (3. * (sh.blur * 0.5)).ceil() + sh.spread;
-        l = l.max(e - sh.x);
-        rt = rt.max(e + sh.x);
-        t = t.max(e - sh.y);
-        b = b.max(e + sh.y);
-    }
-    Rect {
-        left: (r.left - l).floor(),
-        top: (r.top - t).floor(),
-        right: (r.right + rt).ceil(),
-        bottom: (r.bottom + b).ceil(),
-    }
-}
-
-/// The union of a subtree's visual rects (border boxes plus outer shadows, enclosed in whole
-/// pixels): the bounds cc gives the effect's SaveLayerAlphaOp.
-fn visual_rect(n: &BoxNode) -> Rect {
-    let mut r = decoration_rect(n);
-    for b in n.text.iter().filter_map(|t| t.bounds()) {
-        r = Rect {
-            left: r.left.min(b.left as f32),
-            top: r.top.min(b.top as f32),
-            right: r.right.max(b.right as f32),
-            bottom: r.bottom.max(b.bottom as f32),
-        };
-    }
-    for c in &n.children {
-        let b = visual_rect(c);
-        r = Rect {
-            left: r.left.min(b.left),
-            top: r.top.min(b.top),
-            right: r.right.max(b.right),
-            bottom: r.bottom.max(b.bottom),
-        };
-    }
-    r
-}
-
-/// Paints box trees in order onto `pix`.
-pub fn paint_nodes(pix: &mut Pixmap, nodes: &[BoxNode]) {
-    // one display list: the root cc layer
-    let mut ops: Vec<DrawOp> = nodes.iter().flat_map(record_node).collect();
-    preserve_lcd_text(&mut ops);
-    play(pix, &ops);
-}
-
-/// Paints boxes in order onto `pix`.
-pub fn paint_boxes(pix: &mut Pixmap, boxes: &[BoxStyle]) {
-    for b in boxes {
-        play(pix, &record_box(b));
-    }
 }
 
 #[cfg(test)]

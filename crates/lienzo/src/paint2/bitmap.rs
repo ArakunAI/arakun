@@ -274,8 +274,11 @@ pub struct ProcState {
     alpha_scale: u32,
     /// kOpaqueAlpha_Flag: an opaque image under an opaque paint
     pub opaque: bool,
-    /// repeat tiling in both directions (only under an integer translate)
+    /// repeat tiling in both directions
     repeat: bool,
+    /// a pixel of the image in 16.16: coordinates are in pixels, or in images when it
+    /// repeats under more than an integer translate
+    one: (i32, i32),
 }
 
 fn just_trans_integral(m: &Matrix) -> bool {
@@ -310,6 +313,16 @@ impl ProcState {
             eprintln!("paint2: rotated images are not supported");
             return None;
         }
+        let mut one = (0x10000, 0x10000);
+        if repeat && !just_trans_integral(&inv) {
+            // SkMatrixPriv::PostIDiv
+            let (w, h) = (image.width, image.height);
+            for i in 0..3 {
+                inv.0[i] *= 1. / w as f32;
+                inv.0[3 + i] *= 1. / h as f32;
+            }
+            one = (0x10000 / w, 0x10000 / h);
+        }
         if !just_trans_integral(&inv) && inv.type_mask() & !TRANSLATE == SCALE {
             // nearly no scale: treat the matrix as a translate
             if let Some(f) = inv.invert() {
@@ -322,10 +335,6 @@ impl ProcState {
         let bilerp =
             linear && !just_trans_integral(&inv) && (image.width | image.height) & !0x3FFF == 0;
         let alpha_scale = paint_alpha as u32 + 1;
-        if repeat && !just_trans_integral(&inv) {
-            eprintln!("paint2: scaled repeating images are not supported");
-            return None;
-        }
         Some(ProcState {
             image,
             inv,
@@ -333,6 +342,7 @@ impl ProcState {
             alpha_scale,
             opaque: opaque && paint_alpha == 255,
             repeat,
+            one,
         })
     }
 
@@ -344,10 +354,10 @@ impl ProcState {
             (x as f32 + 0.5) * m[0] + m[2],
             (y as f32 + 0.5) * m[4] + m[5],
         );
-        let bias: i64 = if self.bilerp { 0x8000 } else { 1 };
+        let bias = |one: i32| if self.bilerp { one as i64 >> 1 } else { 1 };
         (
-            to_3232(px).wrapping_sub(bias << 16),
-            to_3232(py).wrapping_sub(bias << 16),
+            to_3232(px).wrapping_sub(bias(self.one.0) << 16),
+            to_3232(py).wrapping_sub(bias(self.one.1) << 16),
         )
     }
 
@@ -395,17 +405,20 @@ impl ProcState {
             (v >> 16) as i32
         };
         if !self.bilerp {
-            // clamp, or Repeat_S32_D32_nofilter_trans_shaderproc's sk_int_mod
-            let tile = |v: i32, max: i32| {
-                if self.repeat {
-                    v.rem_euclid(max + 1)
+            // clamp, Repeat_S32_D32_nofilter_trans_shaderproc's sk_int_mod, or a fraction
+            // of the image (nofilter_scale<repeat>)
+            let tile = |f: i32, one: i32, max: i32| {
+                if !self.repeat {
+                    (f >> 16).clamp(0, max)
+                } else if one == 0x10000 {
+                    (f >> 16).rem_euclid(max + 1)
                 } else {
-                    v.clamp(0, max)
+                    (((f & 0xFFFF) as i64 * (max as i64 + 1)) >> 16) as i32
                 }
             };
-            let iy = tile((fy >> 16) as i32 >> 16, max_y);
+            let iy = tile((fy >> 16) as i32, self.one.1, max_y);
             for _ in 0..n {
-                let ix = tile(((fx >> 16) as i32) >> 16, max_x);
+                let ix = tile((fx >> 16) as i32, self.one.0, max_x);
                 let c = px[(iy * w + ix) as usize];
                 out.push(if self.alpha_scale < 256 {
                     blend::alpha_mul_q(c, self.alpha_scale)
@@ -416,18 +429,25 @@ impl ProcState {
             }
             return;
         }
-        // filter_scale<clamp>: pack(f) = clamp(f >> 16), (f >> 12) & 0xF, clamp((f + 1) >> 16)
-        let pack = |f: i32, max: i32| {
-            (
-                (f >> 16).clamp(0, max),
-                ((f >> 12) & 0xF) as u32,
-                ((f + 0x10000) >> 16).clamp(0, max),
-            )
+        // filter_scale: pack(f) = tile(f), four bits of the fraction, tile(f + one)
+        let pack = |f: i32, one: i32, max: i32| {
+            let next = f.wrapping_add(one);
+            if self.repeat {
+                // extract_low_bits_general: the fraction of an image, in its pixels
+                let at = |f: i32| (f & 0xFFFF) * (max + 1);
+                (at(f) >> 16, ((at(f) >> 12) & 0xF) as u32, at(next) >> 16)
+            } else {
+                (
+                    (f >> 16).clamp(0, max),
+                    ((f >> 12) & 0xF) as u32,
+                    (next >> 16).clamp(0, max),
+                )
+            }
         };
-        let (y0, wy, y1) = pack(to_fixed(fy), max_y);
+        let (y0, wy, y1) = pack(to_fixed(fy), self.one.1, max_y);
         let (r0, r1) = ((y0 * w) as usize, (y1 * w) as usize);
         for _ in 0..n {
-            let (x0, wx, x1) = pack(to_fixed(fx), max_x);
+            let (x0, wx, x1) = pack(to_fixed(fx), self.one.0, max_x);
             let (a0, a1, b0, b1) = (
                 px[r0 + x0 as usize],
                 px[r0 + x1 as usize],

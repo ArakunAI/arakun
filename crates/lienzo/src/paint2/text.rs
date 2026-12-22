@@ -32,6 +32,9 @@ pub struct GlyphPass {
     /// `masks[i]` at its other x phase, taken when the device translate says so
     pub alts: Vec<(usize, XPhase, Mask)>,
     pub color: Color,
+    /// what the masks let through instead of the color, which then only gives its alpha;
+    /// placed as a ShapeOp's
+    pub shader: Option<std::sync::Arc<super::Shader>>,
 }
 
 /// A color glyph's premultiplied N32 image (a kARGB32 mask), which SkDraw::paintMasks
@@ -133,6 +136,7 @@ impl TextOp {
                 images: vec![],
                 alts,
                 color: s.color,
+                shader: None,
             });
         }
         let t = lut(color);
@@ -142,6 +146,7 @@ impl TextOp {
             images: vec![],
             alts: a,
             color,
+            shader: None,
         });
         TextOp {
             passes,
@@ -176,6 +181,14 @@ impl TextOp {
     pub fn with_images(mut self, images: Vec<(usize, GlyphImage)>) -> TextOp {
         if let Some(p) = self.passes.last_mut() {
             p.images = images;
+        }
+        self
+    }
+
+    /// Paints the unshadowed pass with `shader`, at the color's alpha.
+    pub fn with_shader(mut self, shader: Option<std::sync::Arc<super::Shader>>) -> TextOp {
+        if let Some(p) = self.passes.last_mut() {
+            p.shader = shader;
         }
         self
     }
@@ -265,8 +278,8 @@ impl TextOp {
     }
 }
 
-/// Blits every pass into `px` (stride `stride`), keeping to `area` given in absolute
-/// pixels; `(ox, oy)` is the absolute position of px's pixel 0. Under an AA clip
+/// Blits every pass that paints a color into `px` (stride `stride`), keeping to `area`
+/// given in absolute pixels; `(ox, oy)` is the absolute position of px's pixel 0. Under an AA clip
 /// (with the absolute → clip offset), SkAAClipBlitter::blitMask merges the clip's
 /// coverage into the A8 mask first (SkMulDiv255Round) and blits the merged mask.
 /// `dx` is the device translate's x (glyphs near a phase boundary pick their mask by it).
@@ -287,7 +300,12 @@ pub(super) fn draw(
         }
         let mut images = p.images.iter().peekable();
         let mut alts = p.alts.iter().peekable();
-        for (i, m) in p.masks.iter().enumerate() {
+        let masks = if p.shader.is_some() {
+            &[]
+        } else {
+            &p.masks[..]
+        };
+        for (i, m) in masks.iter().enumerate() {
             while let Some((_, g)) = images.next_if(|(k, _)| *k <= i) {
                 sprite(g, c >> 24, px, stride, ox, oy, area, clip);
             }

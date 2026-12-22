@@ -16,7 +16,7 @@ pub(crate) mod geometry;
 pub use geometry::find_unit_quad_roots;
 pub(crate) mod path;
 
-pub use blit::{Blitter, Canvas8, Ink, IntRect, Op};
+pub use blit::{Blitter, Canvas8, IntRect, Op};
 pub use path::{FillRule, Path, Point, Rect, Verb};
 
 /// The most pixels one raster buffer may hold: 2^27 (16384×8192, 512 MB at 32 bits a
@@ -70,7 +70,7 @@ pub fn fill_path_coverage(path: &Path, clip: IntRect) -> Option<(IntRect, Vec<u8
         b.bottom.ceil() as i32,
     );
     let bounds = ir.intersect(&clip)?;
-    let mut mask = Canvas8::new(bounds, 0, Ink::Coverage);
+    let mut mask = Canvas8::new(bounds, 0);
     aaa::anti_fill_path(path, clip, &mut mask);
     Some((bounds, mask.data))
 }

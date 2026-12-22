@@ -14,11 +14,13 @@
 //! - tiling: DrawImageTiled → GeneratedImage::DrawPattern, a repeating PaintRecord shader
 //!   that Skia rasterizes once per tile size (SkPictureShader) and samples as an image.
 
+use super::blend::BlendMode;
 use super::gradient::CssGradient;
 use super::image::{Bitmap, Filter, ImageShader, TileMode};
 use super::matrix::Matrix;
 use super::rrect::{FloatRoundedRect, Radii};
-use super::{Bleed, BoxStyle, Color, DrawOp, Len, Paint};
+use super::{Bleed, BlendOp, BoxStyle, Color, DrawOp, Len, MaskOp, Paint};
+use crate::layers::{Area, Tiling};
 use crate::raster::Rect;
 use std::sync::Arc;
 
@@ -53,40 +55,25 @@ pub enum BgSize {
     Explicit(Option<Len>, Option<Len>),
 }
 
-/// One axis of background-repeat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Repeat {
-    Repeat,
-    NoRepeat,
-}
-
-/// One background layer (origin padding-box, clip border-box, attachment scroll).
+/// One background or mask layer (attachment: scroll).
 #[derive(Clone, Debug, PartialEq)]
 pub struct BgLayer {
-    pub image: BgImage,
+    /// None: a layer without an image, which only holds the background color
+    pub image: Option<BgImage>,
     pub size: BgSize,
     /// offsets from the left and top edges
     pub position: (Len, Len),
-    pub repeat: (Repeat, Repeat),
+    pub repeat: (Tiling, Tiling),
+    /// the box that positions it, and the one that cuts it
+    pub origin: Area,
+    pub clip: Area,
     /// CSS px per pixel of a bitmap: 1 for a raster image, 1 / the device scale factor for
     /// an SVG rasterized at the device size.
     pub natural_scale: f32,
     /// image-rendering: pixelated
     pub nearest: bool,
-}
-
-impl BgLayer {
-    /// A gradient with the initial size, position and repeat.
-    pub fn gradient(g: CssGradient) -> BgLayer {
-        BgLayer {
-            image: BgImage::Gradient(g),
-            size: BgSize::Explicit(None, None),
-            position: (Len::Px(0.), Len::Px(0.)),
-            repeat: (Repeat::Repeat, Repeat::Repeat),
-            natural_scale: 1.,
-            nearest: false,
-        }
-    }
+    /// a mask layer's operator over the ones below it; None adds
+    pub composite: Option<BlendMode>,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -113,6 +100,16 @@ fn lu_round(v: Lu) -> i32 {
 /// IntMod on raw values (C remainder: the sign of the dividend).
 fn int_mod(a: Lu, b: Lu) -> Lu {
     a % b
+}
+
+/// LayoutUnit::operator/
+fn lu_div(a: Lu, b: Lu) -> Lu {
+    (a as i64 * ONE as i64 / b as i64) as Lu
+}
+
+/// LayoutUnit::MulDiv
+fn mul_div(v: Lu, m: Lu, d: Lu) -> Lu {
+    (v as i64 * m as i64 / d as i64) as Lu
 }
 
 /// MinimumValueForLength(length, maximum)
@@ -236,9 +233,8 @@ fn tile_phase(position: Lu, extent: Lu) -> Lu {
     }
 }
 
-/// BackgroundImageGeometry::Calculate for a border-box clip; backgrounds position in the
-/// padding box, masks (mask-origin: border-box, painted outside the background phase, so
-/// no border-derived adjustment) in the border box.
+/// BackgroundImageGeometry::Calculate. Masks and inline boxes paint outside the background
+/// phase, so their destination takes no adjustment from the borders.
 /// `natural`: the image's natural size in LayoutUnits, None for a generated image.
 fn geometry(s: &BoxStyle, layer: &BgLayer, natural: Option<(Lu, Lu)>, mask: bool) -> Geometry {
     // the layout rect (paint_rect); its pixel snap is the box's integer rect
@@ -257,13 +253,25 @@ fn geometry(s: &BoxStyle, layer: &BgLayer, natural: Option<(Lu, Lu)>, mask: bool
         paint_rect.y + paint_rect.h - inner.y - inner.h,
         inner.x - paint_rect.x,
     ];
-    // ObscuredBorderOutsets: sides whose border hides the background shrink the destination
-    let obscured = s.border.map(|e| e.obscures() && !mask);
-    let dest_adjust: [Lu; 4] = std::array::from_fn(|i| if obscured[i] { widths[i] } else { 0 });
-    let dest_snapped: [Lu; 4] = std::array::from_fn(|i| if obscured[i] { to_inner[i] } else { 0 });
-    // the positioning area moves to the padding box
-    let box_outset = if mask { [0; 4] } else { widths };
-    let box_snapped = if mask { [0; 4] } else { to_inner };
+    let to_content: [Lu; 4] = std::array::from_fn(|i| widths[i] + s.padding[i]);
+    // ComputeDestRectAdjustments: the clip shrinks the destination; under a border-box clip
+    // the sides whose border hides the background do (ObscuredBorderOutsets)
+    let adjusts = !mask && !s.inline;
+    let obscured = s.border.map(|e| e.obscures() && adjusts);
+    let (dest_adjust, dest_snapped) = match layer.clip {
+        Area::Content => (to_content, to_content),
+        Area::Padding => (widths, if adjusts { to_inner } else { widths }),
+        Area::Border | Area::Text => (
+            std::array::from_fn(|i| if obscured[i] { widths[i] } else { 0 }),
+            std::array::from_fn(|i| if obscured[i] { to_inner[i] } else { 0 }),
+        ),
+    };
+    // ComputePositioningAreaAdjustments
+    let (box_outset, box_snapped) = match layer.origin {
+        Area::Content => (to_content, to_content),
+        Area::Padding => (widths, if adjusts { to_inner } else { widths }),
+        Area::Border | Area::Text => ([0; 4], [0; 4]),
+    };
     let box_offset = (
         box_outset[3] - dest_adjust[3],
         box_outset[0] - dest_adjust[0],
@@ -299,10 +307,8 @@ fn geometry(s: &BoxStyle, layer: &BgLayer, natural: Option<(Lu, Lu)>, mask: bool
             if let Some(h) = h {
                 t.1 = min_value(h, area.1);
             }
-            // ResolveClamped{Width,Height}ForRatio: LayoutUnit::MulDiv, at least 1px
-            let ratio = |v: Lu, m: Lu, d: Lu| {
-                ((v as i64 * m as i64 / d as i64) as Lu).max(if m >= ONE { ONE } else { 0 })
-            };
+            // ResolveClamped{Width,Height}ForRatio: at least 1px
+            let ratio = |v: Lu, m: Lu, d: Lu| mul_div(v, m, d).max(if m >= ONE { ONE } else { 0 });
             match (w, h, natural) {
                 (None, Some(_), Some((nw, nh))) => t.0 = ratio(t.1, nw, nh),
                 (Some(_), None, Some((nw, nh))) => t.1 = ratio(t.0, nh, nw),
@@ -342,41 +348,61 @@ fn geometry(s: &BoxStyle, layer: &BgLayer, natural: Option<(Lu, Lu)>, mask: bool
         },
     };
 
-    // CalculateRepeatAndPosition (no round/space)
-    let avail = (pos_area.w - g.tile.0, pos_area.h - g.tile.1);
-    let snapped_avail = (snapped_area.w - g.tile.0, snapped_area.h - g.tile.1);
-    let x_offset = min_value(layer.position.0, avail.0);
-    let y_offset = min_value(layer.position.1, avail.1);
-    match layer.repeat.0 {
-        Repeat::Repeat => {
-            g.phase.0 = tile_phase(box_offset.0 + x_offset, g.tile.0);
-            g.space.0 = 0;
+    // CalculateRepeatAndPosition
+    let position = [layer.position.0, layer.position.1];
+    let avail = [pos_area.w - g.tile.0, pos_area.h - g.tile.1];
+    let snapped_avail = [snapped_area.w - g.tile.0, snapped_area.h - g.tile.1];
+    let areas = [snapped_area.w, snapped_area.h];
+    let offsets = [box_offset.0, box_offset.1];
+    let snapped_offsets = [snapped_box_offset.0, snapped_box_offset.1];
+    let mut tile = [g.tile.0, g.tile.1];
+    let mut repeat = [layer.repeat.0, layer.repeat.1];
+    let auto = match layer.size {
+        BgSize::Explicit(w, h) => [w.is_none(), h.is_none()],
+        _ => [false; 2],
+    };
+    // round: whole tiles, and the other axis keeps the ratio when its size is auto
+    for a in 0..2 {
+        let b = 1 - a;
+        if repeat[a] != Tiling::Round || areas[a] <= 0 || tile[a] <= 0 {
+            continue;
         }
-        Repeat::NoRepeat => {
-            let snapped_x = min_value(layer.position.0, snapped_avail.0);
-            set_no_repeat(
-                &mut g,
-                0,
-                box_offset.0 + x_offset,
-                snapped_box_offset.0 + snapped_x,
-            );
+        let count = lu_round(lu_div(areas[a], tile[a])).max(1);
+        let rounded = areas[a] / count;
+        if auto[b] && repeat[b] != Tiling::Round {
+            tile[b] = mul_div(rounded, tile[b], tile[a]);
+        }
+        tile[a] = rounded;
+    }
+    for a in 0..2 {
+        let at = min_value(position[a], avail[a]);
+        let mut space = 0;
+        if repeat[a] == Tiling::Space && tile[a] > 0 {
+            // GetSpaceBetweenImageTiles: fewer than two whole tiles don't spread
+            let count = areas[a] / tile[a];
+            if count > 1 {
+                space = (areas[a] - count * tile[a]) / (count - 1);
+            } else {
+                repeat[a] = Tiling::NoRepeat;
+            }
+        }
+        let phase = match repeat[a] {
+            Tiling::NoRepeat => {
+                (g.tile.0, g.tile.1) = (tile[0], tile[1]);
+                let snapped = min_value(position[a], snapped_avail[a]);
+                set_no_repeat(&mut g, a, offsets[a] + at, snapped_offsets[a] + snapped);
+                continue;
+            }
+            Tiling::Space => tile_phase(snapped_offsets[a], tile[a] + space),
+            Tiling::Repeat | Tiling::Round => tile_phase(offsets[a] + at, tile[a]),
+        };
+        if a == 0 {
+            (g.phase.0, g.space.0) = (phase, space);
+        } else {
+            (g.phase.1, g.space.1) = (phase, space);
         }
     }
-    match layer.repeat.1 {
-        Repeat::Repeat => {
-            g.phase.1 = tile_phase(box_offset.1 + y_offset, g.tile.1);
-            g.space.1 = 0;
-        }
-        Repeat::NoRepeat => {
-            let snapped_y = min_value(layer.position.1, snapped_avail.1);
-            set_no_repeat(
-                &mut g,
-                1,
-                box_offset.1 + y_offset,
-                snapped_box_offset.1 + snapped_y,
-            );
-        }
-    }
+    g.tile = (tile[0], tile[1]);
     g.unsnapped_dest = g.unsnapped_dest.intersect(&paint_rect);
     g.snapped_dest = g.snapped_dest.intersect(&paint_rect).snapped();
     g
@@ -492,37 +518,24 @@ fn draw_generated(g: &CssGradient, size: (f32, f32), dest: &Rect, src: &Rect) ->
     Some(DrawOp::Rect(vd, Paint::shader(g.shader(size.0, size.1, m))))
 }
 
-/// GeneratedImage::DrawPattern: the tile recorded, rasterized by SkPictureShader at the CTM's
-/// scale (1 here: boxes are drawn untransformed) into an image, repeated with the pattern
-/// matrix over the destination.
-fn draw_pattern(g: &CssGradient, geo: &Geometry, image_size: (f32, f32)) -> DrawOp {
-    let ph = geo.computed_phase();
-    let phase = (
-        lu_f(geo.snapped_dest.x + ph.0),
-        lu_f(geo.snapped_dest.y + ph.1),
-    );
-    // tiles that round to the destination size don't repeat (scale snaps them)
-    let near = |t: Lu, d: Lu| if (t - d).abs() <= ONE / 2 { d } else { t };
-    let scale = (
-        lu_f(near(geo.tile.0, geo.snapped_dest.w)) / image_size.0,
-        lu_f(near(geo.tile.1, geo.snapped_dest.h)) / image_size.1,
-    );
-    let tile_rect = Rect {
-        left: 0.,
-        top: 0.,
-        right: image_size.0 + lu_f(geo.space.0),
-        bottom: image_size.1 + lu_f(geo.space.1),
-    };
-    let pattern = Matrix::translate(phase.0, phase.1).pre_scale(scale.0, scale.1);
+/// A repeating PaintRecord shader over `dest`: `draw` records the tile, which Skia
+/// rasterizes once at the CTM's scale (SkPictureShader) and samples as an image.
+fn draw_picture_pattern(
+    pattern: Matrix,
+    tile: &Rect,
+    dest: Rect,
+    draw: impl FnOnce(&mut Bitmap, &Matrix),
+) -> DrawOp {
     // the tile rasterizes at the CTM's scale: the device scale factor's
     let k = crate::value::dsf();
     let (tw, th) = super::image::picture_tile_size(
-        &tile_rect,
+        tile,
         &Matrix::concat(&Matrix::scale_translate(k, k, 0., 0.), &pattern),
     );
+    let (tw, th) = (tw.max(1), th.max(1));
     // SkPictureShader::CachedImageInfo: the picture drawn through RectToRect(tile, image)
     let to_image = Matrix::rect_to_rect(
-        &tile_rect,
+        tile,
         &Rect {
             left: 0.,
             top: 0.,
@@ -531,21 +544,11 @@ fn draw_pattern(g: &CssGradient, geo: &Geometry, image_size: (f32, f32)) -> Draw
         },
     );
     let mut bmp = Bitmap::new(tw, th);
-    let src = Rect {
-        left: 0.,
-        top: 0.,
-        right: image_size.0,
-        bottom: image_size.1,
-    };
-    super::raster_rect_par(
-        &mut bmp,
-        &map_rect(&to_image, &src),
-        &Paint::shader(g.shader(image_size.0, image_size.1, to_image)),
-    );
+    draw(&mut bmp, &to_image);
     // the image scaled back to the picture's size: Scale(1 / tileScale), tileScale = size / tile
     let lm = Matrix::scale_translate(
-        1. / (tw as f32 / tile_rect.right),
-        1. / (th as f32 / tile_rect.bottom),
+        1. / (tw as f32 / tile.right),
+        1. / (th as f32 / tile.bottom),
         0.,
         0.,
     );
@@ -557,25 +560,81 @@ fn draw_pattern(g: &CssGradient, geo: &Geometry, image_size: (f32, f32)) -> Draw
         opaque: false,
         mats: vec![],
     };
-    DrawOp::Rect(geo.snapped_dest.to_rect(), Paint::image(shader))
+    DrawOp::Rect(dest, Paint::image(shader))
 }
 
-/// Image::DrawPattern for a bitmap without spacing: an image shader positioned by the phase
-/// and scaled to the tile, clamped on axes where one tile covers the destination
-/// (ComputeTileMode). Equal tile modes keep the legacy SkBitmapProcShader; mixed ones fall
-/// to the raster pipeline, which repeat_x keeps in highp.
-fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool) -> Vec<DrawOp> {
-    let (w, h) = (d.bitmap.width as f32, d.bitmap.height as f32);
-    let near = |t: Lu, dd: Lu| if (t - dd).abs() <= ONE / 2 { dd } else { t };
-    let scale = (
-        lu_f(near(geo.tile.0, geo.snapped_dest.w)) / w,
-        lu_f(near(geo.tile.1, geo.snapped_dest.h)) / h,
-    );
+/// Where tiles start and how much the image scales to make one: tiles that round to the
+/// destination's size don't repeat (the scale snaps them).
+fn pattern_place(geo: &Geometry, image: (f32, f32)) -> ((f32, f32), (f32, f32)) {
+    let near = |t: Lu, d: Lu| if (t - d).abs() <= ONE / 2 { d } else { t };
     let ph = geo.computed_phase();
     let phase = (
         lu_f(geo.snapped_dest.x + ph.0),
         lu_f(geo.snapped_dest.y + ph.1),
     );
+    let scale = (
+        lu_f(near(geo.tile.0, geo.snapped_dest.w)) / image.0,
+        lu_f(near(geo.tile.1, geo.snapped_dest.h)) / image.1,
+    );
+    (phase, scale)
+}
+
+/// GeneratedImage::DrawPattern: the gradient recorded as a tile with its spacing.
+fn draw_pattern(g: &CssGradient, geo: &Geometry, image_size: (f32, f32)) -> DrawOp {
+    let (phase, scale) = pattern_place(geo, image_size);
+    let (w, h) = image_size;
+    let tile = Rect {
+        left: 0.,
+        top: 0.,
+        right: w + lu_f(geo.space.0),
+        bottom: h + lu_f(geo.space.1),
+    };
+    let pattern = Matrix::translate(phase.0, phase.1).pre_scale(scale.0, scale.1);
+    draw_picture_pattern(pattern, &tile, geo.snapped_dest.to_rect(), |bmp, m| {
+        let src = Rect {
+            left: 0.,
+            top: 0.,
+            right: w,
+            bottom: h,
+        };
+        super::raster_rect_par(bmp, &map_rect(m, &src), &Paint::shader(g.shader(w, h, *m)));
+    })
+}
+
+/// Image::DrawPattern for a bitmap: an image shader positioned by the phase and scaled to
+/// the tile, clamped on axes where one tile covers the destination (ComputeTileMode). Equal
+/// tile modes keep the legacy SkBitmapProcShader; mixed ones fall to the raster pipeline,
+/// which repeat_x keeps in highp. Spacing makes the tile a picture (CreatePatternShader).
+fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool) -> Vec<DrawOp> {
+    let (w, h) = (d.bitmap.width as f32, d.bitmap.height as f32);
+    let (phase, scale) = pattern_place(geo, (w, h));
+    if geo.space != (0, 0) {
+        let src = Rect {
+            left: 0.,
+            top: 0.,
+            right: w,
+            bottom: h,
+        };
+        let tile = Rect {
+            right: w + lu_f(geo.space.0) / scale.0,
+            bottom: h + lu_f(geo.space.1) / scale.1,
+            ..src
+        };
+        let pattern = Matrix::translate(phase.0, phase.1).pre_scale(scale.0, scale.1);
+        let draw = |bmp: &mut Bitmap, m: &Matrix| {
+            let image = super::ImageDraw {
+                image: d.clone(),
+                src,
+                dst: map_rect(m, &src),
+                alpha: 1.,
+                strict: true,
+                nearest,
+            };
+            super::raster_ops_rgba(bmp, &[DrawOp::Image(Box::new(image))]);
+        };
+        let dest = geo.snapped_dest.to_rect();
+        return vec![draw_picture_pattern(pattern, &tile, dest, draw)];
+    }
     let tile = Rect {
         left: phase.0,
         top: phase.1,
@@ -583,6 +642,12 @@ fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool
         bottom: phase.1 + h * scale.1,
     };
     let local = Matrix::translate(tile.left, tile.top).pre_scale(scale.0, scale.1);
+    // nearest samples the image itself, not one scaled down in the decode cache
+    let (bitmap, opaque, local) = if nearest {
+        (d.bitmap.clone(), d.opaque, local)
+    } else {
+        shader_image(d, local)
+    };
     let dest = geo.snapped_dest.to_rect();
     let mode = |l: f32, r: f32, min: f32, max: f32| {
         if l >= min && r <= max {
@@ -595,21 +660,13 @@ fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool
         mode(dest.left, dest.right, tile.left, tile.right),
         mode(dest.top, dest.bottom, tile.top, tile.bottom),
     );
-    let paint = if nearest {
-        Paint::image(ImageShader {
-            image: d.bitmap.clone(),
-            local,
-            tile: (tmx, tmy),
-            filter: Filter::Nearest,
-            opaque: d.opaque,
-            mats: vec![],
-        })
-    } else if tmx == tmy {
+    let paint = if tmx == tmy {
         let shader = super::BitmapShader {
-            image: d.bitmap.clone(),
-            opaque: d.opaque,
+            image: bitmap,
+            opaque,
             local,
             repeat: tmx == TileMode::Repeat,
+            nearest,
         };
         Paint {
             color: Color::rgb(0, 0, 0),
@@ -618,15 +675,38 @@ fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool
         }
     } else {
         Paint::image(ImageShader {
-            image: d.bitmap.clone(),
+            image: bitmap,
             local,
             tile: (tmx, tmy),
-            filter: Filter::Linear,
-            opaque: d.opaque,
+            filter: if nearest {
+                Filter::Nearest
+            } else {
+                Filter::Linear
+            },
+            opaque,
             mats: vec![],
         })
     };
     vec![DrawOp::Rect(dest, paint)]
+}
+
+/// ScopedRasterFlags::DecodeImageShader: the whole image through the decode cache at the
+/// shader's scale; the local matrix absorbs the scale adjustment.
+fn shader_image(d: &super::bitmap::Decoded, local: Matrix) -> (Arc<Bitmap>, bool, Matrix) {
+    let whole = Rect {
+        left: 0.,
+        top: 0.,
+        right: d.bitmap.width as f32,
+        bottom: d.bitmap.height as f32,
+    };
+    match super::decode::for_draw(d, &whole, local.0[0], local.0[4]) {
+        Some(f) => (
+            f.image.bitmap.clone(),
+            f.image.opaque,
+            local.pre_scale_about(1. / f.adjust.0, 1. / f.adjust.1, 0., 0.),
+        ),
+        None => (d.bitmap.clone(), d.opaque, local),
+    }
 }
 
 fn map_rect(m: &Matrix, r: &Rect) -> Rect {
@@ -644,53 +724,89 @@ fn map_rect(m: &Matrix, r: &Rect) -> Rect {
 /// empty default object size, so they never count as opaque.
 pub(super) fn occludes(l: &BgLayer) -> bool {
     // a bitmap occludes when it is known opaque and repeats in both directions
-    matches!(&l.image, BgImage::Bitmap(d) if d.opaque)
-        && l.repeat == (Repeat::Repeat, Repeat::Repeat)
+    matches!(&l.image, Some(BgImage::Bitmap(d)) if d.opaque)
+        && l.repeat == (Tiling::Repeat, Tiling::Repeat)
 }
 
 /// BoxPainterBase::PaintFillLayers: the color with the bottom layer, then each image layer
 /// from the bottom up.
 pub(super) fn record(s: &BoxStyle, bleed: Bleed) -> Vec<DrawOp> {
-    let color = s.background.filter(|c| !c.is_transparent());
-    let mut ops = vec![];
-    if s.layers.is_empty() {
-        if let Some(c) = color {
-            ops.push(fast_color(s, c, bleed));
-        }
-        return ops;
-    }
-    let n = s.layers.len();
-    for (i, layer) in s.layers.iter().enumerate().rev() {
-        let bottom = i == n - 1;
-        let paint_color = if bottom && !occludes(layer) {
-            color
-        } else {
-            None
+    if let Some(strip) = s.strip
+        && s.layers.iter().any(|l| l.image.is_some())
+    {
+        // the pieces of a split inline box share one long image, each showing its part
+        // (InlineBoxFragmentPainter::PaintRectForImageStrip)
+        let [x, y, _, h] = s.layout.unwrap_or([s.x, s.y, s.w, s.h].map(|v| v * ONE));
+        let line = LRect {
+            x: x - strip.start,
+            y,
+            w: strip.length,
+            h,
         };
-        ops.extend(fill_layer(s, layer, paint_color, bottom, bleed, false));
+        let whole = line.snapped();
+        let long = BoxStyle {
+            x: whole.x / ONE,
+            w: whole.w / ONE,
+            layout: Some([line.x, line.y, line.w, line.h]),
+            border: strip.border,
+            strip: None,
+            ..s.clone()
+        };
+        let piece = super::rrect::RRect::from_rect(s.rect());
+        return vec![DrawOp::Clip(piece, record(&long, bleed))];
+    }
+    let color = s.background.filter(|c| !c.is_transparent());
+    let Some((bottom, rest)) = s.layers.split_last() else {
+        return color.map_or(vec![], |c| fill_color(s, c, s.color_clip, bleed));
+    };
+    let color = color.filter(|_| !occludes(bottom));
+    let mut ops = match &bottom.image {
+        Some(image) => fill_layer(s, bottom, image, color, true, bleed, false),
+        None => color.map_or(vec![], |c| fill_color(s, c, bottom.clip, bleed)),
+    };
+    for layer in rest.iter().rev() {
+        if let Some(image) = &layer.image {
+            ops.extend(fill_layer(s, layer, image, None, false, bleed, false));
+        }
     }
     ops
 }
 
 /// BoxPainterBase::PaintMaskImages: the mask layers through PaintFillLayers with a
-/// transparent color and no bleed avoidance (only the bottom layer, as designs use).
+/// transparent color and no bleed avoidance, each over the ones below it with its
+/// `mask-composite` operator.
 pub(super) fn record_mask(s: &BoxStyle, layers: &[BgLayer]) -> Vec<DrawOp> {
-    if layers.len() > 1 {
-        eprintln!("paint2: composited mask layers are not supported");
+    let mut ops: Vec<DrawOp> = vec![];
+    for (i, layer) in layers.iter().enumerate().rev() {
+        let bottom = i + 1 == layers.len();
+        let painted = match &layer.image {
+            Some(image) => fill_layer(s, layer, image, None, bottom, Bleed::None, true),
+            None => vec![],
+        };
+        match layer.composite {
+            Some(mode) if !bottom => ops.push(DrawOp::Blend(Box::new(BlendOp {
+                mode,
+                alpha: 1.,
+                bounds: s.rect(),
+                content: painted,
+            }))),
+            _ => ops.extend(painted),
+        }
     }
-    layers
-        .iter()
-        .rev()
-        .take(1)
-        .flat_map(|l| fill_layer(s, l, None, true, Bleed::None, true))
-        .collect()
+    ops
 }
 
-/// The rounded border rect a fill is clipped to (ContouredBorderRectForClip), and whether the
-/// fill is rounded at all.
-fn rounded_fill(s: &BoxStyle, bleed: Bleed) -> Option<FloatRoundedRect> {
-    if !s.has_radius() || bleed == Bleed::ClipLayer {
+/// The rounded border rect a fill is clipped to (RoundedBorderRectForClip): the layer's
+/// clip box, or None when the box has square corners or a layer already clips to its
+/// border.
+fn rounded_fill(s: &BoxStyle, clip: Area, bleed: Bleed) -> Option<FloatRoundedRect> {
+    if !s.has_radius() || (bleed == Bleed::ClipLayer && clip == Area::Border) {
         return None;
+    }
+    match clip {
+        Area::Padding => return Some(s.inner()),
+        Area::Content => return Some(s.content()),
+        Area::Border | Area::Text => {}
     }
     let mut border = s.outer();
     if bleed == Bleed::ShrinkBackground {
@@ -707,15 +823,57 @@ fn rounded_fill(s: &BoxStyle, bleed: Bleed) -> Option<FloatRoundedRect> {
     Some(border)
 }
 
-/// PaintFastBottomLayer for a color alone.
-fn fast_color(s: &BoxStyle, color: Color, bleed: Bleed) -> DrawOp {
-    let mut border =
-        rounded_fill(s, bleed).unwrap_or_else(|| FloatRoundedRect::new(s.rect(), Radii::default()));
+/// The color of a bottom layer without an image: PaintFastBottomLayer when it fills the
+/// border box, else the whole box inside the layer's clip.
+fn fill_color(s: &BoxStyle, color: Color, clip: Area, bleed: Bleed) -> Vec<DrawOp> {
+    let rounded = rounded_fill(s, clip, bleed);
+    if clip != Area::Border {
+        let fill = DrawOp::Rect(s.rect(), Paint::fill(color));
+        return clipped(s, clip, rounded, vec![fill]);
+    }
+    let mut border = rounded.unwrap_or_else(|| FloatRoundedRect::new(s.rect(), Radii::default()));
     if !border.is_renderable() {
         // RoundedInnerRectClipper territory; not needed for boxes
         border.radii = Radii::default();
     }
-    super::fill_rounded_rect(&border, color)
+    vec![super::fill_rounded_rect(&border, color)]
+}
+
+/// The clips PaintFillLayer installs around a layer that isn't a fast one: the rounded
+/// clip box (RoundedInnerRectClipper) or the square one, and the text for
+/// `background-clip: text` (PaintFillLayerTextFillBox: a layer cut by the text painted
+/// into another).
+fn clipped(
+    s: &BoxStyle,
+    clip: Area,
+    rounded: Option<FloatRoundedRect>,
+    mut ops: Vec<DrawOp>,
+) -> Vec<DrawOp> {
+    if clip == Area::Text {
+        let bounds = s.rect();
+        ops = vec![DrawOp::Mask(Box::new(MaskOp {
+            alpha: 1.,
+            bounds,
+            content: ops,
+            mask_bounds: bounds,
+            mask: s.text.clone(),
+            luminance: false,
+        }))];
+    }
+    match (rounded, clip) {
+        (Some(r), _) if r.is_rounded() => vec![DrawOp::Clip(r.to_sk(), ops)],
+        (_, Area::Padding | Area::Content) => {
+            // not anti-aliased: the clip rounds to whole pixels
+            let r = if clip == Area::Padding {
+                s.inner().rect
+            } else {
+                s.content().rect
+            };
+            vec![DrawOp::Clip(super::rrect::RRect::from_rect(r), ops)]
+        }
+        (_, Area::Text) => vec![DrawOp::Clip(super::rrect::RRect::from_rect(s.rect()), ops)],
+        _ => ops,
+    }
 }
 
 /// GraphicsContext::DrawImage for either kind of image.
@@ -797,21 +955,13 @@ fn draw_image_rrect(
                     draw_image(img, size, &border.rect, src, strict, nearest),
                 )];
             }
-            // ScopedRasterFlags::DecodeImageShader: the whole image through the decode cache
-            // at the shader's scale; the local matrix absorbs the scale adjustment
-            let (image, opaque, local) = match super::decode::for_draw(d, &b, m.0[0], m.0[4]) {
-                Some(f) => (
-                    f.image.bitmap.clone(),
-                    f.image.opaque,
-                    m.pre_scale_about(1. / f.adjust.0, 1. / f.adjust.1, 0., 0.),
-                ),
-                None => (d.bitmap.clone(), d.opaque, m),
-            };
+            let (image, opaque, local) = shader_image(d, m);
             let shader = super::BitmapShader {
                 image,
                 opaque,
                 local,
                 repeat: false,
+                nearest: false,
             };
             let paint = Paint {
                 color: Color::rgb(0, 0, 0),
@@ -827,12 +977,13 @@ fn draw_image_rrect(
 fn fill_layer(
     s: &BoxStyle,
     layer: &BgLayer,
+    image: &BgImage,
     color: Option<Color>,
     bottom: bool,
     bleed: Bleed,
     mask: bool,
 ) -> Vec<DrawOp> {
-    let natural = layer.image.natural();
+    let natural = image.natural();
     // the natural size in CSS px: the bitmap's pixels times the natural scale
     let css = natural.map(|(w, h)| {
         if layer.natural_scale == 1. {
@@ -850,10 +1001,11 @@ fn fill_layer(
         None => (lu_f(geo.tile.0), lu_f(geo.tile.1)),
         Some((w, h)) => (w as f32, h as f32),
     };
-    let rounded = rounded_fill(s, bleed);
+    let rounded = rounded_fill(s, layer.clip, bleed);
 
-    // the fast path: bottom layer, no shrunken background, one tile covering the destination
-    if bottom && bleed != Bleed::ShrinkBackground {
+    // the fast path: a bottom layer that fills the border box, no shrunken background, one
+    // tile covering the destination
+    if bottom && layer.clip == Area::Border && bleed != Bleed::ShrinkBackground {
         let color_border =
             rounded.unwrap_or_else(|| FloatRoundedRect::new(s.rect(), Radii::default()));
         let mut image_border = if rounded.is_some() {
@@ -906,7 +1058,7 @@ fn fill_layer(
                     !(geo.tile.0 == geo.snapped_dest.w && geo.tile.1 == geo.snapped_dest.h);
                 if image_border.is_rounded() {
                     ops.extend(draw_image_rrect(
-                        &layer.image,
+                        image,
                         image_size,
                         &image_border,
                         &src,
@@ -915,7 +1067,7 @@ fn fill_layer(
                     ));
                 } else {
                     ops.extend(draw_image(
-                        &layer.image,
+                        image,
                         image_size,
                         &image_border.rect,
                         &src,
@@ -939,7 +1091,7 @@ fn fill_layer(
             h: geo.unsnapped_dest.h,
             ..geo.snapped_dest
         };
-        match (single_tile_src(&geo, &subset, natural), &layer.image) {
+        match (single_tile_src(&geo, &subset, natural), image) {
             (Some(src), img) => ops.extend(draw_image(
                 img,
                 image_size,
@@ -952,11 +1104,7 @@ fn fill_layer(
             (None, BgImage::Bitmap(d)) => ops.extend(draw_bitmap_pattern(d, &geo, layer.nearest)),
         }
     }
-    match rounded {
-        // RoundedInnerRectClipper
-        Some(r) if r.is_rounded() => vec![DrawOp::Clip(r.to_sk(), ops)],
-        _ => ops,
-    }
+    clipped(s, layer.clip, rounded, ops)
 }
 
 #[cfg(test)]

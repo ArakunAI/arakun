@@ -206,6 +206,22 @@ fn hints(el: &ElementRef, out: &mut Vec<Decl<'static>>) {
         }
         _ => {}
     }
+    // the page lays an <svg> out and paints its box: its presentation attributes are CSS
+    if tag == "svg" {
+        for (k, v) in e.attrs().filter(|(k, _)| crate::svg::hints_box(k)) {
+            let bare =
+                matches!(k, "font-size" | "letter-spacing") && v.trim().parse::<f32>().is_ok();
+            push(
+                out,
+                k,
+                if bare {
+                    format!("{v}px")
+                } else {
+                    v.to_string()
+                },
+            );
+        }
+    }
     if let Some(c) = attr("bgcolor")
         && matches!(
             tag,
