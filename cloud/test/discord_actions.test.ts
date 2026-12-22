@@ -164,10 +164,35 @@ describe("who presses", () => {
 });
 
 describe("a beta sign-up", () => {
-  it("can be declined, not approved", async () => {
+  it("is admitted after a dialog that only the presser sees, with the email", async () => {
+    const { id, session } = await person(7303, "octocat");
+    await signUp(session);
+    expect(buttons().map((b) => b.label ?? b.type)).toEqual(["Admit", "Decline", 25]);
+    expect(JSON.stringify(newest())).not.toContain("someone@");
+    const dialog = await press(idOf("Admit"));
+    expect(dialog).toMatchObject({ type: 9, data: { custom_id: idOf("Admit") } });
+    expect(JSON.stringify(dialog.data.components)).toContain("someone@example.com");
+    expect(JSON.stringify(dialog.data.components)).toContain("TestFlight");
+    expect(await status("beta_signups", id)).toMatchObject({ status: "pending" });
+    const answer = await submit(dialog.data.custom_id);
+    expect(shown(answer.data)).toMatchObject({ text: expect.stringContaining("**Admitted by ada\\_l**"), link: "https://admin.example/beta" });
+    expect(JSON.stringify(answer)).not.toContain("someone@");
+    expect(await status("beta_signups", id)).toEqual({ status: "admitted", decided_by: "ada@example.com" });
+    expect((await logged())[0]).toMatchObject({ action: "beta.admit", operator_login: "ada@example.com", detail: { via: "discord" } });
+  });
+
+  it("that was declined since opens no dialog and stays declined", async () => {
+    const { id, session } = await person(7304, "octocat");
+    await signUp(session);
+    await call("PUT", `/admin/beta/signups/${id}/ios/decline`, ADMIN);
+    expect(shown((await press(idOf("Admit"))).data).text).toContain("Already decided");
+    expect(shown((await submit(idOf("Admit"))).data).text).toContain("Already decided");
+    expect(await status("beta_signups", id)).toMatchObject({ status: "declined" });
+  });
+
+  it("can be declined", async () => {
     const { id, session } = await person(7301, "octocat");
     await signUp(session);
-    expect(buttons().map((b) => b.label)).toEqual(["Open in the panel", "Decline"]);
     expect((await press(idOf("Decline"))).type).toBe(9);
     expect(shown((await submit(idOf("Decline"))).data)).toMatchObject({ text: expect.stringContaining("Declined by"), link: "https://admin.example/beta" });
     expect(await status("beta_signups", id)).toMatchObject({ status: "declined" });
