@@ -48,7 +48,9 @@ export type LogAction =
   | "widget.report.close"
   | "alerts.connect"
   | "alerts.disconnect"
-  | "alerts.kinds";
+  | "alerts.kinds"
+  | "alerts.operator.link"
+  | "alerts.operator.unlink";
 
 export interface Operator {
   id: number | null;
@@ -279,11 +281,15 @@ export function staffMessage(
       case "widget.report.close":
         return "closed a widget report";
       case "alerts.connect":
-        return "connected the Discord alerts to a webhook";
+        return `connected the Discord alerts to a ${detail["to"] === "channel" ? "channel" : "webhook"}`;
       case "alerts.disconnect":
         return "disconnected the Discord alerts";
       case "alerts.kinds":
         return "changed which alerts Discord gets";
+      case "alerts.operator.link":
+        return "linked their Discord account";
+      case "alerts.operator.unlink":
+        return "removed an operator's linked Discord account";
     }
   })();
   return `${who} ${what}`;

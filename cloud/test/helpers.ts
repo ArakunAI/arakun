@@ -74,6 +74,49 @@ export const discordHook = {
   outage: null as "throw" | number | null,
 };
 
+/// The Arakun bot's Discord: one text channel, and the accounts of those who link.
+export const discordBot = {
+  env: { DISCORD_APP_ID: "223456789012345678", DISCORD_BOT_TOKEN: "bot-token", DISCORD_CLIENT_SECRET: "discord-secret" },
+  channel: "323456789012345678",
+  posts: [] as (typeof discordHook)["posts"],
+  /// The status Discord answers the bot with, or null when it works.
+  refuses: null as number | null,
+  /// OAuth code → the account that gave it. Good once.
+  codes: new Map<string, { id: string; username: string }>(),
+  revoked: [] as string[],
+};
+
+async function discordReply(req: Request): Promise<Response> {
+  const path = new URL(req.url).pathname.replace("/api/v10", "");
+  const auth = req.headers.get("Authorization");
+  const { env: keys } = discordBot;
+  if (path.startsWith("/channels/")) {
+    if (auth !== `Bot ${keys.DISCORD_BOT_TOKEN}`) return Response.json({}, { status: 401 });
+    if (discordBot.refuses !== null) return Response.json({}, { status: discordBot.refuses });
+    if (path === `/channels/${discordBot.channel}/messages` && req.method === "POST") {
+      discordBot.posts.push(await req.json());
+      return Response.json({ id: "1" });
+    }
+    if (path === `/channels/${discordBot.channel}`) return Response.json({ id: discordBot.channel, type: 0, name: "operators" });
+    return Response.json({}, { status: 404 });
+  }
+  if (path === "/users/@me") {
+    const user: unknown = JSON.parse(atob(auth!.replace("Bearer ", "")));
+    return Response.json(user);
+  }
+  if (auth !== `Basic ${btoa(`${keys.DISCORD_APP_ID}:${keys.DISCORD_CLIENT_SECRET}`)}`) return Response.json({}, { status: 401 });
+  const form = new URLSearchParams(await req.text());
+  if (path === "/oauth2/token/revoke") {
+    discordBot.revoked.push(form.get("token")!);
+    return Response.json({});
+  }
+  const code = form.get("code") ?? "";
+  const user = discordBot.codes.get(code);
+  if (path !== "/oauth2/token" || !user || form.get("redirect_uri") !== "https://admin.example/alerts") return Response.json({ error: "invalid_grant" }, { status: 400 });
+  discordBot.codes.delete(code);
+  return Response.json({ access_token: btoa(JSON.stringify(user)) });
+}
+
 /// Pushover, where the cloud alerts go, and the form of each notice it was sent.
 export const pushover = {
   url: "https://api.pushover.net/1/messages.json",
@@ -100,6 +143,10 @@ export function fakeGitHub(): void {
   webhook.outage = null;
   discordHook.posts = [];
   discordHook.outage = null;
+  discordBot.posts = [];
+  discordBot.refuses = null;
+  discordBot.codes.clear();
+  discordBot.revoked = [];
   pushover.sent = [];
   pushover.outage = null;
   resetLinear();
@@ -121,6 +168,7 @@ export function fakeGitHub(): void {
       if (pushover.outage === "throw") throw new TypeError("Network connection lost.");
       return pushover.outage === null ? Response.json({ status: 1, request: "x" }) : Response.json({ status: 0 }, { status: pushover.outage });
     }
+    if (req.url.startsWith("https://discord.com/api/v10/")) return discordReply(req);
     // A post without with_components would lose its components at Discord.
     if (req.url === (req.method === "POST" ? `${discordHook.url}?with_components=true` : discordHook.url)) {
       if (req.method === "POST") discordHook.posts.push(await req.json());

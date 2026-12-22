@@ -1,15 +1,36 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// The Discord alerts: the connected webhook and which alerts it gets.
+// The Discord alerts: where they go, which are posted, and which Discord
+// accounts are operators'.
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Confirm } from "../components/Confirm";
 import { Time } from "../components/Time";
 import { Failure, Loading, PageHead, Section } from "../components/ui";
-import { alertsQuery, useConnectAlerts, useDisconnectAlerts, useSetAlertKind, useTestAlerts } from "../queries";
+import {
+  alertsQuery,
+  meQuery,
+  useConnectAlerts,
+  useDisconnectAlerts,
+  useFinishDiscordLink,
+  useRemoveDiscordOperator,
+  useSetAlertKind,
+  useStartDiscordLink,
+  useTestAlerts,
+} from "../queries";
 import type { AlertKind, Alerts as State } from "../types";
 
+/// What Discord adds to the address when it sends an operator back.
+interface AlertsSearch {
+  code?: string;
+  state?: string;
+}
+
 export const Route = createFileRoute("/alerts")({
+  validateSearch: (search: Record<string, unknown>): AlertsSearch => ({
+    code: typeof search.code === "string" ? search.code : undefined,
+    state: typeof search.state === "string" ? search.state : undefined,
+  }),
   component: Alerts,
 });
 
@@ -39,6 +60,11 @@ function Alerts() {
           <Section title="Discord channel">
             <Channel state={alerts.data} />
           </Section>
+          {(alerts.data.bot || alerts.data.operators.length > 0) && (
+            <Section title="Who can decide in Discord">
+              <Operators state={alerts.data} />
+            </Section>
+          )}
           <Section title="What to post">
             <Kinds state={alerts.data} />
           </Section>
@@ -48,12 +74,14 @@ function Alerts() {
   );
 }
 
-function Channel({ state: { webhook, failed } }: { state: State }) {
+function Channel({ state: { channel, webhook, failed, bot } }: { state: State }) {
   const [replacing, setReplacing] = useState(false);
   const test = useTestAlerts();
   const disconnect = useDisconnectAlerts();
-  if (webhook === null || replacing) {
-    return <Connect onDone={() => setReplacing(false)} onCancel={webhook === null ? undefined : () => setReplacing(false)} />;
+  const name = channel ? `#${channel.name}` : webhook?.name;
+  if (name === undefined || replacing) {
+    const onCancel = name === undefined ? undefined : () => setReplacing(false);
+    return <Connect bot={bot} onDone={() => setReplacing(false)} onCancel={onCancel} />;
   }
   const busy = test.isPending || disconnect.isPending;
   return (
@@ -61,12 +89,12 @@ function Channel({ state: { webhook, failed } }: { state: State }) {
       {failed ? (
         <p className="message" data-tone="error" role="status">
           <span>
-            The last post to {webhook.name} failed <Time at={failed.at} />. {failed.why}
+            The last post to {name} failed <Time at={failed.at} />. {failed.why}
           </span>
         </p>
       ) : (
         <p className="message" data-tone="success">
-          Connected to the webhook {webhook.name}
+          {channel ? `The Arakun bot posts in ${name}` : `Connected to the webhook ${name}`}
         </p>
       )}
       <button
@@ -81,11 +109,11 @@ function Channel({ state: { webhook, failed } }: { state: State }) {
         Send a test
       </button>
       <button type="button" className="button" disabled={busy} onClick={() => setReplacing(true)}>
-        Replace
+        {channel ? "Change channel" : bot ? "Use the bot" : "Replace"}
       </button>
       <Confirm
         title="Disconnect Discord?"
-        body={<p>No alert is posted there until you connect a webhook again. The webhook itself stays in Discord.</p>}
+        body={<p>No alert is posted there until you connect Discord again. {channel ? "The bot stays in your server." : "The webhook itself stays in Discord."}</p>}
         confirmLabel="Disconnect"
         danger
         disabled={busy}
@@ -101,35 +129,46 @@ function Channel({ state: { webhook, failed } }: { state: State }) {
   );
 }
 
-function Connect({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
+/// Connects a channel to the bot, or a webhook when no bot is set up.
+function Connect({ bot, onDone, onCancel }: { bot: State["bot"]; onDone: () => void; onCancel?: () => void }) {
   const connect = useConnectAlerts();
-  const [url, setUrl] = useState("");
+  const [given, setGiven] = useState("");
+  const text = given.trim();
   return (
     <form
       className="form"
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        connect.mutate(url.trim(), { onSuccess: onDone });
+        connect.mutate(bot ? { channel: text } : { url: text }, { onSuccess: onDone });
       }}
     >
       <label className="field">
-        <span>Webhook URL</span>
-        {/* Hidden as a password is: whoever has the URL can post to the channel. */}
+        <span>{bot ? "Channel link" : "Webhook URL"}</span>
+        {/* A webhook's URL is hidden as a password is: whoever has it can post to the channel. */}
         <input
           className="input"
-          type="password"
+          type={bot ? "text" : "password"}
           autoComplete="off"
-          placeholder="https://discord.com/api/webhooks/…"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          placeholder={bot ? "https://discord.com/channels/…" : "https://discord.com/api/webhooks/…"}
+          value={given}
+          onChange={(e) => setGiven(e.target.value)}
         />
       </label>
-      <span className="muted hint">
-        In Discord, open the channel's settings, then Integrations, then Webhooks, and copy the webhook's URL. It is a secret: the panel never shows it again.
-      </span>
+      {bot ? (
+        <span className="muted hint">
+          <a href={bot.invite} target="_blank" rel="noreferrer">
+            Add the Arakun bot to your server
+          </a>{" "}
+          first. Then right-click the channel in Discord, choose Copy Link and paste it here.
+        </span>
+      ) : (
+        <span className="muted hint">
+          In Discord, open the channel's settings, then Integrations, then Webhooks, and copy the webhook's URL. It is a secret: the panel never shows it again.
+        </span>
+      )}
       <div className="form-actions">
-        <button type="submit" className="button primary" disabled={url.trim() === "" || connect.isPending}>
+        <button type="submit" className="button primary" disabled={text === "" || connect.isPending}>
           Connect
         </button>
         {onCancel && (
@@ -140,6 +179,74 @@ function Connect({ onDone, onCancel }: { onDone: () => void; onCancel?: () => vo
         <Failure error={connect.error} />
       </div>
     </form>
+  );
+}
+
+function Operators({ state: { operators, bot } }: { state: State }) {
+  const me = useQuery(meQuery);
+  const { code, state } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const start = useStartDiscordLink();
+  const finish = useFinishDiscordLink();
+  const remove = useRemoveDiscordOperator();
+  // Discord's code works once, and React runs an effect twice in development.
+  const used = useRef<string>(undefined);
+  const { mutate } = finish;
+  useEffect(() => {
+    if (!code || !state || used.current === code) return;
+    used.current = code;
+    mutate({ code, state });
+    void navigate({ search: {}, replace: true });
+  }, [code, state, mutate, navigate]);
+  const mine = operators.some((o) => o.email === me.data?.email);
+  const busy = start.isPending || finish.isPending || remove.isPending;
+  return (
+    <>
+      <p className="muted">
+        Operators who linked their Discord account. Remove someone here when they stop being an operator: their Discord account does not follow the panel's sign-in.
+      </p>
+      {operators.length > 0 && (
+        <ul className="rows">
+          {operators.map((o) => (
+            <li key={o.discord_id} className="row">
+              <span className="row-main">
+                {o.name}
+                <span className="muted hint alert-about">
+                  {o.email}, linked <Time at={o.linked_at} />
+                </span>
+              </span>
+              <Confirm
+                title={`Remove ${o.name}?`}
+                body={<p>{o.email} can link a Discord account again from this page.</p>}
+                confirmLabel="Remove"
+                danger
+                disabled={busy}
+                onConfirm={() => remove.mutate(o.discord_id)}
+              >
+                Remove
+              </Confirm>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="form-actions">
+        {bot && (
+          <button
+            type="button"
+            className="button"
+            disabled={busy}
+            onClick={() => {
+              finish.reset();
+              remove.reset();
+              start.mutate();
+            }}
+          >
+            {mine ? "Link a different Discord account" : "Link my Discord account"}
+          </button>
+        )}
+        <Failure error={start.error ?? finish.error ?? remove.error} />
+      </div>
+    </>
   );
 }
 

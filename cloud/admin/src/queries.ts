@@ -458,8 +458,31 @@ function useAlertsChange<V>(mutationFn: (variables: V) => Promise<Alerts>, done?
 
 export function useConnectAlerts() {
   return useAlertsChange(
-    (url: string) => api<Alerts>("PUT", "alerts/webhook", { url }),
+    (to: { url: string } | { channel: string }) => api<Alerts>("PUT", "channel" in to ? "alerts/channel" : "alerts/webhook", to),
     () => "Connected Discord",
+  );
+}
+
+/// Asks for Discord's page where the operator says which account is theirs,
+/// and goes there. Discord comes back to the Alerts page.
+export function useStartDiscordLink() {
+  return useMutation({
+    mutationFn: () => api<{ url: string }>("POST", "alerts/link"),
+    onSuccess: ({ url }) => window.location.assign(url),
+  });
+}
+
+export function useFinishDiscordLink() {
+  return useAlertsChange(
+    (from: { code: string; state: string }) => api<Alerts>("PUT", "alerts/link", from),
+    () => "Linked your Discord account",
+  );
+}
+
+export function useRemoveDiscordOperator() {
+  return useAlertsChange(
+    (id: string) => api<Alerts>("DELETE", `alerts/operators/${id}`),
+    () => "Removed the Discord account",
   );
 }
 
@@ -480,7 +503,7 @@ export function useDisconnectAlerts() {
   return useMutation({
     mutationFn: () => api<void>("DELETE", "alerts/webhook"),
     onSuccess: async () => {
-      client.setQueryData(alertsQuery.queryKey, (old) => old && { ...old, webhook: null, failed: null });
+      client.setQueryData(alertsQuery.queryKey, (old) => old && { ...old, channel: null, webhook: null, failed: null });
       await invalidate(client, []);
       toast("Disconnected Discord");
     },

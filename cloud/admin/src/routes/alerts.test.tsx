@@ -6,6 +6,8 @@ import { renderRoute, stubDialog } from "../test-utils";
 import type { Alerts } from "../types";
 
 const URL_TEXT = "https://discord.com/api/webhooks/1/secret";
+const BOT = { invite: "https://discord.com/oauth2/authorize?client_id=1&scope=bot" };
+const ADA = { discord_id: "523456789012345678", name: "ada", email: "ops@example.com", linked_at: Math.floor(Date.now() / 1000) - 720 };
 const calls: { method: string; url: string; body?: unknown }[] = [];
 let state: Alerts;
 /// What the next change answers instead of working.
@@ -19,7 +21,7 @@ beforeAll(stubDialog);
 beforeEach(() => {
   calls.length = 0;
   refusal = null;
-  state = { webhook: null, failed: null, kinds: { access: true, beta: true, widgets: true, cloud: true, reminder: true } };
+  state = { channel: null, webhook: null, failed: null, bot: null, operators: [], kinds: { access: true, beta: true, widgets: true, cloud: true, reminder: true } };
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {
@@ -32,7 +34,13 @@ beforeEach(() => {
       calls.push({ method, url, body });
       if (refusal) return json({ error: refusal }, 400);
       if (url === "/api/alerts/kinds") state = { ...state, kinds: { ...state.kinds, ...(body as object) } };
-      if (url === "/api/alerts/webhook") state = { ...state, failed: null, webhook: method === "PUT" ? { name: "Arakun alerts" } : null };
+      if (url === "/api/alerts/webhook") state = { ...state, failed: null, channel: null, webhook: method === "PUT" ? { name: "Arakun alerts" } : null };
+      if (url === "/api/alerts/channel") state = { ...state, failed: null, webhook: null, channel: { name: "operators" } };
+      if (url === "/api/alerts/link") state = { ...state, operators: [ADA] };
+      if (url.startsWith("/api/alerts/operators/")) {
+        state = { ...state, operators: [] };
+        return json(state);
+      }
       return method === "DELETE" ? new Response(null, { status: 204 }) : json(state);
     }),
   );
@@ -115,5 +123,46 @@ describe("Alerts", () => {
     await userEvent.click(beta);
     expect((await screen.findByRole("alert")).textContent).toBe("try again");
     expect(beta.checked).toBe(false);
+  });
+});
+
+describe("the bot", () => {
+  beforeEach(() => {
+    state.bot = BOT;
+  });
+
+  it("takes a channel in place of the webhook", async () => {
+    state.webhook = { name: "Old" };
+    renderRoute("/alerts");
+    await userEvent.click(await screen.findByRole("button", { name: "Use the bot" }));
+    expect((screen.getByRole("link", { name: "Add the Arakun bot to your server" }) as HTMLAnchorElement).href).toBe(BOT.invite);
+    await userEvent.type(screen.getByLabelText("Channel link"), "https://discord.com/channels/1/2");
+    await userEvent.click(screen.getByRole("button", { name: "Connect" }));
+    expect(await screen.findByText("The Arakun bot posts in #operators")).toBeTruthy();
+    expect(calls).toEqual([{ method: "PUT", url: "/api/alerts/channel", body: { channel: "https://discord.com/channels/1/2" } }]);
+  });
+
+  it("finishes a link once when Discord sends the operator back, and cleans the address", async () => {
+    const { router } = renderRoute("/alerts?code=abc&state=xyz");
+    expect(await screen.findByText("ada")).toBeTruthy();
+    expect(calls).toEqual([{ method: "PUT", url: "/api/alerts/link", body: { code: "abc", state: "xyz" } }]);
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(screen.getByRole("button", { name: "Link a different Discord account" })).toBeTruthy();
+  });
+
+  it("says why a link did not work", async () => {
+    refusal = "This link has expired. Link your account again.";
+    renderRoute("/alerts?code=abc&state=xyz");
+    expect((await screen.findByRole("alert")).textContent).toBe(refusal);
+  });
+
+  it("asks before it removes an account", async () => {
+    state.operators = [ADA];
+    renderRoute("/alerts");
+    await userEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    expect(calls).toEqual([]);
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Remove ada?" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.queryByText("ada")).toBeNull());
+    expect(calls).toEqual([{ method: "DELETE", url: `/api/alerts/operators/${ADA.discord_id}`, body: undefined }]);
   });
 });

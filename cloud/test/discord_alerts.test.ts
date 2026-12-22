@@ -10,6 +10,8 @@ import { ADMIN, as, call, discordHook, freshIp, github, pushover, shown, signIn,
 const NOW = Date.UTC(2026, 11, 22, 12);
 const DAY = 86_400;
 const ON = { access: true, beta: true, widgets: true, cloud: true, reminder: true };
+/// The state without a bot.
+const BARE = { channel: null, bot: null, operators: [] };
 const panel = { ...env, ADMIN_URL: "https://admin.example/" } as typeof env;
 
 /// Calls the Worker and waits for what it does after the answer.
@@ -32,11 +34,11 @@ beforeEach(async () => {
 
 describe("connecting a webhook", () => {
   it("names it, never answers with its URL, and is logged without it", async () => {
-    expect(await state()).toEqual({ webhook: null, failed: null, kinds: ON });
+    expect(await state()).toEqual({ ...BARE, webhook: null, failed: null, kinds: ON });
     const res = await connect();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ webhook: { name: "Arakun alerts" }, failed: null, kinds: ON });
-    expect(await state()).toEqual({ webhook: { name: "Arakun alerts" }, failed: null, kinds: ON });
+    expect(await res.json()).toEqual({ ...BARE, webhook: { name: "Arakun alerts" }, failed: null, kinds: ON });
+    expect(await state()).toEqual({ ...BARE, webhook: { name: "Arakun alerts" }, failed: null, kinds: ON });
     expect(discordHook.posts).toHaveLength(0);
 
     expect((await admin("DELETE", "/webhook")).status).toBe(204);
