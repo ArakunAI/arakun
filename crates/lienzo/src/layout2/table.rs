@@ -532,7 +532,7 @@ fn column_elements(ctx: &Ctx, n: usize) -> Vec<Len> {
         } else {
             for k in cols {
                 let ks = ctx.style(k);
-                let w = if ks.width == Len::Auto {
+                let w = if matches!(ks.width, Len::Auto | Len::Size(_)) {
                     s.width
                 } else {
                     ks.width
@@ -806,7 +806,7 @@ fn fixed_widths(ctx: &mut Ctx, n: usize, st: &Structure, target: Lu, hsp: Lu) ->
             Len::Px(v) => Some(Lu::from_f32(v.max(0.))),
             Len::Pct(p) => Some(Lu::from_f32(target.to_f32() * p.max(0.) / 100.)),
             Len::Calc(..) => len_lu(l, Some(target)),
-            Len::Auto => None,
+            Len::Auto | Len::Size(_) => None,
         }
     };
     for (j, w) in elems.iter().enumerate() {
@@ -819,7 +819,7 @@ fn fixed_widths(ctx: &mut Ctx, n: usize, st: &Structure, target: Lu, hsp: Lu) ->
         let s = ctx.style(c.node);
         let bpad = bp(s, target);
         let w = match s.width {
-            Len::Auto => None,
+            Len::Auto | Len::Size(_) => None,
             Len::Pct(_) => resolve(s.width),
             l => resolve(l).map(|w| {
                 if s.box_sizing_border {
@@ -1165,7 +1165,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     }
     let content_h = y - bpad.top;
     let h = content_h + bpad.v();
-    let h = match ctx.definite_height(n, space, bpad) {
+    let h = match ctx.definite_height(n, space, w, bpad) {
         Some(d) => d.max(h),
         None => h,
     };

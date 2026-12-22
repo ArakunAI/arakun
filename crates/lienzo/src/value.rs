@@ -68,6 +68,39 @@ pub enum Len {
     Auto,
     /// calc(a% + b px): a percentage of the base plus px
     Calc(f32, f32),
+    /// A keyword of the sizing properties (width, min-height, flex-basis…)
+    Size(Sizing),
+}
+
+/// The sizing keywords (css-sizing-3 §3.2, css-sizing-4 §4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sizing {
+    MinContent,
+    MaxContent,
+    FitContent,
+    Stretch,
+}
+
+impl Sizing {
+    pub fn parse(s: &str) -> Option<Sizing> {
+        Some(match s.strip_prefix("-webkit-").unwrap_or(s) {
+            "min-content" => Sizing::MinContent,
+            "max-content" => Sizing::MaxContent,
+            "fit-content" => Sizing::FitContent,
+            "stretch" if s == "stretch" => Sizing::Stretch,
+            "fill-available" if s != "fill-available" => Sizing::Stretch,
+            _ => return None,
+        })
+    }
+
+    pub fn css(self) -> &'static str {
+        match self {
+            Sizing::MinContent => "min-content",
+            Sizing::MaxContent => "max-content",
+            Sizing::FitContent => "fit-content",
+            Sizing::Stretch => "stretch",
+        }
+    }
 }
 
 impl Len {
@@ -83,7 +116,7 @@ impl Len {
             Len::Px(v) => Some(v),
             Len::Pct(p) => Some(basis * p / 100.),
             Len::Calc(p, px) => Some(basis * p / 100. + px),
-            Len::Auto => None,
+            Len::Auto | Len::Size(_) => None,
         }
     }
 }
@@ -130,9 +163,21 @@ pub fn split_top(s: &str, sep: char) -> Vec<String> {
 pub fn tokens(s: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut depth = 0i32;
+    let mut quote = None;
     let mut cur = String::new();
     for c in s.chars() {
         match c {
+            // white space in a string is part of it
+            c if quote.is_some() => {
+                if quote == Some(c) {
+                    quote = None;
+                }
+                cur.push(c)
+            }
+            '"' | '\'' => {
+                quote = Some(c);
+                cur.push(c)
+            }
             '(' => {
                 depth += 1;
                 cur.push(c)
@@ -294,7 +339,7 @@ fn parse_calc_pct(s: &str, font_size: f32) -> Option<(f32, f32)> {
                         Len::Px(v) => (0., v),
                         Len::Pct(p) => (p, 0.),
                         Len::Calc(p, v) => (p, v),
-                        Len::Auto => return None,
+                        Len::Auto | Len::Size(_) => return None,
                     });
                 }
             }
@@ -1060,7 +1105,7 @@ fn stops_in_space(stops: Vec<Stop>, space: &str, hue: &str) -> Vec<Stop> {
         Len::Pct(p) => (p, 0.),
         Len::Px(v) => (0., v),
         Len::Calc(p, v) => (p, v),
-        Len::Auto => (0., 0.),
+        Len::Auto | Len::Size(_) => (0., 0.),
     };
     let n = stops.len();
     let mut pos: Vec<Option<(f32, f32)>> = stops.iter().map(|s| s.pos.map(as_calc)).collect();
@@ -1310,7 +1355,7 @@ pub fn parse_position_len(s: &str, font_size: f32) -> Option<(Len, Len)> {
         Len::Px(v) => Len::Calc(100., -v),
         Len::Pct(p) => Len::Pct(100. - p),
         Len::Calc(p, v) => Len::Calc(100. - p, -v),
-        Len::Auto => Len::Auto,
+        l @ (Len::Auto | Len::Size(_)) => l,
     };
     let kw = |t: T| match t {
         T::Left | T::Top => Some(Len::Pct(0.)),

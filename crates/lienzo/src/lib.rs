@@ -5,10 +5,12 @@
 //! No scripts, no forms, no interaction. Anything outside it is ignored.
 
 pub mod anim;
+mod controls;
 pub mod embed;
 pub mod inline;
 pub mod layout;
 pub mod layout2;
+pub mod list;
 pub mod net;
 pub mod paint;
 pub mod paint2;

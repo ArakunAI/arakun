@@ -14,10 +14,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::Resources;
+use crate::controls;
 use crate::layout2::fonts::{FaceKey, FontDb};
 use crate::layout2::tree::{Kind, Tree};
 use crate::layout2::unit::Lu;
 use crate::layout2::{Frag, FragKind, font_spec};
+use crate::list::Symbol;
 use crate::paint2::background::{BgImage, BgLayer, BgSize, Repeat};
 use crate::paint2::bitmap::{self, Decoded, Fit, Replaced};
 use crate::paint2::blend::BlendMode;
@@ -94,16 +96,11 @@ pub fn data_url(url: &str) -> Option<Vec<u8>> {
 
 impl Resources for DiskCache {
     fn fetcher(&self) -> Option<crate::Fetcher> {
-        let dir = self.dir.join("http");
-        self.http.then(|| -> crate::Fetcher {
-            std::sync::Arc::new(move |u: &str| {
-                if u.starts_with("data:") {
-                    data_url(u)
-                } else {
-                    crate::net::fetch(&dir, u).map(|f| f.body)
-                }
-            })
-        })
+        let cache = DiskCache {
+            dir: self.dir.clone(),
+            http: self.http,
+        };
+        Some(std::sync::Arc::new(move |u: &str| cache.fetch(u)))
     }
 
     fn fetch(&self, url: &str) -> Option<Vec<u8>> {
@@ -538,14 +535,14 @@ fn sheet_and_fonts(
         sheet.shadow.insert(*t, sh);
     }
     let mut fonts = FontDb::new(fonts_dir);
+    let fetcher = res.fetcher();
     for href in &src.google {
         match google_css(href, cache) {
-            Some(css) => fonts.declare_google_css(&css),
+            Some(css) => fonts.declare_google_css(&css, fetcher.as_ref()),
             None => fonts.declare_google(href),
         }
     }
     let tf = std::time::Instant::now();
-    let fetcher = res.fetcher();
     for f in &sheet.font_faces {
         let n = fonts.declared_len();
         // a web font: the first source in a format we read (already absolute)
@@ -1134,7 +1131,7 @@ fn snap(v: f32) -> i32 {
     (v + 0.5).floor() as i32
 }
 
-fn color(c: value::Color) -> Color {
+pub(crate) fn color(c: value::Color) -> Color {
     let q = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
     Color::rgba(q(c.r), q(c.g), q(c.b), c.a)
 }
@@ -1158,7 +1155,7 @@ fn ppos(l: value::Len) -> Len {
         value::Len::Px(v) => Len::Px(v),
         value::Len::Pct(v) => Len::Pct(v),
         value::Len::Calc(p, v) => Len::Calc(p, v),
-        value::Len::Auto => Len::Pct(0.),
+        value::Len::Auto | value::Len::Size(_) => Len::Pct(0.),
     }
 }
 
@@ -1214,7 +1211,7 @@ fn plen(l: value::Len) -> Option<Len> {
     match l {
         value::Len::Px(v) => Some(Len::Px(v)),
         value::Len::Pct(v) => Some(Len::Pct(v)),
-        value::Len::Auto => None,
+        value::Len::Auto | value::Len::Size(_) => None,
         value::Len::Calc(p, v) => Some(Len::Calc(p, v)),
     }
 }
@@ -2142,47 +2139,19 @@ impl Painter<'_> {
         }
         let mut background = (s.background_color.a > 0.).then(|| color(s.background_color));
         let (mut border, mut radii) = (border, radii);
-        // the native theme paints an unstyled form control (LayoutTheme::IsControlStyled:
-        // a page that changes its background or border gets its CSS painted instead)
-        if s.control != 0 && !s.appearance_none {
-            let gray = value::Color::rgba8(118, 118, 118, 1.);
-            let same = |w: f32, c: value::Color| {
-                s.border_width.iter().all(|b| *b == w) && s.border_color.iter().all(|b| *b == c)
-            };
-            let white = value::Color::rgba8(255, 255, 255, 1.);
-            let (styled, fill, radius) = match s.control {
-                1 => (!(s.background_color == white && same(2., gray)), white, 2.),
-                5 | 6 => (!(s.background_color == white && same(1., gray)), white, 2.),
-                2 => (
-                    !(s.background_color == value::Color::rgba8(239, 239, 239, 1.)
-                        && same(2., value::Color::rgba8(0, 0, 0, 1.))),
-                    value::Color::rgba8(239, 239, 239, 1.),
-                    4.,
-                ),
-                _ => (
-                    false,
-                    if s.control_checked {
-                        value::Color::rgba8(0, 117, 255, 1.)
-                    } else {
-                        white
-                    },
-                    if s.control == 4 { 6.5 } else { 2. },
-                ),
-            };
-            if !styled {
-                background = Some(color(fill));
-                let edge = if matches!(s.control, 3 | 4) && s.control_checked {
-                    value::Color::rgba8(0, 117, 255, 1.)
-                } else {
-                    gray
-                };
-                border = std::array::from_fn(|_| Side {
-                    width: 1,
-                    color: color(edge),
-                    dashed: false,
-                });
-                radii = [(Len::Px(radius), Len::Px(radius)); 4];
-            }
+        // the native theme's box takes the place of an unstyled control's
+        if let Some(look) = controls::look(s) {
+            let drawn = look.radius.is_some();
+            background = drawn.then_some(look.fill);
+            border = std::array::from_fn(|_| Side {
+                width: i32::from(drawn),
+                color: look.edge,
+                dashed: false,
+            });
+            radii = [(
+                Len::Px(look.radius.unwrap_or(0.)),
+                Len::Px(look.radius.unwrap_or(0.)),
+            ); 4];
         }
         BoxStyle {
             x,
@@ -2304,6 +2273,7 @@ impl Painter<'_> {
         }
         let themed = s.control != 0 && !s.appearance_none;
         let paints = themed
+            || s.resize
             || s.background_color.a > 0.
             || !s.background_images.is_empty()
             || !s.box_shadow.is_empty()
@@ -2360,13 +2330,19 @@ impl Painter<'_> {
             }
         }
         if themed {
-            ops.extend(control_marks(
-                s.control,
-                s.control_checked,
-                bs.x as f32,
-                bs.y as f32,
-                bs.w as f32,
-                bs.h as f32,
+            let r = Rect {
+                left: bs.x as f32,
+                top: bs.y as f32,
+                right: (bs.x + bs.w) as f32,
+                bottom: (bs.y + bs.h) as f32,
+            };
+            ops.extend(controls::marks(s, controls::look(s).as_ref(), r));
+        }
+        if s.resize && (s.overflow_hidden || s.control != 0) {
+            let border = |i: usize| s.border_width[i].floor();
+            ops.extend(controls::grip(
+                (bs.x + bs.w) as f32 - border(1),
+                (bs.y + bs.h) as f32 - border(2),
             ));
         }
         ops
@@ -2766,9 +2742,82 @@ impl Painter<'_> {
         d
     }
 
+    /// A list marker's shape (ListMarkerPainter::PaintSymbol): a bullet on its snapped
+    /// rect, a <summary>'s triangle where it was laid out.
+    fn symbol(&self, symbol: Symbol, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        use paint2::shape::{Geom, ShapeOp};
+        use paint2::stroke::{Cap, Join, StrokeStyle};
+        let s = self.style(f.node);
+        if s.visibility_hidden || s.color.a <= 0. {
+            return Vec::new();
+        }
+        let r = if matches!(symbol, Symbol::Open | Symbol::Closed) {
+            Rect {
+                left: x,
+                top: y,
+                right: x + lu(f.w),
+                bottom: y + lu(f.h),
+            }
+        } else {
+            // a bullet has a pixel to each side in its box, and is as tall as it is wide
+            let (left, side) = (x + 1., lu(f.w) - 2.);
+            Rect {
+                left: snap(left) as f32,
+                top: snap(y) as f32,
+                right: snap(left + side) as f32,
+                bottom: snap(y + side) as f32,
+            }
+        };
+        let (w, h) = (r.right - r.left, r.bottom - r.top);
+        let (geom, stroke) = match symbol {
+            Symbol::Square => (Geom::Rect(r), None),
+            Symbol::Disc => (Geom::Oval(r), None),
+            Symbol::Circle => {
+                let pen = StrokeStyle {
+                    width: 1.,
+                    miter_limit: 4.,
+                    cap: Cap::Butt,
+                    join: Join::Miter,
+                };
+                (Geom::Oval(r), Some((pen, None)))
+            }
+            Symbol::Open | Symbol::Closed => {
+                // ListMarkerPainter::GetCanonicalPath
+                let points = match (symbol, s.rtl) {
+                    (Symbol::Open, _) => [(0., 0.07), (0.5, 0.93), (1., 0.07)],
+                    (_, false) => [(0., 0.), (0.86, 0.5), (0., 1.)],
+                    (_, true) => [(1., 0.), (0.14, 0.5), (1., 1.)],
+                };
+                let at = |p: (f32, f32)| (r.left + p.0 * w, r.top + p.1 * h);
+                let mut p = crate::raster::Path::new(crate::raster::FillRule::Winding);
+                p.move_to(at(points[0]).0, at(points[0]).1);
+                p.line_to(at(points[1]).0, at(points[1]).1);
+                p.line_to(at(points[2]).0, at(points[2]).1);
+                p.close();
+                (Geom::Path(p), None)
+            }
+        };
+        vec![DrawOp::Shape(Box::new(ShapeOp {
+            mats: vec![],
+            geom,
+            color: color(s.color),
+            shader: None,
+            stroke,
+            bounds: Rect {
+                left: r.left - 1.,
+                top: r.top - 1.,
+                right: r.right + 1.,
+                bottom: r.bottom + 1.,
+            },
+        }))]
+    }
+
     /// Replaced content: <img> and inline <svg>.
     fn replaced(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         let node = &self.tree.boxes[f.node];
+        if let Kind::Symbol(symbol) = node.kind {
+            return self.symbol(symbol, f, x, y);
+        }
         if !matches!(node.kind, Kind::Replaced(_)) {
             return Vec::new();
         }
@@ -3412,6 +3461,7 @@ impl Painter<'_> {
             stretch: 100.,
             size: t.size * factor,
             letter_spacing: 0.,
+            features: Default::default(),
         };
         // SkScalerContext::MakeRecAndEffects: the device scale relaxed to 1/1024 (sk_relax);
         // computeMatrices(kVertical) takes the outline at size · sy and scales its x by
@@ -3985,78 +4035,6 @@ fn absolute_urls(css: &str, base: &str) -> String {
     }
     out.push_str(rest);
     out
-}
-
-/// What the native theme draws on top of a control's box: a checked checkbox's white
-/// check, a checked radio's ring and dot, a select's chevron.
-fn control_marks(control: u8, checked: bool, x: f32, y: f32, w: f32, h: f32) -> Vec<DrawOp> {
-    use paint2::shape::{Geom, ShapeOp};
-    use paint2::stroke::{Cap, Join, StrokeStyle};
-    let line = |pts: &[(f32, f32)], width: f32, c: Color| {
-        let mut p = crate::raster::Path::new(crate::raster::FillRule::Winding);
-        p.move_to(pts[0].0, pts[0].1);
-        for &(px, py) in &pts[1..] {
-            p.line_to(px, py);
-        }
-        let bounds = Rect {
-            left: x - 2.,
-            top: y - 2.,
-            right: x + w + 2.,
-            bottom: y + h + 2.,
-        };
-        DrawOp::Shape(Box::new(ShapeOp {
-            mats: vec![],
-            geom: Geom::Path(p),
-            color: c,
-            shader: None,
-            stroke: Some((
-                StrokeStyle {
-                    width,
-                    miter_limit: 4.,
-                    cap: Cap::Butt,
-                    join: Join::Miter,
-                },
-                None,
-            )),
-            bounds,
-        }))
-    };
-    let white = Color::rgb(255, 255, 255);
-    match (control, checked) {
-        (3, true) => vec![line(
-            &[(x + 2.5, y + 6.5), (x + 5.2, y + 9.2), (x + 10.5, y + 3.8)],
-            2.,
-            white,
-        )],
-        (4, true) => {
-            let ring = |inset: f32, c: Color| {
-                let r = ((w - 2. * inset) / 2., (h - 2. * inset) / 2.);
-                DrawOp::RRect(
-                    paint2::rrect::RRect::from_rect_radii(
-                        Rect {
-                            left: x + inset,
-                            top: y + inset,
-                            right: x + w - inset,
-                            bottom: y + h - inset,
-                        },
-                        [r; 4],
-                    ),
-                    paint2::Paint::fill(c),
-                )
-            };
-            vec![ring(1.5, white), ring(3.5, Color::rgb(0, 117, 255))]
-        }
-        (5, _) => {
-            let cx = x + w - 10.;
-            let cy = y + h / 2.;
-            vec![line(
-                &[(cx - 4., cy - 2.), (cx, cy + 2.), (cx + 4., cy - 2.)],
-                1.5,
-                Color::rgb(0, 0, 0),
-            )]
-        }
-        _ => vec![],
-    }
 }
 
 #[cfg(test)]

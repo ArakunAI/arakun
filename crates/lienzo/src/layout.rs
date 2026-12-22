@@ -722,7 +722,7 @@ fn lpa(l: Len) -> LengthPercentageAuto {
     match l {
         Len::Px(v) => LengthPercentageAuto::length(v),
         Len::Pct(p) => LengthPercentageAuto::percent(p / 100.),
-        Len::Auto => LengthPercentageAuto::auto(),
+        Len::Auto | Len::Size(_) => LengthPercentageAuto::auto(),
         Len::Calc(_, px) => LengthPercentageAuto::length(px),
     }
 }
@@ -730,7 +730,7 @@ fn lp(l: Len) -> LengthPercentage {
     match l {
         Len::Px(v) => LengthPercentage::length(v),
         Len::Pct(p) => LengthPercentage::percent(p / 100.),
-        Len::Auto => LengthPercentage::length(0.),
+        Len::Auto | Len::Size(_) => LengthPercentage::length(0.),
         Len::Calc(_, px) => LengthPercentage::length(px),
     }
 }
@@ -738,7 +738,7 @@ fn dim(l: Len) -> Dimension {
     match l {
         Len::Px(v) => Dimension::length(v),
         Len::Pct(p) => Dimension::percent(p / 100.),
-        Len::Auto => Dimension::auto(),
+        Len::Auto | Len::Size(_) => Dimension::auto(),
         Len::Calc(_, px) => Dimension::length(px),
     }
 }
@@ -880,7 +880,7 @@ pub fn taffy_style(c: &Computed, kind: &Kind, inline_flow: bool) -> Style<String
         width: lpa(c.max_width),
         height: lpa(c.max_height),
     };
-    s.aspect_ratio = c.aspect_ratio;
+    s.aspect_ratio = c.aspect_ratio.map(|r| r.w / r.h);
     s.margin = Rect {
         top: lpa(c.margin[0]),
         right: lpa(c.margin[1]),

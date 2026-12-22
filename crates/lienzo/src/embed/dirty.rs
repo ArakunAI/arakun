@@ -123,13 +123,13 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
             crate::value::Len::Px(v) => (0., v),
             crate::value::Len::Pct(p) => (p, 0.),
             crate::value::Len::Calc(p, v) => (p, v),
-            crate::value::Len::Auto => (f32::NAN, f32::NAN),
+            crate::value::Len::Auto | crate::value::Len::Size(_) => (f32::NAN, f32::NAN),
         };
         hf(&mut h, a);
         hf(&mut h, b);
     }
-    (s.control, s.control_checked, s.appearance_none).hash(&mut h);
-    s.list_style_none.hash(&mut h);
+    (s.control, s.control_checked, s.control_disabled).hash(&mut h);
+    (s.appearance_none, s.resize).hash(&mut h);
     h.finish()
 }
 
@@ -273,6 +273,7 @@ impl Sigs {
                     _ => {
                         replaced
                             || (s.control != 0 && !s.appearance_none)
+                            || s.resize
                             || s.background_color.a > 0.
                             || !s.background_images.is_empty()
                             || !s.box_shadow.is_empty()

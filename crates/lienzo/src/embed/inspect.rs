@@ -806,7 +806,7 @@ impl Page {
         out.push((
             "line-height",
             match s.line_height {
-                None => "normal".into(),
+                None | Some(crate::style::LineHeight::NoGap) => "normal".into(),
                 Some(crate::style::LineHeight::Px(v)) => fmt_px(v),
                 Some(crate::style::LineHeight::Factor(f)) => fmt_px(f * s.font_size),
             },
@@ -1219,6 +1219,7 @@ fn fmt_len(l: Len) -> String {
         Len::Px(v) => fmt_px(v),
         Len::Pct(p) => format!("{}%", num(p)),
         Len::Auto => "auto".into(),
+        Len::Size(k) => k.css().into(),
         Len::Calc(p, v) => format!("calc({}% + {})", num(p), fmt_px(v)),
     }
 }

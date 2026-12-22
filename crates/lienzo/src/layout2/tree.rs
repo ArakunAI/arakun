@@ -11,6 +11,7 @@ use std::rc::Rc;
 use scraper::{ElementRef, Html, Node};
 
 use crate::Resources;
+use crate::list::{ListStyle, Symbol, is_list};
 use crate::style::{self, Computed, Display, Position, Pseudo, Stylesheet};
 
 #[derive(Clone, Debug)]
@@ -30,6 +31,8 @@ pub enum Kind {
     Text(String),
     Br,
     Replaced(Intrinsic),
+    /// a list marker's shape
+    Symbol(Symbol),
 }
 
 pub struct BoxNode {
@@ -82,6 +85,48 @@ pub struct Tree {
     pub relpos_inlines: HashMap<usize, Vec<usize>>,
     /// the body's overflow went to the viewport (CSS Overflow 3 §3.3): it clips there
     pub viewport_clips: bool,
+    /// a list item's marker, when it goes outside the item's content
+    pub markers: HashMap<usize, usize>,
+}
+
+/// CSS counters (css-lists-3 §4). An instance lives among the siblings of the element that
+/// made it and everything below them, so it is kept with that element's parent.
+#[derive(Default)]
+pub(crate) struct Counters(HashMap<String, Vec<(ego_tree::NodeId, i32)>>);
+
+impl Counters {
+    fn reset(&mut self, name: &str, value: i32, scope: ego_tree::NodeId) {
+        let live = self.0.entry(name.to_string()).or_default();
+        match live.last_mut().filter(|c| c.0 == scope) {
+            Some(c) => c.1 = value,
+            None => live.push((scope, value)),
+        }
+    }
+
+    fn add(&mut self, name: &str, by: i32, scope: ego_tree::NodeId) {
+        let live = self.0.entry(name.to_string()).or_default();
+        match live.last_mut() {
+            Some(c) => c.1 = c.1.saturating_add(by),
+            None => live.push((scope, by)),
+        }
+    }
+
+    /// Drops the instances that the children of `scope` made.
+    fn close(&mut self, scope: ego_tree::NodeId) {
+        for live in self.0.values_mut() {
+            while live.last().is_some_and(|c| c.0 == scope) {
+                live.pop();
+            }
+        }
+    }
+
+    /// The values of `name`'s instances, outermost first.
+    fn values(&self, name: &str) -> Vec<i32> {
+        match self.0.get(name) {
+            Some(live) if !live.is_empty() => live.iter().map(|c| c.1).collect(),
+            _ => vec![0],
+        }
+    }
 }
 
 /// The string a `content` value generates; quotes come from `quotes` (or the
@@ -90,7 +135,8 @@ fn content_string(
     v: &str,
     st: &Computed,
     lang: &str,
-    counters: &HashMap<String, i32>,
+    counters: &Counters,
+    el: Option<&ElementRef>,
 ) -> Option<String> {
     let v = v.trim();
     if v == "none" || v == "normal" {
@@ -107,30 +153,53 @@ fn content_string(
                 });
         if open { o } else { c }
     };
+    let counted = |n: i32, style: Option<&String>| {
+        style
+            .and_then(|s| ListStyle::parse(s))
+            .unwrap_or(ListStyle::Counter(crate::list::Counter::Decimal))
+            .counter_text(n)
+    };
     let mut out = String::new();
     let mut rest = v;
-    while !rest.is_empty() {
-        let c = rest.chars().next().unwrap();
+    while let Some(c) = rest.chars().next() {
         if c == '"' || c == '\'' {
             let end = closing_quote(&rest[1..], c)? + 1;
             out.push_str(&unescape(&rest[1..end]));
             rest = rest[end + 1..].trim_start();
             continue;
         }
-        let end = rest
-            .find(|ch: char| ch.is_whitespace())
-            .unwrap_or(rest.len());
-        match &rest[..end] {
+        // what follows a slash is the text for screen readers
+        if c == '/' {
+            break;
+        }
+        let end = match rest.find(|ch: char| ch.is_whitespace() || matches!(ch, '(' | '"' | '\'')) {
+            Some(i) if rest[i..].starts_with('(') => i + 2 + style::closing_paren(&rest[i + 1..])?,
+            i => i.unwrap_or(rest.len()),
+        };
+        let (name, args) = rest[..end].split_once('(').unwrap_or((&rest[..end], ""));
+        let args = crate::value::split_top(args.strip_suffix(')').unwrap_or(args), ',');
+        let arg = |i: usize| args.get(i).map(|a| a.trim().to_string());
+        match name.to_ascii_lowercase().as_str() {
             "open-quote" => out.push_str(&quote(true)),
             "close-quote" => out.push_str(&quote(false)),
-            t if t.starts_with("counter(") => {
-                let name = t["counter(".len()..]
-                    .trim_end_matches(')')
-                    .split(',')
-                    .next()
-                    .unwrap_or("")
-                    .trim();
-                out.push_str(&counters.get(name).copied().unwrap_or(0).to_string());
+            "counter" => {
+                let n = *counters.values(&arg(0)?).last()?;
+                out.push_str(&counted(n, arg(1).as_ref()));
+            }
+            "counters" => {
+                let (all, sep, style) = (counters.values(&arg(0)?), arg(1)?, arg(2));
+                let all: Vec<String> = all.iter().map(|n| counted(*n, style.as_ref())).collect();
+                out.push_str(&all.join(&unescape(sep.trim_matches(['"', '\'']))));
+            }
+            "attr" => {
+                // attr(name type?, fallback?)
+                let name = arg(0)?;
+                let name = name.split_whitespace().next()?;
+                match (el.and_then(|e| e.value().attr(name)), arg(1)) {
+                    (Some(v), _) => out.push_str(v),
+                    (None, Some(f)) => out.push_str(&unescape(f.trim_matches(['"', '\'']))),
+                    (None, None) => {}
+                }
             }
             _ => {}
         }
@@ -152,7 +221,7 @@ pub(crate) fn closing_quote(s: &str, quote: char) -> Option<usize> {
     None
 }
 
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let mut out = String::new();
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
@@ -313,8 +382,9 @@ pub struct Builder<'a> {
     res: &'a dyn Resources,
     images: HashMap<String, Intrinsic>,
     tree: Tree,
-    /// CSS counters in document order (one flat scope: resets restart a counter)
-    counters: HashMap<String, i32>,
+    counters: Counters,
+    /// the number of the last item so far of each list (or of the parent of loose items)
+    ordinals: HashMap<ego_tree::NodeId, i32>,
     /// each element's index in document order (the `els` order render2 uses), so boxes
     /// built out of order (shadow trees, slots) still point at their element
     index: HashMap<ego_tree::NodeId, usize>,
@@ -347,7 +417,8 @@ impl<'a> Builder<'a> {
             sheet,
             res,
             images: HashMap::new(),
-            counters: HashMap::new(),
+            counters: Counters::default(),
+            ordinals: HashMap::new(),
             tree: Tree {
                 boxes: Vec::new(),
                 root: 0,
@@ -357,6 +428,7 @@ impl<'a> Builder<'a> {
                 first_line: HashMap::new(),
                 relpos_inlines: HashMap::new(),
                 viewport_clips: false,
+                markers: HashMap::new(),
             },
             index: HashMap::new(),
             slots: Vec::new(),
@@ -568,11 +640,21 @@ impl<'a> Builder<'a> {
             self.tree.elements[idx].1 = Some(b);
             return b;
         }
-        self.apply_counters(&style);
+        self.apply_counters(&style, el.parent().map_or(el.id(), |p| p.id()));
         let b = self.push(style.clone(), Kind::Element, Some(idx), parent);
         self.tree.elements[idx].1 = Some(b);
         // children are built in document order so element indices follow the DOM
         let mut kids: Vec<usize> = Vec::new();
+        if style.list_item {
+            let n = self.ordinal(&el, &style);
+            if let Some(m) = self.marker(&el, &style, idx, b, n) {
+                if self.tree.boxes[m].style.display == Display::Inline {
+                    kids.push(m);
+                } else {
+                    self.tree.markers.insert(b, m);
+                }
+            }
+        }
         // q::before/::after { content: open-quote/close-quote } (html.css)
         let ua_quote = |c: &Computed, v: &str| {
             c.content
@@ -583,11 +665,11 @@ impl<'a> Builder<'a> {
         if tag == "q" || self.sheet.has_pseudo(&el, Pseudo::Before) {
             let before = style::compute(self.sheet, &el, Pseudo::Before, &style);
             if before.display != Display::None {
-                self.apply_counters(&before);
+                self.apply_counters(&before, el.id());
             }
             if before.display != Display::None
                 && let Some(c) = ua_quote(&before, "open-quote")
-                    .and_then(|v| content_string(&v, &before, &self.lang, &self.counters))
+                    .and_then(|v| self.generated_text(&v, &before, &el))
             {
                 let pb = self.pseudo(Rc::new(before), c, b);
                 self.origin.insert(pb, (idx, Pseudo::Before));
@@ -596,12 +678,34 @@ impl<'a> Builder<'a> {
         }
         // a form control's own text: an input's value or placeholder, a button input's
         // label, a select's chosen option (the options themselves make no boxes)
-        if let Some((text, placeholder)) = control_text(&el, &style) {
-            let mut ts = style.inherit_text();
-            if placeholder {
-                ts.color = crate::value::Color::rgba8(117, 117, 117, 1.);
-            }
-            kids.push(self.push(Rc::new(ts), Kind::Text(text), None, Some(b)));
+        if let Some((text, placeholder)) = control_text(&el) {
+            let inner = if placeholder {
+                let ps = style::compute(self.sheet, &el, Pseudo::Placeholder, &style);
+                Some(ps)
+            } else if tag == "select" && !style.appearance_none {
+                Some(menu_text_style(&style))
+            } else {
+                None
+            };
+            let t = match inner {
+                Some(s) => {
+                    let ts = Rc::new(s.inherit_text());
+                    let holder = self.push(Rc::new(s), Kind::Element, None, Some(b));
+                    if placeholder {
+                        self.origin.insert(holder, (idx, Pseudo::Placeholder));
+                    }
+                    let t = self.push(ts, Kind::Text(text), None, Some(holder));
+                    self.tree.boxes[holder].children = vec![t];
+                    holder
+                }
+                None => self.push(
+                    Rc::new(style.inherit_text()),
+                    Kind::Text(text),
+                    None,
+                    Some(b),
+                ),
+            };
+            kids.push(t);
         }
         let is_select = tag == "select";
         // a closed <details> shows only its first <summary> (HTMLDetailsElement's slots)
@@ -663,17 +767,18 @@ impl<'a> Builder<'a> {
         if tag == "q" || self.sheet.has_pseudo(&el, Pseudo::After) {
             let after = style::compute(self.sheet, &el, Pseudo::After, &style);
             if after.display != Display::None {
-                self.apply_counters(&after);
+                self.apply_counters(&after, el.id());
             }
             if after.display != Display::None
                 && let Some(c) = ua_quote(&after, "close-quote")
-                    .and_then(|v| content_string(&v, &after, &self.lang, &self.counters))
+                    .and_then(|v| self.generated_text(&v, &after, &el))
             {
                 let pb = self.pseudo(Rc::new(after), c, b);
                 self.origin.insert(pb, (idx, Pseudo::After));
                 kids.push(pb);
             }
         }
+        self.counters.close(el.id());
         let kids = self.arrange(b, kids);
         self.tree.boxes[b].children = kids;
         if takes_first_pseudos(self.tree.boxes[b].style.display)
@@ -715,7 +820,7 @@ impl<'a> Builder<'a> {
                     }
                     out.push(c);
                 }
-                Kind::Br | Kind::Replaced(_) => return false,
+                Kind::Br | Kind::Replaced(_) | Kind::Symbol(_) => return false,
                 // a form control's text is not the page's
                 _ if n.style.control != 0 => return false,
                 // flex and grid boxes are passed over
@@ -1125,15 +1230,15 @@ impl<'a> Builder<'a> {
         {
             return;
         }
-        self.apply_counters(&style);
+        self.apply_counters(&style, el.parent().map_or(el.id(), |p| p.id()));
         if self.sheet.has_pseudo(&el, Pseudo::Before) {
             let before = style::compute(self.sheet, &el, Pseudo::Before, &style);
             if before.display != Display::None {
-                self.apply_counters(&before);
+                self.apply_counters(&before, el.id());
                 if let Some(c) = before
                     .content
                     .clone()
-                    .and_then(|v| content_string(&v, &before, &self.lang, &self.counters))
+                    .and_then(|v| self.generated_text(&v, &before, &el))
                 {
                     let pb = self.pseudo(Rc::new(before), c, b);
                     self.origin.insert(pb, (idx, Pseudo::Before));
@@ -1148,11 +1253,11 @@ impl<'a> Builder<'a> {
         if self.sheet.has_pseudo(&el, Pseudo::After) {
             let after = style::compute(self.sheet, &el, Pseudo::After, &style);
             if after.display != Display::None {
-                self.apply_counters(&after);
+                self.apply_counters(&after, el.id());
                 if let Some(c) = after
                     .content
                     .clone()
-                    .and_then(|v| content_string(&v, &after, &self.lang, &self.counters))
+                    .and_then(|v| self.generated_text(&v, &after, &el))
                 {
                     let pb = self.pseudo(Rc::new(after), c, b);
                     self.origin.insert(pb, (idx, Pseudo::After));
@@ -1160,35 +1265,114 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        self.counters.close(el.id());
     }
 
-    /// counter-reset, then counter-increment (CSS Lists 3 §4.4), on a box's style.
-    fn apply_counters(&mut self, s: &Computed) {
-        let pairs = |v: &str, default: i32| -> Vec<(String, i32)> {
-            let toks: Vec<&str> = v.split_whitespace().collect();
-            let mut out = Vec::new();
-            let mut i = 0;
-            while i < toks.len() {
-                if toks[i] == "none" {
-                    i += 1;
-                    continue;
-                }
-                let n = toks.get(i + 1).and_then(|t| t.parse::<i32>().ok());
-                out.push((toks[i].to_string(), n.unwrap_or(default)));
-                i += if n.is_some() { 2 } else { 1 };
-            }
-            out
-        };
+    /// The text that `content: v` generates for a pseudo-element of `el` with style `s`.
+    fn generated_text(&self, v: &str, s: &Computed, el: &ElementRef) -> Option<String> {
+        content_string(v, s, &self.lang, &self.counters, Some(el))
+    }
+
+    /// counter-reset, then counter-increment (CSS Lists 3 §4.4), on a box's style; `scope`
+    /// is the element it is a child of.
+    fn apply_counters(&mut self, s: &Computed, scope: ego_tree::NodeId) {
         if let Some(r) = &s.counter_reset {
-            for (k, v) in pairs(r, 0) {
-                self.counters.insert(k, v);
+            for (k, v) in counter_pairs(r, 0) {
+                self.counters.reset(k, v, scope);
             }
         }
         if let Some(r) = &s.counter_increment {
-            for (k, v) in pairs(r, 1) {
-                *self.counters.entry(k).or_insert(0) += v;
+            for (k, v) in counter_pairs(r, 1) {
+                self.counters.add(k, v, scope);
             }
         }
+    }
+
+    /// The number of list item `el` (ListItemOrdinal): its `value`, or one past the item
+    /// before it in the same list, from the list's `start`.
+    fn ordinal(&mut self, el: &ElementRef, s: &Computed) -> i32 {
+        let mut above = el.ancestors().filter_map(ElementRef::wrap);
+        let list = above.clone().find(|a| is_list(a.value().name()));
+        let ol = list.filter(|l| l.value().name() == "ol");
+        let Some(list) = list.or_else(|| above.next()) else {
+            return 1;
+        };
+        let int = |e: &ElementRef, a: &str| e.value().attr(a).and_then(|v| v.trim().parse().ok());
+        let of = |v: &Option<String>, default: i32| {
+            counter_pairs(v.as_deref()?, default)
+                .into_iter()
+                .find(|(k, _)| *k == "list-item")
+                .map(|(_, n)| n)
+        };
+        let reversed = ol.is_some_and(|l| l.value().attr("reversed").is_some());
+        let step = of(&s.counter_increment, 1).unwrap_or(if reversed { -1 } else { 1 });
+        let value = int(el, "value").filter(|_| el.value().name() == "li");
+        let n: i32 = value
+            .or_else(|| of(&s.counter_reset, 0))
+            .unwrap_or_else(|| {
+                let before = self.ordinals.get(&list.id()).copied().or_else(|| {
+                    let ol = ol?;
+                    let start = int(&ol, "start").unwrap_or_else(|| match reversed {
+                        true => list_length(ol),
+                        false => 1,
+                    });
+                    Some(start.saturating_sub(step))
+                });
+                before.unwrap_or(0).saturating_add(step)
+            });
+        self.ordinals.insert(list.id(), n);
+        self.counters
+            .0
+            .insert("list-item".into(), vec![(list.id(), n)]);
+        n
+    }
+
+    /// The marker box of list item `el`, its `n`th (LayoutOutsideListMarker, or
+    /// LayoutInsideListMarker, an inline box): a shape, a number or its `content`.
+    fn marker(
+        &mut self,
+        el: &ElementRef<'a>,
+        style: &Rc<Computed>,
+        idx: usize,
+        b: usize,
+        n: i32,
+    ) -> Option<usize> {
+        if style.list_style == ListStyle::None && !self.sheet.has_pseudo(el, Pseudo::Marker) {
+            return None;
+        }
+        let ms = style::compute(self.sheet, el, Pseudo::Marker, style);
+        let mut inner = ms.inherit_text();
+        let kind = match ms.content.as_deref().filter(|c| c.trim() != "normal") {
+            Some(c) => Kind::Text(self.generated_text(c, &ms, el).filter(|t| !t.is_empty())?),
+            None => match &style.list_style {
+                ListStyle::Symbol(s) => {
+                    inner.display = Display::InlineBlock;
+                    if ms.display == Display::Inline {
+                        // ListMarker::InlineMarginsForInside
+                        let (start, end) = match s {
+                            Symbol::Open | Symbol::Closed => (0., 0.4 * ms.font_size),
+                            _ => (-1., ms.font_size),
+                        };
+                        let (start, end) =
+                            (crate::value::Len::Px(start), crate::value::Len::Px(end));
+                        let (left, right) = if style.rtl {
+                            (end, start)
+                        } else {
+                            (start, end)
+                        };
+                        inner.margin[3] = left;
+                        inner.margin[1] = right;
+                    }
+                    Kind::Symbol(*s)
+                }
+                text => Kind::Text(text.marker_text(n)?),
+            },
+        };
+        let m = self.push(Rc::new(ms), Kind::Element, None, Some(b));
+        self.origin.insert(m, (idx, Pseudo::Marker));
+        let child = self.push(Rc::new(inner), kind, None, Some(m));
+        self.tree.boxes[m].children = vec![child];
+        Some(m)
     }
 
     fn pseudo(&mut self, style: Rc<Computed>, content: String, parent: usize) -> usize {
@@ -1576,6 +1760,30 @@ impl<'a> Builder<'a> {
     }
 }
 
+/// The counters a `counter-reset` or `counter-increment` names, with their numbers.
+fn counter_pairs(v: &str, default: i32) -> Vec<(&str, i32)> {
+    let mut out: Vec<(&str, i32)> = Vec::new();
+    for t in v.split_whitespace().filter(|t| *t != "none") {
+        match (t.parse(), out.last_mut()) {
+            (Ok(n), Some(last)) => last.1 = n,
+            _ => out.push((t, default)),
+        }
+    }
+    out
+}
+
+/// The items of list `l`, not those of lists in it (a reversed list counts down from here).
+fn list_length(l: ElementRef) -> i32 {
+    element_children(l)
+        .into_iter()
+        .map(|c| match c.value().name() {
+            "li" => 1,
+            tag if is_list(tag) => 0,
+            _ => list_length(c),
+        })
+        .sum()
+}
+
 /// Boxes that have a first line and a first letter of their own: block containers
 /// (CSS Pseudo 4 §2.3), not flex, grid or table boxes.
 fn takes_first_pseudos(d: Display) -> bool {
@@ -1711,8 +1919,26 @@ impl InheritText for Computed {
     }
 }
 
+/// The room a <select> leaves beside its text, on the right for its arrow
+/// (LayoutTheme::PopupInternalPaddingStart and PopupInternalPaddingEnd).
+pub const MENU_START: i32 = 4;
+pub const MENU_END: i32 = 16;
+
+/// The block around a <select>'s text (MenuListInnerElement).
+fn menu_text_style(select: &Computed) -> Computed {
+    use crate::value::Len;
+    let mut s = select.inherit();
+    s.display = Display::Block;
+    s.overflow_hidden = true;
+    let (start, end) = (Len::Px(MENU_START as f32), Len::Px(MENU_END as f32));
+    (s.margin[3], s.margin[1]) = if s.rtl { (end, start) } else { (start, end) };
+    s.padding[0] = Len::Px(1.);
+    s.padding[2] = Len::Px(1.);
+    s
+}
+
 /// The text a form control shows of its own: (text, is a placeholder).
-fn control_text(el: &ElementRef, style: &Computed) -> Option<(String, bool)> {
+fn control_text(el: &ElementRef) -> Option<(String, bool)> {
     let e = el.value();
     match e.name() {
         "input" => {
@@ -1731,20 +1957,24 @@ fn control_text(el: &ElementRef, style: &Computed) -> Option<(String, bool)> {
                 }
                 "file" => Some(("Choose File".into(), false)),
                 "checkbox" | "radio" | "hidden" | "range" | "color" | "image" => None,
-                _ => {
-                    let _ = style;
-                    match (
-                        e.attr("value").filter(|v| !v.is_empty()),
-                        e.attr("placeholder").filter(|v| !v.is_empty()),
-                    ) {
-                        (Some(v), _) => Some((v.to_string(), false)),
-                        (None, Some(p)) => Some((p.replace(['\n', '\r'], ""), true)),
-                        // an empty field still has its line
-                        _ => Some((" ".into(), false)),
+                _ => match (
+                    e.attr("value").filter(|v| !v.is_empty()),
+                    e.attr("placeholder").filter(|v| !v.is_empty()),
+                ) {
+                    (Some(v), _) if t == "password" => {
+                        Some(("\u{2022}".repeat(v.chars().count()), false))
                     }
-                }
+                    (Some(v), _) => Some((v.to_string(), false)),
+                    (None, Some(p)) => Some((p.replace(['\n', '\r'], ""), true)),
+                    // an empty field still has its line
+                    _ => Some((" ".into(), false)),
+                },
             }
         }
+        "textarea" if el.text().all(str::is_empty) => e
+            .attr("placeholder")
+            .filter(|v| !v.is_empty())
+            .map(|p| (p.to_string(), true)),
         "select" => {
             let opts: Vec<ElementRef> = el
                 .descendants()
@@ -1791,10 +2021,9 @@ mod tests {
     #[test]
     fn escaped_quotes_stay_in_generated_content() {
         let st = Computed::root();
-        let counters = HashMap::new();
         let v = r#""say \"hi\" \\" 'it\'s'"#;
         assert_eq!(
-            content_string(v, &st, "", &counters).as_deref(),
+            content_string(v, &st, "", &Counters::default(), None).as_deref(),
             Some(r#"say "hi" \it's"#)
         );
     }
@@ -1852,6 +2081,102 @@ mod tests {
         let mut out = Vec::new();
         colored(&t, grid, green(), &mut out);
         assert_eq!(out, ["a", "b", "t"]);
+    }
+
+    /// The text of every text box in tree order, markers first; a drawn marker as `*`.
+    fn texts(t: &Tree, n: usize, out: &mut Vec<String>) {
+        if let Some(&m) = t.markers.get(&n) {
+            texts(t, m, out);
+        }
+        match &t.boxes[n].kind {
+            Kind::Text(s) => out.push(s.clone()),
+            Kind::Symbol(_) => out.push("*".into()),
+            _ => {}
+        }
+        for &c in &t.boxes[n].children {
+            texts(t, c, out);
+        }
+    }
+
+    fn texts_of(html: &str) -> Vec<String> {
+        let t = build(html);
+        let mut out = Vec::new();
+        texts(&t, t.root, &mut out);
+        out
+    }
+
+    #[test]
+    fn list_items_are_numbered_like_in_a_browser() {
+        // start, value, and items that make no marker or no box
+        assert_eq!(
+            texts_of("<ol start=3><li>a<li hidden>b<li value=9>c<li>d</ol>"),
+            ["3. ", "a", "9. ", "c", "10. ", "d"]
+        );
+        assert_eq!(
+            texts_of("<ol reversed type=a><li>x<li>y</ol>"),
+            ["b. ", "x", "a. ", "y"]
+        );
+        // a list in a list has numbers of its own, and the outer one goes on after it
+        assert_eq!(
+            texts_of("<ol><li>a<ol><li>b</ol><li>c</ol>"),
+            ["1. ", "a", "1. ", "b", "2. ", "c"]
+        );
+        assert_eq!(
+            texts_of("<ul><li>a<li style='list-style:none'>b<li style='display:flex'>c</ul>"),
+            ["*", "a", "b", "c"]
+        );
+    }
+
+    #[test]
+    fn a_marker_takes_its_pseudo_elements_content_and_color() {
+        let css = "<style>li::marker{content:'\\2192  ';color:green;margin:9px}</style>";
+        let t = build(&format!("{css}<ul><li>a</ul>"));
+        let mut out = Vec::new();
+        let (li, m) = t.markers.iter().next().unwrap();
+        colored(&t, *m, green(), &mut out);
+        assert_eq!(out, ["\u{2192} "]);
+        // it is not among the item's children, and takes no margin
+        assert!(!t.boxes[*li].children.contains(m));
+        assert_eq!(t.boxes[*m].style.margin, [Len::Px(0.); 4]);
+        // inside, it is the item's first inline box; and so is a stray <li>'s
+        for html in ["<ul style='list-style-position:inside'><li>a</ul>", "<li>a"] {
+            let t = build(html);
+            assert!(t.markers.is_empty(), "{html}");
+            let mut out = Vec::new();
+            texts(&t, t.root, &mut out);
+            assert_eq!(out, ["*", "a"], "{html}");
+        }
+    }
+
+    #[test]
+    fn counters_nest_and_end_with_their_parent() {
+        let css = "<style>ol{counter-reset:n;list-style:none}li{counter-increment:n}li::before{content:counters(n, '.') ' '}</style>";
+        assert_eq!(
+            texts_of(&format!("{css}<ol><li>a<ol><li>b<li>c</ol><li>d</ol>")),
+            ["1 ", "a", "1.1 ", "b", "1.2 ", "c", "2 ", "d"]
+        );
+        // a counter nothing resets starts over in each parent
+        let css = "<style>p::before{counter-increment:s;content:counter(s, upper-roman) attr(data-x) attr(nope, '!')}</style>";
+        assert_eq!(
+            texts_of(&format!("{css}<p data-x=y>a</p><p>b</p>")),
+            ["Iy!", "a", "I!", "b"]
+        );
+    }
+
+    #[test]
+    fn a_placeholder_takes_its_pseudo_elements_style() {
+        let css = "<style>input,textarea{color:red}::placeholder{color:green}::-webkit-input-placeholder{font-style:italic}</style>";
+        let t = build(&format!(
+            "{css}<input placeholder=a><textarea placeholder=b></textarea><input placeholder=c value=d><textarea placeholder=e>f</textarea>"
+        ));
+        let mut out = Vec::new();
+        colored(&t, t.root, green(), &mut out);
+        assert_eq!(out, ["a", "b"]);
+        let plain = build("<input placeholder=a>");
+        let mut out = Vec::new();
+        let gray = crate::value::Color::rgba8(117, 117, 117, 1.);
+        colored(&plain, plain.root, gray, &mut out);
+        assert_eq!(out, ["a"]);
     }
 
     #[test]

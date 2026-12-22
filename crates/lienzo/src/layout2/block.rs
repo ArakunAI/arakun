@@ -3,8 +3,8 @@
 //! when no border, padding or formatting-context boundary separates them.
 
 use super::tree::Kind;
-use super::{Clamp, Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins};
-use crate::value::Len;
+use super::{Clamp, Ctx, Frag, Laid, Lu, Space, Strut, bp, inline, margins, marker};
+use crate::value::{Len, Sizing};
 
 pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     let s = ctx.style(n);
@@ -13,14 +13,18 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     let content_w = (w - bpad.h()).clamp_negative_to_zero();
     let new_fc = ctx.is_new_fc(n, space);
     let own = margins(s, space.avail_w);
-    let definite_h = ctx.definite_height(n, space, bpad);
+    let definite_h = ctx.definite_height(n, space, w, bpad);
     let child_cb_h = definite_h.map(|h| (h - bpad.v()).clamp_negative_to_zero());
-    let height_auto = space.fixed_h.is_none() && s.height == Len::Auto;
+    // the margins of the last child collapse through the bottom only when the content
+    // alone gives the height
+    let height_auto = space.fixed_h.is_none() && content_sized(s.height) && !ctx.has_ratio(n);
 
     let mut frag = Frag::new(n, w, Lu(0));
     let collapse_top = !new_fc && bpad.top == Lu(0);
     let collapse_bottom = !new_fc && bpad.bottom == Lu(0) && height_auto;
     let mut top = Strut::of(own.top);
+    // where the child with the first line starts, and the line's baseline from there
+    let mut first_line = None;
     let content_h;
     let mut bottom = Strut::of(own.bottom);
     let mut through = false;
@@ -59,6 +63,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         for (o, x, y) in r.oof {
             frag.oof.push((o, x + bpad.left, y + bpad.top));
         }
+        first_line = r.first_baseline.map(|b| (bpad.top, b));
         frag.first_baseline = r.first_baseline.map(|b| b + bpad.top);
         frag.last_baseline = r.last_baseline.map(|b| b + bpad.top);
         content_h = r.height;
@@ -277,6 +282,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             if frag.first_baseline.is_none()
                 && let Some(b) = laid.frag.first_baseline
             {
+                first_line = Some((bpad.top + cy, b));
                 frag.first_baseline = Some(bpad.top + cy + b);
             }
             if let Some(b) = laid.frag.last_baseline {
@@ -304,19 +310,25 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
             content_h = y + pending.sum();
         }
     }
-    // a formatting context root grows to contain its floats
     let mut content_h = content_h;
+    if s.list_item {
+        let content = (bpad.left, bpad.top, content_w);
+        let (moved, alone) = marker::place(ctx, n, &mut frag, content, first_line);
+        content_h = (content_h + moved).max(alone);
+        through &= alone == Lu(0);
+    }
+    // a formatting context root grows to contain its floats
     if new_fc && let Some(b) = ctx.excl.max_bottom() {
         content_h = content_h.max(b - co.1);
     }
     // a textarea's auto height shows `rows` lines (LayoutTextControlMultiLine)
-    if s.control == 6 && s.height == Len::Auto {
+    if s.control == 6 && content_sized(s.height) {
         let m = ctx.fonts.metrics(&super::font_spec(s));
         content_h = Lu::from_int(
             s.control_rows as i32 * inline::line_height(s, &m).to_f32().round() as i32,
         );
     }
-    let h = ctx.block_size(n, space, content_h, bpad);
+    let h = ctx.block_size(n, space, w, content_h, bpad);
     if through && (h != Lu(0) || s.min_height != Len::Auto && h != Lu(0)) {
         through = false;
     }
@@ -356,6 +368,12 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         lines,
         clamped,
     }
+}
+
+/// Whether a height is the content's: auto, or a keyword that means the same in the
+/// block direction.
+fn content_sized(h: Len) -> bool {
+    matches!(h, Len::Auto | Len::Size(_)) && h != Len::Size(Sizing::Stretch)
 }
 
 /// The clamp box `n` starts: line-clamp's line count, or for line-clamp: auto the
