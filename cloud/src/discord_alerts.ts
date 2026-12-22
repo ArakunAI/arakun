@@ -17,6 +17,8 @@
 // CLOUD_REQUESTS_WEBHOOK or BETA_REQUESTS_WEBHOOK, also when their kind is off.
 //
 // A post pings no one and carries no email address and nothing a person wrote.
+// It is a card of Discord's message components, and its button opens the
+// panel: https://docs.discord.com/developers/components/reference
 
 import { record, type Operator } from "./admin_log";
 import { log, report } from "./telemetry";
@@ -50,6 +52,16 @@ interface Webhook {
   name: string;
 }
 
+// The component types a card is made of.
+const ACTION_ROW = 1;
+const BUTTON = 2;
+const TEXT = 10;
+const CONTAINER = 17;
+const COLLAPSIBLE = 24;
+const LINK_STYLE = 5;
+/// The message flag that lets a message be made of components alone.
+const IS_COMPONENTS_V2 = 1 << 15;
+
 /// Why the last post failed, in a sentence for the operator.
 interface Failed {
   at: number;
@@ -59,10 +71,11 @@ interface Failed {
 export interface Post {
   title: string;
   text?: string;
-  /// The panel's page the title opens, such as `/cloud`.
+  /// The panel's page the button opens, such as `/cloud`.
   page: string;
   tone?: "attention" | "error" | "quiet";
-  fields?: { name: string; value: string }[];
+  /// The facts about the account, folded away until someone opens them.
+  account?: { name: string; value: string }[];
 }
 
 /// The connected webhook and what it is sent.
@@ -104,15 +117,44 @@ async function readKinds(env: Env): Promise<Kinds> {
   return Object.fromEntries(ALERT_KINDS.map((k) => [k, saved?.[k] !== false])) as Kinds;
 }
 
-async function send(env: Env, webhook: string, { title, text, page, tone = "attention", fields }: Post): Promise<boolean> {
-  const embed = {
-    title,
-    description: text,
-    url: panelUrl(env, page),
-    color: { attention: AMBER, error: RED, quiet: GRAY }[tone],
-    fields: fields?.map((f) => ({ ...f, inline: true })),
+/// Text as it is, not as Markdown: a login or a widget's name can have `_`.
+function plain(text: string): string {
+  return text.replace(/[\\`*_~|<>[\]#]/g, "\\$&");
+}
+
+function card(env: Env, { title, text, page, tone = "attention", account }: Post): object {
+  const url = panelUrl(env, page);
+  return {
+    type: CONTAINER,
+    accent_color: { attention: AMBER, error: RED, quiet: GRAY }[tone],
+    components: [
+      { type: TEXT, content: `### ${plain(title)}${text ? `\n${plain(text)}` : ""}` },
+      ...(account
+        ? [
+            {
+              type: COLLAPSIBLE,
+              items: [
+                {
+                  label: "Account details",
+                  components: [{ type: TEXT, content: account.map((f) => `**${f.name}:** ${plain(f.value)}`).join("\n") }],
+                },
+              ],
+            },
+          ]
+        : []),
+      ...(url ? [{ type: ACTION_ROW, components: [{ type: BUTTON, style: LINK_STYLE, label: "Open in the panel", url }] }] : []),
+    ],
   };
-  const why = await deliver(webhook, { embeds: [embed], allowed_mentions: { parse: [] } });
+}
+
+async function send(env: Env, webhook: string, post: Post): Promise<boolean> {
+  // Without with_components, Discord drops the components of a webhook that
+  // no app owns.
+  const why = await deliver(`${webhook}?with_components=true`, {
+    flags: IS_COMPONENTS_V2,
+    components: [card(env, post)],
+    allowed_mentions: { parse: [] },
+  });
   try {
     if (why !== null) await env.CONFIG.put(FAILED_KEY, JSON.stringify({ at: now(), why } satisfies Failed));
     else if ((await env.CONFIG.get(FAILED_KEY)) !== null) await env.CONFIG.delete(FAILED_KEY);

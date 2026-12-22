@@ -5,7 +5,7 @@ import { CLOUD_TERMS } from "../src/access_requests";
 import { watchCloud, type CloudFacts } from "../src/alerts";
 import { DAILY } from "../src/crons";
 import worker from "../src/index";
-import { ADMIN, as, call, discordHook, freshIp, github, pushover, signIn, webhook } from "./helpers";
+import { ADMIN, as, call, discordHook, freshIp, github, pushover, shown, signIn, webhook } from "./helpers";
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const DAY = 86_400;
@@ -24,7 +24,7 @@ async function send(method: string, path: string, headers: Record<string, string
 const admin = (method: string, path: string, body?: unknown) => send(method, `/admin/alerts${path}`, ADMIN, body);
 const connect = (url = discordHook.url) => admin("PUT", "/webhook", { url });
 const state = async () => (await admin("GET", "")).json();
-const titles = () => discordHook.posts.map((p) => p.embeds[0]!.title);
+const titles = () => discordHook.posts.map((p) => shown(p).text.split("\n")[0]!.replace("### ", ""));
 
 beforeEach(async () => {
   await env.DB.batch(["widget_versions", "widgets", "widget_reports"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
@@ -96,7 +96,8 @@ describe("a test", () => {
     expect(await (await admin("POST", "/test")).json()).toMatchObject({ failed: { why: "Discord could not be reached." } });
     discordHook.outage = null;
     expect(await (await admin("POST", "/test")).json()).toMatchObject({ failed: null });
-    expect(discordHook.posts[0]).toMatchObject({ allowed_mentions: { parse: [] }, embeds: [{ url: "https://admin.example/alerts" }] });
+    expect(discordHook.posts[0]).toMatchObject({ flags: 1 << 15, allowed_mentions: { parse: [] } });
+    expect(shown(discordHook.posts[0]!).link).toBe("https://admin.example/alerts");
   });
 });
 
@@ -125,12 +126,18 @@ describe("requests and sign-ups", () => {
     expect((await ask(session)).status).toBe(201);
     expect((await signUp(session)).status).toBe(201);
     expect(titles()).toEqual(["Cloud access request from octocat", "iOS beta sign-up from octocat"]);
-    const [access, beta] = discordHook.posts.map((p) => p.embeds[0]!);
-    expect(access!.url).toBe("https://admin.example/cloud");
-    expect(beta!.url).toBe("https://admin.example/beta");
-    expect(access!.fields).toContainEqual({ name: "Public repos", value: "1,234", inline: true });
+    const [access, beta] = discordHook.posts.map(shown);
+    expect(access!.link).toBe("https://admin.example/cloud");
+    expect(beta!.link).toBe("https://admin.example/beta");
+    expect(access!.folded).toContain("**Public repos:** 1,234");
     expect(JSON.stringify(discordHook.posts)).not.toMatch(/example\.com|private reason/);
     expect(webhook.bodies).toHaveLength(0);
+  });
+
+  it("show a login as it is, not as Markdown", async () => {
+    await connect();
+    await ask(await person(5106, "_mona_acme"));
+    expect(titles()).toEqual(["Cloud access request from \\_mona\\_acme"]);
   });
 
   it("go nowhere when their kind is off", async () => {
@@ -188,7 +195,7 @@ describe("widget reports", () => {
     await report("1.2.0");
     await report("1.3.0");
     expect(titles()).toEqual(["Widget reported: ada/weather 1.2.0", "Widget reported: ada/weather 1.3.0"]);
-    expect(discordHook.posts[1]!.embeds[0]).toMatchObject({ description: "Open reports: 3", url: "https://admin.example/widgets" });
+    expect(shown(discordHook.posts[1]!)).toMatchObject({ text: expect.stringContaining("\nOpen reports: 3"), link: "https://admin.example/widgets" });
     await env.DB.prepare("UPDATE widget_reports SET closed_at = 1").run();
     await report("1.2.0");
     expect(discordHook.posts).toHaveLength(3);
@@ -260,10 +267,10 @@ describe("the daily reminder", () => {
     await env.DB.prepare("INSERT INTO widget_reports (widget_id, version, reason, created_at) VALUES ('a/b', '1.0.0', 'broken', 1)").run();
     await daily();
     expect(discordHook.posts).toHaveLength(1);
-    expect(discordHook.posts[0]!.embeds[0]).toMatchObject({
-      title: "3 things have waited more than 24 hours",
-      description: "Cloud access: 2\nWidget reports: 1",
-      url: "https://admin.example/",
+    expect(shown(discordHook.posts[0]!)).toEqual({
+      text: "### 3 things have waited more than 24 hours\nCloud access: 2\nWidget reports: 1",
+      folded: "",
+      link: "https://admin.example/",
     });
   });
 

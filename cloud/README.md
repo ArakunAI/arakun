@@ -1766,7 +1766,8 @@ hears of what needs an operator (`src/discord_alerts.ts`). Each kind is on until
 | `cloud` | with the two cloud alerts above |
 | `reminder` | once a day (04:17 UTC), how much has waited more than 24 hours; nothing when nothing has |
 
-A title links to the page of the admin panel. A post pings no one, and has no email
+Each post is a card in Discord's message components, with a button that opens the page of
+the admin panel. A post pings no one, and has no email
 address and nothing a person wrote. While a webhook is connected, requests and sign-ups
 go only there, not to `CLOUD_REQUESTS_WEBHOOK` or `BETA_REQUESTS_WEBHOOK`, even with
 their kind off. `STAFF_WEBHOOK` is apart from this. Without the panel, use curl:

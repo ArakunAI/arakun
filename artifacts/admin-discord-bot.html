@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin panel: Discord bot</title>
+<meta name="description" content="Mockup of the alerts posted by a Discord bot, with buttons that decide, and the Alerts page that sets it up.">
+<style>
+  :root { color-scheme: dark; --bg: #0b0b0b; --card: #161616; --rule: #2b2b2b; --ink: #f2f2f2; --soft: #a3a3a3; --amber: #ffb547; --good: #3fb950; --bad: #f85149; }
+  @media (prefers-color-scheme: light) {
+    :root { color-scheme: light; --bg: #fff; --card: #f7f7f7; --rule: #dcdcdc; --ink: #0b0b0b; --soft: #595959; --good: #1a7f37; --bad: #cf222e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 1180px; padding: 32px 24px; background: var(--bg); color: var(--ink); font: 14px/1.55 Geist, system-ui, sans-serif; }
+  h1 { font-size: 28px; line-height: 1.3; letter-spacing: -.03em; margin: 0; }
+  h2 { font-size: 20px; line-height: 1.3; margin: 32px 0 12px; }
+  p { margin: 0 0 12px; max-width: 60ch; }
+  .soft { color: var(--soft); }
+  .switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 28px; padding-bottom: 16px; border-bottom: 1px solid var(--rule); }
+  button { font: inherit; font-weight: 500; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--amber); }
+  button.main { background: var(--amber); border-color: var(--amber); color: #151515; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
+  @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .box { padding: 12px 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); margin-bottom: 8px; }
+  label.box { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  label.box input { margin-top: 4px; accent-color: var(--amber); }
+  label.box b { display: block; font-weight: 500; }
+  .url { flex: 1; min-width: 220px; min-height: 32px; padding: 0 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+  .status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: var(--good); vertical-align: middle; }
+  .status.bad::before { background: var(--bad); }
+  code { font: 13px "Geist Mono", ui-monospace, monospace; }
+  .chat { padding: 16px; border-radius: 12px; background: #313338; color: #dbdee1; }
+  .post + .post { margin-top: 18px; }
+  .from { font-weight: 600; color: #fff; }
+  .from small { margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: #5865f2; font-size: 11px; }
+  .embed { margin-top: 6px; padding: 10px 14px; border-left: 4px solid #ffb547; border-radius: 4px; background: #2b2d31; }
+  .embed.red { border-color: #f85149; }
+  .embed.gray { border-color: #a3a3a3; }
+  .embed strong { display: block; color: #7ab7ff; }
+  .fields { display: flex; flex-wrap: wrap; gap: 6px 24px; margin-top: 8px; font-size: 13px; }
+  .fields b { display: block; color: #fff; font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  .card { margin-top: 6px; max-width: 460px; padding: 14px 16px; border: 1px solid #3f4147; border-left: 4px solid #ffb547; border-radius: 8px; background: #2b2d31; }
+  .card.red { border-left-color: #f85149; } .card.gray { border-left-color: #a3a3a3; } .card.done { border-left-color: #3fb950; }
+  .card h3 { margin: 0 0 6px; font-size: 16px; color: #fff; overflow-wrap: anywhere; }
+  .card p { margin: 0 0 8px; }
+  .card details { margin: 8px 0 12px; padding: 8px 12px; border-radius: 8px; background: #232428; }
+  .card summary { cursor: pointer; color: #fff; font-weight: 500; }
+  .acts { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chat button { background: #4e5058; border-color: transparent; color: #fff; }
+  .chat button.go { background: #5865f2; } .chat button.no { background: #da373c; }
+  .menu { position: absolute; top: 38px; left: 0; z-index: 2; display: grid; min-width: 230px; padding: 6px; border-radius: 8px; background: #111214; }
+  .menu button { background: none; text-align: left; } .menu .bad { color: #ff8a8a; }
+  .only { margin-top: 8px; padding: 8px 12px; border-left: 2px solid #5865f2; background: #2e3047; font-size: 13px; max-width: 460px; }
+  .only .line { margin-top: 8px; } .only small { color: #b5bac1; display: block; }
+  .chat input { width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: #1e1f22; color: #fff; font: inherit; }
+  .rows > .box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; } .rows span:first-child { flex: 1; min-width: 180px; }
+</style>
+<div class="switch" role="group" aria-label="Who presses the buttons">
+  <span class="soft">Mockup. Press the buttons in Discord as:</span>
+  <button type="button" data-who="linked" aria-pressed="true">A linked operator</button>
+  <button type="button" data-who="other" aria-pressed="false">Anyone else in the channel</button>
+  <button type="button" id="reset">Start over</button>
+</div>
+<div class="two">
+  <section aria-label="Messages in Discord">
+    <h2 style="margin-top:0">In Discord</h2>
+    <div class="chat" id="chat"></div>
+  </section>
+  <main>
+    <h1>Alerts</h1>
+    <p class="soft">Posts to Discord when something needs an operator.</p>
+    <h2>Discord channel</h2>
+    <div class="box"><div class="line">
+      <span class="status" style="flex:1">The Arakun bot posts in <code>#operators</code></span>
+      <button type="button">Send a test</button><button type="button">Change channel</button><button type="button">Disconnect</button>
+    </div></div>
+    <h2>Who can decide in Discord</h2>
+    <p class="soft">Someone else who presses a button in Discord is told they can't. Each decision is in the activity log under the operator's email.</p>
+    <div class="rows">
+      <div class="box"><span><b>ada</b><br><span class="soft">ada@example.com, linked 3 days ago</span></span><button type="button">Remove</button></div>
+      <div class="box"><span><b>grace</b><br><span class="soft">grace@example.com, linked today</span></span><button type="button">Remove</button></div>
+    </div>
+    <button type="button" class="main">Link my Discord account</button>
+    <p class="soft" style="margin-top:8px">Opens Discord to confirm which account is yours. Remove someone here when they stop being an operator: their Discord account does not follow the panel's sign-in.</p>
+    <h2>What to post</h2>
+    <p class="soft">The same five checkboxes as today.</p>
+  </main>
+</div>
+<script>
+  let who = "linked";
+  const facts = "<details><summary>Account details</summary><div class='fields'><span><b>Account</b>123</span><span><b>GitHub age</b>2,140 days</span><span><b>Public repos</b>31</span><span><b>Followers</b>58</span></div></details>";
+  const open = ["Open in the panel \u2197", "link"];
+  const cards = [
+    { title: "Cloud access request from octocat", facts, main: [["Approve", "approve", "go"], ["Decline", "decline"]], menu: [open] },
+    { title: "iOS beta sign-up from octocat", facts, main: [open, ["Decline", "decline"]] },
+    { title: "Widget reported: ada/weather 1.2.0", text: "Open reports: 3", main: [["Close reports", "close", "go"], ["Pull version\u2026", "pull"]], menu: [open] },
+    { title: "Too many cloud machines awake", text: "6 are awake at once, more than 5. They keep running.", tone: "red", main: [open] },
+    { title: "4 things have waited more than 24 hours", text: "Cloud access: 2<br>Phone betas: 1<br>Widget reports: 1", tone: "gray", main: [open] },
+  ];
+  const done = { approve: "Approved by ada", decline: "Declined by ada. They can ask again in 30 days.", close: "3 reports closed by ada", pull: "Version pulled by ada" };
+  const chat = document.getElementById("chat");
+  const btn = ([label, act, cls]) => `<button type="button" class="${cls || ""}" data-act="${act}">${label}</button>`;
+  function draw() {
+    chat.innerHTML = cards.map((c, i) => `<div class="post" data-i="${i}"><div class="from">Arakun <small>APP</small></div>
+      <div class="card ${c.tone || ""}"><h3>${c.title}</h3>${c.text ? `<p>${c.text}</p>` : ""}${c.facts || ""}
+      <div class="acts">${c.main.map(btn).join("")}${c.menu ? `<button type="button" data-act="menu" aria-label="More" aria-expanded="false">\u00b7\u00b7\u00b7</button>` : ""}</div></div><div class="reply" aria-live="polite"></div></div>`).join("");
+  }
+  const only = (html) => `<div class="only">${html}<small>Only you can see this</small></div>`;
+  chat.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b) return;
+    const post = b.closest(".post"), c = cards[post.dataset.i], reply = post.querySelector(".reply"), act = b.dataset.act;
+    const finish = (what) => {
+      post.querySelector(".card").className = "card " + (what === "decline" ? "gray" : "done");
+      post.querySelector(".acts").innerHTML = btn(open);
+      post.querySelector(".acts").insertAdjacentHTML("beforebegin", `<p><b>${done[what]}</b></p>`);
+      reply.innerHTML = "";
+    };
+    if (act === "menu") {
+      const m = post.querySelector(".menu");
+      b.setAttribute("aria-expanded", String(!m));
+      if (m) m.remove(); else b.parentElement.insertAdjacentHTML("beforeend", `<div class="menu">${c.menu.map(btn).join("")}</div>`);
+    } else if (act === "link") reply.innerHTML = only("Opens the matching page of the admin panel, behind its sign-in.");
+    else if (act === "cancel") reply.innerHTML = "";
+    else if (act.startsWith("yes-")) finish(act.slice(4));
+    else if (who === "other") reply.innerHTML = only("Your Discord account is not linked to an operator. Link it on the Alerts page of the admin panel.");
+    else if (act === "decline") reply.innerHTML = only(`Decline octocat? They can ask again in 30 days.<div class="line">${btn(["Decline", "yes-decline", "no"])}${btn(["Cancel", "cancel"])}</div>`);
+    else if (act === "pull") reply.innerHTML = only(`<label>Why is 1.2.0 pulled? People who have it see this.<input value="Broken since the last update"></label><div class="line">${btn(["Pull version", "yes-pull", "no"])}${btn(["Cancel", "cancel"])}</div>`);
+    else finish(act);
+  });
+  const whos = document.querySelectorAll("[data-who]");
+  whos.forEach((b) => b.addEventListener("click", () => { who = b.dataset.who; whos.forEach((x) => x.setAttribute("aria-pressed", String(x === b))); }));
+  document.getElementById("reset").addEventListener("click", draw);
+  draw();
+</script>
+</html>
