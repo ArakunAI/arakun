@@ -1994,7 +1994,16 @@ impl Shell {
         cx: &gpui::App,
     ) -> Option<(String, Vec<SettingOption>)> {
         if let Some(thread) = self.composer_thread() {
-            return thread.read(cx).setting(s).filter(|(_, o)| !o.is_empty());
+            let thread = thread.read(cx);
+            let own = thread.setting(s).filter(|(_, o)| !o.is_empty());
+            // A session whose agent is still starting, or a restored one that
+            // has not sent a prompt yet, offers the cached models meanwhile.
+            // Only models: reasoning levels depend on the model.
+            if own.is_none() && s == Setting::Model {
+                let cached = self.draft_choices(&self.env().path, self.composer_agent(), s);
+                return thread.setting_before_connect(s, cached);
+            }
+            return own;
         }
         if !self.has_projects() || self.composer_in_session() {
             return None;
