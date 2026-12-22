@@ -381,6 +381,9 @@ enum MenuKey {
     Fast(AgentKind, bool),
     /// Back to the agent's default model, reasoning and fast mode.
     Reset(AgentKind),
+    /// Makes the shown model and reasoning the agent's default, or clears it
+    /// when it is that already (`None`).
+    Default(AgentKind, Option<crate::settings::ModelDefault>),
     /// Switches the composer to the agent, with the settings it remembers.
     Agent(AgentKind),
     /// Shows or hides a provider in the rail's usage card.
@@ -2956,6 +2959,24 @@ impl Shell {
         cx.notify();
     }
 
+    /// Opens the Canvas tab on a canvas from the backend, at the page and frame `at`
+    /// names: how `arakun canvas open` shows a person what an agent made.
+    #[cfg(feature = "canvas")]
+    pub(super) fn open_canvas_at(
+        &mut self,
+        at: crate::actions::CanvasAt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.has_projects() {
+            self.open_picker(window, cx);
+            return;
+        }
+        self.open_canvas_tab(None, window, cx);
+        self.canvas_view
+            .update(cx, |v, cx| v.open_at(at.canvas, at.page, at.frame, cx));
+    }
+
     /// Gives the Usage tab the session titles and project names it shows.
     fn sync_usage_view(&self, cx: &mut Context<Self>) {
         let mut titles = std::collections::HashMap::new();
@@ -3765,6 +3786,7 @@ impl Shell {
             }
             Id::Background => self.save(cx),
             Id::Redacted | Id::HideSecrets => cx.refresh_windows(),
+            Id::DefaultModel(agent) => self.model_default_changed(agent, cx),
             _ => {}
         }
         cx.notify();

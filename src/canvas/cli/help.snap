@@ -8,17 +8,23 @@ Read
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
   brief <canvas>                      guidelines and decisions; read first
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -45,6 +51,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -70,17 +78,23 @@ Read
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
   brief <canvas>                      guidelines and decisions; read first
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -107,6 +121,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -132,17 +148,23 @@ Read
   cat <frame>                         a frame's HTML to stdout
   tokens <canvas> [--css] [--theme T] design tokens, or CSS for a <style>
   brief <canvas>                      guidelines and decisions; read first
+  log <canvas> [--since SEQ] [--frame F] [--last N]
+                                      what changed: seq when who op frame name
   comp ls|get <canvas> …              components
   shot <frame|file.html> [--scale 2] [--el <path> [--pad 16]] [-o out.png]
                                       render locally; prints path WxH size
   shot --page P --canvas C [--scale 0.5] [-o sheet.png]
                                       one contact sheet of the page's frames
+  open <canvas> [--page P] [--frame F]
+                                      show it in the app, the frame selected
 Write
   create <name>                       new canvas; prints its id
   share <canvas> <github-id> --role editor|viewer
                                       give an account access (owner only)
   unshare <canvas> <github-id>        take it away
   access <canvas>                     who has access: account role
+  snapshot <canvas> [--label L]       save a version; prints: version seq size
+  drop <canvas> [--yes]               delete a canvas (owner only)
   new <canvas> --name N --size WxH [--at x,y] [--page P]
                                       < frame.html | --empty
   put <frame> < frame.html            replace the HTML
@@ -169,6 +191,8 @@ Elements (paths like 1.0.5 come from find; <frame>:<path> works too)
                                       one patch; prints the new lines
   mv-el <frame> <path> --into <path> [--index N]
                                       move it in the HTML; prints its new path
+  rm-el <frame> <path…>               remove them from the HTML, in one patch
+  dup-el <frame> <path>               copy it after itself; prints the copy
   e.g. find F 'Sign in', then: set F 1.0.5 --style color=#f00
 Scenes (animations as Rhai scripts of isometric shapes)
   scene new <canvas> --name N --size WxH [--at x,y] [--page P] < scene.rhai
@@ -222,6 +246,26 @@ arakun canvas tokens <canvas> [--css] [--theme T]
   Tokens: name type value, after a line listing the themes.
   --theme T: that theme's values. --css: a :root block and one
   [data-doop-theme="T"] block per theme, ready for a <style>.
+==== arakun canvas help log
+arakun canvas log <canvas> [--since SEQ] [--frame F] [--last N]
+  What changed, oldest first: seq when who op frame name. when is how long ago
+  (45s, 3m, 2h, 4d, 5mo). who is the client that sent it (cli-… for one
+  arakun canvas run, app-… for the Canvas tab).
+  --since: only after that seq. --frame: id or name, only its changes.
+  --last: only the newest N (50 by default, 0 for all).
+  The server keeps the last 1,000 changes and an import starts over; when
+  older ones are gone the first line says `history before seq N is gone`,
+  and names the import when one did it.
+==== arakun canvas log --help
+arakun canvas log <canvas> [--since SEQ] [--frame F] [--last N]
+  What changed, oldest first: seq when who op frame name. when is how long ago
+  (45s, 3m, 2h, 4d, 5mo). who is the client that sent it (cli-… for one
+  arakun canvas run, app-… for the Canvas tab).
+  --since: only after that seq. --frame: id or name, only its changes.
+  --last: only the newest N (50 by default, 0 for all).
+  The server keeps the last 1,000 changes and an import starts over; when
+  older ones are gone the first line says `history before seq N is gone`,
+  and names the import when one did it.
 ==== arakun canvas help comp
 arakun canvas comp ls <canvas>
 arakun canvas comp get <canvas> <comp> [--html]
@@ -244,12 +288,15 @@ arakun canvas comp set <canvas> <comp> [--name N] [same flags] [< source.html]
   The source comes from stdin when it is not a terminal.
 ==== arakun canvas help shot
 arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]
-                   [--el <path> [--pad PX]]
+                   [--el <path> [--pad PX]] [--t SECONDS]
   Renders with lienzo on this machine (no browser) and prints: path WxH size.
   Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.
   A local .html renders at --size (default 1440x900), assets from the server:
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
+  Animations are drawn finished; --t: that many seconds after the page loads.
+  A warning on stderr lists what is not drawn as asked, CSS lienzo does not
+  take or a font nobody brings: the first element, the CSS as written, and why.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
@@ -257,12 +304,15 @@ arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   WxH size, then one line per frame: id name. Scene frames are skipped.
 ==== arakun canvas shot --help
 arakun canvas shot <frame|file.html> [--scale S] [-o out.png] [--size WxH] [--canvas C]
-                   [--el <path> [--pad PX]]
+                   [--el <path> [--pad PX]] [--t SECONDS]
   Renders with lienzo on this machine (no browser) and prints: path WxH size.
   Scale 1 by default (2 for @2x); the PNG goes to $TMPDIR/arakun-canvas/.
   A local .html renders at --size (default 1440x900), assets from the server:
   check a frame before you send it. --el: only the element at that path (from
   find), its border box and --pad px around it (default 16), inside the frame.
+  Animations are drawn finished; --t: that many seconds after the page loads.
+  A warning on stderr lists what is not drawn as asked, CSS lienzo does not
+  take or a font nobody brings: the first element, the CSS as written, and why.
 arakun canvas shot --page P --canvas C [--scale S] [-o sheet.png]
   One contact sheet of every HTML frame on page P (id, name or number): frames
   tiled top to bottom, left to right, each labeled with its frame id and name.
@@ -298,6 +348,7 @@ arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   does, and becomes /assets/<hash>.<ext>. A path that is no file, and an
   /assets/ URL the server does not have, print a warning on stderr; --strict
   makes any warning an error that changes nothing.
+  CSS that lienzo does not draw and fonts nobody brings are a warning too.
 ==== arakun canvas put --help
 arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   Replaces the frame's HTML; prints the new seq.
@@ -306,6 +357,7 @@ arakun canvas put <frame> [--canvas C] [--strict] < frame.html
   does, and becomes /assets/<hash>.<ext>. A path that is no file, and an
   /assets/ URL the server does not have, print a warning on stderr; --strict
   makes any warning an error that changes nothing.
+  CSS that lienzo does not draw and fonts nobody brings are a warning too.
 ==== arakun canvas help edit
 arakun canvas edit <frame> --find A --replace B [--find C --replace D …]
                    [--canvas C] [--base SEQ] [--strict]
@@ -478,6 +530,28 @@ arakun canvas mv-el <frame> <path> --into <path> [--index N] [--canvas C]
   rules apply as when dragging in the Canvas tab: no block in a paragraph, list
   items only in lists, nothing into itself. Prints the element's line at its new
   path, then the seq. Other paths after it in the old or new parent shift.
+==== arakun canvas help rm-el
+arakun canvas rm-el <frame> <path…> [--canvas C]
+arakun canvas rm-el <frame>:<path>… [--canvas C]
+  Removes the elements' HTML (with their line when one is alone on it) in one
+  patch, as Delete does in the Canvas tab; what is inside one goes with it. Prints
+  the line each had, then the seq. Later siblings' paths drop by one.
+==== arakun canvas rm-el --help
+arakun canvas rm-el <frame> <path…> [--canvas C]
+arakun canvas rm-el <frame>:<path>… [--canvas C]
+  Removes the elements' HTML (with their line when one is alone on it) in one
+  patch, as Delete does in the Canvas tab; what is inside one goes with it. Prints
+  the line each had, then the seq. Later siblings' paths drop by one.
+==== arakun canvas help dup-el
+arakun canvas dup-el <frame> <path> [--canvas C]
+  Puts a copy of the element's HTML right after it (on its own line when the
+  element has one) in one patch, as Ctrl+D does in the Canvas tab. Prints the
+  copy's line at its path, then the seq. Later siblings' paths grow by one.
+==== arakun canvas dup-el --help
+arakun canvas dup-el <frame> <path> [--canvas C]
+  Puts a copy of the element's HTML right after it (on its own line when the
+  element has one) in one patch, as Ctrl+D does in the Canvas tab. Prints the
+  copy's line at its path, then the seq. Later siblings' paths grow by one.
 ==== arakun canvas help guide
 arakun canvas guide [overview|html|edit|ops|comp|assets|scene|all]
   Short guidance for writing frames that render. Default: overview and html.
@@ -534,6 +608,38 @@ arakun canvas decide <canvas> --title T [--frame F] < body.md
 arakun canvas decide <canvas> --title T [--frame F] < body.md
   Records a decision and why, about frame F if given; `brief` lists them.
   Prints: id seq.
+==== arakun canvas help open
+arakun canvas open <canvas> [--page P] [--frame F]
+arakun canvas open --frame F
+  Shows the canvas in the Canvas tab of the running Arakun and brings its window
+  up: on page P (id, name or number), or the page frame F is on, with F zoomed
+  to fit and selected. Prints: opened <canvas> [page <id>] [frame <id>].
+  Fails when the app is not running; nothing else needs it.
+==== arakun canvas open --help
+arakun canvas open <canvas> [--page P] [--frame F]
+arakun canvas open --frame F
+  Shows the canvas in the Canvas tab of the running Arakun and brings its window
+  up: on page P (id, name or number), or the page frame F is on, with F zoomed
+  to fit and selected. Prints: opened <canvas> [page <id>] [frame <id>].
+  Fails when the app is not running; nothing else needs it.
+==== arakun canvas help snapshot
+arakun canvas snapshot <canvas> [--label L]
+  Saves the whole canvas as a version on the server (editors and owners);
+  prints: version seq size. --label names it (200 characters at most).
+==== arakun canvas snapshot --help
+arakun canvas snapshot <canvas> [--label L]
+  Saves the whole canvas as a version on the server (editors and owners);
+  prints: version seq size. --label names it (200 characters at most).
+==== arakun canvas help drop
+arakun canvas drop <canvas> [--yes]
+  Deletes a canvas for good (owner only); prints: deleted id snapshot version seq N.
+  The server keeps a last version, labelled "deleted", so it can still be restored by
+  hand. Asks first; --yes skips that (required without a terminal).
+==== arakun canvas drop --help
+arakun canvas drop <canvas> [--yes]
+  Deletes a canvas for good (owner only); prints: deleted id snapshot version seq N.
+  The server keeps a last version, labelled "deleted", so it can still be restored by
+  hand. Asks first; --yes skips that (required without a terminal).
 ==== arakun canvas help help
 arakun canvas help [command]
   This help, or a command's.

@@ -90,7 +90,7 @@ files! {
     own folder HEADLESS = "headless", "Sessions that run without a window";
     own folder CHATS = "chats", "The Chats space: the folder its sessions work in, and what they write there";
     own folder MEMORY = "memory", "Memory (or the folder `ARAKUN_MEMORY_DIR` names)";
-    own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches";
+    own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches, and each agent's default model";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";
     own file EXTENSIONS = "extensions.json", "The optional tabs turned on in Settings › Tabs";
     own file RETIRED_TABS = "retired-tabs.json", "Which of the GitHub, Linear and Artifacts tabs you had on, until the notice that says where they went is closed";

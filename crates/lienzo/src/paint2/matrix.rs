@@ -61,6 +61,23 @@ impl Matrix {
         (m[SX] * x + m[KX] * y + m[TX], m[KY] * x + m[SY] * y + m[TY])
     }
 
+    /// The 2×2: [sx, kx, ky, sy].
+    pub fn linear(&self) -> [f32; 4] {
+        let m = &self.0;
+        [m[SX], m[KX], m[KY], m[SY]]
+    }
+
+    /// A 2×2 [sx, kx, ky, sy] and a translate.
+    pub fn affine([sx, kx, ky, sy]: [f32; 4], tx: f32, ty: f32) -> Matrix {
+        Matrix([sx, kx, tx, ky, sy, ty, 0., 0., 1.])
+    }
+
+    /// SkMatrix::mapRadius: the geometric mean of the mapped axes' lengths.
+    pub fn map_radius(&self, radius: f32) -> f32 {
+        let [sx, kx, ky, sy] = self.linear().map(|v| v * radius);
+        ((sx * sx + ky * ky).sqrt() * (kx * kx + sy * sy).sqrt()).sqrt()
+    }
+
     /// SkMatrix::computeTypeMask (without the rect-stays-rect bit)
     pub fn type_mask(&self) -> u8 {
         let m = &self.0;

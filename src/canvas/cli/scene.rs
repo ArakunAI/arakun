@@ -7,8 +7,8 @@ use serde_json::json;
 use super::shot::{MAX_SHOT_PX, shot_scale};
 use super::write::next_spot;
 use super::{
-    Args, Ctx, Fail, Res, applied, canvas_id, canvas_state, fetch_frame, find_page, frame_canvas,
-    need_point, need_size, num, one_pos, parse, size, stdin_text,
+    Args, Ctx, Fail, For, Res, applied, canvas_id, canvas_state, fetch_frame, find_page,
+    frame_canvas, need_point, need_size, num, one_pos, parse, size, stdin_text,
 };
 use crate::canvas::client::{self, Op};
 
@@ -140,7 +140,7 @@ fn scene_frame<W: std::io::Write>(
         Some(c) => Some(canvas_id(ctx, c)?),
         None => None,
     };
-    let f = fetch_frame(ctx, frame, canvas.as_deref())?;
+    let f = fetch_frame(ctx, frame, canvas.as_deref(), For::Read)?;
     if f.value.info.kind != "scene" {
         return Err(Fail::Msg(format!(
             "{frame} is an {} frame; `arakun canvas cat` and `shot` take it",
@@ -258,6 +258,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let args = s(&[
@@ -285,6 +286,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         let e = scene(&mut ctx, &s(&["shot", rhai.to_str().unwrap()])).unwrap_err();
@@ -297,6 +299,7 @@ mod tests {
         let mut ctx = Ctx {
             json: false,
             client: None,
+            known: Default::default(),
             out: Vec::new(),
         };
         assert!(matches!(

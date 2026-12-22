@@ -7,6 +7,7 @@
 //! read the layout it already has.
 
 use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
@@ -16,6 +17,8 @@ use lienzo::embed::{Edit, LayoutMode, NodeRef, Page};
 use rayon::prelude::*;
 
 use super::model as cm;
+use super::props;
+use super::query::fmt_path;
 use super::raster::{self, Level, Mip, PxRect, Raster, TILE};
 
 /// A frame's lienzo page, laid out at the frame's size, for the element tools.
@@ -375,55 +378,82 @@ pub fn text_edit(page: &Page, n: NodeRef, text: &str) -> Option<Edit> {
     })
 }
 
-/// What an agent is told about the selected element.
+/// The edit that sets `decls` in the element's inline style, an empty value removing its
+/// declaration. None when the element isn't in the HTML or nothing changes.
+pub fn style_edit(page: &Page, n: NodeRef, decls: &[(&str, String)]) -> Option<Edit> {
+    let was = page.attr(n, "style").unwrap_or_default();
+    let mut style = was.to_string();
+    for (prop, value) in decls {
+        style = source::set_declaration(&style, prop, value);
+    }
+    (style != was).then(|| page.set_attr(n, "style", Some(&style)))?
+}
+
+/// What an agent is told about the selected elements.
 pub struct Ask<'a> {
     pub canvas: &'a str,
     pub canvas_name: &'a str,
     pub frame: &'a str,
     pub frame_name: &'a str,
     pub size: (u32, u32),
-    pub tag: &'a str,
-    pub name: &'a str,
-    pub path: &'a [u32],
-    /// The element's HTML as the frame has it.
-    pub outer: &'a str,
+    pub elements: &'a [Asked],
 }
 
-/// The most of the element's HTML a prompt quotes.
+/// An element an agent is asked about.
+#[derive(Clone)]
+pub struct Asked {
+    pub tag: String,
+    pub name: String,
+    pub path: Vec<u32>,
+    /// Its HTML as the frame has it.
+    pub outer: String,
+}
+
+/// The most of the elements' HTML a prompt quotes, shared between them.
 const OUTER_MAX: usize = 6000;
 
-/// The prompt that asks an agent for `request` on the element `a` describes, editing
+/// The prompt that asks an agent for `request` on the elements `a` describes, editing
 /// the frame only through `arakun canvas`.
 pub fn agent_prompt(a: &Ask, request: &str) -> String {
-    let outer = match a.outer.char_indices().nth(OUTER_MAX) {
-        Some((i, _)) => format!(
+    let room = OUTER_MAX / a.elements.len().max(1);
+    let mut elements = String::new();
+    for e in a.elements {
+        let outer = match e.outer.char_indices().nth(room) {
+            Some((i, _)) => format!(
+                // l10n: part of the prompt to the agent.
+                "{}\n<!-- … {} more bytes; `arakun canvas cat {}` has all of it -->",
+                &e.outer[..i],
+                e.outer.len() - i,
+                a.frame
+            ),
+            None => e.outer.clone(),
+        };
+        let path: Vec<String> = e.path.iter().map(u32::to_string).collect();
+        elements += &format!(
             // l10n: part of the prompt to the agent.
-            "{}\n<!-- … {} more bytes; `arakun canvas cat {}` has all of it -->",
-            &a.outer[..i],
-            a.outer.len() - i,
-            a.frame
-        ),
-        None => a.outer.to_string(),
+            "Element: <{}> \"{}\", child indices from <html>: [{}]\n\
+             Its HTML in the frame now:\n\n```html\n{outer}\n```\n\n",
+            e.tag,
+            e.name,
+            path.join(", "),
+        );
+    }
+    let (what, those) = match a.elements.len() {
+        0 | 1 => ("an element", "this element"), // l10n: in the prompt to the agent.
+        _ => ("some elements", "these elements"), // l10n: in the prompt to the agent.
     };
-    let path = a
-        .path
-        .iter()
-        .map(u32::to_string)
-        .collect::<Vec<_>>()
-        .join(", ");
     format!(
         // l10n: the prompt to the agent.
-        "Change an element of a design canvas frame.\n\n\
+        "Change {what} of a design canvas frame.\n\n\
          Request: {request}\n\n\
          Canvas: {canvas} (\"{canvas_name}\")\n\
          Frame: {frame} (\"{frame_name}\", {w}×{h})\n\
-         Element: <{tag}> \"{name}\", child indices from <html>: [{path}]\n\
-         Its HTML in the frame now:\n\n```html\n{outer}\n```\n\n\
+         {elements}\
          Edit the frame only with the canvas CLI: `arakun canvas cat {frame}` prints its \
          HTML, `arakun canvas edit {frame} --find '<text that occurs once>' --replace '<new \
          text>'` patches it (pairs repeat; each find must occur exactly once), and `arakun \
          canvas shot {frame}` renders it to check the result. `arakun canvas guide` \
-         describes the HTML the canvas renders. Change this element and only what the \
+         describes the HTML the canvas renders. Change {those} and only what the \
          request needs around it; the Canvas tab shows your edit as it lands.",
         canvas = a.canvas,
         canvas_name = a.canvas_name,
@@ -431,8 +461,6 @@ pub fn agent_prompt(a: &Ask, request: &str) -> String {
         frame_name = a.frame_name,
         w = a.size.0,
         h = a.size.1,
-        tag = a.tag,
-        name = a.name,
     )
 }
 
@@ -598,6 +626,246 @@ pub fn drop_refusal(page: &Page, moved: NodeRef, parent: NodeRef) -> Option<&'st
     None
 }
 
+/// `paths` without those inside another of them, in document order: removing, copying
+/// or duplicating an element takes what is inside it along.
+pub fn outermost(paths: &[Vec<u32>]) -> Vec<Vec<u32>> {
+    let mut out: Vec<Vec<u32>> = paths.to_vec();
+    out.sort();
+    out.dedup();
+    let all = out.clone();
+    out.retain(|p| !all.iter().any(|q| q.len() < p.len() && p.starts_with(q)));
+    out
+}
+
+/// The element at `path` when it is one the element tools may remove or copy: a layer
+/// (not the document's `html`, `head` or `body`) written in the HTML.
+fn layer_at<'a>(
+    page: &'a Page,
+    path: &[u32],
+) -> Result<(NodeRef, &'a source::SourceElement), String> {
+    // l10n: `arakun canvas rm-el` and `dup-el` print these; the tab only skips such paths.
+    let n = (page.node_at_path(path)).ok_or_else(|| format!("no element at {}", fmt_path(path)))?;
+    if !selectable(page, n) {
+        // l10n: CLI output, as above.
+        return Err(format!("the <{}> is not a layer", page.tag(n)));
+    }
+    let el = page.source(n).ok_or_else(|| {
+        format!(
+            // l10n: CLI output, as above.
+            "the <{}> at {} has no HTML of its own",
+            page.tag(n),
+            fmt_path(path)
+        )
+    })?;
+    Ok((n, el))
+}
+
+/// The edits that remove the elements at `paths` (what is inside one goes with it),
+/// each with its line when it is alone on it: what Delete does in the tab and
+/// `arakun canvas rm-el` sends.
+pub fn remove_edits(page: &Page, paths: &[Vec<u32>]) -> Result<Vec<Edit>, String> {
+    let html = page.html();
+    outermost(paths)
+        .iter()
+        .map(|p| {
+            let (_, el) = layer_at(page, p)?;
+            Ok(Edit {
+                range: source::cut_range(html, el.outer()),
+                text: String::new(),
+            })
+        })
+        .collect()
+}
+
+/// The edits that put a copy of each element at `paths` right after it (on a line of
+/// its own when the element has one), and the paths the copies land at, in the order
+/// of `outermost(paths)`.
+pub fn duplicate_edits(
+    page: &Page,
+    paths: &[Vec<u32>],
+) -> Result<(Vec<Edit>, Vec<Vec<u32>>), String> {
+    let html = page.html();
+    let paths = outermost(paths);
+    let mut edits = Vec::new();
+    for p in &paths {
+        let (_, el) = layer_at(page, p)?;
+        let outer = el.outer();
+        edits.push(Edit {
+            range: outer.end..outer.end,
+            text: source::insertion_after(html, el.start_tag.start, &html[outer]),
+        });
+    }
+    let landed = paths
+        .iter()
+        .map(|p| {
+            let mut c = shifted(p, &paths);
+            if let Some(last) = c.last_mut() {
+                *last += 1;
+            }
+            c
+        })
+        .collect();
+    Ok((edits, landed))
+}
+
+/// Where element `path` is after an element is inserted right after each of `after`:
+/// one inserted before it, or before one of its ancestors, among the same siblings
+/// moves it one place on.
+fn shifted(path: &[u32], after: &[Vec<u32>]) -> Vec<u32> {
+    let mut out = path.to_vec();
+    for q in after {
+        let Some((&at, parent)) = q.split_last() else {
+            continue;
+        };
+        let d = parent.len();
+        if path.len() > d && path[..d] == *parent && path[d] > at {
+            out[d] += 1;
+        }
+    }
+    out
+}
+
+/// The HTML of the elements at `paths`, the outermost ones in document order, one per
+/// line: what Ctrl+C puts on the clipboard. None when none of them has HTML of its own.
+pub fn copied_html(page: &Page, paths: &[Vec<u32>]) -> Option<String> {
+    let html = page.html();
+    let parts: Vec<&str> = outermost(paths)
+        .iter()
+        .filter_map(|p| layer_at(page, p).ok())
+        .map(|(_, el)| &html[el.outer()])
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+/// The edit that pastes `fragment` (HTML, as Ctrl+C copies elements) right after the
+/// element at `at`, or at the end of the body when `at` is the body, and the path its
+/// first element lands at. None when it holds no element or HTML doesn't allow its
+/// elements there.
+pub fn paste_edit(page: &Page, at: &[u32], fragment: &str) -> Option<(Edit, Vec<u32>)> {
+    let fragment = fragment.trim();
+    let tops: Vec<String> = source::parse(fragment)
+        .into_iter()
+        .filter(|e| e.parent.is_none())
+        .map(|e| e.name)
+        .collect();
+    if tops.is_empty() {
+        return None;
+    }
+    let n = page.node_at_path(at)?;
+    let html = page.html();
+    let into_body = Some(n) == page.body() || Some(n) == page.root();
+    let parent = if into_body {
+        page.body()?
+    } else {
+        page.parent(n)?
+    };
+    if tops.iter().any(|t| !accepts(page.tag(parent), t)) {
+        return None;
+    }
+    let (after, path) = if into_body {
+        let kids = page.children(parent);
+        let path = [page.path(parent), vec![kids.len() as u32]].concat();
+        match kids.last() {
+            Some(&last) => (Some(last), path),
+            None => (None, path),
+        }
+    } else {
+        let mut path = at.to_vec();
+        if let Some(last) = path.last_mut() {
+            *last += 1;
+        }
+        (Some(n), path)
+    };
+    let edit = match after {
+        Some(a) => {
+            let el = page.source(a)?;
+            let end = el.outer().end;
+            Edit {
+                range: end..end,
+                text: source::insertion_after(html, el.start_tag.start, fragment),
+            }
+        }
+        None => {
+            let end = page.source(parent)?.content.end;
+            Edit {
+                range: end..end,
+                text: fragment.to_string(),
+            }
+        }
+    };
+    Some((edit, path))
+}
+
+/// What an arrow key does to the selected element, as in Figma: a positioned one
+/// (absolute or fixed) moves `dx`, `dy` CSS px; one in the flow swaps places with the
+/// sibling in the flow before it (left, up) or after it (right, down), as in an auto
+/// layout.
+#[derive(Debug, PartialEq)]
+pub enum Nudge {
+    /// Set these declarations of its inline style.
+    Styles(Vec<(&'static str, String)>),
+    /// Move it into `parent` before its child at `index` (as `Page::move_node` counts).
+    Move { parent: Vec<u32>, index: usize },
+}
+
+/// What nudging `n` by `dx`, `dy` does; None when it can't go that way (the first or
+/// last of its siblings).
+pub fn nudge(page: &Page, n: NodeRef, dx: f32, dy: f32) -> Option<Nudge> {
+    if let Some((left, top)) = offset(page, n) {
+        return Some(Nudge::Styles(vec![
+            ("left", format!("{}px", props::num(left + dx))),
+            ("top", format!("{}px", props::num(top + dy))),
+        ]));
+    }
+    let parent = page.parent(n)?;
+    let kids = page.children(parent);
+    let me = kids.iter().position(|&k| k == n)?;
+    // the siblings it can trade places with: layers in the flow
+    let layer = |k: NodeRef| selectable(page, k) && page.rendered(k) && offset(page, k).is_none();
+    let index = if dx + dy < 0. {
+        (0..me).rev().find(|&i| layer(kids[i]))?
+    } else {
+        (me + 1..kids.len()).find(|&i| layer(kids[i]))? + 1
+    };
+    Some(Nudge::Move {
+        parent: page.path(parent),
+        index,
+    })
+}
+
+/// A positioned element's `left` and `top` in CSS px, from where it is drawn: the
+/// distance from its containing block (the nearest positioned ancestor, the viewport for
+/// `fixed`) to its margin box. None for an element in the flow.
+pub fn offset(page: &Page, n: NodeRef) -> Option<(f32, f32)> {
+    let position = page.computed_value(n, "position").unwrap_or_default();
+    if !matches!(position.as_str(), "absolute" | "fixed") {
+        return None;
+    }
+    let b = page.boxes(n).map(|b| b.border.bounds()).unwrap_or_default();
+    let margin = props::sides(&page.computed_value(n, "margin").unwrap_or_default());
+    let mut cb = page.parent(n);
+    while let Some(c) = cb {
+        let p = page.computed_value(c, "position").unwrap_or_default();
+        if position == "fixed" || p != "static" {
+            break;
+        }
+        cb = page.parent(c);
+    }
+    let origin = cb
+        .filter(|_| position != "fixed")
+        .and_then(|c| page.boxes(c))
+        .map_or([0.; 4], |b| b.padding.bounds());
+    Some((
+        b[0] - px_of(&margin[3]) - origin[0],
+        b[1] - px_of(&margin[0]) - origin[1],
+    ))
+}
+
+/// A length in CSS px from a computed value (`auto` and the like are 0).
+fn px_of(v: &str) -> f32 {
+    v.trim().trim_end_matches("px").parse().unwrap_or(0.)
+}
+
 /// What the selection rules ask of a laid-out page (a trait, so they test without one).
 pub trait Tree {
     fn hit(&self, x: f32, y: f32) -> Option<NodeRef>;
@@ -688,6 +956,19 @@ pub fn pick(t: &dyn Tree, x: f32, y: f32, current: Option<NodeRef>, alt: bool) -
         n = p;
     }
     Some(n)
+}
+
+/// The structure of a page: its elements' tags and how they nest. While two pages have
+/// the same one, a path names the same element in both.
+pub fn shape(page: &Page) -> u64 {
+    let mut h = DefaultHasher::new();
+    let mut next: Vec<NodeRef> = page.root().into_iter().collect();
+    while let Some(n) = next.pop() {
+        let kids = page.children(n);
+        (page.tag(n), kids.len()).hash(&mut h);
+        next.extend(kids);
+    }
+    h.finish()
 }
 
 /// The rectangle (x, y, width, height) between two corners of a marquee.
@@ -1161,16 +1442,19 @@ mod tests {
     }
     #[test]
     fn the_agent_prompt_names_the_element_and_the_cli() {
+        let title = Asked {
+            tag: "h1".into(),
+            name: "title".into(),
+            path: vec![1, 0, 2],
+            outer: "<h1 class=\"title\">Hi</h1>".into(),
+        };
         let a = Ask {
             canvas: "c1",
             canvas_name: "Demo App",
             frame: "f9",
             frame_name: "Hero",
             size: (1440, 900),
-            tag: "h1",
-            name: "title",
-            path: &[1, 0, 2],
-            outer: "<h1 class=\"title\">Hi</h1>",
+            elements: std::slice::from_ref(&title),
         };
         let p = agent_prompt(&a, "make it bigger");
         for want in [
@@ -1184,10 +1468,40 @@ mod tests {
         ] {
             assert!(p.contains(want), "{want} missing from {p}");
         }
-        let long = "é".repeat(OUTER_MAX + 10);
-        let p = agent_prompt(&Ask { outer: &long, ..a }, "x");
-        assert!(p.contains("more bytes"));
+        assert!(p.contains("Change an element") && !p.contains("more bytes"));
+        // several share the room there is for their HTML
+        let lead = Asked {
+            tag: "p".into(),
+            name: "lead".into(),
+            path: vec![1, 0, 3],
+            outer: "é".repeat(OUTER_MAX / 2 + 10),
+        };
+        let both = [title.clone(), lead];
+        let p = agent_prompt(
+            &Ask {
+                elements: &both,
+                ..a
+            },
+            "x",
+        );
+        assert!(p.contains("Change some elements") && p.contains("Change these elements"));
+        assert!(p.contains("[1, 0, 2]") && p.contains("[1, 0, 3]"));
+        assert_eq!(p.matches("more bytes").count(), 1);
     }
+
+    #[test]
+    fn a_shape_changes_with_the_elements_and_not_with_their_text_or_styles() {
+        let of = |body: &str| shape(laid(&format!("<body>{body}</body>")).page());
+        let was = of("<p>a</p><div><b>x</b></div>");
+        assert_eq!(
+            was,
+            of("<p style='color:red'>other words</p><div><b>y</b> z</div>")
+        );
+        assert_ne!(was, of("<p>a</p><p>n</p><div><b>x</b></div>"));
+        assert_ne!(was, of("<p>a</p><div></div><b>x</b>"));
+        assert_ne!(was, of("<p>a</p><div><i>x</i></div>"));
+    }
+
     #[test]
     fn drops_follow_what_html_allows() {
         assert!(accepts("div", "p"));
@@ -1206,6 +1520,161 @@ mod tests {
         assert!(accepts("optgroup", "option") && !accepts("optgroup", "optgroup"));
         assert!(!accepts("select", "div") && !accepts("optgroup", "span"));
         assert!(!accepts("option", "span"));
+    }
+
+    fn laid(html: &str) -> Session {
+        Session::open("f".into(), Arc::from(html), 400, 300, None, 1., 0.)
+    }
+
+    /// `edits` applied to `html` as the backend would, checking that the inverse undoes
+    /// them.
+    fn edited(html: &str, edits: &[Edit]) -> String {
+        let p = patch(html, edits).expect("a change");
+        assert_eq!(
+            cm::apply_edits(html, &p.forward).as_deref(),
+            Ok(p.html.as_str())
+        );
+        assert_eq!(cm::apply_edits(&p.html, &p.inverse).as_deref(), Ok(html));
+        p.html
+    }
+
+    #[test]
+    fn what_is_inside_a_selected_element_goes_with_it() {
+        let v = |x: &[&[u32]]| x.iter().map(|p| p.to_vec()).collect::<Vec<_>>();
+        assert_eq!(
+            outermost(&v(&[&[1, 2], &[1, 0, 3], &[1, 0], &[1, 2]])),
+            v(&[&[1, 0], &[1, 2]])
+        );
+        assert!(outermost(&[]).is_empty());
+    }
+
+    #[test]
+    fn delete_removes_the_elements_and_their_lines() {
+        let html = "<body>\n  <div id=a><b>x</b></div>\n  <p id=b>one <i>two</i></p>\n  <p id=c>3</p>\n</body>";
+        let s = laid(html);
+        let p = s.page();
+        let out = edited(
+            html,
+            &remove_edits(p, &[vec![1, 0], vec![1, 0, 0]]).unwrap(),
+        );
+        assert_eq!(
+            out,
+            "<body>\n  <p id=b>one <i>two</i></p>\n  <p id=c>3</p>\n</body>"
+        );
+        // two at once, and one sharing its line with text
+        let out = edited(
+            html,
+            &remove_edits(p, &[vec![1, 2], vec![1, 1, 0]]).unwrap(),
+        );
+        assert_eq!(
+            out,
+            "<body>\n  <div id=a><b>x</b></div>\n  <p id=b>one </p>\n</body>"
+        );
+        // the body is not a layer; a path that leads nowhere is refused
+        assert!(
+            remove_edits(p, &[vec![1]])
+                .unwrap_err()
+                .contains("not a layer")
+        );
+        assert!(
+            remove_edits(p, &[vec![1, 9]])
+                .unwrap_err()
+                .contains("no element at 1.9")
+        );
+    }
+
+    #[test]
+    fn duplicate_puts_each_copy_after_its_element_and_says_where() {
+        let html = "<body>\n  <div id=a><b>x</b><i>y</i></div>\n  <p id=b>z</p>\n</body>";
+        let s = laid(html);
+        let (edits, landed) = duplicate_edits(s.page(), &[vec![1, 0, 0]]).unwrap();
+        let out = edited(html, &edits);
+        assert!(
+            out.contains("<div id=a><b>x</b><b>x</b><i>y</i></div>"),
+            "{out}"
+        );
+        assert_eq!(landed, vec![vec![1, 0, 1]]);
+        // on its own line, with the same indent; the copy of the later one shifts on
+        let (edits, landed) = duplicate_edits(s.page(), &[vec![1, 1], vec![1, 0]]).unwrap();
+        let out = edited(html, &edits);
+        assert_eq!(
+            out,
+            "<body>\n  <div id=a><b>x</b><i>y</i></div>\n  <div id=a><b>x</b><i>y</i></div>\n  <p id=b>z</p>\n  <p id=b>z</p>\n</body>"
+        );
+        assert_eq!(landed, vec![vec![1, 1], vec![1, 3]]);
+        let again = laid(&out);
+        let tags: Vec<_> = (landed.iter())
+            .map(|p| {
+                again
+                    .page()
+                    .tag(again.page().node_at_path(p).unwrap())
+                    .to_string()
+            })
+            .collect();
+        assert_eq!(tags, ["div", "p"]);
+        // what is inside a later sibling moves with it; what comes before stays
+        assert_eq!(shifted(&[1, 2, 0], &[vec![1, 0]]), vec![1, 3, 0]);
+        assert_eq!(shifted(&[1, 0, 4], &[vec![1, 2]]), vec![1, 0, 4]);
+    }
+
+    #[test]
+    fn copy_and_paste_carry_the_elements_html() {
+        let html = "<body><ul><li>a</li><li>b</li></ul><p>t</p></body>";
+        let s = laid(html);
+        let p = s.page();
+        let copied = copied_html(p, &[vec![1, 0, 1], vec![1, 0, 0]]).unwrap();
+        assert_eq!(copied, "<li>a</li>\n<li>b</li>");
+        // after the selected item, and the first pasted one is selected
+        let (e, at) = paste_edit(p, &[1, 0, 0], &copied).unwrap();
+        assert_eq!(
+            edited(html, &[e]),
+            "<body><ul><li>a</li><li>a</li>\n<li>b</li><li>b</li></ul><p>t</p></body>"
+        );
+        assert_eq!(at, vec![1, 0, 1]);
+        // nothing selected: the end of the body
+        let (e, at) = paste_edit(p, &[1], "<p>new</p>").unwrap();
+        assert_eq!(
+            edited(html, &[e]),
+            "<body><ul><li>a</li><li>b</li></ul><p>t</p><p>new</p></body>"
+        );
+        assert_eq!(at, vec![1, 2]);
+        // list items only go into a list; plain text is not HTML
+        assert!(paste_edit(p, &[1, 1], &copied).is_none());
+        assert!(paste_edit(p, &[1, 1], "just words").is_none());
+        assert!(copied_html(p, &[vec![1, 5]]).is_none());
+    }
+
+    #[test]
+    fn arrows_move_a_positioned_element_and_reorder_one_in_the_flow() {
+        let html = "<body style='margin:0'><div style='position:relative;padding:10px'>\
+                    <b style='position:absolute;left:20px;top:5px;margin:0'>pin</b>\
+                    <p style='margin:0'>one</p><p style='margin:0'>two</p>\
+                    <script>1</script></div></body>";
+        let s = laid(html);
+        let p = s.page();
+        let at = |path: &[u32]| p.node_at_path(path).unwrap();
+        assert_eq!(
+            nudge(p, at(&[1, 0, 0]), 10., -1.),
+            Some(Nudge::Styles(vec![
+                ("left", "30px".into()),
+                ("top", "4px".into())
+            ]))
+        );
+        // the first paragraph goes after the second; the second, before the first
+        let down = Nudge::Move {
+            parent: vec![1, 0],
+            index: 3,
+        };
+        assert_eq!(nudge(p, at(&[1, 0, 1]), 0., 1.), Some(down));
+        let up = Nudge::Move {
+            parent: vec![1, 0],
+            index: 1,
+        };
+        assert_eq!(nudge(p, at(&[1, 0, 2]), -10., 0.), Some(up));
+        // past the last layer (a script draws nothing) there is nowhere to go
+        assert_eq!(nudge(p, at(&[1, 0, 2]), 1., 0.), None);
+        // nor before the first: a positioned sibling is out of the flow
+        assert_eq!(nudge(p, at(&[1, 0, 1]), 0., -1.), None);
     }
 
     #[test]

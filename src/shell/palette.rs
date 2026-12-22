@@ -2479,7 +2479,7 @@ fn act_for(
         Target::Branches => Act::OpenBranches,
         Target::GitHub => Act::OpenGitHub,
         #[cfg(feature = "canvas")]
-        Target::Canvas => Act::OpenCanvas,
+        Target::Canvas => Act::OpenCanvas(None),
         #[cfg(feature = "canvas")]
         Target::CanvasOpen => Act::CanvasOpen,
         Target::Branch(name) => Act::RevealBranch(name),

@@ -17,8 +17,21 @@ pub enum Kind {
 pub fn shown(kind: Kind, computed: &str) -> String {
     let v = computed.trim();
     match kind {
-        Kind::Px => v.strip_suffix("px").map_or(v, str::trim).to_string(),
+        Kind::Px => {
+            let lengths: Vec<String> = words(v)
+                .into_iter()
+                .map(
+                    |w| match w.strip_suffix("px").map(|n| n.trim().parse::<f32>()) {
+                        Some(Ok(n)) if n.is_finite() => short(n),
+                        _ => w.to_string(),
+                    },
+                )
+                .collect();
+            collapse(lengths).join(" ")
+        }
+        // nothing shows through it: the word says so, where #00000000 reads as black
         Kind::Color => match parse_color(v) {
+            Some([.., 0]) => "transparent".into(),
             Some(c) => hex(c),
             None => v.to_string(),
         },
@@ -147,6 +160,26 @@ pub fn num(v: f32) -> String {
     }
 }
 
+/// A length as the inspector shows it: a tenth of a pixel is as fine as anyone types.
+fn short(v: f32) -> String {
+    num((v * 10.).round() / 10.)
+}
+
+/// Four sides (top, right, bottom, left) as the shortest shorthand that says them,
+/// as CSS writes `8px 16px` for `8px 16px 8px 16px`.
+pub fn collapse(mut v: Vec<String>) -> Vec<String> {
+    if v.len() == 4 && v[1] == v[3] {
+        v.pop();
+    }
+    if v.len() == 3 && v[0] == v[2] {
+        v.pop();
+    }
+    if v.len() == 2 && v[0] == v[1] {
+        v.pop();
+    }
+    v
+}
+
 /// A shorthand's four sides (top, right, bottom, left), as CSS expands one to four
 /// values.
 pub fn sides(shorthand: &str) -> [String; 4] {
@@ -258,6 +291,12 @@ mod tests {
     fn lengths_show_without_px_and_read_back_with_it() {
         assert_eq!(shown(Kind::Px, "16px"), "16");
         assert_eq!(shown(Kind::Px, "normal"), "normal");
+        assert_eq!(shown(Kind::Px, "193.438px"), "193.4");
+        assert_eq!(shown(Kind::Px, "12px 12px 12px 12px"), "12");
+        assert_eq!(shown(Kind::Px, "8px 16px 8px 16px"), "8 16");
+        assert_eq!(shown(Kind::Px, "1px 2px 3px 2px"), "1 2 3");
+        assert_eq!(shown(Kind::Px, "1px 2px 3px 4px"), "1 2 3 4");
+        assert_eq!(shown(Kind::Px, "0px auto"), "0 auto");
         assert_eq!(css(Kind::Px, "16"), Some("16px".into()));
         assert_eq!(css(Kind::Px, " 1.50 "), Some("1.5px".into()));
         assert_eq!(css(Kind::Px, "2em"), Some("2em".into()));
@@ -273,7 +312,7 @@ mod tests {
     fn colors_show_as_hex_and_take_hex_without_the_hash() {
         assert_eq!(shown(Kind::Color, "rgb(255, 181, 71)"), "#ffb547");
         assert_eq!(shown(Kind::Color, "rgba(0, 0, 0, 0.5)"), "#00000080");
-        assert_eq!(shown(Kind::Color, "rgba(0, 0, 0, 0)"), "#00000000");
+        assert_eq!(shown(Kind::Color, "rgba(0, 0, 0, 0)"), "transparent");
         assert_eq!(css(Kind::Color, "7c5cff"), Some("#7c5cff".into()));
         assert_eq!(css(Kind::Color, "#abc"), Some("#abc".into()));
         assert_eq!(css(Kind::Color, "red"), Some("red".into()));

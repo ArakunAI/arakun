@@ -18,18 +18,19 @@ use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AppContext as _, Context, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Point, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Point,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 use serde_json::{Value, json};
 
-use super::CanvasView;
+use super::{CanvasView, guides, side};
 use crate::canvas::model::{self as cm, Op};
+use crate::canvas::oplog::Shown;
 use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Type};
+use crate::ui::{self, ButtonKind, Type, Typography as _};
 
 /// A frame made with New frame or pasted HTML.
 const NEW_FRAME: (f64, f64) = (1440., 1024.);
@@ -41,8 +42,6 @@ const HANDLE: f32 = 4.;
 const PRESENCE_EVERY: Duration = Duration::from_millis(100);
 /// After a fetch fails, sources wait this long before the next try.
 const FETCH_PAUSE: Duration = Duration::from_secs(5);
-/// Width of the panel for the selected frames.
-pub(super) const INSPECTOR_W: f32 = 340.;
 
 /// The account's canvases on the backend.
 #[derive(Default)]
@@ -65,6 +64,8 @@ pub(super) struct Peer {
 pub(super) struct Remote {
     pub(super) id: String,
     client: Arc<client::Client>,
+    /// The canvas's design tokens.
+    pub(super) tokens: Vec<client::Token>,
     sync: cm::Sync,
     /// `sync.view()`, kept: what the stage shows.
     pub(super) view: cm::Model,
@@ -91,6 +92,26 @@ pub(super) struct Remote {
 }
 
 impl Remote {
+    /// The seq of the last op the server applied here.
+    pub(super) fn seq(&self) -> u64 {
+        self.sync.confirmed.seq
+    }
+
+    /// What a frame shows as the server has it, without the edits on their way there.
+    pub(super) fn confirmed(&self, id: &str) -> Option<Shown> {
+        let f = self.sync.confirmed.frames.get(id)?;
+        Some(Shown {
+            source: f.source.clone()?,
+            w: f.w,
+            h: f.h,
+        })
+    }
+
+    /// What a read of the canvas on another thread needs, and the open it belongs to.
+    pub(super) fn reader(&self) -> (Arc<client::Client>, String, u64) {
+        (self.client.clone(), self.id.clone(), self.epoch)
+    }
+
     pub(super) fn status_line(&self) -> String {
         let pending = self.sync.pending.len();
         let mut s = match &self.status {
@@ -136,10 +157,11 @@ pub(super) type Rect = (f32, f32, f32, f32);
 pub(super) type Cursor = ((f32, f32), String);
 
 pub(super) enum Gesture {
-    /// Dragging the selection; `delta` in canvas pixels.
+    /// Dragging the selection, `bounds` as it was; `delta` in canvas pixels.
     Move {
         start: Point<f32>,
         origins: Vec<(String, f32, f32)>,
+        bounds: Rect,
         delta: (f32, f32),
         moved: bool,
     },
@@ -182,6 +204,11 @@ pub(super) struct Inspector {
 }
 
 impl Inspector {
+    /// Whether the frame's HTML, or a scene's Rhai, is open in the panel.
+    pub(super) fn editing(&self) -> bool {
+        self.html.is_some()
+    }
+
     pub(super) fn close(&mut self) {
         self.frame = None;
         self.name = None;
@@ -196,6 +223,18 @@ impl Inspector {
     /// The scene frame being edited and its unsaved source, which the stage plays.
     pub(super) fn scene_draft(&self) -> Option<(String, Arc<str>)> {
         Some((self.frame.clone()?, self.draft.clone()?))
+    }
+}
+
+impl Handle {
+    /// The edges it drags, across and down.
+    fn moves(self) -> (guides::Moves, guides::Moves) {
+        let one = |s| match s {
+            -1 => guides::Moves::First,
+            1 => guides::Moves::Last,
+            _ => guides::Moves::Neither,
+        };
+        (one(self.sx), one(self.sy))
     }
 }
 
@@ -354,6 +393,69 @@ impl CanvasView {
 
     /// Opens canvas `id` on the page with id `page`, when it has one.
     pub fn open_remote_at(&mut self, id: String, page: Option<String>, cx: &mut Context<Self>) {
+        self.open_remote_to(id, page, None, cx);
+    }
+
+    /// Shows canvas `id` at `page` (id, name or number) and `frame`, which it frames and
+    /// selects: what `arakun canvas open` asks for. The canvas on the stage is not read
+    /// again.
+    pub fn open_at(
+        &mut self,
+        id: String,
+        page: Option<String>,
+        frame: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.loading.is_none()
+            && self.doc.is_some()
+            && self.remote.as_ref().is_some_and(|r| r.id == id);
+        if shown {
+            self.go_to(page.as_deref(), frame.as_deref(), cx);
+        } else {
+            self.open_remote_to(id, page, frame, cx);
+        }
+    }
+
+    /// Puts `page` on the stage, or the page `frame` is on, then fits the camera to the
+    /// frame and selects it. One that isn't there leaves a notice.
+    pub(super) fn go_to(
+        &mut self,
+        page: Option<&str>,
+        frame: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc.clone() else { return };
+        let frame_page = frame.and_then(|f| doc.page_of(f));
+        let named_page = page.and_then(|p| doc.find_page(p));
+        if let Some(f) = frame.filter(|_| frame_page.is_none()) {
+            self.notice = Some(t!("canvas-view-no-frame", frame = f).into());
+        } else if let Some(p) = page.filter(|_| named_page.is_none() && frame_page.is_none()) {
+            self.notice = Some(t!("canvas-view-no-page", page = p).into());
+        }
+        // the frame's own page, whatever page was asked for with it
+        if let Some(i) = frame_page.or(named_page) {
+            self.set_page(i);
+        }
+        if let Some(f) = frame.filter(|_| frame_page.is_some()) {
+            self.leave_frame();
+            self.selection = vec![f.to_string()];
+            self.fit_to = Some(f.to_string());
+            self.glide.set(None);
+            let mut cam = self.camera.get();
+            cam.fit = true;
+            self.camera.set(cam);
+            self.send_presence(true);
+        }
+        cx.notify();
+    }
+
+    fn open_remote_to(
+        &mut self,
+        id: String,
+        page: Option<String>,
+        frame: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.close_remote();
         self.opens += 1;
         let open = self.opens;
@@ -379,11 +481,7 @@ impl CanvasView {
                 match r {
                     Ok((c, state)) => {
                         v.start_remote(c, &state, cx);
-                        let at =
-                            page.and_then(|p| v.doc.as_ref()?.pages.iter().position(|d| d.id == p));
-                        if let Some(i) = at {
-                            v.set_page(i);
-                        }
+                        v.go_to(page.as_deref(), frame.as_deref(), cx);
                     }
                     Err(e) => v.error = Some(e),
                 }
@@ -434,6 +532,7 @@ impl CanvasView {
         self.remote = Some(Remote {
             id: state.id.clone(),
             client: Arc::new(c),
+            tokens: state.tokens.clone(),
             view: view.clone(),
             sync,
             link: Some(link),
@@ -459,6 +558,7 @@ impl CanvasView {
 
     pub(super) fn close_remote(&mut self) {
         self.remote = None;
+        self.past = None;
         self.inspector.close();
         self.inspector.page = None;
         self.gesture = None;
@@ -580,7 +680,10 @@ impl CanvasView {
             return;
         };
         r.view = r.sync.view();
-        let doc = document(&r.view, r.client.base());
+        let mut doc = document(&r.view, r.client.base());
+        if let Some(p) = &self.past {
+            p.dress(&mut doc);
+        }
         self.doc = Some(Rc::new(doc));
         self.restage();
         self.sync_editor();
@@ -633,6 +736,10 @@ impl CanvasView {
                     .cloned()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
+                if super::tokens::land(&mut r.tokens, &m["ops"]) {
+                    // the inspector lists them
+                    self.elements.version += 1;
+                }
                 let landed = r.sync.land(&ops);
                 let seq = r.sync.confirmed.seq;
                 if let Some(link) = &r.link {
@@ -647,6 +754,7 @@ impl CanvasView {
                 if landed.reload {
                     return self.reload_remote(cx);
                 }
+                self.past_landed(&m["ops"]);
                 self.flush();
                 self.refresh_view(cx);
             }
@@ -715,6 +823,8 @@ impl CanvasView {
     /// Loads the canvas's index again (an import replaced it, or this copy fell behind)
     /// and keeps the sources that didn't change.
     fn reload_remote(&mut self, cx: &mut Context<Self>) {
+        // its log may be of the canvas an import just replaced
+        self.close_past(cx);
         let Some(r) = self.remote.as_mut() else {
             return;
         };
@@ -745,6 +855,8 @@ impl CanvasView {
                             }
                         }
                         r.sync.reload(next);
+                        r.tokens = state.tokens;
+                        v.elements.version += 1;
                         r.history.clear();
                         r.catch_up = None;
                         if let Some(link) = &r.link {
@@ -899,14 +1011,14 @@ impl CanvasView {
         }
     }
 
-    fn view_frame(&self, id: &str) -> Option<&cm::FrameState> {
+    pub(super) fn view_frame(&self, id: &str) -> Option<&cm::FrameState> {
         self.remote.as_ref()?.view.frames.get(id)
     }
 
     /// Runs `then` on `ids` once their sources are here (undoing a delete or making a
     /// duplicate needs them), fetching what's missing first. `then` gets the ids asked
     /// for, not the selection when the fetch lands: it may have changed meanwhile.
-    fn with_sources(
+    pub(super) fn with_sources(
         &mut self,
         ids: Vec<String>,
         then: fn(&mut Self, Vec<String>, &mut Context<Self>),
@@ -1364,17 +1476,21 @@ impl CanvasView {
                     self.selection = vec![id.clone()];
                     self.open_html_editor(cx);
                 } else if self.remote.is_some() && self.selection.contains(&id) {
-                    let origins = self
-                        .movable()
-                        .into_iter()
-                        .filter_map(|id| {
-                            let f = self.view_frame(&id)?;
-                            Some((id, f.x as f32, f.y as f32))
-                        })
-                        .collect();
+                    let mut origins = Vec::new();
+                    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+                    for id in self.movable() {
+                        let Some(f) = self.view_frame(&id) else {
+                            continue;
+                        };
+                        let (x, y) = (f.x as f32, f.y as f32);
+                        lo = (lo.0.min(x), lo.1.min(y));
+                        hi = (hi.0.max(x + f.w as f32), hi.1.max(y + f.h as f32));
+                        origins.push((id, x, y));
+                    }
                     self.gesture = Some(Gesture::Move {
                         start: at,
                         origins,
+                        bounds: (lo.0, lo.1, hi.0 - lo.0, hi.1 - lo.1),
                         delta: (0., 0.),
                         moved: false,
                     });
@@ -1397,14 +1513,42 @@ impl CanvasView {
         self.send_presence(true);
     }
 
-    /// The pointer moved to `at` (stage pixels) during a gesture.
-    pub(super) fn drag_to(&mut self, at: Point<f32>) {
+    /// The frames on screen that stay put while the selection is dragged: what it lines
+    /// up with.
+    fn standing(&self) -> Vec<Rect> {
+        let (Some(canvas), Some(stage)) = (&self.canvas, self.stage.get()) else {
+            return Vec::new();
+        };
+        let cam = self.camera.get();
+        let screen = (
+            -cam.pan.x / cam.zoom,
+            -cam.pan.y / cam.zoom,
+            stage.size.width.as_f32() / cam.zoom,
+            stage.size.height.as_f32() / cam.zoom,
+        );
+        let still = canvas
+            .frames
+            .iter()
+            .filter(|f| !self.selection.contains(&f.id));
+        still
+            .map(|f| (f.x, f.y, f.w as f32, f.h as f32))
+            .filter(|r| meets(*r, screen))
+            .collect()
+    }
+
+    /// The pointer moved to `at` (stage pixels) during a gesture. What it drags lines up
+    /// with the frames around it unless it is `free`.
+    pub(super) fn drag_to(&mut self, at: Point<f32>, free: bool) {
         let cam = self.camera.get();
         let p = ((at.x - cam.pan.x) / cam.zoom, (at.y - cam.pan.y) / cam.zoom);
         let mut select: Option<Vec<String>> = None;
+        self.guides.clear();
+        let standing = if free { Vec::new() } else { self.standing() };
+        let reach = guides::REACH / cam.zoom;
         match self.gesture.as_mut() {
             Some(Gesture::Move {
                 start,
+                bounds,
                 delta,
                 moved,
                 ..
@@ -1414,7 +1558,12 @@ impl CanvasView {
                     return;
                 }
                 *moved = true;
-                *delta = ((dx / cam.zoom).round(), (dy / cam.zoom).round());
+                let both = (guides::Moves::Both, guides::Moves::Both);
+                let to = |dx: f32, dy: f32| (bounds.0 + dx, bounds.1 + dy, bounds.2, bounds.3);
+                let (dx, dy) = (dx / cam.zoom, dy / cam.zoom);
+                let more = guides::snap(to(dx, dy), both, &standing, reach);
+                *delta = ((dx + more.0).round(), (dy + more.1).round());
+                self.guides = guides::guides(to(delta.0, delta.1), both, &standing);
             }
             Some(Gesture::Resize {
                 handle,
@@ -1424,7 +1573,11 @@ impl CanvasView {
                 ..
             }) => {
                 let (dx, dy) = ((at.x - start.x) / cam.zoom, (at.y - start.y) / cam.zoom);
-                *rect = resized(*orig, *handle, dx, dy);
+                let moves = handle.moves();
+                let raw = resized(*orig, *handle, dx, dy);
+                let more = guides::snap(raw, moves, &standing, reach);
+                *rect = resized(*orig, *handle, dx + more.0, dy + more.1);
+                self.guides = guides::guides(*rect, moves, &standing);
             }
             Some(Gesture::Marquee { start, end, base }) => {
                 *end = p;
@@ -1453,6 +1606,7 @@ impl CanvasView {
 
     /// The press ended: a drag or resize becomes an edit.
     pub(super) fn release(&mut self, cx: &mut Context<Self>) {
+        self.guides.clear();
         match self.gesture.take() {
             Some(Gesture::Move {
                 origins,
@@ -1554,6 +1708,7 @@ impl CanvasView {
         let cmd = m.control || m.platform;
         let remote = self.remote.is_some();
         match k.key.as_str() {
+            "c" if cmd && !m.shift => self.copy_selected(cx),
             "a" if cmd => {
                 self.selection = self
                     .canvas
@@ -1583,6 +1738,7 @@ impl CanvasView {
                 self.nudge(dx, dy, cx);
             }
             "enter" if self.selection.len() == 1 => self.open_html_editor(cx),
+            "f2" if self.selection.len() == 1 => self.rename_selected(cx),
             _ => return false,
         }
         cx.notify();
@@ -1590,6 +1746,17 @@ impl CanvasView {
     }
 
     // ── the inspector ───────────────────────────────────────────────────────
+
+    /// F2: the selected frame's name in the inspector takes the focus, all selected.
+    pub(super) fn rename_selected(&mut self, cx: &mut Context<Self>) {
+        self.close_past(cx);
+        self.ensure_inspector(cx);
+        if let Some(name) = self.inspector.name.clone() {
+            name.update(cx, |i, cx| i.select_all_text(cx));
+            self.inspector.focus = Some(name.focus_handle(cx));
+        }
+        cx.notify();
+    }
 
     /// Opens the HTML editor on the selected frame, loading its source first if needed.
     pub(super) fn open_html_editor(&mut self, cx: &mut Context<Self>) {
@@ -1610,6 +1777,7 @@ impl CanvasView {
         let Some(source) = f.source.clone() else {
             return;
         };
+        self.close_past(cx);
         self.ensure_inspector(cx);
         let input = cx.new(|cx| {
             let label = if scene { "Rhai" } else { "HTML" };
@@ -1799,6 +1967,9 @@ impl CanvasView {
         if self.remote.is_none() || self.selection.is_empty() {
             return None;
         }
+        if self.past.is_some() {
+            return self.past_panel(cx);
+        }
         self.ensure_inspector(cx);
         self.refresh_editor(cx);
         let n = self.selection.len();
@@ -1876,6 +2047,15 @@ impl CanvasView {
             )
             .child(div().flex_1())
             .child(
+                // action: none, shows the history of this view's frames.
+                ui::icon_button("canvas-past", "clock01", 14., t!("canvas-past-open")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.open_past(cx);
+                        this.focus(window, cx);
+                    }),
+                ),
+            )
+            .child(
                 ui::icon_button(
                     "canvas-duplicate",
                     "copy01",
@@ -1889,6 +2069,9 @@ impl CanvasView {
                     .on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))),
             );
         body = body.child(tools);
+        if !self.inspector.editing() {
+            body = body.child(self.ask_section(cx));
+        }
         if let Some(f) = &single {
             let scene = f.kind == cm::Kind::Scene;
             match self.inspector.html.clone() {
@@ -1927,6 +2110,7 @@ impl CanvasView {
                                 .border_color(theme::border_strong())
                                 .bg(theme::background())
                                 .p(ui::sp(8.))
+                                .ty(Type::Mono)
                                 .child(input),
                         )
                         .child(
@@ -1964,26 +2148,18 @@ impl CanvasView {
                 }
             }
         }
-        Some(
-            div()
-                .id("canvas-inspector")
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w(px(INSPECTOR_W))
-                .h_full()
-                .border_l_1()
-                .border_color(theme::border_subtle())
-                .overflow_y_scroll()
-                .child(
-                    div()
-                        .px(ui::sp(12.))
-                        .pt(ui::sp(10.))
-                        .child(ui::overline(if n == 1 { "FRAME" } else { "SELECTION" })),
-                )
-                .child(body)
-                .into_any_element(),
-        )
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(
+                div()
+                    .px(ui::sp(12.))
+                    .pt(ui::sp(10.))
+                    .child(ui::overline(if n == 1 { "FRAME" } else { "SELECTION" })),
+            )
+            .child(body);
+        Some(side::right_panel("canvas-inspector", self.right_kind()?, content).into_any_element())
     }
 }
 

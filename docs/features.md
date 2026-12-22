@@ -320,14 +320,24 @@ copy of it, rename it back, and start a version that can read it.
 | Cloudflare Workers AI | A tool loop Arakun runs itself against the Workers AI API |
 | Agents from the ACP registry | The npm package the [registry](https://agentclientprotocol.com/registry) pins, installed by Arakun |
 
-The Claude Code adapter runs the Claude Code binary bundled with it (the `claude` on
-your `PATH` only when that one is missing; `CLAUDE_CODE_EXECUTABLE` picks another), so
-its version can differ from the `claude` in your terminal. It loads your user, project
+The Claude Code adapter runs the Claude Code binary bundled with it, or the `claude` on
+your `PATH` when that one is newer or the bundled one is missing
+(`CLAUDE_CODE_EXECUTABLE` picks another). The model menu lists the models that binary
+knows, so updating Claude Code brings new models to Arakun before the adapter catches up. It loads your user, project
 and local settings, so your skills, hooks, plugins, MCP servers, `CLAUDE.md` and
 permission rules work as they do in the terminal. It leaves out commands that only make
 sense in the terminal app: `/clear`, `/cost`, `/keybindings-help`, `/login`, `/logout`,
 `/output-style:new`, `/release-notes`, `/todos` and others Claude Code marks as
 terminal-only. The status line and keybindings from your settings don't apply in Arakun.
+
+An environment remembers the model and reasoning level you picked last for each agent, and
+its next session starts on them. To start every new session of an agent on the same ones,
+pick them in the model menu and choose **Set as default**, or use Settings › the agent's
+page › Default model. A model or reasoning level you pick then counts for that session
+only, and **Reset** goes back to your default. **Clear default** in the menu, or **Clear**
+in Settings, removes it. If the agent stops offering the model, new sessions start on the
+agent's own default. Sessions on a server keep what that server remembers, and agents from
+the ACP registry have no default.
 
 Workers AI reads the project's `AGENTS.md` (or `CLAUDE.md`) and can use skills: a
 folder with a `SKILL.md` in `~/.claude/skills`, `~/.agents/skills`, the project's

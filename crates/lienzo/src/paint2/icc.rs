@@ -256,6 +256,15 @@ fn approx_pow(x: f32, y: f32) -> f32 {
     }
 }
 
+/// sRGB's transfer function and its inverse: a channel to linear light and back.
+pub(super) fn to_linear(x: f32) -> f32 {
+    apply_tf(&SRGB_TF, x)
+}
+
+pub(super) fn to_srgb(x: f32) -> f32 {
+    apply_tf(&SRGB_INV, x)
+}
+
 /// apply_tf in skcms' Transform_inl.h.
 fn apply_tf(t: &Tf, x: f32) -> f32 {
     let sign = x.to_bits() & 0x8000_0000;

@@ -91,6 +91,7 @@ mod mallinfo;
 mod memory;
 mod memory_view;
 mod model;
+mod model_default;
 mod notices;
 mod onboarding;
 mod page_drive;
