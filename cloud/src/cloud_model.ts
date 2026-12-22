@@ -17,6 +17,11 @@
 // with the copy Codex makes of an API key in its own sign-in file, and takes
 // no snapshot when that fails, so no snapshot holds a key.
 //
+// With its network closed (cloud_egress.ts), a machine gets a placeholder for
+// an Anthropic or OpenAI API key, and the Worker puts the key in on the way to
+// that provider's API: nothing in the container can read it. Bedrock's and
+// Vertex's credentials sign requests inside the machine, so they go in.
+//
 // Format: v1.<base64url iv>.<base64url ciphertext>, of the JSON of a `Model`.
 
 import { b64url, fromB64url, isObject, utf8, type Env } from "./util";
@@ -52,8 +57,50 @@ export interface Sealed {
 }
 export type Stored = Partial<Record<Provider, Sealed>>;
 
+/// The providers whose key stays outside a closed machine: the variable it
+/// goes by, what stands in for it there, and the one host it is sent to.
+export const OUTSIDE = {
+  anthropic: { name: "ANTHROPIC_API_KEY", stand: "sk-ant-api03-arakun-cloud-placeholder", host: "api.anthropic.com" },
+  openai: { name: "OPENAI_API_KEY", stand: "sk-arakun-cloud-placeholder", host: "api.openai.com" },
+} as const;
+export type Outside = keyof typeof OUTSIDE;
+
+/// The provider whose placeholder a request carries to that provider's API
+/// over HTTPS, or null. The host is the one the request goes to, so a key can
+/// reach no other.
+export function wantsKey(request: Request): Outside | null {
+  const url = new URL(request.url);
+  if (url.protocol !== "https:" || url.port !== "") return null;
+  for (const provider of Object.keys(OUTSIDE) as Outside[]) {
+    const { stand, host } = OUTSIDE[provider];
+    if (url.hostname === host && (request.headers.get("x-api-key") === stand || request.headers.get("Authorization") === `Bearer ${stand}`)) return provider;
+  }
+  return null;
+}
+
+/// The request with the key in place of the placeholder.
+export function withKey(request: Request, provider: Outside, key: string): Request {
+  const { stand } = OUTSIDE[provider];
+  const headers = new Headers(request.headers);
+  if (headers.get("x-api-key") === stand) headers.set("x-api-key", key);
+  if (headers.get("Authorization") === `Bearer ${stand}`) headers.set("Authorization", `Bearer ${key}`);
+  return new Request(request, { headers });
+}
+
+/// The answer to a placeholder with no key behind it, as the provider words its own.
+export function noKey(provider: Outside): Response {
+  const message = "This cloud environment has no API key for this provider anymore. Add one in Arakun, or sign in.";
+  return provider === "anthropic"
+    ? Response.json({ type: "error", error: { type: "authentication_error", message } }, { status: 401 })
+    : Response.json({ error: { message, type: "invalid_request_error", param: null, code: "invalid_api_key" } }, { status: 401 });
+}
+
 export function isProvider(text: string): text is Provider {
   return (PROVIDERS as readonly string[]).includes(text);
+}
+
+function isOutside(provider: Provider): provider is Outside {
+  return provider in OUTSIDE;
 }
 
 /// The providers a new one replaces: the other ways to run Claude Code.
@@ -182,7 +229,8 @@ export async function open(env: Env, label: string, provider: Provider, sealed: 
 /// What model-env gets for the stored credentials. A variable is left out when
 /// it would be empty, and model-env then removes its file. Credentials that do
 /// not open are left out and logged; the agent then says it is not signed in.
-export async function modelVars(env: Env, label: string, stored: Stored): Promise<Record<string, string>> {
+/// `closed`: the keys the Worker can add on the way out are placeholders.
+export async function modelVars(env: Env, label: string, stored: Stored, closed = false): Promise<Record<string, string>> {
   const lines: string[] = [];
   let file = "";
   for (const provider of PROVIDERS) {
@@ -193,7 +241,8 @@ export async function modelVars(env: Env, label: string, stored: Stored): Promis
       log.error("cloud machine: the model credentials do not open", { label, provider });
       continue;
     }
-    for (const [name, value] of Object.entries(model.env)) lines.push(`${name}=${value}`);
+    const outside = closed && isOutside(provider) ? OUTSIDE[provider] : null;
+    for (const [name, value] of Object.entries(model.env)) lines.push(`${name}=${name === outside?.name ? outside.stand : value}`);
     if (model.file) file = model.file;
   }
   return { ...(lines.length > 0 ? { [MODEL_VAR]: lines.join("\n") } : {}), ...(file ? { [VERTEX_VAR]: file } : {}) };

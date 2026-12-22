@@ -276,7 +276,10 @@ machines; GitHub signs you in.
   tools keep sign-ins and keys in the home folder. A secret in a file of your project,
   such as `.env`, is in the copy. Kept until you remove the cloud environment.
 - **Model credentials:** an API key you give is kept encrypted, and no route gives
-  it back. A sign-in to your plan stays on the disk, and a snapshot holds it only
+  it back. An Anthropic or OpenAI key stays out of the cloud environment: Arakun's
+  server adds it to requests on their way to that provider. Bedrock and Vertex
+  credentials do go in, and so does every key until the environment runs Arakun
+  0.49 or later. A sign-in to your plan stays on the disk, and a snapshot holds it only
   encrypted, under a key kept apart from the snapshot. A GitHub token for one of
   your repositories is made for a push or a fetch, lasts an hour, and is kept
   only in memory.
