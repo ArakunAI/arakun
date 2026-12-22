@@ -60,14 +60,20 @@ const GRAY = 0xa3a3a3;
 type Place = { name: string } & ({ url: string } | { channel: string });
 
 // The component types a card is made of.
-const ACTION_ROW = 1;
+export const ACTION_ROW = 1;
 const BUTTON = 2;
-const TEXT = 10;
+export const TEXT = 10;
 const CONTAINER = 17;
 const COLLAPSIBLE = 24;
-const LINK_STYLE = 5;
+const OVERFLOW_MENU = 25;
+const MENU_ITEM = 26;
+const BUTTON_STYLE = { main: 1, other: 2, link: 5 };
+const MENU_LINK_STYLE = 3;
 /// The message flag that lets a message be made of components alone.
-const IS_COMPONENTS_V2 = 1 << 15;
+export const IS_COMPONENTS_V2 = 1 << 15;
+/// The longest custom ID Discord takes.
+const MAX_CUSTOM_ID = 100;
+const OPEN = "Open in the panel";
 
 /// Why the last post failed, in a sentence for the operator.
 interface Failed {
@@ -83,6 +89,17 @@ export interface Post {
   tone?: "attention" | "error" | "quiet";
   /// The facts about the account, folded away until someone opens them.
   account?: { name: string; value: string }[];
+  /// The buttons that decide, when the bot posts it. The first one stands out
+  /// when it is what the operator most likely wants (`main`).
+  decide?: Decision[];
+}
+
+/// A button that decides: `id` is what Discord hands back when it is pressed
+/// (discord_actions.ts).
+export interface Decision {
+  id: string;
+  label: string;
+  main?: boolean;
 }
 
 /// The connected place and what it is sent.
@@ -96,6 +113,12 @@ export async function discord(env: Env): Promise<Discord | null> {
   const place = await env.CONFIG.get<Place>(PLACE_KEY, "json");
   if (!place) return null;
   return { kinds: await readKinds(env), post: (post) => send(env, place, post) };
+}
+
+/// The ID of the channel the bot posts in, or null.
+export async function connectedChannel(env: Env): Promise<string | null> {
+  const place = await env.CONFIG.get<Place>(PLACE_KEY, "json");
+  return place && "channel" in place ? place.channel : null;
 }
 
 /// Posts one alert when a place is connected and its kind is on, and says
@@ -125,12 +148,25 @@ async function readKinds(env: Env): Promise<Kinds> {
 }
 
 /// Text as it is, not as Markdown: a login or a widget's name can have `_`.
-function plain(text: string): string {
+export function plain(text: string): string {
   return text.replace(/[\\`*_~|<>[\]#]/g, "\\$&");
 }
 
-function card(env: Env, { title, text, page, tone = "attention", account }: Post): object {
-  const url = panelUrl(env, page);
+/// The card's buttons. The link moves into a menu when a decision comes first.
+function buttons(url: string | undefined, decide: Decision[]): object[] {
+  const decisions = decide.map((d) => ({ type: BUTTON, style: d.main ? BUTTON_STYLE.main : BUTTON_STYLE.other, label: d.label, custom_id: d.id }));
+  if (!url) return decisions;
+  return decide.some((d) => d.main)
+    ? [...decisions, { type: OVERFLOW_MENU, groups: [{ components: [{ type: MENU_ITEM, style: MENU_LINK_STYLE, label: OPEN, url }] }] }]
+    : [linkButton(url), ...decisions];
+}
+
+export function linkButton(url: string): object {
+  return { type: BUTTON, style: BUTTON_STYLE.link, label: OPEN, url };
+}
+
+function card(env: Env, { title, text, page, tone = "attention", account, decide = [] }: Post): object {
+  const row = buttons(panelUrl(env, page), decide.some((d) => d.id.length > MAX_CUSTOM_ID) ? [] : decide);
   return {
     type: CONTAINER,
     accent_color: { attention: AMBER, error: RED, quiet: GRAY }[tone],
@@ -149,13 +185,16 @@ function card(env: Env, { title, text, page, tone = "attention", account }: Post
             },
           ]
         : []),
-      ...(url ? [{ type: ACTION_ROW, components: [{ type: BUTTON, style: LINK_STYLE, label: "Open in the panel", url }] }] : []),
+      ...(row.length > 0 ? [{ type: ACTION_ROW, components: row }] : []),
     ],
   };
 }
 
 async function send(env: Env, place: Place, post: Post): Promise<boolean> {
-  const message = { flags: IS_COMPONENTS_V2, components: [card(env, post)], allowed_mentions: { parse: [] } };
+  // Only an app's own message can have buttons that decide, and only with the
+  // key that proves a press came from Discord can one be answered.
+  const decides = "channel" in place && env.DISCORD_PUBLIC_KEY;
+  const message = { flags: IS_COMPONENTS_V2, components: [card(env, decides ? post : { ...post, decide: [] })], allowed_mentions: { parse: [] } };
   const why =
     "channel" in place
       ? await postAsBot(env, place.channel, message)

@@ -55,6 +55,8 @@ export type LogAction =
 export interface Operator {
   id: number | null;
   login: string | null;
+  /// Set for a change made with a button in Discord (discord_actions.ts).
+  via?: "discord";
 }
 
 const DEFAULT_LIMIT = 50;
@@ -93,8 +95,9 @@ export async function record(
   accountId: number | null,
   detail?: Detail,
 ): Promise<void> {
-  await logRow(env.DB, op, action, accountId, detail).run();
-  announce(env, ctx, op, action, accountId, detail);
+  const noted = op.via ? { ...detail, via: op.via } : detail;
+  await logRow(env.DB, op, action, accountId, noted).run();
+  announce(env, ctx, op, action, accountId, noted);
 }
 
 /// The insert of one row, for a change that puts it in its own batch: the row
@@ -292,7 +295,7 @@ export function staffMessage(
         return "removed an operator's linked Discord account";
     }
   })();
-  return `${who} ${what}`;
+  return `${who} ${what}${detail["via"] === "discord" ? ", in Discord" : ""}`;
 }
 
 /// A flag or plan: the routes only take this shape.

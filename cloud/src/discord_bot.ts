@@ -10,6 +10,7 @@
 //
 // https://docs.discord.com/developers/topics/oauth2
 
+import { primary } from "./d1_replicas";
 import { log } from "./telemetry";
 import { b64url, discard, isObject, now, type Env } from "./util";
 
@@ -165,6 +166,12 @@ async function field(res: Response, name: string): Promise<string | null> {
 
 export async function linkedOperators(env: Env): Promise<DiscordOperator[]> {
   return (await env.DB.prepare("SELECT discord_id, name, email, linked_at FROM discord_operators ORDER BY email").all<DiscordOperator>()).results;
+}
+
+/// The operator a Discord account belongs to, or null. From the primary: a
+/// link removed a moment ago must not count.
+export async function operatorOf(env: Env, discordId: string): Promise<DiscordOperator | null> {
+  return primary(env.DB).prepare("SELECT discord_id, name, email, linked_at FROM discord_operators WHERE discord_id = ?").bind(discordId).first<DiscordOperator>();
 }
 
 /// Removes a link, and answers whose it was, or null when there is none.

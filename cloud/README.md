@@ -67,6 +67,7 @@ cloud/
   src/admin_lists.ts    GET /admin/users, GET /admin/users/<account_id>,
                         GET /admin/notices, GET /admin/plans
   src/discord_bot.ts    the Discord bot: its channel, and which Discord account is which operator
+  src/discord_actions.ts the buttons on the bot's alerts
   src/discord_alerts.ts alerts in Discord: the connected channel or webhook, its kinds, the daily
                         reminder, and the operator's /admin/alerts routes
   src/admin_log.ts      the admin log: record() and GET /admin/log
@@ -1802,18 +1803,29 @@ account to it (`src/discord_bot.ts`). Set it up once:
    set the install link to **None**; under **Bot**, turn **Public Bot** off, so only you
    can add it to a server.
 2. Under **OAuth2**, add the redirect `https://admin.arakun.ai/alerts`.
-3. Set its keys: the application ID (**General Information**), the bot's token (**Bot**)
-   and the client secret (**OAuth2**):
+3. Set its keys: the application ID and the public key (**General Information**), the
+   bot's token (**Bot**) and the client secret (**OAuth2**):
 
    ```sh
    npx cf workers secrets update DISCORD_APP_ID --worker arakun-cloud
+   npx cf workers secrets update DISCORD_PUBLIC_KEY --worker arakun-cloud
    npx cf workers secrets update DISCORD_BOT_TOKEN --worker arakun-cloud
    npx cf workers secrets update DISCORD_CLIENT_SECRET --worker arakun-cloud
    ```
 
-4. On the **Alerts** screen, add the bot to your server and connect a channel. It needs
+4. Under **General Information**, set the **Interactions Endpoint URL** to
+   `https://app.arakun.ai/discord/interactions`. Discord calls it at once and saves only
+   when the Worker answers, so the keys come first.
+5. On the **Alerts** screen, add the bot to your server and connect a channel. It needs
    View Channel and Send Messages there.
-5. Each operator presses **Link my Discord account** on the same screen.
+6. Each operator presses **Link my Discord account** on the same screen.
+
+A linked operator can then decide on the card (`src/discord_actions.ts`): approve or
+decline an access request, decline a beta sign-up, and close a widget version's reports or
+pull the version, which closes them too. A press counts only when Discord signed it, it
+comes from the connected channel and what it decides is still open. The admin log has it
+under the operator's email, with `"via": "discord"`. Whoever takes over a linked Discord
+account can do the same, so operators need two-factor sign-in there.
 
 The links are in the D1 table `discord_operators`: the Discord ID and name, and the
 operator's email. Taking someone out of Cloudflare Access does not remove theirs; any
