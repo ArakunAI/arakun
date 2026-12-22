@@ -131,6 +131,27 @@ pub(crate) struct Para {
     anywhere_before: Vec<Anywhere>,
     /// atomic inlines inside a box that doesn't wrap (white-space: nowrap or pre)
     nowrap_atomics: std::collections::HashSet<usize>,
+    /// some inline box has its edges on every line (box-decoration-break: clone)
+    clones: bool,
+}
+
+impl Para {
+    /// The inline boxes open just before atom `k`, outermost first.
+    fn open_at(&self, k: usize) -> Vec<usize> {
+        let mut open = Vec::new();
+        for a in &self.atoms[..k] {
+            match *a {
+                Atom::Open(c) => open.push(c),
+                Atom::Close(c) => {
+                    if let Some(i) = open.iter().rposition(|&o| o == c) {
+                        open.remove(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        open
+    }
 }
 
 fn collapses(s: &Computed) -> bool {
@@ -151,7 +172,7 @@ fn breaks_anywhere(s: &Computed) -> Anywhere {
 
 /// text-transform of a text: `prev` is the character before it in the inline content
 /// (capitalize starts a word after a character that is not part of one).
-fn transform(s: &Computed, t: &str, prev: &mut char) -> String {
+pub(crate) fn transform(s: &Computed, t: &str, prev: &mut char) -> String {
     use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
     let words: Vec<&str> = s.text_transform.split_whitespace().collect();
     let has = |w: &str| words.contains(&w);
@@ -331,6 +352,7 @@ fn collect(
                 *prev_char = '\u{fffc}';
             }
             _ => {
+                p.clones |= ctx.style(fc).decoration_break_clone;
                 p.atoms.push(Atom::Open(fc));
                 collect(ctx, c, p, prev_space, prev_char, first_line);
                 p.atoms.push(Atom::Close(fc));
@@ -531,11 +553,16 @@ struct Measure {
     snapped: Vec<Vec<Lu>>,
 }
 
+/// An inline box's margin and border + padding at its start, then its border + padding and
+/// margin at its end.
 fn edges(s: &Computed, cb_w: Lu) -> (Lu, Lu, Lu, Lu) {
-    // margin, border+padding at the start; border+padding, margin at the end
     let m = margins(s, cb_w);
     let b = bp(s, cb_w);
-    (m.left, b.left, b.right, m.right)
+    if s.rtl {
+        (m.right, b.right, b.left, m.left)
+    } else {
+        (m.left, b.left, b.right, m.right)
+    }
 }
 
 fn line_width(
@@ -549,6 +576,17 @@ fn line_width(
 ) -> Lu {
     let end = trimmed_end(p, a, b);
     let mut w = Lu(0);
+    if p.clones {
+        // the start edges of the boxes that go on from the line before; Blink doesn't
+        // count their end edges here
+        for c in p.open_at(a) {
+            let s = ctx.style(c);
+            if s.decoration_break_clone {
+                let (margin, edge, ..) = edges(s, cb_w);
+                w += margin + edge;
+            }
+        }
+    }
     let mut k = a;
     while k < b {
         match p.atoms[k] {
@@ -875,6 +913,7 @@ fn build_paragraph(ctx: &mut Ctx, n: usize, first_line: bool) -> Para {
         break_before: Vec::new(),
         anywhere_before: Vec::new(),
         nowrap_atomics: Default::default(),
+        clones: false,
     };
     let mut prev_space = true;
     collect(ctx, n, &mut p, &mut prev_space, &mut ' ', first_line);
@@ -1098,6 +1137,8 @@ struct Line {
     height: Lu,
     /// justification opportunities on the line (its spaces, without the trailing ones)
     spaces: u32,
+    /// text-indent on this line, which `used` counts
+    indent: Lu,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1144,19 +1185,6 @@ fn build_line(
         has_start: true,
     }];
     let mut pending: Vec<Pending> = Vec::new();
-    // boxes left open from previous lines start this line without their start edge
-    let mut open_before: Vec<usize> = Vec::new();
-    for k in 0..a {
-        match p.atoms[k] {
-            Atom::Open(c) => open_before.push(c),
-            Atom::Close(c) => {
-                if let Some(i) = open_before.iter().rposition(|&o| o == c) {
-                    open_before.remove(i);
-                }
-            }
-            _ => {}
-        }
-    }
     // text-indent moves the line's content (and counts in its used width)
     let mut x = indent;
     let mut empty = true;
@@ -1176,8 +1204,19 @@ fn build_line(
             has_start,
         });
     };
-    for &c in &open_before {
-        open_box(ctx, &mut stack, &mut frags, c, x, false);
+    // boxes left open from previous lines start this line without their start edge, but
+    // for the ones that have it on every line
+    for c in p.open_at(a) {
+        let clone = ctx.style(c).decoration_break_clone;
+        let (margin, edge) = if clone {
+            let e = edges(ctx.style(c), content_w);
+            (e.0, e.1)
+        } else {
+            (Lu(0), Lu(0))
+        };
+        x += margin;
+        open_box(ctx, &mut stack, &mut frags, c, x, clone);
+        x += edge;
     }
     let close_box = |ctx: &mut Ctx,
                      stack: &mut Vec<BoxState>,
@@ -1199,7 +1238,12 @@ fn build_line(
         // the box fragment: its font's ascent/descent plus padding and borders
         let mut f = Frag::new(c, x_end - st.x, m.ascent + m.descent + bv.v());
         f.kind = FragKind::InlineBox;
-        f.sliced = u8::from(!st.has_start) | (u8::from(!has_end) << 1);
+        let (left, right) = if s.rtl {
+            (has_end, st.has_start)
+        } else {
+            (st.has_start, has_end)
+        };
+        f.sliced = u8::from(!left) | (u8::from(!right) << 1);
         let mut metrics = st.metrics;
         let d = shift.unwrap_or(Lu(0));
         metrics.shift(d);
@@ -1390,15 +1434,17 @@ fn build_line(
         }
         k += 1;
     }
-    // boxes still open continue on the next line: close them without end edges
-    while stack.len() > 1 {
-        close_box(ctx, &mut stack, &mut frags, &mut pending, x, false);
+    // boxes still open continue on the next line: close them without end edges, or with
+    // the ones they have on every line
+    while let [_, .., st] = stack.as_slice() {
+        let clone = ctx.style(st.node).decoration_break_clone;
+        x += close_box(ctx, &mut stack, &mut frags, &mut pending, x, clone);
     }
     let used = x;
     // ::first-line's background: a box around the line's content, under it
     if first_line && !frags.is_empty() {
         let s = ctx.style(n);
-        if s.background_color.a > 0. || !s.background_images.is_empty() {
+        if s.background_color.a > 0. || s.background.has_image() {
             let m = ctx.fonts.metrics(&font_spec(s));
             let mut f = Frag::new(n, used, m.ascent + m.descent);
             f.kind = FragKind::InlineBox;
@@ -1467,6 +1513,7 @@ fn build_line(
         ascent: lm.ascent,
         height: lm.ascent + lm.descent,
         spaces,
+        indent,
     }
 }
 
@@ -1705,16 +1752,44 @@ fn strong_dir(ctx: &Ctx, f: &Frag) -> Option<bool> {
     }
 }
 
-/// UAX #9's reordering (rule L2) of a line's pieces: each piece takes the level of its
-/// first strong character (neutral pieces between two of the same direction take it,
-/// else the paragraph's), and runs at each level from the highest down to the lowest
-/// odd one reverse. Pieces keep their widths and the space after them. Inside a piece
-/// nothing moves (the shaper ran each right-to-left run already).
-fn bidi_reorder(ctx: &Ctx, frags: &mut [Placed], rtl: bool) {
-    if frags.len() < 2 {
-        return;
-    }
-    let dirs: Vec<Option<bool>> = frags.iter().map(|f| strong_dir(ctx, &f.frag)).collect();
+/// UAX #9's reordering (rule L2) of a line's pieces, its text and atomic boxes: each piece
+/// takes the level of its first strong character (neutral pieces between two of the same
+/// direction take it, else the paragraph's), and runs at each level from the highest down
+/// to the lowest odd one reverse. Inside a piece nothing moves (the shaper ran each
+/// right-to-left run already). The inline boxes then go around their own pieces
+/// (InlineLayoutStateStack::ComputeInlinePositions). `start`: where the pieces begin.
+fn bidi_reorder(
+    ctx: &Ctx,
+    n: usize,
+    frags: &mut [Placed],
+    rtl: bool,
+    start: Lu,
+    cb: (Lu, Option<Lu>),
+) {
+    let count = frags.len();
+    // a fragment's pieces follow it: where they end, for an inline box that has some
+    let inside = |node: usize, of: usize| {
+        let mut up = ctx.tree.boxes[node].parent;
+        while let Some(p) = up.filter(|&p| p != of) {
+            up = ctx.tree.boxes[p].parent;
+        }
+        up.is_some()
+    };
+    let end_of = |i: usize| {
+        let f = &frags[i].frag;
+        let br = matches!(ctx.tree.boxes[f.node].kind, Kind::Br);
+        if f.kind != FragKind::InlineBox || br {
+            return i + 1;
+        }
+        let own = |k: &&Placed| inside(k.frag.node, f.node) || k.frag.node == n;
+        i + 1 + frags[i + 1..].iter().take_while(own).count()
+    };
+    let ends: Vec<usize> = (0..count).map(end_of).collect();
+    let pieces: Vec<usize> = (0..count).filter(|&i| ends[i] == i + 1).collect();
+    let dirs: Vec<Option<bool>> = pieces
+        .iter()
+        .map(|&i| strong_dir(ctx, &frags[i].frag))
+        .collect();
     if !rtl && !dirs.contains(&Some(true)) {
         return;
     }
@@ -1727,10 +1802,8 @@ fn bidi_reorder(ctx: &Ctx, frags: &mut [Placed], rtl: bool) {
             (_, false) => 2,
         }
     };
-    let n = frags.len();
-    let mut levels = vec![para; n];
-    for i in 0..n {
-        levels[i] = match dirs[i] {
+    let levels: Vec<u8> = (0..pieces.len())
+        .map(|i| match dirs[i] {
             Some(d) => level(d),
             None => {
                 let prev = dirs[..i].iter().rev().find_map(|d| *d);
@@ -1740,46 +1813,80 @@ fn bidi_reorder(ctx: &Ctx, frags: &mut [Placed], rtl: bool) {
                     _ => para,
                 }
             }
-        };
-    }
-    // each piece's advance: its width and the space before the next one
-    let mut order: Vec<usize> = (0..n).collect();
-    let start = frags.iter().map(|f| f.x).min().unwrap_or(Lu(0));
-    let mut adv = Vec::with_capacity(n);
-    for i in 0..n {
-        let next = if i + 1 < n {
-            frags[i + 1].x
-        } else {
-            frags[i].x + frags[i].frag.w
-        };
-        adv.push((next - frags[i].x).max(frags[i].frag.w));
-    }
-    let max = *levels.iter().max().unwrap();
-    let mut lv = max;
-    while lv >= 1 {
-        let mut i = 0;
-        while i < n {
-            if levels[order[i]] >= lv {
-                let j = (i..n).find(|&k| levels[order[k]] < lv).unwrap_or(n);
-                order[i..j].reverse();
-                i = j;
-            } else {
-                i += 1;
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..pieces.len()).collect();
+    for lv in (1..=levels.iter().copied().max().unwrap_or(0)).rev() {
+        for run in order.chunk_by_mut(|&a, &b| (levels[a] >= lv) == (levels[b] >= lv)) {
+            if levels[run[0]] >= lv {
+                run.reverse();
             }
         }
-        lv -= 1;
     }
-    if order.iter().enumerate().all(|(i, &k)| i == k) {
-        return;
+    // position: relative moves a piece, and an inline box with all in it, off its place
+    let mut moved = vec![Lu(0); count];
+    for i in 0..count {
+        if frags[i].frag.kind != FragKind::Text {
+            let dx = ctx.relative_offset(frags[i].frag.node, cb.0, cb.1).0;
+            moved[i..ends[i]].iter_mut().for_each(|m| *m += dx);
+        }
     }
+    // each inline box with the first and the last of its pieces as they now go
+    let around: Vec<(usize, usize, usize)> = (0..count)
+        .filter(|&i| ends[i] > i + 1)
+        .filter_map(|i| {
+            let own = |&v: &usize| (i..ends[i]).contains(&pieces[order[v]]);
+            let first = (0..order.len()).find(own)?;
+            Some((i, first, (0..order.len()).rfind(own)?))
+        })
+        .collect();
+    // margin and border + padding on the left, then on the right
+    let sides = |f: &Frag| {
+        let s = ctx.style(f.node);
+        let (m, b) = (margins(s, cb.0), bp(s, cb.0));
+        let left = if f.sliced & 1 == 0 {
+            (m.left, b.left)
+        } else {
+            (Lu(0), Lu(0))
+        };
+        let right = if f.sliced & 2 == 0 {
+            (m.right, b.right)
+        } else {
+            (Lu(0), Lu(0))
+        };
+        // what stands for the whole line has no edges
+        if f.node == n {
+            [(Lu(0), Lu(0)); 2]
+        } else {
+            [left, right]
+        }
+    };
     let mut x = start;
-    let mut xs = vec![Lu(0); n];
-    for &k in &order {
-        xs[k] = x;
-        x += adv[k];
-    }
-    for (f, x) in frags.iter_mut().zip(xs) {
-        f.x = x;
+    for (at, &k) in order.iter().enumerate() {
+        for &(i, first, _) in &around {
+            if first == at {
+                let (margin, edge) = sides(&frags[i].frag)[0];
+                x += margin;
+                frags[i].x = x + moved[i];
+                x += edge;
+            }
+        }
+        let i = pieces[k];
+        let [(left, _), (right, _)] = match frags[i].frag.kind {
+            FragKind::Text => [(Lu(0), Lu(0)); 2],
+            _ => sides(&frags[i].frag),
+        };
+        x += left;
+        frags[i].x = x + moved[i];
+        x += frags[i].frag.w + right;
+        for &(i, _, last) in around.iter().rev() {
+            if last == at {
+                let (margin, edge) = sides(&frags[i].frag)[1];
+                x += edge;
+                frags[i].frag.w = x + moved[i] - frags[i].x;
+                x += margin;
+            }
+        }
     }
 }
 
@@ -2276,6 +2383,7 @@ pub fn layout(
             used,
             ascent: baseline,
             height,
+            indent,
             ..
         } = line;
         // the clamp's last line, with content after it, ends with an ellipsis
@@ -2311,7 +2419,8 @@ pub fn layout(
         } else {
             ctx.style(n).rtl
         };
-        bidi_reorder(ctx, &mut frags, rtl);
+        let start = if rtl { Lu(0) } else { indent };
+        bidi_reorder(ctx, n, &mut frags, rtl, start, (content_w, cb_h));
         let space_left = (r - l) - used;
         let to_end = if space_left > Lu(0) {
             space_left

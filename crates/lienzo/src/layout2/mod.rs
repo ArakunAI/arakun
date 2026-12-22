@@ -47,7 +47,7 @@ pub struct Frag {
     pub glyphs: Option<Arc<Vec<fonts::Glyph>>>,
     /// a decorated text fragment's decorating boxes and skipped spaces
     pub deco: Option<Arc<Deco>>,
-    /// an inline box piece without its start edge (1) or end edge (2): the box goes on
+    /// an inline box piece without its left edge (1) or right edge (2): the box goes on
     /// from the line before or onto the next (box-decoration-break: slice)
     pub sliced: u8,
     /// a text fragment's first strong direction: Some(true) right to left (bidi)

@@ -16,6 +16,7 @@
 //!   to that origin and clip — which AAA's coverage depends on.
 
 use super::blend;
+use super::effects::Graph;
 use super::gradient::to_unorm;
 use super::image::Bitmap;
 use super::{Color, DrawOp};
@@ -150,27 +151,31 @@ impl ThreeBox {
     }
 }
 
-/// Raster8888BlurAlgorithm with decal tiling over `src` (premultiplied, at `bounds`): the
-/// blurred image over `bounds` outset by the 3σ radius.
+/// Raster8888BlurAlgorithm with decal tiling over `src` (premultiplied, at `bounds`), a
+/// sigma for each axis: the blurred image over `bounds` outset by the 3σ radii.
 ///
 /// Chrome defines SK_AVOID_SLOW_RASTER_PIPELINE_BLURS, so small sigmas skip GaussianPass and
 /// also take the three-box passes; a window of 1 is the identity (eval_blur_passes copies
 /// the source), and sigma ≤ 0.03 is no blur at all (SkBlurImageFilter::mapSigma).
-pub fn blur_8888(src: &Bitmap, bounds: IntRect, sigma: f32) -> Option<(IntRect, Bitmap)> {
-    let r = sigma_radius(sigma);
-    if r == 0 {
+pub fn blur_8888(src: &Bitmap, bounds: IntRect, (sx, sy): (f32, f32)) -> Option<(IntRect, Bitmap)> {
+    let (rx, ry) = (sigma_radius(sx), sigma_radius(sy));
+    if rx == 0 && ry == 0 {
         return Some((bounds, src.clone()));
     }
     let out = IntRect::new(
-        bounds.left - r,
-        bounds.top - r,
-        bounds.right + r,
-        bounds.bottom + r,
+        bounds.left - rx,
+        bounds.top - ry,
+        bounds.right + rx,
+        bounds.bottom + ry,
     );
     let (ow, oh) = (out.width(), out.height());
     let (sw, sh) = (src.width, src.height);
     let mut res = Bitmap::new(ow, oh);
-    if box_window(sigma) == 1 {
+    let pass = |sigma: f32| {
+        (sigma_radius(sigma) > 0 && box_window(sigma) > 1).then(|| ThreeBox::new(sigma))
+    };
+    let (across, down) = (pass(sx), pass(sy));
+    if across.is_none() && down.is_none() {
         for y in 0..sh {
             let d = ((y + bounds.top - out.top) * ow + bounds.left - out.left) as usize;
             res.px[d..d + sw as usize]
@@ -178,19 +183,21 @@ pub fn blur_8888(src: &Bitmap, bounds: IntRect, sigma: f32) -> Option<(IntRect, 
         }
         return Some((out, res));
     }
-    let pass = ThreeBox::new(sigma);
     for sh_bits in [0u32, 8, 16, 24] {
         // X pass over the source rows (the rows outside stay zero)
         let mut tmp = vec![0u8; crate::raster::raster_len(ow, oh)];
         let mut line = vec![0u8; sw as usize];
-        let mut dline = vec![0u8; ow as usize];
+        let left = bounds.left - out.left;
         for y in 0..sh {
             for x in 0..sw {
                 line[x as usize] = (src.px[(y * sw + x) as usize] >> sh_bits) as u8;
             }
-            pass.line(&line, bounds.left - out.left, &mut dline);
-            let oy = y + bounds.top - out.top;
-            tmp[(oy * ow) as usize..((oy + 1) * ow) as usize].copy_from_slice(&dline);
+            let row = ((y + bounds.top - out.top) * ow) as usize;
+            let row = &mut tmp[row..row + ow as usize];
+            match &across {
+                Some(p) => p.line(&line, left, row),
+                None => row[left as usize..(left + sw) as usize].copy_from_slice(&line),
+            }
         }
         // Y pass over every column of the buffer
         let mut col = vec![0u8; oh as usize];
@@ -199,7 +206,10 @@ pub fn blur_8888(src: &Bitmap, bounds: IntRect, sigma: f32) -> Option<(IntRect, 
             for y in 0..oh {
                 col[y as usize] = tmp[(y * ow + x) as usize];
             }
-            pass.line(&col, 0, &mut dcol);
+            match &down {
+                Some(p) => p.line(&col, 0, &mut dcol),
+                None => dcol.copy_from_slice(&col),
+            }
             for y in 0..oh {
                 res.px[(y * ow + x) as usize] |= (dcol[y as usize] as u32) << sh_bits;
             }
@@ -240,9 +250,67 @@ pub enum Kind {
     /// An SVG feGaussianBlur on SourceGraphic: the blur at the device sigma, cropped to the
     /// filter region (absolute device pixels).
     Blur { sigma: f32, crop: Rect },
+    /// Anything else an SVG `<filter>` or a chain of CSS functions asks for.
+    Graph(std::sync::Arc<Graph>),
 }
 
 impl Kind {
+    /// GetSaturateMatrix
+    pub fn saturate(v: f32) -> [f32; 20] {
+        let mut m = [0.; 20];
+        (m[0], m[1]) = (0.213 + 0.787 * v, 0.715 - 0.715 * v);
+        (m[5], m[6]) = (0.213 - 0.213 * v, 0.715 + 0.285 * v);
+        (m[10], m[11]) = (0.213 - 0.213 * v, 0.715 - 0.715 * v);
+        Kind::closed(m)
+    }
+
+    /// GetGrayscaleMatrix
+    pub fn grayscale(v: f32) -> [f32; 20] {
+        let v = 1. - v.min(1.);
+        let mut m = [0.; 20];
+        (m[0], m[1]) = (0.2126 + 0.7874 * v, 0.7152 - 0.7152 * v);
+        (m[5], m[6]) = (0.2126 - 0.2126 * v, 0.7152 + 0.2848 * v);
+        (m[10], m[11]) = (0.2126 - 0.2126 * v, 0.7152 - 0.7152 * v);
+        Kind::closed(m)
+    }
+
+    /// The blue column that makes each row of a gray-preserving matrix add up to 1.
+    fn closed(mut m: [f32; 20]) -> [f32; 20] {
+        for r in [0, 5, 10] {
+            m[r + 2] = 1. - (m[r] + m[r + 1]);
+        }
+        m[18] = 1.;
+        m
+    }
+
+    /// GetSepiaMatrix
+    pub fn sepia(v: f32) -> [f32; 20] {
+        let v = 1. - v.min(1.);
+        let mut m = [0.; 20];
+        (m[0], m[1], m[2]) = (0.393 + 0.607 * v, 0.769 - 0.769 * v, 0.189 - 0.189 * v);
+        (m[5], m[6], m[7]) = (0.349 - 0.349 * v, 0.686 + 0.314 * v, 0.168 - 0.168 * v);
+        (m[10], m[11], m[12]) = (0.272 - 0.272 * v, 0.534 - 0.534 * v, 0.131 + 0.869 * v);
+        m[18] = 1.;
+        m
+    }
+
+    /// GetHueRotateMatrix
+    pub fn hue_rotate(degrees: f32) -> [f32; 20] {
+        let (s, c) = (degrees * std::f32::consts::PI / 180.).sin_cos();
+        let mut m = [0.; 20];
+        m[0] = 0.213 + c * 0.787 - s * 0.213;
+        m[1] = 0.715 - c * 0.715 - s * 0.715;
+        m[2] = 0.072 - c * 0.072 + s * 0.928;
+        m[5] = 0.213 - c * 0.213 + s * 0.143;
+        m[6] = 0.715 + c * 0.285 + s * 0.140;
+        m[7] = 0.072 - c * 0.072 - s * 0.283;
+        m[10] = 0.213 - c * 0.213 - s * 0.787;
+        m[11] = 0.715 - c * 0.715 + s * 0.715;
+        m[12] = 0.072 + c * 0.928 + s * 0.072;
+        m[18] = 1.;
+        m
+    }
+
     /// GetBrightnessMatrix
     pub fn brightness(v: f32) -> [f32; 20] {
         let mut m = [0.; 20];
@@ -359,6 +427,7 @@ impl FilterOp {
                 sigma: sigma * k,
                 crop: sr(crop),
             },
+            Kind::Graph(g) => Kind::Graph(std::sync::Arc::new(g.scaled_by(k))),
         };
         let m = super::matrix::Matrix::scale_translate(k, k, 0., 0.);
         FilterOp::new(
@@ -407,6 +476,7 @@ impl FilterOp {
                 }
             }
             Kind::ColorMatrix(_) => r,
+            Kind::Graph(g) => g.output_rect(&r),
             Kind::Blur { sigma, crop } => {
                 let e = 3. * sigma;
                 let o = Rect {
@@ -465,6 +535,8 @@ impl FilterOp {
                 }
             }
             Kind::ColorMatrix(_) => desired.intersect(&content),
+            // `evaluate` asks the graph itself
+            Kind::Graph(_) => None,
             Kind::Blur { sigma, .. } => {
                 let r = sigma_radius(*sigma);
                 IntRect::new(
@@ -498,24 +570,16 @@ impl FilterOp {
             right: r.right + frac.0,
             bottom: r.bottom + frac.1,
         };
-        let b = self.input_bounds(desired, super::round_out(&mv(&self.bounds)))?;
-        let mut padded = Bitmap::new(b.width() + 2, b.height() + 2);
-        let inner = IntRect::new(1, 1, b.width() + 1, b.height() + 1);
-        super::raster_ops_clipped(
-            &mut padded,
-            b.left - 1,
-            b.top - 1,
-            frac,
-            inner,
-            &self.content,
-        );
-        let mut layer = Bitmap::new(b.width(), b.height());
-        for y in 0..b.height() {
-            let src = ((y + 1) * padded.width + 1) as usize;
-            let dst = (y * b.width()) as usize;
-            layer.px[dst..dst + b.width() as usize]
-                .copy_from_slice(&padded.px[src..src + b.width() as usize]);
+        let content = super::round_out(&mv(&self.bounds));
+        if let Kind::Graph(g) = &self.kind {
+            let source = g
+                .input_bounds(desired, frac)
+                .and_then(|r| r.intersect(&content))
+                .map(|b| (b, self.layer(b, frac)));
+            return Some(vec![g.run(source, desired, frac)?]);
         }
+        let b = self.input_bounds(desired, content)?;
+        let layer = self.layer(b, frac);
         match &self.kind {
             Kind::DropShadow {
                 dx,
@@ -524,7 +588,7 @@ impl FilterOp {
                 color,
                 only,
             } => {
-                let (ob, blurred) = blur_8888(&layer, b, *sigma)?;
+                let (ob, blurred) = blur_8888(&layer, b, (*sigma, *sigma))?;
                 let (ix, iy) = (dx.floor() as i32, dy.floor() as i32);
                 let sb = IntRect::new(ob.left + ix, ob.top + iy, ob.right + ix, ob.bottom + iy);
                 // Merge: one surface over the union of the shadow and the input
@@ -569,9 +633,9 @@ impl FilterOp {
                 Some(vec![(mb, out)])
             }
             // the source as is: the deferred color filter runs in the restore's draw
-            Kind::ColorMatrix(_) => Some(vec![(b, layer)]),
+            Kind::ColorMatrix(_) | Kind::Graph(_) => Some(vec![(b, layer)]),
             Kind::Blur { sigma, crop } => {
-                let (ob, blurred) = blur_8888(&layer, b, *sigma)?;
+                let (ob, blurred) = blur_8888(&layer, b, (*sigma, *sigma))?;
                 // the crop rect (the filter region), rounded out
                 let crop = mv(crop);
                 let c = IntRect::new(
@@ -591,6 +655,28 @@ impl FilterOp {
                 Some(vec![(kb, out)])
             }
         }
+    }
+
+    /// The content's pixels in `b`.
+    fn layer(&self, b: IntRect, frac: (f32, f32)) -> Bitmap {
+        let mut padded = Bitmap::new(b.width() + 2, b.height() + 2);
+        let inner = IntRect::new(1, 1, b.width() + 1, b.height() + 1);
+        super::raster_ops_clipped(
+            &mut padded,
+            b.left - 1,
+            b.top - 1,
+            frac,
+            inner,
+            &self.content,
+        );
+        let mut layer = Bitmap::new(b.width(), b.height());
+        for y in 0..b.height() {
+            let src = ((y + 1) * padded.width + 1) as usize;
+            let dst = (y * b.width()) as usize;
+            layer.px[dst..dst + b.width() as usize]
+                .copy_from_slice(&padded.px[src..src + b.width() as usize]);
+        }
+        layer
     }
 
     /// The restore of one pixel of the filter's output `s` over `d`: a sprite. Plain

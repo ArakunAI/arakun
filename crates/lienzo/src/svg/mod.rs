@@ -10,16 +10,20 @@
 //! under clipRect(enclosing dst) and the source-to-destination matrix, not a raster.
 //!
 //! `<pattern>` paint servers are SkPictureShader tiles (see `pattern`).
-//!
-//! Not painted: radial gradients (url() paints use their fallback), most filters, clip
-//! paths of several shapes, masks and markers.
 
+mod clip;
 pub mod css;
+mod filter;
+mod gradient;
 pub mod path;
 mod pattern;
 pub mod smil;
+mod style;
+mod text;
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use scraper::{ElementRef, Html};
 
@@ -28,7 +32,13 @@ use crate::paint2::matrix::Matrix;
 use crate::paint2::shape::{Dash, Geom, ShapeOp};
 use crate::paint2::stroke::{Cap, Join, StrokeStyle};
 use crate::raster::{FillRule, Path, Rect};
-use css::{Num, Rgba, Sheet};
+use crate::style::{Computed, Pseudo, Stylesheet};
+use css::{Num, Rgba};
+pub(crate) use filter::filter_nodes;
+use gradient::{Server, href};
+pub(crate) use style::hints_box;
+use style::{Len, Paint, Style, TransformBox, length};
+pub use text::{Placed, Run};
 
 /// AffineTransform: x' = a·x + c·y + e, y' = b·x + d·y + f, in double.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,7 +124,8 @@ impl Aff {
 // Transform lists
 
 /// SVGTransformList::Parse (float numbers) or a CSS transform (double, with units).
-fn parse_transform(s: &str, css: bool) -> Option<Aff> {
+/// `size`: what a CSS transform's percentages are of.
+fn parse_transform(s: &str, css: bool, size: (f32, f32)) -> Option<Aff> {
     let mut m = Aff::I;
     let mut rest = s.trim();
     if rest == "none" || rest.is_empty() {
@@ -144,9 +155,15 @@ fn parse_transform(s: &str, css: bool) -> Option<Aff> {
                 };
                 out.push(match deg {
                     Some(d) => d,
-                    None => css::numeric(a).map(|n| match n {
-                        Num::Number(v) | Num::Px(v) | Num::Pct(v) => v,
-                    })?,
+                    None => match css::numeric(a)? {
+                        Num::Pct(v) if name.starts_with("translate") => {
+                            let vertical = name == "translateY" || !out.is_empty();
+                            let side = if vertical { size.1 } else { size.0 };
+                            v / 100. * side as f64
+                        }
+                        Num::Pct(v) => v / 100.,
+                        Num::Number(v) | Num::Px(v) => v,
+                    },
                 });
             }
             out
@@ -175,450 +192,181 @@ fn parse_transform(s: &str, css: bool) -> Option<Aff> {
 }
 
 // ---------------------------------------------------------------------------------------
-// Computed style
-
-#[derive(Clone, Debug, PartialEq)]
-enum Paint {
-    None,
-    Color(Rgba),
-    Current,
-    /// a paint server by id, with its fallback
-    Url(String, Option<Box<Paint>>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Len {
-    Px(f32),
-    Pct(f32),
-}
-
-impl Len {
-    fn resolve(self, basis: f32) -> f32 {
-        match self {
-            Len::Px(v) => v,
-            Len::Pct(p) => p / 100. * basis,
-        }
-    }
-}
-
-fn length(s: &str) -> Option<Len> {
-    Some(match css::numeric(s)? {
-        Num::Number(v) | Num::Px(v) => Len::Px(v as f32),
-        Num::Pct(v) => Len::Pct(v as f32),
-    })
-}
-
-#[derive(Clone, Debug)]
-struct Style {
-    // inherited
-    fill: Paint,
-    fill_opacity: f32,
-    fill_rule: FillRule,
-    clip_rule: FillRule,
-    stroke: Paint,
-    stroke_opacity: f32,
-    stroke_width: Len,
-    cap: Cap,
-    join: Join,
-    miter: f32,
-    dasharray: Option<Vec<Len>>,
-    dashoffset: Len,
-    color: Rgba,
-    visible: bool,
-    vars: HashMap<String, String>,
-    font_family: String,
-    font_size: f32,
-    font_weight: f32,
-    text_anchor: String,
-    // not inherited
-    display_none: bool,
-    opacity: f32,
-    transform: Option<String>,
-    transform_is_css: bool,
-    non_scaling_stroke: bool,
-    /// `filter: url(#id)`
-    filter: Option<String>,
-    /// `clip-path: url(#id)`
-    clip_path: Option<String>,
-}
-
-impl Style {
-    fn initial(color: Rgba, vars: HashMap<String, String>) -> Style {
-        Style {
-            fill: Paint::Color([0., 0., 0., 1.]),
-            fill_opacity: 1.,
-            fill_rule: FillRule::Winding,
-            clip_rule: FillRule::Winding,
-            stroke: Paint::None,
-            stroke_opacity: 1.,
-            stroke_width: Len::Px(1.),
-            cap: Cap::Butt,
-            join: Join::Miter,
-            miter: 4.,
-            dasharray: None,
-            dashoffset: Len::Px(0.),
-            color,
-            visible: true,
-            vars,
-            // the document's initial font: Chrome's standard font at medium
-            font_family: "serif".into(),
-            font_size: 16.,
-            font_weight: 400.,
-            text_anchor: "start".into(),
-            display_none: false,
-            opacity: 1.,
-            transform: None,
-            transform_is_css: false,
-            non_scaling_stroke: false,
-            filter: None,
-            clip_path: None,
-        }
-    }
-
-    fn inherit(&self) -> Style {
-        Style {
-            display_none: false,
-            opacity: 1.,
-            transform: None,
-            transform_is_css: false,
-            non_scaling_stroke: false,
-            filter: None,
-            clip_path: None,
-            ..self.clone()
-        }
-    }
-}
-
-const PRESENTATION: &[&str] = &[
-    "fill",
-    "fill-opacity",
-    "fill-rule",
-    "stroke",
-    "stroke-width",
-    "stroke-linecap",
-    "stroke-linejoin",
-    "stroke-miterlimit",
-    "stroke-dasharray",
-    "stroke-dashoffset",
-    "stroke-opacity",
-    "opacity",
-    "color",
-    "display",
-    "visibility",
-    "transform",
-    "vector-effect",
-    "stop-color",
-    "stop-opacity",
-    "clip-rule",
-    "filter",
-    "clip-path",
-    "font-family",
-    "font-size",
-    "font-weight",
-    "text-anchor",
-];
-
-fn opacity_value(v: &str) -> Option<f32> {
-    Some(
-        match css::numeric(v)? {
-            Num::Pct(p) => p as f32 / 100.,
-            n => match n {
-                Num::Number(x) => x as f32,
-                _ => return None,
-            },
-        }
-        .clamp(0., 1.),
-    )
-}
-
-fn paint_value(v: &str, color: Rgba) -> Option<Paint> {
-    let v = v.trim();
-    if v == "none" {
-        return Some(Paint::None);
-    }
-    if v.eq_ignore_ascii_case("currentcolor") {
-        return Some(Paint::Current);
-    }
-    if let Some(rest) = v.strip_prefix("url(") {
-        let close = rest.find(')')?;
-        let fallback = rest[close + 1..].trim();
-        let fb = if fallback.is_empty() {
-            None
-        } else {
-            paint_value(fallback, color).map(Box::new)
-        };
-        let id = rest[..close]
-            .trim()
-            .trim_matches(|c| c == '"' || c == '\'')
-            .trim_start_matches('#')
-            .to_string();
-        return Some(Paint::Url(id, fb));
-    }
-    css::color(v, color).map(Paint::Color)
-}
-
-/// Applies one declaration (already free of var()) on `s`, inheriting from `parent`.
-fn apply(s: &mut Style, parent: &Style, k: &str, v: &str) {
-    let v = v.trim();
-    if v == "inherit" {
-        match k {
-            "fill" => s.fill = parent.fill.clone(),
-            "stroke" => s.stroke = parent.stroke.clone(),
-            "color" => s.color = parent.color,
-            "opacity" => s.opacity = parent.opacity,
-            "stroke-width" => s.stroke_width = parent.stroke_width,
-            _ => {}
-        }
-        return;
-    }
-    match k {
-        "fill" => {
-            if let Some(p) = paint_value(v, s.color) {
-                s.fill = p
-            }
-        }
-        "stroke" => {
-            if let Some(p) = paint_value(v, s.color) {
-                s.stroke = p
-            }
-        }
-        "fill-opacity" => s.fill_opacity = opacity_value(v).unwrap_or(s.fill_opacity),
-        "stroke-opacity" => s.stroke_opacity = opacity_value(v).unwrap_or(s.stroke_opacity),
-        "opacity" => s.opacity = opacity_value(v).unwrap_or(s.opacity),
-        "fill-rule" => {
-            s.fill_rule = if v == "evenodd" {
-                FillRule::EvenOdd
-            } else {
-                FillRule::Winding
-            }
-        }
-        "stroke-width" => {
-            if let Some(l) = length(v).filter(|l| !matches!(l, Len::Px(x) | Len::Pct(x) if *x < 0.))
-            {
-                s.stroke_width = l
-            }
-        }
-        "stroke-linecap" => {
-            s.cap = match v {
-                "round" => Cap::Round,
-                "square" => Cap::Square,
-                _ => Cap::Butt,
-            }
-        }
-        "stroke-linejoin" => {
-            s.join = match v {
-                "round" => Join::Round,
-                "bevel" => Join::Bevel,
-                _ => Join::Miter,
-            }
-        }
-        "stroke-miterlimit" => {
-            if let Some(Num::Number(m)) = css::numeric(v) {
-                s.miter = m as f32
-            }
-        }
-        "stroke-dasharray" => {
-            s.dasharray = if v == "none" {
-                None
-            } else {
-                let items: Option<Vec<Len>> = v
-                    .split(|c: char| c == ',' || c.is_whitespace())
-                    .filter(|t| !t.is_empty())
-                    .map(length)
-                    .collect();
-                items
-            }
-        }
-        "stroke-dashoffset" => {
-            if let Some(l) = length(v) {
-                s.dashoffset = l
-            }
-        }
-        "color" => {
-            if let Some(c) = css::color(v, parent.color) {
-                s.color = c
-            }
-        }
-        "display" => s.display_none = v == "none",
-        "visibility" => s.visible = v == "visible",
-        "transform" => s.transform = Some(v.to_string()),
-        "vector-effect" => s.non_scaling_stroke = v == "non-scaling-stroke",
-        "filter" => {
-            s.filter = v
-                .strip_prefix("url(")
-                .and_then(|r| r.split(')').next())
-                .map(|id| {
-                    id.trim()
-                        .trim_matches(|c| c == '"' || c == '\'')
-                        .trim_start_matches('#')
-                        .to_string()
-                })
-        }
-        "clip-path" => {
-            s.clip_path = v
-                .strip_prefix("url(")
-                .and_then(|r| r.split(')').next())
-                .map(|id| {
-                    id.trim()
-                        .trim_matches(|c| c == '"' || c == '\'')
-                        .trim_start_matches('#')
-                        .to_string()
-                })
-        }
-        "clip-rule" => {
-            s.clip_rule = if v == "evenodd" {
-                FillRule::EvenOdd
-            } else {
-                FillRule::Winding
-            }
-        }
-        "font-family" => s.font_family = v.to_string(),
-        "font-size" => {
-            if let Some(l) = length(v) {
-                s.font_size = match l {
-                    Len::Pct(p) => parent.font_size * p / 100.,
-                    l => l.resolve(0.),
-                }
-            }
-        }
-        "font-weight" => {
-            s.font_weight = match v.trim() {
-                "normal" => 400.,
-                "bold" => 700.,
-                "bolder" => {
-                    if parent.font_weight < 600. {
-                        700.
-                    } else {
-                        900.
-                    }
-                }
-                "lighter" => {
-                    if parent.font_weight > 500. {
-                        400.
-                    } else {
-                        100.
-                    }
-                }
-                n => n.parse().unwrap_or(parent.font_weight),
-            }
-        }
-        "text-anchor" => s.text_anchor = v.trim().to_string(),
-        _ => {}
-    }
-}
-
-// ---------------------------------------------------------------------------------------
 // Recording
+
+/// The first element with each id of a document. References reach the whole document, not
+/// only the `<svg>` they are in: a page keeps its symbols and gradients in one of their own.
+#[derive(Default)]
+pub struct Ids(std::cell::OnceCell<HashMap<String, ego_tree::NodeId>>);
+
+impl Ids {
+    /// The element with id `id` in the document `from` is in.
+    fn find<'a>(&self, from: ElementRef<'a>, id: &str) -> Option<ElementRef<'a>> {
+        let tree = from.tree();
+        let ids = self.0.get_or_init(|| {
+            let mut m = HashMap::new();
+            for e in tree.root().descendants().filter_map(ElementRef::wrap) {
+                if let Some(i) = e.value().id() {
+                    m.entry(i.to_string()).or_insert(e.id());
+                }
+            }
+            m
+        });
+        tree.get(*ids.get(id)?).and_then(ElementRef::wrap)
+    }
+}
+
+/// What a run of `<text>` is painted with.
+pub struct Ink {
+    pub color: crate::paint2::Color,
+    /// a paint server's, placed as a ShapeOp's; the color then only gives its alpha
+    pub shader: Option<std::sync::Arc<crate::paint2::Shader>>,
+    /// None fills the glyphs
+    pub stroke: Option<(StrokeStyle, Option<Dash>)>,
+}
+
+/// What an SVG needs from whoever embeds it: fonts for `<text>`, files for `<image>`.
+pub trait Host {
+    fn fonts(&mut self) -> &mut crate::layout2::fonts::FontDb;
+    /// A placed run's glyphs under the transforms `mats`.
+    fn glyphs(&mut self, run: &Placed, mats: &[Matrix], ink: Ink) -> Vec<DrawOp>;
+}
+
+/// An embedder, borrowed for one element at a time.
+pub type HostCell<'a> = RefCell<&'a mut dyn Host>;
 
 /// What a document draws through: its sheet, the matrices cc concatenates before the
 /// SVG's own, and its viewport.
 struct Rec<'a> {
-    sheet: &'a Sheet,
+    sheet: &'a Stylesheet,
     root: ElementRef<'a>,
     prefix: Vec<Matrix>,
     /// the full float matrix of `prefix`, for bounds
     prefix_aff: Aff,
-    viewport: (f32, f32),
+    /// what percentages are of: the nearest viewport's viewBox, or its size without one
+    viewport: Cell<(f32, f32)>,
     /// the paint property chain above the root's local space (pixel-snapped offset and
     /// scale): a shape's chain is `above · local_to_root`
     above: Aff,
     /// SVGImage's container scale, which non-scaling strokes include
     container_scale: (f32, f32),
-    /// records `<text>` (the embedder has the fonts)
-    text: Option<&'a TextSink<'a>>,
-    /// the first element with each id, in document order (built on the first lookup)
-    ids: std::cell::OnceCell<HashMap<&'a str, ElementRef<'a>>>,
+    host: Option<&'a HostCell<'a>>,
+    ids: &'a Ids,
     /// the root element's computed style (what resource elements inherit from)
     root_style: std::cell::OnceCell<Style>,
+    /// the resources and `<use>` targets being drawn: one that reaches itself draws
+    /// nothing there
+    active: RefCell<Vec<ego_tree::NodeId>>,
     /// how many pattern tiles this recording is nested in
     pattern_depth: u32,
     /// the document time animations are sampled at, in milliseconds
     time_ms: f64,
 }
 
-/// A `<text>` element laid out as one chunk: runs of characters with their fill, starting
-/// at (x, y) in the element's user space.
-#[derive(Debug)]
-pub struct SvgText {
-    pub runs: Vec<(String, crate::paint2::Color)>,
-    pub x: f32,
-    pub y: f32,
-    pub families: Vec<String>,
-    pub size: f32,
-    pub weight: f32,
-    pub anchor: String,
-    /// the transforms above the text's user space, as a shape's
-    pub mats: Vec<Matrix>,
-    /// the linear part of the user space to the root's layer
-    /// (SVGLayoutSupport::DeprecatedCalculateTransformToLayer): a, b, c, d
-    pub layer_ctm: [f64; 4],
+/// The size a `<use>` gives the `<symbol>` or `<svg>` it draws.
+#[derive(Clone, Copy, Default)]
+struct UseSize {
+    w: Option<f32>,
+    h: Option<f32>,
 }
 
-/// Turns an SvgText into draw ops.
-pub type TextSink<'a> = std::cell::RefCell<dyn FnMut(&SvgText) -> Vec<DrawOp> + 'a>;
+/// What an element drew.
+#[derive(Clone, Copy, Default)]
+struct Drawn {
+    /// the visual rects of its shapes, in the space of the nearest effect
+    visual: Option<RF>,
+    /// its object bounding box, in its parent's space
+    object: Option<RF>,
+}
+
+impl Drawn {
+    fn add(&mut self, o: Drawn) {
+        self.visual = RF::union_opt(self.visual, o.visual);
+        self.object = match (self.object, o.object) {
+            (Some(a), Some(b)) => Some(RF::union_even_if_empty(a, b)),
+            (a, b) => a.or(b),
+        };
+    }
+}
 
 impl<'a> Rec<'a> {
+    /// A recorder for a resource the page's HTML refers to: lengths in page px, colors and
+    /// styles from the resource's own `<svg>`.
+    fn outside(el: ElementRef<'a>, sheet: &'a Stylesheet, ids: &'a Ids, time_ms: f64) -> Rec<'a> {
+        let root = el
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .filter(|a| a.value().name() == "svg")
+            .last()
+            .unwrap_or(el);
+        let rec = Rec {
+            sheet,
+            root,
+            prefix: Vec::new(),
+            prefix_aff: Aff::I,
+            viewport: Cell::new(sheet.viewport),
+            above: Aff::I,
+            container_scale: (1., 1.),
+            host: None,
+            ids,
+            root_style: Default::default(),
+            active: Default::default(),
+            pattern_depth: 0,
+            time_ms,
+        };
+        let text = Rc::new(Computed::root());
+        let host = Style::initial([0., 0., 0., 1.], Default::default(), text);
+        let style = rec.style(&root, &host, &rec.animations(&root).0);
+        let _ = rec.root_style.set(style);
+        rec
+    }
+
     /// The element's SMIL animations at the recording's document time.
     fn animations(&self, el: &ElementRef) -> (HashMap<String, String>, Vec<(Aff, bool)>) {
         let a = smil::sample(el, smil::from_ms(self.time_ms));
         (a.attrs, a.transforms)
     }
 
+    /// Presentation attributes, then the page's cascade with the `style` attribute and CSS
+    /// animations, then SMIL's values.
     fn style(&self, el: &ElementRef, parent: &Style, anim: &HashMap<String, String>) -> Style {
         let mut s = parent.inherit();
-        let e = el.value();
-        // presentation attributes, then author rules, then the style attribute, then
-        // animated values
-        let mut decls: Vec<(u32, u32, usize, String, String)> = Vec::new();
-        for (k, v) in e.attrs() {
-            if PRESENTATION.contains(&k) {
-                decls.push((0, 0, 0, k.to_string(), v.to_string()));
-            }
-        }
-        for d in self.sheet.matching(el) {
-            decls.push((d.0, d.1 + 1, d.2 + 1, d.3, d.4));
-        }
-        if let Some(st) = e.attr("style") {
-            for (k, v, imp) in crate::style::parse_decls(st) {
-                decls.push((imp as u32, u32::MAX - 1, usize::MAX - 1, k, v));
-            }
-        }
-        decls.sort_by_key(|a| (a.0, a.1, a.2));
-        // CSS animations override normal declarations, not important ones
-        if decls.iter().any(|d| d.3.starts_with("animation")) {
-            let cascaded: Vec<(String, String)> =
-                decls.iter().map(|d| (d.3.clone(), d.4.clone())).collect();
-            for (k, v) in smil::css_sample(&cascaded, &self.sheet.keyframes, self.time_ms) {
-                decls.push((0, u32::MAX, usize::MAX, k, v));
-            }
-            decls.sort_by_key(|a| (a.0, a.1, a.2));
-        }
-        for (k, v) in anim {
-            decls.push((9, u32::MAX, usize::MAX, k.clone(), v.clone()));
-        }
-        for (_, _, _, k, v) in &decls {
-            if k.starts_with("--")
-                && let Some(r) = css::substitute(v, &s.vars)
+        let attrs = el
+            .value()
+            .attrs()
+            .filter(|(k, _)| style::is_presentation(k))
+            .map(|(k, v)| (k.into(), v.into(), true));
+        let sheet = self
+            .sheet
+            .animated_at(el, Pseudo::None, self.time_ms)
+            .into_iter()
+            .map(|(k, v)| (k, v, false));
+        let smil = anim
+            .iter()
+            .map(|(k, v)| (k.as_str().into(), v.as_str().into(), true));
+        let decls: Vec<(std::borrow::Cow<str>, std::borrow::Cow<str>, bool)> =
+            attrs.chain(sheet).chain(smil).collect();
+        for (k, v, _) in decls.iter().filter(|d| d.0.starts_with("--")) {
+            if let Some(r) = css::substitute(v, &s.vars)
+                && s.vars.get(k.as_ref()) != Some(&r)
             {
-                s.vars.insert(k.clone(), r);
+                Rc::make_mut(&mut s.vars).insert(k.to_string(), r);
             }
         }
-        // color first: currentcolor in other declarations resolves against it
-        for (_, _, _, k, v) in decls.iter().filter(|d| d.3 == "color") {
-            if let Some(v) = css::substitute(v, &s.vars) {
-                apply(&mut s, parent, k, &v);
-            }
-        }
-        for (_, spec, _, k, v) in &decls {
-            if k.starts_with("--") || k == "color" {
-                continue;
-            }
-            let Some(v) = css::substitute(v, &s.vars) else {
-                continue;
-            };
-            apply(&mut s, parent, k, &v);
-            if k == "transform" {
-                s.transform_is_css = *spec != 0;
+        // the color and the font first: currentcolor and em resolve against them
+        let first = |k: &str| matches!(k, "color" | "font" | "font-size");
+        for pass in [true, false] {
+            for (k, v, attr) in &decls {
+                if k.starts_with("--") || first(k) != pass {
+                    continue;
+                }
+                let Some(v) = css::substitute(v, &s.vars) else {
+                    continue;
+                };
+                style::apply(&mut s, parent, k, &v, *attr);
+                if k == "transform" {
+                    s.transform_is_css = !attr;
+                }
             }
         }
         s
@@ -634,24 +382,19 @@ impl<'a> Rec<'a> {
         if let Some(v) = anim.get(name) {
             return Some(v.clone());
         }
-        if let Some(st) = el.value().attr("style")
-            && let Some((_, v, _)) = crate::style::parse_decls(st)
-                .into_iter()
-                .find(|d| d.0 == name)
-        {
-            return Some(v);
-        }
         if matches!(
             name,
             "x" | "y" | "width" | "height" | "cx" | "cy" | "r" | "rx" | "ry" | "d"
-        ) && let Some(d) = self
+        ) && let Some((_, v)) = self
             .sheet
-            .matching(el)
+            .matching_decls(el, Pseudo::None)
             .into_iter()
-            .filter(|d| d.3 == name)
-            .max_by_key(|d| (d.0, d.1, d.2))
+            .rfind(|d| d.0 == name)
         {
-            return Some(d.4);
+            return match self.root_style.get() {
+                Some(root) => css::substitute(&v, &root.vars),
+                None => Some(v.into_owned()),
+            };
         }
         el.value().attr(name).map(str::to_string)
     }
@@ -672,8 +415,8 @@ impl<'a> Rec<'a> {
 
     /// The shape's geometry, as LayoutSVGShape sets it up.
     fn geometry(&self, el: &ElementRef, anim: &HashMap<String, String>) -> Option<Geom> {
-        let (vw, vh) = self.viewport;
-        let diag = ((vw as f64 * vw as f64 + vh as f64 * vh as f64) / 2.).sqrt() as f32;
+        let (vw, vh) = self.viewport.get();
+        let diag = self.diagonal();
         let len = |n: &str, b: f32| self.len_attr(el, anim, n, b);
         match el.value().name() {
             "path" => {
@@ -769,23 +512,48 @@ impl<'a> Rec<'a> {
     }
 
     /// The element's own transform: the transform list's animations replace or (additive)
-    /// post-multiply the result so far, starting from the base value.
-    fn own_transform(&self, s: &Style, anim_tf: &[(Aff, bool)]) -> Aff {
-        let base = s
-            .transform
-            .as_deref()
-            .and_then(|t| parse_transform(t, s.transform_is_css))
-            .unwrap_or(Aff::I);
-        anim_tf.iter().fold(
-            base,
-            |acc, (a, additive)| if *additive { acc.mul(a) } else { *a },
-        )
+    /// post-multiply the result so far, starting from the base value. `object` gives the
+    /// element's object bounding box, which only some transforms ask for.
+    fn own_transform(
+        &self,
+        s: &Style,
+        anim_tf: &[(Aff, bool)],
+        object: impl FnOnce() -> Option<RF>,
+    ) -> Aff {
+        let Some(t) = s.transform.as_deref().filter(|t| *t != "none") else {
+            return anim_tf
+                .iter()
+                .fold(Aff::I, |acc, (a, add)| if *add { acc.mul(a) } else { *a });
+        };
+        let (vw, vh) = self.viewport.get();
+        let reference = match s.transform_box {
+            TransformBox::FillBox => object().unwrap_or_default(),
+            TransformBox::ViewBox => RF {
+                x: 0.,
+                y: 0.,
+                w: vw,
+                h: vh,
+            },
+        };
+        let (w, h) = (reference.w, reference.h);
+        let mut base = parse_transform(t, s.transform_is_css, (w, h)).unwrap_or(Aff::I);
+        // the origin is the box's corner unless the page moves it
+        let origin = match s.transform_origin.as_deref() {
+            Some(o) => crate::transform2::origin(Some(o), w, h, s.font_size()),
+            None => (0., 0.),
+        };
+        let (x, y) = (reference.x as f64 + origin.0, reference.y as f64 + origin.1);
+        if (x, y) != (0., 0.) {
+            base = Aff::translate(x, y).mul(&base).mul(&Aff::translate(-x, -y));
+        }
+        anim_tf
+            .iter()
+            .fold(base, |acc, (a, add)| if *add { acc.mul(a) } else { *a })
     }
 
-    /// `ctm` maps the element's parent space to the root's (LocalToAncestorTransform).
-    /// `ctm` maps the element's parent space to the root's, `rel` to the nearest effect's
-    /// (where cc unions chunk bounds for the effect's saveLayer). Returns the drawn
-    /// content's visual rects unioned in that effect space.
+    /// Paints `el`: `ctm` maps its parent's space to the root's (LocalToAncestorTransform),
+    /// `rel` to the nearest effect's, where cc unions chunk bounds for the effect's
+    /// saveLayer.
     fn walk(
         &self,
         el: ElementRef<'a>,
@@ -794,126 +562,70 @@ impl<'a> Rec<'a> {
         rel: &Aff,
         out: &mut Vec<DrawOp>,
         depth: u32,
-    ) -> Option<RF> {
-        if depth > 64 {
-            return None;
-        }
+    ) -> Drawn {
+        self.walk_as(el, None, parent, ctm, rel, out, depth)
+    }
+
+    /// `walk`, for an element a `<use>` draws at `size` when it is Some.
+    #[allow(clippy::too_many_arguments)]
+    fn walk_as(
+        &self,
+        el: ElementRef<'a>,
+        size: Option<UseSize>,
+        parent: &Style,
+        ctm: &Aff,
+        rel: &Aff,
+        out: &mut Vec<DrawOp>,
+        depth: u32,
+    ) -> Drawn {
         let name = el.value().name();
-        if matches!(
-            name,
-            "defs"
-                | "title"
-                | "desc"
-                | "style"
-                | "script"
-                | "symbol"
-                | "linearGradient"
-                | "radialGradient"
-                | "clipPath"
-                | "mask"
-                | "filter"
-                | "pattern"
-                | "marker"
-                | "metadata"
-                | "animate"
-                | "animateTransform"
-                | "animateMotion"
-                | "set"
-                | "foreignObject"
-                | "image"
-        ) {
-            return None;
+        if depth > 64
+            || !matches!(
+                name,
+                "g" | "a"
+                    | "switch"
+                    | "use"
+                    | "svg"
+                    | "symbol"
+                    | "text"
+                    | "path"
+                    | "rect"
+                    | "circle"
+                    | "ellipse"
+                    | "line"
+                    | "polygon"
+                    | "polyline"
+            )
+            || (name == "symbol" && size.is_none())
+        {
+            return Drawn::default();
         }
         let (anim, anim_tf) = self.animations(&el);
         let s = self.style(&el, parent, &anim);
         if s.display_none {
-            return None;
+            return Drawn::default();
         }
-        let own = self.own_transform(&s, &anim_tf);
+        let own = self.own_transform(&s, &anim_tf, || {
+            let mut scratch = Vec::new();
+            self.content(el, size, &s, &anim, ctm, rel, &mut scratch, depth)
+                .object
+        });
         let ctm = ctm.mul(&own);
+        let mask = s
+            .mask
+            .as_deref()
+            .and_then(|id| self.find_id(id))
+            .filter(|e| e.value().name() == "mask");
         // an effect node starts a new bounds space: its own (transformed) space
-        let effect = s.opacity < 1.;
+        let effect = s.opacity < 1. || mask.is_some();
         let rel_own = if effect { Aff::I } else { rel.mul(&own) };
         let mut ops = Vec::new();
-        let mut object_box: Option<RF> = None;
+        let drew = self.content(el, size, &s, &anim, &ctm, &rel_own, &mut ops, depth);
         let mut filter_out: Option<Rect> = None;
-        let mut bounds: Option<RF> = None;
-        let mut acc = |b: Option<RF>| bounds = RF::union_opt(bounds, b);
-        match name {
-            "g" | "a" | "switch" => {
-                for c in el.children().filter_map(ElementRef::wrap) {
-                    acc(self.walk(c, &s, &ctm, &rel_own, &mut ops, depth + 1));
-                }
-            }
-            "use" => {
-                let href = el
-                    .value()
-                    .attr("href")
-                    .or_else(|| el.value().attr("xlink:href"))
-                    .unwrap_or("");
-                if let Some(id) = href.strip_prefix('#')
-                    && let Some(target) = self.find_id(id)
-                {
-                    let (x, y) = (
-                        self.len_attr(&el, &anim, "x", self.viewport.0)
-                            .unwrap_or(0.),
-                        self.len_attr(&el, &anim, "y", self.viewport.1)
-                            .unwrap_or(0.),
-                    );
-                    let t = Aff::translate(x as f64, y as f64);
-                    let (m, r) = (ctm.mul(&t), rel_own.mul(&t));
-                    if target.value().name() == "symbol" {
-                        for c in target.children().filter_map(ElementRef::wrap) {
-                            acc(self.walk(c, &s, &m, &r, &mut ops, depth + 1));
-                        }
-                    } else {
-                        acc(self.walk(target, &s, &m, &r, &mut ops, depth + 1));
-                    }
-                }
-            }
-            "svg" => {
-                // a nested viewport: x/y offset, viewBox mapping, overflow clip not modelled
-                let (vw, vh) = self.viewport;
-                let x = self.len_attr(&el, &anim, "x", vw).unwrap_or(0.);
-                let y = self.len_attr(&el, &anim, "y", vh).unwrap_or(0.);
-                let w = self.len_attr(&el, &anim, "width", vw).unwrap_or(vw);
-                let h = self.len_attr(&el, &anim, "height", vh).unwrap_or(vh);
-                if view_box_disables(&el) {
-                    return None;
-                }
-                let vb = view_box_transform(&el, (w, h));
-                let t = Aff::translate(x as f64, y as f64).mul(&vb);
-                let (m, r) = (ctm.mul(&t), rel_own.mul(&t));
-                for c in el.children().filter_map(ElementRef::wrap) {
-                    acc(self.walk(c, &s, &m, &r, &mut ops, depth + 1));
-                }
-            }
-            "text" => {
-                if let Some(t) = self.text_chunk(&el, &s, &ctm)
-                    && let Some(sink) = self.text
-                {
-                    ops.extend((sink.borrow_mut())(&t));
-                }
-            }
-            _ => {
-                if s.visible
-                    && let Some(g) = self.geometry(&el, &anim)
-                {
-                    // SVGDrawingRecorder: the enclosing rect of the decorated bounding box,
-                    // in the shape's own space
-                    let fill_box = self.fill_box(name, &g);
-                    let vr = self
-                        .shape(&s, name, g, &ctm, &mut ops)
-                        .and_then(|r| r.enclosing());
-                    object_box = fill_box;
-                    acc(vr.map(|r| r.mapped(&rel_own)));
-                }
-            }
-        }
-        // a filter effect (child of the opacity effect): an feGaussianBlur on the source
-        if let Some(id) = &s.filter
+        // a filter effect, a child of the opacity effect
+        if s.filter.is_some()
             && !ops.is_empty()
-            && let Some(f) = self.blur_filter(id, object_box, &ctm, &ops)
+            && let Some(f) = self.filter_op(&s, drew.object, &ctm, &ops)
         {
             if let DrawOp::Filter(fo) = &f {
                 filter_out = Some(fo.output_rect());
@@ -921,242 +633,197 @@ impl<'a> Rec<'a> {
             ops = vec![f];
         }
         // EndEffect: the effect's bounds propagate to the parent effect's space
-        let inner = bounds;
-        let bounds = if effect {
-            bounds.map(|b| b.mapped(&rel.mul(&own)))
-        } else {
-            bounds
+        let drawn = Drawn {
+            visual: if effect {
+                drew.visual.map(|b| b.mapped(&rel.mul(&own)))
+            } else {
+                drew.visual
+            },
+            object: drew.object.map(|b| b.mapped(&own)),
         };
         // an effect with zero opacity draws nothing (cc skips its layer) but its bounds
         // still count
         if ops.is_empty() || s.opacity <= 0. {
-            return bounds;
+            return drawn;
         }
-        if effect {
-            // an effect node: saveLayerAlpha, or cc's PlaybackFoldingIterator folding the
-            // alpha into a single draw. Only a draw recorded straight in the effect's
-            // transform space folds: a child's own transform node or a non-scaling stroke's
-            // save/concat puts more ops between the layer and the draw.
-            let own_space = self.above.mul(&ctm).to_matrix();
-            if let [op] = ops.as_slice()
-                && let DrawOp::Shape(sh) = op
-                && sh.mats.len() == self.prefix.len() + 1
-                && sh.mats.last() == Some(&own_space)
-                && let Some(f) = crate::paint2::fold_alpha(op, s.opacity)
-            {
-                out.extend(self.clipped(&s, &ctm, vec![f]));
-                return bounds;
-            }
-            // SaveLayerAlphaOp's bounds: the union of chunk visual rects in the effect's
-            // space, mapped by the CTM (the device rounds it out)
-            let b = match (inner, filter_out) {
-                // the filter's output rect (FilterOperations::MapRect) feeds the layer
-                (_, Some(fo)) => fo,
-                (Some(l), None) => self.device_rect(&ctm, &l),
-                (None, None) => ops_bounds(&ops),
-            };
-            let layer = DrawOp::Layer(Box::new(crate::paint2::AlphaLayer {
-                alpha: s.opacity,
-                bounds: b,
-                ops,
-                init_previous: false,
-            }));
-            out.extend(self.clipped(&s, &ctm, vec![layer]));
-            return bounds;
+        if let Some(mask) = mask {
+            // the mask is a child effect of the element's own (DstIn), so the opacity
+            // goes with it
+            ops = self.masked(mask, &ctm, drew.object, s.opacity, ops, depth);
+        } else if effect {
+            ops = vec![self.faded(&s, &ctm, drew.visual, filter_out, ops)];
         }
-        out.extend(self.clipped(&s, &ctm, ops));
-        bounds
+        out.extend(self.clipped(&s, &ctm, drew.object, ops, depth));
+        drawn
     }
 
-    /// A path-based `clip-path` (ClipPathClipper::PathBasedClip): the clipPath's shapes in
-    /// the element's user space become a ClipPathOp (anti-aliased) around its painting,
-    /// outside its effects. Clips that need a mask aren't modelled and paint unclipped.
-    fn clipped(&self, s: &Style, ctm: &Aff, ops: Vec<DrawOp>) -> Vec<DrawOp> {
-        let Some(id) = &s.clip_path else { return ops };
-        let Some(cp) = self.find_id(id).filter(|e| e.value().name() == "clipPath") else {
-            return ops;
+    /// An opacity effect: saveLayerAlpha, or cc's PlaybackFoldingIterator folding the
+    /// alpha into a single draw. Only a draw recorded straight in the effect's transform
+    /// space folds: a child's own transform node or a non-scaling stroke's save/concat puts
+    /// more ops between the layer and the draw.
+    fn faded(
+        &self,
+        s: &Style,
+        ctm: &Aff,
+        visual: Option<RF>,
+        filter_out: Option<Rect>,
+        ops: Vec<DrawOp>,
+    ) -> DrawOp {
+        let own_space = self.above.mul(ctm).to_matrix();
+        if let [op] = ops.as_slice()
+            && let DrawOp::Shape(sh) = op
+            && sh.mats.len() == self.prefix.len() + 1
+            && sh.mats.last() == Some(&own_space)
+            && let Some(f) = crate::paint2::fold_alpha(op, s.opacity)
+        {
+            return f;
+        }
+        // SaveLayerAlphaOp's bounds: the union of chunk visual rects in the effect's
+        // space, mapped by the CTM (the device rounds it out)
+        let bounds = match (visual, filter_out) {
+            // the filter's output rect (FilterOperations::MapRect) feeds the layer
+            (_, Some(fo)) => fo,
+            (Some(l), None) => self.device_rect(ctm, &l),
+            (None, None) => ops_bounds(&ops),
         };
-        if cp.value().attr("clipPathUnits") == Some("objectBoundingBox") {
-            eprintln!("svg: objectBoundingBox clip paths are not supported");
-            return ops;
-        }
-        let host = self.style(&cp, s, &HashMap::new());
-        let cp_tf = self.own_transform(&host, &[]);
-        let mut path: Option<crate::raster::Path> = None;
-        // ResourceBoundingBox: the child's visual rect through its transform
-        let mut bbox: Option<RF> = None;
-        // PathToRRect: Blink's paths for <rect rx>, <circle> and <ellipse> are rrects / ovals
-        let mut rrect = false;
-        for c in cp.children().filter_map(ElementRef::wrap) {
-            let (anim, anim_tf) = self.animations(&c);
-            let cs = self.style(&c, &host, &anim);
-            // LayoutSVGResourceClipper: displayed, visible shapes only
-            if cs.display_none || !cs.visible {
-                continue;
-            }
-            let Some(g) = self.geometry(&c, &anim) else {
-                continue;
-            };
-            if path.is_some() {
-                eprintln!("svg: clip paths of several shapes are not supported");
-                return ops;
-            }
-            let name = c.value().name();
-            let t = self.own_transform(&cs, &anim_tf);
-            let keeps_rect =
-                |m: &Aff| (m.0[1] == 0. && m.0[2] == 0.) || (m.0[0] == 0. && m.0[3] == 0.);
-            rrect = (matches!(g, Geom::Oval(_)) || (name == "rect" && matches!(g, Geom::Path(_))))
-                && keeps_rect(&t)
-                && keeps_rect(&cp_tf);
-            bbox = self.fill_box(name, &g).map(|b| b.mapped(&t));
-            let mut p = match g {
-                Geom::Path(p) => p,
-                Geom::Rect(r) => crate::paint2::rrect::rect_path(&r),
-                Geom::Oval(r) => crate::paint2::rrect::oval_path(&r),
-            };
-            // SVGGeometryElement::ToClipPath: the shape's transform, the clip-rule
-            if t != Aff::I {
-                p = path::transformed(&p, &t.to_matrix());
-            }
-            p.fill = cs.clip_rule;
-            path = Some(p);
-        }
-        // a clipPath with no shapes clips everything away
-        let Some(mut p) = path else { return vec![] };
-        if cp_tf != Aff::I {
-            p = path::transformed(&p, &cp_tf.to_matrix());
-        }
-        let mut mats = self.prefix.clone();
-        mats.push(self.above.mul(ctm).to_matrix());
-        // UpdateClipPathClip: a clip node whose rect is the path itself when PathToRRect
-        // sees a rect (SkPath::isRect) or rrect, else the enclosing rect of the clip's
-        // bounding box, with the path on top (cc: ClipRectOp, then ClipPathOp)
-        let op = if let Some(r) = p.as_rect() {
-            crate::paint2::ClipPathOp {
-                mats,
-                rect: Some(r),
-                path: None,
-            }
-        } else if rrect {
-            crate::paint2::ClipPathOp {
-                mats,
-                rect: None,
-                path: Some(p),
-            }
-        } else {
-            let rect = bbox
-                .map(|b| b.mapped(&cp_tf))
-                .and_then(|b| b.enclosing())
-                .map(|b| Rect {
-                    left: b.x,
-                    top: b.y,
-                    right: b.right(),
-                    bottom: b.bottom(),
-                });
-            crate::paint2::ClipPathOp {
-                mats,
-                rect,
-                path: Some(p),
-            }
-        };
-        vec![DrawOp::ClipPath(Box::new(op), ops)]
+        DrawOp::Layer(Box::new(crate::paint2::AlphaLayer {
+            alpha: s.opacity,
+            bounds,
+            ops,
+            init_previous: false,
+        }))
     }
 
-    /// A `<text>` with plain character data and `<tspan>`s that only restyle: its runs
-    /// after white space processing (xml:space), at the element's first x/y.
-    fn text_chunk(&self, el: &ElementRef, s: &Style, ctm: &Aff) -> Option<SvgText> {
-        // the HTML parser files xml:space under the XML namespace as `space`
-        let preserve = el
-            .value()
-            .attrs()
-            .any(|(k, v)| (k == "space" || k == "xml:space") && v == "preserve");
-        let first = |n: &str| {
-            el.value()
-                .attr(n)
-                .and_then(|v| path::numbers(v).first().copied())
-                .unwrap_or(0.)
-        };
-        let mut runs: Vec<(String, Style)> = Vec::new();
-        for c in el.children() {
-            if let Some(t) = c.value().as_text() {
-                runs.push((t.to_string(), s.clone()));
-            } else if let Some(e) = ElementRef::wrap(c) {
-                if e.value().name() != "tspan" {
-                    continue;
+    /// What `el` draws in its own space, under `ctm`: its shape, its text or its children.
+    /// The object bounding box returned is in that space too.
+    #[allow(clippy::too_many_arguments)]
+    fn content(
+        &self,
+        el: ElementRef<'a>,
+        size: Option<UseSize>,
+        s: &Style,
+        anim: &HashMap<String, String>,
+        ctm: &Aff,
+        rel: &Aff,
+        ops: &mut Vec<DrawOp>,
+        depth: u32,
+    ) -> Drawn {
+        let mut drawn = Drawn::default();
+        let kids = || el.children().filter_map(ElementRef::wrap);
+        match el.value().name() {
+            "g" | "a" => {
+                for c in kids() {
+                    drawn.add(self.walk(c, s, ctm, rel, ops, depth + 1));
                 }
-                if ["x", "y", "dx", "dy", "rotate"]
-                    .iter()
-                    .any(|a| e.value().attr(a).is_some())
-                {
-                    eprintln!("svg: positioned tspans are not supported");
-                    return None;
-                }
-                let (anim, _) = self.animations(&e);
-                let ts = self.style(&e, s, &anim);
-                if ts.display_none {
-                    continue;
-                }
-                runs.push((e.text().collect(), ts));
             }
-        }
-        // white space: newlines and tabs become spaces; without xml:space="preserve",
-        // newlines go, runs of spaces collapse and the ends are trimmed
-        let mut out: Vec<(String, crate::paint2::Color)> = Vec::new();
-        let mut prev_space = true;
-        for (text, st) in runs {
-            let mut t = String::new();
-            for ch in text.chars() {
-                let ch = match ch {
-                    '\n' | '\r' if !preserve => continue,
-                    '\n' | '\r' | '\t' => ' ',
-                    c => c,
+            // the first child it can draw
+            "switch" => {
+                for c in kids() {
+                    let d = self.walk(c, s, ctm, rel, ops, depth + 1);
+                    drawn.add(d);
+                    if d.object.is_some() {
+                        break;
+                    }
+                }
+            }
+            "use" => {
+                let Some(target) = href(&el).and_then(|id| self.find_id(id)) else {
+                    return drawn;
                 };
-                if !preserve && ch == ' ' && prev_space {
-                    continue;
+                let (vw, vh) = self.viewport.get();
+                let len = |n: &str, basis: f32| self.len_attr(&el, anim, n, basis);
+                let t = Aff::translate(
+                    len("x", vw).unwrap_or(0.) as f64,
+                    len("y", vh).unwrap_or(0.) as f64,
+                );
+                let size = UseSize {
+                    w: len("width", vw),
+                    h: len("height", vh),
+                };
+                let (m, r) = (ctm.mul(&t), rel.mul(&t));
+                drawn = self
+                    .once(target, || {
+                        self.walk_as(target, Some(size), s, &m, &r, ops, depth + 1)
+                    })
+                    .unwrap_or_default();
+                drawn.object = drawn.object.map(|b| b.mapped(&t));
+            }
+            "svg" | "symbol" => {
+                let (vw, vh) = self.viewport.get();
+                let len = |n: &str, basis: f32| self.len_attr(&el, anim, n, basis);
+                let size = size.unwrap_or_default();
+                let (w, h) = (
+                    size.w.or(len("width", vw)).unwrap_or(vw),
+                    size.h.or(len("height", vh)).unwrap_or(vh),
+                );
+                if view_box_disables(&el) || w <= 0. || h <= 0. {
+                    return drawn;
                 }
-                prev_space = ch == ' ';
-                t.push(ch);
+                let viewport = RF {
+                    x: len("x", vw).unwrap_or(0.),
+                    y: len("y", vh).unwrap_or(0.),
+                    w,
+                    h,
+                };
+                let t = Aff::translate(viewport.x as f64, viewport.y as f64)
+                    .mul(&view_box_transform(&el, (w, h)));
+                let (m, r) = (ctm.mul(&t), rel.mul(&t));
+                let mut inner = Vec::new();
+                let outside = self.viewport.replace(view_box_size(&el).unwrap_or((w, h)));
+                for c in kids() {
+                    drawn.add(self.walk(c, s, &m, &r, &mut inner, depth + 1));
+                }
+                self.viewport.set(outside);
+                drawn.object = drawn.object.map(|b| b.mapped(&t));
+                if inner.is_empty() {
+                    return drawn;
+                }
+                // LayoutSVGViewportContainer clips to its viewport, in its content's space
+                match t.inverse().filter(|_| !s.overflow_visible) {
+                    Some(i) => ops.push(self.clip_rect(&m, &viewport.mapped(&i), inner)),
+                    None => ops.extend(inner),
+                }
             }
-            let Paint::Color(c) = st.fill else { continue };
-            if !st.visible || t.is_empty() {
-                // invisible runs still advance
-                out.push((t, crate::paint2::Color::rgba(0, 0, 0, 0.)));
-                continue;
+            "text" => {
+                if let Some((object, visual)) = self.text(el, s, ctm, ops) {
+                    drawn.object = Some(object);
+                    drawn.visual = visual.enclosing().map(|r| r.mapped(rel));
+                }
             }
-            let a = c[3] * st.fill_opacity;
-            out.push((
-                t,
-                crate::paint2::Color::rgba(
-                    (c[0] * 255.).round() as u8,
-                    (c[1] * 255.).round() as u8,
-                    (c[2] * 255.).round() as u8,
-                    a,
-                ),
-            ));
+            name => {
+                if let Some(g) = self.geometry(&el, anim) {
+                    drawn.object = self.fill_box(name, &g);
+                    if s.visible {
+                        let dash = dash_scale(&el, s, &g);
+                        // SVGDrawingRecorder: the enclosing rect of the decorated bounding
+                        // box, in the shape's own space
+                        drawn.visual = self
+                            .shape(s, name, g, dash, ctm, ops)
+                            .and_then(|r| r.enclosing())
+                            .map(|r| r.mapped(rel));
+                    }
+                }
+            }
         }
-        if !preserve && let Some(last) = out.last_mut() {
-            while last.0.ends_with(' ') {
-                last.0.pop();
-            }
+        drawn
+    }
+
+    /// Runs `f` for a `<use>` target or a resource, unless it is being drawn already: one
+    /// that reaches itself is an error and draws nothing.
+    fn once<R>(&self, el: ElementRef<'a>, f: impl FnOnce() -> R) -> Option<R> {
+        if self.active.borrow().contains(&el.id()) {
+            return None;
         }
-        let families = crate::value::split_top(&s.font_family, ',')
-            .iter()
-            .map(|f| f.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
-            .collect();
-        let mut mats = self.prefix.clone();
-        mats.push(self.above.mul(ctm).to_matrix());
-        let layer_ctm = [ctm.0[0], ctm.0[1], ctm.0[2], ctm.0[3]];
-        Some(SvgText {
-            runs: out,
-            x: first("x"),
-            y: first("y"),
-            families,
-            size: s.font_size,
-            weight: s.font_weight,
-            anchor: s.text_anchor.clone(),
-            mats,
-            layer_ctm,
-        })
+        self.active.borrow_mut().push(el.id());
+        let r = f();
+        self.active.borrow_mut().pop();
+        Some(r)
+    }
+
+    /// The diagonal percentages of a length with no direction are of.
+    fn diagonal(&self) -> f32 {
+        let (w, h) = self.viewport.get();
+        ((w as f64 * w as f64 + h as f64 * h as f64) / 2.).sqrt() as f32
     }
 
     /// The shape's fill bounding box (its object bounding box).
@@ -1170,296 +837,29 @@ impl<'a> Rec<'a> {
         }
     }
 
-    /// `filter: url(#id)` when the filter is a single feGaussianBlur of SourceGraphic: a
-    /// saveLayer with SkImageFilters::Blur at the CTM's scale, cropped to the filter region
-    /// (objectBoundingBox units by default: -10%/-10%/120%/120%).
-    fn blur_filter(
-        &self,
-        id: &str,
-        object_box: Option<RF>,
-        ctm: &Aff,
-        ops: &[DrawOp],
-    ) -> Option<DrawOp> {
-        let f = self.find_id(id).filter(|e| e.value().name() == "filter")?;
-        let prims: Vec<ElementRef> = f.children().filter_map(ElementRef::wrap).collect();
-        let [blur] = prims.as_slice() else {
-            return None;
-        };
-        if blur.value().name() != "feGaussianBlur"
-            || blur
-                .value()
-                .attr("in")
-                .is_some_and(|i| i != "SourceGraphic")
-        {
-            return None;
-        }
-        let sd: Vec<f32> = blur
-            .value()
-            .attr("stdDeviation")
-            .map(path::numbers)
-            .unwrap_or_default();
-        let (sx, sy) = match sd[..] {
-            [a] => (a, a),
-            [a, b] => (a, b),
-            _ => (0., 0.),
-        };
-        let user = f.value().attr("filterUnits") == Some("userSpaceOnUse");
-        let frac = |k: &str, d: f32, base: f32, size: f32| -> f32 {
-            match f.value().attr(k).and_then(length) {
-                Some(Len::Pct(p)) if !user => base + p / 100. * size,
-                Some(l) if !user => base + l.resolve(1.) * size,
-                Some(l) => l.resolve(size),
-                None if user => base + d * size,
-                None => base + d * size,
-            }
-        };
-        let region = if user {
-            let (vw, vh) = self.viewport;
-            RF {
-                x: frac("x", -0.1, 0., vw),
-                y: frac("y", -0.1, 0., vh),
-                w: frac("width", 1.2, 0., vw),
-                h: frac("height", 1.2, 0., vh),
-            }
-        } else {
-            let b = object_box?;
-            RF {
-                x: frac("x", -0.1, b.x, b.w),
-                y: frac("y", -0.1, b.y, b.h),
-                w: frac("width", 1.2, 0., b.w),
-                h: frac("height", 1.2, 0., b.h),
-            }
-        };
-        let crop = self.device_rect(ctm, &region);
-        // the CTM's scale carries the user-space deviation to the device
-        let m = self.prefix_aff.mul(&self.above.mul(ctm));
-        let v = &m.0;
-        let scale = ((v[0] * v[3] - v[1] * v[2]).abs().sqrt()) as f32;
-        let sigma = (sx.max(sy)) * scale;
-        let bounds = ops_bounds(ops);
-        let kind = crate::paint2::filter::Kind::Blur { sigma, crop };
-        Some(DrawOp::Filter(Box::new(
-            crate::paint2::filter::FilterOp::new(kind, bounds, ops.to_vec()),
-        )))
-    }
-
     fn find_id(&self, id: &str) -> Option<ElementRef<'a>> {
-        let ids = self.ids.get_or_init(|| {
-            let mut m = HashMap::new();
-            for e in self.root.descendants().filter_map(ElementRef::wrap) {
-                if let Some(i) = e.value().id() {
-                    m.entry(i).or_insert(e);
-                }
-            }
-            m
-        });
-        ids.get(id).copied()
+        self.ids.find(self.root, id)
     }
 
-    fn resolve_paint(&self, p: &Paint, color: Rgba) -> Option<Server<'a>> {
-        match p {
-            Paint::None => None,
-            Paint::Color(c) => Some(Server::Color(*c)),
-            Paint::Current => Some(Server::Color(color)),
-            Paint::Url(id, fb) => match self.find_id(id) {
-                // SVGResources: a gradient element is the paint server; anything else (or a
-                // missing one) falls back
-                Some(e) if matches!(e.value().name(), "linearGradient") => Some(Server::Linear(e)),
-                Some(e) if e.value().name() == "pattern" => Some(Server::Pattern(e)),
-                _ => fb.as_deref().and_then(|f| self.resolve_paint(f, color)),
-            },
+    /// The style the children of a resource element (`<mask>`, `<pattern>`, a gradient)
+    /// inherit: the element's own, down from its `<svg>`. One in another `<svg>` of the
+    /// page takes this `<svg>`'s place in it.
+    fn resource_style(&self, el: &ElementRef<'a>) -> Option<Style> {
+        let mut chain: Vec<ElementRef> = el
+            .ancestors()
+            .filter_map(ElementRef::wrap)
+            .take_while(|a| a.id() != self.root.id())
+            .collect();
+        chain.reverse();
+        // from the outermost <svg> in: the HTML around it is the page's
+        if let Some(i) = chain.iter().position(|a| a.value().name() == "svg") {
+            chain.drain(..i);
         }
-    }
-
-    /// The paint for a shape: the color (alpha times `opacity`), or a gradient shader whose
-    /// local matrix maps gradient space to the device (before the tile translate).
-    fn paint_for(
-        &self,
-        server: &Server<'a>,
-        opacity: f32,
-        bbox: RF,
-        mats: &[Matrix],
-    ) -> Option<(
-        crate::paint2::Color,
-        Option<std::sync::Arc<crate::paint2::Shader>>,
-    )> {
-        match server {
-            Server::Color(c) => {
-                let mut color = css::to_paint(*c);
-                color.a = c[3] * opacity;
-                Some((color, None))
-            }
-            Server::Linear(e) => {
-                let g = self.linear_gradient(*e, bbox)?;
-                let mut m = Matrix::translate(0., 0.);
-                for p in mats {
-                    m = crate::paint2::shape::m44_concat(&m, p);
-                }
-                let (p0, p1, offs, cols, alphas, repeat, gt) = g;
-                let local = crate::paint2::shape::m44_concat(&m, &gt.to_matrix());
-                let sh = crate::paint2::gradient::Shader::svg_linear(
-                    p0, p1, &offs, &cols, &alphas, repeat, local,
-                );
-                let color = crate::paint2::Color {
-                    a: opacity,
-                    ..crate::paint2::Color::rgb(0, 0, 0)
-                };
-                Some((
-                    color,
-                    Some(std::sync::Arc::new(crate::paint2::Shader::Gradient(sh))),
-                ))
-            }
-            Server::Pattern(e) => {
-                let sh = self.pattern_shader(*e, bbox, mats)?;
-                // SVGObjectPainter::ApplyPaintResource: black, the alpha quantized to 8 bits
-                let a = (opacity.clamp(0., 1.) * 255.).round() / 255.;
-                Some((
-                    crate::paint2::Color {
-                        a,
-                        ..crate::paint2::Color::rgb(0, 0, 0)
-                    },
-                    Some(std::sync::Arc::new(sh)),
-                ))
-            }
+        let mut s = self.root_style.get()?.clone();
+        for a in chain.iter().chain(std::iter::once(el)) {
+            s = self.style(a, &s, &self.animations(a).0);
         }
-    }
-
-    /// SVGLinearGradientElement::CollectGradientAttributes (following href) and
-    /// LayoutSVGResourceLinearGradient: end points, stops (SVGGradientElement::BuildStops:
-    /// offsets clamped to [0, 1] and kept monotonic), spread, and the gradient-space
-    /// matrix (the bounding box mapping for objectBoundingBox, then gradientTransform).
-    #[allow(clippy::type_complexity)]
-    fn linear_gradient(
-        &self,
-        el: ElementRef<'a>,
-        bbox: RF,
-    ) -> Option<(
-        (f32, f32),
-        (f32, f32),
-        Vec<f32>,
-        Vec<crate::paint2::Color>,
-        Vec<f32>,
-        bool,
-        Aff,
-    )> {
-        let mut attrs: HashMap<&str, String> = HashMap::new();
-        let mut stops: Option<ElementRef> = None;
-        let mut cur = Some(el);
-        let mut depth = 0;
-        while let Some(e) = cur {
-            for k in [
-                "x1",
-                "y1",
-                "x2",
-                "y2",
-                "gradientUnits",
-                "gradientTransform",
-                "spreadMethod",
-            ] {
-                if !attrs.contains_key(k)
-                    && let Some(v) = e.value().attr(k)
-                {
-                    attrs.insert(k, v.to_string());
-                }
-            }
-            if stops.is_none()
-                && e.children()
-                    .filter_map(ElementRef::wrap)
-                    .any(|c| c.value().name() == "stop")
-            {
-                stops = Some(e);
-            }
-            depth += 1;
-            let href = e
-                .value()
-                .attr("href")
-                .or_else(|| e.value().attr("xlink:href"))
-                .and_then(|h| h.strip_prefix('#'));
-            cur = if depth < 16 {
-                href.and_then(|id| self.find_id(id))
-                    .filter(|t| t.value().name().ends_with("Gradient"))
-            } else {
-                None
-            };
-        }
-        let bbox_units = attrs.get("gradientUnits").map(String::as_str) != Some("userSpaceOnUse");
-        if bbox_units && bbox.is_empty() {
-            return None;
-        }
-        let coord = |k: &str, default: f32, basis: f32| -> f32 {
-            let Some(v) = attrs.get(k) else {
-                return default;
-            };
-            match length(v) {
-                Some(Len::Pct(p)) if bbox_units => p / 100.,
-                Some(l) if bbox_units => l.resolve(1.),
-                Some(l) => l.resolve(basis),
-                None => default,
-            }
-        };
-        let (vw, vh) = self.viewport;
-        let full = if bbox_units { 1. } else { vw };
-        let p0 = (coord("x1", 0., vw), coord("y1", 0., vh));
-        let p1 = (coord("x2", full, vw), coord("y2", 0., vh));
-        let (mut offs, mut cols, mut alphas) = (vec![], vec![], vec![]);
-        if let Some(st) = stops {
-            for stop in st
-                .children()
-                .filter_map(ElementRef::wrap)
-                .filter(|c| c.value().name() == "stop")
-            {
-                let mut decl: HashMap<String, String> = HashMap::new();
-                for k in ["offset", "stop-color", "stop-opacity"] {
-                    if let Some(v) = stop.value().attr(k) {
-                        decl.insert(k.to_string(), v.to_string());
-                    }
-                }
-                if let Some(sty) = stop.value().attr("style") {
-                    for (k, v, _) in crate::style::parse_decls(sty) {
-                        decl.insert(k, v);
-                    }
-                }
-                let off = decl
-                    .get("offset")
-                    .and_then(|v| css::numeric(v))
-                    .map(|n| match n {
-                        Num::Pct(p) => p as f32 / 100.,
-                        Num::Number(x) => x as f32,
-                        _ => 0.,
-                    });
-                let prev = offs.last().copied().unwrap_or(0f32);
-                offs.push(off.unwrap_or(0.).clamp(0., 1.).max(prev));
-                let c = decl
-                    .get("stop-color")
-                    .and_then(|v| css::color(v, [0., 0., 0., 1.]))
-                    .unwrap_or([0., 0., 0., 1.]);
-                let o = decl
-                    .get("stop-opacity")
-                    .and_then(|v| opacity_value(v))
-                    .unwrap_or(1.);
-                let mut pc = css::to_paint(c);
-                // StopColorIncludingOpacity: the color's (parsed) alpha times stop-opacity
-                alphas.push(pc.css_alpha() * o);
-                pc.a = c[3] * o;
-                cols.push(pc);
-            }
-        }
-        if offs.is_empty() {
-            return None;
-        }
-        let repeat = attrs.get("spreadMethod").map(String::as_str) == Some("repeat");
-        let gt = attrs
-            .get("gradientTransform")
-            .and_then(|t| parse_transform(t, false))
-            .unwrap_or(Aff::I);
-        let m = if bbox_units {
-            Aff::translate(bbox.x as f64, bbox.y as f64)
-                .mul(&Aff::scale(bbox.w as f64, bbox.h as f64))
-                .mul(&gt)
-        } else {
-            gt
-        };
-        Some((p0, p1, offs, cols, alphas, repeat, m))
+        Some(s)
     }
 
     /// SVGShapePainter::PaintShape: the fill, then the stroke. `root` maps the shape to
@@ -1470,11 +870,12 @@ impl<'a> Rec<'a> {
         s: &Style,
         kind: &str,
         g: Geom,
+        dash: f32,
         root: &Aff,
         out: &mut Vec<DrawOp>,
     ) -> Option<RF> {
         let n = out.len();
-        let decorated = self.shape_ops(s, kind, g, root, out);
+        let decorated = self.shape_ops(s, kind, g, dash, root, out);
         (out.len() > n).then_some(decorated).flatten()
     }
 
@@ -1483,11 +884,11 @@ impl<'a> Rec<'a> {
         s: &Style,
         kind: &str,
         g: Geom,
+        dash: f32,
         root: &Aff,
         out: &mut Vec<DrawOp>,
     ) -> Option<RF> {
-        let (vw, vh) = self.viewport;
-        let diag = ((vw as f64 * vw as f64 + vh as f64 * vh as f64) / 2.).sqrt() as f32;
+        let diag = self.diagonal();
         // the property tree's transforms, composed in double, handed to cc in float
         let chain = self.above.mul(root);
         let mut mats = self.prefix.clone();
@@ -1504,25 +905,34 @@ impl<'a> Rec<'a> {
             }
             _ => RF::from_ltrb(local),
         };
-        let has_stroke = self.resolve_paint(&s.stroke, s.color).is_some();
-        let mut decorated = fill_box;
-        if let Some(server) = self.resolve_paint(&s.fill, s.color)
-            && let Some((color, shader)) = self.paint_for(&server, s.fill_opacity, fill_box, &mats)
-        {
+        let fill = if s.silhouette {
+            Some((Server::Color([0., 0., 0., 1.]), 1., s.clip_rule))
+        } else {
+            self.resolve_paint(&s.fill, s.color)
+                .map(|server| (server, s.fill_opacity, s.fill_rule))
+        };
+        let fill = fill.and_then(|(server, opacity, rule)| {
+            let (color, shader) = self.paint_for(&server, opacity, fill_box, &mats)?;
             let mut geom = g.clone();
             if let Geom::Path(p) = &mut geom {
-                p.fill = s.fill_rule;
+                p.fill = rule;
             }
-            let bounds = self.device_bounds(&chain, &local, 0.);
-            out.push(DrawOp::Shape(Box::new(ShapeOp {
+            Some(DrawOp::Shape(Box::new(ShapeOp {
                 mats: mats.clone(),
                 geom,
                 color,
                 shader,
                 stroke: None,
-                bounds,
-            })));
+                bounds: self.device_bounds(&chain, &local, 0.),
+            })))
+        });
+        if s.silhouette {
+            out.extend(fill);
+            return Some(fill_box);
         }
+        let has_stroke = self.resolve_paint(&s.stroke, s.color).is_some();
+        let mut decorated = fill_box;
+        let mut stroke = None;
         let width = s.stroke_width.resolve(diag);
         // ApproximateStrokeBoundingBox: half the width, scaled for miters and square caps
         // where the geometry can have them
@@ -1548,33 +958,11 @@ impl<'a> Rec<'a> {
         if has_stroke && !s.non_scaling_stroke {
             decorated = approx(fill_box);
         }
-        if width > 0.
+        if let Some((st, dash)) = self.stroke_style(s, dash)
             && let Some(server) = self.resolve_paint(&s.stroke, s.color)
             && let Some((color, shader)) =
                 self.paint_for(&server, s.stroke_opacity, fill_box, &mats)
         {
-            let st = StrokeStyle {
-                width,
-                miter_limit: s.miter,
-                cap: s.cap,
-                join: s.join,
-            };
-            // ResolveSVGDashArray: none when empty, negative or all zero; odd lists repeat
-            let dash = s.dasharray.as_ref().and_then(|d| {
-                let v: Vec<f32> = d.iter().map(|l| l.resolve(diag)).collect();
-                if v.is_empty() || v.iter().any(|x| *x < 0.) || v.iter().all(|x| *x == 0.) {
-                    return None;
-                }
-                let n = if v.len().is_multiple_of(2) {
-                    v.len()
-                } else {
-                    v.len() * 2
-                };
-                Some(Dash {
-                    intervals: (0..n).map(|i| v[i % v.len()]).collect(),
-                    phase: s.dashoffset.resolve(diag),
-                })
-            });
             let extent = width
                 * if s.join == Join::Miter {
                     s.miter.max(1.)
@@ -1593,6 +981,7 @@ impl<'a> Rec<'a> {
                     t = t.mul(&Aff::scale(sx as f64, sy as f64));
                 }
                 let Some(inv) = t.inverse() else {
+                    out.extend(fill);
                     return Some(decorated);
                 };
                 let lp = match &g {
@@ -1612,7 +1001,7 @@ impl<'a> Rec<'a> {
                 // CalculateNonScalingStrokeBoundingBox
                 decorated = RF::union(fill_box, approx(RF::from_ltrb(b)).mapped(&inv));
                 let bounds = self.device_bounds(&full, &b, extent);
-                out.push(DrawOp::Shape(Box::new(ShapeOp {
+                stroke = Some(DrawOp::Shape(Box::new(ShapeOp {
                     mats: m2,
                     geom: Geom::Path(dev),
                     color,
@@ -1622,7 +1011,7 @@ impl<'a> Rec<'a> {
                 })));
             } else {
                 let bounds = self.device_bounds(&chain, &local, extent);
-                out.push(DrawOp::Shape(Box::new(ShapeOp {
+                stroke = Some(DrawOp::Shape(Box::new(ShapeOp {
                     mats,
                     geom: g,
                     color,
@@ -1632,7 +1021,46 @@ impl<'a> Rec<'a> {
                 })));
             }
         }
+        if s.stroke_first {
+            out.extend(stroke);
+            out.extend(fill);
+        } else {
+            out.extend(fill);
+            out.extend(stroke);
+        }
         Some(decorated)
+    }
+
+    /// The stroke's geometry and its dashes, times `scale`; None when it has no width.
+    fn stroke_style(&self, s: &Style, scale: f32) -> Option<(StrokeStyle, Option<Dash>)> {
+        let diag = self.diagonal();
+        let width = s.stroke_width.resolve(diag);
+        if width <= 0. {
+            return None;
+        }
+        // ResolveSVGDashArray: none when empty, negative or all zero; odd lists repeat
+        let dash = s.dasharray.as_ref().and_then(|d| {
+            let v: Vec<f32> = d.iter().map(|l| l.resolve(diag)).collect();
+            if v.is_empty() || v.iter().any(|x| *x < 0.) || v.iter().all(|x| *x == 0.) {
+                return None;
+            }
+            let n = if v.len().is_multiple_of(2) {
+                v.len()
+            } else {
+                v.len() * 2
+            };
+            Some(Dash {
+                intervals: (0..n).map(|i| v[i % v.len()] * scale).collect(),
+                phase: s.dashoffset.resolve(diag) * scale,
+            })
+        });
+        let style = StrokeStyle {
+            width,
+            miter_limit: s.miter,
+            cap: s.cap,
+            join: s.join,
+        };
+        Some((style, dash))
     }
 
     /// A rect in the root's space under `ctm`, mapped to the device by the float matrices
@@ -1687,15 +1115,8 @@ impl<'a> Rec<'a> {
     }
 }
 
-/// A resolved paint: a color or a paint server element.
-enum Server<'a> {
-    Color(Rgba),
-    Linear(ElementRef<'a>),
-    Pattern(ElementRef<'a>),
-}
-
 /// gfx::RectF: origin and size in float, right/bottom derived.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct RF {
     x: f32,
     y: f32,
@@ -1737,6 +1158,16 @@ impl RF {
             bottom: a.bottom().max(b.bottom()),
         })
     }
+    /// RectF::UnionEvenIfEmpty: a line's box counts too
+    fn union_even_if_empty(a: RF, b: RF) -> RF {
+        let (l, t) = (a.x.min(b.x), a.y.min(b.y));
+        RF {
+            x: l,
+            y: t,
+            w: a.right().max(b.right()) - l,
+            h: a.bottom().max(b.bottom()) - t,
+        }
+    }
     fn union_opt(a: Option<RF>, b: Option<RF>) -> Option<RF> {
         match (a, b) {
             (Some(a), Some(b)) => Some(RF::union(a, b)),
@@ -1761,6 +1192,17 @@ impl RF {
             self.right().ceil(),
             self.bottom().ceil(),
         );
+        (r > l && b > t).then_some(RF {
+            x: l,
+            y: t,
+            w: r - l,
+            h: b - t,
+        })
+    }
+    /// What two rects share.
+    fn common(&self, o: &RF) -> Option<RF> {
+        let (l, t) = (self.x.max(o.x), self.y.max(o.y));
+        let (r, b) = (self.right().min(o.right()), self.bottom().min(o.bottom()));
         (r > l && b > t).then_some(RF {
             x: l,
             y: t,
@@ -1809,6 +1251,26 @@ fn union(a: Rect, b: Rect) -> Rect {
     }
 }
 
+/// What a unit of dash measures along the shape (SVGGeometryElement::PathLengthScaleFactor):
+/// its real length over the one `pathLength` gives it.
+fn dash_scale(el: &ElementRef, s: &Style, g: &Geom) -> f32 {
+    let author = el
+        .value()
+        .attr("pathLength")
+        .and_then(|v| v.trim().parse::<f32>().ok())
+        .filter(|v| *v >= 0. && s.dasharray.is_some());
+    let Some(author) = author else { return 1. };
+    let length = match g {
+        Geom::Path(p) => crate::paint2::dash::length(p),
+        Geom::Rect(r) => crate::paint2::dash::length(&crate::paint2::rrect::rect_path(r)),
+        Geom::Oval(r) => crate::paint2::dash::length(&crate::paint2::rrect::oval_path(r)),
+    };
+    if length == 0. {
+        return 0.;
+    }
+    (length / author).min(f32::MAX)
+}
+
 /// The union of what ops can touch: a saveLayerAlpha's bounds.
 fn ops_bounds(ops: &[DrawOp]) -> Rect {
     let mut r: Option<Rect> = None;
@@ -1817,7 +1279,11 @@ fn ops_bounds(ops: &[DrawOp]) -> Rect {
             DrawOp::Shape(s) => s.bounds,
             DrawOp::Layer(l) => l.bounds,
             DrawOp::Clip(crate::paint2::rrect::RRect { rect: b, .. }, _) => *b,
-            _ => continue,
+            DrawOp::Filter(f) => f.output_rect(),
+            op => match crate::paint2::op_bounds(op) {
+                Some(b) => b,
+                None => continue,
+            },
         };
         r = Some(r.map_or(b, |a| union(a, b)));
     }
@@ -1838,6 +1304,12 @@ fn view_box_disables(el: &ElementRef) -> bool {
         .attr("viewBox")
         .map(path::numbers)
         .is_some_and(|v| v.len() == 4 && (v[2] <= 0. || v[3] <= 0.))
+}
+
+/// The size of the element's viewBox, which percentages inside it are of.
+fn view_box_size(el: &ElementRef) -> Option<(f32, f32)> {
+    let vb = path::numbers(el.value().attr("viewBox")?);
+    (vb.len() == 4 && vb[2] > 0. && vb[3] > 0.).then(|| (vb[2], vb[3]))
 }
 
 fn view_box_transform(el: &ElementRef, viewport: (f32, f32)) -> Aff {
@@ -1933,50 +1405,60 @@ fn view_box_to_view(vb: [f32; 4], par: &str, viewport: (f32, f32)) -> Aff {
     Aff::scale(s, s).mul(&Aff::translate(-lx, ty))
 }
 
-/// The root's children painted; `above` is the chain above the root's local space.
-#[allow(clippy::too_many_arguments)]
-fn record_root<'a>(
-    root: ElementRef<'a>,
-    sheet: &'a Sheet,
+/// Where a root `<svg>` is painted: the transforms above it and what it draws with.
+struct Place<'a> {
     prefix: Vec<Matrix>,
     prefix_aff: Aff,
+    /// the chain above the root's local space
     above: Aff,
     viewport: (f32, f32),
     container_scale: (f32, f32),
-    host: Style,
-    text: Option<&'a TextSink<'a>>,
-    time_ms: f64,
+    host_style: Style,
+    host: Option<&'a HostCell<'a>>,
+    /// an image document, whose root stands in for a missing viewBox
     image: bool,
-) -> Vec<DrawOp> {
+}
+
+/// The root's children painted, and whether it shows what overflows it.
+fn record_root<'a>(
+    root: ElementRef<'a>,
+    sheet: &'a Stylesheet,
+    ids: &'a Ids,
+    place: Place<'a>,
+    time_ms: f64,
+) -> (Vec<DrawOp>, bool) {
+    let Place {
+        viewport, image, ..
+    } = place;
     // percentages resolve against the viewBox, a synthesized one included; the container
     // size only maps it to the output
-    let rec_viewport = if image {
-        synthesized_view_box(&root).unwrap_or(viewport)
-    } else {
-        viewport
-    };
+    let inner = view_box_size(&root)
+        .or_else(|| synthesized_view_box(&root).filter(|_| image))
+        .unwrap_or(viewport);
     let rec = Rec {
         sheet,
         root,
-        prefix,
-        prefix_aff,
-        viewport: rec_viewport,
-        above,
-        container_scale,
-        text,
-        ids: Default::default(),
+        prefix: place.prefix,
+        prefix_aff: place.prefix_aff,
+        viewport: Cell::new(inner),
+        above: place.above,
+        container_scale: place.container_scale,
+        host: place.host,
+        ids,
         root_style: Default::default(),
+        active: Default::default(),
         pattern_depth: 0,
         time_ms,
     };
     let (anim, _) = rec.animations(&root);
-    let s = rec.style(&root, &host, &anim);
-    let _ = rec.root_style.set(s.clone());
-    if s.display_none {
-        return vec![];
+    let mut s = rec.style(&root, &place.host_style, &anim);
+    if !image {
+        // the page computed the root's own text properties already
+        s.text = place.host_style.text.clone();
     }
-    if view_box_disables(&root) {
-        return vec![];
+    let _ = rec.root_style.set(s.clone());
+    if s.display_none || view_box_disables(&root) {
+        return (vec![], false);
     }
     let ctm = if image {
         image_view_box_transform(&root, viewport)
@@ -1987,49 +1469,50 @@ fn record_root<'a>(
     for c in root.children().filter_map(ElementRef::wrap) {
         rec.walk(c, &s, &ctm, &ctm, &mut ops, 0);
     }
-    if s.opacity < 1. && !ops.is_empty() {
+    if s.opacity < 1. && !ops.is_empty() && image {
         let b = ops_bounds(&ops);
-        return vec![DrawOp::Layer(Box::new(crate::paint2::AlphaLayer {
+        ops = vec![DrawOp::Layer(Box::new(crate::paint2::AlphaLayer {
             alpha: s.opacity,
             bounds: b,
             ops,
             init_previous: false,
         }))];
     }
-    ops
+    (ops, s.overflow_visible)
 }
 
-/// An inline `<svg>`: `content` is its pixel-snapped content box in page pixels; the root
-/// clips to it (overflow: hidden). `color` and `vars` come from the HTML parent; its
-/// animations run on the page's clock (`time_ms`).
-pub fn record_inline(
-    el: ElementRef,
-    sheet: &Sheet,
+/// An inline `<svg>` of a page: `content` is its pixel-snapped content box in page pixels,
+/// `style` its computed style; its animations run on the page's clock (`time_ms`).
+pub fn record_inline<'a>(
+    el: ElementRef<'a>,
+    sheet: &'a Stylesheet,
+    ids: &'a Ids,
     content: Rect,
-    color: Rgba,
-    vars: HashMap<String, String>,
+    style: &Computed,
+    host: &'a HostCell<'a>,
     time_ms: f64,
 ) -> Vec<DrawOp> {
     let (w, h) = (content.right - content.left, content.bottom - content.top);
     if w <= 0. || h <= 0. {
         return vec![];
     }
-    let above = Aff::translate(content.left as f64, content.top as f64);
-    let host = Style::initial(color, vars);
-    let ops = record_root(
-        el,
-        sheet,
-        vec![],
-        Aff::I,
-        above,
-        (w, h),
-        (1., 1.),
-        host,
-        None,
-        time_ms,
-        false,
-    );
-    if ops.is_empty() {
+    // an inline <svg> is an atomic box: the decorations around it don't reach its text
+    let mut text = style.clone();
+    text.deco_line = 0;
+    let c = style.color;
+    let vars = Rc::new(style.vars.to_map());
+    let place = Place {
+        prefix: vec![],
+        prefix_aff: Aff::I,
+        above: Aff::translate(content.left as f64, content.top as f64),
+        viewport: (w, h),
+        container_scale: (1., 1.),
+        host_style: Style::initial([c.r, c.g, c.b, c.a], vars, Rc::new(text)),
+        host: Some(host),
+        image: false,
+    };
+    let (ops, overflows) = record_root(el, sheet, ids, place, time_ms);
+    if ops.is_empty() || overflows {
         return ops;
     }
     vec![DrawOp::Clip(
@@ -2039,17 +1522,8 @@ pub fn record_inline(
 }
 
 /// What the animations under `root` (an `<svg>`) do after `time_ms`.
-pub fn activity(root: ElementRef, sheet: &Sheet, time_ms: f64) -> smil::Act {
-    let decls = |e: &ElementRef| -> Vec<(String, String)> {
-        let mut d = sheet.matching(e);
-        if let Some(st) = e.value().attr("style") {
-            for (k, v, imp) in crate::style::parse_decls(st) {
-                d.push((imp as u32, u32::MAX - 1, usize::MAX - 1, k, v));
-            }
-        }
-        d.sort_by_key(|a| (a.0, a.1, a.2));
-        d.into_iter().map(|x| (x.3, x.4)).collect()
-    };
+pub fn activity(root: ElementRef, sheet: &Stylesheet, time_ms: f64) -> smil::Act {
+    let decls = |e: &ElementRef| sheet.matching(e, Pseudo::None);
     smil::subtree_activity(&root, &decls, &sheet.keyframes, time_ms)
 }
 
@@ -2065,7 +1539,8 @@ pub fn style_sources(root: ElementRef) -> Vec<String> {
 /// An SVG document loaded as an image.
 pub struct Document {
     html: Html,
-    sheet: Sheet,
+    sheet: Stylesheet,
+    ids: Ids,
 }
 
 impl Document {
@@ -2077,9 +1552,18 @@ impl Document {
         let html = Html::parse_document(&text);
         let sheet = {
             let root = html.select(&scraper::Selector::parse("svg").ok()?).next()?;
-            Sheet::parse(&style_sources(root))
+            let mut sheet = Stylesheet::parse(&style_sources(root));
+            // media queries see the image's own size
+            sheet.viewport = synthesized_view_box(&root)
+                .or_else(|| view_box_size(&root))
+                .unwrap_or((300., 150.));
+            sheet
         };
-        Some(Document { html, sheet })
+        Some(Document {
+            html,
+            sheet,
+            ids: Ids::default(),
+        })
     }
 
     fn root(&self) -> Option<ElementRef<'_>> {
@@ -2102,9 +1586,9 @@ impl Document {
         &'a self,
         dst: Rect,
         container: (f32, f32),
-        text: Option<&'a TextSink<'a>>,
+        host: Option<&'a HostCell<'a>>,
     ) -> Vec<DrawOp> {
-        self.record_at(dst, container, text, 0.)
+        self.record_at(dst, container, host, 0.)
     }
 
     /// `record` with the document's animations at `time_ms`. Chrome starts an image
@@ -2114,7 +1598,7 @@ impl Document {
         &'a self,
         dst: Rect,
         container: (f32, f32),
-        text: Option<&'a TextSink<'a>>,
+        host: Option<&'a HostCell<'a>>,
         time_ms: f64,
     ) -> Vec<DrawOp> {
         let Some(root) = self.root() else {
@@ -2148,20 +1632,21 @@ impl Document {
         let lu = |v: f32| (v * 64.).floor() / 64.;
         let (sw, sh) = (lu(cw), lu(ch));
         let above = Aff::scale((sw.round() / sw) as f64, (sh.round() / sh) as f64);
-        let host = Style::initial([0., 0., 0., 1.], HashMap::new());
-        let ops = record_root(
-            root,
-            &self.sheet,
-            vec![to_dst],
-            to_dst_aff,
+        let place = Place {
+            prefix: vec![to_dst],
+            prefix_aff: to_dst_aff,
             above,
-            (sw, sh),
+            viewport: (sw, sh),
             container_scale,
+            host_style: Style::initial(
+                [0., 0., 0., 1.],
+                Default::default(),
+                Rc::new(Computed::root()),
+            ),
             host,
-            text,
-            time_ms,
-            true,
-        );
+            image: true,
+        };
+        let (ops, _) = record_root(root, &self.sheet, &self.ids, place, time_ms);
         if ops.is_empty() {
             return ops;
         }
@@ -2303,9 +1788,9 @@ mod tests {
 
     #[test]
     fn transforms_compose_left_to_right() {
-        let m = parse_transform("translate(10 20) scale(2)", false).unwrap();
+        let m = parse_transform("translate(10 20) scale(2)", false, (0., 0.)).unwrap();
         assert_eq!(m.map(1., 1.), (12., 22.));
-        let r = parse_transform("rotate(90 5 5)", false).unwrap();
+        let r = parse_transform("rotate(90 5 5)", false, (0., 0.)).unwrap();
         let (x, y) = r.map(10., 5.);
         assert!((x - 5.).abs() < 1e-12 && (y - 10.).abs() < 1e-12);
     }

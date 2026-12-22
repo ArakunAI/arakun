@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use scraper::{ElementRef, Selector};
 
+use crate::layers::{self, Layers};
 use crate::list::{ListStyle, Symbol};
 use crate::value::*;
 
@@ -36,6 +37,8 @@ struct Rule {
     defined: Option<bool>,
     /// a shadow sheet's `:host(X) Y` rule: what the host must match (see retain_for_host)
     host_cond: Option<Selector>,
+    /// the root of the `@scope` around the rule: the element or an ancestor matches it
+    scope: Option<Selector>,
     /// bucket hashes (id, class, tag) the element's ancestors must all have: a rule that
     /// fails them is rejected without matching (Blink's ancestor Bloom filter)
     needs: Vec<u64>,
@@ -376,7 +379,7 @@ impl Stylesheet {
         };
         let mut order = 0;
         for src in sources {
-            sheet.parse_block(&strip_comments(src), &mut order, &[]);
+            sheet.parse_block(&strip_comments(src), &mut order, &[], None);
         }
         for (i, r) in sheet.rules.iter().enumerate() {
             sheet
@@ -388,7 +391,7 @@ impl Stylesheet {
         sheet
     }
 
-    fn parse_block(&mut self, css: &str, order: &mut usize, media: &[String]) {
+    fn parse_block(&mut self, css: &str, order: &mut usize, media: &[String], scope: Option<&str>) {
         let mut rest = css;
         loop {
             let Some(open) = rest.find('{') else { return };
@@ -497,13 +500,20 @@ impl Stylesheet {
                 // evaluated against the viewport when matching
                 let mut m = media.to_vec();
                 m.push(q.trim().to_string());
-                self.parse_block(body, order, &m);
+                self.parse_block(body, order, &m, scope);
             } else if prelude.starts_with("@supports")
                 || prelude.starts_with("@layer")
                 || prelude.starts_with("@container")
             {
                 // assumed supported; cascade layers and container queries apply as written
-                self.parse_block(body, order, media);
+                self.parse_block(body, order, media, scope);
+            } else if let Some(p) = prelude.strip_prefix("@scope") {
+                // `@scope (root)`; a `to (limit)` is not modelled
+                let root = p
+                    .trim()
+                    .strip_prefix('(')
+                    .and_then(|r| closing_paren(r).map(|e| r[..e].trim().to_string()));
+                self.parse_block(body, order, media, root.as_deref().or(scope));
             } else if !prelude.starts_with('@') {
                 // a scrollbar hidden for the whole page takes no room in the viewport
                 if media.is_empty() {
@@ -614,7 +624,15 @@ impl Stylesheet {
                     } else {
                         sel
                     };
-                    let (base, pseudo) = split_pseudo(sel);
+                    // `:scope` is the scope's root itself; other selectors match under it
+                    let (scoped_sel, in_scope) = match scope {
+                        Some(root) if sel.contains(":scope") => {
+                            (Some(sel.replace(":scope", &format!(":is({root})"))), None)
+                        }
+                        Some(root) => (None, Selector::parse(root).ok()),
+                        None => (None, None),
+                    };
+                    let (base, pseudo) = split_pseudo(scoped_sel.as_deref().unwrap_or(sel));
                     let Some(base) = base else { continue };
                     let Ok(selector) =
                         Selector::parse(if base.trim().is_empty() { "*" } else { &base })
@@ -634,6 +652,7 @@ impl Stylesheet {
                         key,
                         defined,
                         host_cond,
+                        scope: in_scope,
                         needs,
                     };
                     match target {
@@ -737,6 +756,11 @@ impl Stylesheet {
             return false;
         }
         r.selector.matches(el)
+            && r.scope.as_ref().is_none_or(|root| {
+                std::iter::once(*el)
+                    .chain(el.ancestors().filter_map(ElementRef::wrap))
+                    .any(|a| root.matches(&a))
+            })
     }
 
     /// The rules that may match `el`: the buckets of its id, classes and tag, and the rest,
@@ -812,6 +836,17 @@ impl Stylesheet {
     /// The cascade with the element's CSS animations sampled at `time_ms`: the animated
     /// values sit above the normal declarations and below the important ones.
     pub fn animated<'a>(&'a self, el: &ElementRef, pseudo: Pseudo) -> Vec<Decl<'a>> {
+        self.animated_at(el, pseudo, self.time_ms)
+    }
+
+    /// `animated` at a time of its own: an SVG image document runs on the clock of the
+    /// page that shows it.
+    pub fn animated_at<'a>(
+        &'a self,
+        el: &ElementRef,
+        pseudo: Pseudo,
+        time_ms: f64,
+    ) -> Vec<Decl<'a>> {
         let flagged = self.matching_flagged(el, pseudo);
         let normal = flagged.iter().take_while(|d| !d.2).count();
         let mut decls: Vec<Decl<'a>> = flagged.into_iter().map(|(k, v, _)| (k, v)).collect();
@@ -820,7 +855,7 @@ impl Stylesheet {
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect();
-            let animated = crate::svg::smil::css_sample(&owned, &self.keyframes, self.time_ms);
+            let animated = crate::svg::smil::css_sample(&owned, &self.keyframes, time_ms);
             decls.splice(
                 normal..normal,
                 animated.into_iter().map(|(k, v)| (k.into(), v.into())),
@@ -1232,16 +1267,16 @@ pub struct Computed {
     pub clip_rect: Option<[Option<f32>; 4]>,
     pub box_sizing_border: bool,
     pub background_color: Color,
-    pub background_images: Vec<Image>,
-    pub background_size: Option<String>,
-    pub background_position: (f32, f32),
-    /// background-position as offsets from the left and top (lengths, percentages and
-    /// calc(), which the fractions above can't hold)
-    pub background_position_len: (Len, Len),
-    pub background_repeat: bool,
+    pub background: Layers,
     pub box_shadow: Vec<Shadow>,
     /// text-shadow (inherited)
     pub text_shadow: Vec<Shadow>,
+    /// -webkit-text-fill-color; None follows `color` (inherited, as the next two)
+    pub text_fill: Option<Color>,
+    /// -webkit-text-stroke: its width in px and its color, None following `color`
+    pub text_stroke: (f32, Option<Color>),
+    /// paint-order puts the text's stroke under its fill
+    pub stroke_first: bool,
     pub opacity: f32,
     /// overflow-y is hidden or clip (the viewport then shows no vertical scrollbar)
     pub overflow_y_clips: bool,
@@ -1256,13 +1291,7 @@ pub struct Computed {
     pub visibility_hidden: bool,
     /// pointer-events: none (hit testing skips the box); inherited
     pub pointer_events_none: bool,
-    /// mask-size as written, mask-position as fractions, mask-repeat (repeat unless no-repeat)
-    pub mask_size: Option<String>,
-    pub mask_position: (f32, f32),
-    /// mask-position as written (after var()), for lengths `mask_position` can't hold
-    pub mask_position_raw: Option<String>,
-    pub mask_repeat: bool,
-    pub mask_image: Option<Image>,
+    pub mask: Layers,
     pub transform: Option<String>,
     pub transform_origin: Option<String>,
     pub mix_blend_mode: Option<String>,
@@ -1295,9 +1324,7 @@ pub struct Computed {
     /// grid-template-areas: one row of area names per string ("." is none)
     pub grid_areas: Option<std::sync::Arc<Vec<Vec<String>>>>,
     pub object_fit: String,
-    pub object_position: (f32, f32),
-    /// object-position as offsets from the left and top
-    pub object_position_len: (Len, Len),
+    pub object_position: (Len, Len),
     /// image-rendering: pixelated (or crisp-edges): images scale with nearest-neighbor
     /// sampling (inherited)
     pub image_pixelated: bool,
@@ -1618,6 +1645,27 @@ pub enum LineHeight {
 }
 
 impl Computed {
+    /// The color text is filled with.
+    pub fn text_fill(&self) -> Color {
+        self.text_fill.unwrap_or(self.color)
+    }
+
+    /// The color text is stroked with.
+    pub fn text_stroke(&self) -> Color {
+        self.text_stroke.1.unwrap_or(self.color)
+    }
+
+    /// What `currentcolor` is for a decoration: the text's stroke when it shows, else its
+    /// fill (DecorationColorIncludingFallback).
+    fn text_line(&self) -> Color {
+        let stroke = self.text_stroke();
+        if self.text_stroke.0 > 0. && stroke.a > 0. {
+            stroke
+        } else {
+            self.text_fill()
+        }
+    }
+
     /// The lines a block container shows before it clamps: line-clamp, else
     /// -webkit-line-clamp on a vertical -webkit-box.
     pub fn clamp_lines(&self) -> Option<u32> {
@@ -1670,13 +1718,12 @@ impl Computed {
             clip_rect: None,
             box_sizing_border: false,
             background_color: Color::TRANSPARENT,
-            background_images: Vec::new(),
-            background_size: None,
-            background_position: (0., 0.),
-            background_position_len: (Len::Pct(0.), Len::Pct(0.)),
-            background_repeat: true,
+            background: Layers::default(),
             box_shadow: Vec::new(),
             text_shadow: Vec::new(),
+            text_fill: None,
+            text_stroke: (0., None),
+            stroke_first: false,
             opacity: 1.,
             overflow_y_clips: false,
             overflow_hidden: false,
@@ -1686,11 +1733,7 @@ impl Computed {
             isolate: false,
             visibility_hidden: false,
             pointer_events_none: false,
-            mask_size: None,
-            mask_position: (0., 0.),
-            mask_position_raw: None,
-            mask_repeat: true,
-            mask_image: None,
+            mask: Layers::default(),
             transform: None,
             transform_origin: None,
             mix_blend_mode: None,
@@ -1719,8 +1762,7 @@ impl Computed {
             grid_auto_flow: 0,
             grid_areas: None,
             object_fit: "fill".into(),
-            object_position: (0.5, 0.5),
-            object_position_len: (Len::Pct(50.), Len::Pct(50.)),
+            object_position: (Len::Pct(50.), Len::Pct(50.)),
             image_pixelated: false,
             line_clamp: None,
             line_clamp_legacy: false,
@@ -1817,6 +1859,9 @@ impl Computed {
         c.text_indent_each_line = from.text_indent_each_line;
         c.text_indent_hanging = from.text_indent_hanging;
         c.text_shadow = from.text_shadow.clone();
+        c.text_fill = from.text_fill;
+        c.text_stroke = from.text_stroke;
+        c.stroke_first = from.stroke_first;
         c.line_height = from.line_height;
         c.text_transform = from.text_transform.clone();
         c.text_align = from.text_align.clone();
@@ -2365,12 +2410,6 @@ fn family_list(v: &str) -> Vec<String> {
 }
 
 /// Applies one declaration (values already free of `var()`).
-/// Sets a position property: the fractions (the legacy painter's) and the lengths.
-fn set_position(frac: &mut (f32, f32), lens: &mut (Len, Len), v: &str, fs: f32) {
-    *frac = parse_position(v);
-    *lens = parse_position_len(v, fs).unwrap_or((Len::Pct(frac.0 * 100.), Len::Pct(frac.1 * 100.)));
-}
-
 pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
     let fs = c.font_size;
     let len = |s: &str| parse_len(s, fs);
@@ -2738,98 +2777,69 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             }
         }
         "box-sizing" => c.box_sizing_border = v == "border-box",
-        "background" | "background-image" | "background-color" => {
+        "background-color" => {
             // currentColor is the element's color, which the cascade applied first
-            let current = c.color;
-            let bg_color = |t: &str| {
-                if t.eq_ignore_ascii_case("currentcolor") {
-                    Some(current)
-                } else {
-                    parse_color(t)
-                }
+            let color = if v.eq_ignore_ascii_case("currentcolor") {
+                Some(c.color)
+            } else {
+                parse_color(v)
             };
-            if k == "background-color" {
-                if let Some(cc) = bg_color(v) {
-                    c.background_color = cc;
-                }
-                return;
-            }
-            if k == "background" {
-                // the shorthand resets every longhand it doesn't set
-                c.background_color = Color::TRANSPARENT;
-                c.background_size = None;
-                c.background_position = (0., 0.);
-                c.background_position_len = (Len::Pct(0.), Len::Pct(0.));
-                c.background_repeat = true;
-            }
-            let layers = split_top(v, ',');
-            let mut images = Vec::new();
-            for (n, layer) in layers.iter().enumerate() {
-                let layer = layer.trim();
-                if layer == "none" {
-                    continue;
-                }
-                // a layer: image and/or color and/or position/size/repeat keywords
-                let mut rest_tokens = Vec::new();
-                for t in tokens(layer) {
-                    if let Some(img) = parse_image(&t) {
-                        images.push(img);
-                    } else if n == layers.len() - 1
-                        && let Some(cc) = bg_color(&t)
-                    {
-                        if k == "background" {
-                            c.background_color = cc;
-                        }
-                    } else {
-                        rest_tokens.push(t);
-                    }
-                }
-                if k == "background" {
-                    let rest = rest_tokens.join(" ");
-                    if rest.contains("no-repeat") {
-                        c.background_repeat = false;
-                    }
-                    if let Some((pos, size)) = rest.split_once('/') {
-                        c.background_size = Some(size.trim().to_string());
-                        set_position(
-                            &mut c.background_position,
-                            &mut c.background_position_len,
-                            pos.trim(),
-                            fs,
-                        );
-                    } else if !rest.trim().is_empty() && !rest.contains("repeat") {
-                        set_position(
-                            &mut c.background_position,
-                            &mut c.background_position_len,
-                            rest.trim(),
-                            fs,
-                        );
-                    }
-                }
-            }
-            if k == "background" && !v.contains("gradient") && !v.contains("url(") {
-                c.background_images.clear();
-            }
-            if !images.is_empty() || k == "background" {
-                c.background_images = images;
+            if let Some(color) = color {
+                c.background_color = color;
             }
         }
-        "background-size" => c.background_size = Some(v.to_string()),
-        "mask-size" | "-webkit-mask-size" => c.mask_size = Some(v.to_string()),
-        "mask-position" | "-webkit-mask-position" => {
-            c.mask_position = parse_position(v);
-            c.mask_position_raw = Some(v.to_string());
+        "background" => {
+            if let Some((layers, color)) = Layers::shorthand(v, false, fs, c.color) {
+                c.background = layers;
+                c.background_color = color.unwrap_or(Color::TRANSPARENT);
+            }
         }
-        "mask-repeat" | "-webkit-mask-repeat" => c.mask_repeat = !v.contains("no-repeat"),
-        "background-position" => set_position(
-            &mut c.background_position,
-            &mut c.background_position_len,
-            v,
-            fs,
-        ),
-        "background-repeat" => c.background_repeat = !v.contains("no-repeat"),
+        "mask" | "-webkit-mask" => {
+            if let Some((layers, _)) = Layers::shorthand(v, true, fs, c.color) {
+                c.mask = layers;
+            }
+        }
+        _ if layers::longhand(k).is_some() => {
+            if let Some((mask, name)) = layers::longhand(k) {
+                let layers = if mask { &mut c.mask } else { &mut c.background };
+                layers.set(name, v, fs, c.color);
+            }
+        }
         "box-shadow" => c.box_shadow = parse_shadows(v, fs),
         "text-shadow" => c.text_shadow = parse_shadows(v, fs),
+        "-webkit-text-fill-color" => {
+            if let Some(color) = own_color(v) {
+                c.text_fill = color;
+            }
+        }
+        "-webkit-text-stroke-color" => {
+            if let Some(color) = own_color(v) {
+                c.text_stroke.1 = color;
+            }
+        }
+        "-webkit-text-stroke-width" => {
+            if let Some(w) = stroke_width(v, fs) {
+                c.text_stroke.0 = w;
+            }
+        }
+        "-webkit-text-stroke" => {
+            let (mut width, mut color) = (None, None);
+            let valid = tokens(v).iter().all(|t| {
+                if let Some(w) = stroke_width(t, fs) {
+                    width.replace(w).is_none()
+                } else {
+                    own_color(t).is_some_and(|c| color.replace(c).is_none())
+                }
+            });
+            if valid {
+                c.text_stroke = (width.unwrap_or(0.), color.flatten());
+            }
+        }
+        "paint-order" => {
+            // what isn't named follows in the order fill, stroke, markers
+            let first = v.split_whitespace().find(|t| *t != "markers");
+            c.stroke_first = first == Some("stroke");
+        }
         "opacity" => c.opacity = parse_number(v).unwrap_or(1.),
         "overflow" | "overflow-x" | "overflow-y" => {
             c.overflow_hidden = matches!(
@@ -2856,48 +2866,6 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
         "contain" => c.contained = v.trim() != "none",
         "visibility" => c.visibility_hidden = v == "hidden",
         "pointer-events" => c.pointer_events_none = v == "none",
-        "mask-image" | "-webkit-mask-image" => {
-            c.mask_image = tokens(v).iter().find_map(|t| parse_image(t));
-        }
-        "mask" | "-webkit-mask" => {
-            // one layer: image, position [/ size], repeat; the rest reset
-            c.mask_image = None;
-            c.mask_size = None;
-            c.mask_position = (0., 0.);
-            c.mask_position_raw = None;
-            c.mask_repeat = true;
-            let mut rest = Vec::new();
-            for t in tokens(v) {
-                if c.mask_image.is_none()
-                    && let Some(img) = parse_image(&t)
-                {
-                    c.mask_image = Some(img);
-                } else if t == "no-repeat" {
-                    c.mask_repeat = false;
-                } else if !matches!(
-                    t.as_str(),
-                    "repeat"
-                        | "border-box"
-                        | "padding-box"
-                        | "content-box"
-                        | "add"
-                        | "alpha"
-                        | "luminance"
-                ) {
-                    rest.push(t);
-                }
-            }
-            let rest = rest.join(" ");
-            let (pos, size) = match rest.split_once('/') {
-                Some((p, sz)) => (p.trim(), Some(sz.trim())),
-                None => (rest.trim(), None),
-            };
-            if !pos.is_empty() {
-                c.mask_position = parse_position(pos);
-                c.mask_position_raw = Some(pos.to_string());
-            }
-            c.mask_size = size.filter(|sz| !sz.is_empty()).map(str::to_string);
-        }
         "transform" => c.transform = (v != "none").then(|| v.to_string()),
         "transform-origin" => c.transform_origin = Some(v.to_string()),
         "mix-blend-mode" => {
@@ -3178,7 +3146,9 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             _ => {}
         },
         "object-position" => {
-            set_position(&mut c.object_position, &mut c.object_position_len, v, fs)
+            if let Some(p) = parse_position_len(v, fs) {
+                c.object_position = p;
+            }
         }
         "color" => {
             if inherit {
@@ -3848,7 +3818,7 @@ fn apply_decorations(c: &mut Computed, parent: &Computed, replaced: bool) {
         let d = AppliedDeco {
             lines: c.deco_line,
             style: c.deco_style,
-            color: c.deco_color.unwrap_or(c.color),
+            color: c.deco_color.unwrap_or_else(|| c.text_line()),
             thickness: c.deco_thickness,
             underline_offset: c.underline_offset,
             inset: c.deco_inset,
@@ -4107,6 +4077,8 @@ fn compute_inner(
     // the font first: em lengths in the same rule set resolve against its size, and ex
     // and ch against its primary face
     let font_prop = |k: &str| k == "font" || k.starts_with("font-");
+    // a `font` also sets the line height, which goes with the declarations around it
+    let mut font_lines = Vec::new();
     for (k, v) in &decls {
         let (k, v): (&str, &str) = (k, v);
         if font_prop(k) {
@@ -4115,11 +4087,12 @@ fn compute_inner(
                 "inherit" | "unset" | "revert" | "revert-layer" | "initial"
             ) {
                 css_wide(&mut c, parent, k, v);
-                continue;
-            }
-            if let Some(v) = substitute_vars(v, &c.vars, 0) {
+            } else if let Some(v) = substitute_vars(v, &c.vars, 0) {
                 let v = viewport_units(&v, sheet.viewport);
                 apply(&mut c, parent, k, &v);
+            }
+            if k == "font" {
+                font_lines.push(c.line_height);
             }
         }
     }
@@ -4148,8 +4121,12 @@ fn compute_inner(
         }
     }
     let mut font_units_px: Option<(f32, f32)> = None;
+    let mut font_lines = font_lines.into_iter();
     for (k, v) in &decls {
         let (k, v): (&str, &str) = (k, v);
+        if k == "font" {
+            c.line_height = font_lines.next().flatten();
+        }
         // the font and color were applied in cascade order above
         if k.starts_with("--") || font_prop(k) || k == "color" {
             continue;
@@ -5031,7 +5008,31 @@ fn is_inherited(k: &str) -> bool {
                 | "widows"
                 | "text-shadow"
                 | "image-rendering"
+                | "paint-order"
         )
+        || k.starts_with("-webkit-text-")
+}
+
+/// A color for a property that otherwise follows `color`: Some(None) is `currentcolor`.
+fn own_color(v: &str) -> Option<Option<Color>> {
+    if v.eq_ignore_ascii_case("currentcolor") {
+        return Some(None);
+    }
+    parse_color(v).map(Some)
+}
+
+/// A `-webkit-text-stroke-width` in px; the keywords are fractions of an em.
+fn stroke_width(v: &str, font_size: f32) -> Option<f32> {
+    let em = |n: f32| Some(n / 48. * font_size);
+    match v {
+        "thin" => em(1.),
+        "medium" => em(3.),
+        "thick" => em(5.),
+        _ => match parse_len(v, font_size)? {
+            Len::Px(w) if w >= 0. => Some(w),
+            _ => None,
+        },
+    }
 }
 
 /// inherit / unset / revert / initial for property `k`. Returns whether it was handled
@@ -5138,32 +5139,25 @@ fn take(c: &mut Computed, from: &Computed, k: &str) -> bool {
         "border-bottom-left-radius" => c.border_radius[3] = from.border_radius[3],
         "clip" => copy!(clip_rect),
         "box-sizing" => copy!(box_sizing_border),
-        "background" => copy!(
-            background_color,
-            background_images,
-            background_size,
-            background_position,
-            background_position_len,
-            background_repeat
-        ),
+        "background" => copy!(background_color, background),
         "background-color" => copy!(background_color),
-        "background-image" => copy!(background_images),
-        "background-size" => copy!(background_size),
-        "background-position" => copy!(background_position, background_position_len),
-        "background-repeat" => copy!(background_repeat),
-        "mask" | "-webkit-mask" => copy!(
-            mask_image,
-            mask_size,
-            mask_position,
-            mask_position_raw,
-            mask_repeat
-        ),
-        "mask-image" | "-webkit-mask-image" => copy!(mask_image),
-        "mask-size" | "-webkit-mask-size" => copy!(mask_size),
-        "mask-position" | "-webkit-mask-position" => copy!(mask_position, mask_position_raw),
-        "mask-repeat" | "-webkit-mask-repeat" => copy!(mask_repeat),
+        "mask" | "-webkit-mask" => copy!(mask),
+        _ if layers::longhand(k).is_some() => {
+            if let Some((mask, name)) = layers::longhand(k) {
+                if mask {
+                    c.mask.copy(name, &from.mask);
+                } else {
+                    c.background.copy(name, &from.background);
+                }
+            }
+        }
         "box-shadow" => copy!(box_shadow),
         "text-shadow" => copy!(text_shadow),
+        "-webkit-text-fill-color" => copy!(text_fill),
+        "-webkit-text-stroke" => copy!(text_stroke),
+        "-webkit-text-stroke-width" => c.text_stroke.0 = from.text_stroke.0,
+        "-webkit-text-stroke-color" => c.text_stroke.1 = from.text_stroke.1,
+        "paint-order" => copy!(stroke_first),
         "opacity" => copy!(opacity),
         "overflow" | "overflow-x" | "overflow-y" => copy!(overflow_hidden, overflow_y_clips),
         "z-index" => copy!(z_index, z_auto),
@@ -5228,7 +5222,7 @@ fn take(c: &mut Computed, from: &Computed, k: &str) -> bool {
             }
         }
         "object-fit" => copy!(object_fit),
-        "object-position" => copy!(object_position, object_position_len),
+        "object-position" => copy!(object_position),
         "line-clamp" | "-webkit-line-clamp" => {
             copy!(line_clamp, line_clamp_legacy, line_clamp_auto)
         }
@@ -5416,6 +5410,26 @@ fn logical(k: &str, v: &str) -> Option<Vec<(&'static str, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scoped_rules_match_inside_their_root() {
+        let doc = scraper::Html::parse_fragment(
+            r#"<svg class="iso"><path class="top"/></svg><svg><path class="top"/></svg>"#,
+        );
+        let sheet =
+            Stylesheet::parse(&["@scope (svg.iso) { :scope{--k:1} .top{fill:red} }".to_string()]);
+        let all = |sel: &str| -> Vec<Vec<(String, String)>> {
+            doc.select(&Selector::parse(sel).unwrap())
+                .map(|e| sheet.matching(&e, Pseudo::None))
+                .collect()
+        };
+        let fill = vec![("fill".to_string(), "red".to_string())];
+        assert_eq!(all("path"), [fill, vec![]]);
+        assert_eq!(
+            all("svg"),
+            [vec![("--k".to_string(), "1".to_string())], vec![]]
+        );
+    }
 
     #[test]
     fn a_pseudo_element_must_end_the_selector() {

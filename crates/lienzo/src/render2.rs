@@ -7,6 +7,8 @@
 //! content. Not painted yet: text decorations, color emoji, split-inline border omission,
 //! rounded dashed borders.
 
+mod svg_host;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -15,12 +17,13 @@ use std::time::{Duration, Instant};
 
 use crate::Resources;
 use crate::controls;
+use crate::layers::{Area, Composite, Layers, Size};
 use crate::layout2::fonts::{FaceKey, FontDb};
 use crate::layout2::tree::{Kind, Tree};
 use crate::layout2::unit::Lu;
-use crate::layout2::{Frag, FragKind, font_spec};
+use crate::layout2::{Frag, FragKind, Placed, font_spec};
 use crate::list::Symbol;
-use crate::paint2::background::{BgImage, BgLayer, BgSize, Repeat};
+use crate::paint2::background::{BgImage, BgLayer, BgSize};
 use crate::paint2::bitmap::{self, Decoded, Fit, Replaced};
 use crate::paint2::blend::BlendMode;
 use crate::paint2::filter::{FilterOp, Kind as FilterKind};
@@ -702,12 +705,6 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
     });
     t.layout = t1.elapsed();
     let t2 = Instant::now();
-    let svg_sheet = crate::svg::css::Sheet::parse(
-        &p.doc
-            .select(&scraper::Selector::parse("style").unwrap())
-            .map(|s| s.text().collect::<String>())
-            .collect::<Vec<_>>(),
-    );
     // HTML elements with CSS animations that change after the time: node → paint-only
     let mut anim_nodes: HashMap<usize, bool> = HashMap::new();
     let mut act = crate::svg::smil::Act::default();
@@ -769,7 +766,8 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         painted: std::mem::take(&mut p.painted),
         decoded,
         svgs,
-        svg_sheet,
+        sheet: &p.sheet,
+        svg_ids: Default::default(),
         scalers,
         masks,
         color_glyphs,
@@ -777,6 +775,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         vw: w,
         vh: h,
         skip_bg: None,
+        masking: false,
         ctm: (0., 0.),
         time_ms,
         xform: transform2::Affine::I,
@@ -1012,7 +1011,7 @@ fn raster_images(
         {
             urls.push(src);
         }
-        for img in b.style.background_images.iter().chain(&b.style.mask_image) {
+        for img in b.style.background.images().chain(b.style.mask.images()) {
             if let value::Image::Url(u) = img {
                 urls.push(u);
             }
@@ -1136,17 +1135,35 @@ pub(crate) fn color(c: value::Color) -> Color {
     Color::rgba(q(c.r), q(c.g), q(c.b), c.a)
 }
 
-/// A mask position of two lengths or percentages (`-42px 0`, `calc(3 * 14px * -1) 0`)
-/// as offsets from the left and top; None for keywords and other shapes, which the
-/// fractions in `Computed::mask_position` hold.
-fn mask_position(raw: Option<&str>, font_size: f32) -> Option<(Len, Len)> {
-    let toks = value::tokens(raw?);
-    let one = |t: &str| value::parse_len(t, font_size).and_then(plen);
-    match toks.as_slice() {
-        [x] => Some((one(x)?, Len::Pct(50.))),
-        [x, y] => Some((one(x)?, one(y)?)),
-        _ => None,
+const BLACK: Color = Color::rgb(0, 0, 0);
+
+/// The pen of `-webkit-text-stroke` (PaintFlags' own joins and caps).
+fn text_pen(width: f32) -> paint2::stroke::StrokeStyle {
+    paint2::stroke::StrokeStyle {
+        width,
+        miter_limit: 4.,
+        cap: paint2::stroke::Cap::Butt,
+        join: paint2::stroke::Join::Miter,
     }
+}
+
+/// A path's outline in one color.
+fn stroked_path(p: crate::raster::Path, c: Color, pen: paint2::stroke::StrokeStyle) -> DrawOp {
+    let reach = pen.width * pen.miter_limit;
+    let b = p.bounds().unwrap_or(EMPTY);
+    DrawOp::Shape(Box::new(paint2::shape::ShapeOp {
+        mats: vec![],
+        bounds: Rect {
+            left: b.left - reach,
+            top: b.top - reach,
+            right: b.right + reach,
+            bottom: b.bottom + reach,
+        },
+        geom: paint2::shape::Geom::Path(p),
+        color: c,
+        shader: None,
+        stroke: Some((pen, None)),
+    }))
 }
 
 /// A position offset (calc() included: `right 2px` is calc(100% - 2px)).
@@ -1252,8 +1269,10 @@ struct Painter<'a> {
     /// raster images decoded ahead of recording, by URL
     decoded: HashMap<String, Option<Decoded>>,
     svgs: HashMap<String, Option<std::rc::Rc<crate::svg::Document>>>,
-    /// the page's style sheets as inline SVG content sees them (with @scope)
-    svg_sheet: crate::svg::css::Sheet,
+    /// the page's style sheet: inline SVG content takes its rules
+    sheet: &'a Stylesheet,
+    /// the page's elements by id, for what inline SVG refers to
+    svg_ids: std::rc::Rc<crate::svg::Ids>,
     scalers: HashMap<FaceKey, skrifa::ScalerFont>,
     /// glyph coverage at origin (fx/4, fy): bounds relative to the integer origin
     masks: HashMap<MaskKey, Option<(IntRect, Arc<Vec<u8>>)>>,
@@ -1265,6 +1284,8 @@ struct Painter<'a> {
     vh: i32,
     /// the box whose background went to the canvas
     skip_bg: Option<usize>,
+    /// text paints as the mask of a `background-clip: text`: black, without shadows
+    masking: bool,
     /// the translation of the enclosing transforms (device = recorded + ctm)
     ctm: (f32, f32),
     /// the document time animations are sampled at, in milliseconds
@@ -1396,7 +1417,7 @@ impl<'a> Painter<'a> {
                 reach
                     + s.filter
                         .as_deref()
-                        .map_or(0., |fl| crate::embed::dirty::filter_reach(fl, s.font_size))
+                        .map_or(0., |fl| crate::filters::reach(fl, s.font_size))
             } else {
                 reach
             };
@@ -1455,7 +1476,7 @@ impl<'a> Painter<'a> {
         if s.opacity < 1.
             || s.filter.is_some()
             || s.transform.is_some()
-            || s.mask_image.is_some()
+            || s.mask.has_image()
             || s.backdrop_blur > 0.
             || s.mix_blend_mode.is_some()
         {
@@ -1495,7 +1516,7 @@ impl<'a> Painter<'a> {
                     .dom
                     .is_some_and(|d| self.els.get(d).is_some_and(|e| e.value().name() == "body"))
         });
-        let from = if hs.background_color.a == 0. && hs.background_images.is_empty() {
+        let from = if hs.background_color.a == 0. && !hs.background.has_image() {
             body.map(|b| b.frag.node)
         } else {
             Some(html.frag.node)
@@ -1536,7 +1557,7 @@ impl<'a> Painter<'a> {
         let own_effects = hs.opacity < 1.
             || hs.filter.is_some()
             || hs.transform.is_some()
-            || hs.mask_image.is_some()
+            || hs.mask.has_image()
             || hs.backdrop_blur > 0.
             || hs.mix_blend_mode.is_some()
             || hs.overflow_hidden;
@@ -1818,7 +1839,7 @@ impl Painter<'_> {
             || s.opacity < 1.
             || s.filter.is_some()
             || s.transform.is_some()
-            || s.mask_image.is_some()
+            || s.mask.has_image()
             || s.backdrop_blur > 0.
             || s.mix_blend_mode.is_some()
     }
@@ -1987,11 +2008,15 @@ impl Painter<'_> {
         if f.kind == FragKind::Box && f.node != usize::MAX {
             out.extend(self.replaced(f, x, y));
         }
-        for k in &f.kids {
+        for (i, k) in f.kids.iter().enumerate() {
             let (kx, ky) = (x + lu(k.x), y + lu(k.y));
             match k.frag.kind {
                 FragKind::Text => out.extend(self.text(&k.frag, kx, ky)),
-                FragKind::InlineBox => out.extend(self.decorations(&k.frag, kx, ky)),
+                FragKind::InlineBox => {
+                    let text = self.clipping_text(&k.frag, &f.kids[i + 1..], x, y);
+                    let strip = self.strip(&f.kids, i);
+                    out.extend(self.decorations_over(&k.frag, kx, ky, text, strip));
+                }
                 FragKind::Box => match self.role(&k.frag) {
                     Role::Layer(_) | Role::Float => {}
                     Role::Atomic => out.extend(self.atomic(&k.frag, kx, ky)),
@@ -2003,6 +2028,73 @@ impl Painter<'_> {
                 },
             }
         }
+    }
+
+    /// The text that cuts the backgrounds of `f` under `background-clip: text`. `kids` is
+    /// what follows an inline box on its line, or a block's own content; (x, y) is where
+    /// they are placed from.
+    fn clipping_text(&mut self, f: &Frag, kids: &[Placed], x: f32, y: f32) -> Vec<DrawOp> {
+        if f.node == usize::MAX || !self.style(f.node).background.clips_to_text() {
+            return Vec::new();
+        }
+        // a line's fragments are in tree order: the box's own end where it does
+        let own = if f.kind == FragKind::InlineBox {
+            let inside = |k: &&Placed| {
+                let mut up = self.tree.boxes.get(k.frag.node).and_then(|b| b.parent);
+                while let Some(n) = up.filter(|&n| n != f.node) {
+                    up = self.tree.boxes[n].parent;
+                }
+                up.is_some()
+            };
+            kids.iter().take_while(inside).count()
+        } else {
+            kids.len()
+        };
+        let was = std::mem::replace(&mut self.masking, true);
+        let text = self.text_mask(&kids[..own], x, y);
+        self.masking = was;
+        text
+    }
+
+    /// Where piece `i` of an inline box split over lines goes in the box laid out on one
+    /// line, and that line's length (ComputeFragmentOffsetOnLine). `kids`: the fragments
+    /// of the block's lines.
+    fn strip(&self, kids: &[Placed], i: usize) -> Option<(i32, i32)> {
+        let f = &kids[i].frag;
+        if f.sliced == 0 || !self.style(f.node).background.has_image() {
+            return None;
+        }
+        let length = |kids: &[Placed]| {
+            let same = |k: &&Placed| k.frag.node == f.node && k.frag.kind == FragKind::InlineBox;
+            kids.iter().filter(same).map(|k| k.frag.w.0).sum::<i32>()
+        };
+        let (before, after) = (length(&kids[..i]), length(&kids[i + 1..]));
+        let start = if self.style(f.node).rtl {
+            after
+        } else {
+            before
+        };
+        Some((start, before + f.w.0 + after))
+    }
+
+    /// PaintPhase::kTextClip: the text of `kids` and the boxes in them, but for those that
+    /// paint as layers.
+    fn text_mask(&mut self, kids: &[Placed], x: f32, y: f32) -> Vec<DrawOp> {
+        let mut out = Vec::new();
+        for k in kids {
+            let (kx, ky) = (x + lu(k.x), y + lu(k.y));
+            match k.frag.kind {
+                FragKind::Text => out.extend(self.text(&k.frag, kx, ky)),
+                FragKind::InlineBox => {}
+                FragKind::Box => {
+                    if !matches!(self.role(&k.frag), Role::Layer(_)) {
+                        let inner = self.text_mask(&k.frag.kids, kx, ky);
+                        out.extend(self.clip_content(&k.frag, kx, ky, inner));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// PaintAllPhasesAtomically (inline-blocks, flex and grid items, replaced boxes).
@@ -2055,8 +2147,7 @@ impl Painter<'_> {
                 (Len::Px(r), Len::Px(r))
             }
         });
-        let mut layers = Vec::new();
-        for img in s.background_images.iter().chain(&s.mask_image) {
+        for img in s.background.images().chain(s.mask.images()) {
             if let value::Image::Url(u) = img {
                 let r = Rect {
                     left: x as f32,
@@ -2074,69 +2165,8 @@ impl Painter<'_> {
                 }
             }
         }
-        for img in &s.background_images {
-            let mut size = match s.background_size.as_deref().map(str::trim) {
-                Some("cover") => BgSize::Cover,
-                Some("contain") => BgSize::Contain,
-                Some(v) => {
-                    let t: Vec<Option<Len>> = value::tokens(v)
-                        .iter()
-                        .map(|t| value::parse_len(t, s.font_size).and_then(plen))
-                        .collect();
-                    BgSize::Explicit(t.first().copied().flatten(), t.get(1).copied().flatten())
-                }
-                None => BgSize::Explicit(None, None),
-            };
-            // an SVG is drawn as vectors at the tile size, not scaled from its natural size:
-            // rasterize it at the tile and give the layer that size
-            let svg_tile = match img {
-                value::Image::Url(u) => self.svg(u).map(|d| {
-                    let pad_w = (w - border[1].width - border[3].width).max(0) as f32;
-                    let pad_h = (h - border[0].width - border[2].width).max(0) as f32;
-                    svg_tile_size(
-                        size,
-                        (pad_w, pad_h),
-                        crate::svg::intrinsic_of(&d),
-                        crate::svg::natural_ratio(&d),
-                    )
-                }),
-                _ => None,
-            };
-            let image = match (svg_tile, img) {
-                (Some((tw, th)), value::Image::Url(u)) => {
-                    let (tw, th) = (tw.round().max(1.), th.round().max(1.));
-                    let Some(d) = self.image(u, Some((tw as u32, th as u32))) else {
-                        continue;
-                    };
-                    size = BgSize::Explicit(Some(Len::Px(tw)), Some(Len::Px(th)));
-                    BgImage::Bitmap(d)
-                }
-                _ => {
-                    let Some(image) = self.bg_image(img, (w, h)) else {
-                        continue;
-                    };
-                    image
-                }
-            };
-            let is_gradient = matches!(image, BgImage::Gradient(_));
-            let rep = if s.background_repeat || is_gradient {
-                Repeat::Repeat
-            } else {
-                Repeat::NoRepeat
-            };
-            let natural_scale = self.natural_scale(img);
-            layers.push(BgLayer {
-                image,
-                size,
-                position: (
-                    ppos(s.background_position_len.0),
-                    ppos(s.background_position_len.1),
-                ),
-                repeat: (rep, rep),
-                natural_scale,
-                nearest: s.image_pixelated,
-            });
-        }
+        let padding = s.padding.map(|p| (p.px_or(0.).max(0.) * 64.) as i32);
+        let layers = self.fill_layers(s, &s.background, Area::Padding, (w, h), border, padding);
         let mut background = (s.background_color.a > 0.).then(|| color(s.background_color));
         let (mut border, mut radii) = (border, radii);
         // the native theme's box takes the place of an unstyled control's
@@ -2161,7 +2191,10 @@ impl Painter<'_> {
             background,
             border,
             radii,
+            padding,
             layers,
+            color_clip: s.background.color_clip(),
+            text: vec![],
             shadows: s
                 .box_shadow
                 .iter()
@@ -2175,20 +2208,93 @@ impl Painter<'_> {
                 })
                 .collect(),
             layout: None,
+            strip: None,
+            inline: false,
         }
     }
 
-    /// A CSS image as a background or mask layer's image.
-    fn bg_image(&mut self, img: &value::Image, area: (i32, i32)) -> Option<BgImage> {
-        let stops = |st: &[value::Stop]| {
-            st.iter()
-                .map(|st| (color(st.color), st.pos.and_then(plen)))
-                .collect()
+    /// The layers of `background` or `mask` in a `w`×`h` border box, top first.
+    fn fill_layers(
+        &mut self,
+        s: &Computed,
+        layers: &Layers,
+        origin: Area,
+        (w, h): (i32, i32),
+        border: [Side; 4],
+        padding: [i32; 4],
+    ) -> Vec<BgLayer> {
+        let len = |l: value::Len| plen(l);
+        layers
+            .iter(origin)
+            .map(|l| {
+                let mut size = match l.size {
+                    Size::Cover => BgSize::Cover,
+                    Size::Contain => BgSize::Contain,
+                    Size::Explicit(w, h) => BgSize::Explicit(len(w), len(h)),
+                };
+                // an SVG is drawn as vectors at the tile size, not scaled from its natural
+                // size: rasterize it at the tile and give the layer that size
+                let mut tile = None;
+                if let Some(value::Image::Url(u)) = &l.image
+                    && let Some(d) = self.svg(u)
+                {
+                    let inset = |i: usize| match l.origin {
+                        Area::Border | Area::Text => 0.,
+                        Area::Padding => border[i].width as f32,
+                        Area::Content => border[i].width as f32 + padding[i] as f32 / 64.,
+                    };
+                    let area = (
+                        (w as f32 - inset(1) - inset(3)).max(0.),
+                        (h as f32 - inset(0) - inset(2)).max(0.),
+                    );
+                    let (tw, th) = svg_tile_size(
+                        size,
+                        area,
+                        crate::svg::intrinsic_of(&d),
+                        crate::svg::natural_ratio(&d),
+                    );
+                    let (tw, th) = (tw.round().max(1.), th.round().max(1.));
+                    size = BgSize::Explicit(Some(Len::Px(tw)), Some(Len::Px(th)));
+                    tile = Some((tw as u32, th as u32));
+                }
+                BgLayer {
+                    image: l.image.as_ref().and_then(|i| self.bg_image(i, tile)),
+                    size,
+                    position: (ppos(l.position.0), ppos(l.position.1)),
+                    repeat: l.repeat,
+                    origin: l.origin,
+                    clip: l.clip,
+                    natural_scale: l.image.as_ref().map_or(1., |i| self.natural_scale(i)),
+                    nearest: s.image_pixelated,
+                    composite: match l.composite {
+                        Composite::Add => None,
+                        Composite::Subtract => Some(BlendMode::Out),
+                        Composite::Intersect => Some(BlendMode::In),
+                        Composite::Exclude => Some(BlendMode::Xor),
+                    },
+                }
+            })
+            .collect()
+    }
+
+    /// A CSS image as a background or mask layer's image; `tile`: the size an SVG is drawn
+    /// at.
+    fn bg_image(&mut self, img: &value::Image, tile: Option<(u32, u32)>) -> Option<BgImage> {
+        let gradient = |kind: GKind, repeating: &bool, stops: &[value::Stop]| {
+            BgImage::Gradient(CssGradient {
+                kind,
+                repeating: *repeating,
+                stops: stops
+                    .iter()
+                    .map(|st| (st.color.map(color), st.pos.and_then(plen)))
+                    .collect(),
+            })
         };
+        let at = |p: &(value::Len, value::Len)| (ppos(p.0), ppos(p.1));
         Some(match img {
             value::Image::Linear {
                 angle,
-                stops: st,
+                stops,
                 repeating,
                 corner,
             } => {
@@ -2200,50 +2306,43 @@ impl Painter<'_> {
                     ),
                     None => LinearDir::Angle(*angle),
                 };
-                BgImage::Gradient(CssGradient {
-                    kind: GKind::Linear(dir),
-                    repeating: *repeating,
-                    stops: stops(st),
-                })
+                gradient(GKind::Linear(dir), repeating, stops)
             }
             value::Image::Radial {
-                at,
+                at: center,
                 circle,
                 size,
-                stops: st,
-            } => BgImage::Gradient(CssGradient {
-                kind: GKind::Radial {
+                stops,
+                repeating,
+            } => {
+                let kind = GKind::Radial {
                     circle: *circle,
                     size: match size {
-                        Some((a, b)) => match plen(*a) {
-                            Some(a) => {
-                                RadialSize::Explicit(a, if *circle { None } else { plen(*b) })
-                            }
-                            None => RadialSize::FarthestCorner,
-                        },
-                        None => RadialSize::FarthestCorner,
+                        value::RadialSize::ClosestSide => RadialSize::ClosestSide,
+                        value::RadialSize::ClosestCorner => RadialSize::ClosestCorner,
+                        value::RadialSize::FarthestSide => RadialSize::FarthestSide,
+                        value::RadialSize::FarthestCorner => RadialSize::FarthestCorner,
+                        value::RadialSize::Explicit(x, y) => {
+                            RadialSize::Explicit(ppos(*x), y.map(ppos))
+                        }
                     },
-                    at: (Len::Pct(at.0 * 100.), Len::Pct(at.1 * 100.)),
-                },
-                repeating: false,
-                stops: stops(st),
-            }),
-            // an SVG with no width and height fills the area (auto size of an image with
-            // no natural dimensions)
-            value::Image::Url(u) => {
-                let sized = self.svg(u).is_some_and(|d| {
-                    let (w, h, _) = crate::svg::intrinsic_of(&d);
-                    w.is_none() && h.is_none()
-                });
-                BgImage::Bitmap(self.image(
-                    u,
-                    if sized {
-                        Some((area.0.max(1) as u32, area.1.max(1) as u32))
-                    } else {
-                        None
-                    },
-                )?)
+                    at: at(center),
+                };
+                gradient(kind, repeating, stops)
             }
+            value::Image::Conic {
+                from,
+                at: center,
+                stops,
+                repeating,
+            } => {
+                let kind = GKind::Conic {
+                    from: *from,
+                    at: at(center),
+                };
+                gradient(kind, repeating, stops)
+            }
+            value::Image::Url(u) => BgImage::Bitmap(self.image(u, tile)?),
         })
     }
 
@@ -2258,8 +2357,22 @@ impl Painter<'_> {
         });
     }
 
-    /// Background, shadows and borders of a box or inline box fragment.
+    /// Background, shadows and borders of a box.
     fn decorations(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        let text = self.clipping_text(f, &f.kids, x, y);
+        self.decorations_over(f, x, y, text, None)
+    }
+
+    /// Background, shadows and borders of a box or inline box fragment; `text` cuts what
+    /// has `background-clip: text`, and `strip` is a split box's.
+    fn decorations_over(
+        &mut self,
+        f: &Frag,
+        x: f32,
+        y: f32,
+        text: Vec<DrawOp>,
+        strip: Option<(i32, i32)>,
+    ) -> Vec<DrawOp> {
         if f.node == usize::MAX {
             return Vec::new();
         }
@@ -2275,13 +2388,20 @@ impl Painter<'_> {
         let paints = themed
             || s.resize
             || s.background_color.a > 0.
-            || !s.background_images.is_empty()
+            || s.background.has_image()
             || !s.box_shadow.is_empty()
             || s.border_width.iter().any(|&w| w > 0.);
         if !paints {
             return Vec::new();
         }
         let mut bs = self.layout_box_style(f, x, y);
+        bs.text = text;
+        bs.inline = f.kind == FragKind::InlineBox;
+        bs.strip = strip.map(|(start, length)| paint2::Strip {
+            start,
+            length,
+            border: bs.border,
+        });
         // a piece of an inline box split over lines has no border or rounding on the
         // sides where it goes on (box-decoration-break: slice)
         for (bit, side, corners) in [(1u8, 3usize, [0usize, 3]), (2, 1, [1, 2])] {
@@ -2360,9 +2480,7 @@ impl Painter<'_> {
         if s.overflow_hidden && !equiv {
             return false;
         }
-        if (s.background_color.a <= 0. && s.background_images.is_empty())
-            || !s.box_shadow.is_empty()
-        {
+        if (s.background_color.a <= 0. && !s.background.has_image()) || !s.box_shadow.is_empty() {
             return false;
         }
         let rect = if equiv {
@@ -2391,7 +2509,7 @@ impl Painter<'_> {
                 || cs.opacity < 1.
                 || cs.transform.is_some()
                 || cs.filter.is_some()
-                || cs.mask_image.is_some()
+                || cs.mask.has_image()
                 || cs.mix_blend_mode.is_some()
                 || cs.backdrop_blur > 0.
                 || cs.isolate
@@ -2431,6 +2549,18 @@ impl Painter<'_> {
         vec![DrawOp::Clip(bs.padding_clip(), content)]
     }
 
+    /// The box's `filter`; a `<filter>` it names measures from its border box.
+    fn filter(&self, f: &Frag, x: f32, y: f32) -> Option<FilterKind> {
+        let s = self.style(f.node);
+        let functions = crate::filters::parse(s.filter.as_deref()?, s.font_size, color(s.color))?;
+        let (l, t, w, h) = self.snapped(f, x, y);
+        let size = (w as f32, h as f32);
+        crate::filters::kind(&functions, (l as f32, t as f32), &mut |id| {
+            let root = self.els.first().copied()?;
+            crate::svg::filter_nodes(root, id, self.sheet, &self.svg_ids, size, self.time_ms)
+        })
+    }
+
     /// Opacity and filter around a layer's painting.
     fn effects(&mut self, f: &Frag, x: f32, y: f32, mut ops: Vec<DrawOp>) -> Vec<DrawOp> {
         if ops.is_empty() {
@@ -2449,55 +2579,17 @@ impl Painter<'_> {
             right: v.right.ceil(),
             bottom: v.bottom.ceil(),
         };
-        if let Some(k) = s
-            .filter
-            .as_deref()
-            .and_then(|f| parse_filter(f, s.font_size))
-        {
+        if let Some(k) = self.filter(f, x, y) {
             let op = FilterOp::new(k, v, ops);
             v = op.output_rect();
             ops = vec![DrawOp::Filter(Box::new(op))];
         }
-        if let Some(img) = s.mask_image.clone() {
-            // mask-size, mask-position and mask-repeat as background layers take them,
-            // border-box origin
-            if let Some(image) =
-                self.bg_image(&img, (lu(f.w).round() as i32, lu(f.h).round() as i32))
-            {
-                let size = match s.mask_size.as_deref().map(str::trim) {
-                    Some("cover") => BgSize::Cover,
-                    Some("contain") => BgSize::Contain,
-                    Some(v) => {
-                        let t: Vec<Option<Len>> = value::tokens(v)
-                            .iter()
-                            .map(|t| value::parse_len(t, s.font_size).and_then(plen))
-                            .collect();
-                        BgSize::Explicit(t.first().copied().flatten(), t.get(1).copied().flatten())
-                    }
-                    None => BgSize::Explicit(None, None),
-                };
-                let rep = if s.mask_repeat {
-                    Repeat::Repeat
-                } else {
-                    Repeat::NoRepeat
-                };
-                let natural_scale = self.natural_scale(&img);
-                let position = mask_position(s.mask_position_raw.as_deref(), s.font_size)
-                    .unwrap_or((
-                        Len::Pct(s.mask_position.0 * 100.),
-                        Len::Pct(s.mask_position.1 * 100.),
-                    ));
-                let layer = BgLayer {
-                    image,
-                    size,
-                    position,
-                    repeat: (rep, rep),
-                    natural_scale,
-                    nearest: s.image_pixelated,
-                };
-                let bs = self.layout_box_style(f, x, y);
-                return paint2::record_mask(&bs, &[layer], s.opacity, v, ops);
-            }
+        if s.mask.has_image() {
+            let mut bs = self.layout_box_style(f, x, y);
+            let (size, border, padding) = ((bs.w, bs.h), bs.border, bs.padding);
+            let mask = self.fill_layers(s, &s.mask, Area::Border, size, border, padding);
+            bs.layers.clear();
+            return paint2::record_mask(&bs, &mask, s.opacity, v, ops);
         }
         if let Some(mode) = s.mix_blend_mode.as_deref().and_then(BlendMode::parse) {
             // one effect node: SaveLayerOp with the blend mode and the opacity
@@ -2616,7 +2708,7 @@ impl Painter<'_> {
                 }
             } else if s.opacity < 1.
                 || s.filter.is_some()
-                || s.mask_image.is_some()
+                || s.mask.has_image()
                 || s.mix_blend_mode.is_some()
             {
                 let sub = self.effect_layers(k, kx, ky);
@@ -2850,20 +2942,19 @@ impl Painter<'_> {
                 right: inner.right - pad[1],
                 bottom: inner.bottom - pad[2],
             };
-            let c = s.color;
-            let a = crate::svg::activity(el, &self.svg_sheet, self.time_ms);
+            let a = crate::svg::activity(el, self.sheet, self.time_ms);
             if a.changes {
                 self.note(a, None);
                 self.mark(content, crate::anim::RegionKind::InlineSvg);
             }
-            return crate::svg::record_inline(
-                el,
-                &self.svg_sheet,
-                content,
-                [c.r, c.g, c.b, c.a],
-                s.vars.to_map(),
-                self.time_ms,
-            );
+            let (sheet, ids, time_ms) = (self.sheet, self.svg_ids.clone(), self.time_ms);
+            let style = s.clone();
+            let mut host = svg_host::SvgHost {
+                painter: self,
+                image: false,
+            };
+            let host = std::cell::RefCell::new(&mut host as &mut dyn crate::svg::Host);
+            return crate::svg::record_inline(el, sheet, &ids, content, &style, &host, time_ms);
         }
         let src = crate::layout2::tree::image_src(&el)
             .unwrap_or("")
@@ -2930,7 +3021,7 @@ impl Painter<'_> {
                         }
                     }
                     // MinimumValueForLength of the object-position lengths
-                    let (px, py) = (ppos(s.object_position_len.0), ppos(s.object_position_len.1));
+                    let (px, py) = (ppos(s.object_position.0), ppos(s.object_position.1));
                     let ox = Lu::from_f32(px.resolve((bwid - size.0).to_f32()));
                     let oy = Lu::from_f32(py.resolve((bhgt - size.1).to_f32()));
                     let (l, t) = (bx + ox, by + oy);
@@ -2962,11 +3053,15 @@ impl Painter<'_> {
                 self.mark(enclosing, crate::anim::RegionKind::SvgImage);
             }
             let ops = {
-                let sink = std::cell::RefCell::new(|t: &crate::svg::SvgText| self.svg_text(t));
+                let mut host = svg_host::SvgHost {
+                    painter: self,
+                    image: true,
+                };
+                let host = std::cell::RefCell::new(&mut host as &mut dyn crate::svg::Host);
                 vec![DrawOp::Record(doc.record_at(
                     dst,
                     container,
-                    Some(&sink),
+                    Some(&host),
                     time_ms,
                 ))]
             };
@@ -3005,7 +3100,7 @@ impl Painter<'_> {
         let r = Replaced {
             image,
             fit,
-            position: (ppos(s.object_position_len.0), ppos(s.object_position_len.1)),
+            position: (ppos(s.object_position.0), ppos(s.object_position.1)),
             inset: [0, 1, 2, 3].map(|i| s.padding[i].px_or(0.)),
             nearest: s.image_pixelated,
         };
@@ -3015,7 +3110,7 @@ impl Painter<'_> {
     /// A text fragment (TextFragmentPainter): its underlines and overlines, the glyphs,
     /// then its line-throughs.
     fn text(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
-        if f.node != usize::MAX {
+        if f.node != usize::MAX && !self.masking {
             self.hit(f, x, y);
         }
         if f.glyphs.is_none() || self.style(f.node).visibility_hidden {
@@ -3027,7 +3122,7 @@ impl Painter<'_> {
         let (under, through) = self.text_decorations(f, x, y);
         let mut glyphs = self.glyphs(f, x, y);
         let shadows = self.style(f.node).text_shadow.clone();
-        if shadows.is_empty() {
+        if shadows.is_empty() || self.masking {
             let mut ops = Self::record_lines(&under, None);
             ops.extend(glyphs);
             ops.extend(Self::record_lines(&through, None));
@@ -3036,12 +3131,12 @@ impl Painter<'_> {
         // with shadows: the text's shadows, then each decoration pass's shadows under it
         // (PaintWithTextShadow), the text, the line-throughs
         let mut ops = Vec::new();
-        if let [DrawOp::Text(t)] = glyphs.as_mut_slice() {
-            let (sh, main) = (**t).clone().split_shadows();
-            if let Some(sh) = sh {
-                ops.push(DrawOp::Text(Box::new(sh)));
+        for op in &mut glyphs {
+            if let DrawOp::Text(t) = op {
+                let (sh, main) = (**t).clone().split_shadows();
+                ops.extend(sh.map(|sh| DrawOp::Text(Box::new(sh))));
+                **t = main;
             }
-            **t = main;
         }
         let with_shadows = |lines: &[DecoLine], ops: &mut Vec<DrawOp>| {
             for sh in shadows.iter().rev() {
@@ -3161,7 +3256,7 @@ impl Painter<'_> {
                 l => l.px(fs).unwrap_or(0.).round(),
             }
             .max(1.);
-            let c = color(d.color);
+            let c = if self.masking { BLACK } else { color(d.color) };
             // text-decoration-inset (ResolveDecorationInsets)
             let (li, ri) = match d.inset {
                 _ if !d.has_inset() && d.inset.is_some() => (0., 0.),
@@ -3275,13 +3370,46 @@ impl Painter<'_> {
         out
     }
 
-    /// A text fragment's glyphs: origins on quarter pixels, baseline on a whole pixel.
+    /// A text fragment's glyphs (GraphicsContext::DrawTextPasses): the fill, which has the
+    /// shadows, and the stroke over or under it.
     fn glyphs(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        let s = self.style(f.node);
+        let ink = |c: value::Color| if self.masking { BLACK } else { color(c) };
+        let (fill, line) = (ink(s.text_fill()), ink(s.text_stroke()));
+        let width = s.text_stroke.0;
+        let mut ops = self.glyph_pass(f, x, y, fill, None);
+        if width > 0. {
+            let stroke = self.glyph_pass(f, x, y, line, Some(width));
+            let at = if s.stroke_first && !self.masking {
+                0
+            } else {
+                ops.len()
+            };
+            ops.splice(at..at, stroke);
+        }
+        ops
+    }
+
+    /// One pass over a fragment's glyphs, filled or stroked at a width: origins on quarter
+    /// pixels, baseline on a whole pixel.
+    fn glyph_pass(
+        &mut self,
+        f: &Frag,
+        x: f32,
+        y: f32,
+        c: Color,
+        stroke: Option<f32>,
+    ) -> Vec<DrawOp> {
         let Some(glyphs) = &f.glyphs else {
             return Vec::new();
         };
         let s = self.style(f.node);
-        if s.visibility_hidden || s.color.a == 0. || glyphs.is_empty() {
+        let cast = if self.masking || stroke.is_some() {
+            &[][..]
+        } else {
+            &s.text_shadow[..]
+        };
+        if s.visibility_hidden || glyphs.is_empty() || (c.a == 0. && cast.is_empty()) {
             return Vec::new();
         }
         let ascent = lu(self.fonts.metrics(&font_spec(s)).ascent);
@@ -3307,10 +3435,12 @@ impl Painter<'_> {
         } else {
             ((y_local + ascent + 0.5).floor() * sc + cy + 0.5).floor()
         };
-        let c = color(s.color);
         let weight = s.font_weight as f32;
-        let shadows: Vec<TextShadow> = s
-            .text_shadow
+        let frame = stroke.map(|width| svg_host::Frame {
+            stroke: text_pen(width),
+            device: [sc, 0., 0., sc],
+        });
+        let shadows: Vec<TextShadow> = cast
             .iter()
             .map(|sh| TextShadow {
                 dx: sh.x * sc,
@@ -3333,7 +3463,7 @@ impl Painter<'_> {
                     .iter()
                     .any(|g| self.fonts.color_bitmap(g.face, g.id).is_some()));
         if transformed || glyphs.iter().any(|g| g.face.size * sc > 256.) {
-            return self.path_text(f, (x - cx) / sc, (baseline - cy) / sc, c);
+            return self.path_text(f, (x - cx) / sc, (baseline - cy) / sc, c, stroke);
         }
         let mut pen: i64 = 0;
         let mut images = Vec::new();
@@ -3374,7 +3504,11 @@ impl Painter<'_> {
                     images.push((runs[0].len(), paint2::text::GlyphImage { bounds, px }));
                     continue;
                 }
-                if let Some(mut m) = self.glyph_scaled(g, face, 1., bold, gx, gy) {
+                let mask = |p: &mut Self, gx: f32| match &frame {
+                    None => p.glyph_scaled(g, face, 1., bold, gx, gy),
+                    Some(frame) => p.framed(g, face, 1., bold, frame, gx, gy),
+                };
+                if let Some(mut m) = mask(self, gx) {
                     let shift = |b: IntRect| {
                         IntRect::new(
                             b.left - fx as i32,
@@ -3391,7 +3525,7 @@ impl Painter<'_> {
                     let alt_gx = ((exact * 4.0 + 0.5).floor() / 4.0) as f32;
                     if sc == 1.
                         && alt_gx != gx
-                        && let Some(mut a) = self.glyph(g, bold, alt_gx, gy)
+                        && let Some(mut a) = mask(self, alt_gx)
                     {
                         a.bounds = shift(a.bounds);
                         let origin = x_local + (ox - raw);
@@ -3421,147 +3555,16 @@ impl Painter<'_> {
         vec![DrawOp::Text(Box::new(op))]
     }
 
-    /// An SVG text chunk (SVGTextPainter): laid out with the font scaled to the screen
-    /// (LayoutSVGInlineText::ComputeNewScaledFontForStyle: the size times
-    /// CalculateScreenFontSizeScalingFactor, √((sx² + sy²)/2)) and painted under
-    /// scale(1/factor), so glyphs shape and rasterize near device size from the mapped
-    /// start position. Only scale/translate CTMs; the residual scale moves glyph origins
-    /// but is not applied to the outlines.
-    fn svg_text(&mut self, t: &crate::svg::SvgText) -> Vec<DrawOp> {
-        // an SVG image is its own document: the page's web fonts don't reach it
-        self.fonts.set_system_only(true);
-        let ops = self.svg_text_ops(t);
-        self.fonts.set_system_only(false);
-        ops
-    }
-
-    fn svg_text_ops(&mut self, t: &crate::svg::SvgText) -> Vec<DrawOp> {
-        // the device scale factor heads the chain (the root's scale transform)
-        let sc = self.scale;
-        let mut m = Matrix::scale_translate(sc, sc, 0., 0.);
-        for mm in &t.mats {
-            m = paint2::shape::m44_concat(&m, mm);
-        }
-        let v = m.0;
-        // a skew, rotation or flip: SkScalerContextRec::computeMatrices with the full 2×2
-        let affine = v[1] != 0. || v[3] != 0. || v[0] <= 0. || v[4] <= 0.;
-        // SVGLayoutSupport::CalculateScreenFontSizeScalingFactor: from the transform to the
-        // root's layer, without SVGRootPainter's scale to the pixel-snapped size or the
-        // image's source-to-destination concat
-        let l = &t.layer_ctm;
-        let factor =
-            (((l[0] * l[0] + l[1] * l[1]) + (l[2] * l[2] + l[3] * l[3])) / 2.).sqrt() as f32;
-        // TextFragmentPainter: context.Scale(1 / scaling_factor) under the CTM
-        let (mx, my) = (v[0] * (1. / factor), v[4] * (1. / factor));
-        // the scaled font (FaceKey floors its size as EffectiveFontSize does)
-        let spec = crate::layout2::fonts::FontSpec {
-            families: t.families.clone(),
-            weight: t.weight,
-            italic: false,
-            stretch: 100.,
-            size: t.size * factor,
-            letter_spacing: 0.,
-            features: Default::default(),
-        };
-        // SkScalerContext::MakeRecAndEffects: the device scale relaxed to 1/1024 (sk_relax);
-        // computeMatrices(kVertical) takes the outline at size · sy and scales its x by
-        // sx / sy
-        let relax = |v: f32| (v * 1024.).round() / 1024.;
-        let (rx, ry) = (relax(mx), relax(my));
-        let shaped: Vec<_> = t
-            .runs
-            .iter()
-            .map(|(text, c)| (self.fonts.shape(text, &spec), *c))
-            .collect();
-        // SvgTextLayoutAlgorithm in the scaled space: each run is an inline item placed
-        // after the items before it at their snapped widths (ShapeResult::SnappedWidth);
-        // x/y attributes and anchoring shift it in float, and the fragment's rect is
-        // truncated to LayoutUnits (PhysicalRect::FastAndLossyFromRectF) with the text
-        // origin at its top plus the ascent
-        let widths: Vec<Lu> = shaped
-            .iter()
-            .map(|(g, _)| Lu::from_f32_ceil(FontDb::width_of(g, 0..usize::MAX)))
-            .collect();
-        let total: f32 = widths.iter().map(|w| w.to_f32()).sum();
-        let anchor = match t.anchor.as_str() {
-            "middle" => -total / 2.,
-            "end" => -total,
-            _ => 0.,
-        };
-        let ascent = self.fonts.metrics(&spec).ascent;
-        let top = Lu::from_f32(t.y * factor - ascent.to_f32());
-        // device position under the CTM, then the transform ops above this record
-        let (cx, cy) = (self.ctm.0 * sc, self.ctm.1 * sc);
-        let (fx, fy) = (cx.floor(), cy.floor());
-        let y0 = (top + ascent).to_f32() * my + v[5] + cy;
-        let baseline = (y0 + 0.5).floor();
-        let bold = t.weight >= 600.;
-        let mut ops = Vec::new();
-        let mut item = Lu::ZERO;
-        for ((glyphs, c), w) in shaped.into_iter().zip(widths) {
-            let left = Lu::from_f32(item.to_f32() + t.x * factor + anchor).to_f32();
-            item += w;
-            let mut masks = Vec::new();
-            let mut pen: i64 = 0;
-            for g in glyphs.iter() {
-                let off = ((pen + g.dx as i64) as f64 / 65536.0) as f32;
-                let raw = (left + off) * mx + v[2] + cx;
-                pen += g.adv;
-                if c.a == 0. {
-                    continue;
-                }
-                if affine {
-                    // the glyph's point through CTM · scale(1 / factor); the strike is not
-                    // axis aligned, so both coordinates take quarter-pixel phases
-                    // (SkGlyphPositionRoundingSpec, SkAxisAlignment::kNone)
-                    let inv = 1. / factor;
-                    let cm = [v[0] * inv, v[1] * inv, v[3] * inv, v[4] * inv];
-                    let (px, py) = (left + off, (top + ascent).to_f32() - g.dy as f32 / 65536.0);
-                    let (x, y) = (
-                        px * cm[0] + py * cm[1] + v[2] + cx,
-                        px * cm[2] + py * cm[3] + v[5] + cy,
-                    );
-                    let q = |v: f32| ((v + 0.125) * 4.).floor() / 4.;
-                    if let Some(mut mk) = self.glyph_affine(g, cm.map(relax), q(x), q(y)) {
-                        mk.bounds = IntRect::new(
-                            mk.bounds.left - fx as i32,
-                            mk.bounds.top - fy as i32,
-                            mk.bounds.right - fx as i32,
-                            mk.bounds.bottom - fy as i32,
-                        );
-                        masks.push(mk);
-                    }
-                    continue;
-                }
-                let gx = (raw * 4.0 + 0.5).floor() / 4.0;
-                let gy = baseline - g.dy as f32 / 65536.0;
-                let emb = bold && self.fonts.face_weights(g.face).1 < 600.;
-                // SkScalerContextRec::computeMatrices(kVertical): the outline at A.scaleY,
-                // then scale(A.scaleX / A.scaleY, 1)
-                let (ax, ay) = (g.face.size * rx, g.face.size * ry);
-                let face = FaceKey { size: ay, ..g.face };
-                if let Some(mut mk) = self.glyph_scaled(g, face, ax / ay, emb, gx, gy) {
-                    mk.bounds = IntRect::new(
-                        mk.bounds.left - fx as i32,
-                        mk.bounds.top - fy as i32,
-                        mk.bounds.right - fx as i32,
-                        mk.bounds.bottom - fy as i32,
-                    );
-                    masks.push(mk);
-                }
-            }
-            if !masks.is_empty() {
-                let op = TextOp::new(&masks, c, &[], |c| crate::text2::text_lut([c.r, c.g, c.b]))
-                    .with_scale(sc);
-                ops.push(DrawOp::Text(Box::new(op)));
-            }
-        }
-        ops
-    }
-
     /// Glyphs too big for the strike cache: each outline filled as a path in the text color
     /// (SkGlyphRunListPainterCPU's path branch) at the unrounded baseline.
-    fn path_text(&mut self, f: &Frag, x: f32, baseline: f32, c: Color) -> Vec<DrawOp> {
+    fn path_text(
+        &mut self,
+        f: &Frag,
+        x: f32,
+        baseline: f32,
+        c: Color,
+        stroke: Option<f32>,
+    ) -> Vec<DrawOp> {
         let Some(glyphs) = &f.glyphs else {
             return Vec::new();
         };
@@ -3583,7 +3586,10 @@ impl Painter<'_> {
             if let Some(p) =
                 crate::text2::glyph_path(&font, g.face.synthetic_italic, g.id, g.face.size, gx, gy)
             {
-                ops.push(DrawOp::Path(p, c, false));
+                ops.push(match stroke {
+                    Some(width) => stroked_path(p, c, text_pen(width)),
+                    None => DrawOp::Path(p, c, false),
+                });
             }
         }
         ops
@@ -3686,25 +3692,38 @@ impl Painter<'_> {
         })
     }
 
-    /// A glyph's raw coverage with its origin at (gx, gy), cached per subpixel phase.
-    fn glyph(
-        &mut self,
-        g: &crate::layout2::fonts::Glyph,
-        bold: bool,
-        gx: f32,
-        gy: f32,
-    ) -> Option<GlyphMask> {
-        self.glyph_scaled(g, g.face, 1., bold, gx, gy)
-    }
-
     /// Whether `face`'s glyphs are hinted: not for system fonts above a device scale
     /// factor of 1 (FontRenderParams: subpixel positioning, no hinting).
     fn hinted(&self, face: FaceKey) -> bool {
         self.scale <= 1. || !self.fonts.is_system(face)
     }
 
-    /// `glyph` with the outline from `face` (the scaler's vertical size) and its x scaled
-    /// by `xscale` (the scaler context's remaining matrix).
+    /// The scaler of `face`, a size of the page's `own` face.
+    fn scaler(&mut self, own: FaceKey, face: FaceKey) -> &skrifa::ScalerFont {
+        let hinted = self.hinted(own);
+        // unhinted scalers live under the face with the size's sign flipped
+        let key = if hinted {
+            face
+        } else {
+            FaceKey {
+                size: -face.size,
+                ..face
+            }
+        };
+        let fonts = &mut *self.fonts;
+        self.scalers.entry(key).or_insert_with(|| {
+            let font = fonts.face_font(own);
+            if hinted {
+                crate::text2::glyph_scaler(&font, face.size, face.synthetic_italic)
+            } else {
+                skrifa::ScalerFont::unhinted(font, Some(face.size))
+            }
+        })
+    }
+
+    /// A glyph's raw coverage with its origin at (gx, gy), cached per subpixel phase: the
+    /// outline from `face` (the scaler's vertical size), its x scaled by `xscale` (the
+    /// scaler context's remaining matrix).
     fn glyph_scaled(
         &mut self,
         g: &crate::layout2::fonts::Glyph,
@@ -3725,27 +3744,7 @@ impl Painter<'_> {
             xscale.to_bits(),
         );
         if !self.masks.contains_key(&key) {
-            // unhinted scalers live under the face with the size's sign flipped
-            let skey = if hinted {
-                face
-            } else {
-                FaceKey {
-                    size: -face.size,
-                    ..face
-                }
-            };
-            let scaler = match self.scalers.get(&skey) {
-                Some(sc) => sc,
-                None => {
-                    let font = self.fonts.face_font(g.face);
-                    let sc = if hinted {
-                        crate::text2::glyph_scaler(&font, face.size, face.synthetic_italic)
-                    } else {
-                        skrifa::ScalerFont::unhinted(font, Some(face.size))
-                    };
-                    self.scalers.entry(skey).or_insert(sc)
-                }
-            };
+            let scaler = self.scaler(g.face, face);
             let big = IntRect::new(-4096, -4096, 4096, 4096);
             let width = if bold {
                 crate::text2::fake_bold_width(face.size)
@@ -3835,97 +3834,6 @@ fn decode_any_at(bytes: &[u8], size: Option<(u32, u32)>, time_ms: f64) -> Option
         })
         .collect();
     Some(bitmap::from_rgba(w.max(1), h.max(1), &rgba, false))
-}
-
-/// `filter`: one drop-shadow, or color-matrix functions.
-/// Whether every `(` in `s` closes inside it and no `)` closes one that is not.
-fn balanced(s: &str) -> bool {
-    let mut depth = 0i32;
-    for c in s.chars() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            _ => {}
-        }
-        if depth < 0 {
-            return false;
-        }
-    }
-    depth == 0
-}
-
-fn parse_filter(f: &str, font_size: f32) -> Option<FilterKind> {
-    let f = f.trim();
-    if f == "none" {
-        return None;
-    }
-    if let Some(args) = f
-        .strip_prefix("drop-shadow(")
-        .and_then(|a| a.strip_suffix(')'))
-    {
-        let toks = value::tokens(args);
-        let mut lens = Vec::new();
-        let mut c = Color::rgba(0, 0, 0, 1.);
-        for t in &toks {
-            if let Some(v) = value::parse_len(t, font_size).and_then(plen) {
-                lens.push(match v {
-                    Len::Px(p) => p,
-                    Len::Pct(_) | Len::Calc(..) => 0.,
-                });
-            } else if let Some(col) = value::parse_color(t) {
-                c = color(col);
-            }
-        }
-        return Some(FilterKind::DropShadow {
-            dx: lens.first().copied().unwrap_or(0.).floor(),
-            dy: lens.get(1).copied().unwrap_or(0.).floor(),
-            // drop-shadow's blur is stored in sigma form (FilterEffectBuilder), unlike
-            // box-shadow's radius
-            sigma: lens.get(2).copied().unwrap_or(0.),
-            color: c,
-            only: false,
-        });
-    }
-    // blur(radius): the radius is the standard deviation, with no crop; it stands alone
-    // (a chain with a blur in it is not supported)
-    if let Some(args) = f.strip_prefix("blur(").and_then(|a| a.strip_suffix(')'))
-        && balanced(args)
-    {
-        let sigma = match value::parse_len(args.trim(), font_size).and_then(plen)? {
-            Len::Px(p) if p >= 0. => p,
-            _ => return None,
-        };
-        let far = 1e7;
-        return Some(FilterKind::Blur {
-            sigma,
-            crop: Rect {
-                left: -far,
-                top: -far,
-                right: far,
-                bottom: far,
-            },
-        });
-    }
-    let mut ms = Vec::new();
-    for part in f.split(')') {
-        let Some((name, arg)) = part.trim().split_once('(') else {
-            continue;
-        };
-        let arg = arg.trim();
-        let v = if let Some(p) = arg.strip_suffix('%') {
-            p.parse::<f32>().ok()? / 100.
-        } else {
-            arg.parse::<f32>().ok()?
-        };
-        ms.push(match name.trim() {
-            "brightness" => FilterKind::brightness(v),
-            "contrast" => FilterKind::contrast(v),
-            "invert" => FilterKind::invert(v),
-            "opacity" => FilterKind::opacity(v),
-            _ => return None,
-        });
-    }
-    (!ms.is_empty()).then_some(FilterKind::ColorMatrix(ms))
 }
 
 /// An external sheet fetched from `url`: its relative `url()`s made absolute against it

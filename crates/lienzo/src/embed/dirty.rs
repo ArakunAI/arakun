@@ -71,6 +71,7 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
     if text {
         c4(&mut h, &s.color);
         hd(&mut h, &s.text_shadow);
+        hd(&mut h, &(s.text_fill, s.text_stroke, s.stroke_first));
         s.font_family.hash(&mut h);
         hf(&mut h, s.font_size);
         s.font_weight.hash(&mut h);
@@ -102,23 +103,10 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
         hf(&mut h, *v);
     }
     s.border_dashed.hash(&mut h);
-    if !s.background_images.is_empty() {
-        hd(&mut h, &s.background_images);
-    }
-    hd(&mut h, &s.background_size);
-    hf(&mut h, s.background_position.0);
-    hf(&mut h, s.background_position.1);
-    s.background_repeat.hash(&mut h);
+    hd(&mut h, &s.background);
     hd(&mut h, &s.box_shadow);
     s.object_fit.hash(&mut h);
-    hf(&mut h, s.object_position.0);
-    hf(&mut h, s.object_position.1);
-    for l in [
-        s.background_position_len.0,
-        s.background_position_len.1,
-        s.object_position_len.0,
-        s.object_position_len.1,
-    ] {
+    for l in [s.object_position.0, s.object_position.1] {
         let (a, b) = match l {
             crate::value::Len::Px(v) => (0., v),
             crate::value::Len::Pct(p) => (p, 0.),
@@ -137,7 +125,7 @@ fn paint_hash(s: &Computed, text: bool, replaced: bool) -> u64 {
 fn has_effects(s: &Computed) -> bool {
     s.opacity < 1.
         || s.filter.is_some()
-        || s.mask_image.is_some()
+        || s.mask.has_image()
         || s.mix_blend_mode.is_some()
         || s.backdrop_blur > 0.
         || s.isolate
@@ -149,11 +137,8 @@ fn has_effects(s: &Computed) -> bool {
 fn effects_hash(s: &Computed, h: &mut FxHasher) {
     hf(h, s.opacity);
     s.filter.hash(h);
-    if s.mask_image.is_some() {
-        hd(h, &s.mask_image);
-        s.mask_size.hash(h);
-        s.mask_position_raw.hash(h);
-        s.mask_repeat.hash(h);
+    if s.mask.has_image() {
+        hd(h, &s.mask);
     }
     s.mix_blend_mode.hash(h);
     hf(h, s.backdrop_blur);
@@ -166,31 +151,6 @@ fn effects_hash(s: &Computed, h: &mut FxHasher) {
             hf(h, *v);
         }
     }
-}
-
-/// How far a filter can move pixels (CSS px), roughly and on the safe side; `font_size`
-/// for `em` lengths.
-pub(crate) fn filter_reach(f: &str, font_size: f32) -> f32 {
-    let mut reach = 0f32;
-    for part in f.split(')') {
-        let Some((name, args)) = part.split_once('(') else {
-            continue;
-        };
-        let name = name.trim();
-        let nums: Vec<f32> = args
-            .split(|c: char| c.is_whitespace() || c == ',')
-            .filter_map(|t| crate::value::parse_px(t, font_size))
-            .collect();
-        match name {
-            "blur" => reach += 3. * nums.first().copied().unwrap_or(0.),
-            "drop-shadow" => {
-                reach += nums.iter().take(2).map(|v| v.abs()).sum::<f32>()
-                    + 3. * nums.get(2).copied().unwrap_or(0.)
-            }
-            _ => {}
-        }
-    }
-    reach
 }
 
 impl Sigs {
@@ -225,7 +185,7 @@ impl Sigs {
                 reach[b] = pr
                     + s.filter
                         .as_deref()
-                        .map_or(0., |f| filter_reach(f, s.font_size));
+                        .map_or(0., |f| crate::filters::reach(f, s.font_size));
             } else {
                 ctx[b] = pc;
                 reach[b] = pr;
@@ -240,10 +200,11 @@ impl Sigs {
             let bx = &tree.boxes[r.node];
             let s = &bx.style;
             let replaced = matches!(bx.kind, Kind::Replaced(_));
+            let symbol = matches!(bx.kind, Kind::Symbol(_));
             let text = r.kind == FragKind::Text;
             let ph = *styles
                 .entry((std::rc::Rc::as_ptr(s), text))
-                .or_insert_with(|| paint_hash(s, text, replaced));
+                .or_insert_with(|| paint_hash(s, text, replaced || symbol));
             let owner = *owner_of_box[r.node]
                 .get_or_insert_with(|| map.node_of_box(snap, r.node).map(|n| n.0));
             let ident = owner.map_or((u64::MAX, 0), |o| map.ident(o));
@@ -267,15 +228,16 @@ impl Sigs {
             }
             let paints = !s.visibility_hidden
                 && match r.kind {
-                    FragKind::Text => {
-                        s.color.a > 0. && r.glyphs.as_ref().is_some_and(|g| !g.is_empty())
-                    }
+                    // text without a color of its own can still cast a shadow or cut a
+                    // background
+                    FragKind::Text => r.glyphs.as_ref().is_some_and(|g| !g.is_empty()),
                     _ => {
                         replaced
+                            || symbol
                             || (s.control != 0 && !s.appearance_none)
                             || s.resize
                             || s.background_color.a > 0.
-                            || !s.background_images.is_empty()
+                            || s.background.has_image()
                             || !s.box_shadow.is_empty()
                             || s.border_width.iter().any(|&w| w > 0.)
                     }
@@ -297,6 +259,9 @@ impl Sigs {
             ctx[r.node].hash(&mut h);
             r.rect.iter().for_each(|v| hf(&mut h, *v));
             hd(&mut h, &r.xform);
+            if let Kind::Symbol(shape) = bx.kind {
+                hd(&mut h, &shape);
+            }
             if let Some(g) = &r.glyphs {
                 for gl in g.iter() {
                     (
@@ -325,7 +290,11 @@ impl Sigs {
             } else {
                 &s.box_shadow
             };
-            let base = if r.kind == FragKind::Text { 2. } else { 0. };
+            let base = if r.kind == FragKind::Text {
+                2. + s.text_stroke.0
+            } else {
+                0.
+            };
             l -= base;
             t -= base;
             rr += base;
@@ -511,20 +480,6 @@ mod tests {
         assert_eq!(off_longest_run(&[0, 1, 2, 3]), Vec::<usize>::new());
         assert_eq!(off_longest_run(&[0, 3, 1, 2]), vec![3]);
         assert_eq!(off_longest_run(&[]), Vec::<usize>::new());
-    }
-
-    #[test]
-    fn filters_reach_past_the_box() {
-        assert_eq!(filter_reach("blur(4px)", 16.), 12.);
-        assert_eq!(
-            filter_reach("drop-shadow(2px -3px 4px #000) blur(1px)", 16.),
-            20.
-        );
-        assert_eq!(filter_reach("grayscale(1)", 16.), 0.);
-        // other units than px
-        assert_eq!(filter_reach("blur(1em)", 10.), 30.);
-        assert_eq!(filter_reach("blur(3pt)", 16.), 12.);
-        assert_eq!(filter_reach("drop-shadow(0 0.5em 0 #000)", 20.), 10.);
     }
 
     #[test]

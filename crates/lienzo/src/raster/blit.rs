@@ -84,30 +84,19 @@ pub trait Blitter {
     }
 }
 
-/// How a [`Canvas8`] applies coverage.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ink {
-    /// An A8 coverage mask, src-over: d = a + d·(256 − a) >> 8.
-    Coverage,
-    /// Opaque black over gray (SkARGB32_Black_Blitter): d = d·(256 − a) >> 8.
-    Black,
-}
-
-/// One 8-bit channel covering `bounds`; writes outside it are dropped (the clip).
+/// An A8 coverage mask covering `bounds`; writes outside it are dropped (the clip).
 #[derive(Clone, Debug)]
 pub struct Canvas8 {
     pub bounds: IntRect,
     pub data: Vec<u8>,
-    pub ink: Ink,
 }
 
 impl Canvas8 {
-    pub fn new(bounds: IntRect, fill: u8, ink: Ink) -> Canvas8 {
+    pub fn new(bounds: IntRect, fill: u8) -> Canvas8 {
         let n = super::raster_len(bounds.width(), bounds.height());
         Canvas8 {
             bounds,
             data: vec![fill; n],
-            ink,
         }
     }
 }
@@ -123,10 +112,8 @@ impl Blitter for Canvas8 {
         let scale = 256 - alpha as u32;
         for xi in x0..x1 {
             let d = &mut self.data[(row + xi as isize) as usize];
-            *d = match self.ink {
-                Ink::Coverage => alpha as u32 + ((*d as u32 * scale) >> 8),
-                Ink::Black => (*d as u32 * scale) >> 8,
-            } as u8;
+            // src-over: d = a + d·(256 − a) >> 8
+            *d = (alpha as u32 + ((*d as u32 * scale) >> 8)) as u8;
         }
     }
 }

@@ -81,32 +81,11 @@ impl<'a> Rec<'a> {
             if content.is_none() && e.children().any(|c| c.value().is_element()) {
                 content = Some(e);
             }
-            let href = e
-                .value()
-                .attr("href")
-                .or_else(|| e.value().attr("xlink:href"))
-                .and_then(|h| h.strip_prefix('#'));
-            cur = href
+            cur = href(&e)
                 .and_then(|id| self.find_id(id))
                 .filter(|t| t.value().name() == "pattern" && !seen.contains(&t.id()));
         }
         Attrs { attrs, content }
-    }
-
-    /// The computed style the pattern content's children inherit: the content element's
-    /// own, through its ancestors from the root.
-    fn resource_style(&self, el: &ElementRef<'a>) -> Option<Style> {
-        let mut chain: Vec<ElementRef> = el
-            .ancestors()
-            .filter_map(ElementRef::wrap)
-            .take_while(|a| a.id() != self.root.id())
-            .collect();
-        chain.reverse();
-        let mut s = self.root_style.get()?.clone();
-        for a in chain.iter().chain(std::iter::once(el)) {
-            s = self.style(a, &s, &self.animations(a).0);
-        }
-        Some(s)
     }
 
     /// LayoutSVGResourcePattern::ApplyShader for a shape whose object bounding box is
@@ -144,7 +123,7 @@ impl<'a> Rec<'a> {
                 ..r
             }
         } else {
-            let (vw, vh) = self.viewport;
+            let (vw, vh) = self.viewport.get();
             RF {
                 x: user_units(x, vw),
                 y: user_units(y, vh),
@@ -172,7 +151,7 @@ impl<'a> Rec<'a> {
         };
         let pt = attrs
             .get("patternTransform")
-            .and_then(|t| parse_transform(t, false))
+            .and_then(|t| parse_transform(t, false, (0., 0.)))
             .unwrap_or(Aff::I);
         pt.inverse()?;
         // the pattern space: PatternTransform · Translate(tile origin), as an SkMatrix
@@ -213,10 +192,6 @@ impl<'a> Rec<'a> {
         // played into the image through RectToRect(tile, image)
         let v = &to_image.0;
         let to_image_aff = Aff([v[0] as f64, 0., 0., v[4] as f64, v[2] as f64, v[5] as f64]);
-        let ids = std::cell::OnceCell::new();
-        if let Some(m) = self.ids.get() {
-            let _ = ids.set(m.clone());
-        }
         let root_style = std::cell::OnceCell::new();
         if let Some(s) = self.root_style.get() {
             let _ = root_style.set(s.clone());
@@ -226,12 +201,13 @@ impl<'a> Rec<'a> {
             root: self.root,
             prefix: vec![to_image, content_tf.to_matrix()],
             prefix_aff: to_image_aff.mul(&content_tf),
-            viewport: self.viewport,
+            viewport: self.viewport.clone(),
             above: Aff::I,
             container_scale: self.container_scale,
-            text: self.text,
-            ids,
+            host: self.host,
+            ids: self.ids,
             root_style,
+            active: self.active.clone(),
             pattern_depth: self.pattern_depth + 1,
             time_ms: self.time_ms,
         };
