@@ -346,6 +346,17 @@ impl CanvasView {
                             // action: none, changes this view's selected frame.
                             .on_click(self.act(|this, _, cx| this.rename_selected(cx), cx)),
                         )
+                        .child(
+                            row(
+                                "canvas-menu-past",
+                                "clock01",
+                                t!("canvas-past-open"),
+                                None,
+                                true,
+                            )
+                            // action: none, shows the history of this view's frames.
+                            .on_click(self.act(|this, _, cx| this.open_past(cx), cx)),
+                        )
                     })
                     .child(ui::menu_divider())
                     .child(
@@ -702,10 +713,7 @@ impl CanvasView {
     fn frame_html(&self, id: &str) -> Option<(String, String, u32, u32, Option<String>)> {
         let c = self.canvas.as_ref()?;
         let f = c.frames.iter().find(|f| f.id == id)?;
-        let html = match self.remote.as_ref() {
-            Some(_) => self.view_frame(id)?.source.clone()?,
-            None => f.loaded.then(|| f.html.clone())?,
-        };
+        let html = f.loaded.then(|| f.html.clone())?;
         let base = f.base_url.clone().or_else(|| c.base_url.clone());
         Some((html.to_string(), f.name.clone(), f.w, f.h, base))
     }

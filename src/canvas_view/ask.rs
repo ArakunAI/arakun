@@ -97,6 +97,7 @@ impl CanvasView {
         if self.chrome.hidden {
             self.toggle_chrome(cx);
         }
+        self.close_past(cx);
         self.inspector.focus = Some(self.ask_input(cx).focus_handle(cx));
         cx.notify();
     }
