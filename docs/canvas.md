@@ -175,6 +175,14 @@ again (the `elements` line of `--stats` says how long that took, the share of th
 it repainted and the tiles). Ctrl+Z and Ctrl+Shift+Z undo and redo each change. Edits from
 the CLI or an agent repaint the same way while the frame is selected.
 
+A text, fill or border color that comes from a design token shows the token's name, such
+as `--color-accent`. The button in the field lists the color tokens: the custom
+properties the frame declares, then the canvas's tokens the frame lacks. A click on one
+writes `var(--name)`; a token the frame doesn't declare takes its value along
+(`var(--name, #d97706)`), so the frame looks right without it. Typing in the field
+searches the list, and Enter takes the first match. Every other field takes a token's
+name too, such as `--space-4` for a padding.
+
 Double-click a text element inside the entered frame (or press Enter with it selected) to
 edit its text where it is drawn, in its size at the zoom and its colors: Enter or a click
 elsewhere applies it, Shift+Enter breaks the line (a `<br>`), Esc leaves it as it was.

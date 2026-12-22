@@ -10119,6 +10119,14 @@
   "@canvas-view-align-cell": {
     "description": "Canvas tab › inspector: name of a cell of the 3×3 alignment pad, read by screen readers. {row} and {column} are 1 to 3, from the top left."
   },
+  "canvas-view-tokens": "Use a color token",
+  "@canvas-view-tokens": {
+    "description": "Canvas tab \u203a inspector: the tooltip and screen reader name of the button in a color field that lists the design tokens (named colors such as --color-accent) the color can take."
+  },
+  "canvas-view-tokens-none": "No token with that name.",
+  "@canvas-view-tokens-none": {
+    "description": "Canvas tab \u203a inspector: shown instead of the list of design tokens when none has the name typed in the color field."
+  },
   "canvas-view-multi-note": "{count} elements selected. Changes apply to the first one only.",
   "@canvas-view-multi-note": {
     "description": "Canvas tab › inspector: under the fields when several elements are selected. {count} is how many, at least 2."

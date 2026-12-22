@@ -59,6 +59,7 @@ mod reorder;
 mod scenes;
 mod schedule;
 mod side;
+mod tokens;
 mod zoom;
 
 use crate::canvas::exact::{self, Exact};
