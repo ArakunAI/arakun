@@ -43,6 +43,7 @@ use gpui::{
     Window, canvas, div, point, px, size,
 };
 
+mod ask;
 mod bar;
 mod chrome;
 mod device;
@@ -449,7 +450,7 @@ struct AnimStats {
 
 /// What the Canvas tab asks of the rest of the app.
 pub enum CanvasEvent {
-    /// Start an agent turn on `prompt` (about an element of a frame).
+    /// Start an agent turn on `prompt` (about an element of a frame, or whole frames).
     Ask { title: String, prompt: String },
 }
 
@@ -561,6 +562,8 @@ pub struct CanvasView {
     gesture: Option<edit::Gesture>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
+    /// The field that asks an agent about what is selected; its text stays as that moves.
+    ask: Option<gpui::Entity<crate::input::TextInput>>,
     /// The frame entered to select and edit its elements.
     elements: elements::Elements,
     /// The last thing that went wrong with an edit or the connection, until the next one
@@ -716,6 +719,7 @@ impl CanvasView {
             opens: 0,
             gesture: None,
             inspector: edit::Inspector::default(),
+            ask: None,
             elements: elements::Elements::default(),
             notice: None,
             gpu: Rc::default(),
@@ -2265,6 +2269,7 @@ impl CanvasView {
             "space" => self.space = true,
             "h" if !k.modifiers.modified() => self.tool = Tool::Hand,
             "v" if !k.modifiers.modified() => self.tool = Tool::Select,
+            "a" if !k.modifiers.modified() => return self.focus_ask(cx),
             "1" | "!" if shift => return self.fit(cx),
             "0" | ")" if shift => return self.set_zoom(1., cx),
             "2" | "@" if shift => return self.zoom_to_selection(cx),

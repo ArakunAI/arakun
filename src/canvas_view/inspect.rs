@@ -311,8 +311,6 @@ pub(super) struct Fields {
     inputs: Vec<(&'static Prop, Entity<TextInput>)>,
     text: Option<Entity<TextInput>>,
     subs: Vec<gpui::Subscription>,
-    /// What to ask an agent about the element; it stays while the selection moves.
-    ask: Option<(Entity<TextInput>, gpui::Subscription)>,
     /// The number being dragged, and the one being typed in.
     scrub: Option<Scrub>,
     editing: Option<&'static str>,
@@ -435,22 +433,9 @@ impl CanvasView {
         let c = computed(page, n);
         let text = element::editable_text(page, n);
         if self.elements.fields.of != of {
-            let ask = self.elements.fields.ask.take().unwrap_or_else(|| {
-                let input = cx.new(|cx| TextInput::new(t!("canvas-view-ask-placeholder"), cx));
-                let sub = cx.subscribe(&input, |this: &mut Self, input, ev: &InputEvent, cx| {
-                    if let InputEvent::Submit = ev {
-                        let text = input.read(cx).text().trim().to_string();
-                        if !text.is_empty() && this.ask_about_element(&text, cx) {
-                            input.update(cx, |i, cx| i.clear(cx));
-                        }
-                    }
-                });
-                (input, sub)
-            });
             let mut fields = Fields {
                 of,
                 version: self.elements.version,
-                ask: Some(ask),
                 advanced: self.elements.fields.advanced,
                 ..Fields::default()
             };
@@ -617,47 +602,6 @@ impl CanvasView {
         }
     }
 
-    /// Asks an agent for `request` on the selected element (`CanvasEvent::Ask`). False
-    /// when there is nothing to ask about.
-    fn ask_about_element(&mut self, request: &str, cx: &mut Context<Self>) -> bool {
-        let (Some(remote), Some(doc)) = (self.remote.as_ref(), self.doc.as_ref()) else {
-            return false;
-        };
-        let Some(i) = self.entered_index() else {
-            return false;
-        };
-        let Some(f) = self.canvas.as_ref().map(|c| c.frames[i].clone()) else {
-            return false;
-        };
-        let Some((page, n)) = self.inspected() else {
-            return false;
-        };
-        let outer = page
-            .source(n)
-            .map(|s| page.html()[s.outer()].to_string())
-            .unwrap_or_default();
-        let (tag, name, path) = (page.tag(n).to_string(), page.display_name(n), page.path(n));
-        let prompt = element::agent_prompt(
-            &element::Ask {
-                canvas: &remote.id,
-                canvas_name: &doc.name,
-                frame: &f.id,
-                frame_name: &f.name,
-                size: (f.w, f.h),
-                tag: &tag,
-                name: &name,
-                path: &path,
-                outer: &outer,
-            },
-            request,
-        );
-        cx.emit(super::CanvasEvent::Ask {
-            title: format!("{}: {request}", f.name),
-            prompt,
-        });
-        true
-    }
-
     /// The right panel while an element is selected inside a frame.
     pub(super) fn element_inspector(
         &mut self,
@@ -665,13 +609,15 @@ impl CanvasView {
         cx: &mut Context<Self>,
     ) -> Option<gpui::AnyElement> {
         self.ensure_fields(window, cx);
+        self.inspected()?;
+        let editable = self.remote.is_some();
+        let ask = editable.then(|| self.ask_section(cx));
         let (page, n) = self.inspected()?;
         let c = computed(page, n);
         let name = page.display_name(n);
         let tag = page.tag(n).to_string();
         let display = c.get("display").map_or("", String::as_str);
         let (flex, grid) = (display.contains("flex"), display.contains("grid"));
-        let editable = self.remote.is_some();
         let mut body = div().flex().flex_col().gap(ui::sp(8.)).p(ui::sp(12.));
         body = body.child(
             div()
@@ -700,23 +646,7 @@ impl CanvasView {
         if let Some(note) = multi_note(self.elements.also.len()) {
             body = body.child(ui::text(Type::Caption, theme::text_subtle(), note));
         }
-        if let Some((input, _)) = self.elements.fields.ask.as_ref().filter(|_| editable) {
-            body = body
-                .child(heading(&t!("canvas-view-ask-heading")))
-                .child(
-                    ui::field()
-                        .flex()
-                        .items_center()
-                        .gap(ui::sp(6.))
-                        .child(ui::icon("sparkles", 14.).text_color(theme::text_subtle()))
-                        .child(div().flex_1().min_w_0().child(input.clone())),
-                )
-                .child(ui::text(
-                    Type::Caption,
-                    theme::text_faint(),
-                    t!("canvas-view-ask-hint"),
-                ));
-        }
+        body = body.children(ask);
         if let Some(input) = self.elements.fields.text.clone() {
             body = body
                 .child(heading(&t!("canvas-view-text-heading")))

@@ -1904,6 +1904,9 @@ impl CanvasView {
                     .on_click(cx.listener(|this, _, _, cx| this.delete_selected(cx))),
             );
         body = body.child(tools);
+        if !self.inspector.editing() {
+            body = body.child(self.ask_section(cx));
+        }
         if let Some(f) = &single {
             let scene = f.kind == cm::Kind::Scene;
             match self.inspector.html.clone() {

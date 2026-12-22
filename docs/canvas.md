@@ -211,11 +211,19 @@ trades places with the sibling before it (left, up) or after it (right, down), a
 auto layout. Each is one edit that Ctrl/Cmd+Z undoes. `arakun canvas rm-el` and `dup-el`
 remove and duplicate elements the same way.
 
-Ask an agent, at the top of the Element panel, sends what you type (Enter) to the agent
-of the environment in front, with the canvas and frame ids, the element's path and HTML,
-and the instruction to edit only with `arakun canvas cat`/`edit`/`shot`. Its latest
-session takes it, so the canvas stays in front and shows the edit as it lands; without a
-session, a new one starts.
+Ask an agent, at the top of the Element panel, sends what you type (Enter; Shift+Enter
+breaks the line) to the agent of the environment in front, with the canvas and frame ids,
+the element's path and HTML, and the instruction to edit only with `arakun canvas
+cat`/`edit`/`shot`. Its latest session takes it, so the canvas stays in front and shows
+the edit as it lands; without a session, a new one starts.
+
+The Frame panel has the same field for whole frames, one or several: a change to them, or
+new ones made from them. Under it are common requests: 3 variants, a phone or a desktop
+version, a dark or a light one and other states for one frame, and Make them match for
+several. They fill the field, so you can make them exact before Enter. The agent gets
+each frame's id, name, size and place, and where the page has room: a request for another
+version makes new frames beside the original and leaves it as it is. A, or Ask an agent…
+in a frame's right-click menu, puts the cursor in the field.
 
 In the Canvas tab, Shift+Space (or the play button in the toolbar or by a selected
 frame's name) presents the selected frame, or the page's first without one, over the
@@ -253,12 +261,12 @@ the button that shows it). The point in the middle of the canvas stays there as 
 Neither is saved, and Esc leaves them as they are. Shift+1 fits every frame, Shift+2 zooms
 to the selected frames, and Shift+0 shows 100 %.
 
-A right click on a frame opens its menu: Copy (Ctrl+C puts its HTML on the clipboard,
-which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2 puts the cursor in
-its name in the Frame panel), Present from here, Copy frame ID, Export, Lock and Delete
-frame. Export opens beside the menu: PNG at 1x or 2x and the HTML are saved to the
-downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), and Copy as PNG puts
-a 2x image on the clipboard. A right click on the empty canvas offers Paste, Add frame,
+A right click on a frame opens its menu: Ask an agent… (A), Copy (Ctrl+C puts its HTML on
+the clipboard, which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2 puts
+the cursor in its name in the Frame panel), Present from here, Copy frame ID, Export, Lock
+and Delete frame. Export opens beside the menu: PNG at 1x or 2x and the HTML are saved to
+the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), and Copy as PNG
+puts a 2x image on the clipboard. A right click on the empty canvas offers Paste, Add frame,
 Zoom to fit and Present. Esc or a click elsewhere closes the menu.
 
 With one frame selected, the bottom bar shows its device and width. Its button opens the
