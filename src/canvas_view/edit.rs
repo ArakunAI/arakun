@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 
 use super::{CanvasView, side};
 use crate::canvas::model::{self as cm, Op};
+use crate::canvas::oplog::Shown;
 use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
@@ -89,6 +90,26 @@ pub(super) struct Remote {
 }
 
 impl Remote {
+    /// The seq of the last op the server applied here.
+    pub(super) fn seq(&self) -> u64 {
+        self.sync.confirmed.seq
+    }
+
+    /// What a frame shows as the server has it, without the edits on their way there.
+    pub(super) fn confirmed(&self, id: &str) -> Option<Shown> {
+        let f = self.sync.confirmed.frames.get(id)?;
+        Some(Shown {
+            source: f.source.clone()?,
+            w: f.w,
+            h: f.h,
+        })
+    }
+
+    /// What a read of the canvas on another thread needs, and the open it belongs to.
+    pub(super) fn reader(&self) -> (Arc<client::Client>, String, u64) {
+        (self.client.clone(), self.id.clone(), self.epoch)
+    }
+
     pub(super) fn status_line(&self) -> String {
         let pending = self.sync.pending.len();
         let mut s = match &self.status {
@@ -462,6 +483,7 @@ impl CanvasView {
 
     pub(super) fn close_remote(&mut self) {
         self.remote = None;
+        self.past = None;
         self.inspector.close();
         self.inspector.page = None;
         self.gesture = None;
@@ -583,7 +605,10 @@ impl CanvasView {
             return;
         };
         r.view = r.sync.view();
-        let doc = document(&r.view, r.client.base());
+        let mut doc = document(&r.view, r.client.base());
+        if let Some(p) = &self.past {
+            p.dress(&mut doc);
+        }
         self.doc = Some(Rc::new(doc));
         self.restage();
         self.sync_editor();
@@ -650,6 +675,7 @@ impl CanvasView {
                 if landed.reload {
                     return self.reload_remote(cx);
                 }
+                self.past_landed(&m["ops"]);
                 self.flush();
                 self.refresh_view(cx);
             }
@@ -718,6 +744,8 @@ impl CanvasView {
     /// Loads the canvas's index again (an import replaced it, or this copy fell behind)
     /// and keeps the sources that didn't change.
     fn reload_remote(&mut self, cx: &mut Context<Self>) {
+        // its log may be of the canvas an import just replaced
+        self.close_past(cx);
         let Some(r) = self.remote.as_mut() else {
             return;
         };
@@ -1598,6 +1626,7 @@ impl CanvasView {
 
     /// F2: the selected frame's name in the inspector takes the focus, all selected.
     pub(super) fn rename_selected(&mut self, cx: &mut Context<Self>) {
+        self.close_past(cx);
         self.ensure_inspector(cx);
         if let Some(name) = self.inspector.name.clone() {
             name.update(cx, |i, cx| i.select_all_text(cx));
@@ -1625,6 +1654,7 @@ impl CanvasView {
         let Some(source) = f.source.clone() else {
             return;
         };
+        self.close_past(cx);
         self.ensure_inspector(cx);
         let input = cx.new(|cx| {
             let label = if scene { "Rhai" } else { "HTML" };
@@ -1814,6 +1844,9 @@ impl CanvasView {
         if self.remote.is_none() || self.selection.is_empty() {
             return None;
         }
+        if self.past.is_some() {
+            return self.past_panel(cx);
+        }
         self.ensure_inspector(cx);
         self.refresh_editor(cx);
         let n = self.selection.len();
@@ -1890,6 +1923,15 @@ impl CanvasView {
                     .on_click(cx.listener(|this, _, _, cx| this.restack(false, true, cx))),
             )
             .child(div().flex_1())
+            .child(
+                // action: none, shows the history of this view's frames.
+                ui::icon_button("canvas-past", "clock01", 14., t!("canvas-past-open")).on_click(
+                    cx.listener(|this, _, window, cx| {
+                        this.open_past(cx);
+                        this.focus(window, cx);
+                    }),
+                ),
+            )
             .child(
                 ui::icon_button(
                     "canvas-duplicate",

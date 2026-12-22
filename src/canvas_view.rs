@@ -53,6 +53,7 @@ mod home;
 mod inline;
 mod inspect;
 mod menu;
+mod past;
 mod present;
 mod reorder;
 mod scenes;
@@ -562,6 +563,8 @@ pub struct CanvasView {
     gesture: Option<edit::Gesture>,
     /// The side panel for the selected frame: its name and HTML editors.
     inspector: edit::Inspector,
+    /// The selected frames' history, open in the inspector's place.
+    past: Option<past::Past>,
     /// The field that asks an agent about what is selected; its text stays as that moves.
     ask: Option<gpui::Entity<crate::input::TextInput>>,
     /// The frame entered to select and edit its elements.
@@ -719,6 +722,7 @@ impl CanvasView {
             opens: 0,
             gesture: None,
             inspector: edit::Inspector::default(),
+            past: None,
             ask: None,
             elements: elements::Elements::default(),
             notice: None,
@@ -2089,6 +2093,8 @@ impl CanvasView {
         if pan {
             self.drag = Some(e.position);
         } else if e.button == MouseButton::Left {
+            // what it starts (a drag, an element) works on the frames as they are
+            self.pick_past(None, cx);
             let at = e.position - b.origin;
             let at_f = point(at.x.as_f32(), at.y.as_f32());
             if self.element_press(at_f, e.modifiers, e.click_count, cx) {
@@ -2241,7 +2247,7 @@ impl CanvasView {
         {
             return self.close_menu(cx);
         }
-        if self.chrome_key(ev, cx) {
+        if self.chrome_key(ev, cx) || self.past_key(ev, cx) {
             return;
         }
         if self.element_key(ev, cx) {
@@ -3022,6 +3028,7 @@ impl Render for CanvasView {
             .zip(self.present.as_ref().map(|p| p.view));
         let mut overlay = None;
         self.sync_elements();
+        self.sync_past(cx);
         let order = self.order();
         let side = self.side_panel(&order, cx);
         self.sync_device(window, cx);

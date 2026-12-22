@@ -9967,6 +9967,78 @@
   "@canvas-view-ask-states": {
     "description": "Canvas tab › right panel: a button that fills the field that asks an agent about a frame. The agent gets these words: draw the design's other states, such as empty, loading and error."
   },
+  "canvas-past-open": "History",
+  "@canvas-past-open": {
+    "description": "Canvas tab \u203a the tooltip of the clock button in the panel of the selected frames, and a row in a frame's right-click menu: opens the list of what changed on them. Also the title of that list."
+  },
+  "canvas-past-back": "Close history (Esc)",
+  "@canvas-past-back": {
+    "description": "Canvas tab \u203a History: the tooltip and screen reader name of the arrow that goes back to the frame's panel. Keep the shortcut in brackets."
+  },
+  "canvas-past-agent": "An agent",
+  "@canvas-past-agent": {
+    "description": "Canvas tab \u203a History: the title of a row, for edits an agent made (with the command line)."
+  },
+  "canvas-past-person": "By hand",
+  "@canvas-past-person": {
+    "description": "Canvas tab \u203a History: the title of a row, for edits someone made themselves in the Canvas tab, not an agent."
+  },
+  "canvas-past-before": "Before these changes",
+  "@canvas-past-before": {
+    "description": "Canvas tab \u203a History: the last row, which shows the frame as it was before every change in the list. Also shown after the frame's name on the canvas while that version is on it."
+  },
+  "canvas-past-created": "{count, plural, =0 {Created} one {Created, # edit} other {Created, # edits}} \u00b7 {ago}",
+  "@canvas-past-created": {
+    "description": "Canvas tab \u203a History: under a row's title, when the frame was made in that change, with how many edits it got after. {ago} is a time such as \"12 min ago\"."
+  },
+  "canvas-past-edits": "{count, plural, one {# edit} other {# edits}} \u00b7 {ago}",
+  "@canvas-past-edits": {
+    "description": "Canvas tab \u203a History: under a row's title, how many edits it has. {ago} is a time such as \"12 min ago\"."
+  },
+  "canvas-past-edits-frames": "{count, plural, one {# edit} other {# edits}} in {frames, plural, one {# frame} other {# frames}} \u00b7 {ago}",
+  "@canvas-past-edits-frames": {
+    "description": "Canvas tab \u203a History: under a row's title when several frames are selected: how many edits it has and how many of those frames it changed. {ago} is a time such as \"12 min ago\"."
+  },
+  "canvas-past-now": "Now",
+  "@canvas-past-now": {
+    "description": "Canvas tab \u203a History: the tag on the first row, which is the frame as it is now."
+  },
+  "canvas-past-older": "Show older",
+  "@canvas-past-older": {
+    "description": "Canvas tab \u203a History: the button under the list that loads older changes."
+  },
+  "canvas-past-gone": "Older changes are no longer kept.",
+  "@canvas-past-gone": {
+    "description": "Canvas tab \u203a History: under the list, when the server deleted the changes before these."
+  },
+  "canvas-past-empty": "No changes yet.",
+  "@canvas-past-empty": {
+    "description": "Canvas tab \u203a History: shown instead of the list when nothing changed the frame."
+  },
+  "canvas-past-loading": "Loading history\u2026",
+  "@canvas-past-loading": {
+    "description": "Canvas tab \u203a History: while the changes load."
+  },
+  "canvas-past-failed": "Could not load the history: {error}",
+  "@canvas-past-failed": {
+    "description": "Canvas tab \u203a History: shown instead of the list, or under it when only the older changes failed to load."
+  },
+  "canvas-past-retry": "Try again",
+  "@canvas-past-retry": {
+    "description": "Canvas tab \u203a History: the button under the error when the changes failed to load."
+  },
+  "canvas-past-lost": "Can't show {name} as it was then: {error}",
+  "@canvas-past-lost": {
+    "description": "Canvas tab \u203a notice: the version of a frame picked in its history is not kept any more. {name} is the frame's name."
+  },
+  "canvas-past-restore": "Restore this version",
+  "@canvas-past-restore": {
+    "description": "Canvas tab \u203a History: the button that puts the version of the frame on the canvas back in place of what it is now."
+  },
+  "canvas-past-restored": "Restored",
+  "@canvas-past-restored": {
+    "description": "Canvas tab \u203a the line shown for a moment after a frame's older version was restored."
+  },
   "canvas-view-text-heading": "Text",
   "@canvas-view-text-heading": {
     "description": "Canvas tab › inspector: the small heading over the field with an element's text, shown in capitals."

@@ -225,6 +225,15 @@ each frame's id, name, size and place, and where the page has room: a request fo
 version makes new frames beside the original and leaves it as it is. A, or Ask an agent…
 in a frame's right-click menu, puts the cursor in the field.
 
+The clock button in the Frame panel, or History in a frame's right-click menu, lists what
+changed on the selected frames, newest first: edits made with `arakun canvas` show as an
+agent's, those made in a Canvas tab as by hand, and edits less than five minutes apart are
+one change. A click on a change, or Up and Down, shows the frames on the canvas as they
+were after it, with the time beside their names; nothing changes until Restore this
+version, which puts their HTML and size back as one undoable edit. Esc, or a press on the
+canvas, goes back to the frames as they are. The list grows while an agent works. It goes
+back as far as the canvas's log does: the last 1,000 edits, or the last import.
+
 In the Canvas tab, Shift+Space (or the play button in the toolbar or by a selected
 frame's name) presents the selected frame, or the page's first without one, over the
 whole window, full screen. A wide frame more than two screens tall at its width (a
@@ -261,13 +270,14 @@ the button that shows it). The point in the middle of the canvas stays there as 
 Neither is saved, and Esc leaves them as they are. Shift+1 fits every frame, Shift+2 zooms
 to the selected frames, and Shift+0 shows 100 %.
 
-A right click on a frame opens its menu: Ask an agent… (A), Copy (Ctrl+C puts its HTML on
-the clipboard, which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2 puts
-the cursor in its name in the Frame panel), Present from here, Copy frame ID, Export, Lock
-and Delete frame. Export opens beside the menu: PNG at 1x or 2x and the HTML are saved to
-the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else `~/Downloads`), and Copy as PNG
-puts a 2x image on the clipboard. A right click on the empty canvas offers Paste, Add frame,
-Zoom to fit and Present. Esc or a click elsewhere closes the menu.
+A right click on a frame opens its menu: Ask an agent… (A), Copy (Ctrl+C puts its HTML
+on the clipboard, which Ctrl+V pastes as a new frame), Duplicate (Ctrl+D), Rename (F2
+puts the cursor in its name in the Frame panel), History, Present from here, Copy frame
+ID, Export, Lock and Delete frame. Export opens beside the menu: PNG at 1x or 2x and the
+HTML are saved to the downloads folder (`XDG_DOWNLOAD_DIR` on Linux, else
+`~/Downloads`), and Copy as PNG puts a 2x image on the clipboard. A right click on the
+empty canvas offers Paste, Add frame, Zoom to fit and Present. Esc or a click elsewhere
+closes the menu.
 
 With one frame selected, the bottom bar shows its device and width. Its button opens the
 device popover: size the frame to a desktop (1440 × 900), laptop (1280 × 800), tablet
