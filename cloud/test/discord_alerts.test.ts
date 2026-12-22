@@ -3,7 +3,8 @@ import { createExecutionContext, createScheduledController, env, waitOnExecution
 import { beforeEach, describe, expect, it } from "vitest";
 import { CLOUD_TERMS } from "../src/access_requests";
 import { watchCloud, type CloudFacts } from "../src/alerts";
-import worker, { DAILY } from "../src/index";
+import { DAILY } from "../src/crons";
+import worker from "../src/index";
 import { ADMIN, as, call, discordHook, freshIp, github, pushover, signIn, webhook } from "./helpers";
 
 const NOW = Date.UTC(2026, 11, 22, 12);

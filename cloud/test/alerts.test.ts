@@ -3,7 +3,8 @@ import { createExecutionContext, createScheduledController, env, waitOnExecution
 import { describe, expect, it } from "vitest";
 import { ALERTS_KEY, DEFAULT_NUMBERS, alertNumbers, cloudFacts, dailyCloud, summary, watchCloud, type CloudFacts } from "../src/alerts";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
-import worker, { DAILY } from "../src/index";
+import { DAILY } from "../src/crons";
+import worker from "../src/index";
 import { call, pushover } from "./helpers";
 
 const HOUR = 3_600_000;

@@ -2,7 +2,8 @@
 import { createExecutionContext, createScheduledController, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { metricsWindow, type InvocationRow, type otlpMetrics } from "../src/cf_metrics";
-import worker, { METRICS_CRON } from "../src/index";
+import { METRICS_CRON } from "../src/crons";
+import worker from "../src/index";
 import type { Env } from "../src/util";
 
 const row = (scriptName: string, status: string, requests: number): InvocationRow => ({
