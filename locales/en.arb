@@ -9935,6 +9935,10 @@
   "@canvas-view-ask-hint": {
     "description": "Canvas tab › inspector: under the field that asks an agent to change an element."
   },
+  "canvas-view-ask-hint-many": "Enter sends it, with these elements' HTML, to the agent of this environment. Its edit shows here as it lands.",
+  "@canvas-view-ask-hint-many": {
+    "description": "Canvas tab › inspector: under the field that asks an agent to change several selected elements."
+  },
   "canvas-view-ask-frames-hint": "Enter sends it to this environment's agent. Its work shows here.",
   "@canvas-view-ask-frames-hint": {
     "description": "Canvas tab › right panel: under the field that asks an agent about the selected frames. Its work is new frames and edits to these."
@@ -10119,9 +10123,25 @@
   "@canvas-view-align-cell": {
     "description": "Canvas tab › inspector: name of a cell of the 3×3 alignment pad, read by screen readers. {row} and {column} are 1 to 3, from the top left."
   },
-  "canvas-view-multi-note": "{count} elements selected. Changes apply to the first one only.",
-  "@canvas-view-multi-note": {
-    "description": "Canvas tab › inspector: under the fields when several elements are selected. {count} is how many, at least 2."
+  "canvas-view-tokens": "Use a color token",
+  "@canvas-view-tokens": {
+    "description": "Canvas tab \u203a inspector: the tooltip and screen reader name of the button in a color field that lists the design tokens (named colors such as --color-accent) the color can take."
+  },
+  "canvas-view-tokens-none": "No token with that name.",
+  "@canvas-view-tokens-none": {
+    "description": "Canvas tab \u203a inspector: shown instead of the list of design tokens when none has the name typed in the color field."
+  },
+  "canvas-view-elements-count": "{count, plural, one {# element} other {# elements}}",
+  "@canvas-view-elements-count": {
+    "description": "Canvas tab › inspector: the heading, in place of the element's name, when several elements are selected. {count} is how many, at least 2."
+  },
+  "canvas-view-multi-all": "A change applies to all of them.",
+  "@canvas-view-multi-all": {
+    "description": "Canvas tab › inspector: under \"3 elements\" when several elements are selected."
+  },
+  "canvas-view-mixed": "Mixed",
+  "@canvas-view-mixed": {
+    "description": "Canvas tab › inspector: in place of a value (a width, a color) that is not the same in all the selected elements."
   },
   "canvas-view-present-previous": "Previous frame (Left)",
   "@canvas-view-present-previous": {

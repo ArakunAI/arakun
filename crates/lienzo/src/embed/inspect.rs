@@ -18,7 +18,7 @@ use super::source::{self, Edit, SourceElement};
 use crate::layout2::tree::Kind;
 use crate::layout2::{FragKind, Lu};
 use crate::render2::{HitRec, Snapshot};
-use crate::style::{Computed, Display, Position};
+use crate::style::{Computed, Display, Position, Pseudo};
 use crate::transform2::Affine;
 use crate::value::{Color, Image, Len};
 
@@ -930,6 +930,28 @@ impl Page {
             .map(|(_, v)| v)
     }
 
+    /// What the page declares on the element, in its sheets and its `style` attribute, as
+    /// written: `var()`s stay. Weakest first, so the last one of a property wins.
+    pub fn declarations(&self, n: NodeRef) -> Vec<(String, String)> {
+        self.element(n)
+            .map(|el| self.prepared.sheet.matching(&el, Pseudo::None))
+            .unwrap_or_default()
+    }
+
+    /// The custom properties the element sees and their values there, by name. Empty
+    /// for an element without a box.
+    pub fn variables(&self, n: NodeRef) -> Vec<(String, String)> {
+        let Some(b) = self.geo().and_then(|(_, snap)| {
+            let b = self.main_box(snap, n)?;
+            Some(&snap.tree.boxes[b])
+        }) else {
+            return Vec::new();
+        };
+        let mut out: Vec<_> = b.style.vars.to_map().into_iter().collect();
+        out.sort_unstable();
+        out
+    }
+
     /// The HTML the page was made from (what source ranges and edits refer to).
     pub fn html(&self) -> &str {
         &self.html
@@ -1243,6 +1265,13 @@ fn four(v: &[String; 4]) -> String {
     }
 }
 
+/// A CSS color as RGBA bytes, in any notation the pages can use. None when it isn't one.
+pub fn color(css: &str) -> Option<[u8; 4]> {
+    // the parser cuts hex digits by bytes
+    let c = crate::value::parse_color(Some(css.trim()).filter(|c| c.is_ascii())?)?;
+    Some([c.r, c.g, c.b, c.a].map(|v| (v.clamp(0., 1.) * 255.).round() as u8))
+}
+
 fn fmt_color(c: Color) -> String {
     let k = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
     if c.a >= 1. {
@@ -1503,6 +1532,40 @@ mod tests {
             p.computed_value(p.children(root)[0], "display").as_deref(),
             Some("none")
         );
+    }
+
+    #[test]
+    fn variables_and_declarations_are_told_apart() {
+        let html = "<style>:root{--ink:#111;--accent:#d97706}\
+            .dark{--ink:#eee}p{color:var(--ink);background:red}\
+            #a{background:var(--accent)}</style>\
+            <p id=a>a</p><div class=dark><p id=b style='background:var(--none, blue)'>b</p></div>";
+        let p = page(html, 200, 200);
+        let find = |id: &str| {
+            (0..p.node_count() as u32)
+                .map(NodeRef)
+                .find(|n| p.attr(*n, "id") == Some(id))
+                .unwrap()
+        };
+        let (a, b) = (find("a"), find("b"));
+        let ink = |n| {
+            let v = p.variables(n);
+            v.into_iter().find(|(k, _)| k == "--ink").unwrap().1
+        };
+        // the nearest declaration of a name wins
+        assert_eq!((ink(a).as_str(), ink(b).as_str()), ("#111", "#eee"));
+        let names: Vec<String> = p.variables(a).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(names, ["--accent", "--ink"]);
+        let last = |n, prop: &str| {
+            let d = p.declarations(n);
+            d.into_iter().rev().find(|(k, _)| k == prop).unwrap().1
+        };
+        assert_eq!(last(a, "background"), "var(--accent)");
+        assert_eq!(last(b, "background"), "var(--none, blue)");
+        assert_eq!(last(b, "color"), "var(--ink)");
+        assert_eq!(super::color(" White "), Some([255; 4]));
+        assert_eq!(super::color("240 5.9% 10%"), None);
+        assert_eq!(super::color("#ñx"), None);
     }
 
     #[test]

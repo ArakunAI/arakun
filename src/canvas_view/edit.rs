@@ -23,7 +23,7 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use super::{CanvasView, side};
+use super::{CanvasView, guides, side};
 use crate::canvas::model::{self as cm, Op};
 use crate::canvas::oplog::Shown;
 use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
@@ -64,6 +64,8 @@ pub(super) struct Peer {
 pub(super) struct Remote {
     pub(super) id: String,
     client: Arc<client::Client>,
+    /// The canvas's design tokens.
+    pub(super) tokens: Vec<client::Token>,
     sync: cm::Sync,
     /// `sync.view()`, kept: what the stage shows.
     pub(super) view: cm::Model,
@@ -155,10 +157,11 @@ pub(super) type Rect = (f32, f32, f32, f32);
 pub(super) type Cursor = ((f32, f32), String);
 
 pub(super) enum Gesture {
-    /// Dragging the selection; `delta` in canvas pixels.
+    /// Dragging the selection, `bounds` as it was; `delta` in canvas pixels.
     Move {
         start: Point<f32>,
         origins: Vec<(String, f32, f32)>,
+        bounds: Rect,
         delta: (f32, f32),
         moved: bool,
     },
@@ -220,6 +223,18 @@ impl Inspector {
     /// The scene frame being edited and its unsaved source, which the stage plays.
     pub(super) fn scene_draft(&self) -> Option<(String, Arc<str>)> {
         Some((self.frame.clone()?, self.draft.clone()?))
+    }
+}
+
+impl Handle {
+    /// The edges it drags, across and down.
+    fn moves(self) -> (guides::Moves, guides::Moves) {
+        let one = |s| match s {
+            -1 => guides::Moves::First,
+            1 => guides::Moves::Last,
+            _ => guides::Moves::Neither,
+        };
+        (one(self.sx), one(self.sy))
     }
 }
 
@@ -458,6 +473,7 @@ impl CanvasView {
         self.remote = Some(Remote {
             id: state.id.clone(),
             client: Arc::new(c),
+            tokens: state.tokens.clone(),
             view: view.clone(),
             sync,
             link: Some(link),
@@ -661,6 +677,10 @@ impl CanvasView {
                     .cloned()
                     .and_then(|v| serde_json::from_value(v).ok())
                     .unwrap_or_default();
+                if super::tokens::land(&mut r.tokens, &m["ops"]) {
+                    // the inspector lists them
+                    self.elements.version += 1;
+                }
                 let landed = r.sync.land(&ops);
                 let seq = r.sync.confirmed.seq;
                 if let Some(link) = &r.link {
@@ -776,6 +796,8 @@ impl CanvasView {
                             }
                         }
                         r.sync.reload(next);
+                        r.tokens = state.tokens;
+                        v.elements.version += 1;
                         r.history.clear();
                         r.catch_up = None;
                         if let Some(link) = &r.link {
@@ -1395,17 +1417,21 @@ impl CanvasView {
                     self.selection = vec![id.clone()];
                     self.open_html_editor(cx);
                 } else if self.remote.is_some() && self.selection.contains(&id) {
-                    let origins = self
-                        .movable()
-                        .into_iter()
-                        .filter_map(|id| {
-                            let f = self.view_frame(&id)?;
-                            Some((id, f.x as f32, f.y as f32))
-                        })
-                        .collect();
+                    let mut origins = Vec::new();
+                    let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+                    for id in self.movable() {
+                        let Some(f) = self.view_frame(&id) else {
+                            continue;
+                        };
+                        let (x, y) = (f.x as f32, f.y as f32);
+                        lo = (lo.0.min(x), lo.1.min(y));
+                        hi = (hi.0.max(x + f.w as f32), hi.1.max(y + f.h as f32));
+                        origins.push((id, x, y));
+                    }
                     self.gesture = Some(Gesture::Move {
                         start: at,
                         origins,
+                        bounds: (lo.0, lo.1, hi.0 - lo.0, hi.1 - lo.1),
                         delta: (0., 0.),
                         moved: false,
                     });
@@ -1428,14 +1454,42 @@ impl CanvasView {
         self.send_presence(true);
     }
 
-    /// The pointer moved to `at` (stage pixels) during a gesture.
-    pub(super) fn drag_to(&mut self, at: Point<f32>) {
+    /// The frames on screen that stay put while the selection is dragged: what it lines
+    /// up with.
+    fn standing(&self) -> Vec<Rect> {
+        let (Some(canvas), Some(stage)) = (&self.canvas, self.stage.get()) else {
+            return Vec::new();
+        };
+        let cam = self.camera.get();
+        let screen = (
+            -cam.pan.x / cam.zoom,
+            -cam.pan.y / cam.zoom,
+            stage.size.width.as_f32() / cam.zoom,
+            stage.size.height.as_f32() / cam.zoom,
+        );
+        let still = canvas
+            .frames
+            .iter()
+            .filter(|f| !self.selection.contains(&f.id));
+        still
+            .map(|f| (f.x, f.y, f.w as f32, f.h as f32))
+            .filter(|r| meets(*r, screen))
+            .collect()
+    }
+
+    /// The pointer moved to `at` (stage pixels) during a gesture. What it drags lines up
+    /// with the frames around it unless it is `free`.
+    pub(super) fn drag_to(&mut self, at: Point<f32>, free: bool) {
         let cam = self.camera.get();
         let p = ((at.x - cam.pan.x) / cam.zoom, (at.y - cam.pan.y) / cam.zoom);
         let mut select: Option<Vec<String>> = None;
+        self.guides.clear();
+        let standing = if free { Vec::new() } else { self.standing() };
+        let reach = guides::REACH / cam.zoom;
         match self.gesture.as_mut() {
             Some(Gesture::Move {
                 start,
+                bounds,
                 delta,
                 moved,
                 ..
@@ -1445,7 +1499,12 @@ impl CanvasView {
                     return;
                 }
                 *moved = true;
-                *delta = ((dx / cam.zoom).round(), (dy / cam.zoom).round());
+                let both = (guides::Moves::Both, guides::Moves::Both);
+                let to = |dx: f32, dy: f32| (bounds.0 + dx, bounds.1 + dy, bounds.2, bounds.3);
+                let (dx, dy) = (dx / cam.zoom, dy / cam.zoom);
+                let more = guides::snap(to(dx, dy), both, &standing, reach);
+                *delta = ((dx + more.0).round(), (dy + more.1).round());
+                self.guides = guides::guides(to(delta.0, delta.1), both, &standing);
             }
             Some(Gesture::Resize {
                 handle,
@@ -1455,7 +1514,11 @@ impl CanvasView {
                 ..
             }) => {
                 let (dx, dy) = ((at.x - start.x) / cam.zoom, (at.y - start.y) / cam.zoom);
-                *rect = resized(*orig, *handle, dx, dy);
+                let moves = handle.moves();
+                let raw = resized(*orig, *handle, dx, dy);
+                let more = guides::snap(raw, moves, &standing, reach);
+                *rect = resized(*orig, *handle, dx + more.0, dy + more.1);
+                self.guides = guides::guides(*rect, moves, &standing);
             }
             Some(Gesture::Marquee { start, end, base }) => {
                 *end = p;
@@ -1484,6 +1547,7 @@ impl CanvasView {
 
     /// The press ended: a drag or resize becomes an edit.
     pub(super) fn release(&mut self, cx: &mut Context<Self>) {
+        self.guides.clear();
         match self.gesture.take() {
             Some(Gesture::Move {
                 origins,
