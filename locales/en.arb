@@ -9771,6 +9771,14 @@
   "@canvas-view-open-folder": {
     "description": "Canvas tab: the button that opens a canvas from a folder on this computer."
   },
+  "canvas-view-no-frame": "No frame {frame} on this canvas.",
+  "@canvas-view-no-frame": {
+    "description": "Canvas tab › notice: `arakun canvas open` asked for a frame the canvas does not have. {frame} is its id."
+  },
+  "canvas-view-no-page": "No page {page} on this canvas.",
+  "@canvas-view-no-page": {
+    "description": "Canvas tab › notice: `arakun canvas open` asked for a page the canvas does not have. {page} is what was asked for: an id, a name or a number."
+  },
   "canvas-view-load-failed": "Could not load frames: {error}",
   "@canvas-view-load-failed": {
     "description": "Canvas tab › notice: the frames of a canvas on the account could not be loaded. {error} says why."
@@ -27644,7 +27652,7 @@
   "@action-open-memory": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
-  "action-open-canvas": "Opens the Canvas tab.",
+  "action-open-canvas": "Opens the Canvas tab, or a canvas in it at a page and a frame.",
   "@action-open-canvas": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },

@@ -244,7 +244,9 @@ impl Shell {
             Act::OpenGitHub => self.open_github_tab(window, cx),
             Act::OpenMemory => self.open_memory_tab(window, cx),
             #[cfg(feature = "canvas")]
-            Act::OpenCanvas => self.open_canvas_tab(None, window, cx),
+            Act::OpenCanvas(None) => self.open_canvas_tab(None, window, cx),
+            #[cfg(feature = "canvas")]
+            Act::OpenCanvas(Some(at)) => self.open_canvas_at(at, window, cx),
             #[cfg(feature = "canvas")]
             Act::CanvasOpen => {
                 self.open_canvas_tab(None, window, cx);
@@ -380,6 +382,13 @@ impl Shell {
             | Act::FixRun { id, .. }
             | Act::ToggleTodo(id) => id.to_string(),
             Act::RevealBranch(name) => name.clone(),
+            #[cfg(feature = "canvas")]
+            Act::OpenCanvas(Some(at)) => [Some(&at.canvas), at.page.as_ref(), at.frame.as_ref()]
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" "),
             Act::OpenPull(item)
             | Act::MergePull { pull: item, .. }
             | Act::ApprovePull(item)

@@ -46,6 +46,7 @@ arakun canvas dup-el <frame> 1.0.1                 # a copy right after it; prin
 arakun canvas shot <frame> --scale 2               # $TMPDIR/arakun-canvas/<frame>@2x.png 2880x1800 1.2M
 arakun canvas shot <frame> --el 1.0.1 --scale 2    # only that element and 16 px around it
 arakun canvas shot --page Home --canvas "Demo App"  # one labeled contact sheet of the page, at 0.5
+arakun canvas open "Demo App" --frame <frame>      # show it in the app, zoomed to the frame
 arakun canvas guide                                # the HTML dialect and how to work efficiently
 arakun canvas scene new "Demo App" --name Billing --size 960x720 < billing.rhai
 arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame to PNG
@@ -145,6 +146,14 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   they play at the display's rate while on screen (P holds them), Shift+N makes one
   from a template, and their editor plays what you type before Ctrl+Enter saves it.
   `arakun canvas --stats` has a line for them.
+- `open <canvas> [--page P] [--frame F]` shows a canvas to a person: the running app
+  brings its window up, opens the canvas in the Canvas tab on that page (or the page the
+  frame is on), zooms to fit the frame and selects it. `open --frame F` finds the canvas
+  from the frame. A canvas already open there is not read again. It is the only command
+  that needs the app: without it, it says so and exits 1. Underneath it runs the
+  `open-canvas` action with ids (`arakun action run open-canvas --canvas <id> --frame
+  <id>`), so a sandboxed agent gets the same "needs a person's approval" answer as for
+  any action.
 - `--json` prints the server's JSON. Exit codes: 0 done, 1 failed, 2 bad usage.
 - Errors say what to do: sign in again on 401, re-read the frame on a 409 conflict, and
   which op failed on a 422. Busy (429) and failing (5xx) servers are retried with
@@ -159,6 +168,7 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
 against the real backend; it reuses that canvas, because the backend cannot delete one.
 
 `arakun canvas <folder|file|url>` (no command word) still opens the Canvas tab in the app.
+A folder named like a command (`open`, `ls`) needs a path: `arakun canvas ./open`.
 `ARAKUN_CANVAS_TRACE=1 arakun` prints every scroll event over the Canvas tab to stderr,
 with the zoom it made: what to send when Ctrl+wheel zooms oddly with your mouse. It also
 prints each frame render that fails. A frame that fails at a scale is tried once more,

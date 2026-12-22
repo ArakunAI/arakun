@@ -393,6 +393,69 @@ impl CanvasView {
 
     /// Opens canvas `id` on the page with id `page`, when it has one.
     pub fn open_remote_at(&mut self, id: String, page: Option<String>, cx: &mut Context<Self>) {
+        self.open_remote_to(id, page, None, cx);
+    }
+
+    /// Shows canvas `id` at `page` (id, name or number) and `frame`, which it frames and
+    /// selects: what `arakun canvas open` asks for. The canvas on the stage is not read
+    /// again.
+    pub fn open_at(
+        &mut self,
+        id: String,
+        page: Option<String>,
+        frame: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.loading.is_none()
+            && self.doc.is_some()
+            && self.remote.as_ref().is_some_and(|r| r.id == id);
+        if shown {
+            self.go_to(page.as_deref(), frame.as_deref(), cx);
+        } else {
+            self.open_remote_to(id, page, frame, cx);
+        }
+    }
+
+    /// Puts `page` on the stage, or the page `frame` is on, then fits the camera to the
+    /// frame and selects it. One that isn't there leaves a notice.
+    pub(super) fn go_to(
+        &mut self,
+        page: Option<&str>,
+        frame: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(doc) = self.doc.clone() else { return };
+        let frame_page = frame.and_then(|f| doc.page_of(f));
+        let named_page = page.and_then(|p| doc.find_page(p));
+        if let Some(f) = frame.filter(|_| frame_page.is_none()) {
+            self.notice = Some(t!("canvas-view-no-frame", frame = f).into());
+        } else if let Some(p) = page.filter(|_| named_page.is_none() && frame_page.is_none()) {
+            self.notice = Some(t!("canvas-view-no-page", page = p).into());
+        }
+        // the frame's own page, whatever page was asked for with it
+        if let Some(i) = frame_page.or(named_page) {
+            self.set_page(i);
+        }
+        if let Some(f) = frame.filter(|_| frame_page.is_some()) {
+            self.leave_frame();
+            self.selection = vec![f.to_string()];
+            self.fit_to = Some(f.to_string());
+            self.glide.set(None);
+            let mut cam = self.camera.get();
+            cam.fit = true;
+            self.camera.set(cam);
+            self.send_presence(true);
+        }
+        cx.notify();
+    }
+
+    fn open_remote_to(
+        &mut self,
+        id: String,
+        page: Option<String>,
+        frame: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.close_remote();
         self.opens += 1;
         let open = self.opens;
@@ -418,11 +481,7 @@ impl CanvasView {
                 match r {
                     Ok((c, state)) => {
                         v.start_remote(c, &state, cx);
-                        let at =
-                            page.and_then(|p| v.doc.as_ref()?.pages.iter().position(|d| d.id == p));
-                        if let Some(i) = at {
-                            v.set_page(i);
-                        }
+                        v.go_to(page.as_deref(), frame.as_deref(), cx);
                     }
                     Err(e) => v.error = Some(e),
                 }

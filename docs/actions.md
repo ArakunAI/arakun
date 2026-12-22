@@ -124,7 +124,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `hide` | Hides Arakun until you come back to it (macOS) | — | plain | — |
 | `hide-others` | Hides the other apps (macOS) | — | plain | — |
 | `quit` | Closes every window and stops the agents Arakun runs | — | irreversible | — |
-| `open-canvas` | Opens the Canvas tab (only with the Canvas tab) | — | plain | — |
+| `open-canvas` | Opens the Canvas tab, or a canvas in it at a page and a frame (only with the Canvas tab) | `--canvas` (optional), `--page` (optional), `--frame` (optional) | plain | — |
 | `canvas-open` | A canvas saved as a folder with canvas.json, in the Canvas tab (only with the Canvas tab) | — | plain | — |
 
 <!-- actions: end -->

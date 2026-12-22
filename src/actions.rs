@@ -190,7 +190,14 @@ use Scope::{Env, OnScreen, Window};
 /// docs/actions.md lists them whatever features the tests run with.
 #[cfg(any(feature = "canvas", test))]
 const CANVAS: [Def; 2] = [
-    plain("open-canvas", Text::Key("action-open-canvas"), Window),
+    // `arakun canvas open` runs it to show a person what an agent made.
+    plain("open-canvas", Text::Key("action-open-canvas"), Window)
+        .takes(&[
+            optional("canvas", ArgKind::Text),
+            optional("page", ArgKind::Text),
+            optional("frame", ArgKind::Text),
+        ])
+        .raising(),
     plain(
         "canvas-open",
         Text::Key("palette-cmd-canvas-open-blurb"),
@@ -514,6 +521,16 @@ pub fn number(def: &Def, name: &str, value: &str) -> Result<u32, Refusal> {
     }
 }
 
+/// A canvas on the backend to open in the Canvas tab: its id, and the page and
+/// frame to show, by id.
+#[cfg(feature = "canvas")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CanvasAt {
+    pub canvas: String,
+    pub page: Option<String>,
+    pub frame: Option<String>,
+}
+
 /// One action, with its arguments as stable values: paths, ids and names,
 /// never positions in the window's lists, which change under a command.
 #[derive(Clone, Debug, PartialEq)]
@@ -597,8 +614,9 @@ pub enum Act {
     RevealBranch(String),
     OpenGitHub,
     OpenMemory,
+    /// The Canvas tab, at a canvas on the backend when given.
     #[cfg(feature = "canvas")]
-    OpenCanvas,
+    OpenCanvas(Option<CanvasAt>),
     /// The Canvas tab, asking for a folder to open in it.
     #[cfg(feature = "canvas")]
     CanvasOpen,
@@ -699,7 +717,7 @@ impl Act {
             Act::OpenGitHub => "open-github",
             Act::OpenMemory => "open-memory",
             #[cfg(feature = "canvas")]
-            Act::OpenCanvas => "open-canvas",
+            Act::OpenCanvas(_) => "open-canvas",
             #[cfg(feature = "canvas")]
             Act::CanvasOpen => "canvas-open",
             Act::ToggleTodo(_) => "toggle-todo",
@@ -1216,7 +1234,7 @@ mod tests {
             Act::OpenGitHub,
             Act::OpenMemory,
             #[cfg(feature = "canvas")]
-            Act::OpenCanvas,
+            Act::OpenCanvas(None),
             #[cfg(feature = "canvas")]
             Act::CanvasOpen,
             Act::ToggleTodo(1),
@@ -1340,7 +1358,7 @@ mod tests {
                 | Act::HideOthers
                 | Act::Quit => {}
                 #[cfg(feature = "canvas")]
-                Act::OpenCanvas | Act::CanvasOpen => {}
+                Act::OpenCanvas(_) | Act::CanvasOpen => {}
             }
         }
         all
