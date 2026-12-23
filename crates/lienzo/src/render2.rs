@@ -3338,12 +3338,22 @@ impl<'a> Painter<'a> {
             "scale-down" => Fit::ScaleDown,
             _ => Fit::Fill,
         };
+        // the unsnapped content box, in layout units: the image is placed and cropped in
+        // it, and only then goes on whole pixels
+        let edge = crate::layout2::bp(s, Lu(0));
+        let (left, top) = (x + lu(edge.left), y + lu(edge.top));
+        let content = Rect {
+            left,
+            top,
+            right: left + lu((f.w - edge.h()).clamp_negative_to_zero()),
+            bottom: top + lu((f.h - edge.v()).clamp_negative_to_zero()),
+        };
         // downscales go through paint2's model of cc's decode cache
         let r = Replaced {
             image,
             fit,
             position: (ppos(s.object_position.0), ppos(s.object_position.1)),
-            inset: [0, 1, 2, 3].map(|i| s.padding[i].px_or(0.)),
+            content,
             nearest: s.image_pixelated,
         };
         paint2::record_replaced(&bs, &r)

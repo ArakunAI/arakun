@@ -853,21 +853,42 @@ mod tests {
             image: from_rgba(w, h, &vec![255; (w * h * 4) as usize], true),
             fit: Fit::ScaleDown,
             position: (super::super::Len::Pct(0.), super::super::Len::Pct(0.)),
-            inset: [0.; 4],
+            content: Rect {
+                left: 0.,
+                top: 0.,
+                right: 100.,
+                bottom: 50.,
+            },
             nearest: false,
         };
-        let content = Rect {
-            left: 0.,
-            top: 0.,
-            right: 100.,
-            bottom: 50.,
-        };
         // smaller than the box: its own size, not stretched
-        let (_, dst) = replaced_rects(content, &r(20, 10)).unwrap();
+        let (_, dst) = replaced_rects(&r(20, 10)).unwrap();
         assert_eq!((dst.right, dst.bottom), (20., 10.));
         // larger: contained
-        let (_, dst) = replaced_rects(content, &r(400, 100)).unwrap();
+        let (_, dst) = replaced_rects(&r(400, 100)).unwrap();
         assert_eq!((dst.right, dst.bottom), (100., 25.));
+    }
+
+    #[test]
+    fn a_covering_image_is_cropped_from_the_box_before_it_snaps() {
+        let r = Replaced {
+            image: from_rgba(110, 81, &[255; 110 * 81 * 4], true),
+            fit: Fit::Cover,
+            position: (super::super::Len::Pct(50.), super::super::Len::Pct(50.)),
+            content: Rect {
+                left: 0.,
+                top: 100.453125,
+                right: 72.,
+                bottom: 146.453_13,
+            },
+            nearest: false,
+        };
+        // 53 px tall from y 96.95: rows 97 to 150, of which the box shows 100 to 146.
+        // From a box snapped to y 100 it would end at 149, and the crop with it.
+        let (src, dst) = replaced_rects(&r).unwrap();
+        assert_eq!((dst.top, dst.bottom), (100., 146.));
+        assert!((src.top - 81. * 3. / 53.).abs() < 1e-3, "{src:?}");
+        assert!((src.bottom - 81. * 49. / 53.).abs() < 1e-3, "{src:?}");
     }
 }
 
@@ -891,8 +912,8 @@ pub struct Replaced {
     pub image: Decoded,
     pub fit: Fit,
     pub position: (super::Len, super::Len),
-    /// The padding (top, right, bottom, left): the image fits the content box, inside it.
-    pub inset: [f32; 4],
+    /// The content box, not snapped to whole pixels: the image fits inside it.
+    pub content: Rect,
     /// image-rendering: pixelated
     pub nearest: bool,
 }
@@ -904,7 +925,8 @@ fn lu(v: f32) -> i64 {
 
 /// LayoutReplaced::ComputeObjectFitAndPositionRect, then ImagePainter::PaintIntoRect's
 /// snapping and source cropping: (src, dst) for DrawImage.
-pub fn replaced_rects(content: Rect, r: &Replaced) -> Option<(Rect, Rect)> {
+pub fn replaced_rects(r: &Replaced) -> Option<(Rect, Rect)> {
+    let content = r.content;
     let (cx, cy) = (lu(content.left), lu(content.top));
     let (cw, ch) = (
         lu(content.right - content.left),
