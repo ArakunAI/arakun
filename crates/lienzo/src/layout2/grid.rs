@@ -1787,8 +1787,10 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
     // percentage rows of an auto-height grid sized as auto; they resolve against the
     // height that gave (grid_layout_algorithm.cc sizes the rows again)
     let pct = |b: Breadth| matches!(b, Breadth::Fixed(l) if len_lu(l, None).is_none());
-    if inner_h.is_none() && g.rows.iter().any(|(d, _)| pct(d.min) || pct(d.max)) {
-        let inner = (h - bpad.v()).clamp_negative_to_zero();
+    let inner = (h - bpad.v()).clamp_negative_to_zero();
+    // and flexible and stretched ones share what a min-height adds
+    let grown = s.min_height != Len::Auto && inner > content_h;
+    if inner_h.is_none() && (grown || g.rows.iter().any(|(d, _)| pct(d.min) || pct(d.max))) {
         let (sets, _) = build_sets(&g.rows, &g.row_collapsed, &row_spans_lines, Some(inner));
         rsets = sets;
         size_tracks(

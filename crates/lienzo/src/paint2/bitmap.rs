@@ -87,7 +87,7 @@ unsafe extern "C" {
 
 /// libjpeg-turbo's default decompression (ISLOW, fancy upsampling) to RGB.
 fn decode_jpeg(bytes: &[u8]) -> Option<Decoded> {
-    let mut d = decode_jpeg_to(bytes, None)?;
+    let mut d = in_srgb(bytes, decode_jpeg_to(bytes, None)?);
     d.jpeg = Some(Arc::new(bytes.to_vec()));
     Some(d)
 }
@@ -95,7 +95,42 @@ fn decode_jpeg(bytes: &[u8]) -> Option<Decoded> {
 /// The JPEG decoded straight to `w`×`h` with DCT scaling, if that is one of its n/8 sizes
 /// (JPEGImageDecoder's supported decode sizes: ceil(size·n/8)).
 pub fn decode_jpeg_scaled(bytes: &[u8], w: i32, h: i32) -> Option<Decoded> {
-    decode_jpeg_to(bytes, Some((w, h)))
+    Some(in_srgb(bytes, decode_jpeg_to(bytes, Some((w, h)))?))
+}
+
+/// A decoded JPEG's pixels from its embedded profile to sRGB.
+fn in_srgb(bytes: &[u8], mut d: Decoded) -> Decoded {
+    if let Some(p) = jpeg_profile(bytes)
+        .as_deref()
+        .and_then(super::icc::Profile::parse)
+        && !p.is_srgb()
+    {
+        p.opaque_to_srgb(&mut Arc::make_mut(&mut d.bitmap).px);
+    }
+    d
+}
+
+/// The ICC profile in a JPEG's APP2 segments, joined in their order.
+fn jpeg_profile(bytes: &[u8]) -> Option<Vec<u8>> {
+    const NAME: &[u8] = b"ICC_PROFILE\0";
+    let mut parts: Vec<(u8, &[u8])> = Vec::new();
+    let mut at = 2;
+    while let Some(&[0xFF, marker]) = bytes.get(at..at + 2) {
+        // the image's data starts: no more headers
+        if marker == 0xDA {
+            break;
+        }
+        let len = u16::from_be_bytes(bytes.get(at + 2..at + 4)?.try_into().ok()?) as usize;
+        let body = bytes.get(at + 4..at + 2 + len)?;
+        if marker == 0xE2
+            && let Some([order, _, part @ ..]) = body.strip_prefix(NAME)
+        {
+            parts.push((*order, part));
+        }
+        at += 2 + len;
+    }
+    parts.sort_by_key(|p| p.0);
+    (!parts.is_empty()).then(|| parts.iter().flat_map(|p| p.1).copied().collect())
 }
 
 /// Without libjpeg-turbo: the `image` crate's decoder, which differs from Chrome's by a

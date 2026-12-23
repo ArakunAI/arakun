@@ -161,23 +161,34 @@ impl Profile {
     /// skcms_Transform from RGBA_8888 unpremul in this profile to sRGB, premultiplied N32.
     pub fn to_srgb_premul(&self, rgba: &[u8]) -> Vec<u32> {
         let m = concat(&invert(&SRGB_TO_XYZ), &self.to_xyz);
-        rgba.as_chunks::<4>()
-            .0
-            .iter()
-            .map(|p| {
-                let [r, g, b, a] = [p[0], p[1], p[2], p[3]].map(|v| v as f32 * (1.0 / 255.0));
-                let (r, g, b) = (
-                    apply_tf(&self.trc[0], r),
-                    apply_tf(&self.trc[1], g),
-                    apply_tf(&self.trc[2], b),
-                );
-                let row = |k: usize| m[k][2].mul_add(b, m[k][1].mul_add(g, m[k][0] * r));
-                let (r, g, b) = (row(0), row(1), row(2));
-                let enc = |v: f32| apply_tf(&SRGB_INV, v).clamp(0., 1.) * a;
-                let fixed = |v: f32| (v * 255. + 0.5) as i32 as u32;
-                fixed(a) << 24 | fixed(enc(r)) << 16 | fixed(enc(g)) << 8 | fixed(enc(b))
-            })
-            .collect()
+        let px = rgba.as_chunks::<4>().0;
+        px.iter().map(|p| self.convert(&m, *p)).collect()
+    }
+
+    /// The same for opaque N32 pixels, in place.
+    pub fn opaque_to_srgb(&self, px: &mut [u32]) {
+        use rayon::prelude::*;
+        let m = concat(&invert(&SRGB_TO_XYZ), &self.to_xyz);
+        px.par_chunks_mut(4096).for_each(|px| {
+            for p in px {
+                let [_, r, g, b] = p.to_be_bytes();
+                *p = self.convert(&m, [r, g, b, 255]);
+            }
+        });
+    }
+
+    fn convert(&self, m: &[[f32; 3]; 3], p: [u8; 4]) -> u32 {
+        let [r, g, b, a] = p.map(|v| v as f32 * (1.0 / 255.0));
+        let (r, g, b) = (
+            apply_tf(&self.trc[0], r),
+            apply_tf(&self.trc[1], g),
+            apply_tf(&self.trc[2], b),
+        );
+        let row = |k: usize| m[k][2].mul_add(b, m[k][1].mul_add(g, m[k][0] * r));
+        let (r, g, b) = (row(0), row(1), row(2));
+        let enc = |v: f32| apply_tf(&SRGB_INV, v).clamp(0., 1.) * a;
+        let fixed = |v: f32| (v * 255. + 0.5) as i32 as u32;
+        fixed(a) << 24 | fixed(enc(r)) << 16 | fixed(enc(g)) << 8 | fixed(enc(b))
     }
 }
 

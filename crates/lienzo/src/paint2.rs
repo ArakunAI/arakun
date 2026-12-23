@@ -387,6 +387,15 @@ impl Paint {
             shader: None,
         }
     }
+    /// modifyPaintForHairlines: the 8-bit alpha scaled by a thin stroke's coverage.
+    fn at_coverage(mut self, cov: f32) -> Paint {
+        if cov < 1. {
+            let scale = (cov * 256.) as u32;
+            self.color.a = (((self.color.sk() >> 24) * scale) >> 8) as f32 / 255.;
+        }
+        self
+    }
+
     pub fn shader(shader: gradient::Shader) -> Paint {
         Paint {
             color: Color::rgb(0, 0, 0),
@@ -707,15 +716,9 @@ impl Device<'_> {
             );
             return self.fill_path_paint(&outline, &Paint::fill(paint.color), false);
         }
-        let mut color = paint.color.sk();
-        let cov = hair.unwrap_or(1.);
-        if cov < 1. {
-            // modifyPaintForHairlines: alpha scaled by the stroke's coverage
-            let scale = (cov * 256.) as u32;
-            color = (color & 0xFF_FFFF) | (((color >> 24) * scale) >> 8) << 24;
-        }
         let p = self.map_path(path);
-        self.hair_path(&p, hair::HairCap::Butt, color);
+        let paint = paint.clone().at_coverage(hair.unwrap_or(1.));
+        self.hair_path(&p, hair::HairCap::Butt, &paint);
     }
 
     /// SkScan::AntiFrameRect through the device's raster clip: an AA clip wraps the
@@ -741,37 +744,24 @@ impl Device<'_> {
     /// SkScan::AntiHairPath through the device's raster clip (hair_path): a path the clip
     /// doesn't quickContain is clipped to the clip's bounds, and under an AA clip its blits
     /// go through SkAAClipBlitter.
-    fn hair_path(&mut self, p: &Path, cap: hair::HairCap, color: u32) {
+    fn hair_path(&mut self, p: &Path, cap: hair::HairCap, paint: &Paint) {
         let Some(ib) = hair::hair_bounds(p, cap) else {
             return;
         };
-        match self.out_clip.clone() {
-            None => {
-                let clip = self.clip;
-                let mut b = ColorBlit::new(self, color);
-                hair::anti_hair_path_cap(p, cap, clip, &mut b);
-            }
-            Some(c) => {
-                let bounds = c.scan_clip(self.clip).0;
-                let mut b = ColorBlit::new(self, color);
-                // a region with a hole is complex: SkRegion::quickContains never holds
-                let contained = matches!(*c, TileClip::Aa { .. }) && c.quick_contains(ib);
-                if contained {
-                    hair::anti_hair_path_in(p, cap, bounds, false, &mut b);
-                } else {
-                    hair::anti_hair_path_in(
-                        p,
-                        cap,
-                        bounds,
-                        true,
-                        &mut ClipBlit {
-                            inner: &mut b,
-                            clip: &c,
-                        },
-                    );
-                }
-            }
+        let clip = self.clip;
+        let Some(c) = self.out_clip.clone() else {
+            return self.with_blitter(paint, false, |b| hair::anti_hair_path_cap(p, cap, clip, b));
+        };
+        let bounds = c.scan_clip(clip).0;
+        // a region with a hole is complex: SkRegion::quickContains never holds
+        let contained = matches!(*c, TileClip::Aa { .. }) && c.quick_contains(ib);
+        if contained {
+            self.out_clip = None;
         }
+        self.with_blitter(paint, false, |b| {
+            hair::anti_hair_path_in(p, cap, bounds, !contained, b)
+        });
+        self.out_clip = Some(c);
     }
 
     fn draw_path(&mut self, path: &Path, paint: &Paint) {
@@ -1901,9 +1891,12 @@ fn bilerp(u: f32, v: f32, texel: impl Fn(i32, i32) -> u32) -> u32 {
 fn quad_coverage(masks: &[RRect], area: IntRect, dx: f32, dy: f32) -> Option<Vec<u8>> {
     let mut acc: Option<Vec<u8>> = None;
     for m in masks {
+        // from the area's corner: the scan's fixed point holds 8192 pixels
         let path = rrect::rrect_path(m).translated(dx, dy);
-        let mut cov = crate::raster::Canvas8::new(area, 0);
-        crate::raster::fill_path_ex(&path, area, &mut cov, false, true);
+        let path = path.translated(-area.left as f32, -area.top as f32);
+        let local = IntRect::new(0, 0, area.width(), area.height());
+        let mut cov = crate::raster::Canvas8::new(local, 0);
+        crate::raster::fill_path_ex(&path, local, &mut cov, false, true);
         acc = Some(match acc {
             None => cov.data,
             Some(a) => a
@@ -3523,16 +3516,17 @@ pub fn record_mask(
     )]
 }
 
-/// cc's decode cache for a drawImageRect of `src` into `dst` (no CTM scale here): the image
-/// at the mip size it picks and the source rect adjusted to it.
+/// cc's decode cache for a drawImageRect of `src` into `dst` under a further `scale`: the
+/// image at the mip size it picks and the source rect adjusted to it.
 pub(crate) fn decoded_draw(
     image: &bitmap::Decoded,
     src: Rect,
     dst: Rect,
+    scale: (f32, f32),
 ) -> (bitmap::Decoded, Rect) {
     let sx = (dst.right - dst.left) / (src.right - src.left);
     let sy = (dst.bottom - dst.top) / (src.bottom - src.top);
-    match decode::for_draw(image, &src, sx, sy) {
+    match decode::for_draw(image, &src, sx * scale.0, sy * scale.1) {
         Some(f) => {
             let s = f.src(&src);
             (f.image, s)
@@ -3548,7 +3542,7 @@ pub fn record_replaced(s: &BoxStyle, r: &bitmap::Replaced) -> Vec<DrawOp> {
     let Some((src, dst)) = bitmap::replaced_rects(r) else {
         return vec![];
     };
-    let (image, src) = decoded_draw(&r.image, src, dst);
+    let (image, src) = decoded_draw(&r.image, src, dst, (1., 1.));
     let op = DrawOp::Image(Box::new(ImageDraw {
         image,
         src,

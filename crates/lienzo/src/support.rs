@@ -242,6 +242,14 @@ const DRAWN: &[(&[&str], &str)] = &[
     (&["font-stretch", "font-width"], "75%"),
     (&["font"], "italic 700 7px/9px x"),
     (&["font-kerning"], "none"),
+    (
+        &[
+            "font-synthesis",
+            "font-synthesis-weight",
+            "font-synthesis-style",
+        ],
+        "none",
+    ),
     (&["font-variant", "font-variant-numeric"], "tabular-nums"),
     (&["font-variant-ligatures"], "no-common-ligatures"),
     (&["font-variant-east-asian"], "jis78"),
@@ -293,7 +301,6 @@ fn shows_nothing(k: &str) -> bool {
             | "color-scheme"
             | "text-rendering"
             | "font-smooth"
-            | "font-synthesis"
             | "font-optical-sizing"
             | "font-display"
             | "hyphens"
@@ -442,7 +449,6 @@ pub fn suspect(text: &str) -> bool {
         "textPath",
         "animateMotion",
         "<marker",
-        "<image",
         "<fe",
     ];
     marks.iter().any(|m| text.contains(m))
@@ -542,16 +548,14 @@ fn function_name(t: &str) -> String {
 fn undrawn_element(el: &scraper::ElementRef<'_>, in_svg: bool) -> bool {
     let e = el.value();
     match e.name() {
-        "foreignObject" | "textPath" | "animateMotion" | "marker" | "image" => in_svg,
+        "foreignObject" | "textPath" | "animateMotion" | "marker" => in_svg,
         "feConvolveMatrix" | "feDiffuseLighting" | "feImage" | "feSpecularLighting" | "feTile" => {
             in_svg
         }
         "progress" | "meter" | "iframe" | "object" | "embed" => !in_svg,
         "input" => matches!(
             e.attr("type").map(str::to_ascii_lowercase).as_deref(),
-            Some(
-                "range" | "color" | "file" | "date" | "time" | "month" | "week" | "datetime-local"
-            )
+            Some("range" | "color" | "file")
         ),
         "select" => e.attr("multiple").is_some() || e.attr("size").is_some_and(|n| n.trim() != "1"),
         _ => false,

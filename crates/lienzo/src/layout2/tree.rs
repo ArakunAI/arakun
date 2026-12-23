@@ -14,6 +14,8 @@ use crate::Resources;
 use crate::list::{ListStyle, Symbol, is_list};
 use crate::style::{self, Computed, Display, Overflow, Position, Pseudo, Stylesheet};
 
+pub mod temporal;
+
 #[derive(Clone, Debug)]
 pub struct Intrinsic {
     pub w: Option<f32>,
@@ -112,11 +114,15 @@ pub struct Tree {
 /// CSS counters (css-lists-3 §4). An instance lives among the siblings of the element that
 /// made it and everything below them, so it is kept with that element's parent.
 #[derive(Default)]
-pub(crate) struct Counters(HashMap<String, Vec<(ego_tree::NodeId, i32)>>);
+pub(crate) struct Counters {
+    live: HashMap<String, Vec<(ego_tree::NodeId, i32)>>,
+    /// how many quotes are open (LayoutQuote::depth_)
+    quotes: std::cell::Cell<usize>,
+}
 
 impl Counters {
     fn reset(&mut self, name: &str, value: i32, scope: ego_tree::NodeId) {
-        let live = self.0.entry(name.to_string()).or_default();
+        let live = self.live.entry(name.to_string()).or_default();
         match live.last_mut().filter(|c| c.0 == scope) {
             Some(c) => c.1 = value,
             None => live.push((scope, value)),
@@ -124,7 +130,7 @@ impl Counters {
     }
 
     fn add(&mut self, name: &str, by: i32, scope: ego_tree::NodeId) {
-        let live = self.0.entry(name.to_string()).or_default();
+        let live = self.live.entry(name.to_string()).or_default();
         match live.last_mut() {
             Some(c) => c.1 = c.1.saturating_add(by),
             None => live.push((scope, by)),
@@ -133,7 +139,7 @@ impl Counters {
 
     /// Drops the instances that the children of `scope` made.
     fn close(&mut self, scope: ego_tree::NodeId) {
-        for live in self.0.values_mut() {
+        for live in self.live.values_mut() {
             while live.last().is_some_and(|c| c.0 == scope) {
                 live.pop();
             }
@@ -142,10 +148,40 @@ impl Counters {
 
     /// The values of `name`'s instances, outermost first.
     fn values(&self, name: &str) -> Vec<i32> {
-        match self.0.get(name) {
+        match self.live.get(name) {
             Some(live) if !live.is_empty() => live.iter().map(|c| c.1).collect(),
             _ => vec![0],
         }
+    }
+}
+
+/// The quotes of a language, then those inside them (CLDR's delimiters, through
+/// LayoutLocale::GetQuotesData).
+fn locale_quotes(lang: &str) -> [&'static str; 4] {
+    let lang = lang.to_ascii_lowercase();
+    match lang.as_str() {
+        "pt-pt" => return ["«", "»", "“", "”"],
+        "fr-ca" => return ["«", "»", "”", "“"],
+        "fr-ch" => return ["«", "»", "‹", "›"],
+        "zh-hant" => return ["「", "」", "『", "』"],
+        _ => {}
+    }
+    match lang.split('-').next().unwrap_or("") {
+        "ca" | "it" | "el" => ["«", "»", "“", "”"],
+        "fr" => ["«", "»", "«", "»"],
+        "fa" | "am" => ["«", "»", "‹", "›"],
+        "ru" | "uk" => ["«", "»", "„", "“"],
+        "nb" | "nn" | "no" => ["«", "»", "‘", "’"],
+        "de" | "et" | "cs" | "sk" | "sl" | "hr" => ["„", "“", "‚", "‘"],
+        "lt" | "bg" => ["„", "“", "„", "“"],
+        "pl" | "ro" => ["„", "”", "«", "»"],
+        "hu" => ["„", "”", "»", "«"],
+        "sr" => ["„", "”", "’", "’"],
+        "sv" | "fi" | "he" => ["”", "”", "’", "’"],
+        "ar" | "ur" => ["”", "“", "’", "‘"],
+        "nl" => ["‘", "’", "‘", "’"],
+        "ja" => ["「", "」", "『", "』"],
+        _ => ["“", "”", "‘", "’"],
     }
 }
 
@@ -163,15 +199,26 @@ fn content_string(
         return None;
     }
     let quote = |open: bool| -> String {
-        let (o, c) =
-            st.quotes
-                .clone()
-                .unwrap_or_else(|| match lang.split('-').next().unwrap_or("") {
-                    "es" | "fr" | "it" | "pt" | "ru" => ("\u{ab}".into(), "\u{bb}".into()),
-                    "de" => ("\u{201e}".into(), "\u{201c}".into()),
-                    _ => ("\u{201c}".into(), "\u{201d}".into()),
-                });
-        if open { o } else { c }
+        let depth = counters.quotes.get();
+        let level = if open {
+            counters.quotes.set(depth + 1);
+            depth
+        } else {
+            let Some(level) = depth.checked_sub(1) else {
+                return String::new();
+            };
+            counters.quotes.set(level);
+            level
+        };
+        let pair = match &st.quotes {
+            Some(q) => q.get(level.min(q.len().saturating_sub(1))).cloned(),
+            None => {
+                let [a, b, c, d] = locale_quotes(lang);
+                let (o, c) = if level == 0 { (a, b) } else { (c, d) };
+                Some((o.to_string(), c.to_string()))
+            }
+        };
+        pair.map_or(String::new(), |(o, c)| if open { o } else { c })
     };
     let counted = |n: i32, style: Option<&String>| {
         style
@@ -202,6 +249,8 @@ fn content_string(
         match name.to_ascii_lowercase().as_str() {
             "open-quote" => out.push_str(&quote(true)),
             "close-quote" => out.push_str(&quote(false)),
+            "no-open-quote" => drop(quote(true)),
+            "no-close-quote" => drop(quote(false)),
             "counter" => {
                 let n = *counters.values(&arg(0)?).last()?;
                 out.push_str(&counted(n, arg(1).as_ref()));
@@ -543,6 +592,85 @@ impl<'a> Builder<'a> {
             .map(|e| e.0.as_str())
     }
 
+    /// An `<img>` without an image: its text, after the broken image icon
+    /// (html_image_fallback_helper.cc).
+    fn fallback(
+        &mut self,
+        el: &ElementRef<'a>,
+        style: Rc<Computed>,
+        idx: usize,
+        parent: Option<usize>,
+        no_src: bool,
+    ) -> usize {
+        use crate::value::Len;
+        let e = el.value();
+        let alt = e.attr("alt").or(e.attr("title"));
+        let text = alt.unwrap_or("").to_string();
+        let auto = (style.width == Len::Auto, style.height == Len::Auto);
+        let sized = match auto {
+            (false, false) => true,
+            (true, true) => false,
+            _ => style.aspect_ratio.is_some(),
+        };
+        let replaced = sized && e.attr("alt").unwrap_or("").is_empty();
+        let mut s = (*style).clone();
+        let icon = if replaced {
+            let small = |l: Len| matches!(l, Len::Px(v) if v < 18.);
+            !small(s.width) && !small(s.height)
+        } else {
+            !(text.is_empty() && (no_src || alt.is_some()))
+        };
+        // (an <img> is inline: its UA style here says inline-block)
+        if matches!(s.display, Display::Inline | Display::InlineBlock) {
+            if replaced || icon {
+                s.display = Display::InlineBlock;
+            }
+            if !replaced {
+                (s.width, s.height, s.aspect_ratio) = (Len::Auto, Len::Auto, None);
+            }
+        }
+        let host = self.push(Rc::new(s), Kind::Element, Some(idx), parent);
+        self.tree.elements[idx].1 = Some(host);
+        let mut inner = self.tree.boxes[host].style.inherit_text();
+        let mut at = host;
+        if replaced {
+            let mut frame = inner.clone();
+            frame.display = Display::Block;
+            frame.overflow = (style::Overflow::Hidden, style::Overflow::Hidden);
+            frame.box_sizing_border = true;
+            frame.height = Len::Pct(100.);
+            if icon {
+                frame.border_width = [1.; 4];
+                frame.border_style = [Some(crate::value::LineStyle::Solid); 4];
+                frame.border_color = [crate::value::Color::rgba8(192, 192, 192, 1.); 4];
+                frame.border_color_set = [true; 4];
+                frame.padding = [Len::Px(1.); 4];
+            }
+            at = self.push(Rc::new(frame), Kind::Element, None, Some(host));
+            self.tree.boxes[host].children = vec![at];
+        }
+        let mut kids = Vec::new();
+        if icon {
+            let mut image = inner.clone();
+            image.display = Display::Block;
+            image.float = if inner.rtl { 2 } else { 1 };
+            (image.width, image.height) = (Len::Px(16.), Len::Px(16.));
+            let size = Intrinsic {
+                w: Some(16.),
+                h: Some(16.),
+                ratio: Some((16., 16.)),
+            };
+            kids.push(self.push(Rc::new(image), Kind::Replaced(size), None, Some(at)));
+        }
+        if !text.is_empty() {
+            inner.display = Display::Inline;
+            kids.push(self.push(Rc::new(inner), Kind::Text(text), None, Some(at)));
+        }
+        let kids = self.arrange(at, kids);
+        self.tree.boxes[at].children = kids;
+        host
+    }
+
     fn skip(&mut self, _el: ElementRef<'a>) {
         // indices come from the document-order map: nothing to register
     }
@@ -634,7 +762,22 @@ impl<'a> Builder<'a> {
             image_src(&el).filter(|_| tag == "img" || self.loads(image_src(&el).unwrap_or("")));
         if let Some(src) = image_src {
             let src = src.to_string();
-            let intr = self.image(&src);
+            let e = el.value();
+            let text = e.attr("alt").or(e.attr("title")).unwrap_or("");
+            // with neither a source nor a text it is an image of no size, not a broken one
+            let bare = tag == "img" && e.attr("src").is_none() && text.is_empty();
+            if tag == "img" && !bare && !self.loads(&src) {
+                return self.fallback(&el, style, idx, parent, src.is_empty());
+            }
+            let intr = if bare {
+                Intrinsic {
+                    w: Some(0.),
+                    h: Some(0.),
+                    ratio: None,
+                }
+            } else {
+                self.image(&src)
+            };
             let mut style = with_display(
                 style.clone(),
                 if style.display == Display::Inline {
@@ -727,7 +870,10 @@ impl<'a> Builder<'a> {
         }
         // a form control's own text: an input's value or placeholder, a button input's
         // label, a select's chosen option (the options themselves make no boxes)
-        if let Some((text, placeholder)) = control_text(&el) {
+        let kind = el.value().attr("type").unwrap_or("").to_ascii_lowercase();
+        if style.temporal {
+            kids.push(self.date_fields(&el, &kind, &style, idx, b));
+        } else if let Some((text, placeholder)) = control_text(&el) {
             let inner = if placeholder {
                 let ps = style::compute(self.sheet, &el, Pseudo::Placeholder, &style);
                 Some(ps)
@@ -1319,7 +1465,13 @@ impl<'a> Builder<'a> {
 
     /// The text that `content: v` generates for a pseudo-element of `el` with style `s`.
     fn generated_text(&self, v: &str, s: &Computed, el: &ElementRef) -> Option<String> {
-        content_string(v, s, &self.lang, &self.counters, Some(el))
+        // a <q>'s quotes are in the language around it, not its own
+        let mut from = (el.value().name() != "q").then_some(*el);
+        from = from.or_else(|| el.parent().and_then(ElementRef::wrap));
+        let lang = std::iter::successors(from, |e| e.parent().and_then(ElementRef::wrap))
+            .find_map(|e| e.value().attr("lang"))
+            .unwrap_or(&self.lang);
+        content_string(v, s, lang, &self.counters, Some(el))
     }
 
     /// counter-reset, then counter-increment (CSS Lists 3 §4.4), on a box's style; `scope`
@@ -1371,7 +1523,7 @@ impl<'a> Builder<'a> {
             });
         self.ordinals.insert(list.id(), n);
         self.counters
-            .0
+            .live
             .insert("list-item".into(), vec![(list.id(), n)]);
         n
     }
@@ -1637,8 +1789,9 @@ impl<'a> Builder<'a> {
         for c in kids {
             let n = &self.tree.boxes[c];
             let wrap = if fc_items {
-                // items are blockified already; only loose text needs an anonymous item
-                matches!(n.kind, Kind::Text(_))
+                // items are blockified already; only loose text, and the line breaks in it,
+                // need an anonymous item
+                matches!(n.kind, Kind::Text(_) | Kind::Br)
             } else {
                 // floats and out-of-flow boxes join an open inline run (Blink puts them
                 // in the anonymous block that is open)

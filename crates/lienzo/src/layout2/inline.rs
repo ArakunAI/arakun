@@ -339,6 +339,7 @@ fn collect(
                 });
             }
             Kind::Br => {
+                drop_trailing_space(ctx, p);
                 p.atoms.push(Atom::Br(fc));
                 *prev_space = true;
                 *prev_char = '\n';
@@ -358,6 +359,29 @@ fn collect(
                 p.atoms.push(Atom::Close(fc));
             }
         }
+    }
+}
+
+/// Takes away the collapsible space before a <br> or the end of a block, which the text
+/// is shaped without (InlineItemsBuilder::RemoveTrailingCollapsibleSpaceIfExists).
+fn drop_trailing_space(ctx: &Ctx, p: &mut Para) {
+    let last = p.atoms.iter().rposition(|a| {
+        !matches!(
+            a,
+            Atom::Open(_) | Atom::Close(_) | Atom::Oof(_) | Atom::Float(_)
+        )
+    });
+    let Some(k) = last else { return };
+    if let Atom::Char {
+        item,
+        i,
+        space: true,
+    } = p.atoms[k]
+        && collapses(ctx.style(p.items[item].node))
+        && i + 1 == p.items[item].chars.len()
+    {
+        p.atoms.remove(k);
+        p.items[item].chars.pop();
     }
 }
 
@@ -669,6 +693,8 @@ fn break_one(
     cb_w: Lu,
     minmax: Option<&[Lu]>,
 ) -> usize {
+    // LineBreaker::AvailableWidthToFit: an epsilon forgives what rounding added
+    let avail = if avail > Lu(0) { avail + Lu(1) } else { avail };
     let n = p.atoms.len();
     // collapsible spaces at the start of a line are removed
     let mut start = pos;
@@ -758,8 +784,20 @@ pub fn line_height(s: &Computed, m: &Metrics) -> Lu {
         None | Some(LineHeight::AsNormal(_)) => m.line_spacing,
         Some(LineHeight::Factor(f)) => LineHeight::factor_px(f, s.font_size),
         Some(LineHeight::Px(px)) => Lu::from_f32_round(px),
-        Some(LineHeight::NoGap) => m.ascent + m.descent,
+        Some(LineHeight::NoGap) => m.no_gap,
     }
+}
+
+/// The metrics of a block's own font. A <select>'s line keeps the height it got when the
+/// page first had a style, before its web fonts loaded: MenuListInnerElement puts the
+/// height in px, and a font that loads later doesn't change it.
+fn block_metrics(fonts: &mut FontDb, s: &Computed) -> Metrics {
+    let spec = font_spec(s);
+    let mut m = fonts.metrics(&spec);
+    if s.line_height == Some(LineHeight::NoGap) {
+        m.no_gap = fonts.height_before_web_fonts(&spec);
+    }
+    m
 }
 
 /// A box's text metrics with its half-leading (CalculateLeadingSpace floors the top half).
@@ -908,6 +946,7 @@ fn build_paragraph(ctx: &mut Ctx, n: usize, first_line: bool) -> Para {
     };
     let mut prev_space = true;
     collect(ctx, n, &mut p, &mut prev_space, &mut ' ', first_line);
+    drop_trailing_space(ctx, &mut p);
     shape(ctx, &mut p);
     tab_stops(ctx, &mut p);
     breaks(&mut p);
@@ -1148,7 +1187,7 @@ fn build_line(
 ) -> Line {
     let mut spaces = 0u32;
     let block_style = ctx.style(n);
-    let block_metrics = ctx.fonts.metrics(&font_spec(block_style));
+    let block_metrics = block_metrics(ctx.fonts, block_style);
     let mut start = a;
     while start < b
         && matches!(p.atoms[start], Atom::Char { space: true, item, .. } if collapses(ctx.style(p.items[item].node)))
@@ -2211,7 +2250,7 @@ pub fn layout(
         }
     }
     let block_style = ctx.style(n);
-    let block_metrics = ctx.fonts.metrics(&font_spec(block_style));
+    let block_metrics = block_metrics(ctx.fonts, block_style);
     let line_guess = {
         let st = strut(block_style, &block_metrics);
         st.ascent + st.descent
@@ -2332,7 +2371,7 @@ pub fn layout(
                         && ind
                             + line_width(ctx, pl, &me, pos, k, content_w, None)
                             + float_width(ctx, c, content_w, cb_h)
-                            <= avail
+                            <= avail + Lu(1)
                     {
                         place(ctx, &mut out, c, co.1 + ly);
                         again = true;
