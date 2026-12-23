@@ -147,7 +147,24 @@ const DRAWN: &[(&[&str], &str)] = &[
     (&["contain"], "paint"),
     (&["visibility"], "hidden"),
     (&["transform"], "rotate(7deg)"),
+    (&["translate"], "7px 9px"),
+    (&["rotate"], "7deg"),
+    (&["scale"], "0.7"),
+    (&["will-change"], "transform"),
     (&["transform-origin"], "7px 9px"),
+    (&["perspective", "-webkit-perspective"], "7px"),
+    (
+        &["perspective-origin", "-webkit-perspective-origin"],
+        "7px 9px",
+    ),
+    (
+        &["transform-style", "-webkit-transform-style"],
+        "preserve-3d",
+    ),
+    (
+        &["backface-visibility", "-webkit-backface-visibility"],
+        "hidden",
+    ),
     (&["mix-blend-mode"], "multiply"),
     (
         &["filter", "backdrop-filter", "-webkit-backdrop-filter"],
@@ -267,7 +284,6 @@ fn shows_nothing(k: &str) -> bool {
             | "user-select"
             | "touch-action"
             | "resize"
-            | "will-change"
             | "caret-color"
             | "content-visibility"
             | "contain-intrinsic-size"
@@ -287,7 +303,6 @@ fn shows_nothing(k: &str) -> bool {
             | "print-color-adjust"
             | "text-size-adjust"
             | "forced-color-adjust"
-            | "backface-visibility"
             | "image-orientation"
             | "speak"
     ) || [
@@ -478,7 +493,9 @@ fn partly(k: &str, v: &str) -> Option<String> {
             .collect(),
         "transform" => tokens(v)
             .into_iter()
-            .filter(|t| t.contains('(') && crate::transform2::parse(t, 100., 100., 16.).is_none())
+            .filter(|t| {
+                t.contains('(') && crate::transform2::parse_3d(t, 100., 100., 16.).is_none()
+            })
             .collect(),
         "filter" if !matches!(v, "none" | "initial" | "inherit") && !crate::filters::draws(v) => {
             tokens(v)
@@ -786,8 +803,8 @@ mod tests {
             ("mask-mode", "luminance", Some("not supported")),
             (
                 "transform",
-                "perspective(9px) rotateX(3deg) scale(2)",
-                Some("perspective(), rotateX() is not drawn"),
+                "perspective(9px) rotateX(3deg) spin(2)",
+                Some("spin() is not drawn"),
             ),
             (
                 "backdrop-filter",
@@ -860,7 +877,7 @@ mod tests {
         for text in [
             "font-family: Nope, sans-serif",
             "border-image: linear-gradient(red, blue) 1",
-            "<p style=\"translate:var(--x)\">Hi</p>",
+            "<p style=\"offset-path:var(--x)\">Hi</p>",
             ".a{&:first-child{top:0}}",
             "width: min(100%, 640px);",
             "<input type=range>",

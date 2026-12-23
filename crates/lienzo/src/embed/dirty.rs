@@ -134,7 +134,10 @@ fn has_effects(s: &Computed) -> bool {
         || s.mix_blend_mode.is_some()
         || s.backdrop_blur > 0.
         || s.isolate
-        || s.transform.is_some()
+        || s.transforms()
+        || s.holds_3d()
+        || s.backface_hidden
+        || s.will_change != Default::default()
         || s.clips()
         || s.position != Position::Static
 }
@@ -153,7 +156,11 @@ fn effects_hash(s: &Computed, h: &mut FxHasher) {
     (s.isolate, s.overflow, s.z_index, s.z_auto).hash(h);
     hd(h, &s.position);
     s.transform.hash(h);
+    s.moves.hash(h);
     s.transform_origin.hash(h);
+    s.perspective.map(f32::to_bits).hash(h);
+    s.perspective_origin.hash(h);
+    (s.preserve_3d, s.backface_hidden, s.will_change).hash(h);
     if s.clips() {
         for v in s.border_width.iter().chain(&s.border_radius) {
             hf(h, *v);

@@ -1439,7 +1439,17 @@ pub struct Computed {
     pub pointer_events_none: bool,
     pub mask: Layers,
     pub transform: Option<String>,
+    /// the `translate`, `rotate` and `scale` properties, as transform functions
+    pub moves: [Option<String>; 3],
     pub transform_origin: Option<String>,
+    /// the `perspective` its children are seen with, in px
+    pub perspective: Option<f32>,
+    pub perspective_origin: Option<String>,
+    /// transform-style: preserve-3d
+    pub preserve_3d: bool,
+    /// backface-visibility: hidden
+    pub backface_hidden: bool,
+    pub will_change: WillChange,
     pub mix_blend_mode: Option<String>,
     pub filter: Option<String>,
     pub clip_path: Option<Box<ClipPath>>,
@@ -1927,7 +1937,110 @@ impl Outline {
     }
 }
 
+/// Where `Computed::moves` holds one of `translate`, `rotate` and `scale`.
+fn move_index(k: &str) -> usize {
+    match k {
+        "translate" => 0,
+        "rotate" => 1,
+        _ => 2,
+    }
+}
+
+/// What the properties named in `will-change` do before they change.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct WillChange {
+    /// starts a stacking context (StyleWillChangeData)
+    pub stacks: bool,
+    /// contains the fixed boxes in it, as a filter does
+    pub holds_fixed: bool,
+    /// the same for a transform, which doesn't apply to inline boxes
+    pub transform: bool,
+    /// contains the absolutely positioned boxes in it
+    pub position: bool,
+    /// gets a compositor layer
+    pub layer: bool,
+    /// that layer rasters at no less than the page's scale
+    pub sharp: bool,
+}
+
+impl WillChange {
+    fn parse(v: &str) -> WillChange {
+        let mut w = WillChange::default();
+        for name in v.split(',') {
+            let name = name.trim().to_ascii_lowercase();
+            let name = name.strip_prefix("-webkit-").unwrap_or(&name);
+            match name {
+                "transform" | "perspective" | "transform-style" => {
+                    (w.stacks, w.transform, w.layer, w.sharp) = (true, true, true, true)
+                }
+                "translate" | "rotate" | "scale" => {
+                    (w.stacks, w.transform, w.layer) = (true, true, true)
+                }
+                "offset-path" | "offset-position" => {
+                    (w.stacks, w.transform, w.layer) = (true, true, true)
+                }
+                "filter" | "backdrop-filter" => {
+                    (w.stacks, w.holds_fixed, w.layer) = (true, true, true)
+                }
+                "opacity" | "clip-path" | "mask" | "mask-image" | "mix-blend-mode" => {
+                    (w.stacks, w.layer) = (true, true)
+                }
+                "position" => (w.stacks, w.position) = (true, true),
+                "z-index" | "isolation" | "contain" | "view-transition-name" => w.stacks = true,
+                "top" | "left" | "bottom" | "right" | "inset" => w.layer = true,
+                _ => {}
+            }
+        }
+        w
+    }
+}
+
 impl Computed {
+    /// Whether it sets how its children stand in space, which makes it a stacking context
+    /// and the containing block of what is in it.
+    pub fn holds_3d(&self) -> bool {
+        self.perspective.is_some() || self.preserve_3d
+    }
+
+    /// Whether the compositor gives it a layer of its own (CompositingReasonFinder's direct
+    /// reasons), which rasters upright and is turned as a picture.
+    pub fn composited(&self) -> bool {
+        self.will_change.layer
+            || self.backface_hidden
+            || self.holds_3d()
+            || self
+                .transform_list()
+                .is_some_and(|t| crate::transform2::names_3d(&t))
+    }
+
+    pub fn transforms(&self) -> bool {
+        self.transform.is_some() || self.moves.iter().any(Option::is_some)
+    }
+
+    /// `translate`, `rotate` and `scale`, then `transform` (CSS Transforms 2 §8).
+    pub fn transform_list(&self) -> Option<std::borrow::Cow<'_, str>> {
+        if self.moves.iter().all(Option::is_none) {
+            return self.transform.as_deref().map(Into::into);
+        }
+        let all = self.moves.iter().chain([&self.transform]);
+        let all: Vec<&str> = all.flatten().map(String::as_str).collect();
+        Some(all.join(" ").into())
+    }
+
+    /// Its children share its space: preserve-3d, unless a grouping property flattens it
+    /// (ComputedStyle::HasGroupingPropertyForUsedTransformStyle3D).
+    pub fn keeps_3d(&self) -> bool {
+        self.preserve_3d
+            && !(self.clips()
+                || self.opacity < 1.
+                || self.filter.is_some()
+                || self.clip_path.is_some()
+                || self.mask.has_image()
+                || self.mix_blend_mode.is_some()
+                || self.backdrop_blur > 0.
+                || self.isolate)
+    }
+
     /// The color a border side is drawn with: Chrome lights and shades a carved one that
     /// takes the text's color from a light gray instead, except in tables.
     pub fn border_paint(&self, side: usize) -> Color {
@@ -2059,7 +2172,13 @@ impl Computed {
             pointer_events_none: false,
             mask: Layers::default(),
             transform: None,
+            moves: [None, None, None],
             transform_origin: None,
+            perspective: None,
+            perspective_origin: None,
+            preserve_3d: false,
+            backface_hidden: false,
+            will_change: WillChange::default(),
             mix_blend_mode: None,
             filter: None,
             clip_path: None,
@@ -3277,7 +3396,26 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
         "visibility" => c.visibility_hidden = v == "hidden",
         "pointer-events" => c.pointer_events_none = v == "none",
         "transform" => c.transform = (v != "none").then(|| v.to_string()),
+        "translate" | "rotate" | "scale" => {
+            c.moves[move_index(k)] = match crate::transform2::individual(k, v) {
+                Some(m) => m,
+                None => return,
+            }
+        }
         "transform-origin" => c.transform_origin = Some(v.to_string()),
+        "perspective" | "-webkit-perspective" => {
+            c.perspective = match len(v) {
+                Some(Len::Px(d)) if d >= 0. => Some(d),
+                _ if v == "none" => None,
+                _ => return,
+            }
+        }
+        "perspective-origin" | "-webkit-perspective-origin" => {
+            c.perspective_origin = Some(v.to_string())
+        }
+        "transform-style" | "-webkit-transform-style" => c.preserve_3d = v == "preserve-3d",
+        "backface-visibility" | "-webkit-backface-visibility" => c.backface_hidden = v == "hidden",
+        "will-change" => c.will_change = WillChange::parse(v),
         "mix-blend-mode" => {
             c.mix_blend_mode = (!v.trim().eq_ignore_ascii_case("normal")).then(|| v.to_string())
         }
@@ -5646,7 +5784,16 @@ fn take(c: &mut Computed, from: &Computed, k: &str) -> bool {
         "visibility" => copy!(visibility_hidden),
         "pointer-events" => copy!(pointer_events_none),
         "transform" => copy!(transform),
+        "translate" | "rotate" | "scale" => {
+            let i = move_index(k);
+            c.moves[i] = from.moves[i].clone();
+        }
         "transform-origin" => copy!(transform_origin),
+        "perspective" | "-webkit-perspective" => copy!(perspective),
+        "perspective-origin" | "-webkit-perspective-origin" => copy!(perspective_origin),
+        "transform-style" | "-webkit-transform-style" => copy!(preserve_3d),
+        "backface-visibility" | "-webkit-backface-visibility" => copy!(backface_hidden),
+        "will-change" => copy!(will_change),
         "mix-blend-mode" => copy!(mix_blend_mode),
         "filter" => copy!(filter),
         "clip-path" | "-webkit-clip-path" => copy!(clip_path),
