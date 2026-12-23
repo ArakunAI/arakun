@@ -3,7 +3,7 @@
 // Push request turns into at Apple and Google, and what comes back.
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FALLBACK, forgetTokens, MAX_BODY, push } from "../src/push";
+import { endpointOf, FALLBACK, forgetTokens, MAX_BODY, push } from "../src/push";
 import { b64url, fromB64url, utf8 } from "../src/util";
 import { call, roomInWindow } from "./helpers";
 
@@ -120,6 +120,48 @@ describe("push to iOS", () => {
   it("answers 429 when Apple is busy", async () => {
     answer = () => Response.json({ reason: "TooManyRequests" }, { status: 429 });
     expect((await deliver(`/push/v1/apns/${APNS_TOKEN}`)).status).toBe(429);
+  });
+});
+
+describe("push to a Live Activity", () => {
+  const live = (event: string | null, more: Record<string, string> = {}) => ({ headers: { ...(event ? { "Arakun-Live": event } : {}), ...more } });
+
+  it("hands Apple the ciphertext as the activity's state, quietly, and says when it is out of date", async () => {
+    const body = sealed(400);
+    const res = await deliver(`/push/v1/apns-live/${APNS_TOKEN}`, { body, ...live("update", { Urgency: "normal" }) });
+    expect(res.status).toBe(201);
+    const req = sent[0]!;
+    expect(req.url).toBe(`https://api.push.apple.com/3/device/${APNS_TOKEN}`);
+    expect(req.headers.get("apns-topic")).toBe("com.arakun.ios.push-type.liveactivity");
+    expect(req.headers.get("apns-push-type")).toBe("liveactivity");
+    expect(req.headers.get("apns-priority")).toBe("5");
+    const { aps, ...rest } = JSON.parse(bodies[0]!);
+    expect(rest).toEqual({});
+    expect(Math.abs(aps.timestamp - Date.now() / 1000)).toBeLessThan(5);
+    expect(aps).toEqual({ timestamp: aps.timestamp, event: "update", "content-state": { e: b64url(body) }, "stale-date": aps.timestamp + 1800 });
+  });
+
+  it("ends one, which leaves after 15 minutes, through Apple's sandbox for a development build", async () => {
+    expect((await deliver(`/push/v1/apns-live-sandbox/${APNS_TOKEN}`, live("end"))).status).toBe(201);
+    expect(sent[0]!.url).toBe(`https://api.sandbox.push.apple.com/3/device/${APNS_TOKEN}`);
+    expect(sent[0]!.headers.get("apns-priority")).toBe("10");
+    const { aps } = JSON.parse(bodies[0]!);
+    expect(aps.event).toBe("end");
+    expect(aps["dismissal-date"]).toBe(aps.timestamp + 900);
+  });
+
+  it("refuses one that does not say what it does, or that is no token, and asks Apple nothing", async () => {
+    expect((await deliver(`/push/v1/apns-live/${APNS_TOKEN}`, live(null))).status).toBe(400);
+    expect((await deliver(`/push/v1/apns-live/${APNS_TOKEN}`, live("start"))).status).toBe(400);
+    expect((await deliver("/push/v1/apns-live/nope", live("update"))).status).toBe(404);
+    expect((await deliver(`/push/v1/apns-live/${APNS_TOKEN}`, { auth: "vapid t=x, k=y", ...live("update") })).status).toBe(401);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("answers 410 once the activity is over, and is no place for Teams notices", async () => {
+    answer = () => Response.json({ reason: "ExpiredToken" }, { status: 410 });
+    expect((await deliver(`/push/v1/apns-live/${APNS_TOKEN}`, live("update"))).status).toBe(410);
+    expect(endpointOf(`${ORIGIN}/push/v1/apns-live/${APNS_TOKEN}`, ORIGIN)).toBeNull();
   });
 });
 

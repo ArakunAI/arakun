@@ -9,6 +9,11 @@
 //   POST /push/v1/apns/<hex token>          → 201, Apple's production service
 //   POST /push/v1/apns-sandbox/<hex token>  → 201, Apple's development service
 //   POST /push/v1/fcm/<token>               → 201, Firebase Cloud Messaging
+//   POST /push/v1/apns-live/<hex token>          → 201, an iPhone's Live Activity
+//   POST /push/v1/apns-live-sandbox/<hex token>  → 201, a development build's
+//
+// An update to a Live Activity is sealed too. `Arakun-Live: update` or `end`
+// says what it does, which Apple has to know.
 //
 // 410 when Apple or Google say the token is gone, so the computer forgets the
 // subscription as it does a browser's. 503 while the credentials are unset.
@@ -27,7 +32,14 @@ const MAX_TTL = 24 * 60 * 60;
 /// What a VAPID token may claim, as the services allow.
 const MAX_TOKEN_LIFE = 24 * 60 * 60;
 
+/// An activity without an update for this long says it has no news. The
+/// computer repeats itself sooner (`REPEAT` in core/src/phone/live.rs).
+const STALE_SECS = 30 * 60;
+/// How long an activity that ended stays on the Lock Screen.
+const LINGER_SECS = 15 * 60;
+
 const ROUTE = /^\/push\/v1\/(apns|apns-sandbox|fcm)\/([^/]+)$/;
+const LIVE_ROUTE = /^\/push\/v1\/(apns-live|apns-live-sandbox)\/([^/]+)$/;
 /// APNs device tokens are hex, 32 bytes today; Apple says not to rely on the length.
 const APNS_TOKEN = /^[0-9a-fA-F]{32,400}$/;
 /// FCM registration tokens: letters, digits, `-`, `_` and `:`.
@@ -39,12 +51,15 @@ export const FALLBACK = { title: "Arakun", body: "Open Arakun to see what change
 
 /// The answer for a /push route, or null when the path is not one.
 export async function push(request: Request, env: Env, url: URL): Promise<Response | null> {
-  const match = ROUTE.exec(url.pathname);
-  if (!match) return null;
+  const notice = ROUTE.exec(url.pathname);
+  const activity = notice ? null : LIVE_ROUTE.exec(url.pathname);
+  const service = (notice ?? activity)?.[1];
+  if (!service) return null;
   if (request.method !== "POST") return error(405, "method not allowed");
-  const sub = subscriptionOf(match);
-  if (!sub) return error(404, "no such subscription");
-  const { service, token } = sub;
+  const token = notice ? subscriptionOf(notice)?.token : liveToken(activity![2]!);
+  if (!token) return error(404, "no such subscription");
+  const event = request.headers.get("Arakun-Live");
+  if (activity && event !== "update" && event !== "end") return error(400, "Arakun-Live must be update or end");
   if (request.headers.get("Content-Encoding")?.toLowerCase() !== "aes128gcm") return error(415, "the body must be aes128gcm");
   if (!(await vapidOk(request.headers.get("Authorization"), url.origin))) return error(401, "bad vapid authorization");
   // A key per token: one subscription cannot crowd out another.
@@ -55,7 +70,10 @@ export async function push(request: Request, env: Env, url: URL): Promise<Respon
   const ttl = Math.min(MAX_TTL, Math.max(0, Math.floor(Number(request.headers.get("TTL") ?? "0")) || 0));
   const urgent = (request.headers.get("Urgency") ?? "normal").toLowerCase() === "high";
   const sealed = b64url(body);
-  switch (await deliver(env, service, token, sealed, { ttl, urgent })) {
+  const sent = activity
+    ? toActivity(env, service === "apns-live-sandbox", token, sealed, { ttl, urgent, end: event === "end" })
+    : deliver(env, service as Service, token, sealed, { ttl, urgent });
+  switch (await sent) {
     case "sent":
       return new Response(null, { status: 201 });
     case "gone":
@@ -104,6 +122,10 @@ function subscriptionOf(match: RegExpExecArray): { service: Service; token: stri
     return null;
   }
   return (service === "fcm" ? FCM_TOKEN : APNS_TOKEN).test(token) ? { service, token } : null;
+}
+
+function liveToken(token: string): string | null {
+  return APNS_TOKEN.test(token) ? token : null;
 }
 
 /// Whether the Worker has the keys for Apple or for Google.
@@ -178,25 +200,47 @@ export async function vapidOk(header: string | null, origin: string): Promise<bo
 const APNS_TOKEN_FOR_MS = 40 * 60 * 1000;
 let apnsToken: { jwt: string; at: number; key: string } | null = null;
 
-async function toApns(env: Env, sandbox: boolean, device: string, sealed: string, { ttl, urgent, collapse }: Delivery): Promise<Sent> {
-  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !env.APNS_TOPIC) return "unset";
+function toApns(env: Env, sandbox: boolean, device: string, sealed: string, { ttl, urgent, collapse }: Delivery): Promise<Sent> {
+  // mutable-content wakes the app's notification service, which opens `e`
+  // and puts the session's title and text in place of these.
+  const payload = { aps: { alert: FALLBACK, "mutable-content": 1, sound: "default" }, e: sealed };
+  return askApns(env, sandbox, device, payload, { type: "alert", topic: env.APNS_TOPIC, ttl, urgent, collapse });
+}
+
+/// Hands a Live Activity its next state. No alert: the notice does that.
+function toActivity(env: Env, sandbox: boolean, device: string, sealed: string, d: { ttl: number; urgent: boolean; end: boolean }): Promise<Sent> {
+  const now = Math.floor(Date.now() / 1000);
+  const aps = {
+    // Apple drops an update older than one it has shown.
+    timestamp: now,
+    event: d.end ? "end" : "update",
+    "content-state": { e: sealed },
+    ...(d.end ? { "dismissal-date": now + LINGER_SECS } : { "stale-date": now + STALE_SECS }),
+  };
+  return askApns(env, sandbox, device, { aps }, { type: "liveactivity", topic: env.APNS_TOPIC && `${env.APNS_TOPIC}.push-type.liveactivity`, ttl: d.ttl, urgent: d.urgent });
+}
+
+interface ApnsPush {
+  type: "alert" | "liveactivity";
+  topic: string | undefined;
+  ttl: number;
+  urgent: boolean;
+  collapse?: string | undefined;
+}
+
+async function askApns(env: Env, sandbox: boolean, device: string, payload: object, { type, topic, ttl, urgent, collapse }: ApnsPush): Promise<Sent> {
+  if (!env.APNS_KEY || !env.APNS_KEY_ID || !env.APNS_TEAM_ID || !topic) return "unset";
   const jwt = await apnsJwt(env.APNS_KEY, env.APNS_KEY_ID, env.APNS_TEAM_ID);
   if (!jwt) return "unset";
   const host = sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-  const payload = {
-    // mutable-content wakes the app's notification service, which opens `e`
-    // and puts the session's title and text in place of these.
-    aps: { alert: FALLBACK, "mutable-content": 1, sound: "default" },
-    e: sealed,
-  };
   let res: Response;
   try {
     res = await fetch(`https://${host}/3/device/${device}`, {
       method: "POST",
       headers: {
         authorization: `bearer ${jwt}`,
-        "apns-topic": env.APNS_TOPIC,
-        "apns-push-type": "alert",
+        "apns-topic": topic,
+        "apns-push-type": type,
         "apns-priority": urgent ? "10" : "5",
         // 0 tells Apple to try once and keep nothing, as a TTL of 0 asks.
         "apns-expiration": ttl ? String(Math.floor(Date.now() / 1000) + ttl) : "0",
@@ -219,7 +263,7 @@ async function toApns(env: Env, sandbox: boolean, device: string, sealed: string
     .catch(() => "");
   // A token from the other service (a development build's, say) is as good
   // as gone here: the app subscribes again with the right path.
-  if (res.status === 410 || reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic" || reason === "Unregistered") return "gone";
+  if (res.status === 410 || reason === "BadDeviceToken" || reason === "DeviceTokenNotForTopic" || reason === "Unregistered" || reason === "ExpiredToken") return "gone";
   if (res.status === 429) return "busy";
   // Our own key was refused: the next call makes a new token.
   if (res.status === 403) apnsToken = null;
