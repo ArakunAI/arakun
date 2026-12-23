@@ -207,6 +207,15 @@ export async function seal(env: Env, label: string, provider: Provider, model: M
   return `v1.${b64url(iv)}.${b64url(new Uint8Array(body))}`;
 }
 
+/// The hosts a provider's credentials are used at, beyond those every machine
+/// may reach (cloud_hosts.ts): Bedrock's and Vertex's, in the owner's region.
+export function hostsFor(model: Model): string[] {
+  const { AWS_REGION: aws, CLOUD_ML_REGION: google } = model.env;
+  if (aws) return [`bedrock-runtime.${aws}.amazonaws.com`, `bedrock.${aws}.amazonaws.com`];
+  if (google) return [google === "global" ? "aiplatform.googleapis.com" : `${google}-aiplatform.googleapis.com`, "oauth2.googleapis.com", "sts.googleapis.com"];
+  return [];
+}
+
 /// The credentials, or null for anything that is not ours, was changed,
 /// belongs to another machine or provider, or was sealed under another key.
 export async function open(env: Env, label: string, provider: Provider, sealed: string): Promise<Model | null> {

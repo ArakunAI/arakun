@@ -88,7 +88,8 @@ import {
   type RepoName,
 } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
-import { modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
+import { ALWAYS } from "./cloud_hosts";
+import { hostsFor, modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
@@ -279,6 +280,14 @@ export interface MachineState {
   /// When the copy of its files was saved (cloud_copy.ts), in Unix
   /// milliseconds, or null without one.
   copy_at: number | null;
+}
+
+/// What a machine may reach when its owner limits it (cloud_hosts.ts).
+export interface AllowedHosts {
+  /// The owner's list, or null when every host is allowed.
+  hosts: string[] | null;
+  /// Allowed with any list.
+  always: string[];
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -1153,6 +1162,32 @@ export class MachineLife {
     return { model: await this.model(), applied: await this.apply(m, stored) };
   }
 
+  /// The hosts the owner chose, or null for every host, and those allowed
+  /// whatever they chose.
+  async allowedHosts(): Promise<AllowedHosts | null> {
+    const m = await this.record();
+    if (!m) return null;
+    const stored = await this.stored();
+    const models = await Promise.all(PROVIDERS.map((p) => (stored[p] ? open(this.env, m.label, p, stored[p].sealed) : null)));
+    const always = [new URL(m.base).hostname, ...ALWAYS, ...models.flatMap((model) => (model ? hostsFor(model) : []))];
+    return { hosts: (await this.storage.get<string[]>("only_hosts")) ?? null, always };
+  }
+
+  async setAllowedHosts(hosts: string[] | null): Promise<AllowedHosts | null> {
+    if (!(await this.record())) return null;
+    if (hosts) await this.storage.put("only_hosts", hosts);
+    else await this.storage.delete("only_hosts");
+    return this.allowedHosts();
+  }
+
+  /// All a closed machine may reach, or null for every host.
+  async onlyHosts(): Promise<string[] | null> {
+    // Read alone first: most machines have no list.
+    if ((await this.storage.get("only_hosts")) === undefined) return null;
+    const { hosts, always } = (await this.allowedHosts()) ?? { hosts: [], always: [] };
+    return hosts && [...hosts, ...always];
+  }
+
   /// The API key for a request on its way out of the closed machine, or null
   /// when there is none. Read each time, so a new key works at once.
   async modelKey(provider: Outside): Promise<string | null> {
@@ -1355,6 +1390,18 @@ export class CloudMachine extends DurableObject<Env> {
 
   model(): Promise<ModelState[]> {
     return this.life.model();
+  }
+
+  allowedHosts(): Promise<AllowedHosts | null> {
+    return this.life.allowedHosts();
+  }
+
+  setAllowedHosts(hosts: string[] | null): Promise<AllowedHosts | null> {
+    return this.life.setAllowedHosts(hosts);
+  }
+
+  onlyHosts(): Promise<string[] | null> {
+    return this.life.onlyHosts();
   }
 
   modelKey(provider: Outside): Promise<string | null> {

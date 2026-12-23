@@ -5,7 +5,8 @@
 // passes them on to any host and keeps the names of the hosts for KEPT_DAYS.
 // github.com and api.github.com go to cloud_github.ts instead. A request to
 // Anthropic's or OpenAI's API that carries the machine's placeholder gets the
-// owner's key here (cloud_model.ts).
+// owner's key here (cloud_model.ts). The owner may allow only the hosts of a
+// list (cloud_hosts.ts).
 //
 // TLS ends here with a certificate Cloudflare makes for each start. The
 // entrypoint adds it to the system's store, where git, curl and Python look;
@@ -15,6 +16,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { HOLD } from "./cloud_copy";
+import { allows, listOf, notAllowed } from "./cloud_hosts";
 import { noKey, wantsKey, withKey } from "./cloud_model";
 import { SERVER_VERSION } from "./machine_versions";
 import { guardClass, report } from "./telemetry";
@@ -68,13 +70,16 @@ export class CloudEgress extends WorkerEntrypoint<Env, EgressProps> {
   override async fetch(request: Request): Promise<Response> {
     const { label, base } = this.ctx.props;
     const host = new URL(request.url).hostname;
-    this.ctx.waitUntil(noteHost(this.env, label, host));
     const own = host === base || accountHosts(this.env).includes(host);
     const send = own ? (r: Request) => this.ctx.exports.default.fetch(asMachine(r, label)) : (r: Request) => fetch(r, { redirect: "manual" });
     try {
+      const machine = this.env.CLOUD_MACHINE!.getByName(label);
+      const list = own ? null : await listOf(label, () => machine.onlyHosts());
+      if (list && !allows(list, host)) return notAllowed(host);
+      this.ctx.waitUntil(noteHost(this.env, label, host));
       const provider = wantsKey(request);
       if (provider) {
-        const key = await this.env.CLOUD_MACHINE!.getByName(label).modelKey(provider);
+        const key = await machine.modelKey(provider);
         if (!key) return noKey(provider);
         request = withKey(request, provider, key);
       }
