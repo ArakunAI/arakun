@@ -1730,6 +1730,8 @@ impl SettingsDialog {
             Section::General => {
                 #[allow(unused_mut)]
                 let mut island = vec![(Id::Island, self.island_row(cx))];
+                #[cfg(windows)]
+                island.push((Id::IslandStays, self.switch_row(Id::IslandStays, cx)));
                 #[cfg(feature = "coderlabs")]
                 island.push((
                     Id::Island,

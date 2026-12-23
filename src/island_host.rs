@@ -235,7 +235,7 @@ mod host {
     use super::watch::{self, Watch};
     #[cfg(feature = "coderlabs")]
     use crate::island::Levels;
-    use crate::island::{self, Alert, AlertKind, Feed, Island, IslandEvent, Phase};
+    use crate::island::{self, Alert, AlertKind, Feed, Island, IslandEvent, MenuPick, Phase, Show};
     use crate::ui::motion;
 
     /// How often the headless folders are read.
@@ -248,7 +248,7 @@ mod host {
     const AFTER_BUTTON: Duration = Duration::from_secs(1);
     /// How long the host waits after the app leaves before it quits too: an
     /// update restart connects again within it.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     const LEAVE_AFTER: Duration = Duration::from_secs(3);
 
     /// How often finished and silent outside sessions are looked for.
@@ -587,11 +587,13 @@ mod host {
         #[cfg(windows)]
         external: super::external::Sessions,
         launched: Option<Instant>,
+        /// What the app is told once it comes up: the menu started it for this.
+        on_connect: Option<FromIsland>,
         /// An app connected and has left since: the host goes too once nothing holds it.
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         app_left: bool,
         /// The wait before quitting; replacing it drops the one before.
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", windows))]
         leaving: Option<Task<()>>,
         /// When a card's button or a row was last pressed.
         button_at: Option<Instant>,
@@ -703,9 +705,10 @@ mod host {
                 #[cfg(windows)]
                 external: super::external::Sessions::default(),
                 launched: None,
-                #[cfg(target_os = "macos")]
+                on_connect: None,
+                #[cfg(any(target_os = "macos", windows))]
                 app_left: false,
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 leaving: None,
                 button_at: None,
                 #[cfg(feature = "coderlabs")]
@@ -740,7 +743,7 @@ mod host {
                     eprintln!("arakun: island: app {pid} connected");
                     // It came up: a Dock click after it quits must start it again.
                     self.launched = None;
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", windows))]
                     {
                         self.app_left = false;
                         self.leaving = None;
@@ -751,6 +754,9 @@ mod host {
                         out,
                         feed: Feed::default(),
                     });
+                    if let (Some(ev), Some(app)) = (self.on_connect.take(), &self.app) {
+                        let _ = app.out.send(ev);
+                    }
                     self.push(cx);
                 }
                 Msg::App { conn, msg } if self.app.as_ref().is_some_and(|a| a.conn == conn) => {
@@ -790,7 +796,7 @@ mod host {
                         }
                     });
                     self.push(cx);
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", windows))]
                     {
                         self.app_left = true;
                         // A full wait from this departure, not an earlier one.
@@ -818,8 +824,10 @@ mod host {
         /// On macOS this process counts as a running Arakun.app. While it stays,
         /// the island outlives Quit and the Dock brings this process forward
         /// instead of starting the app (`Msg::Reopen` covers that). So once the
-        /// app has left, it quits as soon as no headless session runs.
-        #[cfg(target_os = "macos")]
+        /// app has left, it quits as soon as no headless session runs. On
+        /// Windows it quits because nobody else could close it, unless the
+        /// user asked it to stay (`settings::island_stays`).
+        #[cfg(any(target_os = "macos", windows))]
         fn leave_if_alone(&mut self, cx: &mut Context<Self>) {
             if !self.app_left || self.leaving.is_some() || self.held() {
                 return;
@@ -846,6 +854,12 @@ mod host {
         #[cfg(target_os = "macos")]
         fn held(&self) -> bool {
             self.app.is_some() || self.headless.rows.iter().any(|r| r.status.active())
+        }
+
+        /// An app or the user's setting keeps the host.
+        #[cfg(windows)]
+        fn held(&self) -> bool {
+            self.app.is_some() || crate::settings::island_stays()
         }
 
         /// What any source asks of the island.
@@ -968,7 +982,7 @@ mod host {
                 self.push(cx);
             }
             // The last headless session that held the host after the app left ended.
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             self.leave_if_alone(cx);
         }
 
@@ -1036,6 +1050,7 @@ mod host {
                     }
                 }
                 IslandEvent::Dismissed => {}
+                IslandEvent::Menu(pick) => self.menu(*pick, cx),
                 #[cfg(feature = "coderlabs")]
                 IslandEvent::Face => {
                     if self.island.read(cx).phase() != Phase::Alert {
@@ -1044,6 +1059,36 @@ mod host {
                 }
                 #[cfg(not(feature = "coderlabs"))]
                 IslandEvent::Face => {}
+            }
+        }
+
+        /// An entry of the island's menu. The app does what it asks for when it
+        /// is connected; without it, the host does, or starts it.
+        fn menu(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
+            match pick {
+                MenuPick::Open => self.show_in_app(FromIsland::Front),
+                MenuPick::Settings => {
+                    if self.app.is_none() {
+                        self.on_connect = Some(FromIsland::Settings);
+                    }
+                    self.show_in_app(FromIsland::Settings);
+                }
+                MenuPick::Show(show) => {
+                    if let Some(app) = &self.app {
+                        // It saves the choice, and ends the island on `Off`.
+                        let _ = app.out.send(FromIsland::Show { show });
+                        return;
+                    }
+                    let saved = crate::settings::change_now(|s| {
+                        s.general.island_picked = Some(show.id().to_string());
+                    });
+                    if let Err(e) = saved {
+                        eprintln!("arakun: island: could not save the choice: {e}");
+                    }
+                    if show == Show::Off {
+                        self.apply(ToIsland::Quit, cx);
+                    }
+                }
             }
         }
 
@@ -1245,7 +1290,11 @@ mod host {
         fn show_in_app(&mut self, ev: FromIsland) {
             match &self.app {
                 Some(app) => {
+                    // First: Windows lets the app take the front only by then.
+                    #[cfg(windows)]
+                    focus(app.pid);
                     let _ = app.out.send(ev);
+                    #[cfg(not(windows))]
                     focus(app.pid);
                 }
                 None => self.launch(),

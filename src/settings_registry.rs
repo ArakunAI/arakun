@@ -250,6 +250,7 @@ pub enum Id {
     Language,
     Arcade,
     Island,
+    IslandStays,
     Background,
     SidebarViews,
     Notifications,
@@ -382,6 +383,7 @@ impl Entry {
     pub fn available(&self) -> bool {
         match self.id {
             Id::Background => cfg!(target_os = "linux"),
+            Id::IslandStays => cfg!(windows),
             // Windows has no agent sandbox; the row only says so.
             _ => true,
         }
@@ -521,6 +523,19 @@ pub static ALL: &[Entry] = &[
         keywords: Text::Key("settings-row-island-keywords"),
         // Three choices, so the palette opens Settings on it.
         switch: None,
+    },
+    Entry {
+        id: Id::IslandStays,
+        key: "set-island-stays",
+        label: Text::Key("settings-row-island-stays-title"),
+        hint: Text::Key("settings-row-island-stays-description"),
+        section: S::General,
+        card: Text::Key("settings-row-island-title"),
+        keywords: Text::Key("settings-row-island-stays-keywords"),
+        switch: sw(
+            crate::settings::island_stays,
+            crate::settings::set_island_stays,
+        ),
     },
     Entry {
         id: Id::Background,

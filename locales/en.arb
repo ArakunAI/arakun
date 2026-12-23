@@ -8035,6 +8035,18 @@
   "@settings-row-island-keywords": {
     "description": "Settings search: more words that find Dynamic Island, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-island-stays-title": "Keep the island after Arakun closes",
+  "@settings-row-island-stays-title": {
+    "description": "Settings › General › Dynamic Island: a switch, on Windows only."
+  },
+  "settings-row-island-stays-description": "Off, it closes with Arakun. On, it stays up and shows agents that run in other terminals.",
+  "@settings-row-island-stays-description": {
+    "description": "Settings › General › Dynamic Island: what the switch does."
+  },
+  "settings-row-island-stays-keywords": "close quit exit background stay terminal",
+  "@settings-row-island-stays-keywords": {
+    "description": "Settings search: more words that find Keep the island after Arakun closes, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-island-always": "Always",
   "@settings-island-always": {
     "description": "Settings › General › Dynamic Island: a choice, meaning the island is always on screen."
@@ -23023,6 +23035,30 @@
   "island-alert-failed": "{model} failed",
   "@island-alert-failed": {
     "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\")."
+  },
+  "island-menu-open": "Open Arakun",
+  "@island-menu-open": {
+    "description": "Dynamic Island › right-click menu (Windows): brings Arakun's window to the front, or starts it."
+  },
+  "island-menu-hide": "Hide until something needs you",
+  "@island-menu-hide": {
+    "description": "Dynamic Island › right-click menu (Windows): the island hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+  },
+  "island-menu-always": "Always show",
+  "@island-menu-always": {
+    "description": "Dynamic Island › right-click menu (Windows): the island stays on screen. Takes the place of Hide until something needs you once that is chosen."
+  },
+  "island-menu-settings": "Island settings",
+  "@island-menu-settings": {
+    "description": "Dynamic Island › right-click menu (Windows): opens Arakun's Settings, where the island's are."
+  },
+  "island-menu-off": "Turn off the island",
+  "@island-menu-off": {
+    "description": "Dynamic Island › right-click menu (Windows): no island at all from now on."
+  },
+  "island-menu-off-hint": "Turn it on in Settings",
+  "@island-menu-off-hint": {
+    "description": "Dynamic Island › right-click menu (Windows): small text at the right of Turn off the island. Keep it short."
   },
   "island-plan-ready": "Has a plan ready to approve",
   "@island-plan-ready": {

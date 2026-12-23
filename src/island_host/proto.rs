@@ -98,6 +98,12 @@ pub enum FromIsland {
     Later { key: SharedString },
     /// A row of the list.
     Row { key: SharedString },
+    /// "Open Arakun" in the island's menu.
+    Front,
+    /// "Island settings" in the island's menu.
+    Settings,
+    /// When the island shows, picked in its menu.
+    Show { show: crate::island::Show },
 }
 
 /// `$XDG_RUNTIME_DIR/arakun/island.sock`; a test instance's own with
@@ -283,6 +289,15 @@ mod tests {
             decode::<FromIsland>(&back).unwrap(),
             FromIsland::Row { key: "s1".into() }
         );
+        for ev in [
+            FromIsland::Front,
+            FromIsland::Settings,
+            FromIsland::Show {
+                show: crate::island::Show::Off,
+            },
+        ] {
+            assert_eq!(decode::<FromIsland>(&encode(&ev)).unwrap(), ev);
+        }
         // A notice that isn't a session's, and "View" coming back with what it opens.
         let notice = ToIsland::Alert {
             alert: Alert {

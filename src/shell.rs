@@ -3779,6 +3779,10 @@ impl Shell {
                 cx.refresh_windows();
             }
             Id::Island => {
+                // The app's choice is the last word on one made without it.
+                if crate::settings::read(|s| s.general.island_picked.is_some()) {
+                    crate::settings::change(|s| s.general.island_picked = None);
+                }
                 self.sync_island(window, cx);
                 // A link already up hears the new choice with the feed.
                 self.feed_island(window, cx);
