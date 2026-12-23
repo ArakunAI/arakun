@@ -58,6 +58,9 @@ declare namespace Cloudflare {
     /// runs `arakun-server` (cloud_machine.ts). Both modes of cloudflare.config.ts
     /// have it; unset, every cloud machine route answers 503.
     CLOUD_MACHINE?: DurableObjectNamespace<import("./cloud_machine").CloudMachine>;
+    /// The copies of the cloud machines' files (cloud_copy.ts). Unset = none
+    /// are made. `DirectoryBackupGateway` finds it by this name.
+    COPIES?: R2Bucket;
     /// Counts the cloud machines each account makes or wakes.
     CLOUD_MACHINE_LIMIT: RateLimit;
     /// 32 bytes in base64url: the key the owners' model credentials are sealed

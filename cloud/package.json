@@ -21,5 +21,8 @@
   },
   "overrides": {
     "ws": "^8.23.0"
+  },
+  "dependencies": {
+    "@cloudflare/sandbox": "1.0.3"
   }
 }

@@ -60,11 +60,16 @@
 // or last restored. The object times it from just before it asked for either,
 // writes that time to the machine's row for the daily check, and past the 30
 // days neither offers the snapshot nor tries it: the next start is clean.
+//
+// Copy (cloud_copy.ts). Before the snapshot, sleep also saves /work and the
+// agents' home to R2. A start from the image puts them back before the server
+// runs. A wake during the save gives it up: the snapshot has the files.
 
 import { DurableObject } from "cloudflare:workers";
 import { retryingEnv } from "./d1_retry";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
+import { HELD, R2Copies, RESTORE_MS, lost, release, type Copies, type Copy } from "./cloud_copy";
 import { diskGone, markDisk } from "./cloud_disk";
 import {
   appConfigured,
@@ -136,6 +141,10 @@ export const FIRST_START_CHECK_MS = 20 * 1000;
 /// How long those early checks go on with no server answering: the update's
 /// limit, and a minute for the container and the server's own start.
 export const FIRST_START_MS = UPDATE_SECONDS * 1000 + 60 * 1000;
+/// How long saving a copy may hold up a sleep.
+export const COPY_MS = 5 * 60 * 1000;
+/// How many starts try to put a copy back before one goes on without it.
+export const RESTORE_TRIES = 3;
 /// How long one `arakun-server status` may take.
 const STATUS_TIMEOUT_MS = 10_000;
 /// The soonest the alarm comes back, so a machine at its limit does not spin.
@@ -265,6 +274,9 @@ export interface MachineState {
   installing: boolean;
   /// The last start, or null before the first.
   last_start: LastStart | null;
+  /// When the copy of its files was saved (cloud_copy.ts), in Unix
+  /// milliseconds, or null without one.
+  copy_at: number | null;
 }
 
 /// A provider the machine has credentials for, never the credentials.
@@ -277,7 +289,7 @@ export interface ModelState {
 /// The part of `ctx.container` the lifecycle uses, so tests can stand in for it.
 export type Box = Pick<
   Container,
-  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttps"
+  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttp" | "interceptOutboundHttps"
 >;
 
 /// Makes the handler a machine's github.com and api.github.com traffic goes to (cloud_github.ts).
@@ -573,6 +585,8 @@ export class MachineLife {
   private starting: Promise<"running" | Refused> | null = null;
   /// The sleep under way: a second sleep shares it, and a wake waits for it.
   private sleeping: Promise<boolean> | null = null;
+  /// Stops the save of a copy that runs.
+  private copying: AbortController | null = null;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
   /// The repository the last API request named, and when: a change that
@@ -584,6 +598,7 @@ export class MachineLife {
     private readonly box: Box | undefined,
     private readonly env: Env,
     private readonly git?: GitHandler,
+    private readonly copies?: Copies,
   ) {}
 
   async record(): Promise<MachineRecord | null> {
@@ -598,7 +613,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed, first, start] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first, start, copy] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -609,6 +624,7 @@ export class MachineLife {
       this.storage.get<StartFailed>("start_failed"),
       this.storage.get<number>("first_start"),
       this.storage.get<LastStart>("last_start"),
+      this.storage.get<Copy>("copy"),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -629,6 +645,7 @@ export class MachineLife {
       start_failed: failed ?? null,
       installing: running && first !== undefined,
       last_start: start ?? null,
+      copy_at: copy?.at ?? null,
     };
   }
 
@@ -684,7 +701,10 @@ export class MachineLife {
     await this.storage.put("last_active", Date.now());
     // A wake during a sleep waits for the container to stop, then starts it
     // from the snapshot just taken; "running" now would be stopped under it.
-    while (this.sleeping) await this.sleeping.catch(() => undefined);
+    while (this.sleeping) {
+      this.copying?.abort(new Error("woken"));
+      await this.sleeping.catch(() => undefined);
+    }
     if (this.box?.running) return "running";
     this.starting ??= this.boot(origin)
       .then(
@@ -770,9 +790,11 @@ export class MachineLife {
     // A new disk: what the update said about the one before is not about it.
     await this.storage.delete("server");
     const t0 = await this.timeStart(false);
-    box.start({ image, instance: INSTANCE, enableInternet: true, env: vars });
+    const copy = this.copies && (await this.storage.get<Copy>("copy"));
+    box.start({ image, instance: INSTANCE, enableInternet: true, env: vars, ...(copy && { entrypoint: HELD }) });
     try {
       await this.started(box, image, t0, msLeft(budget, 0));
+      if (copy) await this.putBack(box, m, copy);
     } catch (e) {
       // Half started is worse than stopped: the next wake tries again.
       await this.failed("start", "not_up");
@@ -782,9 +804,59 @@ export class MachineLife {
     }
     // An empty disk waits for the install before the server starts: check on
     // it soon, while the owner watches.
-    await this.storage.put("first_start", t0);
+    await this.storage.put("first_start", copy ? Date.now() : t0);
     await this.storage.setAlarm(Math.min(nextCheck(Date.now(), msLeft(budget, 0)), Date.now() + FIRST_START_CHECK_MS));
     return "running";
+  }
+
+  /// Puts the copy back on a start from the image, and lets the server run.
+  /// A failure fails the start, so the next wake tries again and no sleep
+  /// saves an empty disk over the copy. One that trying again cannot help, or
+  /// the last of RESTORE_TRIES, starts clean: the copy is set aside, where no
+  /// save replaces it, and the owner is told.
+  private async putBack(box: Box, m: MachineRecord, copy: Copy): Promise<void> {
+    try {
+      await this.copies!.restore(box, m.label, copy, AbortSignal.timeout(RESTORE_MS));
+      await this.storage.delete("restore_tries");
+    } catch (e) {
+      const tries = ((await this.storage.get<number>("restore_tries")) ?? 0) + 1;
+      report("cloud machine: could not put its copy back", e, { label: m.label, tries });
+      if (!lost(e) && tries < RESTORE_TRIES) {
+        await this.storage.put("restore_tries", tries);
+        throw e;
+      }
+      await this.storage.put("copy_aside", copy);
+      await this.storage.delete(["copy", "restore_tries"]);
+      try {
+        await addNotice(this.env, m.githubId, `${m.name} started without its files: they could not be put back. Send us feedback from the app before you delete it, and we look into it.`);
+      } catch (e) {
+        report("cloud machine: could not tell the owner its files are missing", e, { label: m.label });
+      }
+    }
+    await release(box);
+  }
+
+  /// Saves the files to R2, in place of the copy before. Never throws: the
+  /// snapshot comes next either way, and the copy before stays.
+  private async copy(box: Box, m: MachineRecord): Promise<void> {
+    if (!this.copies) return;
+    const stop = new AbortController();
+    this.copying = stop;
+    const late = setTimeout(() => stop.abort(new Error("the copy took too long")), COPY_MS);
+    try {
+      const copy = await this.copies.save(box, m.label, stop.signal);
+      await this.storage.put("copy", copy);
+      const aside = await this.storage.get<Copy>("copy_aside");
+      await this.copies.sweep(m.label, aside ? [copy, aside] : [copy]);
+      const size = Object.values(copy.folders).reduce((n, f) => n + f.size, 0);
+      log.info("cloud machine: saved a copy", { label: m.label, size, ms: Date.now() - copy.at });
+    } catch (e) {
+      if (stop.signal.aborted) log.info("cloud machine: gave up a copy", { label: m.label, reason: String(stop.signal.reason) });
+      else report("cloud machine: could not save a copy", e, { label: m.label });
+    } finally {
+      clearTimeout(late);
+      this.copying = null;
+    }
   }
 
   /// Hands the container's github.com and api.github.com traffic to the
@@ -1103,6 +1175,7 @@ export class MachineLife {
       const signin = b64url(crypto.getRandomValues(new Uint8Array(32)));
       const gone = await (await box.exec([MODEL_ENV, "forget"], { env: { [SIGNIN_VAR]: signin }, stdout: "ignore", stderr: "ignore" })).exitCode;
       if (gone !== 0) throw new Error(`the model credentials could not be removed (model-env exited ${gone})`);
+      await this.copy(box, m);
       // Before the call, so Cloudflare's 30 days never start before ours.
       const at = Date.now();
       const s = await box.snapshotContainer({ name: `${m.label}-${at}` });
@@ -1158,7 +1231,14 @@ export class MachineLife {
   async remove(): Promise<void> {
     const m = await this.record();
     if (m) await endCloudSession(this.env, m.label);
+    this.copying?.abort(new Error("removed"));
     if (this.box?.running) await this.box.destroy("removed");
+    try {
+      if (m) await this.copies?.sweep(m.label, []);
+    } catch (e) {
+      // The daily run removes them (cloud_copy.ts `sweepCopies`).
+      report("cloud machine: could not remove its copies", e, { label: m?.label });
+    }
     await this.storage.deleteAlarm();
     await this.storage.deleteAll();
   }
@@ -1171,7 +1251,8 @@ export class CloudMachine extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, retryingEnv(env));
-    this.life = new MachineLife(ctx.storage, ctx.container, env, (label) => ctx.exports.GitHubGit({ props: { label } }));
+    this.life = new MachineLife(ctx.storage, ctx.container, env, (label) => ctx.exports.GitHubGit({ props: { label } }),
+      env.COPIES && new R2Copies(ctx.exports.DirectoryBackupGateway, env.COPIES));
     // The timeout does not outlive the object: after a deploy it restarts
     // without one, and the container would stop shortly after.
     const c = ctx.container;

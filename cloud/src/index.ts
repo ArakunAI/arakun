@@ -24,6 +24,7 @@ import { checkCloud, dailyCloud } from "./alerts";
 import { sendWorkerMetrics } from "./cf_metrics";
 import { DAILY, METRICS_CRON } from "./crons";
 import { remind } from "./discord_alerts";
+import { sweepCopies } from "./cloud_copy";
 import { checkDisks } from "./cloud_disk";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
@@ -36,6 +37,7 @@ import { accountHosts, error, type Env } from "./util";
 export { Channel } from "./channel";
 export { GitHubGit } from "./cloud_github";
 export { CloudMachine } from "./cloud_machine";
+export { DirectoryBackupGateway } from "@cloudflare/sandbox";
 export { Events } from "./events";
 export { Relay } from "./relay/relay";
 
@@ -54,6 +56,7 @@ export default {
       job("the daily cloud summary failed", () => dailyCloud(env, controller.scheduledTime));
       job("the daily reminder failed", () => remind(env, controller.scheduledTime));
       job("the cloud disk check failed", () => checkDisks(env));
+      job("removing old cloud copies failed", () => sweepCopies(env));
     } else {
       job("the cloud alerts check failed", () => checkCloud(env, controller.scheduledTime));
     }

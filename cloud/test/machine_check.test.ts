@@ -387,7 +387,7 @@ describe("the machine check across a deploy", () => {
     const log: string[] = [];
     const result = await check({ api: f.api, connect: f.connect, log: (l) => log.push(l), pollMs: 0, across: { after: "arakun-check-0123456789abcdef" } });
     expect(result).toEqual({ ok: true });
-    expect(okSteps(log)).toEqual(["ok   find the kept machine", "ok   wake from the snapshot", "ok   the server", "ok   find the file", "ok   remove"]);
+    expect(okSteps(log)).toEqual(["ok   find the kept machine", "ok   wake with its files", "ok   the server", "ok   find the file", "ok   remove"]);
     expect(f.calls.some((c) => c.startsWith("make"))).toBe(false);
     expect(f.calls.at(-1)).toBe("remove keptlabelkeptlab");
   });
@@ -397,32 +397,6 @@ describe("the machine check across a deploy", () => {
     const result = await check({ api: f.api, connect: f.connect, log: () => {}, pollMs: 0, across: { after: "arakun-check-0123456789abcdef" } });
     expect(result).toMatchObject({ ok: false, step: "find the file" });
     expect(f.calls.at(-1)).toBe("remove keptlabelkeptlab");
-  });
-
-  it("after a new image, expects the disk to have started empty", async () => {
-    const gone = fakes({ leftovers: ["keptlabelkeptlab"], file: null });
-    const log: string[] = [];
-    expect(await check({ api: gone.api, connect: gone.connect, log: (l) => log.push(l), pollMs: 0, across: { after: null } })).toEqual({ ok: true });
-    expect(okSteps(log)).toContain("ok   find the file gone");
-    const kept = fakes({ leftovers: ["keptlabelkeptlab"], file: "arakun-check-0123456789abcdef\n" });
-    expect(await check({ api: kept.api, connect: kept.connect, log: () => {}, pollMs: 0, across: { after: null } })).toMatchObject({
-      ok: false,
-      step: "find the file gone",
-    });
-    expect(kept.calls.at(-1)).toBe("remove keptlabelkeptlab");
-    // A link that fails says nothing about the disk.
-    const cut = fakes({ leftovers: ["keptlabelkeptlab"] });
-    const connect = cut.connect;
-    cut.connect = async (label) => ({
-      ...(await connect(label)),
-      readFile: async () => {
-        throw new Error("nothing came from the machine in time");
-      },
-    });
-    expect(await check({ api: cut.api, connect: cut.connect, log: () => {}, pollMs: 0, across: { after: null } })).toMatchObject({
-      ok: false,
-      step: "find the file gone",
-    });
   });
 
   it("after it, fails when no machine was kept, or the kept one is awake", async () => {

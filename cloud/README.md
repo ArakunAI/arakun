@@ -89,6 +89,7 @@ cloud/
                         task cap and the operator's switches
   src/cloud_disk.ts     how long a sleeping cloud machine keeps its disk, and the
                         daily check that tells its owner before it goes
+  src/cloud_copy.ts     the copy of its files in R2, for a start with no snapshot
   machine/              the cloud machine's image: Dockerfile, entrypoint, the
                         update at start and the wrapper that runs agents as their
                         own user
@@ -604,13 +605,15 @@ Cloudflare counts each location on its own, and its counters catch up with a
 delay, so both are approximate: a client can get a few more.
 
 The compatibility date is after 2026-04-07, so the runtime answers a WebSocket
-client's close by itself; `src/channel.ts` relies on that.
+client's close by itself; `src/channel.ts` relies on that. `nodejs_compat` is on for
+`@cloudflare/sandbox` (`src/cloud_copy.ts`).
 
 ### The test Worker
 
 `arakun-cloud-dev`, every mode of `cloudflare.config.ts` but `prod`, is a second Worker in the Arakun
 Cloudflare account with resources of its own: the D1 database `arakun-cloud-dev`, the
-KV namespace `arakun-cloud-dev-config`, the R2 bucket `arakun-artifacts-dev` and the
+KV namespace `arakun-cloud-dev-config`, the R2 buckets `arakun-artifacts-dev` and
+`arakun-cloud-copies-dev`, and the
 container application `arakun-cloud-dev-machine`. It answers at
 `https://arakun-cloud-dev.arakun.workers.dev` and has no route on `arakun.dev`. Never
 put production's IDs outside the prod mode.
@@ -1221,6 +1224,9 @@ deploy fails without them, the cloud Worker's included:
    npx cf r2 buckets create --name arakun-artifacts
    ```
 
+   The cloud Worker also binds `arakun-cloud-copies` (`src/cloud_copy.ts`), made the
+   same way.
+
 2. The `CLOUDFLARE_API_TOKEN` of the `production` environment needs Workers R2 Storage
    edit permission, since both Workers deploy with a bucket binding.
 
@@ -1382,6 +1388,28 @@ production), 10 a minute per account; a stop is never refused.
   object forget the snapshot, and `GET /cloud/machines` says `disk_gone` until
   the next start. Any wake starts the 30 days and the notices over. Machines
   made before the column are read from their object once.
+- **Copy** (`src/cloud_copy.ts`). Before each snapshot, once the agents have stopped
+  and `model-env forget` has taken the sign-ins and keys off the disk, sleep saves
+  `/work` and the agents' home to the R2 bucket `COPIES`, in place of the copy before.
+  A start from the image puts them back, and the server waits until they are there.
+  - Left out: the folders a tool makes again (`node_modules`, `target/debug` and the
+    like, unless git tracks a file in them), caches, and the places tools keep sign-ins
+    and keys in the home folder. The server's own files are not in it either, so its
+    list of folders and sessions starts over; Claude Code's and Codex's own transcripts
+    come back with the home folder.
+  - `DirectoryBackup` of `@cloudflare/sandbox` does it, with a helper the image lacks:
+    each machine fetches it once from Docker Hub, checked against a hash. A new version
+    of the package needs the hashes in `src/cloud_copy.ts` changed with it.
+  - A failed save changes nothing: the copy before stays and the snapshot is taken. It
+    stops after 5 minutes, or when a wake comes.
+  - A failed restore fails the start, so the next wake tries again. After three, or at
+    once when the copy is gone or damaged, the machine starts clean, the copy is set
+    aside where no save replaces it, and the owner gets a notice.
+  - `copy_at` in `GET /cloud/machines` says when it was saved. Removing the machine
+    removes its copies, and the daily cron removes any left behind.
+  - Measured on the test Worker on 2026-12-23, the whole sleep with its snapshot: 8
+    seconds for 458 MB on disk (a 73 MB copy), 19 to 41 for 1.2 GB (748 MB). The start
+    that puts them back: 2 and 12 seconds.
 - **Users.** `arakun` runs the server; `agent` runs the agents and the
   terminals, without capabilities, through `machine/run`. The server starts a
   terminal through it (`ARAKUN_SERVER_TERMINAL`), so a repository cloned there is
@@ -1517,12 +1545,14 @@ Claude Code and Codex) live on each machine's own disk and update there.
 #### Changing the image
 
 Any change in `machine/`, a comment included, is a new image to the production deploy,
-and starts every cloud machine from an empty disk on its first wake after it: the
-clones, the commits not pushed and the plan sign-ins are gone. So:
+and starts every cloud machine from an empty disk on its first wake after it. `/work`
+and the agents' home come back from the machine's copy; the plan sign-ins, the server's
+sessions and the installed dependencies do not, and a machine that has not slept since
+copies began has none. So:
 
 1. Gather image changes and ship them together, so disks reset once.
 2. Try it on the test Worker: `node scripts/machine-check.ts --before-deploy` on the
-   old image, deploy the branch, then `--after-new-image` (the disk is new) and the
+   old image, deploy the branch, then `--after-deploy <nonce>` (the copy came back) and the
    whole check (the new image works).
 3. At least 7 days before the production deploy, send every owner of a cloud machine
    a notice with the day, and what to do: push their work and expect to sign in to
@@ -1617,7 +1647,7 @@ once the update beside it is done.
 Across a deploy, in two runs, it shows that the deploy kept the disks:
 `--before-deploy` stops after the sleep and keeps the machine, and prints the nonce for
 `--after-deploy <nonce>`, which wakes it on the new deploy, finds the file and removes
-the machine. After an image change, `--after-new-image` expects the file gone.
+the machine. After an image change the file comes from the copy.
 
 ```sh
 cd cloud
@@ -2211,7 +2241,7 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `DELETE /artifacts/shares/<id>` with the session                                                                                                               | Removes it, and its link stops working: `204`. `404` for another account's or none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET`                                                                                                | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET`                                                                                                      | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `GET /cloud/machines` with a session of an account with the `cloud` flag                                                                                       | `200 [{label, name, running, snapshot, disk_gone, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `snapshot` is a disk to wake from; `disk_gone` is true for one asleep past the 30 days Cloudflare keeps a snapshot, until its next start, which is clean. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up.                                                                    |
+| `GET /cloud/machines` with a session of an account with the `cloud` flag                                                                                       | `200 [{label, name, running, snapshot, disk_gone, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `snapshot` is a disk to wake from; `disk_gone` is true for one asleep past the 30 days Cloudflare keeps a snapshot, until its next start, which is clean. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `copy_at` is when the copy of its files was saved, in Unix milliseconds, or null. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up.                                                                    |
 | `POST /cloud/machines`, `{"name"?: "..."}`                                                                                                                     | Makes a machine and starts it: `201` with its state, as in the list. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, counting its cloud machines that have not registered yet, `429` after 10 makes and wakes a minute.                                                                                                                                                                                                                                                |
 | `POST /cloud/machines/<label>/wake`                                                                                                                            | Starts it if it sleeps, as a new task after the task cap: `200` with its state. `403` when the account may not run one now, and `403 {error, limit}` past a limit; `404` for another account's, `429` after 10 makes and wakes a minute, `503` without containers.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `GET /cloud/usage`                                                                                                                                             | `200 {month, used_ms, allowance_ms, left_ms, task_cap_ms, max_machines, stopped, message}`: this UTC month's awake time of all the account's machines, and `stopped` (`allowance_used`, `held` or `stopped_all`) with the sentence to show, or null. `task_cap_ms` is the plan's; a machine's own is its `run_limit_minutes`. `max_machines` is how many cloud machines the plan gives.                                                                                                                                                                                                                                                                                                                             |
