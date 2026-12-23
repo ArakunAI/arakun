@@ -26,12 +26,17 @@ import type { Env } from "./util";
 const SHIM = "/usr/local/bin/sandbox-shim";
 const SHIM_SHA256 = "4c99ed1b832a302ead75aaa4942dbe6f071e2f115b98f7ed16b4a91ebd3025bd";
 const SHIM_LAYER = "f7a1c91dcb86ff275307a455c11809413cf7c07d7dfc09f6222c87ed5a3b7ab3";
+/// The CA of this start (cloud_egress.ts). A restore runs before the
+/// entrypoint adds it to the system's store, so the script trusts it by itself.
+const START_CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const INSTALL_SHIM = `set -eu
 has() { echo "${SHIM_SHA256}  $1" | sha256sum -c --status 2>/dev/null; }
 has ${SHIM} && exit 0
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-get() { curl -fsSL --retry 2 --max-time 30 "$@"; }
+cat /etc/ssl/certs/ca-certificates.crt >"$dir/ca"
+cat ${START_CA} >>"$dir/ca" 2>/dev/null || true
+get() { curl -fsSL --cacert "$dir/ca" --retry 2 --max-time 30 "$@"; }
 token=$(get "https://auth.docker.io/token?service=registry.docker.io&scope=repository:cloudflare/sandbox:pull" | jq -er .token)
 get -H "Authorization: Bearer $token" -o "$dir/layer" "https://registry-1.docker.io/v2/cloudflare/sandbox/blobs/sha256:${SHIM_LAYER}"
 echo "${SHIM_LAYER}  $dir/layer" | sha256sum -c --status
