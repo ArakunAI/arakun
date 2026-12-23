@@ -68,7 +68,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { retryingEnv } from "./d1_retry";
-import { newCloudSession } from "./auth";
+import { cookie, newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { startCommand, trustsStore } from "./cloud_egress";
 import { R2Copies, RESTORE_MS, lost, release, type Copies, type Copy } from "./cloud_copy";
@@ -89,6 +89,7 @@ import {
 } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { ALWAYS } from "./cloud_hosts";
+import { asleep, closed, inward, OPEN_PATH, opened, outward, PREVIEW_COOKIE, previewOf, Previews, silent } from "./cloud_preview";
 import { hostsFor, modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
@@ -100,6 +101,8 @@ import { guardClass, log, report } from "./telemetry";
 /// Asleep after this long with no agent turn and nothing passing between a
 /// device and the server (the relay's `used_at`), or since the last wake.
 export const GRACE_MS = 2 * 60 * 1000;
+/// How often use of a preview is written down.
+const PREVIEW_USE_MS = 30 * 1000;
 /// Asleep after this long with a turn waiting on you: it ends when the machine
 /// sleeps, so an answer from a notification needs the time. Also the idle
 /// time when the relay cannot say what passed.
@@ -300,7 +303,7 @@ export interface ModelState {
 /// The part of `ctx.container` the lifecycle uses, so tests can stand in for it.
 export type Box = Pick<
   Container,
-  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttp" | "interceptAllOutboundHttp" | "interceptOutboundHttps"
+  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "getTcpPort" | "interceptOutboundHttp" | "interceptAllOutboundHttp" | "interceptOutboundHttps"
 >;
 
 /// Makes the handler a machine's github.com and api.github.com traffic goes to (cloud_github.ts).
@@ -602,6 +605,7 @@ export class MachineLife {
   private sleeping: Promise<boolean> | null = null;
   /// Stops the save of a copy that runs.
   private copying: AbortController | null = null;
+  private readonly previews: Previews;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
   /// The repository the last API request named, and when: a change that
@@ -615,7 +619,9 @@ export class MachineLife {
     private readonly git?: GitHandler,
     private readonly copies?: Copies,
     private readonly web?: WebHandler,
-  ) {}
+  ) {
+    this.previews = new Previews(storage, env);
+  }
 
   async record(): Promise<MachineRecord | null> {
     return (await this.storage.get<MachineRecord>("machine")) ?? null;
@@ -1161,6 +1167,33 @@ export class MachineLife {
     return { model: await this.model(), applied: await this.apply(m, stored) };
   }
 
+  /// A ticket for a preview (cloud_preview.ts), or null without a machine.
+  async previewTicket(port: number, session: string): Promise<string | null> {
+    return (await this.record()) ? this.previews.ticket(port, session) : null;
+  }
+
+  /// A request to a preview's host. Opening one or using it is use, so the
+  /// machine stays up; a page left open that asks for nothing is not.
+  async preview(request: Request, port: number): Promise<Response> {
+    const m = await this.record();
+    if (!m) return closed();
+    const url = new URL(request.url);
+    if (url.pathname === OPEN_PATH) {
+      const secret = await this.previews.trade(url.searchParams.get("ticket") ?? "", port, m.githubId);
+      return secret ? opened(secret) : closed();
+    }
+    if (!(await this.previews.allows(cookie(request, PREVIEW_COOKIE) ?? "", port, m.githubId))) return closed();
+    const box = this.box;
+    if (!box?.running) return asleep();
+    const at = Date.now();
+    if (((await this.storage.get<number>("last_active")) ?? 0) < at - PREVIEW_USE_MS) await this.storage.put("last_active", at);
+    try {
+      return outward(await box.getTcpPort(port).fetch(inward(request, port)), port);
+    } catch {
+      return silent(port);
+    }
+  }
+
   /// The hosts the owner chose, or null for every host, and those allowed
   /// whatever they chose.
   async allowedHosts(): Promise<AllowedHosts | null> {
@@ -1389,6 +1422,16 @@ export class CloudMachine extends DurableObject<Env> {
 
   model(): Promise<ModelState[]> {
     return this.life.model();
+  }
+
+  /// Only previews come here (index.ts).
+  override async fetch(request: Request): Promise<Response> {
+    const target = previewOf(new URL(request.url).hostname, this.env);
+    return target ? this.life.preview(request, target.port) : new Response(null, { status: 404 });
+  }
+
+  previewTicket(port: number, session: string): Promise<string | null> {
+    return this.life.previewTicket(port, session);
   }
 
   allowedHosts(): Promise<AllowedHosts | null> {

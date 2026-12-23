@@ -10,7 +10,8 @@
 // for the apps that still use that name. Production lists app.arakun.ai, then
 // app.arakun.dev (docs/adr/0008).
 // Unset (a Worker of one's own on workers.dev, the tests), every other host
-// is the account host.
+// is the account host. `<port>-<label>.<PREVIEW_HOST>` is a web server in a
+// cloud machine (cloud_preview.ts).
 //
 // The cron triggers of cloudflare.config.ts run `scheduled`: once a day, it keeps
 // the Linear installs of quiet workspaces working, sends the cloud summary
@@ -27,6 +28,7 @@ import { remind } from "./discord_alerts";
 import { sweepCopies } from "./cloud_copy";
 import { sweepHosts } from "./cloud_egress";
 import { checkDisks } from "./cloud_disk";
+import { previewFetch, previewOf } from "./cloud_preview";
 import { keepWorkspaces } from "./linear_keep";
 import { labelFrom, oldHost } from "./relay/router";
 import { guarded, requestFields } from "./telemetry";
@@ -73,6 +75,8 @@ async function answer(request: Request, env: Env, ctx: ExecutionContext): Promis
   const transfer = await transferFetch(request, url, transferConfig(env));
   if (transfer) return transfer;
   if (labelFrom(url.hostname, env)) return oldHost(request, env, url.pathname);
+  const preview = previewOf(url.hostname, env);
+  if (preview) return previewFetch(request, env, preview);
   const hosts = accountHosts(env);
   if (hosts.length > 0 && !hosts.includes(url.hostname)) return error(404, "not found");
   if (hosts.length > 0 && url.hostname !== hosts[0] && movesToCanonical(request, url)) {

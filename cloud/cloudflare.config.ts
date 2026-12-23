@@ -90,6 +90,8 @@ export default defineConfig(({ mode }) => {
               // workspace hosts belong to other Workers.
               triggers.fetch({ pattern: "*.arakun.dev/*", zone: "arakun.dev" }),
               triggers.fetch({ pattern: "app.arakun.ai/*", zone: "arakun.ai" }),
+              // Previews of cloud machines (src/cloud_preview.ts).
+              triggers.fetch({ pattern: "*.preview.arakun.ai/*", zone: "arakun.ai" }),
             ]
           : []),
         // Once a day, the Worker refreshes the Linear tokens of quiet
@@ -156,6 +158,7 @@ export default defineConfig(({ mode }) => {
           // API (src/index.ts, docs/adr/0008). The GitHub OAuth App's callback
           // is https://app.arakun.ai/auth/github/callback.
           ACCOUNT_HOSTS: bindings.text("app.arakun.ai,app.arakun.dev"),
+          PREVIEW_HOST: bindings.text("preview.arakun.ai"),
           // Each location keeps a session check for 10 seconds (src/auth.ts),
           // so most requests skip D1. A sign-out shows at once where it was
           // made; a block, a flag change or a sign-out from another location

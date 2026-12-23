@@ -308,6 +308,11 @@ machines; GitHub signs you in.
 - **Hosts reached:** the names of the hosts each cloud environment reached on the
   web, by day, kept 30 days. Not the addresses of pages, and nothing of what was
   sent or received.
+- **Previews:** when you open a web server that runs in a cloud environment, its
+  pages pass through Arakun's cloud, which does not keep them. A cookie in your
+  browser opens that preview for 12 hours. Arakun keeps a hash of it, the port and
+  which sign-in asked. These go when you next open a preview after they end, or when
+  you remove the cloud environment.
 
 **Removing a cloud environment** stops it and deletes its record, its keys, its
 model credentials and the copy of its files at once. Its last snapshot stays at Cloudflare for up to
