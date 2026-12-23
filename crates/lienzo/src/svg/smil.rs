@@ -1405,6 +1405,35 @@ pub fn css_sample(
     out
 }
 
+/// The kind of compositor layer the element's CSS animations give it at `t_ms`: a
+/// "transform" one wins over an "effect" one. They do so until they end, and after it too
+/// when they fill forwards (ElementAnimations::HasCurrentOrInEffect…).
+pub fn css_layer(
+    decls: &[(String, String)],
+    keyframes: &HashMap<String, Vec<(f32, Vec<(String, String)>)>>,
+    t_ms: f64,
+) -> Option<&'static str> {
+    let mut kind = None;
+    for a in css_animations(decls) {
+        let Some(frames) = keyframes.get(&a.name) else {
+            continue;
+        };
+        let end = (a.delay + a.duration * a.iterations) * 1e3;
+        let current = t_ms.is_finite() && (a.paused || t_ms < end);
+        if !current && css_progress(&a, t_ms / 1e3).is_none() {
+            continue;
+        }
+        for (k, _) in frames.iter().flat_map(|(_, d)| d) {
+            match k.as_str() {
+                "transform" | "translate" | "rotate" | "scale" => return Some("transform"),
+                "opacity" | "filter" | "backdrop-filter" => kind = Some("effect"),
+                _ => {}
+            }
+        }
+    }
+    kind
+}
+
 /// What the CSS animations among `decls` do after `t_ms` (each animation's period is its
 /// duration, two for alternate directions; one that ends or starts later is aperiodic).
 pub fn css_activity(

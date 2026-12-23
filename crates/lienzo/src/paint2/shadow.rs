@@ -458,7 +458,7 @@ pub(super) fn record(s: &BoxStyle) -> Vec<DrawOp> {
 /// BoxPainterBase::PaintInsetBoxShadow: a rect with the inner (spread-shrunk) shape as a hole,
 /// through the looper, clipped to the padding box.
 pub(super) fn record_inset(s: &BoxStyle) -> Vec<DrawOp> {
-    let bounds = s.inner();
+    let bounds = s.inset_shadow_rect();
     let mut ops = vec![];
     for sh in s.shadows.iter().rev().filter(|sh| sh.inset) {
         if sh.color.is_transparent() {

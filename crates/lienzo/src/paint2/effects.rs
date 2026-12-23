@@ -345,7 +345,8 @@ impl Scale {
 }
 
 impl Prim {
-    /// What it reads of input `i` to make `out`.
+    /// What it reads of input `i` to make `out`. An offset asks for a pixel more on each
+    /// side, as the bilinear samples of its MatrixTransform would.
     fn needs(&self, i: usize, out: IntRect, s: &Scale) -> IntRect {
         match *self {
             Prim::Blur(sx, sy) => {
@@ -354,11 +355,11 @@ impl Prim {
             }
             Prim::DropShadow { dx, dy, sx, sy, .. } => {
                 let ((x, y), (dx, dy)) = (s.reach(sx, sy), s.vector(dx, dy));
-                union(out, moved(outset(out, x, y), -dx, -dy))
+                union(out, moved(outset(out, x + 1, y + 1), -dx, -dy))
             }
             Prim::Offset(dx, dy) => {
                 let (dx, dy) = s.vector(dx, dy);
-                moved(out, -dx, -dy)
+                moved(outset(out, 1, 1), -dx, -dy)
             }
             Prim::Morphology { rx, ry, .. } => {
                 let (x, y) = s.radius(rx, ry);

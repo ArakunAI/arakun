@@ -72,7 +72,7 @@ fn map(m: &Matrix, p: Point) -> Point {
 }
 
 /// SkMatrix::rectStaysRect for an affine matrix.
-fn rect_stays_rect(m: &Matrix) -> bool {
+pub(super) fn rect_stays_rect(m: &Matrix) -> bool {
     let v = &m.0;
     (v[1] == 0. && v[3] == 0. && v[0] != 0. && v[4] != 0.)
         || (v[0] == 0. && v[4] == 0. && v[1] != 0. && v[3] != 0.)
@@ -155,10 +155,7 @@ impl Device<'_> {
 
     pub(super) fn draw_shape(&mut self, s: &ShapeOp) {
         // the device's whole CTM: a CSS transform's linear part as well as its translate
-        let mut ctm = self.ctm();
-        for m in &s.mats {
-            ctm = m44_concat(&ctm, m);
-        }
+        let ctm = self.joined(|ctm| s.mats.iter().fold(ctm, |c, m| m44_concat(&c, m)));
         let clip = match &self.out_clip {
             Some(c) => c.scan_clip(self.clip).0,
             None => self.clip,
@@ -249,6 +246,9 @@ impl Device<'_> {
                 let outline = stroke::stroke(&src, st, res);
                 let mut dev = transformed(&outline, &ctm);
                 dev.fill = FillRule::Winding;
+                // the outline is made while drawing, and nobody asked it if it's convex
+                // before it was mapped
+                dev.convexity = None;
                 self.fill_dev_path(&dev, &s.paint());
             }
         }

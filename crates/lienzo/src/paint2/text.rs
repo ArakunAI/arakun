@@ -51,8 +51,7 @@ pub struct GlyphImage {
 pub struct TextOp {
     /// shadows in painting order, then the text itself
     pub passes: Vec<GlyphPass>,
-    /// When the run is the content of its own positioned box: that box's border box, which
-    /// with the ink makes the run's own paint chunk (layerization looks at chunk bounds).
+    /// the run's box, which with the ink is its visual rect
     pub chunk: Option<Rect>,
     /// The device matrix the masks were made under: its 2×2 and the fraction of its
     /// translate. They sit in device pixels from the translate's whole pixels, while the op
@@ -231,20 +230,25 @@ impl TextOp {
 
     /// Visual bounds of everything the op paints, in the recording's space.
     pub fn bounds(&self) -> Option<IntRect> {
-        let b = self.device_bounds()?;
         if self.lin == super::IDENTITY {
-            return Some(b);
+            return self.device_bounds();
         }
+        // glyph by glyph: turning back the box around a whole turned line would grow it
         let inverse = Matrix::affine(self.lin, self.fraction.0, self.fraction.1).invert()?;
-        let r = super::map_corners(
-            &inverse,
-            &Rect {
-                left: b.left as f32,
-                top: b.top as f32,
-                right: b.right as f32,
-                bottom: b.bottom as f32,
-            },
-        );
+        let r = self
+            .mask_bounds()
+            .map(|b| {
+                super::map_corners(
+                    &inverse,
+                    &Rect {
+                        left: b.left as f32,
+                        top: b.top as f32,
+                        right: b.right as f32,
+                        bottom: b.bottom as f32,
+                    },
+                )
+            })
+            .reduce(|a, b| super::union_rect(&a, &b))?;
         Some(IntRect::new(
             r.left.floor() as i32 - 1,
             r.top.floor() as i32 - 1,
@@ -267,36 +271,22 @@ impl TextOp {
 
     /// The bounds of the masks as placed (device pixels).
     pub fn device_bounds(&self) -> Option<IntRect> {
-        let mut out: Option<IntRect> = None;
-        let images = self
-            .passes
-            .iter()
-            .flat_map(|p| &p.images)
-            .map(|(_, m)| m.bounds);
-        let alts = self
-            .passes
-            .iter()
-            .flat_map(|p| &p.alts)
-            .map(|(_, _, m)| m.bounds);
-        for b in self
-            .passes
-            .iter()
-            .flat_map(|p| &p.masks)
-            .map(|m| m.bounds)
-            .chain(images)
-            .chain(alts)
-        {
-            out = Some(match out {
-                None => b,
-                Some(o) => IntRect::new(
-                    o.left.min(b.left),
-                    o.top.min(b.top),
-                    o.right.max(b.right),
-                    o.bottom.max(b.bottom),
-                ),
-            });
-        }
-        out
+        self.mask_bounds().reduce(|o, b| {
+            IntRect::new(
+                o.left.min(b.left),
+                o.top.min(b.top),
+                o.right.max(b.right),
+                o.bottom.max(b.bottom),
+            )
+        })
+    }
+
+    fn mask_bounds(&self) -> impl Iterator<Item = IntRect> {
+        self.passes.iter().flat_map(|p| {
+            let images = p.images.iter().map(|(_, m)| m.bounds);
+            let alts = p.alts.iter().map(|(_, _, m)| m.bounds);
+            p.masks.iter().map(|m| m.bounds).chain(images).chain(alts)
+        })
     }
 }
 

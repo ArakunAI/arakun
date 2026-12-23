@@ -73,7 +73,7 @@ impl crate::svg::Host for SvgHost<'_, '_> {
             };
             let ops = {
                 let host = std::cell::RefCell::new(&mut inner as &mut dyn crate::svg::Host);
-                doc.record_at(whole, at.container, Some(&host), time_ms)
+                doc.record_at(whole, at.container, None, Some(&host), time_ms)
             };
             drop(inner);
             self.painter.ctm = ctm;

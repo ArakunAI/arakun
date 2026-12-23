@@ -940,14 +940,19 @@ impl Stylesheet {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect();
             let animated = crate::svg::smil::css_sample(&owned, &self.keyframes, time_ms);
+            let layer = crate::svg::smil::css_layer(&owned, &self.keyframes, time_ms);
+            let layer = layer.map(|v| (ANIMATES.to_string(), v.to_string()));
             decls.splice(
                 normal..normal,
-                animated.into_iter().map(|(k, v)| (k.into(), v.into())),
+                (animated.into_iter().chain(layer)).map(|(k, v)| (k.into(), v.into())),
             );
         }
         decls
     }
 }
+
+/// The declaration that tells an element which of its animations the compositor runs.
+const ANIMATES: &str = "-lienzo-animates";
 
 /// A rule's body without the rules nested in it, and the selectors or at-rules of those.
 fn without_nested(body: &str) -> (std::borrow::Cow<'_, str>, Vec<String>) {
@@ -2126,9 +2131,18 @@ pub struct WillChange {
     pub layer: bool,
     /// that layer rasters at no less than the page's scale
     pub sharp: bool,
+    /// a transform animation moves it
+    pub roams: bool,
 }
 
 impl WillChange {
+    /// An animation the compositor runs asks for what `will-change` does with its property.
+    fn animate(&mut self, transform: bool) {
+        (self.stacks, self.layer) = (true, true);
+        self.transform |= transform;
+        self.roams |= transform;
+    }
+
     fn parse(v: &str) -> WillChange {
         let mut w = WillChange::default();
         for name in v.split(',') {
@@ -3601,7 +3615,12 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
         }
         "transform-style" | "-webkit-transform-style" => c.preserve_3d = v == "preserve-3d",
         "backface-visibility" | "-webkit-backface-visibility" => c.backface_hidden = v == "hidden",
-        "will-change" => c.will_change = WillChange::parse(v),
+        "will-change" => {
+            let roams = c.will_change.roams;
+            c.will_change = WillChange::parse(v);
+            c.will_change.roams = roams;
+        }
+        ANIMATES => c.will_change.animate(v == "transform"),
         "mix-blend-mode" => {
             c.mix_blend_mode = (!v.trim().eq_ignore_ascii_case("normal")).then(|| v.to_string())
         }

@@ -243,7 +243,7 @@ impl Geo {
             }
             owner.push(o);
         }
-        let inv = snap.hits.iter().map(|r| invert(&r.xform)).collect();
+        let inv = snap.hits.iter().map(|r| r.xform.invert()).collect();
         Geo {
             recs_of,
             owner,
@@ -251,21 +251,6 @@ impl Geo {
             inv,
         }
     }
-}
-
-fn invert(m: &Affine) -> Option<Affine> {
-    let det = m.a * m.d - m.b * m.c;
-    if det.abs() < 1e-12 {
-        return None;
-    }
-    Some(Affine {
-        a: m.d / det,
-        b: -m.b / det,
-        c: -m.c / det,
-        d: m.a / det,
-        e: (m.c * m.f - m.d * m.e) / det,
-        f: (m.b * m.e - m.a * m.f) / det,
-    })
 }
 
 fn quad(r: &[f32; 4], m: &Affine) -> Quad {

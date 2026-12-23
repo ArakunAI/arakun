@@ -47,6 +47,7 @@ use crate::raster::{Blitter, Canvas8, IntRect, Op, Path, Rect, fill_path_ex};
 use crate::value::LineStyle;
 use rrect::{FloatRoundedRect, RRect, Radii};
 use shadow::{ClipBlit, TileClip};
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 /// N32 premultiplied pixels (SkPMColor: A<<24 | R<<16 | G<<8 | B).
@@ -300,6 +301,13 @@ struct Device<'a> {
     keep: IntRect,
     dx: f32,
     dy: f32,
+    /// the same translate in the canvas' own space, and where this layer starts in it:
+    /// SkCanvas concatenates there and only then moves the matrix to the layer, which
+    /// rounds it differently
+    world: (f32, f32),
+    at: (f32, f32),
+    /// where the canvas starts on the page
+    page: (i32, i32),
     /// the CTM's linear part (sx, kx, ky, sy): identity under translates; the CTM is
     /// [lin | dx, dy]
     lin: [f32; 4],
@@ -311,6 +319,13 @@ struct Device<'a> {
     /// the ops played here are the ones a tile's r-tree query found (a picture layer's top
     /// level, or a layer within it): PlaybackFoldingIterator sees them as offsets
     culled: bool,
+}
+
+/// The CTM's translate in a canvas, and where a filter's space starts in it.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Space {
+    world: (f32, f32),
+    at: (f32, f32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -440,6 +455,25 @@ impl Device<'_> {
     /// A uniform positive scale and a translate (the device scale factor's CTM).
     fn is_scale_translate(&self) -> bool {
         self.lin[1] == 0. && self.lin[2] == 0. && self.lin[0] == self.lin[3] && self.lin[0] > 0.
+    }
+
+    /// The CTM after `join` concatenates more onto it (SkCanvas::concat).
+    fn joined(&self, join: impl FnOnce(matrix::Matrix) -> matrix::Matrix) -> matrix::Matrix {
+        let [sx, kx, ky, sy] = self.lin;
+        let mut m = join(matrix::Matrix([
+            sx,
+            kx,
+            self.world.0,
+            ky,
+            sy,
+            self.world.1,
+            0.,
+            0.,
+            1.,
+        ]));
+        m.0[2] -= self.at.0;
+        m.0[5] -= self.at.1;
+        m
     }
 
     /// The CTM as an SkMatrix.
@@ -754,7 +788,8 @@ impl Device<'_> {
         };
         let bounds = c.scan_clip(clip).0;
         // a region with a hole is complex: SkRegion::quickContains never holds
-        let contained = matches!(*c, TileClip::Aa { .. }) && c.quick_contains(ib);
+        let contained =
+            matches!(*c, TileClip::Aa { .. }) && clip.contains(&ib) && c.quick_contains(ib);
         if contained {
             self.out_clip = None;
         }
@@ -1082,6 +1117,17 @@ impl ClipPathOp {
         }
     }
 
+    /// A ClipRectOp that isn't anti-aliased: on a turned box, the pixels whose center it
+    /// holds.
+    pub fn crisp(r: &Rect) -> ClipPathOp {
+        ClipPathOp {
+            mats: vec![],
+            rect: None,
+            path: Some(rrect::rect_path(r)),
+            aa: false,
+        }
+    }
+
     /// UpdateClipPathClip: a path that is a rect (SkPath::isRect) clips as one, any other
     /// inside the whole pixels around it (cc: ClipRectOp, then ClipPathOp).
     pub fn new(mats: Vec<matrix::Matrix>, path: Path) -> ClipPathOp {
@@ -1114,6 +1160,9 @@ pub struct ProjectedOp {
     /// how far along z its middle is, for sorting it among the layers in its space
     pub depth: f64,
     pub content: Vec<DrawOp>,
+    /// A render surface with layers in it. Its texture is larger than it, so it is
+    /// transparent past its right and bottom edges.
+    pub surface: bool,
 }
 
 impl ProjectedOp {
@@ -1231,19 +1280,35 @@ fn tile_pos(i: i32, len: i32, size: i32) -> i32 {
     ((size - 2 * BORDER) * i + if i > 0 { BORDER } else { 0 }).min(len)
 }
 
+/// cc's ComputeNumTiles: the last tile's border is part of it, so a layer as long as a tile
+/// has one.
+fn tile_count(len: i32, size: i32) -> i32 {
+    if len <= 0 {
+        return 0;
+    }
+    1 + (len - 1 - 2 * BORDER).max(0) / (size - 2 * BORDER)
+}
+
 /// (full tile rect, interior) for each cc tile of a `w`×`h` layer.
 fn tiles(w: i32, h: i32) -> Vec<(IntRect, IntRect)> {
     let (sw, sh) = tile_size(w, h);
+    let (nx, ny) = (tile_count(w, sw), tile_count(h, sh));
     let mut out = vec![];
-    let mut ty = 0;
-    while tile_pos(ty, h, sh) < h {
-        let mut tx = 0;
-        while tile_pos(tx, w, sw) < w {
+    for ty in 0..ny {
+        for tx in 0..nx {
             let keep = IntRect::new(
                 tile_pos(tx, w, sw),
                 tile_pos(ty, h, sh),
-                tile_pos(tx + 1, w, sw),
-                tile_pos(ty + 1, h, sh),
+                if tx + 1 == nx {
+                    w
+                } else {
+                    tile_pos(tx + 1, w, sw)
+                },
+                if ty + 1 == ny {
+                    h
+                } else {
+                    tile_pos(ty + 1, h, sh)
+                },
             );
             let full = IntRect::new(
                 (keep.left - BORDER).max(0),
@@ -1252,9 +1317,7 @@ fn tiles(w: i32, h: i32) -> Vec<(IntRect, IntRect)> {
                 (keep.bottom + BORDER).min(h),
             );
             out.push((full, keep));
-            tx += 1;
         }
-        ty += 1;
     }
     out
 }
@@ -1449,6 +1512,12 @@ pub fn play_region(pix: &mut Pixmap, ops: &[DrawOp], page_w: i32, page_h: i32, o
 /// (0, 0) at absolute (ax, ay), and `pix` sits at `grid`'s (x, y) in it.
 fn play_window(pix: &mut Pixmap, ops: &[DrawOp], grid: (i32, i32, i32, i32), ax: i32, ay: i32) {
     let (ox, oy) = (ax + grid.2, ay + grid.3);
+    let window = IntRect::new(ox, oy, ox + pix.width, oy + pix.height);
+    let layer = IntRect::new(ax, ay, ax + grid.0, ay + grid.1);
+    // a pass as the whole layer makes it, then only its part in the window
+    let raster =
+        |c: &CompositedOp| raster_pass(c, round_out(&c.bounds).intersect(&layer)?, &window);
+    let mut made = VecDeque::new();
     let mut start = 0;
     for (i, op) in ops.iter().enumerate() {
         match op {
@@ -1458,32 +1527,16 @@ fn play_window(pix: &mut Pixmap, ops: &[DrawOp], grid: (i32, i32, i32, i32), ax:
                 start = i + 1;
             }
             DrawOp::Composited(c) => {
-                play_tiled(pix, &ops[start..i], ox, oy, None, grid);
-                // the pass as the whole layer makes it, then only its part in the window
-                let (gw, gh, gx, gy) = grid;
-                let win = IntRect::new(ax + gx, ay + gy, ax + gx + pix.width, ay + gy + pix.height);
-                if let Some(lb) =
-                    round_out(&c.bounds).intersect(&IntRect::new(ax, ay, ax + gw, ay + gh))
-                    && let Some(part) = lb.intersect(&win)
-                {
-                    let mut pass = Pixmap {
-                        width: part.width(),
-                        height: part.height(),
-                        data: vec![0; crate::raster::raster_len(part.width(), part.height())],
-                    };
-                    play_window(
-                        &mut pass,
-                        &c.content,
-                        (
-                            lb.width(),
-                            lb.height(),
-                            part.left - lb.left,
-                            part.top - lb.top,
-                        ),
-                        lb.left,
-                        lb.top,
-                    );
-                    composite_pass(pix, (part.left - win.left, part.top - win.top), &pass, c);
+                let before = &ops[start..i];
+                let mut under = || play_tiled(pix, before, ox, oy, None, grid);
+                if made.is_empty() {
+                    let next = || passes(&ops[i..], window, |_| false, raster);
+                    made = rayon::join(under, next).1;
+                } else {
+                    under();
+                }
+                if let Some((at, pass)) = made.pop_front().flatten() {
+                    composite_pass(pix, (at.left - ox, at.top - oy), &pass, c);
                 }
                 start = i + 1;
             }
@@ -1551,19 +1604,36 @@ fn grow_dirty(ops: &[DrawOp], dirty: &[IntRect]) -> Vec<IntRect> {
 /// Plays a render pass whose pixel (0, 0) is absolute (ox, oy): runs of tiled ops play in
 /// one pass; render passes split them.
 fn play_pass(pix: &mut Pixmap, ops: &[DrawOp], ox: i32, oy: i32, dirty: Option<&[IntRect]>) {
+    let window = IntRect::new(ox, oy, ox + pix.width, oy + pix.height);
+    // with dirty tiles (grow_dirty), a pass that meets none of them is left as is
+    let skip = |op: &DrawOp| {
+        dirty.is_some_and(|ds| pass_footprint(op).is_some_and(|f| !ds.iter().any(|d| meets(d, &f))))
+    };
+    // its tiles start at its corner, seen or not
+    let raster = |c: &CompositedOp| raster_pass(c, round_out(&c.bounds), &window);
+    let mut made = VecDeque::new();
     let mut start = 0;
     for (i, op) in ops.iter().enumerate() {
         if matches!(op, DrawOp::Backdrop(_) | DrawOp::Composited(_)) {
-            play_at(pix, &ops[start..i], ox, oy, dirty);
-            // with dirty tiles (grow_dirty), a pass that meets none of them is left as is
-            let skip = dirty.is_some_and(|ds| {
-                pass_footprint(op).is_some_and(|f| !ds.iter().any(|d| meets(d, &f)))
-            });
+            let before = &ops[start..i];
+            let mut under = || play_at(pix, before, ox, oy, dirty);
             match op {
-                _ if skip => {}
-                DrawOp::Backdrop(b) => draw_backdrop(pix, b, ox, oy),
-                DrawOp::Composited(c) => draw_composited(pix, c, ox, oy),
-                _ => unreachable!(),
+                DrawOp::Composited(c) if !skip(op) => {
+                    if made.is_empty() {
+                        let next = || passes(&ops[i..], window, skip, raster);
+                        made = rayon::join(under, next).1;
+                    } else {
+                        under();
+                    }
+                    if let Some((at, pass)) = made.pop_front().flatten() {
+                        composite_pass(pix, (at.left - ox, at.top - oy), &pass, c);
+                    }
+                }
+                DrawOp::Backdrop(b) if !skip(op) => {
+                    under();
+                    draw_backdrop(pix, b, ox, oy);
+                }
+                _ => under(),
             }
             start = i + 1;
         }
@@ -1623,42 +1693,72 @@ pub struct CompositedOp {
 /// S32A_Opaque. A blend mode other than srcover runs the raster pipeline in lowp, as a
 /// saveLayer's restore does (`blend_layer`). Tile quads of a layer that is not a render
 /// surface draw the same way at opacity 1.
-fn draw_composited(pix: &mut Pixmap, c: &CompositedOp, ox: i32, oy: i32) {
-    let Some(lb) =
-        round_out(&c.bounds).intersect(&IntRect::new(ox, oy, ox + pix.width, oy + pix.height))
-    else {
-        return;
-    };
+fn raster_pass(c: &CompositedOp, whole: IntRect, window: &IntRect) -> Option<(IntRect, Pixmap)> {
+    let part = whole.intersect(window)?;
     let mut pass = Pixmap {
-        width: lb.width(),
-        height: lb.height(),
-        data: vec![0; crate::raster::raster_len(lb.width(), lb.height())],
+        width: part.width(),
+        height: part.height(),
+        data: vec![0; crate::raster::raster_len(part.width(), part.height())],
     };
-    play_pass(&mut pass, &c.content, lb.left, lb.top, None);
-    composite_pass(pix, (lb.left - ox, lb.top - oy), &pass, c);
+    let (w, h) = (whole.width(), whole.height());
+    let grid = (w, h, part.left - whole.left, part.top - whole.top);
+    play_window(&mut pass, &c.content, grid, whole.left, whole.top);
+    Some((part, pass))
+}
+
+/// The render passes of the first composited effects of `ops` that `skip` keeps, in order.
+/// None reads another, so they raster at once: as many as add up to a few times the
+/// window's pixels, all in memory together.
+fn passes(
+    ops: &[DrawOp],
+    window: IntRect,
+    skip: impl Fn(&DrawOp) -> bool,
+    raster: impl Fn(&CompositedOp) -> Option<(IntRect, Pixmap)> + Sync,
+) -> VecDeque<Option<(IntRect, Pixmap)>> {
+    use rayon::prelude::*;
+    let area = |r: IntRect| r.width() as i64 * r.height() as i64;
+    let mut room = 3 * area(window);
+    let batch: Vec<&CompositedOp> = ops
+        .iter()
+        .filter(|op| !skip(op))
+        .filter_map(|op| match op {
+            DrawOp::Composited(c) => Some(&**c),
+            _ => None,
+        })
+        .take_while(|c| {
+            let fits = room > 0;
+            room -= round_out(&c.bounds).intersect(&window).map_or(0, area);
+            fits
+        })
+        .collect();
+    let made: Vec<_> = batch.into_par_iter().map(&raster).collect();
+    made.into()
 }
 
 /// A composited effect's render pass drawn over `pix` with its (0, 0) at `at` (`pix`'s
 /// pixels): its opacity and blend mode.
 fn composite_pass(pix: &mut Pixmap, at: (i32, i32), pass: &Pixmap, c: &CompositedOp) {
+    use rayon::prelude::*;
     let scale = pass_alpha(c.alpha) + 1;
-    for y in 0..pass.height {
-        let row = ((y + at.1) * pix.width + at.0) as usize;
-        let src = &pass.data[(y * pass.width) as usize..((y + 1) * pass.width) as usize];
-        let dst = &mut pix.data[row..row + pass.width as usize];
-        match c.mode {
-            None => {
-                for (d, &s) in dst.iter_mut().zip(src) {
-                    *d = blend::src_over(blend::alpha_mul_q(s, scale), *d);
-                }
-            }
-            Some(m) => {
-                for (d, &s) in dst.iter_mut().zip(src) {
-                    *d = blend::blend_px(m, blend::scale_lowp(s, c.alpha), *d);
-                }
-            }
-        }
+    let (w, x) = (pass.width as usize, at.0 as usize);
+    if w == 0 {
+        return;
     }
+    let rows = pix.data.par_chunks_mut(pix.width as usize);
+    rows.skip(at.1 as usize)
+        .zip(pass.data.par_chunks(w))
+        .with_min_len(64)
+        .for_each(|(row, src)| {
+            let over = row[x..x + w].iter_mut().zip(src);
+            match c.mode {
+                None => over.for_each(|(d, &s)| {
+                    *d = blend::src_over(blend::alpha_mul_q(s, scale), *d);
+                }),
+                Some(m) => over.for_each(|(d, &s)| {
+                    *d = blend::blend_px(m, blend::scale_lowp(s, c.alpha), *d);
+                }),
+            }
+        });
 }
 
 /// SharedQuadState::opacity · 255 as SkPaint::setAlpha takes it: truncated.
@@ -1954,6 +2054,8 @@ fn play_tiled(
     let src = &pix.data;
     let done: Vec<(IntRect, IntRect, Vec<u32>)> = ts
         .par_iter()
+        // heavy tiles sit together: one at a time, or a thread gets them all
+        .with_max_len(1)
         .filter_map(|&(full, keep)| {
             if dirty.is_some_and(|ds| {
                 !ds.iter().any(|d| {
@@ -2000,7 +2102,7 @@ fn play_tiled(
                 full.bottom + oy,
             );
             match solid::analyze(ops, at) {
-                Some(solid::Solid::Transparent) => return Some((full, keep, buf)),
+                Some(solid::Solid::Transparent) => return None,
                 Some(solid::Solid::Color(c)) => {
                     let [r, g, b, _] = solid::to_u8(c);
                     let mut dev = Device {
@@ -2017,6 +2119,9 @@ fn play_tiled(
                         ),
                         dx: 0.,
                         dy: 0.,
+                        world: (0., 0.),
+                        at: (0., 0.),
+                        page: (0, 0),
                         lin: IDENTITY,
                         out_clip: None,
                         pipe: false,
@@ -2054,6 +2159,9 @@ fn play_tiled(
                     ),
                     dx: -(full.left + ox) as f32,
                     dy: -(full.top + oy) as f32,
+                    world: (-(full.left + ox) as f32, -(full.top + oy) as f32),
+                    at: (0., 0.),
+                    page: (full.left + ox, full.top + oy),
                     lin: IDENTITY,
                     out_clip: None,
                     pipe: false,
@@ -2064,16 +2172,23 @@ fn play_tiled(
             Some((full, keep, buf))
         })
         .collect();
-    for (full, keep, buf) in &done {
-        let Some(k) = keep.intersect(&window) else {
-            continue;
-        };
-        let kw = k.width() as usize;
-        for y in k.top..k.bottom {
-            let d = ((y - gy) * w + k.left - gx) as usize;
-            let s = ((y - full.top) * sw + k.left - full.left) as usize;
-            pix.data[d..d + kw].copy_from_slice(&buf[s..s + kw]);
+    // row by row at once: a new pass' memory is first touched here, which takes longer than
+    // the copy
+    let row = |(y, row): (usize, &mut [u32])| {
+        let y = y as i32 + gy;
+        for (full, keep, buf) in &done {
+            let (l, r) = (keep.left.max(gx), keep.right.min(gx + w));
+            if (keep.top..keep.bottom).contains(&y) && l < r {
+                let s = ((y - full.top) * sw + l - full.left) as usize;
+                let n = (r - l) as usize;
+                let d = (l - gx) as usize;
+                row[d..d + n].copy_from_slice(&buf[s..s + n]);
+            }
         }
+    };
+    if !done.is_empty() {
+        let rows = pix.data.par_chunks_mut(w as usize).enumerate();
+        rows.with_min_len(32).for_each(row);
     }
 }
 
@@ -2195,16 +2310,27 @@ pub fn concat(ctm: &matrix::Matrix, m: &matrix::Matrix) -> matrix::Matrix {
 
 /// save + concat + ops + restore on one tile.
 fn transformed(dev: &mut Device, m: &matrix::Matrix, ops: &[DrawOp], full: IntRect) {
-    let saved = (dev.dx, dev.dy, dev.lin);
-    let c = concat(&dev.ctm(), m);
-    (dev.dx, dev.dy, dev.lin) = (c.0[2], c.0[5], c.linear());
+    let saved = (dev.dx, dev.dy, dev.lin, dev.world);
+    let mut world = dev.world;
+    let c = dev.joined(|ctm| {
+        let c = concat(&ctm, m);
+        world = (c.0[2], c.0[5]);
+        c
+    });
+    (dev.dx, dev.dy, dev.lin, dev.world) = (c.0[2], c.0[5], c.linear(), world);
     run_all(dev, ops, full);
-    (dev.dx, dev.dy, dev.lin) = saved;
+    (dev.dx, dev.dy, dev.lin, dev.world) = saved;
 }
 
-/// cc draws a layer this small as one quad, whose edges it anti-aliases; the tiles of a
-/// larger one have none (LayerTreeSettings::max_untiled_layer_size).
-const UNTILED: i32 = 512;
+/// The pixels of a layer `len` long that the tile over pixel `at` draws: tiles share a
+/// texel at each side (TilingData::TileBounds).
+fn tile_span(at: i32, len: i32, tile: i32) -> (i32, i32) {
+    let step = tile - 2;
+    let last = (len - 3).max(0) / step;
+    let i = ((at - 1).max(0) / step).min(last);
+    let start = if i == 0 { 0 } else { step * i + 1 };
+    (start, if i == last { len } else { step * (i + 1) + 1 })
+}
 
 /// The part of a projected layer on one tile: its pixels sampled bilinearly where the
 /// tile's land in it.
@@ -2264,40 +2390,92 @@ fn projected_layer(dev: &mut Device, p: &ProjectedOp, full: IntRect) {
         keep: whole,
         dx: p.raster.0[2] - need.left as f32,
         dy: p.raster.0[5] - need.top as f32,
+        world: (p.raster.0[2], p.raster.0[5]),
+        at: (need.left as f32, need.top as f32),
+        page: (0, 0),
         lin: p.raster.linear(),
         out_clip: None,
         pipe: false,
         culled: false,
     };
     run_all(&mut inner, &p.content, full);
-    let one_quad = p.is_solid() || layer.width() <= UNTILED && layer.height() <= UNTILED;
+    // a layer in one tile is one quad, whose edges are anti-aliased; the tiles of a larger
+    // one have none, and don't blend into each other
+    let single = p.surface || p.is_solid();
+    let tile = tile_size(layer.width(), layer.height());
+    let span = |at: i32, from: i32, len: i32, tile: i32| {
+        let (a, b) = if single {
+            (0, len)
+        } else {
+            tile_span(at - from, len, tile)
+        };
+        (from + a, from + b)
+    };
+    let across = |x: i32| span(x, layer.left, layer.width(), tile.0);
+    let down = |y: i32| span(y, layer.top, layer.height(), tile.1);
+    let one_quad = across(layer.left).1 == layer.right && down(layer.top).1 == layer.bottom;
+    // the compositor maps quads in floats onto the page and rounds the corners there
+    let page = (dev.page.0 + dev.at.0 as i32, dev.page.1 + dev.at.1 as i32);
+    let on_page = matrix::Matrix::translate(page.0 as f32, page.1 as f32);
+    let on_page = Proj::from_sk(&on_page.0).then(&quad);
+    let corners = |r: &IntRect| {
+        let mut path = rrect::rect_path(&Rect {
+            left: r.left as f32,
+            top: r.top as f32,
+            right: r.right as f32,
+            bottom: r.bottom as f32,
+        });
+        if let Some(m) = on_page.affine() {
+            return Some(shape::transformed(&path, &matrix::Matrix(m.to_sk())));
+        }
+        for pt in &mut path.pts {
+            let (x, y) = on_page.map(pt.x as f64, pt.y as f64)?;
+            (pt.x, pt.y) = (x as f32, y as f32);
+        }
+        Some(path)
+    };
+    let shifted = |r: &IntRect, (x, y): (i32, i32)| {
+        IntRect::new(r.left + x, r.top + y, r.right + x, r.bottom + y)
+    };
+    let screen = shifted(&screen, page);
+    // the tile that draws each pixel: they are filled without anti-aliasing, back to front
+    let owners = (!one_quad)
+        .then(|| {
+            let area = shifted(&area, page);
+            let mut own = vec![None; (area.width() * area.height()) as usize];
+            let all = tiles(layer.width(), layer.height());
+            for (_, keep) in all.iter().rev() {
+                let tile = shifted(keep, (layer.left, layer.top));
+                let path = corners(&tile)?;
+                let Some(part) = round_out(&path.bounds()?).intersect(&area) else {
+                    continue;
+                };
+                let mut cov = crate::raster::Canvas8::new(part, 0);
+                crate::raster::fill_polygon(&path, screen, &mut cov);
+                for (i, _) in cov.data.iter().enumerate().filter(|(_, c)| **c > 0) {
+                    let (x, y) = (i as i32 % part.width(), i as i32 / part.width());
+                    let (x, y) = (x + part.left - area.left, y + part.top - area.top);
+                    own[(y * area.width() + x) as usize] = Some(tile);
+                }
+            }
+            Some(own)
+        })
+        .flatten();
     let edges = one_quad
         .then(|| {
-            let mut path = rrect::rect_path(&Rect {
-                left: layer.left as f32,
-                top: layer.top as f32,
-                right: layer.right as f32,
-                bottom: layer.bottom as f32,
-            });
-            for pt in &mut path.pts {
-                let (x, y) = quad.map(pt.x as f64, pt.y as f64)?;
-                (pt.x, pt.y) = (x as f32, y as f32);
-            }
+            let path = corners(&layer)?;
             let mut cov = crate::raster::Canvas8::new(screen, 0);
             crate::raster::fill_path(&path, screen, &mut cov);
             Some(cov.data)
         })
         .flatten();
-    let texel = |x: i32, y: i32| {
-        // samples clamp to the layer (kStrict_SrcRectConstraint)
-        let x = x.clamp(need.left, need.right - 1) - need.left;
-        let y = y.clamp(need.top, need.bottom - 1) - need.top;
-        px[(y * w + x) as usize]
-    };
     for y in area.top..area.bottom {
         for x in area.left..area.right {
             let mut cover = match &edges {
-                Some(e) => e[((y - screen.top) * screen.width() + x - screen.left) as usize] as u32,
+                Some(e) => {
+                    let (x, y) = (x + page.0, y + page.1);
+                    e[((y - screen.top) * screen.width() + x - screen.left) as usize] as u32
+                }
                 None => 255,
             };
             if cover == 0 {
@@ -2310,12 +2488,27 @@ fn projected_layer(dev: &mut Device, p: &ProjectedOp, full: IntRect) {
                 && u < layer.right as f64
                 && v >= layer.top as f64
                 && v < layer.bottom as f64;
-            if edges.is_none() && !inside {
-                continue;
-            }
+            let owner = owners
+                .as_ref()
+                .map(|o| o[((y - area.top) * area.width() + x - area.left) as usize]);
+            let ((l, r), (t, b)) = match owner {
+                Some(Some(q)) => ((q.left, q.right), (q.top, q.bottom)),
+                Some(None) => continue,
+                None if edges.is_none() && !inside => continue,
+                None => (across(u.floor() as i32), down(v.floor() as i32)),
+            };
             if let Some(c) = dev.out_clip.as_deref() {
                 cover = filter::div255_accurate(cover * c.coverage(x, y));
             }
+            let texel = |x: i32, y: i32| {
+                if p.surface && (x >= layer.right || y >= layer.bottom) {
+                    return 0;
+                }
+                // samples clamp to the tile (kStrict_SrcRectConstraint)
+                let x = x.clamp(l, r - 1).clamp(need.left, need.right - 1) - need.left;
+                let y = y.clamp(t, b - 1).clamp(need.top, need.bottom - 1) - need.top;
+                px[(y * w + x) as usize]
+            };
             let s = bilerp(u as f32 - 0.5, v as f32 - 0.5, texel);
             let di = ((y + dev.oy) * dev.stride + x + dev.ox) as usize;
             dev.px[di] = backdrop::lowp_src_over(backdrop::lowp_scale(s, cover), dev.px[di]);
@@ -2445,13 +2638,25 @@ fn clip_out_ops(dev: &mut Device, rr: &RRect, ops: &[DrawOp], full: IntRect) {
 fn clip_path_ops(dev: &mut Device, c: &ClipPathOp, ops: &[DrawOp], full: IntRect) {
     let (saved, saved_out) = (dev.clip, dev.out_clip.clone());
     // the device's CTM, then the chain
-    let mut ctm = if dev.is_translate() {
-        matrix::Matrix::translate(dev.dx, dev.dy)
-    } else {
-        dev.ctm()
-    };
-    for m in &c.mats {
-        ctm = shape::m44_concat(&ctm, m);
+    let ctm = dev.joined(|ctm| c.mats.iter().fold(ctm, |c, m| shape::m44_concat(&c, m)));
+    // SkRasterClip::op: a rect that stays one moves the clip to whole pixels
+    let whole = (!c.aa && shape::rect_stays_rect(&ctm))
+        .then(|| c.path.as_ref()?.as_rect())
+        .flatten();
+    if let Some(r) = whole {
+        let d = map_corners(&ctm, &r);
+        let d = IntRect::new(
+            d.left.round() as i32,
+            d.top.round() as i32,
+            d.right.round() as i32,
+            d.bottom.round() as i32,
+        );
+        if let Some(d) = d.intersect(&dev.clip) {
+            dev.clip = d;
+            run_all(dev, ops, full);
+            dev.clip = saved;
+        }
+        return;
     }
     let ok = c.rect.is_none_or(|r| clip_rect_aa(dev, &r, &ctm))
         && c.path
@@ -2521,6 +2726,9 @@ pub(crate) fn raster_ops(bmp: &mut image::Bitmap, ops: &[DrawOp]) {
         keep: full,
         dx: 0.,
         dy: 0.,
+        world: (0., 0.),
+        at: (0., 0.),
+        page: (0, 0),
         lin: IDENTITY,
         out_clip: None,
         pipe: false,
@@ -2545,6 +2753,9 @@ pub(crate) fn raster_ops_rgba(bmp: &mut image::Bitmap, ops: &[DrawOp]) {
         keep: full,
         dx: 0.,
         dy: 0.,
+        world: (0., 0.),
+        at: (0., 0.),
+        page: (0, 0),
         lin: IDENTITY,
         out_clip: None,
         pipe: true,
@@ -2580,6 +2791,9 @@ pub(crate) fn raster_rect_par(bmp: &mut image::Bitmap, r: &Rect, paint: &Paint) 
                 keep: band,
                 dx: 0.,
                 dy: 0.,
+                world: (0., 0.),
+                at: (0., 0.),
+                page: (0, 0),
                 lin: IDENTITY,
                 out_clip: None,
                 pipe: false,
@@ -2628,6 +2842,9 @@ fn clip_layer(dev: &mut Device, clip: &RRect, ops: &[DrawOp], full: IntRect) {
             // one combined translate: the device's plus the layer origin
             dx: dev.dx - lb.left as f32,
             dy: dev.dy - lb.top as f32,
+            world: dev.world,
+            at: (dev.at.0 + lb.left as f32, dev.at.1 + lb.top as f32),
+            page: dev.page,
             lin: dev.lin,
             out_clip: None,
             pipe: false,
@@ -2696,6 +2913,9 @@ fn alpha_layer(dev: &mut Device, l: &AlphaLayer, full: IntRect) {
             keep: IntRect::new(0, 0, lw, lh),
             dx: dev.dx - lb.left as f32,
             dy: dev.dy - lb.top as f32,
+            world: dev.world,
+            at: (dev.at.0 + lb.left as f32, dev.at.1 + lb.top as f32),
+            page: dev.page,
             lin: dev.lin,
             out_clip: None,
             pipe: false,
@@ -2818,6 +3038,7 @@ fn restore_layer(dev: &mut Device, lb: IntRect, layer: Vec<u32>, alpha: f32) {
 /// Runs `ops` on a transparent bitmap whose pixel (0, 0) is absolute (ox, oy), clipped
 /// (without anti-aliasing) to `clip` in bitmap pixels.
 /// `frac` is a fractional translate the ops draw under (the CTM's rest past whole pixels).
+/// `space` is the CTM's translate in the canvas and where (0, 0) sits in it.
 pub(crate) fn raster_ops_clipped(
     bmp: &mut image::Bitmap,
     ox: i32,
@@ -2825,6 +3046,7 @@ pub(crate) fn raster_ops_clipped(
     frac: (f32, f32),
     clip: IntRect,
     ops: &[DrawOp],
+    space: Space,
 ) {
     let (w, h) = (bmp.width, bmp.height);
     let full = IntRect::new(0, 0, w, h);
@@ -2837,6 +3059,9 @@ pub(crate) fn raster_ops_clipped(
         keep: clip,
         dx: -ox as f32 + frac.0,
         dy: -oy as f32 + frac.1,
+        world: space.world,
+        at: (space.at.0 + ox as f32, space.at.1 + oy as f32),
+        page: (0, 0),
         lin: IDENTITY,
         out_clip: None,
         pipe: false,
@@ -2865,6 +3090,10 @@ fn filter_layer(dev: &mut Device, f: &filter::FilterOp) {
     // result lands on whole device pixels
     let (ix, iy) = (dev.dx.floor() as i32, dev.dy.floor() as i32);
     let frac = (dev.dx - ix as f32, dev.dy - iy as f32);
+    let space = Space {
+        world: dev.world,
+        at: (dev.at.0 + ix as f32, dev.at.1 + iy as f32),
+    };
     // the canvas' device clip, in the transform's space
     let desired = IntRect::new(
         dev.clip.left - ix,
@@ -2872,7 +3101,7 @@ fn filter_layer(dev: &mut Device, f: &filter::FilterOp) {
         dev.clip.right - ix,
         dev.clip.bottom - iy,
     );
-    let Some(parts) = f.evaluate(desired, frac) else {
+    let Some(parts) = f.evaluate(desired, frac, space) else {
         return;
     };
     let parts = &parts;
@@ -2885,17 +3114,14 @@ fn filter_layer(dev: &mut Device, f: &filter::FilterOp) {
             for x in area.left..area.right {
                 let s = img.px[((y - r.top) * img.width + x - r.left) as usize];
                 let di = ((y + dev.oy) * dev.stride + x + dev.ox) as usize;
-                // through an AA clip the sprite goes through SkAAClipBlitter: S32A_Blend by
-                // the clip's coverage below 255
+                // through an AA clip the sprite goes through SkAAClipBlitter
                 let c = dev
                     .out_clip
                     .as_ref()
                     .map_or(255, |clip| clip.coverage(x, y));
-                dev.px[di] = match c {
-                    0 => continue,
-                    255 => f.restore(s, dev.px[di]),
-                    c => blend::blend_argb32(s, dev.px[di], c),
-                };
+                if c > 0 {
+                    dev.px[di] = f.restore(s, dev.px[di], c);
+                }
             }
         }
     }
@@ -2933,7 +3159,7 @@ fn turned_filter_layer(dev: &mut Device, f: &filter::FilterOp, rest: [f32; 4]) {
     };
     let (l, r) = span(corners.map(|p| p.0));
     let (t, bottom) = span(corners.map(|p| p.1));
-    let Some(parts) = f.evaluate(IntRect::new(l, t, r, bottom), (0., 0.)) else {
+    let Some(parts) = f.evaluate(IntRect::new(l, t, r, bottom), (0., 0.), Space::default()) else {
         return;
     };
     for (at, img) in &parts {
@@ -2950,11 +3176,9 @@ fn turned_filter_layer(dev: &mut Device, f: &filter::FilterOp, rest: [f32; 4]) {
                     .out_clip
                     .as_ref()
                     .map_or(255, |clip| clip.coverage(x, y));
-                dev.px[di] = match cov {
-                    0 => continue,
-                    255 => f.restore(s, dev.px[di]),
-                    cov => blend::blend_argb32(s, dev.px[di], cov),
-                };
+                if cov > 0 {
+                    dev.px[di] = f.restore(s, dev.px[di], cov);
+                }
             }
         }
     }
@@ -3040,6 +3264,9 @@ fn layer_of(
             keep: IntRect::new(0, 0, lw, lh),
             dx: dev.dx - lb.left as f32,
             dy: dev.dy - lb.top as f32,
+            world: dev.world,
+            at: (dev.at.0 + lb.left as f32, dev.at.1 + lb.top as f32),
+            page: dev.page,
             lin: dev.lin,
             out_clip: None,
             pipe: false,
@@ -3071,6 +3298,9 @@ fn mask_layer(dev: &mut Device, m: &MaskOp, full: IntRect) {
             keep: IntRect::new(0, 0, lw, lb.height()),
             dx: dev.dx - lb.left as f32,
             dy: dev.dy - lb.top as f32,
+            world: dev.world,
+            at: (dev.at.0 + lb.left as f32, dev.at.1 + lb.top as f32),
+            page: dev.page,
             lin: dev.lin,
             out_clip: None,
             pipe: false,
@@ -3193,6 +3423,11 @@ impl Side {
         let gaps = matches!(self.style, LineStyle::Dashed | LineStyle::Dotted);
         self.present() && self.color.is_opaque() && !gaps
     }
+    /// BorderEdge::ObscuresBackground: a side with no width counts too, by its color
+    fn hides_background(&self) -> bool {
+        use LineStyle::{Dashed, Dotted, Double};
+        self.color.is_opaque() && !matches!(self.style, Dashed | Dotted | Double)
+    }
     /// BorderEdge::ShouldRender
     fn renders(&self) -> bool {
         self.width > 0 && !self.color.is_transparent()
@@ -3228,6 +3463,9 @@ pub struct BoxStyle {
     pub strip: Option<Strip>,
     /// an inline box: it paints with the text, where Blink keeps no background from
     /// showing under its border's antialiased edges
+    /// a table cell's halves of the collapsed borders (top, right, bottom, left, in 1/64
+    /// px), which its inset shadows start from
+    pub halves: Option<[i32; 4]>,
     pub inline: bool,
 }
 
@@ -3281,6 +3519,7 @@ impl BoxStyle {
             layout: Some(layout),
             strip: None,
             inline: false,
+            halves: None,
         }
     }
 
@@ -3300,6 +3539,16 @@ impl BoxStyle {
         self.inner().to_sk()
     }
 
+    /// An image's pixels, cut to the corners of its content box.
+    pub fn in_corners(&self, ops: Vec<DrawOp>) -> Vec<DrawOp> {
+        let content = self.content();
+        if content.is_rounded() && !ops.is_empty() {
+            vec![DrawOp::Clip(content.to_sk(), ops)]
+        } else {
+            ops
+        }
+    }
+
     fn rect(&self) -> Rect {
         Rect {
             left: self.x as f32,
@@ -3317,7 +3566,11 @@ impl BoxStyle {
     fn outer(&self) -> FloatRoundedRect {
         let mut f = FloatRoundedRect::new(self.rect(), Radii::default());
         if self.has_radius() {
-            let (w, h) = (self.w as f32, self.h as f32);
+            // percentages of the exact size, not of the snapped one
+            let [w, h] = match self.layout {
+                Some([_, _, w, h]) => [w, h].map(|v| v as f32 / 64.),
+                None => [self.w, self.h].map(|v| v as f32),
+            };
             for (c, (rx, ry)) in f.radii.c.iter_mut().zip(self.radii) {
                 *c = (rx.resolve(w), ry.resolve(h));
             }
@@ -3329,6 +3582,14 @@ impl BoxStyle {
     /// ContouredBorderGeometry::PixelSnappedContouredInnerBorder
     fn inner(&self) -> FloatRoundedRect {
         self.grown(self.border.map(|s| -s.width * 64))
+    }
+
+    /// Where inset shadows start (PaintInsetBoxShadowWithInnerRect for a table cell).
+    fn inset_shadow_rect(&self) -> FloatRoundedRect {
+        match self.halves {
+            Some(by) => self.grown(by.map(|v| -v)),
+            None => self.inner(),
+        }
     }
 
     /// The content box with the radii left inside the border and the padding.
@@ -3537,8 +3798,7 @@ pub(crate) fn decoded_draw(
 
 /// ReplacedPainter / ImagePainter: the image into its object-fit rect, under the rounded
 /// inner-border clip when the box has radii.
-pub fn record_replaced(s: &BoxStyle, r: &bitmap::Replaced) -> Vec<DrawOp> {
-    let inner = s.inner();
+pub fn record_replaced(r: &bitmap::Replaced) -> Vec<DrawOp> {
     let Some((src, dst)) = bitmap::replaced_rects(r) else {
         return vec![];
     };
@@ -3551,11 +3811,83 @@ pub fn record_replaced(s: &BoxStyle, r: &bitmap::Replaced) -> Vec<DrawOp> {
         strict: true,
         nearest: r.nearest,
     }));
-    if inner.is_rounded() {
-        vec![DrawOp::Clip(inner.to_sk(), vec![op])]
-    } else {
-        vec![op]
-    }
+    vec![op]
+}
+
+/// The bounds of what can't be measured.
+const ANYWHERE: Rect = Rect {
+    left: -1e6,
+    top: -1e6,
+    right: 1e6,
+    bottom: 1e6,
+};
+
+/// The visual rect of what `ops` paint.
+pub fn visual_rect(ops: &[DrawOp]) -> Option<Rect> {
+    let inset = |r: Rect, e: f32| Rect {
+        left: r.left + e,
+        top: r.top + e,
+        right: r.right - e,
+        bottom: r.bottom - e,
+    };
+    let of = |op: &DrawOp| match op {
+        DrawOp::Text(t) => {
+            let ink = ink(std::slice::from_ref(op));
+            match (t.chunk, ink) {
+                (Some(a), Some(b)) => Some(union_rect(&a, &b)),
+                (a, b) => a.or(b),
+            }
+        }
+        DrawOp::Clip(c, o) => {
+            let r = layerize::intersect(&visual_rect(o)?, &c.rect);
+            (r.right > r.left).then_some(r)
+        }
+        DrawOp::Transform(m, o) => visual_rect(o).map(|r| map_corners(m, &r)),
+        DrawOp::Record(o) | DrawOp::ClipPath(_, o) | DrawOp::ClipOut(_, o) => visual_rect(o),
+        DrawOp::Filter(f) => Some(f.output_rect()),
+        DrawOp::Shape(s) => Some(s.bounds),
+        // op_bounds leaves room for the pixels at the edges
+        DrawOp::Shadow(_) => op_bounds(op).map(|r| inset(r, 4.)),
+        DrawOp::Path(p, _, false) => {
+            let xs = || p.pts.iter().map(|p| p.x);
+            let ys = || p.pts.iter().map(|p| p.y);
+            (!p.pts.is_empty()).then(|| Rect {
+                left: xs().fold(f32::MAX, f32::min),
+                top: ys().fold(f32::MAX, f32::min),
+                right: xs().fold(f32::MIN, f32::max),
+                bottom: ys().fold(f32::MIN, f32::max),
+            })
+        }
+        op => Some(op_bounds(op).map_or(ANYWHERE, |r| inset(r, 2.))),
+    };
+    ops.iter().filter_map(of).reduce(|a, b| union_rect(&a, &b))
+}
+
+/// What of `ops` can show outside their boxes: glyphs, their shadows and SVG shapes.
+pub fn ink(ops: &[DrawOp]) -> Option<Rect> {
+    let of = |op: &DrawOp| match op {
+        DrawOp::Text(t) => t.bounds().map(|b| {
+            // seen back through a matrix, the masks' whole pixels are a bit larger
+            let e = if t.lin == IDENTITY { 0. } else { 2. };
+            Rect {
+                left: b.left as f32 + e,
+                top: b.top as f32 + e,
+                right: b.right as f32 - e,
+                bottom: b.bottom as f32 - e,
+            }
+        }),
+        DrawOp::Filter(f) => Some(f.output_rect()),
+        DrawOp::Shape(s) => Some(s.bounds),
+        DrawOp::Clip(c, o) => {
+            let r = layerize::intersect(&ink(o)?, &c.rect);
+            (r.right > r.left).then_some(r)
+        }
+        DrawOp::Transform(m, o) => ink(o).map(|r| map_corners(m, &r)),
+        DrawOp::Record(o) => ink(o),
+        DrawOp::Layer(l) => ink(&l.ops),
+        _ => None,
+    };
+    ops.iter().filter_map(of).reduce(|a, b| union_rect(&a, &b))
 }
 
 pub fn fold_alpha(op: &DrawOp, alpha: f32) -> Option<DrawOp> {

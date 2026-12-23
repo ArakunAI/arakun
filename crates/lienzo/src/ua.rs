@@ -62,6 +62,7 @@ fieldset { margin-left: 2px; margin-right: 2px; padding: 0.35em 0.75em 0.625em; 
 legend { padding-left: 2px; padding-right: 2px }
 iframe { border: 2px inset rgb(118, 118, 118) }
 svg { overflow: hidden }
+img, video, canvas { overflow: clip }
 input, textarea, select, button { margin: 0; font: 13.333333px Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-shadow: none; text-align: start; color: black }
 input { display: inline-block; padding: 1px 2px; border: 2px inset rgb(118, 118, 118); background-color: white; white-space: pre }
 input[type="date"], input[type="time"], input[type="month"], input[type="week"], input[type="datetime-local"] { font-family: monospace; padding: 0 0 0 1px }

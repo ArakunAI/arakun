@@ -325,14 +325,9 @@ impl Ring<'_> {
             (within, alpha / within)
         };
         let mut ops = self.group(below, inside, done);
-        if let Some(op) = self.one_dashed_stroke(sides, paint) {
-            ops.push(op);
-            *done = [true; 4];
-        } else {
-            for &i in *sides {
-                ops.extend(self.side(i, paint, done));
-                done[i] = true;
-            }
+        for &i in *sides {
+            ops.extend(self.side(i, paint, done));
+            done[i] = true;
         }
         if layer {
             // the border is the box decoration's own record (a DrawRecordOp without text),
@@ -345,19 +340,6 @@ impl Ring<'_> {
             }))])];
         }
         ops
-    }
-
-    /// Four dashed sides that only differ in where they are cut: hard miters tile the
-    /// ring, so the four strokes add up to one.
-    fn one_dashed_stroke(&self, sides: &[usize], alpha: f32) -> Option<DrawOp> {
-        let first = self.sides[sides[0]];
-        let same = |i: &usize| {
-            let e = self.sides[*i];
-            e.style == first.style && e.width == first.width && e.color == first.color
-        };
-        let dashed = matches!(first.style, LineStyle::Dashed | LineStyle::Dotted);
-        (dashed && sides.len() == 4 && sides.iter().all(|i| same(i) && self.curves(*i)))
-            .then(|| self.centerline(0, with_alpha(first.color, alpha)))
     }
 
     /// Whether the side is painted from the rounded path rather than as a straight one.
