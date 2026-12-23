@@ -16,7 +16,8 @@ fn has_layer(b: &BoxNode) -> bool {
             || s.clip_path.is_some()
             || s.mask.has_image()
             || s.mix_blend_mode.is_some()
-            || s.isolate)
+            || s.isolate
+            || s.will_change.stacks && !s.will_change.transform)
 }
 
 /// Gathers what each block under `root` holds of such inline boxes.

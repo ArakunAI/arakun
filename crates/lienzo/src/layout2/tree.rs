@@ -56,13 +56,18 @@ impl BoxNode {
     /// Whether it is the containing block of the absolutely positioned boxes in it
     /// (LayoutObject::ComputeIsAbsoluteContainer).
     pub fn holds_absolute(&self) -> bool {
-        self.style.position != Position::Static || self.holds_fixed()
+        self.style.position != Position::Static
+            || self.style.will_change.position
+            || self.holds_fixed()
     }
     /// Whether it is the containing block of the fixed boxes in it, instead of the viewport
     /// (LayoutObject::ComputeIsFixedContainer). Transforms don't apply to inline boxes.
     pub fn holds_fixed(&self) -> bool {
         let s = &self.style;
-        s.filter.is_some() || s.backdrop_blur > 0. || s.transform.is_some() && !self.is_inline_box()
+        s.filter.is_some()
+            || s.backdrop_blur > 0.
+            || s.will_change.holds_fixed
+            || (s.transforms() || s.holds_3d() || s.will_change.transform) && !self.is_inline_box()
     }
     /// An inline box, whose content goes on the lines around it.
     pub fn is_inline_box(&self) -> bool {

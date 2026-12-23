@@ -1058,6 +1058,8 @@ pub enum DrawOp {
     Blend(Box<BlendOp>),
     /// save + concat(matrix) + ops + restore (a CSS transform's paint chunk).
     Transform(matrix::Matrix, Vec<DrawOp>),
+    /// A layer of its own seen in space.
+    Projected(Box<ProjectedOp>),
     /// save + clipRRect(difference, anti-aliased) + ops + restore.
     ClipOut(RRect, Vec<DrawOp>),
     /// save + clipPath(anti-aliased) + ops + restore: an SVG clip-path's shape under its
@@ -1106,6 +1108,31 @@ impl ClipPathOp {
             path: as_rect.is_none().then_some(path),
             aa: true,
         }
+    }
+}
+
+/// A cc layer under a 3D transform: its content rasters upright, and its quad draws through
+/// the transform flattened to the plane.
+#[derive(Clone, Debug)]
+pub struct ProjectedOp {
+    /// from the content's space to the one the op is in
+    pub place: crate::transform2::Proj,
+    /// from the content's space to the layer's pixels
+    pub raster: matrix::Matrix,
+    /// the content's visual rect
+    pub bounds: Rect,
+    /// how far along z its middle is, for sorting it among the layers in its space
+    pub depth: f64,
+    pub content: Vec<DrawOp>,
+}
+
+impl ProjectedOp {
+    /// One color all over, which draws as a single quad at any size.
+    fn is_solid(&self) -> bool {
+        matches!(self.content.as_slice(), [DrawOp::Rect(r, p)]
+            if p.shader.is_none() && matches!(p.style, Style::Fill)
+                && r.left <= self.bounds.left && r.top <= self.bounds.top
+                && r.right >= self.bounds.right && r.bottom >= self.bounds.bottom)
     }
 }
 
@@ -1295,6 +1322,17 @@ pub(crate) fn op_bounds(op: &DrawOp) -> Option<Rect> {
                 acc = Some(acc.map_or(b, |a| union_rect(&a, &b)));
             }
             acc?
+        }
+        DrawOp::Projected(p) => {
+            let b = &p.bounds;
+            let [left, top, right, bottom] = p.place.map_box([b.left, b.top, b.right, b.bottom])?;
+            let r = Rect {
+                left,
+                top,
+                right,
+                bottom,
+            };
+            out(&r, 2.)
         }
         DrawOp::Transform(m, ops) => {
             let mut acc: Option<Rect> = None;
@@ -1828,17 +1866,20 @@ fn draw_mapped_backdrop(pix: &mut Pixmap, b: &BackdropOp, m: &matrix::Matrix, ox
 
 /// A bilinear sample of premultiplied pixels at (u, v), transparent outside them.
 fn bilinear(px: &[u32], w: i32, h: i32, u: f32, v: f32) -> u32 {
-    let (u, v) = (u - 0.5, v - 0.5);
-    let (iu, iv) = (u.floor(), v.floor());
-    let (fu, fv) = (u - iu, v - iv);
-    let (iu, iv) = (iu as i32, iv as i32);
-    let texel = |x: i32, y: i32| {
+    bilerp(u - 0.5, v - 0.5, |x, y| {
         if x < 0 || y < 0 || x >= w || y >= h {
             0
         } else {
             px[(y * w + x) as usize]
         }
-    };
+    })
+}
+
+/// The four texels around (u, v), whole coordinates being texel centers, by how near.
+fn bilerp(u: f32, v: f32, texel: impl Fn(i32, i32) -> u32) -> u32 {
+    let (iu, iv) = (u.floor(), v.floor());
+    let (fu, fv) = (u - iu, v - iv);
+    let (iu, iv) = (iu as i32, iv as i32);
     let of = [
         (texel(iu, iv), (1. - fu) * (1. - fv)),
         (texel(iu + 1, iv), fu * (1. - fv)),
@@ -2082,6 +2123,7 @@ fn run(dev: &mut Device, op: &DrawOp, full: IntRect) {
         DrawOp::Mask(m) => mask_layer(dev, m, full),
         DrawOp::Filter(f) => filter_layer(dev, f),
         DrawOp::Transform(m, ops) => transformed(dev, m, ops, full),
+        DrawOp::Projected(p) => projected_layer(dev, p, full),
         DrawOp::Record(ops) => {
             // a nested record plays whole: no r-tree culling inside it
             let culled = std::mem::replace(&mut dev.culled, false);
@@ -2165,6 +2207,127 @@ fn transformed(dev: &mut Device, m: &matrix::Matrix, ops: &[DrawOp], full: IntRe
     (dev.dx, dev.dy, dev.lin) = (c.0[2], c.0[5], c.linear());
     run_all(dev, ops, full);
     (dev.dx, dev.dy, dev.lin) = saved;
+}
+
+/// cc draws a layer this small as one quad, whose edges it anti-aliases; the tiles of a
+/// larger one have none (LayerTreeSettings::max_untiled_layer_size).
+const UNTILED: i32 = 512;
+
+/// The part of a projected layer on one tile: its pixels sampled bilinearly where the
+/// tile's land in it.
+fn projected_layer(dev: &mut Device, p: &ProjectedOp, full: IntRect) {
+    use crate::transform2::Proj;
+    let raster = Proj::from_sk(&p.raster.0);
+    let Some(back) = raster.invert() else { return };
+    let quad = Proj::from_sk(&dev.ctm().0).then(&p.place).then(&back);
+    let Some(inv) = quad.invert() else { return };
+    let layer = round_out(&map_rect(&p.raster, &p.bounds));
+    let Some(area) = dev.clip_bounds().intersect(&dev.keep) else {
+        return;
+    };
+    let boxed = |r: &IntRect| [r.left as f32, r.top as f32, r.right as f32, r.bottom as f32];
+    let rounded = |[l, t, r, b]: [f32; 4], e: f32| {
+        round_out(&Rect {
+            left: l - e,
+            top: t - e,
+            right: r + e,
+            bottom: b + e,
+        })
+    };
+    // the compositor draws the quad on the whole screen, and an edge scanned within one tile
+    // would be cut at its sides, which moves its coverage
+    let mut screen = area;
+    let area = match quad.map_box(boxed(&layer)) {
+        Some(b) => {
+            let b = rounded(b, 1.);
+            screen = b;
+            match b.intersect(&area) {
+                Some(a) => a,
+                None => return,
+            }
+        }
+        None => area,
+    };
+    // what the tile shows of the layer, a pixel around it for the samples; all of it when
+    // the horizon crosses the tile
+    let need = match inv.map_box(boxed(&area)) {
+        Some(b) if quad.map_box(boxed(&layer)).is_some() => {
+            match rounded(b, 1.).intersect(&layer) {
+                Some(n) => n,
+                None => return,
+            }
+        }
+        _ => layer,
+    };
+    let w = need.width();
+    let mut px = vec![0u32; crate::raster::raster_len(w, need.height())];
+    let whole = IntRect::new(0, 0, w, need.height());
+    let mut inner = Device {
+        px: &mut px,
+        stride: w,
+        ox: 0,
+        oy: 0,
+        clip: whole,
+        keep: whole,
+        dx: p.raster.0[2] - need.left as f32,
+        dy: p.raster.0[5] - need.top as f32,
+        lin: p.raster.linear(),
+        out_clip: None,
+        pipe: false,
+        culled: false,
+    };
+    run_all(&mut inner, &p.content, full);
+    let one_quad = p.is_solid() || layer.width() <= UNTILED && layer.height() <= UNTILED;
+    let edges = one_quad
+        .then(|| {
+            let mut path = rrect::rect_path(&Rect {
+                left: layer.left as f32,
+                top: layer.top as f32,
+                right: layer.right as f32,
+                bottom: layer.bottom as f32,
+            });
+            for pt in &mut path.pts {
+                let (x, y) = quad.map(pt.x as f64, pt.y as f64)?;
+                (pt.x, pt.y) = (x as f32, y as f32);
+            }
+            let mut cov = crate::raster::Canvas8::new(screen, 0);
+            crate::raster::fill_path(&path, screen, &mut cov);
+            Some(cov.data)
+        })
+        .flatten();
+    let texel = |x: i32, y: i32| {
+        // samples clamp to the layer (kStrict_SrcRectConstraint)
+        let x = x.clamp(need.left, need.right - 1) - need.left;
+        let y = y.clamp(need.top, need.bottom - 1) - need.top;
+        px[(y * w + x) as usize]
+    };
+    for y in area.top..area.bottom {
+        for x in area.left..area.right {
+            let mut cover = match &edges {
+                Some(e) => e[((y - screen.top) * screen.width() + x - screen.left) as usize] as u32,
+                None => 255,
+            };
+            if cover == 0 {
+                continue;
+            }
+            let Some((u, v)) = inv.map(x as f64 + 0.5, y as f64 + 0.5) else {
+                continue;
+            };
+            let inside = u >= layer.left as f64
+                && u < layer.right as f64
+                && v >= layer.top as f64
+                && v < layer.bottom as f64;
+            if edges.is_none() && !inside {
+                continue;
+            }
+            if let Some(c) = dev.out_clip.as_deref() {
+                cover = filter::div255_accurate(cover * c.coverage(x, y));
+            }
+            let s = bilerp(u as f32 - 0.5, v as f32 - 0.5, texel);
+            let di = ((y + dev.oy) * dev.stride + x + dev.ox) as usize;
+            dev.px[di] = backdrop::lowp_src_over(backdrop::lowp_scale(s, cover), dev.px[di]);
+        }
+    }
 }
 
 /// save + clip + ops + restore on one tile: a rect shrinks the device clip (whole pixels), a

@@ -137,7 +137,7 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
   ```text
   warning: not drawn as asked:
     1 body: font-family: Inter (no such font: add its Google Fonts <link> or an @font-face)
-    1.0.3 div.card, 4 elements: translate: 0 4px (not supported)
+    1.0.3 div.card, 4 elements: columns: 2 (not supported)
     1.2 a.link: outline: 2px auto red (auto is drawn as a solid line)
   ```
 - `shot` renders with lienzo on this machine. A frame's relative asset paths load from the

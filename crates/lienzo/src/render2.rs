@@ -39,6 +39,7 @@ use crate::raster::{IntRect, Rect};
 use crate::style::{Computed, Position, Stylesheet};
 use crate::text2::GlyphMask;
 use crate::transform2;
+use crate::transform2::{Mat4, Proj};
 use crate::value::{self, LineStyle};
 
 /// Sub-resources from the network, cached on disk.
@@ -776,6 +777,9 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         masking: false,
         ctm: Matrix::scale_translate(scale, scale, 0., 0.),
         page_ctm: Matrix::scale_translate(scale, scale, 0., 0.),
+        scene: None,
+        entering: None,
+        tight_text: false,
         time_ms,
         xform: transform2::Affine::I,
         regions: Vec::new(),
@@ -1187,6 +1191,20 @@ fn elements(doc: &scraper::Html) -> Vec<scraper::ElementRef<'_>> {
     out
 }
 
+/// The space a box gives its children: they are seen with its `perspective`, and share its
+/// own space under preserve-3d.
+#[derive(Clone, Copy)]
+struct Scene {
+    node: usize,
+    /// from the space the box paints in to the one its children's layers draw in
+    space: Mat4,
+    /// preserve-3d
+    shared: bool,
+    /// the painter's matrices where those layers draw
+    ctm: Matrix,
+    xform: transform2::Affine,
+}
+
 /// Where a box at (x, y) with transform `m` paints: its offset in the transform's space,
 /// and the transform with the box's rounded offset (LayoutUnit::Round) in it.
 fn placed(x: f32, y: f32, m: &transform2::Affine) -> (f32, f32, transform2::Affine) {
@@ -1376,6 +1394,12 @@ struct Painter<'a> {
     ctm: Matrix,
     /// `ctm` outside every transform: the device scale factor
     page_ctm: Matrix,
+    /// the space the box being painted gives its children
+    scene: Option<Scene>,
+    /// the space a box with preserve-3d is in, on the way to its `layer_content`
+    entering: Option<Scene>,
+    /// `bounds` takes text by its line boxes, without room for ink past them
+    tight_text: bool,
     /// the document time animations are sampled at, in milliseconds
     time_ms: f64,
     /// device space from recorded space (the enclosing transforms)
@@ -1583,7 +1607,9 @@ impl<'a> Painter<'a> {
         }
         if s.opacity < 1.
             || s.filter.is_some()
-            || s.transform.is_some()
+            || s.transforms()
+            || s.holds_3d()
+            || s.will_change.stacks
             || s.clip_path.is_some()
             || s.mask.has_image()
             || s.backdrop_blur > 0.
@@ -1670,7 +1696,8 @@ impl<'a> Painter<'a> {
         };
         let own_effects = hs.opacity < 1.
             || hs.filter.is_some()
-            || hs.transform.is_some()
+            || hs.transforms()
+            || hs.holds_3d()
             || hs.clip_path.is_some()
             || hs.mask.has_image()
             || hs.backdrop_blur > 0.
@@ -1750,6 +1777,9 @@ impl<'a> Painter<'a> {
     /// A stacking context (or a positioned box painted as one): decorations, negative
     /// layers, block backgrounds, inline content, then the other layers.
     fn layer(&mut self, f: &'a Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        if let Some(ops) = self.projected(f, x, y) {
+            return ops;
+        }
         let s = self.style(f.node);
         // LZ_NO_BACKDROP=1 paints backdrop-filter elements as plain layers
         if s.backdrop_blur > 0.
@@ -1810,6 +1840,220 @@ impl<'a> Painter<'a> {
         self.layer_content(f, x, y)
     }
 
+    /// A box seen in space, by its own 3D transform or its parent's: a layer of its own
+    /// (CompositingReason::k3DTransform). None when it stays in its plane.
+    fn projected(&mut self, f: &'a Frag, x: f32, y: f32) -> Option<Vec<DrawOp>> {
+        if f.kind != FragKind::Box || f.node == usize::MAX {
+            return None;
+        }
+        let s = self.style(f.node);
+        let parent = self.tree.boxes[f.node].parent;
+        let scene = self.scene.filter(|c| Some(c.node) == parent);
+        let own = self.transform_3d(f);
+        let turned = scene.is_none() && self.turned_layer(f, own.as_ref());
+        if own.is_none() && !turned && scene.is_none_or(|c| !c.shared) {
+            return None;
+        }
+        let at = Mat4::translate((x + 0.5).floor() as f64, (y + 0.5).floor() as f64)
+            .then(&own.unwrap_or(Mat4::I));
+        let total = scene.map_or(at, |c| c.space.then(&at));
+        // a transform in the plane, seen from straight ahead, draws in place
+        if !turned
+            && own.is_none_or(|m| m.in_plane().is_some())
+            && total.flat() == at.flat()
+            && !(s.backface_hidden && total.shows_back())
+        {
+            return None;
+        }
+        if s.backface_hidden && total.shows_back() {
+            return Some(Vec::new());
+        }
+        let place = total.flat();
+        let (outer_ctm, outer_xform) = (self.ctm, self.xform);
+        let ctm = scene.map_or(outer_ctm, |c| c.ctm);
+        // text ink past its line box would soften the layer's edges: the glyphs say if any is
+        self.tight_text = true;
+        let bounds = self.bounds(f, 0., 0., None);
+        self.tight_text = false;
+        let bounds = bounds?;
+        let mut bounds = Rect {
+            left: bounds.left.floor(),
+            top: bounds.top.floor(),
+            right: bounds.right.ceil(),
+            bottom: bounds.bottom.ceil(),
+        };
+        let mut raster = self.raster_matrix(&ctm, &total, &bounds);
+        if s.will_change.sharp {
+            // MinimumRasterContentsScaleForWillChangeTransform
+            let least = self.page_ctm.0[0];
+            raster =
+                Matrix::scale_translate(raster.0[0].max(least), raster.0[4].max(least), 0., 0.);
+        }
+        let (cx, cy) = (lu(f.w) as f64 / 2., lu(f.h) as f64 / 2.);
+        self.ctm = raster;
+        let xform = scene.map_or(outer_xform, |c| c.xform);
+        self.xform = place.near(cx, cy).map_or(xform, |m| xform.then(&m));
+        if s.keeps_3d() {
+            self.entering = Some(Scene {
+                node: f.node,
+                space: total,
+                shared: true,
+                ctm,
+                xform,
+            });
+        }
+        let content = self.layer_content(f, 0., 0.);
+        (self.ctm, self.xform) = (outer_ctm, outer_xform);
+        if raster == Matrix::I {
+            for op in &content {
+                if let DrawOp::Text(t) = op
+                    && let Some(b) = t.bounds()
+                {
+                    let ink = Rect {
+                        left: b.left as f32,
+                        top: b.top as f32,
+                        right: b.right as f32,
+                        bottom: b.bottom as f32,
+                    };
+                    bounds = paint2::union_rect(&bounds, &ink);
+                }
+            }
+        }
+        let depth = total.depth(cx, cy);
+        let layer = |content: Vec<DrawOp>| {
+            DrawOp::Projected(Box::new(paint2::ProjectedOp {
+                place,
+                raster,
+                bounds,
+                depth,
+                content,
+            }))
+        };
+        if !s.keeps_3d() {
+            return Some(vec![layer(content)]);
+        }
+        // the children in its space are beside it, the farthest first
+        let mut planes: Vec<(f64, DrawOp)> = Vec::new();
+        let mut run = Vec::new();
+        for op in content {
+            if let DrawOp::Projected(p) = op {
+                if !run.is_empty() {
+                    planes.push((depth, layer(std::mem::take(&mut run))));
+                }
+                planes.push((p.depth, DrawOp::Projected(p)));
+            } else {
+                run.push(op);
+            }
+        }
+        if !run.is_empty() {
+            planes.push((depth, layer(run)));
+        }
+        // planes as deep as each other keep the paint order
+        planes.sort_by(|a, b| ((a.0 * 64.).round()).total_cmp(&(b.0 * 64.).round()));
+        Some(planes.into_iter().map(|p| p.1).collect())
+    }
+
+    /// Whether `f` is a compositor layer drawn turned, or smaller than it rasters: its
+    /// pixels are resampled, where a box without a layer is drawn through the matrix.
+    fn turned_layer(&self, f: &Frag, own: Option<&Mat4>) -> bool {
+        let s = self.style(f.node);
+        if !s.composited() || self.tree.boxes[f.node].is_inline_box() {
+            return false;
+        }
+        let place = own.map_or(Proj::from_sk(&Matrix::I.0), |m| m.flat());
+        let Some(m) = Proj::from_sk(&self.ctm.0).then(&place).affine() else {
+            return false;
+        };
+        let least = self.page_ctm.0[0] as f64 * (1. - 1e-4);
+        m.b.abs() > 1e-6
+            || m.c.abs() > 1e-6
+            || s.will_change.sharp && (m.a.abs() < least || m.d.abs() < least)
+    }
+
+    /// LayerImpl::GetIdealContentsScale: the pixels a layer under `total` rasters at.
+    fn raster_matrix(&self, ctm: &Matrix, space: &Mat4, bounds: &Rect) -> Matrix {
+        let total = Proj::from_sk(&ctm.0).then(&space.flat());
+        if let Some(m) = total.affine() {
+            // TryComputeTransform2dScaleComponents: how long each axis is, along z too
+            let z = ctm.map_radius(1.) as f64;
+            let [_, _, third, w] = space.0;
+            let (zx, zy) = (z * third[0] / w[3], z * third[1] / w[3]);
+            let x = (m.a * m.a + m.b * m.b + zx * zx).sqrt() as f32;
+            let y = (m.c * m.c + m.d * m.d + zy * zy).sqrt() as f32;
+            if x > 0. && y > 0. {
+                return Matrix::scale_translate(x, y, 0., 0.);
+            }
+        }
+        let page = self.page_ctm.0[0];
+        // ComputeApproximateMaxScale, at most five tiles a side, rounded
+        let (l, t) = (bounds.left, bounds.top);
+        let scale = total
+            .map_box([l, t, l + 1., t + 1.])
+            .map_or(page, |[l, t, r, b]| (r - l).max(b - t));
+        let most = |side: f32| (256. - 2.) * 5. / side.max(1.);
+        let most = most(bounds.right - l).min(most(bounds.bottom - t));
+        let scale = scale.min(most).round().max(page);
+        Matrix::scale_translate(scale, scale, 0., 0.)
+    }
+
+    /// The space `f`, painted at (x, y), gives its children.
+    fn scene_of(&mut self, f: &Frag, x: f32, y: f32) -> Option<Scene> {
+        let entering = self.entering.take().filter(|c| c.node == f.node);
+        if f.node == usize::MAX || f.kind != FragKind::Box {
+            return None;
+        }
+        let s = self.style(f.node);
+        let mut scene = entering.unwrap_or(Scene {
+            node: f.node,
+            space: Mat4::I,
+            shared: s.keeps_3d(),
+            ctm: self.ctm,
+            xform: self.xform,
+        });
+        if let Some(d) = s.perspective {
+            scene.space = scene.space.then(&self.eye(f, x, y, d));
+        }
+        s.holds_3d().then_some(scene)
+    }
+
+    /// The `perspective` of `f`, painted at (x, y), about its perspective-origin.
+    fn eye(&self, f: &Frag, x: f32, y: f32, depth: f32) -> Mat4 {
+        let s = self.style(f.node);
+        let (w, h) = (lu(f.w), lu(f.h));
+        let (ox, oy) = transform2::origin(s.perspective_origin.as_deref(), w, h, s.font_size);
+        Mat4::perspective(depth as f64).about(ox + x as f64, oy + y as f64)
+    }
+
+    /// `transform` with the third dimension.
+    fn transform_3d(&self, f: &Frag) -> Option<Mat4> {
+        let s = self.style(f.node);
+        let (w, h) = (lu(f.w), lu(f.h));
+        let m = transform2::parse_3d(&s.transform_list()?, w, h, s.font_size)?;
+        let toks = s.transform_origin.as_deref().map(crate::value::tokens);
+        let (ox, oy) = transform2::origin(s.transform_origin.as_deref(), w, h, s.font_size);
+        let z = toks
+            .as_deref()
+            .and_then(|t| crate::value::parse_len(t.get(2)?, s.font_size))
+            .map_or(0., |l| l.px_or(0.) as f64);
+        let along = |z: f64| {
+            let mut m = Mat4::I;
+            m.0[2][3] = z;
+            m
+        };
+        Some(along(z).then(&m).then(&along(-z)).about(ox, oy))
+    }
+
+    /// How `f` at (x, y) shows in the space of the box around it, which gives it `space`,
+    /// when it is out of its plane.
+    fn seen(&self, space: Option<Mat4>, f: &Frag, x: f32, y: f32) -> Option<Proj> {
+        if f.kind != FragKind::Box || f.node == usize::MAX {
+            return None;
+        }
+        let own = self.transform_3d(f).filter(|m| m.in_plane().is_none())?;
+        let at = Mat4::translate((x + 0.5).floor() as f64, (y + 0.5).floor() as f64).then(&own);
+        Some(space.map_or(at, |s| s.then(&at)).flat())
+    }
+
     /// The box's `transform` about its transform-origin, in its border box's space.
     fn transform(&self, f: &Frag) -> Option<transform2::Affine> {
         if f.kind == FragKind::InlineLayer {
@@ -1817,7 +2061,7 @@ impl<'a> Painter<'a> {
         }
         let s = self.style(f.node);
         let (w, h) = (lu(f.w), lu(f.h));
-        let m = transform2::parse(s.transform.as_deref()?, w, h, s.font_size)?;
+        let m = transform2::parse(&s.transform_list()?, w, h, s.font_size)?;
         let (ox, oy) = transform2::origin(s.transform_origin.as_deref(), w, h, s.font_size);
         Some(transform2::about_origin(&m, ox, oy))
     }
@@ -1844,9 +2088,12 @@ impl<'a> Painter<'a> {
     }
 
     fn layer_content(&mut self, f: &'a Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        let scene = self.scene_of(f, x, y);
+        let outer_scene = std::mem::replace(&mut self.scene, scene);
         let mut ops = self.decorations(f, x, y);
         let (below, above) = self.context_chunks(f, x, y);
         let outline = self.outline(f, x, y);
+        self.scene = outer_scene;
         let ops_of = |chunks: Vec<Chunk>| chunks.into_iter().flat_map(|c| c.ops);
         if outline.is_empty() {
             let content = ops_of(below).chain(ops_of(above)).collect();
@@ -2020,7 +2267,26 @@ impl<'a> Painter<'a> {
     /// A z-ordered layer's visual rect in the context's space (through its own transform),
     /// clipped by the overflow clips above it.
     fn chunk_bounds(&mut self, f: &Frag, x: f32, y: f32, clips: &[(&Frag, f32, f32)]) -> Rect {
+        let parent = self.tree.boxes[f.node].parent;
+        let scene = self.scene.filter(|c| Some(c.node) == parent);
+        let seen = self.seen(scene.map(|c| c.space), f, x, y);
         let mut b = match self.transform(f) {
+            _ if seen.is_some() => {
+                let b = self.bounds(f, 0., 0., None).unwrap_or(EMPTY);
+                let page = Rect {
+                    left: 0.,
+                    top: 0.,
+                    right: self.vw as f32,
+                    bottom: self.vh as f32,
+                };
+                seen.and_then(|p| p.map_box([b.left, b.top, b.right, b.bottom]))
+                    .map_or(page, |[left, top, right, bottom]| Rect {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    })
+            }
             Some(m) => match self.bounds(f, 0., 0., None) {
                 Some(b) => {
                     let t = transform2::Affine::translate(
@@ -2080,10 +2346,12 @@ impl<'a> Painter<'a> {
         let has_z = !s.z_auto && (s.position != Position::Static || self.is_item(n));
         b.parent.is_none()
             || has_z
+            || matches!(s.position, Position::Fixed | Position::Sticky)
             || s.isolate
+            || s.will_change.stacks && !(s.will_change.transform && b.is_inline_box())
             || s.opacity < 1.
             || s.filter.is_some()
-            || s.transform.is_some() && !b.is_inline_box()
+            || (s.transforms() || s.holds_3d()) && !b.is_inline_box()
             || s.clip_path.is_some()
             || s.mask.has_image()
             || s.backdrop_blur > 0.
@@ -2788,13 +3056,15 @@ impl<'a> Painter<'a> {
             // IsCandidateForOpaquenessTest: no paint layer, visible, not empty
             let layer = cs.position != Position::Static
                 || cs.opacity < 1.
-                || cs.transform.is_some()
+                || cs.transforms()
+                || cs.holds_3d()
                 || cs.filter.is_some()
                 || cs.clip_path.is_some()
                 || cs.mask.has_image()
                 || cs.mix_blend_mode.is_some()
                 || cs.backdrop_blur > 0.
                 || cs.isolate
+                || cs.will_change.stacks
                 || cs.clips();
             if layer || cs.visibility_hidden || c.w.0 == 0 || c.h.0 == 0 {
                 continue;
@@ -3063,11 +3333,12 @@ impl<'a> Painter<'a> {
             }
         } else if f.kind == FragKind::Text {
             // glyph ink overflows the text box a little
+            let e = if self.tight_text { 0. } else { 2. };
             r = Rect {
-                left: r.left - 2.,
-                top: r.top - 2.,
-                right: r.right + 2.,
-                bottom: r.bottom + 2.,
+                left: r.left - e,
+                top: r.top - e,
+                right: r.right + e,
+                bottom: r.bottom + e,
             };
         }
         let mut acc = union(acc, r);
@@ -3082,8 +3353,27 @@ impl<'a> Painter<'a> {
             };
             acc = union(acc, b);
         }
+        let eye = (f.node != usize::MAX && f.kind == FragKind::Box)
+            .then(|| self.style(f.node).perspective)
+            .flatten()
+            .map(|d| self.eye(f, x, y, d));
         for k in &f.kids {
             let (kx, ky) = (x + lu(k.x), y + lu(k.y));
+            if let Some(p) = self.seen(eye, &k.frag, kx, ky) {
+                if let Some(b) = self.bounds(&k.frag, 0., 0., None)
+                    && let Some([left, top, right, bottom]) =
+                        p.map_box([b.left, b.top, b.right, b.bottom])
+                {
+                    let r = Rect {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    };
+                    acc = union(acc, r);
+                }
+                continue;
+            }
             match (k.frag.node != usize::MAX && k.frag.kind == FragKind::Box)
                 .then(|| self.transform(&k.frag))
                 .flatten()

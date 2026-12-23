@@ -46,7 +46,7 @@ fn of_html(html: &str, w: f64, h: f64) -> Vec<Undrawn> {
 }
 
 impl Undrawn {
-    /// `1.0.3 div.card, 4 elements: translate: 4px (not supported)`.
+    /// `1.0.3 div.card, 4 elements: columns: 2 (not supported)`.
     fn line(&self) -> String {
         let place = match &self.element {
             Some((path, label)) if self.what.count > 1 => {
@@ -135,14 +135,14 @@ mod tests {
 
     #[test]
     fn names_the_element_and_counts_the_rest() {
-        let html = "<style>.card{translate:4px} .a{&:first-child{top:0}}</style>\
+        let html = "<style>.card{columns:2} .a{&:first-child{top:0}}</style>\
                     <div class='card big'>a</div><div class=card>b</div>\
                     <p id=x style='border-image:linear-gradient(red,blue) 1'>c</p>";
         assert_eq!(
             lines(&of_html(html, 400., 300.)),
             [
                 ".a { &:first-child } (nested rules are not read)",
-                "1.0 div.card.big, 2 elements: translate: 4px (not supported)",
+                "1.0 div.card.big, 2 elements: columns: 2 (not supported)",
                 "1.2 p#x: border-image: linear-gradient(red,blue) 1 (not supported)",
             ]
         );
@@ -153,16 +153,16 @@ mod tests {
     #[test]
     fn an_edit_warns_only_about_what_it_brings() {
         let before = "<p style='zoom:2'>x</p>";
-        let after = "<p style='zoom:2'>x</p><p style='rotate:3deg'>y</p>";
+        let after = "<p style='zoom:2'>x</p><p style='columns:3'>y</p>";
         let old = of_html(before, 100., 100.);
         let new = added(&old, of_html(after, 100., 100.));
-        assert_eq!(lines(&new), ["1.1 p: rotate: 3deg (not supported)"]);
+        assert_eq!(lines(&new), ["1.1 p: columns: 3 (not supported)"]);
         check_edit(before, before, 100., 100., true).unwrap();
         let Err(Fail::Msg(m)) = check_edit(before, after, 100., 100., true) else {
             panic!("--strict let it through");
         };
         assert!(m.starts_with("nothing changed, --strict: "), "{m}");
-        assert!(m.contains("rotate: 3deg"), "{m}");
+        assert!(m.contains("columns: 3"), "{m}");
     }
 
     #[test]
