@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud environment screens</title>
+<meta name="description" content="Mockups of previews, checkpoints, allowed hosts and the list of commands an agent ran, on the desktop and the phone. Not approved yet.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 13px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 48px 0 4px; }
+  p.lead { font-size: 15px; color: var(--mute); max-width: 70ch; margin: 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 32px 28px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { margin-top: 10px; color: var(--mute); } figcaption b { display: block; color: var(--ink); }
+  .win { background: var(--sheet); border: 1px solid var(--border); border-radius: 14px; padding: 20px; color: var(--text); }
+  .hd { display: flex; gap: 14px; align-items: center; } .ic { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
+  .nm { font-size: 20px; } .st { margin-left: 8px; } .dot { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--faint); margin-right: 6px; } .dot.ok { background: #3fb950; }
+  .h { font-size: 14px; font-weight: 600; margin: 20px 0 8px; } .h span { font-weight: 400; font-size: 12px; color: var(--subtle); margin-left: 8px; }
+  .card { border: 1px solid var(--b-subtle); border-radius: 12px; padding: 4px 14px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 10px 0; } .row + .row, .row + .cmd, .cmd + .cmd { border-top: 1px solid var(--b-subtle); }
+  .grow { flex: 1; min-width: 0; } .t { font-weight: 500; } .soft .t { color: var(--subtle); font-weight: 400; } .s { font-size: 12px; color: var(--subtle); } .pad { padding-bottom: 10px; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 4px 11px; font-weight: 500; white-space: nowrap; } .btn.ghost { border-color: transparent; padding: 4px 7px; } .btn.main { background: var(--text); color: var(--bg); } .btn.off { opacity: .4; }
+  .field { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--sunk); } .field i { font-style: normal; color: var(--subtle); margin-right: 6px; } .ph2 { color: var(--faint); }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--b-strong); position: relative; } .sw::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 9px; background: var(--text); top: 2px; left: 2px; } .sw.on { background: var(--accent); } .sw.on::after { left: 14px; background: var(--on-accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px; } .chips span { font: 12px/1 "Geist Mono", ui-monospace, monospace; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; } .chips .add { color: var(--subtle); border-style: dashed; }
+  .tabs { display: flex; gap: 4px; background: var(--raised); border-radius: 8px; padding: 3px; } .tabs span { padding: 4px 11px; border-radius: 6px; color: var(--subtle); } .tabs .on { background: var(--b-subtle); color: var(--text); }
+  .cmd { display: flex; gap: 10px; padding: 9px 0; } .cmd code { font: 12px/1.4 "Geist Mono", ui-monospace, monospace; } .mk { width: 14px; font-weight: 700; } .mk.ok { color: var(--add); } .mk.bad { color: var(--error); } .mk.un { color: var(--accent-ink); }
+  .phone { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 30px; padding: 26px 18px; font-size: 15px; } .phone .s { font-size: 13px; } .phone .btn { padding: 9px 14px; } .phone .big { font-size: 26px; font-weight: 600; } .phone .row { padding: 13px 0; } .chev { color: var(--faint); }
+  ul { color: var(--mute); max-width: 74ch; padding-left: 18px; } ul b { color: var(--ink); }
+</style>
+<main>
+<h1>Cloud environment screens</h1>
+<p class="lead">Where previews, checkpoints, allowed hosts and the list of commands go. Mockups with made-up data, not approved yet (#3169, #3170).</p>
+<h2>The environment’s page</h2>
+<p class="lead">Computers, with a cloud environment picked in the list. The card in the list keeps Wake, Stop, Remove and Sleep after.</p>
+<div class="grid">
+<figure style="width:460px"><div class="win"><div class="hd"><div class="ic">☁</div><div><b class="nm">Cloud</b> <span class="st"><i class="dot ok"></i>Awake</span><div class="s">Your cloud environment</div></div></div><div class="h">Preview<span>a web server that runs here</span></div><div class="card"><div class="row"><div class="grow"><div class="field"><i>Port</i> 5173</div></div><span class="btn ">Open</span></div><div class="s pad">Only you can open it. The server must listen on 0.0.0.0.</div></div><div class="h">Checkpoints<span>2 of 5</span></div><div class="card"><div class="row "><div class="grow"><div class="t">Before the refactor</div><div class="s">Today 14:10 · 73 MB</div></div><span class="btn ">Restore</span><span class="btn ghost">Fork</span><span class="btn ghost">⋯</span></div><div class="row "><div class="grow"><div class="t">Login works</div><div class="s">Yesterday 18:42 · 71 MB</div></div><span class="btn ">Restore</span><span class="btn ghost">Fork</span><span class="btn ghost">⋯</span></div><div class="row soft"><div class="grow"><div class="t">Before the last restore</div><div class="s">Today 15:02 · kept until the next one</div></div><span class="btn ">Restore</span><span class="btn ghost">Fork</span><span class="btn ghost">⋯</span></div><div class="row"><div class="grow"><div class="field ph2">Name this checkpoint</div></div><span class="btn ">Save</span></div></div><div class="h">Network<span></span></div><div class="card"><div class="row "><div class="grow"><div class="t">Only these hosts</div><div class="s">Agents get an error at any other host.</div></div><span class="sw on"></span></div><div class="chips"><span>api.stripe.com ×</span><span>*.example.com ×</span><span class="add">Add a host</span></div><div class="s pad">GitHub, npm and the agents’ own services always work.</div></div></div><figcaption><b>Awake</b>Open shows the preview in a browser tab in Arakun. Fork makes a new cloud environment and picks it.</figcaption></figure>
+<figure style="width:460px"><div class="win"><div class="hd"><div class="ic">☁</div><div><b class="nm">Cloud</b> <span class="st"><i class="dot "></i>Asleep</span><div class="s">Your cloud environment</div></div></div><div class="h">Preview<span>a web server that runs here</span></div><div class="card"><div class="row"><div class="grow s">Wake it to open a server that runs here.</div><span class="btn ">Wake</span></div></div><div class="h">Checkpoints<span>0 of 5</span></div><div class="card"><div class="s" style="padding:10px 0 0">Keep the files as they are now, to go back to or to start another cloud environment from.</div><div class="row"><div class="grow"><div class="field ph2">Name this checkpoint</div></div><span class="btn ">Save</span></div></div><div class="h">Network<span></span></div><div class="card"><div class="row "><div class="grow"><div class="t">Only these hosts</div><div class="s">Off: agents reach any website.</div></div><span class="sw"></span></div></div></div><figcaption><b>Asleep, and nothing kept yet</b>A checkpoint also works while it sleeps.</figcaption></figure>
+</div>
+<h2>Restore, and when it cannot</h2>
+<div class="grid">
+<figure style="width:360px"><div class="win"><div class="h" style="margin-top:0">Restore Before the refactor?</div><p class="s" style="margin:0 0 10px">Cloud goes to sleep and starts again with the files of today 14:10. The files it has now are kept, so you can go back.</p><p class="s" style="margin:0 0 14px">Installed packages go, Arakun’s list of sessions there starts empty, and you sign in to your plan again.</p><div style="display:flex;gap:6px;justify-content:flex-end"><span class="btn ghost">Keep</span><span class="btn main">Restore</span></div></div><figcaption><b>Asks first</b>It names what does not come back.</figcaption></figure>
+<figure style="width:360px"><div class="win"><div class="card"><div class="row "><div class="grow"><div class="t">Login works</div><div class="s">Yesterday 18:42 · 71 MB</div></div><span class="btn off">Restore</span><span class="btn ghost">Fork</span></div></div><p class="s" style="margin:10px 0 0;color:var(--accent-ink)">An agent is working. Wait until it is done, or stop it, then try again.</p></div><figcaption><b>An agent is working</b>Restore and Save wait. Fork still works.</figcaption></figure>
+</div>
+<h2>Commands an agent ran</h2>
+<p class="lead">On top of Changes, for every session, not only in the cloud. Failed ones come first; one without an exit code never shows as passed. A click goes to it in the session.</p>
+<div class="grid">
+<figure style="width:340px"><div class="win"><div class="tabs"><span>Sessions</span><span>Explorer</span><span class="on">Changes</span></div><div class="h sm">Commands<span>5 · 1 failed · 1 unknown</span></div><div class="card"><div class="cmd"><span class="mk bad">✕</span><div class="grow"><code>cargo test --locked servers</code><div class="s">exit 101 · 48 s · ~/arakun</div></div></div><div class="cmd"><span class="mk ok">✓</span><div class="grow"><code>cargo clippy --all-targets</code><div class="s">exit 0 · 31 s · ~/arakun</div></div></div><div class="cmd"><span class="mk un">?</span><div class="grow"><code>npm run build:web</code><div class="s">no exit code from the agent · ~/arakun/mobile</div></div></div><div class="cmd"><span class="mk ok">✓</span><div class="grow"><code>npm test</code><div class="s">exit 0 · 12 s · ~/arakun/mobile</div></div></div><div class="cmd"><span class="mk ok">✓</span><div class="grow"><code>git status --short</code><div class="s">exit 0 · 1 s · ~/arakun</div></div></div></div><div class="h sm">Files<span>4 changed</span></div><div class="card"><div class="row "><div class="grow"><div class="t">servers_view.rs</div><div class="s"><span style="color:var(--add)">+84</span> <span style="color:var(--del)">−12</span></div></div></div></div></div><figcaption><b>In the Changes panel</b>Hidden while no command has finished.</figcaption></figure>
+</div>
+<h2>On the phone</h2>
+<div class="grid">
+<figure style="width:300px"><div class="phone"><div class="big">Cloud</div><div class="s"><i class="dot ok"></i>Awake</div><div style="height:12px"></div><div class="row "><div class="grow"><div class="t">Open a preview</div><div class="s">Port 5173</div></div><span class="chev">›</span></div><div class="row "><div class="grow"><div class="t">Checkpoints</div><div class="s">2 of 5</div></div><span class="chev">›</span></div><div class="row "><div class="grow"><div class="t">Network</div><div class="s">Only 2 hosts</div></div><span class="chev">›</span></div><div class="row "><div class="grow"><div class="t">Sleep after</div><div class="s">2 hours</div></div><span class="chev">›</span></div><div style="display:flex;gap:8px;margin-top:14px"><span class="btn ">Stop</span><span class="btn ghost">Remove</span></div></div><figcaption><b>Computers › Cloud</b>The environment gets a screen of its own.</figcaption></figure>
+<figure style="width:300px"><div class="phone"><div class="big">Checkpoints</div><div class="s">2 of 5</div><div style="height:12px"></div><div class="row "><div class="grow"><div class="t">Before the refactor</div><div class="s">Today 14:10 · 73 MB</div></div><span class="chev">⋯</span></div><div class="row "><div class="grow"><div class="t">Login works</div><div class="s">Yesterday 18:42 · 71 MB</div></div><span class="chev">⋯</span></div><div class="row soft"><div class="grow"><div class="t">Before the last restore</div><div class="s">Today 15:02</div></div><span class="chev">⋯</span></div><div style="margin-top:14px"><span class="btn main">Save a checkpoint</span></div></div><figcaption><b>Checkpoints</b>⋯ has Restore, Fork and Remove.</figcaption></figure>
+</div>
+<h2>Decided against</h2>
+<ul><li><b>More in the card in the list:</b> it is 280 points wide and already holds five things.</li><li><b>Finding open ports by itself:</b> the Worker cannot see them. The last port used is filled in.</li><li><b>A link to share a preview:</b> only the owner can open one (ADR 0011).</li></ul>
+</main>
+</html>
