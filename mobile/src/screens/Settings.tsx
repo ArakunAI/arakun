@@ -11,6 +11,7 @@ import { AccountError, type AccountClient, type SessionToken } from "../account/
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { device } from "../account/useSignIn";
 import { agoText, clock } from "../lib/format";
+import { liveAllowed, setLiveWanted, useLiveWanted } from "../live/start";
 import { permission, turnOff, turnOn, wanted } from "../push/register";
 import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
 import { LinkContext, useLink } from "../lib/link";
@@ -121,6 +122,32 @@ function PhoneNotices({ notifying }: { notifying: boolean }) {
   );
 }
 
+/** Whether working sessions show in a Live Activity. The system has a switch of its own, which wins. */
+function LiveActivitySwitch() {
+  const want = useLiveWanted();
+  const { demo } = useAccount();
+  const allowed = liveAllowed();
+  if (want === undefined || allowed === null || demo) return null;
+  const set = (on: boolean) => {
+    if (on && !allowed) {
+      Alert.alert("Live Activities are off for Arakun", "Turn them on in this phone's settings, then try again.", [
+        { text: "Cancel", style: "cancel" },
+        { text: "Open settings", onPress: () => void Linking.openSettings() },
+      ]);
+    }
+    void setLiveWanted(on);
+  };
+  return (
+    <Toggle
+      icon="activity01"
+      title="Live Activity"
+      detail={allowed ? "Working sessions on the Lock Screen and in the Dynamic Island." : "Off in this phone's settings."}
+      on={want && allowed}
+      onChange={set}
+    />
+  );
+}
+
 /** Which notices the computer sends this phone; the computer keeps the choice. */
 function NoticeSettings({ computers }: { computers: number }) {
   const link = useContext(LinkContext);
@@ -155,6 +182,7 @@ function NoticeSettings({ computers }: { computers: number }) {
     <>
       <Group label="Notifications">
         {Platform.OS !== "web" ? <PhoneNotices notifying={!!me.notifying} /> : <BrowserNotices />}
+        {me.live === undefined ? null : <LiveActivitySwitch />}
         {computers > 1 && host ? <Row icon="computer" title="From one computer" detail={`Notifications come only from the computer opened last, ${host}.`} /> : null}
         <Toggle icon="tick02" title="Turn finished" detail="When an agent is done and waits for you." on={notices.done} onChange={(on) => set({ done: on })} />
         <Toggle icon="help-circle" title="Needs permission or answer" detail="When an agent asks to run a tool or asks you a question." on={notices.input} onChange={(on) => set({ input: on })} />

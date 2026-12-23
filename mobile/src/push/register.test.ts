@@ -43,6 +43,11 @@ describe("where the account host takes notices", () => {
     expect(endpoint("https://app.arakun.ai/", { type: "ios", data: "00ab" }, true)).toBe("https://app.arakun.ai/push/v1/apns-sandbox/00ab");
   });
 
+  it("has a route of its own for a Live Activity's token", () => {
+    expect(endpoint("https://app.arakun.ai", { type: "live", data: "00AB" }, false)).toBe("https://app.arakun.ai/push/v1/apns-live/00ab");
+    expect(endpoint("https://app.arakun.ai", { type: "live", data: "00ab" }, true)).toBe("https://app.arakun.ai/push/v1/apns-live-sandbox/00ab");
+  });
+
   it("names the FCM token as one path part", () => {
     expect(endpoint("https://app.arakun.ai", { type: "android", data: "a:b/c" }, true)).toBe("https://app.arakun.ai/push/v1/fcm/a%3Ab%2Fc");
   });

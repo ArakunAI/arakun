@@ -52,6 +52,8 @@ mobile/
   src/widgets/          what the phone's widgets draw: the feed that writes the list
                         while the app runs (feed.ts), and a notice applied to it with
                         the app closed (patch.ts)
+  src/live/             the iPhone's Live Activity: when one starts, and telling the
+                        computer where to push its updates; targets/widget draws it
   wear/                 the Wear OS app (Kotlin, Compose for Wear OS), a Gradle module
                         that plugins/wear.js adds to the generated Android project
   modules/crash/        the native crash filter: what of a native crash report may
