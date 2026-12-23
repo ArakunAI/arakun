@@ -41,7 +41,8 @@ import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
-import { HELD, R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy";
+import { R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy";
+import { asMachine, hostsOf, MIN_SERVER, noteHost, startCommand, sweepHosts, trustsStore } from "../src/cloud_egress";
 import { SandboxBackupError } from "@cloudflare/sandbox";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
 import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
@@ -100,6 +101,9 @@ class FakeBox implements Box {
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
   async interceptOutboundHttp(): Promise<void> {}
+  async interceptAllOutboundHttp(binding: Fetcher): Promise<void> {
+    this.intercepts.push({ host: "http", binding, startsBefore: this.starts.length });
+  }
   async interceptOutboundHttps(addr: string, binding: Fetcher): Promise<void> {
     this.intercepts.push({ host: addr, binding, startsBefore: this.starts.length });
   }
@@ -187,11 +191,12 @@ async function withLife<T>(
   body: (life: MachineLife, storage: DurableObjectStorage) => Promise<T>,
   git?: GitHandler,
   copies?: Copies,
+  web?: (m: MachineRecord) => Fetcher,
 ): Promise<T> {
   const ns = env.CLOUD_MACHINE!;
   const stub = ns.get(ns.idFromName(m.label));
   return runInDurableObject(stub, async (_instance, state) => {
-    const life = new MachineLife(state.storage, box, env, git, copies);
+    const life = new MachineLife(state.storage, box, env, git, copies, web);
     if (!(await life.record())) await life.create(m);
     return body(life, state.storage);
   });
@@ -2032,6 +2037,9 @@ class FakeCopies implements Copies {
   onSave: ((signal: AbortSignal) => Promise<void>) | null = null;
   constructor(private readonly box: FakeBox) {}
 
+  async route(): Promise<void> {
+    this.box.intercepts.push({ host: "copies", binding: null as unknown as Fetcher, startsBefore: this.box.starts.length });
+  }
   async save(_box: unknown, _label: string, signal: AbortSignal): Promise<Copy> {
     // The sign-ins and the agents are gone by now, and nothing is snapshotted yet.
     expect(this.box.execs.at(-1)!.cmd).toEqual([MODEL_ENV, "forget"]);
@@ -2084,7 +2092,7 @@ describe("the copy of a machine's files", () => {
       await life.sleep("test");
       box.images = { [IMAGE]: "registry.test/server@sha256:two" };
       await life.wake();
-      expect(box.starts.at(-1)).toMatchObject({ image: "registry.test/server@sha256:two", entrypoint: HELD });
+      expect(box.starts.at(-1)).toMatchObject({ image: "registry.test/server@sha256:two", entrypoint: startCommand(false, true) });
       expect(copies.restored).toEqual(copies.saved);
       expect(released(box)).toBe(true);
     }, undefined, copies);
@@ -2184,5 +2192,94 @@ describe("the copy of a machine's files", () => {
     expect(await keys()).toEqual([`${made.label}/kept-home.tar.zst`, `${made.label}/kept-work.tar.zst`]);
     expect((await call("DELETE", `/cloud/machines/${made.label}`, as(who.session))).status).toBe(204);
     expect(await keys()).toEqual([]);
+  });
+});
+
+describe("what a machine can reach", () => {
+  const web = {} as Fetcher;
+  /// The Worker names the release a fresh disk gets.
+  async function naming<T>(version: string, body: () => Promise<T>): Promise<T> {
+    const before = env.CLOUD_SERVER_VERSION;
+    env.CLOUD_SERVER_VERSION = version;
+    try {
+      return await body();
+    } finally {
+      env.CLOUD_SERVER_VERSION = before;
+    }
+  }
+
+  it("is the web only, through the Worker, once its server trusts the store", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    await naming(MIN_SERVER, () =>
+      withLife(m, box, async (life) => {
+        box.update = JSON.stringify({ server: MIN_SERVER, error: null });
+        await life.wake();
+        expect(box.starts[0]).toMatchObject({ enableInternet: false, entrypoint: startCommand(true, false) });
+        // HTTPS before the start, so the entrypoint finds the certificate; the
+        // copies' host before all of HTTP, which would take it.
+        expect(box.intercepts.map((i) => [i.host, i.startsBefore])).toEqual([["*", 0], ["copies", 1], ["http", 1]]);
+        await life.sleep("test");
+        await life.wake();
+        expect(box.starts[1]).toMatchObject({ enableInternet: false, containerSnapshot: { id: "snap-1" } });
+      }, undefined, new FakeCopies(box), () => web),
+    );
+  });
+
+  it("stays open while the server on its disk is older, which would lose the relay", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    await naming("v0.48.0", () =>
+      withLife(m, box, async (life) => {
+        box.update = JSON.stringify({ server: "v0.48.0", error: null });
+        await life.wake();
+        await life.sleep("test");
+        // The Worker names a newer one; this start still runs what the disk has.
+        env.CLOUD_SERVER_VERSION = MIN_SERVER;
+        await life.wake();
+        expect(box.starts.map((s) => s.enableInternet)).toEqual([true, true]);
+        expect(box.starts.map((s) => s.entrypoint)).toEqual([undefined, undefined]);
+        expect(box.intercepts).toEqual([]);
+        await life.sleep("test");
+        box.update = JSON.stringify({ server: MIN_SERVER, error: null });
+        await life.wake();
+        await life.sleep("test");
+        await life.wake();
+        expect(box.starts.at(-1)!.enableInternet).toBe(false);
+      }, undefined, undefined, () => web),
+    );
+  });
+
+  it("goes by the release, not by its text", () => {
+    expect([MIN_SERVER, "v0.50.0", "v0.100.0", "v1.0.0"].every(trustsStore)).toBe(true);
+    expect(["v0.48.9", "v0.9.0", "0.50.0", "", null, undefined].some(trustsStore)).toBe(false);
+  });
+
+  it("names the machine as the client, whatever the container says it is", () => {
+    const given = new Request("https://app.arakun.dev/x", { method: "POST", body: "b", headers: { "CF-Connecting-IP": "1.2.3.4", "CF-IPCountry": "XX", "X-Forwarded-For": "1.2.3.4", Authorization: "Bearer t" } });
+    const sent = asMachine(given, "label");
+    expect(Object.fromEntries(sent.headers)).toMatchObject({ "cf-connecting-ip": "cloud-label", authorization: "Bearer t" });
+    expect(sent.headers.has("cf-ipcountry") || sent.headers.has("x-forwarded-for")).toBe(false);
+    expect(sent.method).toBe("POST");
+  });
+
+  it("keeps the hosts for the owner, by day, for 30 days and until it is removed", async () => {
+    const who = await owner();
+    const { label } = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+    await noteHost(env, label, "example.com");
+    await noteHost(env, label, "example.com");
+    await noteHost(env, label, "a.test");
+    const day = new Date().toISOString().slice(0, 10);
+    const read = await call("GET", `/cloud/machines/${label}/hosts`, as(who.session));
+    expect(await read.json()).toEqual([{ day, hosts: ["a.test", "example.com"] }]);
+    const other = await owner();
+    expect((await call("GET", `/cloud/machines/${label}/hosts`, as(other.session))).status).toBe(404);
+    const n = Math.floor(Date.now() / 86_400_000);
+    await env.DB.prepare("INSERT INTO cloud_hosts (label, day, host) VALUES (?1, ?2, 'old'), (?1, ?3, 'kept'), ('gone', ?4, 'x')").bind(label, n - 30, n - 29, n).run();
+    await sweepHosts(env);
+    expect((await hostsOf(env, label)).flatMap((d) => d.hosts)).toEqual(["a.test", "example.com", "kept"]);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_hosts WHERE label = 'gone'").first<number>("n")).toBe(0);
+    await call("DELETE", `/cloud/machines/${label}`, as(who.session));
+    expect(await hostsOf(env, label)).toEqual([]);
   });
 });

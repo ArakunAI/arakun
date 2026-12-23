@@ -28,6 +28,7 @@ beforeEach(async () => {
     env.DB.prepare("DELETE FROM notices"),
     env.DB.prepare("DELETE FROM cloud_usage"),
     env.DB.prepare("DELETE FROM cloud_holds"),
+    env.DB.prepare("DELETE FROM cloud_hosts"),
     env.DB.prepare("DELETE FROM cloud_machines"),
     env.DB.prepare("DELETE FROM machines"),
     env.DB.prepare("DELETE FROM envelopes"),

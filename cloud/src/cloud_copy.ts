@@ -26,12 +26,17 @@ import type { Env } from "./util";
 const SHIM = "/usr/local/bin/sandbox-shim";
 const SHIM_SHA256 = "4c99ed1b832a302ead75aaa4942dbe6f071e2f115b98f7ed16b4a91ebd3025bd";
 const SHIM_LAYER = "f7a1c91dcb86ff275307a455c11809413cf7c07d7dfc09f6222c87ed5a3b7ab3";
+/// The CA of this start (cloud_egress.ts). A restore runs before the
+/// entrypoint adds it to the system's store, so the script trusts it by itself.
+const START_CA = "/etc/cloudflare/certs/cloudflare-containers-ca.crt";
 const INSTALL_SHIM = `set -eu
 has() { echo "${SHIM_SHA256}  $1" | sha256sum -c --status 2>/dev/null; }
 has ${SHIM} && exit 0
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
-get() { curl -fsSL --retry 2 --max-time 30 "$@"; }
+cat /etc/ssl/certs/ca-certificates.crt >"$dir/ca"
+cat ${START_CA} >>"$dir/ca" 2>/dev/null || true
+get() { curl -fsSL --cacert "$dir/ca" --retry 2 --max-time 30 "$@"; }
 token=$(get "https://auth.docker.io/token?service=registry.docker.io&scope=repository:cloudflare/sandbox:pull" | jq -er .token)
 get -H "Authorization: Bearer $token" -o "$dir/layer" "https://registry-1.docker.io/v2/cloudflare/sandbox/blobs/sha256:${SHIM_LAYER}"
 echo "${SHIM_LAYER}  $dir/layer" | sha256sum -c --status
@@ -81,6 +86,8 @@ type Container = ConstructorParameters<typeof DirectoryBackup>[0];
 export interface Copies {
   save(box: Container, label: string, signal: AbortSignal): Promise<Copy>;
   restore(box: Container, label: string, copy: Copy, signal: AbortSignal): Promise<void>;
+  /// Routes the container's copies, before a handler for all of its HTTP does.
+  route(box: Container, label: string): Promise<void>;
   /// Removes the machine's objects, except those of the copies in `keep`.
   sweep(label: string, keep: Copy[]): Promise<void>;
 }
@@ -93,14 +100,9 @@ const HOLD_SECONDS = 330;
 /// How long putting a copy back may take.
 export const RESTORE_MS = 5 * 60 * 1000;
 
-/// The start command for a machine that gets its copy back: the image's own,
-/// once the files are there. The folders are replaced whole, so nothing may
-/// run in them before.
-export const HELD = [
-  "/bin/sh",
-  "-c",
-  `n=0; while [ ! -e ${READY} ] && [ "$n" -lt ${HOLD_SECONDS * 5} ]; do sleep 0.2; n=$((n + 1)); done; exec /opt/arakun/bin/entrypoint.sh`,
-];
+/// What a start that gets its copy back runs before the entrypoint. The folders
+/// are replaced whole, so nothing may run in them before.
+export const HOLD = `n=0; while [ ! -e ${READY} ] && [ "$n" -lt ${HOLD_SECONDS * 5} ]; do sleep 0.2; n=$((n + 1)); done`;
 
 /// Lets a held start go on.
 export async function release(box: Container): Promise<void> {
@@ -126,6 +128,10 @@ export class R2Copies implements Copies {
 
   private of(box: Container, label: string): DirectoryBackup {
     return new DirectoryBackup(box, this.gateway, { binding: "COPIES", prefix: `${label}/` });
+  }
+
+  route(box: Container, label: string): Promise<void> {
+    return this.of(box, label).intercept();
   }
 
   async save(box: Container, label: string, signal: AbortSignal): Promise<Copy> {

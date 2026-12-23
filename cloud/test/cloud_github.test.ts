@@ -281,7 +281,7 @@ describe("a machine's access to a repository", () => {
 
 describe("the handler of a machine's github.com traffic", () => {
   async function handler(label: string): Promise<GitHubGit> {
-    return new GitHubGit({ props: { label } } as unknown as ExecutionContext, env);
+    return new GitHubGit({ props: { label }, waitUntil() {} } as unknown as ExecutionContext, env);
   }
 
   async function machine(): Promise<{ label: string; login: string }> {
@@ -457,7 +457,7 @@ describe("a machine's access to the API of a repository", () => {
 
 describe("the handler of a machine's api.github.com traffic", () => {
   async function handler(label: string): Promise<GitHubGit> {
-    return new GitHubGit({ props: { label } } as unknown as ExecutionContext, env);
+    return new GitHubGit({ props: { label }, waitUntil() {} } as unknown as ExecutionContext, env);
   }
 
   async function machine(): Promise<{ label: string; login: string }> {

@@ -449,6 +449,9 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     query(
       "SELECT at, action, detail FROM admin_log WHERE account_id = ?1 ORDER BY id",
     ),
+    query(
+      "SELECT h.label, date(h.day * 86400, 'unixepoch') AS day, h.host FROM cloud_hosts h JOIN cloud_machines c ON c.label = h.label WHERE c.account_id = ?1 ORDER BY h.label, h.day, h.host",
+    ),
   ]);
   const base = shareOrigin(env);
   const rows = (i: number) => rowsOf<Record<string, unknown>>(results[i]);
@@ -471,6 +474,7 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     cloud_environments: rows(10),
     cloud_usage: rows(11),
     cloud_stop: rows(12)[0] ?? null,
+    cloud_hosts: rows(27),
     access_requests: {
       cloud: rows(13)[0] ?? null,
       teams: rows(14)[0] ?? null,

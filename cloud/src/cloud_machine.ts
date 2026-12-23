@@ -69,7 +69,8 @@ import { DurableObject } from "cloudflare:workers";
 import { retryingEnv } from "./d1_retry";
 import { newCloudSession } from "./auth";
 import { CLOUD_FLAG, hasGitHub } from "./access_requests";
-import { HELD, R2Copies, RESTORE_MS, lost, release, type Copies, type Copy } from "./cloud_copy";
+import { startCommand, trustsStore } from "./cloud_egress";
+import { R2Copies, RESTORE_MS, lost, release, type Copies, type Copy } from "./cloud_copy";
 import { diskGone, markDisk } from "./cloud_disk";
 import {
   appConfigured,
@@ -289,11 +290,14 @@ export interface ModelState {
 /// The part of `ctx.container` the lifecycle uses, so tests can stand in for it.
 export type Box = Pick<
   Container,
-  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttp" | "interceptOutboundHttps"
+  "running" | "images" | "start" | "monitor" | "destroy" | "snapshotContainer" | "setInactivityTimeout" | "exec" | "interceptOutboundHttp" | "interceptAllOutboundHttp" | "interceptOutboundHttps"
 >;
 
 /// Makes the handler a machine's github.com and api.github.com traffic goes to (cloud_github.ts).
 export type GitHandler = (label: string) => Fetcher;
+
+/// Makes the handler the rest of its web traffic goes to (cloud_egress.ts).
+export type WebHandler = (m: MachineRecord) => Fetcher;
 
 /// The part of the object's storage the lifecycle uses.
 export type Store = Pick<DurableObjectStorage, "get" | "put" | "delete" | "deleteAll" | "getAlarm" | "setAlarm" | "deleteAlarm">;
@@ -599,6 +603,7 @@ export class MachineLife {
     private readonly env: Env,
     private readonly git?: GitHandler,
     private readonly copies?: Copies,
+    private readonly web?: WebHandler,
   ) {}
 
   async record(): Promise<MachineRecord | null> {
@@ -763,14 +768,15 @@ export class MachineLife {
     }
     const stored = await this.stored();
     if (snap && snap.image === image) {
+      const closed = trustsStore((await this.storage.get<ServerRecord>("server"))?.version);
       const vars = await startEnv(this.env, m, false, stored, owner);
       if (!vars) return "not_allowed";
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
-        await this.intercept(box, m);
+        await this.intercept(box, m, closed);
         const t0 = await this.timeStart(true);
-        box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, enableInternet: true, env: vars });
-        await this.started(box, image, t0, msLeft(budget, 0));
+        box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, ...this.network(closed, false), env: vars });
+        await this.started(box, m, image, t0, msLeft(budget, 0), closed);
         // The restore starts Cloudflare's 30 days again; t0 is before it.
         await this.storage.put("snap", { ...snap, at: t0 } satisfies Snap);
         await this.disk(m, t0);
@@ -784,16 +790,18 @@ export class MachineLife {
         if (box.running) await box.destroy("snapshot restore failed");
       }
     }
+    // An empty disk gets the server the Worker names.
+    const closed = trustsStore(this.env.CLOUD_SERVER_VERSION);
     const vars = await startEnv(this.env, m, true, stored, owner);
     if (!vars) return "not_allowed";
-    await this.intercept(box, m);
+    await this.intercept(box, m, closed);
     // A new disk: what the update said about the one before is not about it.
     await this.storage.delete("server");
     const t0 = await this.timeStart(false);
     const copy = this.copies && (await this.storage.get<Copy>("copy"));
-    box.start({ image, instance: INSTANCE, enableInternet: true, env: vars, ...(copy && { entrypoint: HELD }) });
+    box.start({ image, instance: INSTANCE, ...this.network(closed, copy !== undefined), env: vars });
     try {
-      await this.started(box, image, t0, msLeft(budget, 0));
+      await this.started(box, m, image, t0, msLeft(budget, 0), closed);
       if (copy) await this.putBack(box, m, copy);
     } catch (e) {
       // Half started is worse than stopped: the next wake tries again.
@@ -864,13 +872,25 @@ export class MachineLife {
   /// start needs its own, and it comes before the start so the entrypoint
   /// finds the CA to trust. Without a GitHub App, GitHub is reached as from
   /// any computer.
-  private async intercept(box: Box, m: MachineRecord): Promise<void> {
+  /// With the network closed, the rest of its HTTPS goes to the web handler;
+  /// its HTTP does once it runs (`started`). A host named before `*` keeps its
+  /// own handler.
+  private async intercept(box: Box, m: MachineRecord, closed: boolean): Promise<void> {
     this.tokens.clear();
     this.recentRepo = null;
-    if (!this.git || !appConfigured(this.env)) return;
-    const handler = this.git(m.label);
-    await box.interceptOutboundHttps(GITHUB_HOST, handler);
-    await box.interceptOutboundHttps(API_HOST, handler);
+    if (this.git && appConfigured(this.env)) {
+      const handler = this.git(m.label);
+      await box.interceptOutboundHttps(GITHUB_HOST, handler);
+      await box.interceptOutboundHttps(API_HOST, handler);
+    }
+    if (closed && this.web) await box.interceptOutboundHttps("*", this.web(m));
+  }
+
+  /// The part of a start that says what the machine can reach.
+  private network(closed: boolean, held: boolean): { enableInternet: boolean; entrypoint?: string[] } {
+    const shut = closed && this.web !== undefined;
+    const entrypoint = startCommand(shut, held);
+    return { enableInternet: !shut, ...(entrypoint && { entrypoint }) };
   }
 
   /// A token for an API request about `target`, or, when it names none, about
@@ -915,10 +935,14 @@ export class MachineLife {
   /// it never comes. The server dials the relay by itself; nothing waits for it.
   /// The clock runs from `t0`, when it was started; a start that failed is
   /// not counted.
-  private async started(box: Box, image: string, t0: number, leftMs: number): Promise<void> {
+  private async started(box: Box, m: MachineRecord, image: string, t0: number, leftMs: number, closed: boolean): Promise<void> {
     box.monitor().catch((e) => report("cloud machine container exited", e));
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
     const up = Date.now() - t0;
+    if (closed && this.web) {
+      await this.copies?.route(box, m.label);
+      await box.interceptAllOutboundHttp(this.web(m));
+    }
     // Read again: the server may have dialed while the command waited.
     const start = await this.storage.get<LastStart>("last_start");
     if (start?.at === t0) await this.storage.put("last_start", { ...start, up_ms: up } satisfies LastStart);
@@ -1252,7 +1276,8 @@ export class CloudMachine extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, retryingEnv(env));
     this.life = new MachineLife(ctx.storage, ctx.container, env, (label) => ctx.exports.GitHubGit({ props: { label } }),
-      env.COPIES && new R2Copies(ctx.exports.DirectoryBackupGateway, env.COPIES));
+      env.COPIES && new R2Copies(ctx.exports.DirectoryBackupGateway, env.COPIES),
+      (m) => ctx.exports.CloudEgress({ props: { label: m.label, base: new URL(m.base).hostname } }));
     // The timeout does not outlive the object: after a deploy it restarts
     // without one, and the container would stop shortly after.
     const c = ctx.container;

@@ -19,3 +19,7 @@ body over 100 MiB is refused. The limit is there to keep a machine from harming
 other hosts, not to keep the owner's secrets in: an agent can still send what it
 reads to any web host. The log of hosts is personal data, and the privacy text
 names it (#2129).
+
+The Worker reads the web traffic to pass it on, so TLS ends there, with a CA the
+machine trusts. `arakun-server` trusts it from v0.49.0 on; a machine with an older
+server keeps the open network until it has updated.
