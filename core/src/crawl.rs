@@ -602,6 +602,7 @@ fn agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
+            .tls_config(crate::tls::config())
             .timeout_global(Some(PAGE_TIMEOUT))
             // Redirects are followed by hand so each hop stays in scope and allowed.
             .max_redirects(0)

@@ -208,6 +208,7 @@ fn agent() -> ureq::Agent {
     // A new agent per request: no cookie jar or connection is shared
     // between widgets, or kept from one refresh to the next.
     let config = ureq::Agent::config_builder()
+        .tls_config(crate::tls::config())
         .timeout_global(Some(TIMEOUT))
         .http_status_as_error(false)
         .https_only(true)

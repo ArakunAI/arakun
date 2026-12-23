@@ -56,6 +56,7 @@ pub mod signals;
 pub mod stored;
 pub mod terminal;
 pub mod theme;
+pub mod tls;
 pub mod ui;
 pub mod when;
 pub mod widget;

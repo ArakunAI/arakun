@@ -658,6 +658,7 @@ pub fn ask(model: &str, prompt: &str, timeout: Duration) -> Result<String, Strin
     }
     let request = builder.body(body.to_string()).map_err(|e| e.to_string())?;
     let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(crate::tls::config())
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .user_agent(concat!("arakun/", env!("ARAKUN_VERSION")))
@@ -2045,6 +2046,7 @@ pub(crate) fn http() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
     AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
+            .tls_config(crate::tls::config())
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_recv_response(Some(Duration::from_secs(300)))
             .timeout_recv_body(Some(Duration::from_secs(3600)))

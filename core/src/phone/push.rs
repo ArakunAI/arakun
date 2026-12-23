@@ -294,6 +294,7 @@ fn agent() -> &'static ureq::Agent {
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
+            .tls_config(crate::tls::config())
             .timeout_global(Some(std::time::Duration::from_secs(20)))
             .http_status_as_error(false)
             .user_agent("arakun")

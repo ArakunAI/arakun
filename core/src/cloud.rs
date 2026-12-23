@@ -1632,6 +1632,7 @@ fn build(direct: bool) -> ureq::Agent {
         config = config.proxy(None);
     }
     let config = config
+        .tls_config(crate::tls::config())
         .timeout_global(Some(Duration::from_secs(20)))
         .http_status_as_error(false)
         .user_agent(concat!("arakun/", env!("ARAKUN_VERSION")))
