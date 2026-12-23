@@ -214,6 +214,8 @@ pub struct Daemon {
     notifier: notify::Notifier,
     /// Checks the waiting notices while there are any.
     notice_timer: Option<Task<()>>,
+    /// What each phone's Live Activity was told.
+    activities: phone::live::Sender,
     writer: Writer,
     /// The saved transcript a device read last, for the pages after the first.
     last_read: agent::saved::LastRead,
@@ -1324,6 +1326,7 @@ impl Daemon {
             notified: HashMap::new(),
             notifier: notify::Notifier::default(),
             notice_timer: None,
+            activities: Default::default(),
             writer: parts.writer,
             last_read: Default::default(),
             said_commands: HashMap::new(),
@@ -2630,6 +2633,7 @@ impl Daemon {
         });
         self.read_meta(cx);
         self.sync_inbox(cx);
+        self.tell_activities(cx);
         let due: Vec<String> = self
             .live
             .iter()
@@ -4939,6 +4943,85 @@ impl Daemon {
         .detach();
     }
 
+    /// Sends the phones' Live Activities what changed since the last second.
+    fn tell_activities(&mut self, cx: &mut Context<Self>) {
+        let devices: Vec<phone::Device> = {
+            let access = self.access.lock().unwrap();
+            let showing = access.devices.iter().filter(|d| d.live.is_some());
+            showing.cloned().collect()
+        };
+        let rows = if devices.is_empty() {
+            Vec::new()
+        } else {
+            self.activity_rows(cx)
+        };
+        let updates = self
+            .activities
+            .tick(&devices, &rows, unix_now(), Instant::now());
+        for update in updates {
+            let vapid = self.vapid.clone();
+            cx.spawn(async move |this, cx| {
+                let (update, sent) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let sent = push::send_live(
+                            &vapid,
+                            &update.sub,
+                            update.payload.as_bytes(),
+                            unix_now(),
+                            update.urgent,
+                            update.event,
+                        );
+                        (update, sent)
+                    })
+                    .await;
+                let _ = this.update(cx, |this, _| this.activity_told(&update, sent));
+            })
+            .detach();
+        }
+    }
+
+    /// The sessions as a Live Activity counts them.
+    fn activity_rows(&self, cx: &App) -> Vec<phone::live::Row> {
+        let now = unix_now();
+        let row = |s: &store::Record| {
+            let thread = self.live.get(&s.id).map(|l| l.thread.read(cx));
+            phone::live::Row {
+                id: s.id.clone(),
+                title: s.title.clone(),
+                status: s.status,
+                asks: thread
+                    .and_then(wire::asks)
+                    .map(|a| phone::live::asks_line(&a))
+                    .unwrap_or_default(),
+                since: thread
+                    .and_then(Thread::turn_elapsed)
+                    .map(|t| now.saturating_sub(t.as_secs())),
+                updated: s.updated,
+            }
+        };
+        self.store.sessions.iter().map(row).collect()
+    }
+
+    /// An activity that ended, or that Apple says is gone, is forgotten.
+    fn activity_told(&mut self, update: &phone::live::Update, sent: Result<(), push::Fail>) {
+        use phone::live::Outcome;
+        let outcome = match &sent {
+            Err(push::Fail::Other(e)) => {
+                eprintln!("arakun server: could not update a Live Activity: {e}");
+                Outcome::Failed
+            }
+            _ => Outcome::Sent,
+        };
+        self.activities.told(update, outcome, Instant::now());
+        let over = sent.is_ok() && update.event == push::LiveEvent::End;
+        if over || sent == Err(push::Fail::Gone) {
+            let (id, door) = (&update.device, update.door);
+            self.access.lock().unwrap().drop_live(id, door, &update.sub);
+            self.save_devices();
+        }
+    }
+
     // ---- the local commands -----------------------------------------------------
 
     fn request(&mut self, req: &Request, cx: &mut Context<Self>) -> Reply {
@@ -6896,6 +6979,7 @@ mod tests {
                 p256dh: "k".into(),
                 auth: "a".into(),
             }),
+            live: None,
             notices: Default::default(),
             muted: Vec::new(),
         }
