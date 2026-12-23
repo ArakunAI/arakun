@@ -19,6 +19,7 @@
 //   GET    /cloud/machines/<label>/hosts     → [{ day, hosts }]: what it reached (cloud_egress.ts)
 //   GET    /cloud/machines/<label>/allowed-hosts → { hosts, always } (cloud_hosts.ts)
 //   PUT    /cloud/machines/<label>/allowed-hosts → the same, { hosts }: only these, or null for any
+//   POST   /cloud/machines/<label>/preview   → { url }, { port }: a link that works once (cloud_preview.ts)
 //   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
 //   GET    /cloud/usage                      → Usage: this month's awake time and limits
 //
@@ -69,6 +70,7 @@ import {
 } from "./cloud_meter";
 import { hostsOf } from "./cloud_egress";
 import { parseHosts } from "./cloud_hosts";
+import { isPort, linkTo } from "./cloud_preview";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -83,7 +85,7 @@ const MAX_MODEL_BODY = 32 * 1024;
 /// A list of hosts: 100 names of at most 253 characters.
 const MAX_HOSTS_BODY = 32 * 1024;
 const ROUTE =
-  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts)(?:\/([a-z]+))?)?$/;
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts|preview)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(
@@ -143,6 +145,15 @@ export async function cloudMachines(
   }
   if (action === "hosts" && request.method === "GET")
     return Response.json(await hostsOf(env, label));
+  if (action === "preview") {
+    if (request.method !== "POST") return error(404, "not found");
+    if (!env.PREVIEW_HOST) return error(503, "previews are not set up here");
+    const body = await jsonBody(request, MAX_BODY);
+    const port = isObject(body) ? body["port"] : undefined;
+    if (!isPort(port)) return error(400, 'expected {"port": 1024 to 65535}, and not 7474');
+    const ticket = await stub.previewTicket(port, s.id);
+    return ticket ? Response.json({ url: linkTo(env.PREVIEW_HOST, { label, port }, ticket) }) : error(404, "no such cloud machine");
+  }
   if (action === "allowed-hosts") {
     if (request.method === "GET") return Response.json(await stub.allowedHosts());
     if (request.method !== "PUT") return error(404, "not found");

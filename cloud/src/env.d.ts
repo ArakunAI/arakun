@@ -61,6 +61,9 @@ declare namespace Cloudflare {
     /// The copies of the cloud machines' files (cloud_copy.ts). Unset = none
     /// are made. `DirectoryBackupGateway` finds it by this name.
     COPIES?: R2Bucket;
+    /// Previews of cloud machines are at `<port>-<label>.<PREVIEW_HOST>`
+    /// (cloud_preview.ts). Unset = none.
+    PREVIEW_HOST?: string;
     /// Counts the cloud machines each account makes or wakes.
     CLOUD_MACHINE_LIMIT: RateLimit;
     /// 32 bytes in base64url: the key the owners' model credentials are sealed

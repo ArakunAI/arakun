@@ -37,6 +37,7 @@ import {
   type MachineRecord,
 } from "../src/cloud_machine";
 import { listOf } from "../src/cloud_hosts";
+import { inward, OPEN_MS, PREVIEW_COOKIE, previewFetch, previewOf, TICKET_MS } from "../src/cloud_preview";
 import { hostsFor, MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
@@ -101,6 +102,16 @@ class FakeBox implements Box {
   /// The hosts handed to a handler, with how many starts came before each.
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
+  /// What the web server on a port answers; null when nothing listens.
+  web: ((request: Request) => Response) | null = null;
+  getTcpPort(): Fetcher {
+    return {
+      fetch: async (request: Request) => {
+        if (!this.web) throw new Error("the container is not listening");
+        return this.web(request);
+      },
+    } as unknown as Fetcher;
+  }
   async interceptOutboundHttp(): Promise<void> {}
   async interceptAllOutboundHttp(binding: Fetcher): Promise<void> {
     this.intercepts.push({ host: "http", binding, startsBefore: this.starts.length });
@@ -2390,5 +2401,124 @@ describe("what a machine can reach", () => {
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_hosts WHERE label = 'gone'").first<number>("n")).toBe(0);
     await call("DELETE", `/cloud/machines/${label}`, as(who.session));
     expect(await hostsOf(env, label)).toEqual([]);
+  });
+});
+
+describe("a preview", () => {
+  const on = { PREVIEW_HOST: "preview.test" };
+  const hostOf = (label: string, port = 5173) => `https://${port}-${label}.preview.test`;
+  const sessionOf = async (accountId: number) => (await env.DB.prepare("SELECT id FROM sessions WHERE account_id = ? AND kind != 'cloud'").bind(accountId).first<string>("id"))!;
+  const secretIn = (res: Response) => new RegExp(`${PREVIEW_COOKIE}=([^;]+)`).exec(res.headers.get("Set-Cookie") ?? "")?.[1] ?? "";
+
+  it("opens for the owner with a link that works once, for its own port", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const session = await sessionOf(me.account_id);
+    const box = new FakeBox();
+    await withLife(m, box, async (life, storage) => {
+      const ask = (port: number, path: string, headers: Record<string, string> = {}) => life.preview(new Request(hostOf(m.label, port) + path, { headers }), port);
+      const ticket = (await life.previewTicket(5173, session))!;
+      expect((await ask(3000, `/.arakun/open?ticket=${ticket}`)).status).toBe(401);
+      const res = await ask(5173, `/.arakun/open?ticket=${ticket}`);
+      expect([res.status, res.headers.get("Location")]).toEqual([302, "/"]);
+      const secret = secretIn(res);
+      expect((await ask(5173, `/.arakun/open?ticket=${ticket}`)).status).toBe(401);
+      expect(JSON.stringify(await storage.get("previews"))).not.toMatch(new RegExp(`${ticket}|${secret}`));
+
+      const Cookie = `${PREVIEW_COOKIE}=${secret}`;
+      expect((await ask(5173, "/", { Cookie })).status).toBe(503);
+      await life.wake();
+      expect((await ask(5173, "/", { Cookie })).status).toBe(502);
+      box.web = (r) => new Response(`${r.url} ${r.headers.get("Cookie")}`);
+      expect(await (await ask(5173, "/a?b=1", { Cookie: `${Cookie}; mine=1` })).text()).toBe("http://localhost:5173/a?b=1 mine=1");
+      expect((await ask(3000, "/", { Cookie })).status).toBe(401);
+      expect((await ask(5173, "/", { Cookie: `${PREVIEW_COOKIE}=${ticket}` })).status).toBe(401);
+    });
+  });
+
+  it("closes with its time, the sign-in that opened it, and the owner's access", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const session = await sessionOf(me.account_id);
+    const box = new FakeBox();
+    box.web = () => new Response("ok");
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      const start = Date.now();
+      vi.useFakeTimers({ toFake: ["Date"], now: start });
+      try {
+        const get = (path: string, secret = "") => life.preview(new Request(hostOf(m.label) + path, { headers: { Cookie: `${PREVIEW_COOKIE}=${secret}` } }), 5173);
+        const late = await life.previewTicket(5173, session);
+        vi.setSystemTime(start + TICKET_MS);
+        expect((await get(`/.arakun/open?ticket=${late}`)).status).toBe(401);
+        const secret = secretIn(await get(`/.arakun/open?ticket=${await life.previewTicket(5173, session)}`));
+        expect((await get("/", secret)).status).toBe(200);
+        vi.setSystemTime(start + TICKET_MS + OPEN_MS);
+        expect((await get("/", secret)).status).toBe(401);
+        const again = secretIn(await get(`/.arakun/open?ticket=${await life.previewTicket(5173, session)}`));
+        await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(session).run();
+        vi.setSystemTime(start + TICKET_MS + OPEN_MS + 60_001);
+        expect((await get("/", again)).status).toBe(401);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it("keeps what runs there away from Arakun's cookies, and sends it back to itself", async () => {
+    const me = await owner();
+    const m = await machineOf(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      const secret = secretIn(await life.preview(new Request(`${hostOf(m.label)}/.arakun/open?ticket=${await life.previewTicket(5173, await sessionOf(me.account_id))}`), 5173));
+      box.web = () => {
+        const h = new Headers({ Location: "http://localhost:5173/next?x=1" });
+        for (const c of ["a=1; Path=/", "b=2; Domain=preview.test", "c=3; domain = .test; Path=/", `${PREVIEW_COOKIE}=x; Secure; Path=/`]) h.append("Set-Cookie", c);
+        return new Response(null, { status: 302, headers: h });
+      };
+      const res = await life.preview(new Request(hostOf(m.label), { headers: { Cookie: `${PREVIEW_COOKIE}=${secret}` } }), 5173);
+      expect(res.headers.getSetCookie()).toEqual(["a=1; Path=/"]);
+      expect(res.headers.get("Location")).toBe("/next?x=1");
+    });
+    const sent = inward(new Request(`${hostOf(m.label)}/x`, { method: "POST", body: "b", headers: { Origin: hostOf(m.label), "CF-Connecting-IP": "1.2.3.4", Cookie: `${PREVIEW_COOKIE}=s` } }), 5173);
+    expect(Object.fromEntries(sent.headers)).toMatchObject({ origin: "http://localhost:5173" });
+    expect(sent.headers.has("cookie") || sent.headers.has("cf-connecting-ip")).toBe(false);
+    expect(await sent.text()).toBe("b");
+  });
+
+  it("answers no page of another machine or site", async () => {
+    const [a, b] = ["a".repeat(16), "b".repeat(16)];
+    const reached: string[] = [];
+    const ns = { getByName: (label: string) => ({ fetch: async () => (reached.push(label), new Response("in")) }) };
+    const ask = (headers: Record<string, string>) =>
+      previewFetch(new Request(hostOf(a), { headers: { Cookie: `${PREVIEW_COOKIE}=${"s".repeat(43)}`, ...headers } }), { ...env, ...on, CLOUD_MACHINE: ns as never }, { label: a, port: 5173 });
+    for (const Origin of [hostOf(b), "https://app.arakun.ai", "https://evil.test", "null"]) expect((await ask({ Origin })).status).toBe(401);
+    expect((await ask({ Cookie: "" })).status).toBe(401);
+    expect(reached).toEqual([]);
+    for (const Origin of [hostOf(a), hostOf(a, 3000)]) expect((await ask({ Origin })).status).toBe(200);
+  });
+
+  it("has a host for each port, and none for a system port or Arakun's own", () => {
+    const label = "a".repeat(16);
+    expect(previewOf(`5173-${label}.preview.test`, on)).toEqual({ label, port: 5173 });
+    for (const h of [`80-${label}`, `7474-${label}`, `05173-${label}`, `70000-${label}`, `x.5173-${label}`, "5173-short", label]) expect(previewOf(`${h}.preview.test`, on)).toBeNull();
+    expect(previewOf(`5173-${label}.preview.test`, {})).toBeNull();
+  });
+
+  it("is asked for by the owner alone", async () => {
+    const who = await owner();
+    const { label } = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+    const ask = (session: string, port: unknown) => post(`/cloud/machines/${label}/preview`, session, { port });
+    expect((await ask(who.session, 5173)).status).toBe(503);
+    env.PREVIEW_HOST = "preview.test";
+    try {
+      const { url } = await (await ask(who.session, 5173)).json<{ url: string }>();
+      expect(url).toMatch(new RegExp(`^https://5173-${label}\\.preview\\.test/\\.arakun/open\\?ticket=[\\w-]{43}$`));
+      expect((await ask((await owner()).session, 5173)).status).toBe(404);
+      for (const port of [80, 7474, "5173", 1.5, undefined]) expect((await ask(who.session, port)).status).toBe(400);
+    } finally {
+      delete env.PREVIEW_HOST;
+    }
   });
 });
