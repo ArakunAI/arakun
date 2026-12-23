@@ -23,3 +23,7 @@ names it (#2129).
 The Worker reads the web traffic to pass it on, so TLS ends there, with a CA the
 machine trusts. `arakun-server` trusts it from v0.49.0 on; a machine with an older
 server keeps the open network until it has updated.
+
+An owner may still limit their own cloud environment to a list of hosts. It is off by
+default, for the reasons above. The Worker checks it, so Cloudflare's 64 hosts do not
+bound it.

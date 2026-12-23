@@ -16,6 +16,9 @@
 //   POST   /cloud/machines/<label>/sleep     → 204, after a snapshot
 //   PUT    /cloud/machines/<label>/run-limit → MachineState, { minutes }: how long one task
 //                                              may run, 60, 120, 240 or 480, or null for none
+//   GET    /cloud/machines/<label>/hosts     → [{ day, hosts }]: what it reached (cloud_egress.ts)
+//   GET    /cloud/machines/<label>/allowed-hosts → { hosts, always } (cloud_hosts.ts)
+//   PUT    /cloud/machines/<label>/allowed-hosts → the same, { hosts }: only these, or null for any
 //   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
 //   GET    /cloud/usage                      → Usage: this month's awake time and limits
 //
@@ -65,6 +68,7 @@ import {
   type Limit,
 } from "./cloud_meter";
 import { hostsOf } from "./cloud_egress";
+import { parseHosts } from "./cloud_hosts";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -76,8 +80,10 @@ const MAX_BODY = 4096;
 const DEFAULT_NAME = "Cloud";
 /// A Google credentials file is a few kilobytes.
 const MAX_MODEL_BODY = 32 * 1024;
+/// A list of hosts: 100 names of at most 253 characters.
+const MAX_HOSTS_BODY = 32 * 1024;
 const ROUTE =
-  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts)(?:\/([a-z]+))?)?$/;
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(
@@ -137,6 +143,15 @@ export async function cloudMachines(
   }
   if (action === "hosts" && request.method === "GET")
     return Response.json(await hostsOf(env, label));
+  if (action === "allowed-hosts") {
+    if (request.method === "GET") return Response.json(await stub.allowedHosts());
+    if (request.method !== "PUT") return error(404, "not found");
+    const body = await jsonBody(request, MAX_HOSTS_BODY);
+    const hosts = parseHosts(isObject(body) ? body["hosts"] : undefined);
+    if (hosts && "wrong" in hosts) return error(400, hosts.wrong);
+    const set = await stub.setAllowedHosts(hosts);
+    return set ? Response.json(set) : error(404, "no such cloud machine");
+  }
   if (action === "run-limit") {
     if (request.method !== "PUT") return error(404, "not found");
     const body = await jsonBody(request, MAX_BODY);

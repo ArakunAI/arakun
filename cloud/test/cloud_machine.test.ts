@@ -36,7 +36,8 @@ import {
   type LastStart,
   type MachineRecord,
 } from "../src/cloud_machine";
-import { MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
+import { listOf } from "../src/cloud_hosts";
+import { hostsFor, MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
@@ -2325,6 +2326,50 @@ describe("what a machine can reach", () => {
     expect(Object.fromEntries(sent.headers)).toMatchObject({ "cf-connecting-ip": "cloud-label", authorization: "Bearer t" });
     expect(sent.headers.has("cf-ipcountry") || sent.headers.has("x-forwarded-for")).toBe(false);
     expect(sent.method).toBe("POST");
+  });
+
+  it("is only the hosts of the owner's list, and what it always needs, when there is one", async () => {
+    const who = await owner();
+    const { label } = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+    const path = `/cloud/machines/${label}/allowed-hosts`;
+    const before = await (await call("GET", path, as(who.session))).json<{ hosts: null; always: string[] }>();
+    expect(before.hosts).toBeNull();
+    expect(before.always).toEqual(expect.arrayContaining(["github.com", "api.anthropic.com"]));
+    expect((await put(path, who.session, { hosts: ["Example.com", "*.a.test", "example.com"] })).status).toBe(200);
+    vi.stubGlobal("fetch", async () => new Response("ok"));
+    try {
+      const egress = new CloudEgress({ props: { label, base: "app.test" }, waitUntil() {} } as unknown as ExecutionContext, env);
+      const status = async (host: string) => (await egress.fetch(new Request(`https://${host}/`))).status;
+      for (const host of ["example.com", "x.a.test", "x.y.a.test", "registry.npmjs.org"]) expect([host, await status(host)]).toEqual([host, 200]);
+      for (const host of ["a.test", "xa.test", "www.example.com", "example.com.evil.test"]) expect([host, await status(host)]).toEqual([host, 403]);
+      expect(await (await egress.fetch(new Request("http://evil.test/"))).text()).toContain("evil.test is not on this cloud environment's list");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await (await put(path, who.session, { hosts: null })).json()).toMatchObject({ hosts: null });
+    const other = await owner();
+    expect((await put(path, other.session, { hosts: [] })).status).toBe(404);
+    for (const hosts of [undefined, "example.com", ["https://example.com"], ["*.com"], ["1.2.3.4"], ["a b.test"], [1], Array(101).fill("a.test")]) {
+      expect((await put(path, who.session, { hosts })).status).toBe(400);
+    }
+  });
+
+  it("goes by a list it read for five seconds, and asks again after", async () => {
+    const asked: number[] = [];
+    const ask = (n: number) => async () => (asked.push(n), [`${n}.test`]);
+    expect(await listOf("fresh", ask(1), 0)).toEqual(["1.test"]);
+    expect(await listOf("fresh", ask(2), 4_999)).toEqual(["1.test"]);
+    expect(await listOf("fresh", ask(3), 5_000)).toEqual(["3.test"]);
+    expect(asked).toEqual([1, 3]);
+  });
+
+  it("includes where a Bedrock or Vertex key is used", () => {
+    const of = (env: Record<string, string>) => hostsFor({ env });
+    expect(of({ AWS_REGION: "eu-west-1" })).toContain("bedrock-runtime.eu-west-1.amazonaws.com");
+    expect(of({ CLOUD_ML_REGION: "global" })).toContain("aiplatform.googleapis.com");
+    expect(of({ CLOUD_ML_REGION: "eu" })).toContain("aiplatform.eu.rep.googleapis.com");
+    expect(of({ CLOUD_ML_REGION: "us-east5" })).toContain("us-east5-aiplatform.googleapis.com");
+    expect(of({ ANTHROPIC_API_KEY: KEY })).toEqual([]);
   });
 
   it("keeps the hosts for the owner, by day, for 30 days and until it is removed", async () => {
