@@ -174,6 +174,10 @@ copy of it, rename it back, and start a version that can read it.
   file's own buttons, on hover or a right click, do the same to that file. The
   button beside the line counts shows the files as a tree of folders, or as a list
   again, and Arakun remembers which; a folder's buttons act on every file under it.
+  On top, **Commands** lists the shell commands the session's agent ran, with the exit
+  code and the time each took. The ones that failed come first. A command whose agent did
+  not say how it ended, or that it left running in the background, shows as unknown, never
+  as passed. Click one to go to it in the session.
   In the Commit changes dialog, "Write with <agent>" writes the message from what
   the commit takes (the staged changes, or every change, new files too, when nothing
   is staged; up to 60,000 characters of diff and the first 300 files) in the style of

@@ -175,6 +175,25 @@ impl ThreadView {
         if let Some(s) = &mut self.search {
             s.revealed = Some(revealed);
         }
+        self.going_to = None;
+        self.scroll_to_spot(entry, window, cx);
+    }
+
+    /// Unfolds what hides the tool call `entry` and scrolls to it, for a click
+    /// outside the transcript. It stays open, unlike a search match.
+    pub fn show_entry(&mut self, entry: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(turn) = self.turns.iter().position(|t| t.contains(&entry)) else {
+            return;
+        };
+        self.reveal_entry(turn, entry, cx);
+        self.going_to = Some(entry);
+        self.scroll_to_spot(entry, window, cx);
+        cx.notify();
+    }
+
+    /// Scrolls to the row that holds `entry`, then to the place in it that
+    /// `spot` names once it is drawn.
+    fn scroll_to_spot(&mut self, entry: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.spot.set(None);
         self.settle_tries = 0;
         self.list.pause_following_tail();
@@ -186,7 +205,7 @@ impl ThreadView {
         });
     }
 
-    /// Brings the current match to a third of the way down once it has been
+    /// Brings the current match or entry to a third of the way down once it has been
     /// laid out; a turn can be taller than the screen.
     pub(super) fn settle_search_scroll(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(spot) = self.spot.get() else {
@@ -195,9 +214,12 @@ impl ThreadView {
                 cx.on_next_frame(window, |this, window, cx| {
                     this.settle_search_scroll(window, cx)
                 });
+            } else {
+                self.going_to = None;
             }
             return;
         };
+        self.going_to = None;
         let view = self.list.viewport_bounds();
         // The bar covers the top of the list.
         if spot.top() < view.top() + px(96.) || spot.bottom() > view.bottom() - px(48.) {

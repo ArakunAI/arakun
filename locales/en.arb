@@ -16643,6 +16643,30 @@
   "@git-discard": {
     "description": "Changes panel › Discard changes dialog: the button that throws the file's changes away."
   },
+  "commands-title": "Commands",
+  "@commands-title": {
+    "description": "Changes panel: the heading of the list of shell commands the agent ran."
+  },
+  "commands-exit": "exit {code}",
+  "@commands-exit": {
+    "description": "Changes panel › Commands: under a command, the exit code it ended with. $code is a number; \"exit\" is short for exit code."
+  },
+  "commands-failed": "failed",
+  "@commands-failed": {
+    "description": "Changes panel › Commands: under a command that failed without an exit code."
+  },
+  "commands-unknown": "no result from the agent",
+  "@commands-unknown": {
+    "description": "Changes panel › Commands: under a finished command whose agent did not say whether it worked."
+  },
+  "commands-count-failed": "{count} failed",
+  "@commands-count-failed": {
+    "description": "Changes panel › Commands: in the heading, after how many commands ran. $count is a number."
+  },
+  "commands-count-unknown": "{count} unknown",
+  "@commands-count-unknown": {
+    "description": "Changes panel › Commands: in the heading, how many ended without a result. $count is a number."
+  },
   "git-files": "{count, plural, one {# file} other {# files}}",
   "@git-files": {
     "description": "Changes panel: a number of changed files, in the list's summary, a folder's name and the Discard all dialog. count is the number of files."

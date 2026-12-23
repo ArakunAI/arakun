@@ -68,17 +68,7 @@ fn render_entry(e: &Entry) -> Option<String> {
 
 /// The shell command a tool ran, when its input says.
 fn tool_command(t: &ToolCall) -> Option<String> {
-    let input = t.raw_input.as_ref()?;
-    let raw = match input.get("command").or_else(|| input.get("cmd"))? {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Array(parts) => parts
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" "),
-        _ => return None,
-    };
-    Some(head(raw.trim(), OUTPUT_CHARS))
+    Some(head(&t.command()?, OUTPUT_CHARS))
 }
 
 fn tool_output(t: &ToolCall) -> String {
@@ -138,6 +128,7 @@ mod tests {
             terminal_output: output.into(),
             terminal_dropped_lines: 0,
             exit_code,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,

@@ -222,6 +222,10 @@ pub struct ToolCall {
     pub terminal_dropped_lines: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<i64>,
+    /// How long it ran, with any wait for a permission. `None` while it runs, and for a call read back from
+    /// the agent's own history, which does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<u64>,
     /// Claude Code: the Agent call whose subagent made this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
@@ -1914,11 +1918,22 @@ impl Thread {
         )
     }
 
-    /// Starts a call's clock when it first runs and drops it when it ends.
+    /// Drops the clock of a call that ended, which keeps how long it ran.
+    pub(super) fn stop_clock(&mut self, id: &str) {
+        let ran = self.tool_started.remove(id).map(|at| at.elapsed());
+        let ix = self.tool_index.get(id).copied();
+        if let (Some(ran), Some(ix)) = (ran, ix)
+            && let Some(Entry::Tool(t)) = self.entries.get_mut(ix).map(Arc::make_mut)
+        {
+            t.elapsed_ms = Some(ran.as_millis() as u64);
+        }
+    }
+
+    /// Starts a call's clock when it first runs and stops it when it ends.
     fn clock_tool(&mut self, id: &str, status: ToolStatus) {
         match status {
             ToolStatus::Completed | ToolStatus::Failed => {
-                self.tool_started.remove(id);
+                self.stop_clock(id);
             }
             _ if !self.replaying => {
                 self.tool_started
@@ -5374,6 +5389,7 @@ impl Thread {
                     terminal_output: String::new(),
                     terminal_dropped_lines: 0,
                     exit_code: None,
+                    elapsed_ms: None,
                     parent: None,
                     tool_name: None,
                     secret: None,
@@ -6143,6 +6159,7 @@ mod tests {
                 terminal_output: String::new(),
                 terminal_dropped_lines: 0,
                 exit_code: None,
+                elapsed_ms: None,
                 parent: None,
                 tool_name: name.map(str::to_string),
                 secret: None,
@@ -6180,6 +6197,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,
@@ -6983,6 +7001,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,
@@ -7476,6 +7495,28 @@ mod tests {
         t.tool_started.remove("old");
         t.tool_started.insert("ghost".into(), before);
         assert_eq!(t.longest_tool(), Some(("other", before)));
+    }
+
+    #[test]
+    fn a_call_that_ended_keeps_how_long_it_ran() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        t.entries
+            .push(Arc::new(tool_entry("a", "execute", None, "")));
+        t.tool_index.insert("a".into(), 0);
+        let before = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+        t.tool_started.insert("a".into(), before);
+        let ran = |t: &Thread| match &*t.entries[0] {
+            Entry::Tool(t) => t.elapsed_ms,
+            _ => None,
+        };
+        t.clock_tool("a", ToolStatus::InProgress);
+        assert_eq!(ran(&t), None);
+        t.clock_tool("a", ToolStatus::Completed);
+        let first = ran(&t);
+        assert!(first.is_some_and(|ms| (5000..60_000).contains(&ms)));
+        // A later update of the same call does not start it over.
+        t.clock_tool("a", ToolStatus::Completed);
+        assert_eq!(ran(&t), first);
     }
 
     /// The wait for a usage limit, on a real thread in a headless app: one app

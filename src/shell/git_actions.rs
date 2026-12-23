@@ -822,6 +822,7 @@ impl Shell {
             .min_h_0()
             .child(branch_row)
             .children(error)
+            .children(self.render_commands(cx))
             .child(body)
             .child(footer)
             .into_any_element()

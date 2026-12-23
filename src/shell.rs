@@ -36,6 +36,7 @@ mod chief;
 mod cleanup;
 #[cfg(feature = "cloudflare")]
 mod cloudflare;
+mod command_list;
 mod commands;
 mod composer;
 mod connect;

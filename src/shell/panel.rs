@@ -25,6 +25,8 @@ pub(super) struct Panel {
     pub changes_tree: bool,
     /// Folders of the Changes tree folded shut, by section and path.
     pub changes_folded_dirs: std::collections::HashSet<(ChangeSide, String)>,
+    /// The Changes tab's commands are folded shut.
+    pub commands_folded: bool,
     /// The Session tab's sections folded shut; saved with the layout.
     pub session_folded: std::collections::HashSet<SessionSection>,
     /// The Customize panel, while it is open in the Workspace panel's place.
@@ -62,6 +64,7 @@ impl Panel {
             changes_cursor: None,
             changes_tree: layout.changes_tree,
             changes_folded_dirs: Default::default(),
+            commands_folded: false,
             session_folded: layout
                 .session_folded
                 .iter()
