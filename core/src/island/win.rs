@@ -5,14 +5,18 @@
 use gpui::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
 use windows_sys::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
-    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, ScreenToClient,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, MonitorFromWindow,
+    ScreenToClient,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, GetCursorPos, GetSystemMetrics, GetWindowRect, SM_SWAPBUTTON,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    AllowSetForegroundWindow, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos,
+    GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed,
+    SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WS_CAPTION,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
 };
 
 use crate::settings::IslandPlace;
@@ -196,6 +200,101 @@ pub fn dropped(x: i32, y: i32, width: i32) -> Option<IslandPlace> {
     })
 }
 
+/// A window that may cover the island's screen.
+#[derive(Clone, Copy)]
+struct Over {
+    rect: RECT,
+    /// Above the others whether it is in use or not, as a floating video is.
+    topmost: bool,
+    /// Maximized with a frame: it leaves the screen's edges to Windows.
+    maximized: bool,
+}
+
+/// Whether an app is full screen where the island's window is.
+pub fn covered(window: Handle) -> bool {
+    unsafe extern "system" fn each(hwnd: HWND, all: LPARAM) -> windows_sys::core::BOOL {
+        // SAFETY: `all` is the vector below, alive for the whole call.
+        unsafe { &mut *(all as *mut Vec<HWND>) }.push(hwnd);
+        1
+    }
+    let mut all: Vec<HWND> = Vec::new();
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `info` and `all` outlive the calls, and `each` runs only during its own.
+    let ok = unsafe {
+        let monitor = MonitorFromWindow(window.hwnd as HWND, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info) != 0
+            && EnumWindows(Some(each), &raw mut all as LPARAM) != 0
+    };
+    // Windows lists them from the front to the back.
+    ok && covers(info.rcMonitor, all.into_iter().filter_map(over))
+}
+
+/// The window as one an app shows its content in; `None` for the desktop, a
+/// hidden window, and helpers such as tooltips and overlays.
+fn over(hwnd: HWND) -> Option<Over> {
+    const HELPER: u32 = WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE;
+    let mut rect = RECT::default();
+    let mut cloaked = 0u32;
+    let mut class = [0u16; 32];
+    // SAFETY: every buffer outlives its call and is passed with its size; a
+    // window gone since only makes the calls fail.
+    unsafe {
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
+            return None;
+        }
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        if ex & HELPER != 0 || GetWindowRect(hwnd, &mut rect) == 0 {
+            return None;
+        }
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED as u32,
+            (&raw mut cloaked).cast(),
+            size_of::<u32>() as u32,
+        );
+        let n = GetClassNameW(hwnd, class.as_mut_ptr(), class.len() as i32);
+        let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
+        if cloaked != 0 || matches!(class.as_str(), "Progman" | "WorkerW") {
+            return None;
+        }
+        let framed = GetWindowLongW(hwnd, GWL_STYLE) as u32 & (WS_CAPTION | WS_THICKFRAME) != 0;
+        Some(Over {
+            rect,
+            topmost: ex & WS_EX_TOPMOST != 0,
+            maximized: framed && IsZoomed(hwnd) != 0,
+        })
+    }
+}
+
+/// Whether the front window on `screen` takes all of it. One that only floats
+/// above the others doesn't count as the front.
+fn covers(screen: RECT, front_to_back: impl IntoIterator<Item = Over>) -> bool {
+    for w in front_to_back {
+        let r = w.rect;
+        let on_it = r.left < screen.right
+            && r.right > screen.left
+            && r.top < screen.bottom
+            && r.bottom > screen.top;
+        if !on_it {
+            continue;
+        }
+        let whole = r.left <= screen.left
+            && r.top <= screen.top
+            && r.right >= screen.right
+            && r.bottom >= screen.bottom;
+        if whole && !w.maximized {
+            return true;
+        }
+        if !w.topmost {
+            return false;
+        }
+    }
+    false
+}
+
 /// `IslandPlace::across` of the middle, and of the whole width.
 const MIDDLE: u32 = 5_000;
 const WHOLE: i64 = 10_000;
@@ -247,6 +346,43 @@ mod tests {
         let x = 2560 + 400;
         let left = left_for(WORK, across_for(WORK, x, 560), 560);
         assert!((left + 280 - x).abs() <= 1, "{left}");
+    }
+
+    fn over(left: i32, top: i32, right: i32, bottom: i32) -> Over {
+        Over {
+            rect: RECT {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            topmost: false,
+            maximized: false,
+        }
+    }
+
+    #[test]
+    fn only_a_full_screen_app_in_front_covers_the_screen() {
+        let screen = over(0, 0, 1920, 1080).rect;
+        let full = over(0, 0, 1920, 1080);
+        let window = over(100, 100, 900, 700);
+        assert!(covers(screen, [full, window]));
+        // Another window in front of it, on this screen or on the next one.
+        assert!(!covers(screen, [window, full]));
+        assert!(covers(screen, [over(1920, 0, 3840, 1080), full]));
+        // A floating video over a game.
+        let floating = Over {
+            topmost: true,
+            ..window
+        };
+        assert!(covers(screen, [floating, full]));
+        // A maximized window, where the taskbar hides itself.
+        let maximized = Over {
+            maximized: true,
+            ..over(-8, -8, 1928, 1088)
+        };
+        assert!(!covers(screen, [maximized, full]));
+        assert!(!covers(screen, []));
     }
 
     #[test]

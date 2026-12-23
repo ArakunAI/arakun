@@ -94,6 +94,8 @@ pub struct General {
     pub sessions_button: bool,
     /// Windows: the island stays up after Arakun closes.
     pub island_stays: bool,
+    /// Windows: the island hides while an app is full screen on its screen.
+    pub island_hides_full_screen: bool,
     /// Windows: where the island was dragged to; `None` for the top center of
     /// the main screen.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -125,6 +127,7 @@ impl Default for General {
             headlines: true,
             sessions_button: true,
             island_stays: false,
+            island_hides_full_screen: true,
             island_place: None,
             island_picked: None,
             language: None,
@@ -522,6 +525,14 @@ pub fn claude_idle_compaction() -> bool {
 
 pub fn set_claude_idle_compaction(on: bool) -> Saving {
     change(|s| s.general.claude_idle_compaction = on)
+}
+
+pub fn island_hides_full_screen() -> bool {
+    read(|s| s.general.island_hides_full_screen)
+}
+
+pub fn set_island_hides_full_screen(on: bool) -> Saving {
+    change(|s| s.general.island_hides_full_screen = on)
 }
 
 pub fn island_stays() -> bool {

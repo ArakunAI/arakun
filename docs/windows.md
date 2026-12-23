@@ -353,7 +353,9 @@ Manager (Windows Credentials, Generic Credentials).
   windows below, and clicking it never takes the focus from the window you type in.
   Drag it along the top edge, or to another screen, and it stays there; near the
   middle it snaps to it. **Back to the top center**, in its menu and in Settings ›
-  General, undoes that. Arakun starts `arakun island-host` when it opens, and the island closes a few
+  General, undoes that. While an app is full screen on its screen the island hides,
+  and shows what came up meanwhile after (**Hide the island in full screen** turns
+  that off). Arakun starts `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
   closes** leaves it up, for agents that run in other terminals. A right click on it
   opens a menu: open Arakun, hide until something needs you (or always show), the

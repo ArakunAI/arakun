@@ -1755,6 +1755,10 @@ impl SettingsDialog {
                 #[cfg(windows)]
                 island.extend([
                     (Id::IslandPlace, self.island_place_row(cx)),
+                    (
+                        Id::IslandFullScreen,
+                        self.switch_row(Id::IslandFullScreen, cx),
+                    ),
                     (Id::IslandStays, self.switch_row(Id::IslandStays, cx)),
                 ]);
                 #[cfg(feature = "coderlabs")]
