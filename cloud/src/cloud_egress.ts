@@ -3,7 +3,9 @@
 // nothing else. The container starts without the internet, and Cloudflare
 // hands its HTTP on port 80 and HTTPS on port 443 to `CloudEgress`, which
 // passes them on to any host and keeps the names of the hosts for KEPT_DAYS.
-// github.com and api.github.com go to cloud_github.ts instead.
+// github.com and api.github.com go to cloud_github.ts instead. A request to
+// Anthropic's or OpenAI's API that carries the machine's placeholder gets the
+// owner's key here (cloud_model.ts).
 //
 // TLS ends here with a certificate Cloudflare makes for each start. The
 // entrypoint adds it to the system's store, where git, curl and Python look;
@@ -13,6 +15,7 @@
 
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { HOLD } from "./cloud_copy";
+import { noKey, wantsKey, withKey } from "./cloud_model";
 import { SERVER_VERSION } from "./machine_versions";
 import { guardClass, report } from "./telemetry";
 import { accountHosts, DAY, now, type Env } from "./util";
@@ -69,6 +72,12 @@ export class CloudEgress extends WorkerEntrypoint<Env, EgressProps> {
     const own = host === base || accountHosts(this.env).includes(host);
     const send = own ? (r: Request) => this.ctx.exports.default.fetch(asMachine(r, label)) : (r: Request) => fetch(r, { redirect: "manual" });
     try {
+      const provider = wantsKey(request);
+      if (provider) {
+        const key = await this.env.CLOUD_MACHINE!.getByName(label).modelKey(provider);
+        if (!key) return noKey(provider);
+        request = withKey(request, provider, key);
+      }
       if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await bridge(request, send);
       return await send(request);
     } catch (e) {

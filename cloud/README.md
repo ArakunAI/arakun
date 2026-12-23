@@ -1291,8 +1291,14 @@ production), 10 a minute per account; a stop is never refused.
     server never holds it. A session that runs keeps the key it started with.
     Before a snapshot, sleep runs `model-env forget`, which stops the agents,
     removes `/run/arakun` and the copy Codex makes of an API key in its sign-in
-    file, and it takes no snapshot when that fails, so no snapshot holds a key. An agent can read its
-    own environment, so the key is as safe as what the owner lets the agent do.
+    file, and it takes no snapshot when that fails, so no snapshot holds a key.
+    With the network closed (**Network** below), an Anthropic or OpenAI key never
+    goes in. The machine gets a placeholder, and the Worker puts the key in its place
+    in HTTPS requests to `api.anthropic.com` or `api.openai.com`, so an agent can use
+    the key but not read it, and a new key works in a session that runs.
+    Bedrock's and Vertex's credentials sign requests inside the machine, so they do go
+    in, as every key does while the network is open. An agent can read those in its own
+    environment.
     Other agents (Droid, Cursor, Devin, Antigravity, OpenCode) are not in the image:
     the server does not install their CLIs, and each comes from its maker's installer.
 - **Network** (`src/cloud_egress.ts`, `docs/adr/0006`). A machine reaches the web

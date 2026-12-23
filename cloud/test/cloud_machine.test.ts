@@ -3,7 +3,7 @@
 // with, and the lifecycle (start, sleep with a snapshot, wake from it) driven
 // with a stand-in for `ctx.container`. The tests run without containers.
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CLOUD_FLAG } from "../src/access_requests";
 import {
   BACKSTOP_MS,
@@ -36,13 +36,13 @@ import {
   type LastStart,
   type MachineRecord,
 } from "../src/cloud_machine";
-import { MODEL_VAR, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal } from "../src/cloud_model";
+import { MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
 import { R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy";
-import { asMachine, hostsOf, MIN_SERVER, noteHost, startCommand, sweepHosts, trustsStore } from "../src/cloud_egress";
+import { asMachine, CloudEgress, hostsOf, MIN_SERVER, noteHost, startCommand, sweepHosts, trustsStore } from "../src/cloud_egress";
 import { SandboxBackupError } from "@cloudflare/sandbox";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
 import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
@@ -2248,6 +2248,70 @@ describe("what a machine can reach", () => {
         expect(box.starts.at(-1)!.enableInternet).toBe(false);
       }, undefined, undefined, () => web),
     );
+  });
+
+  it("keeps an API key out of a closed machine, and in one that is open", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const given = (n: number) => box.starts[n]!.env![MODEL_VAR];
+    await naming(MIN_SERVER, () =>
+      withLife(m, box, async (life) => {
+        box.update = JSON.stringify({ server: MIN_SERVER, error: null });
+        await life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: KEY } });
+        await life.wake();
+        expect(given(0)).toBe(`ANTHROPIC_API_KEY=${OUTSIDE.anthropic.stand}`);
+        expect(await life.modelKey("anthropic")).toBe(KEY);
+        expect(await life.modelKey("openai")).toBeNull();
+        // One set while it runs stays out too.
+        await life.setModel("openai", { env: { OPENAI_API_KEY: "sk-real-openai" } });
+        expect(JSON.stringify([box.starts, box.execs])).not.toMatch(new RegExp(`${KEY}|sk-real-openai`));
+        expect(box.execs.at(-1)!.options!.env![MODEL_VAR]).toContain(OUTSIDE.openai.stand);
+        expect(await life.modelKey("openai")).toBe("sk-real-openai");
+        await life.clearModel("anthropic");
+        expect(await life.modelKey("anthropic")).toBeNull();
+      }, undefined, undefined, () => web),
+    );
+    const older = new FakeBox();
+    await naming("v0.48.0", async () =>
+      withLife(await machineOf(await owner()), older, async (life) => {
+        await life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: KEY } });
+        await life.wake();
+        expect(older.starts[0]!.env![MODEL_VAR]).toBe(`ANTHROPIC_API_KEY=${KEY}`);
+      }, undefined, undefined, () => web),
+    );
+  });
+
+  it("adds the key for the provider's own API only", () => {
+    const { anthropic, openai } = OUTSIDE;
+    const at = (url: string, headers: Record<string, string>) => wantsKey(new Request(url, { headers }));
+    expect(at("https://api.anthropic.com/v1/messages", { "x-api-key": anthropic.stand })).toBe("anthropic");
+    expect(at("https://api.anthropic.com/v1/messages", { Authorization: `Bearer ${anthropic.stand}` })).toBe("anthropic");
+    expect(at("https://api.openai.com/v1/responses", { Authorization: `Bearer ${openai.stand}` })).toBe("openai");
+    for (const url of ["https://evil.test/v1", "http://api.anthropic.com/v1", "https://api.anthropic.com:8443/v1", "https://api.anthropic.com.evil.test/", "https://api.openai.com/v1"]) {
+      expect(at(url, { "x-api-key": anthropic.stand })).toBeNull();
+    }
+    // A plan's sign-in passes as it is.
+    expect(at("https://api.anthropic.com/v1/messages", { Authorization: "Bearer sk-ant-oat01-own" })).toBeNull();
+  });
+
+  it("sends the key on in place of the placeholder, and says so when there is none", async () => {
+    const m = await machineOf(await owner());
+    await withLife(m, new FakeBox(), (life) => life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: KEY } }));
+    const sent: Request[] = [];
+    vi.stubGlobal("fetch", async (r: Request) => (sent.push(r), new Response("ok")));
+    try {
+      const egress = new CloudEgress({ props: { label: m.label, base: "app.test" }, waitUntil() {} } as unknown as ExecutionContext, env);
+      const ask = (host: string, headers: Record<string, string>) => egress.fetch(new Request(`https://${host}/v1/x`, { method: "POST", body: "b", headers }));
+      expect((await ask("api.anthropic.com", { "x-api-key": OUTSIDE.anthropic.stand })).status).toBe(200);
+      expect(sent[0]!.headers.get("x-api-key")).toBe(KEY);
+      expect(await sent[0]!.text()).toBe("b");
+      await ask("evil.test", { "x-api-key": OUTSIDE.anthropic.stand });
+      expect(sent[1]!.headers.get("x-api-key")).toBe(OUTSIDE.anthropic.stand);
+      expect((await ask("api.openai.com", { Authorization: `Bearer ${OUTSIDE.openai.stand}` })).status).toBe(401);
+      expect(sent).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("goes by the release, not by its text", () => {

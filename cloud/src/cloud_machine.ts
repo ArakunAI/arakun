@@ -22,7 +22,8 @@
 // Model credentials. The owner's API key for the agents (cloud_model.ts) is
 // kept here sealed and goes in on every start, to a file under /run/arakun
 // that sleep removes before the snapshot, with the copy Codex makes of a key.
-// No removal, no snapshot.
+// No removal, no snapshot. A closed machine gets a placeholder where the
+// Worker can add the key on the way out.
 //
 // Plan sign-ins. The owner signs in to a Claude or ChatGPT plan inside the
 // machine, and the agent's CLI keeps the token on the disk. Before a snapshot
@@ -87,7 +88,7 @@ import {
   type RepoName,
 } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
-import { modelVars, replacedBy, seal, PROVIDERS, type Model, type Provider, type Stored } from "./cloud_model";
+import { modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
@@ -558,6 +559,7 @@ export async function startEnv(
   withIdentity: boolean,
   stored: Stored = {},
   known?: Owner,
+  closed = false,
 ): Promise<Record<string, string> | null> {
   const owner = known ?? (await allowedOwner(env, m.githubId));
   if (owner === null) return null;
@@ -572,7 +574,7 @@ export async function startEnv(
     // login's `github_id`, the name clients still use for the account ID.
     ARAKUN_CLOUD_GITHUB_ID: String(m.githubId),
     ARAKUN_CLOUD_LOGIN: owner.login,
-    ...(await modelVars(env, m.label, stored)),
+    ...(await modelVars(env, m.label, stored, closed)),
     ...updateVars(env),
   };
   if (withIdentity) {
@@ -769,7 +771,7 @@ export class MachineLife {
     const stored = await this.stored();
     if (snap && snap.image === image) {
       const closed = trustsStore((await this.storage.get<ServerRecord>("server"))?.version);
-      const vars = await startEnv(this.env, m, false, stored, owner);
+      const vars = await startEnv(this.env, m, false, stored, owner, this.shut(closed));
       if (!vars) return "not_allowed";
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
@@ -792,7 +794,7 @@ export class MachineLife {
     }
     // An empty disk gets the server the Worker names.
     const closed = trustsStore(this.env.CLOUD_SERVER_VERSION);
-    const vars = await startEnv(this.env, m, true, stored, owner);
+    const vars = await startEnv(this.env, m, true, stored, owner, this.shut(closed));
     if (!vars) return "not_allowed";
     await this.intercept(box, m, closed);
     // A new disk: what the update said about the one before is not about it.
@@ -884,11 +886,17 @@ export class MachineLife {
       await box.interceptOutboundHttps(API_HOST, handler);
     }
     if (closed && this.web) await box.interceptOutboundHttps("*", this.web(m));
+    // Before the start, so a key set while it starts does not go in.
+    await this.storage.put("closed", this.shut(closed));
+  }
+
+  private shut(closed: boolean): boolean {
+    return closed && this.web !== undefined;
   }
 
   /// The part of a start that says what the machine can reach.
   private network(closed: boolean, held: boolean): { enableInternet: boolean; entrypoint?: string[] } {
-    const shut = closed && this.web !== undefined;
+    const shut = this.shut(closed);
     const entrypoint = startCommand(shut, held);
     return { enableInternet: !shut, ...(entrypoint && { entrypoint }) };
   }
@@ -1145,13 +1153,22 @@ export class MachineLife {
     return { model: await this.model(), applied: await this.apply(m, stored) };
   }
 
+  /// The API key for a request on its way out of the closed machine, or null
+  /// when there is none. Read each time, so a new key works at once.
+  async modelKey(provider: Outside): Promise<string | null> {
+    const m = await this.record();
+    const entry = (await this.stored())[provider];
+    if (!m || !entry) return null;
+    return (await open(this.env, m.label, provider, entry.sealed))?.env[OUTSIDE[provider].name] ?? null;
+  }
+
   /// Writes the credentials into a running container. The sessions that run
   /// keep the ones they started with; the next one has these.
   private async apply(m: MachineRecord, stored: Stored): Promise<boolean> {
     const box = this.box;
     if (!box?.running) return true;
     try {
-      const vars = await modelVars(this.env, m.label, stored);
+      const vars = await modelVars(this.env, m.label, stored, (await this.storage.get<boolean>("closed")) === true);
       const code = await (await box.exec([MODEL_ENV], { env: vars, stdout: "ignore", stderr: "ignore" })).exitCode;
       if (code === 0) return true;
       log.error("cloud machine: model-env exited", { label: m.label, code });
@@ -1338,6 +1355,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   model(): Promise<ModelState[]> {
     return this.life.model();
+  }
+
+  modelKey(provider: Outside): Promise<string | null> {
+    return this.life.modelKey(provider);
   }
 
   setModel(provider: Provider, model: Model): Promise<{ model: ModelState[]; applied: boolean } | null> {
