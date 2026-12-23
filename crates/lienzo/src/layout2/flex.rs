@@ -451,6 +451,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: !row,
+            share_indefinite: false,
             clamp: None,
         };
         // flex base size (border box)
@@ -932,6 +933,7 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            share_indefinite: false,
             clamp: None,
         }
     } else {
@@ -948,6 +950,7 @@ fn item_space(
             new_fc: true,
             fixed_h_definite: true,
             block_indefinite: false,
+            share_indefinite: false,
             clamp: None,
         }
     }

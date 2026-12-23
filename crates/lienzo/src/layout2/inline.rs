@@ -1287,7 +1287,8 @@ fn build_line(
         if has_fragment(ctx, c) {
             for k in &mut frags[st.frag_start..] {
                 if k.frag.kind == FragKind::Text {
-                    k.frag.in_line.get_or_insert(k.y - top);
+                    let at = ctx.page_top((k.x - st.x - rx, k.y - top), k.frag.w, x_end - st.x);
+                    k.frag.in_line.get_or_insert(at);
                 }
             }
         }
@@ -1344,7 +1345,7 @@ fn build_line(
                             }
                         }
                         for k in used {
-                            let um = ctx.fonts.face_metrics(k);
+                            let um = ctx.fonts.face_metrics(k).in_lines(ts.lines());
                             let lead = um.line_spacing - (um.ascent + um.descent);
                             let top = Lu::from_int((lead / 2).floor());
                             let fh = FontHeight {
@@ -1575,7 +1576,6 @@ fn has_fragment(ctx: &mut Ctx, n: usize) -> bool {
         || s.backdrop_blur > 0.
         || s.mix_blend_mode.is_some()
         || s.mask.has_image()
-        || s.deco_line != 0
     {
         return true;
     }
@@ -2543,8 +2543,13 @@ pub fn layout(
             out.has_lines = true;
             for f in frags {
                 let mut f = f;
+                if ctx.mode == crate::style::Writing::VerticalLr {
+                    // lines stack to the right, but their top is still their right side
+                    f.y = height - f.y - f.frag.h - baseline * 2;
+                }
                 if f.frag.kind == FragKind::Text {
-                    f.frag.in_line.get_or_insert(f.y + baseline);
+                    let at = ctx.page_top((f.x, f.y + baseline), f.frag.w, used);
+                    f.frag.in_line.get_or_insert(at);
                 }
                 f.x += offset;
                 f.y += y + baseline;

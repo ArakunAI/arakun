@@ -20,7 +20,7 @@ use crate::Resources;
 use crate::clip_path::{Area as ClipArea, ClipPath};
 use crate::controls;
 use crate::layers::{Area, Composite, Layers, Size};
-use crate::layout2::fonts::{FaceKey, FontDb};
+use crate::layout2::fonts::{FaceKey, FontDb, Lines};
 use crate::layout2::tree::{Kind, Tree};
 use crate::layout2::unit::Lu;
 use crate::layout2::{Frag, FragKind, Placed, font_spec};
@@ -795,6 +795,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         scene: None,
         entering: None,
         tight_text: false,
+        standing: false,
         time_ms,
         xform: transform2::Affine::I,
         regions: Vec::new(),
@@ -1415,6 +1416,8 @@ struct Painter<'a> {
     entering: Option<Scene>,
     /// `bounds` takes text by its line boxes, without room for ink past them
     tight_text: bool,
+    /// painting the glyphs that stand in a vertical line, and only them
+    standing: bool,
     /// the document time animations are sampled at, in milliseconds
     time_ms: f64,
     /// device space from recorded space (the enclosing transforms)
@@ -3815,6 +3818,72 @@ impl<'a> Painter<'a> {
         // text_fragment_painter.cc)
         let in_line = f.in_line.map_or(0., lu);
         let y = (y - in_line + 0.5).floor() + in_line;
+        if f.node != usize::MAX && self.style(f.node).writing.vertical() {
+            return self.vertical_text(f, x, y);
+        }
+        self.line_text(f, x, y)
+    }
+
+    /// Text in a vertical line, a box `f` of the page at (x, y): turned about it with the
+    /// line (LineRelativeRect::ComputeRelativeToPhysicalTransform), but for the glyphs that
+    /// stand, which go straight on the page.
+    fn vertical_text(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
+        let s = self.style(f.node);
+        let (w, h) = (lu(f.w), lu(f.h));
+        let back = s.writing == crate::style::Writing::SidewaysLr;
+        let mut line = f.clone();
+        (line.w, line.h) = (f.h, f.w);
+        let glyphs = f.glyphs.as_deref().map_or(&[][..], |g| &g[..]);
+        let stands = glyphs.iter().any(|g| g.upright);
+        let mut ops = Vec::new();
+        if glyphs.iter().any(|g| !g.upright) || f.deco.is_some() {
+            let turn = if back {
+                transform2::Affine {
+                    a: 0.,
+                    b: -1.,
+                    c: 1.,
+                    d: 0.,
+                    e: (x - y) as f64,
+                    f: (x + y + h) as f64,
+                }
+            } else {
+                transform2::Affine {
+                    a: 0.,
+                    b: 1.,
+                    c: -1.,
+                    d: 0.,
+                    e: (x + y + w) as f64,
+                    f: (y - x) as f64,
+                }
+            };
+            let matrix = Matrix(turn.to_sk());
+            let saved = (self.ctm, self.xform);
+            self.ctm = paint2::concat(&saved.0, &matrix);
+            self.xform = saved.1.then(&turn);
+            let content = self.line_text(&line, x, y);
+            (self.ctm, self.xform) = saved;
+            if !content.is_empty() {
+                ops.push(DrawOp::Transform(matrix, content));
+            }
+        }
+        if stands {
+            // the middle of the line about the primary font's baseline, then the middle of
+            // the glyphs' own font about theirs
+            let ascent = lu(self.fonts.flat_metrics(&font_spec(s)).ascent);
+            let own = glyphs.iter().find(|g| g.upright).map(|g| g.face);
+            let shift = own.map_or(0., |face| {
+                let m = self.fonts.face_metrics(face);
+                lu(m.ascent) - lu(m.ascent + m.descent) / 2.
+            });
+            self.standing = true;
+            ops.extend(self.glyphs(f, x + w - ascent + shift, y));
+            self.standing = false;
+        }
+        ops
+    }
+
+    /// Text in a horizontal line, or in one the page is turned to.
+    fn line_text(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         if f.node != usize::MAX && !self.masking {
             self.hit(f, x, y);
         }
@@ -3908,7 +3977,8 @@ impl<'a> Painter<'a> {
     fn text_decorations(&mut self, f: &Frag, x: f32, y: f32) -> (Vec<DecoLine>, Vec<DecoLine>) {
         use crate::paint2::decoration::{Geometry, Line};
         use crate::style::{
-            DECO_LINE_THROUGH, DECO_OVERLINE, DECO_UNDERLINE, DecoLen, UNDER_FROM_FONT, UNDER_UNDER,
+            DECO_LINE_THROUGH, DECO_OVERLINE, DECO_UNDERLINE, DecoLen, UNDER_FROM_FONT, UNDER_LEFT,
+            UNDER_RIGHT, UNDER_UNDER,
         };
         let (mut under, mut through) = (Vec::new(), Vec::new());
         let Some(deco) = f.deco.clone() else {
@@ -3918,7 +3988,7 @@ impl<'a> Painter<'a> {
         let decos = s.decos.clone();
         let skip_ink = s.skip_ink != 1;
         let target = font_spec(s);
-        let baseline = y + lu(self.fonts.metrics(&target).ascent);
+        let baseline = y + lu(self.fonts.flat_metrics(&target).ascent);
         // text-decoration-skip-spaces trims the decoration box and cuts out inner spaces
         let (x, w) = (x + deco.start, (lu(f.w) - deco.start - deco.end).max(0.));
         let gaps: Vec<(f32, f32)> = deco
@@ -3950,8 +4020,30 @@ impl<'a> Painter<'a> {
             let es = self.style(b.node);
             let spec = font_spec(es);
             let fs = spec.size;
-            let pos = es.underline_position;
-            let m = self.fonts.metrics(&spec);
+            // in vertical lines it runs beside the letters, on the side their language takes
+            // (ResolveUnderlinePosition)
+            let central = spec.lines != Lines::Flat;
+            let mut pos = es.underline_position;
+            let mut lines = d.lines;
+            let swap = central
+                && if self.fonts.is_locale("ja") || self.fonts.is_locale("ko") {
+                    pos & UNDER_LEFT == 0
+                } else {
+                    pos & UNDER_RIGHT != 0
+                };
+            if central {
+                pos |= UNDER_UNDER;
+            }
+            if swap {
+                lines &= !(DECO_UNDERLINE | DECO_OVERLINE);
+                if d.lines & DECO_UNDERLINE != 0 {
+                    lines |= DECO_OVERLINE;
+                }
+                if d.lines & DECO_OVERLINE != 0 {
+                    lines |= DECO_UNDERLINE;
+                }
+            }
+            let m = self.fonts.flat_metrics(&spec);
             let dm = self.fonts.deco_metrics(&spec);
             let ascent = lu(m.ascent);
             // TextDecorationThickness::Resolve, at least a pixel
@@ -3990,9 +4082,15 @@ impl<'a> Painter<'a> {
                 ),
             };
             let (x, w) = (x + li, (w - li - ri).max(0.));
-            if d.lines & DECO_UNDERLINE != 0 {
-                let off_px = d.underline_offset.px(fs);
-                let uo = off_px.unwrap_or(0.);
+            let off_px = d.underline_offset.px(fs);
+            // where the line-over side of the font is, from the baseline the lines align
+            let over = if central {
+                lu(m.ascent + m.descent) / 2.
+            } else {
+                ascent
+            };
+            if lines & DECO_UNDERLINE != 0 {
+                let uo = if swap { 0. } else { off_px.unwrap_or(0.) };
                 let auto = |a: f32| {
                     let gap = if off_px.is_none() {
                         ((thickness / 2.).ceil() as i32).max(1)
@@ -4005,7 +4103,7 @@ impl<'a> Painter<'a> {
                 let off = if pos & UNDER_UNDER != 0 {
                     // below the em box's bottom
                     let desc = dm.em_height.map_or(lu(m.descent), |e| lu(e.1));
-                    let o = crate::layout2::Lu::from_f32_round(ascent + desc)
+                    let o = crate::layout2::Lu::from_f32_round(over + desc)
                         + crate::layout2::Lu::from_f32_round(uo);
                     (o.floor() + 1) as f32
                 } else if pos & UNDER_FROM_FONT != 0
@@ -4019,8 +4117,19 @@ impl<'a> Painter<'a> {
                 let skips = skips_for(self, &g);
                 under.push((g, c, skips));
             }
-            if d.lines & DECO_OVERLINE != 0 {
-                // at the text's top, growing upwards
+            if lines & DECO_OVERLINE != 0 {
+                // at the text's top, or its em box's, growing upwards
+                // (ComputeUnderlineOffsetForUnder)
+                let off = if swap {
+                    let em = dm.em_height.map_or(ascent, |e| lu(e.0));
+                    let o = crate::layout2::Lu::from_f32_round(over - em)
+                        - crate::layout2::Lu::from_f32_round(off_px.unwrap_or(0.));
+                    o.floor() - 1
+                } else {
+                    let top = lu(m.in_lines(spec.lines).ascent);
+                    crate::layout2::Lu::from_f32_round(over - top).floor()
+                };
+                let y = y + off as f32;
                 let g = Geometry::new(Line::Over, d.style, x, y - thickness.floor(), w, thickness);
                 let skips = skips_for(self, &g);
                 under.push((g, c, skips));
@@ -4116,7 +4225,12 @@ impl<'a> Painter<'a> {
         if s.visibility_hidden || glyphs.is_empty() || (c.a == 0. && cast.is_empty()) {
             return Vec::new();
         }
-        let y = y + lu(self.fonts.metrics(&font_spec(s)).ascent);
+        // standing glyphs come with their own places from the middle of the line
+        let y = if self.standing {
+            y
+        } else {
+            y + lu(self.fonts.flat_metrics(&font_spec(s)).ascent)
+        };
         // the text's size carries the device scale factor, and its strike the 2×2 of the
         // transforms above it
         let sc = self.scale;
@@ -4164,9 +4278,12 @@ impl<'a> Painter<'a> {
         let page = self.xform.map(x as f64, y as f64);
         let page = (page.0 as f32 * sc - start.0, page.1 as f32 * sc - start.1);
         for g in glyphs.iter() {
-            let pos = ((pen_x + g.dx as i64) as f64 / 65536.0) as f32;
+            let (pos, down) = g.place(pen_x);
             pen_x += g.adv;
-            let step = vector(pos, -g.dy as f32 / 65536.0);
+            if g.upright != self.standing {
+                continue;
+            }
+            let step = vector(pos, down);
             let raw = start.0 + step.0;
             // FontCache: bold asked of a face without it is emboldened
             let bold =
@@ -4258,9 +4375,12 @@ impl<'a> Painter<'a> {
         let mut ops = Vec::new();
         let mut pen: i64 = 0;
         for g in glyphs.iter() {
-            let gx = x + ((pen + g.dx as i64) as f64 / 65536.0) as f32;
+            let (dx, dy) = g.place(pen);
             pen += g.adv;
-            let gy = baseline - g.dy as f32 / 65536.0;
+            if g.upright != self.standing {
+                continue;
+            }
+            let (gx, gy) = (x + dx, baseline + dy);
             let font = self.fonts.face_font(g.face);
             if let Some(p) =
                 crate::text2::glyph_path(&font, g.face.synthetic_italic, g.id, g.face.size, gx, gy)
@@ -4481,6 +4601,24 @@ mod tests {
         assert!(row(0, 60, (255, 0, 0)), "underline");
         assert!(row(60, 120, (0, 0, 255)), "line-through");
         assert!(!row(0, 60, (0, 0, 255)));
+    }
+
+    #[test]
+    fn vertical_lines_run_down_and_follow_their_mode() {
+        let green = (0, 128, 0);
+        let draws = |mode: &str| {
+            draw(&format!(
+                "<body style='margin:0'><div style='writing-mode:{mode};width:200px;height:80px;line-height:40px'><i style='display:inline-block;width:20px;height:60px;background:green'></i> <b style='display:inline-block;width:20px;height:60px;background:blue'></b></div>"
+            ))
+        };
+        // the second piece has no room below the first: it goes on the next line, to the
+        // left in vertical-rl and to the right in vertical-lr
+        let rl = draws("vertical-rl");
+        assert_eq!(at(&rl, 180, 30), green);
+        assert_eq!(at(&rl, 140, 30), (0, 0, 255));
+        let lr = draws("vertical-lr");
+        assert_eq!(at(&lr, 20, 30), green);
+        assert_eq!(at(&lr, 60, 30), (0, 0, 255));
     }
 
     #[test]

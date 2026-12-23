@@ -1006,6 +1006,7 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Frag {
             new_fc: true,
             fixed_h_definite: false,
             block_indefinite: false,
+            share_indefinite: false,
             clamp: None,
         };
         laid.push(ctx.layout(c.node, &sp).frag);

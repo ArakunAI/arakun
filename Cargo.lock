@@ -3632,6 +3632,7 @@ dependencies = [
  "flate2",
  "gif",
  "harfrust 0.16.2",
+ "icu_properties",
  "image",
  "rayon",
  "rustc-hash 2.1.4",

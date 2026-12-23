@@ -17,12 +17,13 @@ pub mod inline;
 mod inline_layer;
 mod marker;
 pub mod table;
+mod writing;
 
 use std::collections::HashMap;
 
-use crate::style::{Computed, Display, Position};
+use crate::style::{Computed, Display, Position, TextOrientation, Writing};
 use crate::value::{Len, Sizing};
-use fonts::{FontDb, FontSpec};
+use fonts::{FontDb, FontSpec, Lines};
 use std::sync::Arc;
 use tree::{Kind, Tree};
 pub use unit::{LayoutUnit, Lu};
@@ -56,8 +57,8 @@ pub struct Frag {
     pub sliced: u8,
     /// a text fragment's first strong direction: Some(true) right to left (bidi)
     pub strong_rtl: Option<bool>,
-    /// a text fragment's top from the top of its line, or of the inline box around it that
-    /// has a fragment of its own: that top is painted on a whole pixel
+    /// a text fragment's top on the page from the top of its line, or of the inline box
+    /// around it that has a fragment of its own: that top is painted on a whole pixel
     pub in_line: Option<Lu>,
 }
 
@@ -198,6 +199,9 @@ pub struct Space {
     /// measuring a column flex item: its own block size counts as indefinite, so its
     /// content decides (ConstraintSpace::IsInitialBlockSizeIndefinite)
     pub block_indefinite: bool,
+    /// a box whose lines cross its container's, in one with no definite height: its
+    /// percentage inline size is automatic
+    pub share_indefinite: bool,
     /// inside a line-clamp container: what this box may still show
     pub clamp: Option<Clamp>,
 }
@@ -225,6 +229,7 @@ impl Space {
             new_fc: false,
             fixed_h_definite: true,
             block_indefinite: false,
+            share_indefinite: false,
             clamp: None,
         }
     }
@@ -334,6 +339,17 @@ pub fn bp(s: &Computed, cb_w: Lu) -> Sides {
     }
 }
 
+impl Computed {
+    fn lines(&self) -> Lines {
+        match (self.writing, self.text_orientation) {
+            (Writing::Horizontal | Writing::SidewaysRl | Writing::SidewaysLr, _) => Lines::Flat,
+            (_, TextOrientation::Mixed) => Lines::Mixed,
+            (_, TextOrientation::Upright) => Lines::Upright,
+            (_, TextOrientation::Sideways) => Lines::Flat,
+        }
+    }
+}
+
 pub fn font_spec(s: &Computed) -> FontSpec {
     FontSpec {
         families: s.font_family.clone(),
@@ -343,6 +359,7 @@ pub fn font_spec(s: &Computed) -> FontSpec {
         stretch: s.font_stretch,
         size: s.font_size,
         letter_spacing: s.letter_spacing,
+        lines: s.lines(),
         features: s.font_features.clone(),
     }
 }
@@ -359,6 +376,8 @@ pub struct Ctx<'a> {
     pub tree: &'a Tree,
     pub fonts: &'a mut FontDb,
     pub viewport: (Lu, Lu),
+    /// the writing mode of the lines being laid out: x runs along them
+    mode: Writing,
     minmax: HashMap<usize, (Lu, Lu)>,
     /// LayoutResult cache: a box laid out again in the same space (flex and grid measure
     /// their items several times) reuses the result instead of nesting the work
@@ -405,7 +424,8 @@ fn space_key(s: &Space) -> SpaceKey {
     let flags = s.shrink as u8
         | (s.new_fc as u8) << 1
         | (s.fixed_h_definite as u8) << 2
-        | (s.block_indefinite as u8) << 3;
+        | (s.block_indefinite as u8) << 3
+        | (s.share_indefinite as u8) << 4;
     (
         s.avail_w.0,
         s.cb_h.map(|v| v.0),
@@ -422,6 +442,7 @@ impl<'a> Ctx<'a> {
             tree,
             fonts,
             viewport: (Lu::from_int(vw), Lu::from_int(vh)),
+            mode: Writing::Horizontal,
             minmax: HashMap::new(),
             results: HashMap::new(),
             paras: HashMap::new(),
@@ -438,6 +459,11 @@ impl<'a> Ctx<'a> {
     }
 
     pub fn style(&self, n: usize) -> &'a Computed {
+        if self.mode.vertical()
+            && let Some(s) = self.tree.turned.get(&(self.mode, n))
+        {
+            return s;
+        }
         &self.tree.boxes[n].style
     }
 
@@ -547,6 +573,9 @@ impl<'a> Ctx<'a> {
         if let Some(w) = space.fixed_w {
             return w;
         }
+        if self.turns(n) {
+            return self.layout_turned(n, space).frag.w;
+        }
         let node = &self.tree.boxes[n];
         // an anonymous block fills its container; anonymous flex/grid items size like
         // any other item
@@ -559,7 +588,13 @@ impl<'a> Ctx<'a> {
         }
         let s = self.style(n);
         let bpad = bp(s, space.avail_w);
-        let size = match self.width_of(n, s.width, space.avail_w, bpad) {
+        let share = matches!(s.width, Len::Pct(_) | Len::Calc(..));
+        let width = if share && space.share_indefinite {
+            Len::Auto
+        } else {
+            s.width
+        };
+        let size = match self.width_of(n, width, space.avail_w, bpad) {
             Some(w) => w,
             None => {
                 let h = self.definite_height_alone(n, space, bpad);
@@ -589,10 +624,11 @@ impl<'a> Ctx<'a> {
         if matches!(node.kind, Kind::Replaced(_)) {
             return None;
         }
-        let r = node.style.aspect_ratio?;
+        let s = self.style(n);
+        let r = s.aspect_ratio?;
         let lu = unit::layout_ratio_from_sizef(r.w, r.h);
         // a ratio too small for a LayoutUnit can't transfer a size
-        (lu.0.0 > 0 && lu.1.0 > 0).then_some((lu, node.style.box_sizing_border && !r.auto))
+        (lu.0.0 > 0 && lu.1.0 > 0).then_some((lu, s.box_sizing_border && !r.auto))
     }
 
     pub fn has_ratio(&self, n: usize) -> bool {
@@ -782,6 +818,9 @@ impl<'a> Ctx<'a> {
 
     /// Lays out any box: the formatting context its display asks for.
     pub fn layout(&mut self, n: usize, space: &Space) -> Laid {
+        if self.turns(n) {
+            return self.layout_turned(n, space);
+        }
         // only containers that lay their children out more than once (flex, grid, table
         // measuring) use the cache; block flow lays each child out once, and copying every
         // result would cost more than it saves
@@ -941,6 +980,17 @@ impl<'a> Ctx<'a> {
         let Kind::Replaced(intr) = &self.tree.boxes[n].kind else {
             unreachable!()
         };
+        let sideways;
+        let intr = if self.mode.vertical() {
+            sideways = tree::Intrinsic {
+                w: intr.h,
+                h: intr.w,
+                ratio: intr.ratio.map(|(w, h)| (h, w)),
+            };
+            &sideways
+        } else {
+            intr
+        };
         let bpad = bp(s, cb_w.unwrap_or(Lu(0)));
         let content = |v: Option<Lu>, b: Lu| {
             v.map(|v| {
@@ -1053,6 +1103,20 @@ impl<'a> Ctx<'a> {
 
     /// Min-content and max-content border-box inline sizes of a box's contents.
     pub fn min_max(&mut self, n: usize) -> (Lu, Lu) {
+        if self.turns(n) {
+            // the size across its lines
+            let w = self
+                .layout_turned(
+                    n,
+                    &Space {
+                        shrink: true,
+                        ..Space::block(Lu(0), None)
+                    },
+                )
+                .frag
+                .w;
+            return (w, w);
+        }
         if let Some(v) = self.minmax.get(&n) {
             return *v;
         }
@@ -1532,6 +1596,7 @@ impl<'a> Ctx<'a> {
                 new_fc: true,
                 fixed_h_definite: true,
                 block_indefinite: false,
+                share_indefinite: false,
                 clamp: None,
             };
             let laid = self.layout(c, &space);
@@ -1601,7 +1666,7 @@ pub fn layout_document_ex(
             new_fc: true,
             ..Space::block(ctx.viewport.0, Some(ctx.viewport.1))
         };
-        let laid = ctx.layout(root, &space);
+        let laid = ctx.layout_root(&space);
         let m = margins(ctx.style(root), ctx.viewport.0);
         let clipped = ctx.style(root).cuts_off_below()
             || tree.viewport_clips
@@ -1626,13 +1691,19 @@ pub fn layout_document_ex(
                 new_fc: true,
                 ..Space::block(ctx.viewport.0, Some(ctx.viewport.1))
             };
-            ctx.layout(root, &space)
+            ctx.layout_root(&space)
         }
     };
     let m = margins(s, ctx.viewport.0);
     let mut root_frag = Frag::new(usize::MAX, Lu::from_int(vw), ctx.viewport.1);
+    // lines that stack to the left start at the right edge
+    let from_right = matches!(s.writing, Writing::VerticalRl | Writing::SidewaysRl);
     root_frag.kids.push(Placed {
-        x: m.left,
+        x: if from_right {
+            ctx.viewport.0 - m.right - laid.frag.w
+        } else {
+            m.left
+        },
         y: m.top,
         frag: laid.frag,
     });

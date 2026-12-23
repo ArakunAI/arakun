@@ -264,6 +264,8 @@ const DRAWN: &[(&[&str], &str)] = &[
     (&["word-break"], "break-all"),
     (&["overflow-wrap", "word-wrap"], "anywhere"),
     (&["tab-size", "-moz-tab-size"], "7"),
+    (&["writing-mode", "-webkit-writing-mode"], "vertical-rl"),
+    (&["text-orientation", "-webkit-text-orientation"], "upright"),
     (&["text-decoration", "text-decoration-line"], "underline"),
     (&["text-decoration-style"], "wavy"),
     (&["text-decoration-skip-ink"], "all"),
@@ -333,7 +335,7 @@ fn shows_nothing(k: &str) -> bool {
         || k.starts_with("-webkit-")
             && !matches!(
                 k,
-                "-webkit-box-reflect" | "-webkit-writing-mode"
+                "-webkit-box-reflect"
             )
             && !DRAWN.iter().any(|(ks, _)| ks.contains(&k))
 }
@@ -344,8 +346,6 @@ fn shows_nothing(k: &str) -> bool {
 const KEPT: &[&str] = &[
     "resize",
     "pointer-events",
-    "writing-mode",
-    "-webkit-writing-mode",
     "columns",
     "column-count",
     "column-width",
@@ -803,7 +803,7 @@ mod tests {
             ("widht", "4px", Some("not supported")),
             ("font", "600 15px/1", Some(ignored)),
             ("columns", "2", Some("not supported")),
-            ("writing-mode", "vertical-rl", Some("not supported")),
+            ("writing-mode", "vertical-rl", None),
             ("mask-mode", "luminance", Some("not supported")),
             (
                 "transform",
