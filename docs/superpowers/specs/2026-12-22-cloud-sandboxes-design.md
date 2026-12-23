@@ -48,37 +48,42 @@ and every HTTP and HTTPS request handed to the Worker:
 - **Checkpoints and forks.** A checkpoint is a named copy. A fork is a new environment
   from a checkpoint, with a relay key, session and name of its own. It counts toward the
   plan's three.
-- **Previews.** A port of the machine opens at a host of its own on a separate domain,
-  after a ticket that works once and lasts a minute. Only the owner's account gets one.
-  The dev server must listen on `0.0.0.0`; the page says so when it does not. A preview
-  keeps the machine awake as other use does.
+- **Previews.** A port of the machine opens at a host of its own, after a ticket that
+  works once and lasts a minute. Only the owner's account gets one. The dev server must
+  listen on `0.0.0.0`. A preview keeps the machine awake as other use does.
 - **Receipts.** Each finished command an agent ran is listed with its exit code, time and
   folder, next to the diff. They come from the session's own tool events, so the Worker
   never sees them.
 
-## Order
+## Built
 
-Each is one issue and one pull request.
+| Part | Pull request |
+| --- | --- |
+| Copies in R2 | #3180 |
+| The closed network and the log of hosts | #3183 |
+| Model keys outside the machine | #3186 |
+| The host list | #3187 |
+| Previews | #3190 |
+| Checkpoints and forks | #3191 |
+| The desktop screens | #3193 |
+| Receipts: Commands in the Changes tab | #3194 |
+| The phone screens | #3195 |
 
-1. `arakun-server` also trusts the system's certificates. It trusts only built-in ones
-   now, so closing the network first would cut every machine off from the relay.
-2. Copies in R2, with the SDK's helper put on the image machines run now.
-3. A new image: the certificate for every tool, the updater's npm included, the SDK's
-   helper, and a relay key replaced on a fork. Machines get their copy back on it.
-4. The network limit and the log of hosts (#1510).
-5. Model keys outside the machine.
-6. The host list.
-7. Previews.
-8. Checkpoints and forks.
-9. Receipts.
-10. The desktop app and the phone: host list, previews, checkpoints, forks, receipts.
+## What changed on the way
 
-1 must be in a release, and on every machine, before 4. Owners get the seven days'
-notice before 3, since a copy can fail.
+- **No new image.** The machine's start command sets the certificates for npm, Python
+  and OpenSSL, and each machine fetches the SDK's helper, checked by its hash. So no
+  machine starts from an empty disk for this. A fork starts from a copy, which holds no
+  relay key.
+- **Previews are under `arakun.ai`.** The first version of this page ruled that out.
+  [ADR 0011](../../adr/0011-previews-of-a-cloud-machine-live-under-arakun-ai.md) says
+  what protects the account instead.
+- **A restore and a fork lose** installed packages, the plan sign-in and Arakun's list of
+  sessions there. The apps say so before a restore.
 
-## Not settled
+## Left
 
-- The domain for previews. It must not be under `arakun.ai` or `arakun.dev`, so a page an
-  agent wrote shares no cookies with the account host.
-- What copies cost. R2 is billed for storage, and saving one keeps the machine awake
-  longer. Measure both on the test Worker before choosing how often to save.
+- List `preview.arakun.ai` in the Public Suffix List.
+- Carry Arakun's list of sessions into a copy.
+- Mention the copy in the notices about the 30 days a sleeping disk is kept.
+- Measure what the copies cost in R2 once people use them.
