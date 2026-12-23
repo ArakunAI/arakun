@@ -1721,20 +1721,19 @@ check's session must be made again within 180 days.
 ### Watching production
 
 Two workflows watch the hosted Worker from outside and tell the staff's phones
-through Arakun's ntfy server (`ntfy/`, topic `arakun-alerts`) when a check fails and
-when it works again: `cloud-health.yml` asks `GET /healthz` every 15 minutes, and
-`cloud-check.yml` runs the machine check above once a day and after each production
-deploy (`cloud-deploy.yml` starts it). A failed check rolls nothing back. A notice ntfy
-did not take is sent again by the next run.
+through Pushover when a check fails and when it works again: `cloud-health.yml` asks
+`GET /healthz` every 15 minutes, and `cloud-check.yml` runs the machine check above
+once a day and after each production deploy (`cloud-deploy.yml` starts it). A failed
+check rolls nothing back. A notice Pushover did not take is sent again by the next run.
 
 It needs the GitHub environment `cloud-watch`, made once by a person: deployment
 branches `main` only, no reviewer (the `production` one waits for a reviewer, and
-these runs must not), and two secrets:
+these runs must not), and three secrets:
 
-- `NTFY_TOKEN`: a token of an ntfy user that may write `arakun-alerts`, such as the
-  Worker's (see Alerts).
+- `PUSHOVER_TOKEN` and `PUSHOVER_USER`: the same application token and group key as
+  the Worker's (see "Alerts"). Without them the result is only in the run's log.
 - `ARAKUN_CHECK_SESSION`: the session of production's check account. Make it again
-  within 180 days.
+  within 180 days. Until it is set, `cloud-check.yml` skips the check with a warning.
 
 ```sh
 gh workflow run cloud-health.yml

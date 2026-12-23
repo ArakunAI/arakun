@@ -1,19 +1,18 @@
 name: Cloud health
 
 # Asks the hosted cloud Worker's /healthz, which reads the database and KV,
-# every 15 minutes, and tells the staff's phones through Arakun's ntfy server
-# (cloud/ntfy, topic arakun-alerts) when it fails and when it works again
-# (.github/scripts/cloud-watch-post.sh). Three tries a minute apart, so one
+# every 15 minutes, and tells the staff's phones through Pushover when it fails
+# and when it works again (.github/scripts/cloud-watch-post.sh). Three tries a minute apart, so one
 # slow answer is not an alert. The Worker's own alerts (cloud/src/alerts.ts)
-# cannot say that the Worker is down; if ntfy is down too, GitHub's own email
+# cannot say that the Worker is down; if Pushover is down too, GitHub's own email
 # about a failed scheduled run is what is left.
 #
 # A workflow of its own, apart from cloud-check.yml, so the last finished run
 # is always the last health check. GitHub may start a scheduled run several
 # minutes late; that is accepted.
 #
-# The `cloud-watch` environment holds NTFY_TOKEN, a token of an ntfy user that
-# may write arakun-alerts. Not `production`: that one waits for a reviewer, and
+# The `cloud-watch` environment holds PUSHOVER_TOKEN and PUSHOVER_USER, as the
+# Worker does. Not `production`: that one waits for a reviewer, and
 # these runs must not. Its deployment branch rule allows main only.
 
 on:
@@ -60,7 +59,8 @@ jobs:
       - name: Tell the staff's phones
         if: always() && steps.health.outcome != 'skipped'
         env:
-          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          PUSHOVER_TOKEN: ${{ secrets.PUSHOVER_TOKEN }}
+          PUSHOVER_USER: ${{ secrets.PUSHOVER_USER }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
@@ -70,6 +70,4 @@ jobs:
           STEP: Tell the staff's phones
           OUTCOME: ${{ steps.health.outcome }}
           DETAIL: ${{ steps.health.outputs.detail }}
-          # Max: the Worker is down for everyone.
-          FAILURE_PRIORITY: "5"
         run: .github/scripts/cloud-watch-post.sh "$OUTCOME" "The cloud Worker's health check" "$DETAIL"

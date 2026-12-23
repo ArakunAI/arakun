@@ -55,9 +55,10 @@ jobs:
         env:
           DEPOT_TOKEN: ${{ secrets.DEPOT_TOKEN }}
           REPO: ${{ github.repository }}
-          SECRETS: ARAKUN_CHECK_SESSION NTFY_TOKEN
+          SECRETS: ARAKUN_CHECK_SESSION PUSHOVER_TOKEN PUSHOVER_USER
           ARAKUN_CHECK_SESSION: ${{ secrets.ARAKUN_CHECK_SESSION }}
-          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          PUSHOVER_TOKEN: ${{ secrets.PUSHOVER_TOKEN }}
+          PUSHOVER_USER: ${{ secrets.PUSHOVER_USER }}
         run: |
           .github/scripts/depot-sync.sh \
             --workflow .depot/workflows/cloud-check.yml \

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sends the result of a cloud watch (cloud-health.yml, cloud-check.yml) to the
-# staff's phones through Arakun's ntfy server (cloud/ntfy), when the staff need
-# to hear it:
+# staff's phones through Pushover, as the Worker's own alerts go
+# (cloud/src/pushover.ts), when the staff need to hear it:
 #
 #   cloud-watch-post.sh <success|failure> <subject> [<detail>] [--every-failure]
 #
@@ -9,16 +9,16 @@
 #
 # What was last sent comes from the workflow's last finished run: the outcome
 # of its CHECK_STEP, and whether its STEP (this one) succeeded. This step fails
-# when ntfy does not take the notice, so the next run sends it again.
+# when Pushover does not take the notice, so the next run sends it again.
 #
 # - A failure is sent unless the last run failed too and its notice went out,
-#   or every time with --every-failure, at priority FAILURE_PRIORITY (default
-#   4, high: the phone buzzes).
+#   or every time with --every-failure, at high priority: it also sounds in
+#   the phone's quiet hours.
 # - A success is sent only when the last run's failure notice went out, or
 #   when the last run's "works again" did not: "works again".
 #
-# Reads NTFY_TOKEN (unset: the result goes to the log only), NTFY_URL,
-# NTFY_TOPIC, WORKFLOW (its file name), CHECK_STEP, STEP, GH_TOKEN, GH_REPO,
+# Reads PUSHOVER_TOKEN and PUSHOVER_USER (either unset: the result goes to the
+# log only), WORKFLOW (its file name), CHECK_STEP, STEP, GH_TOKEN, GH_REPO,
 # RUN_URL and RUN_ID. The detail comes from what was checked, so it is cut to
 # letters, digits and a few marks.
 set -euo pipefail
@@ -56,8 +56,7 @@ case "$outcome" in
     clean=$(printf '%s' "$detail" | tr -cd 'A-Za-z0-9 :;,._()-' | cut -c1-200)
     title="$subject failed"
     message="${clean:-See the run.}"
-    priority=${FAILURE_PRIORITY:-4}
-    tags=rotating_light
+    priority=1
     ;;
   success)
     # The last failure was told, or the last "works again" was not.
@@ -65,8 +64,7 @@ case "$outcome" in
       { [ "$before" = success ] && [ "$sent" = failure ]; } || exit 0
     title="$subject works again"
     message="It passed."
-    priority=3
-    tags=white_check_mark
+    priority=0
     ;;
   *)
     echo "unknown outcome $outcome" >&2
@@ -75,18 +73,16 @@ case "$outcome" in
 esac
 
 echo "$title: $message"
-if [ -z "${NTFY_TOKEN:-}" ]; then
-  echo "::warning::NTFY_TOKEN is not set in the cloud-watch environment, so no notice was sent"
+if [ -z "${PUSHOVER_TOKEN:-}" ] || [ -z "${PUSHOVER_USER:-}" ]; then
+  echo "::warning::PUSHOVER_TOKEN or PUSHOVER_USER is not set in the cloud-watch environment, so no notice was sent"
   exit 0
 fi
-body=$(TITLE=$title MESSAGE=$message PRIORITY=$priority TAGS=$tags python3 -I -c '
-import json, os
-e = os.environ
-print(json.dumps({"topic": e.get("NTFY_TOPIC") or "arakun-alerts", "title": e["TITLE"], "message": e["MESSAGE"],
-                  "priority": int(e["PRIORITY"]), "tags": [e["TAGS"]], "click": e["RUN_URL"]}))')
-# The header holds the token: curl's errors could print it, so they are replaced.
-if ! curl -fsS --max-time 20 -o /dev/null -H "Authorization: Bearer $NTFY_TOKEN" -H "Content-Type: application/json" \
-  -d "$body" "${NTFY_URL:-https://ntfy.arakun.dev}/" 2>/dev/null; then
-  echo "::error::ntfy did not take the notice; the next run sends it again"
+# curl's errors are dropped, so they cannot print the token or the key.
+if ! curl -fsS --max-time 20 -o /dev/null \
+  --form-string "token=$PUSHOVER_TOKEN" --form-string "user=$PUSHOVER_USER" \
+  --form-string "title=$title" --form-string "message=$message" \
+  --form-string "priority=$priority" --form-string "url=$RUN_URL" \
+  https://api.pushover.net/1/messages.json 2>/dev/null; then
+  echo "::error::Pushover did not take the notice; the next run sends it again"
   exit 1
 fi
