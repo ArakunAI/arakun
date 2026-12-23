@@ -64,6 +64,15 @@ A **cloud machine** stopping with its disk saved, to wake later where it left of
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
+**Checkpoint**:
+The files of a **cloud environment** at one moment, kept under a name to go back to.
+_Avoid_: snapshot, backup, save point
+
+**Fork** (of a cloud environment):
+A new **cloud environment** made from a **checkpoint** of another. A session can be
+forked too; that is a new session, not a new cloud environment.
+_Avoid_: clone, duplicate
+
 **Action**:
 One thing a person can do in the window, such as splitting the tab area or closing a
 tab, declared once with a stable name. A shortcut, the palette, a button or

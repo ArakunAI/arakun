@@ -30,6 +30,8 @@ export interface Plan {
   cloudTaskMinutes: number;
   /// Cloud machines an account may have. They share `cloudMinutes`.
   cloudMachines: number;
+  /// Checkpoints each of them may keep (cloud_checkpoints.ts).
+  cloudCheckpoints: number;
   /// Teams devices an account may register.
   teamDevices: number;
   /// Teams an account may be in and still start another.
@@ -55,6 +57,7 @@ export const FREE: Plan = {
   cloudMinutes: 20 * 60,
   cloudTaskMinutes: 2 * 60,
   cloudMachines: 3,
+  cloudCheckpoints: 5,
   teamDevices: 20,
   teams: 50,
   teamMembers: 25,
@@ -72,6 +75,7 @@ export const INTERNAL: Plan = {
   cloudMinutes: 200 * 60,
   cloudTaskMinutes: 8 * 60,
   cloudMachines: 5,
+  cloudCheckpoints: 10,
   // More than one rotation can carry at once: teams.ts refuses the device or
   // member that would take a team past it.
   teamDevices: 30,
@@ -114,6 +118,7 @@ function planIn(plans: Record<string, Partial<Plan>>, name: string): Plan {
     cloudMinutes: positive(given.cloudMinutes, base.cloudMinutes),
     cloudTaskMinutes: positive(given.cloudTaskMinutes, base.cloudTaskMinutes),
     cloudMachines: positive(given.cloudMachines, base.cloudMachines),
+    cloudCheckpoints: positive(given.cloudCheckpoints, base.cloudCheckpoints),
     teamDevices: positive(given.teamDevices, base.teamDevices),
     teams: positive(given.teams, base.teams),
     teamMembers: positive(given.teamMembers, base.teamMembers),

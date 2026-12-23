@@ -20,6 +20,10 @@
 //   GET    /cloud/machines/<label>/allowed-hosts → { hosts, always } (cloud_hosts.ts)
 //   PUT    /cloud/machines/<label>/allowed-hosts → the same, { hosts }: only these, or null for any
 //   POST   /cloud/machines/<label>/preview   → { url }, { port }: a link that works once (cloud_preview.ts)
+//   GET    /cloud/machines/<label>/checkpoints → { checkpoints, max } (cloud_checkpoints.ts)
+//   POST   /cloud/machines/<label>/checkpoints → 201, { name }: keeps the files as they are
+//   DELETE /cloud/machines/<label>/checkpoints/<id> → 204
+//   POST   /cloud/machines/<label>/checkpoints/<id>/restore → MachineState, asleep with those files
 //   DELETE /cloud/machines/<label>           → 204; the container, its snapshot and key go
 //   GET    /cloud/usage                      → Usage: this month's awake time and limits
 //
@@ -70,6 +74,7 @@ import {
 } from "./cloud_meter";
 import { hostsOf } from "./cloud_egress";
 import { parseHosts } from "./cloud_hosts";
+import { CHECKPOINTS_ROUTE, parseFrom, parseName, refusedCheckpoint, type Fork } from "./cloud_checkpoints";
 import { isPort, linkTo } from "./cloud_preview";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
@@ -95,7 +100,7 @@ export async function cloudMachines(
   ctx: ExecutionContext,
 ): Promise<Response | null> {
   const path = url.pathname;
-  const one = ROUTE.exec(path);
+  const one = ROUTE.exec(path) ?? CHECKPOINTS_ROUTE.exec(path);
   if (path !== "/cloud/machines" && path !== "/cloud/usage" && !one)
     return null;
   const ns = env.CLOUD_MACHINE;
@@ -120,7 +125,7 @@ export async function cloudMachines(
   const label = one[1]!;
   const action = one[2];
   const provider = one[3];
-  if (provider !== undefined && action !== "model")
+  if (provider !== undefined && action !== "model" && action !== "checkpoints")
     return error(404, "not found");
   const owner = await env.DB.prepare(
     "SELECT account_id FROM cloud_machines WHERE label = ?",
@@ -153,6 +158,26 @@ export async function cloudMachines(
     if (!isPort(port)) return error(400, 'expected {"port": 1024 to 65535}, and not 7474');
     const ticket = await stub.previewTicket(port, s.id);
     return ticket ? Response.json({ url: linkTo(env.PREVIEW_HOST, { label, port }, ticket) }) : error(404, "no such cloud machine");
+  }
+  if (action === "checkpoints") {
+    const id = one[3];
+    if (id === undefined) {
+      if (request.method === "GET") return Response.json(await stub.checkpoints());
+      if (request.method !== "POST") return error(404, "not found");
+      const name = parseName(await jsonBody(request, MAX_BODY));
+      if (name === null) return error(400, `name must be 1 to ${MAX_NAME} characters`);
+      const slow = await rateLimited(env, s.accountId);
+      if (slow) return slow;
+      const made = await stub.checkpoint(name);
+      return typeof made === "string" ? refusedCheckpoint(made) : Response.json(made, { status: 201 });
+    }
+    if (one[4] === "restore") {
+      if (request.method !== "POST") return error(404, "not found");
+      const state = await stub.restore(id);
+      return typeof state === "string" ? refusedCheckpoint(state) : Response.json(state);
+    }
+    if (request.method !== "DELETE") return error(404, "not found");
+    return (await stub.removeCheckpoint(id)) ? new Response(null, { status: 204 }) : refusedCheckpoint("not_found");
   }
   if (action === "allowed-hosts") {
     if (request.method === "GET") return Response.json(await stub.allowedHosts());
@@ -245,6 +270,16 @@ async function create(
   ) {
     return error(400, `name must be 1 to ${MAX_NAME} characters`);
   }
+  let fork: Fork | undefined;
+  if (body["from"] !== undefined) {
+    const from = parseFrom(body["from"]);
+    if (!from) return error(400, 'expected {"from": {"label": "...", "checkpoint": "..."}}');
+    if (!env.COPIES) return refusedCheckpoint("not_set_up");
+    const own = await env.DB.prepare("SELECT 1 FROM cloud_machines WHERE label = ? AND account_id = ?").bind(from.label, accountId).first();
+    const found = own && (await ns.get(ns.idFromName(from.label)).forkOf(from.checkpoint));
+    if (!found) return refusedCheckpoint("not_found");
+    fork = found;
+  }
   const limits = await planFor(env.CONFIG, plan);
   // The count of cloud machines first, so a full account hears that limit and
   // a refused make takes nothing from the rate limit. The insert below checks
@@ -320,7 +355,7 @@ async function create(
     base: accountBase(env, url),
     identity: key.identity,
     identityPublic: key.identityPublic,
-  });
+  }, fork);
   // An account deleted since the insert took the row, and may have removed
   // the object before this made it.
   const kept = await env.DB.prepare(
