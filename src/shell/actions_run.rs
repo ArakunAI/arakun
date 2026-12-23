@@ -194,7 +194,7 @@ impl Shell {
             Act::Send => self.submit_with(false, window, cx),
             Act::SendNow => self.submit_with(true, window, cx),
             Act::Stop => {
-                if !self.cancel_active(cx) {
+                if !self.cancel_active(window, cx) {
                     // l10n: CLI reply to `arakun action`, printed in a terminal.
                     return Err(Refusal::NotNow("no turn is running".into()));
                 }

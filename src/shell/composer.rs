@@ -979,7 +979,10 @@ impl Shell {
             in_session: session_id.is_some(),
             session: session_id,
             remote,
-            busy: thread.as_ref().is_some_and(|t| t.read(cx).is_busy()),
+            busy: thread
+                .as_ref()
+                .map(|t| t.read(cx))
+                .is_some_and(|t| t.is_busy() || t.is_starting()),
             model_label: self.setting_value_label(Setting::Model, cx),
             // "Default" effort is whatever the model defaults to; it says nothing on the chip.
             effort_label: self
@@ -1070,10 +1073,10 @@ impl Shell {
                 self.submit_resuming(*now, resume, window, cx)
             }
             ComposerEvent::Stop => {
-                self.cancel_active(cx);
+                self.cancel_active(window, cx);
             }
             ComposerEvent::Escape => {
-                if !self.cancel_active(cx) {
+                if !self.cancel_active(window, cx) {
                     window.focus(&self.focus, cx)
                 }
             }

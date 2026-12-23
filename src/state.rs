@@ -1269,12 +1269,12 @@ pub fn snapshot_with(
                 active_env: p
                     .environments
                     .get(p.active_env)
-                    .filter(|e| e.remote.is_none())
+                    .filter(|e| e.remote.is_none() && !e.making)
                     .map(|e| e.path.clone()),
                 envs: p
                     .environments
                     .iter()
-                    .filter(|e| e.remote.is_none())
+                    .filter(|e| e.remote.is_none() && !e.making)
                     .map(|e| {
                         let (draft, caret, images) = drafts(&e.path).unwrap_or_default();
                         EnvState {

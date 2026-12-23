@@ -70,7 +70,7 @@ pub use markdown::{copy_with_feedback, was_copied};
 pub use selection::{TextMap, mark_color};
 pub use shell_diff::ShellChange;
 pub use thread::{
-    AskUserRequest, Backend, CheckAnswer, Choice, ConfigOption, Entry, FailedAt, LiveWork,
+    AskUserRequest, Backend, CheckAnswer, Choice, ConfigOption, Entry, FailedAt, Folder, LiveWork,
     ModelInfo, NativeSettings, NoticeMark, NoticePlace, PermissionOption, PermissionRequest,
     PlanEntry, PlanLimit, PlanStatus, Question, RemoteAction, Restored, RewindPlan, SessionMeta,
     Setting, SettingOption, SpecPlan, Subagent, SubagentRecord, SubagentState, Thread, ThreadEvent,

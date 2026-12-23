@@ -349,9 +349,17 @@ pub(crate) fn folder_taken(project: &str, name: &str) -> bool {
 /// local ones, which a renamed environment keeps under its old name. Servers'
 /// environments are in the list too, with their branch.
 pub(crate) fn used_by(project: &crate::model::Project) -> env_name::Used {
+    used_by_others(project, std::path::Path::new(""))
+}
+
+/// [`used_by`], without the environment at `path`.
+pub(crate) fn used_by_others(
+    project: &crate::model::Project,
+    path: &std::path::Path,
+) -> env_name::Used {
     let dir = workspaces_root().join(project.name.as_ref());
     let mut used = env_name::Used::default();
-    for e in &project.environments {
+    for e in project.environments.iter().filter(|e| e.path != path) {
         let folder = e.remote.is_none().then_some(e.path.as_path());
         used.add_environment(&e.branch, folder, &dir);
     }

@@ -468,6 +468,38 @@
   "@agent-view-working-for": {
     "description": "Chat › working turn's header: how long the turn has run. {time} is such as 1m 20s."
   },
+  "opening-env-making": "Creating the environment",
+  "@opening-env-making": {
+    "description": "Chat › under the first message of a new session: Git is making the folder the session works in."
+  },
+  "opening-env-made": "Environment created",
+  "@opening-env-made": {
+    "description": "Chat › under the first message of a new session: the step \"Creating the environment\" is done. The environment's name follows."
+  },
+  "opening-agent-starting": "Starting {agent}",
+  "@opening-agent-starting": {
+    "description": "Chat › under the first message of a new session: the agent's process starts. {agent} is its name, such as Claude Code."
+  },
+  "opening-slow-server": "The Git server is slow to answer. If it doesn't, the latest copy on this computer is used.",
+  "@opening-slow-server": {
+    "description": "Chat › under \"Creating the environment\", after 10 seconds: Arakun asked the Git server for the newest commits and still waits."
+  },
+  "opening-slow-copy": "Git is copying the project's files. A large project takes a while.",
+  "@opening-slow-copy": {
+    "description": "Chat › under \"Creating the environment\", after 10 seconds, while Git writes the files."
+  },
+  "opening-slow-agent": "This takes longer than usual. Your message goes out as soon as {agent} is ready.",
+  "@opening-slow-agent": {
+    "description": "Chat › under \"Starting {agent}\", after 20 seconds. {agent} is the agent's name."
+  },
+  "opening-env-failed": "Could not create the environment",
+  "@opening-env-failed": {
+    "description": "Chat › error under the first message of a new session. What Git said follows on the next lines, then the buttons Retry and Edit message."
+  },
+  "opening-edit-message": "Edit message",
+  "@opening-edit-message": {
+    "description": "Chat › button on the error of a session that could not start: puts the message back in the box where it was written."
+  },
   "agent-view-work-edited": "{count, plural, one {Edited a file} other {Edited # files}}",
   "@agent-view-work-edited": {
     "description": "Chat › a finished turn's fold: part of the summary of what the agent did, joined to the other parts with ·."

@@ -7,7 +7,7 @@ use crate::ui::Type;
 
 impl Shell {
     pub(super) fn ensure_explorer(&mut self, cx: &mut Context<Self>) {
-        if !self.has_projects() {
+        if !self.has_projects() || self.env().making {
             return;
         }
         let env = self.env();

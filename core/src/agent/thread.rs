@@ -36,6 +36,8 @@ mod acp;
 mod diff_pack;
 #[path = "native.rs"]
 mod native;
+#[path = "opening.rs"]
+mod opening;
 #[path = "secret_card.rs"]
 mod secret_card;
 #[path = "subagents.rs"]
@@ -44,6 +46,7 @@ pub use native::{
     AskUserRequest, Backend, ModelInfo, NativeSettings, Question, RewindPlan, Setting,
     SettingOption, SpecPlan, apply_setting, effort_name, fmt_count, setting_label, setting_options,
 };
+pub use opening::Folder;
 pub use subagents::{LiveWork, Subagent, SubagentRecord, SubagentState};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -738,6 +741,9 @@ pub enum ThreadEvent {
     },
     /// The user asked to sign in to the agent (see [`Thread::request_login`]).
     LoginRequested,
+    /// The folder of a session that is still opening could not be made, and
+    /// the user asked to try again (see [`Thread::folder_failed`]).
+    FolderWanted,
     /// A registry agent's sign-in to run in a terminal: `command` with `env`
     /// set, which points it at the agent's private home.
     TerminalSignIn {
@@ -1064,6 +1070,8 @@ pub struct Thread {
     /// The agent said which commands it has, even if none: an empty list is then the real one.
     commands_known: bool,
     permissions: VecDeque<PermissionRequest>,
+    /// The first prompt, while the session is still opening.
+    opening: opening::State,
     queue: Vec<String>,
     queue_paused: bool,
     /// How many prompts at the front of the queue the user asked to send now: they
@@ -1197,6 +1205,10 @@ pub struct Thread {
 }
 
 impl EventEmitter<ThreadEvent> for Thread {}
+
+fn starting_line(kind: AgentKind) -> SharedString {
+    format!("Starting {}…", kind.label()).into()
+}
 
 fn summarize(text: &str) -> String {
     attach::title(text, 80)
@@ -1714,6 +1726,7 @@ impl Thread {
             commands: Vec::new(),
             commands_known: false,
             permissions: VecDeque::new(),
+            opening: opening::State::default(),
             queue: Vec::new(),
             queue_paused: false,
             urgent: 0,
@@ -2250,7 +2263,11 @@ impl Thread {
     /// A snapshot to save or send. The entries are shared, not copied: an entry
     /// that changes later is copied then (see `Arc::make_mut`).
     pub fn transcript(&self, cx: &App) -> Transcript {
-        self.transcript_of(self.entries.clone(), cx)
+        let (entries, queue) = self.saved_parts();
+        Transcript {
+            queue,
+            ..self.transcript_of(entries, cx)
+        }
     }
 
     /// The transcript as it is, with `entries` in place of its own.
@@ -2415,9 +2432,10 @@ impl Thread {
 
     fn connect(&mut self, cx: &mut Context<Self>) {
         // A server's session: its agent runs there, never here.
-        if self.remote {
+        if self.remote || self.opening.waits_for_folder() {
             return;
         }
+        self.opening.step_started();
         self.conn = None;
         self.lease = None;
         self._pump = None;
@@ -2431,7 +2449,7 @@ impl Thread {
         self.native.questions.clear();
         self.needs_login = false;
         self.needs_install = None;
-        self.status_detail = Some(format!("Starting {}…", self.kind.label()).into());
+        self.status_detail = Some(starting_line(self.kind));
         self.set_status(ThreadStatus::Connecting, cx);
         let kind = self.kind;
         let native = self.backend == Backend::Native;
@@ -3035,6 +3053,9 @@ impl Thread {
             return;
         }
         self.stop_limit_wait();
+        if self.retry_folder(cx) {
+            return;
+        }
         match (
             &self.status,
             self.conn.is_some() && self.session_id.is_some(),
@@ -3238,7 +3259,11 @@ impl Thread {
             self.meta.title = summarize(&prompt);
             cx.emit(ThreadEvent::TitleChanged);
         }
-        let ready = self.ready();
+        if self.open_with(&prompt, cx) {
+            return;
+        }
+        // One sent while the first still waits goes after it.
+        let ready = self.ready() && !self.is_opening();
         // A turn the agent took by itself takes the prompt in (Claude's adapter queues it).
         let free = self.auto_turn && !self.cancelling && self.status == ThreadStatus::Working;
         // A rewind under way would drop it with the prompts it goes back over.
@@ -4038,6 +4063,9 @@ impl Thread {
         }
         if let Some(prompt) = self.rethink.take() {
             return self.start_turn(prompt, true, cx);
+        }
+        if self.send_opening(cx) {
+            return;
         }
         let Some(next) = take_next(&mut self.queue, &mut self.urgent, self.queue_paused) else {
             return;

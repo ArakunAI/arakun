@@ -843,6 +843,9 @@ pub struct Environment {
     /// A folder on a paired server, not here. Its sessions run there; nothing
     /// of it is saved, the server's inbox brings it back each time.
     pub remote: Option<Remote>,
+    /// Git is still making its folder (`shell::preparing`), or could not:
+    /// nothing may run or read there, and it is not saved.
+    pub making: bool,
 }
 
 /// Where a remote environment is: the server (`crate::servers`) and the
@@ -1546,6 +1549,7 @@ impl Environment {
             status_error: None,
             used: unix_now(),
             remote: None,
+            making: false,
         };
         env.set_branch(branch);
         env
@@ -1754,9 +1758,9 @@ impl Project {
             };
             self.environments.push(env);
         }
-        // A server's folders are no worktrees here: git does not list them.
+        // Git does not list a server's folders, nor one it has yet to make.
         self.environments
-            .extend(old.into_iter().filter(|e| e.remote.is_some()));
+            .extend(old.into_iter().filter(|e| e.remote.is_some() || e.making));
         self.active_env = active
             .and_then(|p| self.env_index(&p))
             .unwrap_or(0)

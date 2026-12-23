@@ -88,6 +88,7 @@ mod pinned;
 #[cfg(feature = "posthog")]
 mod posthog;
 mod pr_watch;
+mod preparing;
 mod project_icon;
 mod project_order;
 mod quick_view;
@@ -441,6 +442,11 @@ pub struct Shell {
     env_menu_open: bool,
     /// Environments made with one click whose worktree is not there yet.
     pending_envs: Vec<PendingEnv>,
+    /// Sessions whose first prompt has not reached their agent.
+    openings: Vec<preparing::Opening>,
+    /// Worktrees git still makes for sessions called off meanwhile: not
+    /// listed, and removed once made.
+    called_off: Vec<std::path::PathBuf>,
     /// Sessions queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
     pending_chains: Vec<agent_cli::PendingChain>,
     /// Environments made for a named branch, still being made (`linear_env`).
@@ -1109,6 +1115,8 @@ impl Shell {
             side_drag: None,
             env_menu_open: false,
             pending_envs: Vec::new(),
+            openings: Vec::new(),
+            called_off: Vec::new(),
             pending_chains: Vec::new(),
             linear_envs: Default::default(),
             env_menu_at: None,
@@ -1653,7 +1661,7 @@ impl Shell {
             &self.strip,
             self.active_project,
             layout,
-            &|env| composer.saved(env),
+            &|env| self.draft_to_save(env, composer.saved(env)),
         )
     }
 
@@ -1684,7 +1692,8 @@ impl Shell {
                         return None;
                     }
                     let pi = this.projects.iter().position(|p| p.path == root)?;
-                    if let Ok(trees) = trees {
+                    if let Ok(mut trees) = trees {
+                        trees.retain(|t| !this.called_off.contains(&t.path));
                         this.projects[pi].sync_worktrees(trees);
                         this.settle_strip(cx);
                         this.save(cx);
@@ -1710,6 +1719,9 @@ impl Shell {
 
     fn refresh_status(&mut self, env_path: &std::path::Path, cx: &mut Context<Self>) {
         if self.project_of_env(env_path).is_some_and(|p| p.is_space()) {
+            return;
+        }
+        if self.find_env(env_path).is_some_and(|e| e.making) {
             return;
         }
         if !self.git_reads.start(env_path, git_actions::GitRead::Status) {
@@ -1948,7 +1960,7 @@ impl Shell {
             .as_ref()
             .filter(|_| self.has_projects())
             .map(|_| self.env())
-            .filter(|e| e.remote.is_none() && !crate::model::Remote::is_path(&e.path))
+            .filter(|e| e.remote.is_none() && !e.making && !crate::model::Remote::is_path(&e.path))
             .map(|e| e.path.clone());
         if self.git_watch.as_ref().map(|w| &w.dir) == want.as_ref()
             && self.git_watch_start.is_none()
@@ -2412,20 +2424,13 @@ impl Shell {
             self.servers_new_env(pi, from, prompt, cx);
             return;
         }
-        let (repo, project_name) = (project.path.clone(), project.name.clone());
+        if let Some(prompt) = prompt {
+            return self.prepare_session(pi, prompt, window, cx);
+        }
+        let (repo, project_name) = (project.path.clone(), project.name.to_string());
         let start = project.base.clone();
-        let pending: Vec<String> = self
-            .pending_envs
-            .iter()
-            .filter(|p| p.repo == repo)
-            .map(|p| p.name.clone())
-            .collect();
         let used = crate::dialogs::used_by(project);
-        let name = crate::env_name::random(|n| {
-            pending.iter().any(|p| p == n)
-                || used.is_taken(n)
-                || crate::dialogs::folder_taken(&project_name, n)
-        });
+        let name = self.free_env_name(project);
         self.pending_envs.push(PendingEnv {
             repo: repo.clone(),
             name: name.clone(),
@@ -2435,44 +2440,10 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let made = cx
                 .background_spawn(crate::guard::task(async move {
-                    // A branch can already have the random name; git would
-                    // check it out instead. Pick another then, and once more
-                    // if git refuses the first.
-                    let mut used = used;
-                    let local = match git::branches(&repo) {
-                        Ok(b) => {
-                            used.add_branches(&b.local);
-                            used.add_remote_branches(&b.remote);
-                            b.local
-                        }
-                        Err(_) => Vec::new(),
-                    };
-                    let taken = |n: &str, also: &str| {
-                        n == also
-                            || used.is_taken(n)
-                            || crate::dialogs::folder_taken(&project_name, n)
-                    };
-                    let mut name = name;
-                    if local.contains(&name) || used.is_taken(&name) {
-                        name = crate::env_name::random(|n| taken(n, ""));
-                    }
-                    // Before the first commit there is nothing to branch from:
-                    // None, and the session starts in the main checkout.
-                    if !git::has_commits(&repo)? {
-                        return Ok(None);
-                    }
-                    let base = git::new_env_base(&repo, start.as_deref());
-                    let mut result = Err(anyhow::anyhow!("not tried"));
-                    for _ in 0..2 {
-                        let path = crate::model::worktree_path(&project_name, &name);
-                        result = git::add_worktree(&repo, &path, &name, base.as_deref(), true)
-                            .map(|()| Some((path, name.clone())));
-                        if result.is_ok() {
-                            break;
-                        }
-                        name = crate::env_name::random(|n| taken(n, &name));
-                    }
-                    result
+                    let start = start.as_deref();
+                    let point =
+                        preparing::StartPoint::find(&repo, project_name, name, used, start)?;
+                    point.map(|p| p.add(&repo, None)).transpose()
                 }))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -2482,25 +2453,17 @@ impl Shell {
                     // The project can have moved in the list since.
                     Ok(Some((path, branch))) => {
                         if let Some(pi) = this.projects.iter().position(|p| p.path == key) {
-                            this.environment_created(pi, path.clone(), branch, true, window, cx);
-                            if let Some(prompt) = prompt {
-                                this.start_queued(&path, prompt, window, cx);
-                            }
+                            this.environment_created(pi, path, branch, true, window, cx);
                         }
                     }
-                    Ok(None) => this.use_checkout(&key, prompt, window, cx),
-                    Err(e) => {
-                        if let Some(prompt) = prompt {
-                            this.unqueue(prompt, cx);
-                        }
-                        this.notify(
-                            crate::island::AlertKind::Failure,
-                            &t!("shell-env-create-failed"),
-                            &e.to_string(),
-                            None,
-                            cx,
-                        )
-                    }
+                    Ok(None) => this.use_checkout(&key, None, window, cx),
+                    Err(e) => this.notify(
+                        crate::island::AlertKind::Failure,
+                        &t!("shell-env-create-failed"),
+                        &e.to_string(),
+                        None,
+                        cx,
+                    ),
                 }
                 cx.notify();
             });
@@ -3028,6 +2991,14 @@ impl Shell {
         // Its folder is on a server, which deletes it.
         if env.remote.is_some() {
             return self.servers_delete_env(pi, ei, window, cx);
+        }
+        // Nothing to delete yet: what was asked there goes back.
+        if env.making {
+            let (path, id) = (env.path.clone(), env.sessions.first().map(|s| s.id.clone()));
+            return match id {
+                Some(id) => self.call_off(&path, &id, window, cx),
+                None => self.forget_envs(&[path], window, cx),
+            };
         }
         let repo = project.path.clone();
         let path = env.path.clone();
