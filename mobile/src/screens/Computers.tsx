@@ -9,11 +9,11 @@ import { useAccount } from "../account/AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "../account/client";
 import { pick, pickedComputer, type Computer } from "../account/picked";
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
-import { CLOUD_FLAG, cloudRemoveQuestion } from "../lib/cloud";
+import { cloudRemoveQuestion } from "../lib/cloud";
 import { agoText } from "../lib/format";
 import { useTheme } from "../theme";
 import { ask, Button, Empty, Failed, Group, Loading, Row, Text, toast } from "../ui";
-import { CloudGroup, useCloud } from "./CloudGroup";
+import { CloudGroup, useCloud, useCloudFlag, useOnCloudChange } from "./CloudGroup";
 
 /** What a row says about when the computer was there. */
 export function seen(c: Pick<Computer, "online" | "last_seen_at">, now = Date.now() / 1000): string {
@@ -24,19 +24,17 @@ export function seen(c: Pick<Computer, "online" | "last_seen_at">, now = Date.no
 }
 
 /** The account's computers, as `/machines` lists them. */
-const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
-
 export const askComputers = (c: AccountClient, t: SessionToken) => c.machines(t) as Promise<Computer[]>;
 
 export function Computers() {
   const theme = useTheme();
   const router = useRouter();
   const { session, changed } = useAccount();
-  const { answer: load, retry } = useAccountCall(askComputers);
+  const { answer: load, retry, refresh } = useAccountCall(askComputers);
   const signOut = useAskSignOut();
-  const me = useAccountCall(askMe).answer;
-  const flagged = me.k === "done" ? Array.isArray(me.value.flags) && me.value.flags.includes(CLOUD_FLAG) : me.k === "loading" ? null : false;
-  const cloud = useCloud(flagged);
+  const cloud = useCloud(useCloudFlag());
+  // One removed or made on its own screen leaves or joins this list too.
+  useOnCloudChange(refresh);
   const clouds = new Set((cloud.machines ?? []).map((m) => m.label));
   // Editing, each row has Remove in place of opening the computer: a row
   // that opens cannot hold a button of its own.
@@ -67,7 +65,6 @@ export function Computers() {
           onPress: async () => {
             if (!(await cloud.act((client, t) => client.cloudAction(t, c.label, "remove")))) return;
             if (pickedComputer()?.label === c.label) pick(null);
-            retry();
           },
         },
       ]);

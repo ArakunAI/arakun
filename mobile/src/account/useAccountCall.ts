@@ -11,7 +11,7 @@ import { AccountError, type AccountClient, type SessionToken } from "./client";
 export type Answer<T> = { k: "loading" } | { k: "done"; value: T } | { k: "blocked"; why: string } | { k: "failed"; why: string };
 
 /** `ask` must keep its identity between renders: a function at the top of a module, or one from `useCallback`. */
-export function useAccountCall<T>(ask: (client: AccountClient, token: SessionToken) => Promise<T>): { answer: Answer<T>; retry: () => void } {
+export function useAccountCall<T>(ask: (client: AccountClient, token: SessionToken) => Promise<T>): { answer: Answer<T>; retry: () => void; refresh: () => void } {
   const { session, changed } = useAccount();
   const [answer, setAnswer] = useState<Answer<T>>({ k: "loading" });
   // Each retry is a new attempt; the effect asks again for it.
@@ -39,7 +39,9 @@ export function useAccountCall<T>(ask: (client: AccountClient, token: SessionTok
     setAnswer({ k: "loading" });
     setAttempt((n) => n + 1);
   }, []);
-  return { answer, retry };
+  // Asks again and keeps what is shown until the answer comes.
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+  return { answer, retry, refresh };
 }
 
 /** Sign out, from any screen: asks first, then forgets the session here and ends it on the server. */

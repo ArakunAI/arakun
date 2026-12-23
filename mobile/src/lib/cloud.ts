@@ -9,6 +9,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { agoText } from "./format";
+
 /** The account flag the operator grants. cloud/src/cloud_access.ts has the same. */
 export const CLOUD_FLAG = "cloud";
 
@@ -64,6 +66,71 @@ export interface Usage {
   max_machines?: number;
   stopped: Exclude<Limit, "task_cap"> | null;
   message: string | null;
+}
+
+/** The files of an environment as they were at one time, to go back to or to make another from. */
+export interface Checkpoint {
+  id: string;
+  /** Null for the files from before the last restore: one at most, and the next restore replaces it. */
+  name: string | null;
+  /** Unix milliseconds of the files. */
+  at: number;
+  /** Bytes stored. */
+  size: number;
+}
+
+export interface Checkpoints {
+  checkpoints: Checkpoint[];
+  /** How many with a name the plan allows. */
+  max: number;
+}
+
+/** The hosts an environment may reach besides the ones that always work, or null for any. */
+export interface Hosts {
+  hosts: string[] | null;
+}
+
+/** The longest name the service takes for a checkpoint. */
+export const MAX_CHECKPOINT_NAME = 100;
+
+/** How many checkpoints count against the plan: the ones with a name. */
+export function kept(list: Checkpoints): number {
+  return list.checkpoints.filter((c) => c.name !== null).length;
+}
+
+export function checkpointName(c: Checkpoint): string {
+  return c.name ?? "Before the last restore";
+}
+
+/** Under a checkpoint's name: its age and its size. */
+export function checkpointLine(c: Checkpoint, now = Date.now() / 1000): string {
+  const when = agoText(c.at / 1000, now);
+  if (c.name === null) return `${when} · kept until the next one`;
+  return `${when} · ${Math.max(1, Math.round(c.size / 1_000_000))} MB`;
+}
+
+/** What Restore asks: the question, then what happens to `m` and what does not come back. */
+export function restoreQuestion(c: Checkpoint, m: CloudMachine): [string, string] {
+  const title = c.name === null ? "Go back to before the last restore?" : `Restore ${c.name}?`;
+  const then = m.running ? `${m.name} goes to sleep and starts again with these files.` : `${m.name} has these files when it wakes.`;
+  return [
+    title,
+    `${then} The files it has now are kept, so you can go back.\n\nInstalled packages go, Arakun's list of sessions there starts empty, and you sign in to your plan again.`,
+  ];
+}
+
+/** What the Network row says is allowed. */
+export function hostsLine(h: Hosts): string {
+  if (h.hosts === null) return "Any website";
+  return h.hosts.length === 1 ? "Only 1 host" : `Only ${h.hosts.length} hosts`;
+}
+
+/** The port typed for a preview. Ports under 1024 and the server's own, 7474, are refused by the service. */
+export function previewPort(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{4,5}$/.test(t)) return null;
+  const port = Number(t);
+  return port >= 1024 && port <= 65_535 && port !== 7474 ? port : null;
 }
 
 /** How many environments the plan gives: one from a service from before the count. */
@@ -146,7 +213,7 @@ export function machineLine(m: CloudMachine, u: Usage | null): string {
   if (m.running) return "Awake";
   switch (m.stopped) {
     case null:
-      return isStarting(m) ? "Starting. The first start takes a few minutes." : "Asleep. Opening it wakes it.";
+      return isStarting(m) ? "Starting. The first start takes a few minutes." : "Asleep. Starting a session there wakes it.";
     case "task_cap": {
       // The machine's own limit; the plan's in /cloud/usage only from a service that has none.
       const ms = m.run_limit_minutes === undefined ? u?.task_cap_ms : m.run_limit_minutes === null ? undefined : m.run_limit_minutes * 60_000;

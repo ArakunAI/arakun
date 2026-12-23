@@ -2,7 +2,7 @@
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
-import type { Access, CloudMachine, Knock, Usage } from "../lib/cloud";
+import type { Access, Checkpoints, CloudMachine, Hosts, Knock, Usage } from "../lib/cloud";
 import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer } from "../lib/cloud";
 import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
@@ -69,7 +69,12 @@ export interface Request {
   redirect: "error";
   credentials: "omit";
   cache: "no-store";
+  /** How long to wait for the answer, in milliseconds; 30 seconds when left out. */
+  wait?: number;
 }
+
+/** How long a call that starts, stops or copies an environment may take. core/src/cloud.rs has the same. */
+const CLOUD_WAIT = 5 * 60_000;
 
 /** Does the HTTP, so tests can answer in its place. Throws when there is no answer. */
 export type Send = (r: Request) => Promise<{ status: number; text: string }>;
@@ -376,7 +381,50 @@ export class AccountClient {
   async cloudAction(session: SessionToken, label: string, action: "wake" | "sleep" | "remove"): Promise<void> {
     const path = `/cloud/machines/${pathPart(label)}`;
     if (action === "remove") await this.#cloudSend("DELETE", path, session, "Could not remove it. Try again.");
-    else await this.#cloudSend("POST", `${path}/${action}`, session, action === "wake" ? "Could not wake it. Try again." : "Could not stop it. Try again.");
+    else await this.#cloudSend("POST", `${path}/${action}`, session, action === "wake" ? "Could not wake it. Try again." : "Could not stop it. Try again.", undefined, CLOUD_WAIT);
+  }
+
+  /** The checkpoints of `label`, or null from a service that has none. */
+  cloudCheckpoints(session: SessionToken, label: string): Promise<Checkpoints | null> {
+    return this.#cloudGet(`/cloud/machines/${pathPart(label)}/checkpoints`, session);
+  }
+
+  /** Keeps the files of `label` as they are now. One that is awake copies them first, which can take minutes. */
+  async saveCheckpoint(session: SessionToken, label: string, name: string): Promise<void> {
+    await this.#cloudSend("POST", `/cloud/machines/${pathPart(label)}/checkpoints`, session, "Could not save the checkpoint. Try again.", { name }, CLOUD_WAIT);
+  }
+
+  /** Gives `label` the files of one of its checkpoints. It sleeps afterwards, until it is woken. */
+  async restoreCheckpoint(session: SessionToken, label: string, id: string): Promise<void> {
+    await this.#cloudSend("POST", `/cloud/machines/${pathPart(label)}/checkpoints/${pathPart(id)}/restore`, session, "Could not restore the checkpoint. Try again.", undefined, CLOUD_WAIT);
+  }
+
+  async removeCheckpoint(session: SessionToken, label: string, id: string): Promise<void> {
+    await this.#cloudSend("DELETE", `/cloud/machines/${pathPart(label)}/checkpoints/${pathPart(id)}`, session, "Could not remove the checkpoint. Try again.");
+  }
+
+  /** Makes another environment that starts with the files of a checkpoint of `label`. */
+  forkCheckpoint(session: SessionToken, label: string, checkpoint: string): Promise<CloudMachine> {
+    return this.#cloudSend("POST", "/cloud/machines", session, "Could not make the cloud environment. Try again.", { from: { label, checkpoint } });
+  }
+
+  /** The hosts `label` may reach, or null from a service without the list. */
+  cloudHosts(session: SessionToken, label: string): Promise<Hosts | null> {
+    return this.#cloudGet(`/cloud/machines/${pathPart(label)}/allowed-hosts`, session);
+  }
+
+  /** Limits `label` to `hosts` and the ones that always work, or lets it reach any with null. */
+  setCloudHosts(session: SessionToken, label: string, hosts: string[] | null): Promise<Hosts> {
+    return this.#cloudSend("PUT", `/cloud/machines/${pathPart(label)}/allowed-hosts`, session, "Could not change it. Try again.", { hosts });
+  }
+
+  /** A link to the web server on `port` of `label`. It opens once, within a minute. */
+  async cloudPreview(session: SessionToken, label: string, port: number): Promise<string> {
+    const failed = "Could not open the preview. Try again.";
+    const { url } = await this.#cloudSend<{ url?: unknown }>("POST", `/cloud/machines/${pathPart(label)}/preview`, session, failed, { port });
+    // It is handed to a browser: nothing but a web page may come of it.
+    if (typeof url !== "string" || !/^https?:/.test(url) || !carriesSessions(url)) throw new Error(failed);
+    return url;
   }
 
   /** Wakes `label` for a task the person starts on it; never throws. */
@@ -394,12 +442,13 @@ export class AccountClient {
   async #cloudGet<T>(path: string, session: SessionToken): Promise<T | null> {
     const { status, text } = await this.#call("GET", path, { session });
     if (status === 401) throw new AccountError("signedOut");
-    if (status === 403 || status === 503) return null;
+    // 404: a service from before the route, or an environment that is gone.
+    if (status === 403 || status === 404 || status === 503) return null;
     return decode(status, text) as T;
   }
 
-  async #cloudSend<T>(method: string, path: string, session: SessionToken, fallback: string, body?: object): Promise<T> {
-    const { status, text } = await this.#call(method, path, { session, body });
+  async #cloudSend<T>(method: string, path: string, session: SessionToken, fallback: string, body?: object, wait?: number): Promise<T> {
+    const { status, text } = await this.#call(method, path, { session, body, wait });
     if (status === 401) throw new AccountError("signedOut");
     if (status < 200 || status > 299) {
       const said = parse(text)?.error;
@@ -421,7 +470,7 @@ export class AccountClient {
   }
 
   /** One request to the account host. Plain http only to this machine: the session and GitHub's token go in it. */
-  #call(method: string, path: string, opts: { session?: SessionToken; body?: object }) {
+  #call(method: string, path: string, opts: { session?: SessionToken; body?: object; wait?: number }) {
     if (!carriesSessions(this.base)) throw new AccountError("refused", `${this.base} must start with https:// (http:// only for localhost)`);
     const headers: Record<string, string> = { Accept: "application/json" };
     if (opts.session) headers.Authorization = opts.session.bearer;
@@ -430,7 +479,7 @@ export class AccountClient {
       headers["Content-Type"] = "application/json";
       body = JSON.stringify(opts.body);
     }
-    return this.#run({ url: this.base + path, method, headers, body, ...WIRE });
+    return this.#run({ url: this.base + path, method, headers, body, wait: opts.wait, ...WIRE });
   }
 
   /** A form post to GitHub, which answers JSON when asked to. */
