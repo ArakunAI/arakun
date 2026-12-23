@@ -135,7 +135,7 @@ pub fn brief(text: &str) -> String {
         {
             continue;
         }
-        let line = line.trim_start_matches(['#', '>', ' ']);
+        let line = crate::island::unhead(line.trim_start_matches(['>', ' ']));
         let line = match line.split_once(' ') {
             Some((mark, rest))
                 if matches!(mark, "-" | "*" | "+")
