@@ -813,6 +813,8 @@ describe("a machine's lifecycle", () => {
       expect(box.snapshots).toBe(1);
       expect(box.starts).toHaveLength(2);
       expect(box.starts[1]!.containerSnapshot).toEqual({ id: "snap-1" });
+      expect(box.starts.map((s) => s.entrypoint)).toEqual([startCommand(false, false), startCommand(false, false)]);
+      expect(startCommand(false, false).at(-1)).toMatch(/git-fetch-with-cli = true.*; exec \/opt\/arakun\/bin\/entrypoint\.sh$/s);
       expect(box.running).toBe(true);
     });
   });
@@ -2072,7 +2074,7 @@ describe("the copy of a machine's files", () => {
     const copies = new FakeCopies(box);
     await withLife(m, box, async (life) => {
       await life.wake();
-      expect(box.starts[0]!.entrypoint).toBeUndefined();
+      expect(box.starts[0]!.entrypoint).toEqual(startCommand(false, false));
       await life.sleep("test");
       await life.wake();
       await life.sleep("test");
@@ -2239,7 +2241,7 @@ describe("what a machine can reach", () => {
         env.CLOUD_SERVER_VERSION = MIN_SERVER;
         await life.wake();
         expect(box.starts.map((s) => s.enableInternet)).toEqual([true, true]);
-        expect(box.starts.map((s) => s.entrypoint)).toEqual([undefined, undefined]);
+        expect(box.starts.map((s) => s.entrypoint)).toEqual([startCommand(false, false), startCommand(false, false)]);
         expect(box.intercepts).toEqual([]);
         await life.sleep("test");
         box.update = JSON.stringify({ server: MIN_SERVER, error: null });

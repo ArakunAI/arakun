@@ -51,12 +51,17 @@ const TRUST = [
   "chmod 440 /etc/sudoers.d/arakun-ca",
 ];
 
-/// The container's start command, or undefined for the image's own: with the
-/// network closed, the tools trust the store first; with a copy to put back, the
-/// server waits for it.
-export function startCommand(closed: boolean, held: boolean): string[] | undefined {
-  if (!closed && !held) return undefined;
-  return ["/bin/sh", "-c", [...(closed ? TRUST : []), ...(held ? [HOLD] : []), "exec /opt/arakun/bin/entrypoint.sh"].join("; ")];
+/// Answers that come through the Worker have no length, which git and curl can
+/// read but libgit2's HTTP client, Cargo's default, cannot: every git dependency
+/// would fail. Cargo reads this file for any project on the disk, and a
+/// project's own setting wins.
+const CARGO = "mkdir -p /.cargo && printf '[net]\\ngit-fetch-with-cli = true\\n' >/.cargo/config.toml";
+
+/// The container's start command: Cargo fetches with git; with the network
+/// closed, the tools trust the store first; with a copy to put back, the server
+/// waits for it.
+export function startCommand(closed: boolean, held: boolean): string[] {
+  return ["/bin/sh", "-c", [CARGO, ...(closed ? TRUST : []), ...(held ? [HOLD] : []), "exec /opt/arakun/bin/entrypoint.sh"].join("; ")];
 }
 
 interface EgressProps {
