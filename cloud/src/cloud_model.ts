@@ -212,7 +212,11 @@ export async function seal(env: Env, label: string, provider: Provider, model: M
 export function hostsFor(model: Model): string[] {
   const { AWS_REGION: aws, CLOUD_ML_REGION: google } = model.env;
   if (aws) return [`bedrock-runtime.${aws}.amazonaws.com`, `bedrock.${aws}.amazonaws.com`];
-  if (google) return [google === "global" ? "aiplatform.googleapis.com" : `${google}-aiplatform.googleapis.com`, "oauth2.googleapis.com", "sts.googleapis.com"];
+  if (google) {
+    // `eu` and `us` are regions of several places, at a host of another form.
+    const at = google === "global" ? "aiplatform.googleapis.com" : /^(eu|us)$/.test(google) ? `aiplatform.${google}.rep.googleapis.com` : `${google}-aiplatform.googleapis.com`;
+    return [at, "oauth2.googleapis.com", "sts.googleapis.com"];
+  }
   return [];
 }
 

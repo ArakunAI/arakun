@@ -2367,6 +2367,8 @@ describe("what a machine can reach", () => {
     const of = (env: Record<string, string>) => hostsFor({ env });
     expect(of({ AWS_REGION: "eu-west-1" })).toContain("bedrock-runtime.eu-west-1.amazonaws.com");
     expect(of({ CLOUD_ML_REGION: "global" })).toContain("aiplatform.googleapis.com");
+    expect(of({ CLOUD_ML_REGION: "eu" })).toContain("aiplatform.eu.rep.googleapis.com");
+    expect(of({ CLOUD_ML_REGION: "us-east5" })).toContain("us-east5-aiplatform.googleapis.com");
     expect(of({ ANTHROPIC_API_KEY: KEY })).toEqual([]);
   });
 
