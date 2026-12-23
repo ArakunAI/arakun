@@ -21,7 +21,9 @@
 use super::blend;
 use super::filter::{blur_8888, clamp_sigma, sigma_radius};
 use super::image::Bitmap;
+use super::matrix::Matrix;
 use super::rrect::{RRect, rrect_path};
+use super::{map_corners, round_out};
 use crate::raster::{Canvas8, IntRect, Rect, fill_path_ex};
 
 /// SkTileMode::kMirror: index `i` folded into [0, n).
@@ -100,6 +102,79 @@ pub fn filtered(
         }
     }
     clip_to(r, img, clip, pass)
+}
+
+/// `filtered` for a render pass drawn through `rest`, its pixels to `fb`'s: `clip` is in the
+/// pass' pixels. What viz blurs then has the size of the read-back box mapped back to the
+/// pass (content_backdrop_rect), transparent past the box itself.
+pub fn filtered_through(
+    fb: &[u32],
+    fw: i32,
+    fh: i32,
+    clip: &RRect,
+    rest: &Matrix,
+    sigma: f32,
+) -> Option<(IntRect, Bitmap)> {
+    let r = enclosing(&map_corners(rest, &int_rect(&round_out(&clip.rect))))
+        .intersect(&IntRect::new(0, 0, fw, fh))?;
+    let back = enclosing(&map_corners(&rest.invert()?, &int_rect(&r)));
+    let (w, h) = (back.width(), back.height());
+    let sigma = clamp_sigma(sigma);
+    let rad = sigma_radius(sigma);
+    let src_b = IntRect::new(-rad, -rad, w + rad, h + rad);
+    let mut src = Bitmap::new(src_b.width(), src_b.height());
+    for y in 0..src_b.height() {
+        let sy = mirror(y - rad, h);
+        for x in 0..src_b.width() {
+            let sx = mirror(x - rad, w);
+            if sx < r.width() && sy < r.height() {
+                src.px[(y * src_b.width() + x) as usize] =
+                    fb[((r.top + sy) * fw + r.left + sx) as usize];
+            }
+        }
+    }
+    let (ob, blurred) = blur_8888(&src, src_b, (sigma, sigma))?;
+    let mut path = rrect_path(clip);
+    for p in &mut path.pts {
+        let (x, y) = rest.map_point(p.x, p.y);
+        (p.x, p.y) = (x - r.left as f32, y - r.top as f32);
+    }
+    let full = IntRect::new(0, 0, r.width(), r.height());
+    let mut cov = Canvas8::new(full, 0);
+    fill_path_ex(&path, full, &mut cov, false, true);
+    let mut out = Bitmap::new(r.width(), r.height());
+    for y in 0..r.height().min(h) {
+        for x in 0..r.width().min(w) {
+            let i = (y * r.width() + x) as usize;
+            let s = blurred.px[((y - ob.top) * ob.width() + x - ob.left) as usize];
+            out.px[i] = match cov.data[i] as u32 {
+                0 => 0,
+                255 => s,
+                a => blend::blend_argb32(s, 0, a),
+            };
+        }
+    }
+    Some((r, out))
+}
+
+fn int_rect(r: &IntRect) -> Rect {
+    Rect {
+        left: r.left as f32,
+        top: r.top as f32,
+        right: r.right as f32,
+        bottom: r.bottom as f32,
+    }
+}
+
+/// gfx::ToEnclosingRectIgnoringError: a side a hair past a whole pixel stays on it.
+fn enclosing(r: &Rect) -> IntRect {
+    const ERROR: f32 = 0.001;
+    round_out(&Rect {
+        left: r.left + ERROR,
+        top: r.top + ERROR,
+        right: r.right - ERROR,
+        bottom: r.bottom - ERROR,
+    })
 }
 
 /// The rounded mean of the premultiplied pixels of `fb` in `r`, per channel.

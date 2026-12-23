@@ -775,6 +775,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         stray_bounds: HashMap::new(),
         masking: false,
         ctm: Matrix::scale_translate(scale, scale, 0., 0.),
+        page_ctm: Matrix::scale_translate(scale, scale, 0., 0.),
         time_ms,
         xform: transform2::Affine::I,
         regions: Vec::new(),
@@ -1036,8 +1037,12 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
         ops.iter().any(|o| match o {
             DrawOp::Backdrop(_) | DrawOp::Composited(_) => true,
             DrawOp::Clip(_, inner) => has(inner),
+            DrawOp::Transform(_, inner) => has(inner),
             _ => false,
         })
+    }
+    fn is_translate(m: &Matrix) -> bool {
+        m.type_mask() & !paint2::matrix::TRANSLATE == 0
     }
     fn holds(clip: &Rect, r: &Rect) -> bool {
         r.left >= clip.left && r.top >= clip.top && r.right <= clip.right && r.bottom <= clip.bottom
@@ -1052,7 +1057,7 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
                         DrawOp::Backdrop(b) => {
                             if !c.is_rect() {
                                 b.quad_masks.push(c);
-                            } else if !holds(&c.rect, &b.bounds) {
+                            } else if !holds(&c.rect, &b.target_bounds()) {
                                 // ToEnclosingRect of the clip in the target's space
                                 let cr = IntRect::new(
                                     c.rect.left.floor() as i32,
@@ -1083,6 +1088,75 @@ fn hoist_backdrops(ops: Vec<DrawOp>) -> Vec<DrawOp> {
                     out.push(DrawOp::Clip(c, run));
                 }
             }
+            DrawOp::Transform(m, inner) if has(&inner) => {
+                let (tx, ty) = (m.0[2], m.0[5]);
+                let whole = is_translate(&m) && tx.fract() == 0. && ty.fract() == 0.;
+                let shift = |r: &Rect| Rect {
+                    left: r.left + tx,
+                    top: r.top + ty,
+                    right: r.right + tx,
+                    bottom: r.bottom + ty,
+                };
+                let mut run = Vec::new();
+                for o in hoist_backdrops(inner) {
+                    let moved = match o {
+                        // whole pixels: the pass just moves
+                        DrawOp::Backdrop(mut b) if whole => {
+                            let (x, y) = (tx as i32, ty as i32);
+                            if let Some(own) = &mut b.matrix {
+                                *own = paint2::concat(&m, own);
+                            } else {
+                                b.clip = RRect::from_rect_radii(shift(&b.clip.rect), b.clip.radii);
+                                b.bounds = shift(&b.bounds);
+                                b.origin.0 += x;
+                                b.origin.1 += y;
+                            }
+                            b.quad_clip = b.quad_clip.map(|q| {
+                                IntRect::new(q.left + x, q.top + y, q.right + x, q.bottom + y)
+                            });
+                            for m in &mut b.quad_masks {
+                                *m = RRect::from_rect_radii(shift(&m.rect), m.radii);
+                            }
+                            DrawOp::Backdrop(b)
+                        }
+                        // the clips on the quads are upright: under another matrix one of
+                        // them keeps the element in place, without its blur
+                        DrawOp::Backdrop(mut b)
+                            if b.quad_clip.is_none() && b.quad_masks.is_empty() =>
+                        {
+                            b.matrix = Some(match &b.matrix {
+                                Some(own) => paint2::concat(&m, own),
+                                None => m,
+                            });
+                            DrawOp::Backdrop(b)
+                        }
+                        DrawOp::Composited(mut c) if is_translate(&m) => {
+                            c.bounds = Rect {
+                                left: c.bounds.left + tx,
+                                top: c.bounds.top + ty,
+                                right: c.bounds.right + tx,
+                                bottom: c.bounds.bottom + ty,
+                            };
+                            c.content = hoist_backdrops(vec![DrawOp::Transform(
+                                m,
+                                std::mem::take(&mut c.content),
+                            )]);
+                            DrawOp::Composited(c)
+                        }
+                        o => {
+                            run.push(o);
+                            continue;
+                        }
+                    };
+                    if !run.is_empty() {
+                        out.push(DrawOp::Transform(m, std::mem::take(&mut run)));
+                    }
+                    out.push(moved);
+                }
+                if !run.is_empty() {
+                    out.push(DrawOp::Transform(m, run));
+                }
+            }
             DrawOp::Backdrop(mut b) => {
                 b.content = hoist_backdrops(std::mem::take(&mut b.content));
                 out.push(DrawOp::Backdrop(b));
@@ -1111,6 +1185,18 @@ fn elements(doc: &scraper::Html) -> Vec<scraper::ElementRef<'_>> {
     let mut out = Vec::new();
     walk(doc.root_element(), &mut out);
     out
+}
+
+/// Where a box at (x, y) with transform `m` paints: its offset in the transform's space,
+/// and the transform with the box's rounded offset (LayoutUnit::Round) in it.
+fn placed(x: f32, y: f32, m: &transform2::Affine) -> (f32, f32, transform2::Affine) {
+    let (rx, ry) = ((x + 0.5).floor(), (y + 0.5).floor());
+    let total = transform2::Affine::translate(rx as f64, ry as f64).then(m);
+    if m.is_translate() {
+        (x - rx, y - ry, total)
+    } else {
+        (0., 0., total)
+    }
 }
 
 fn lu(v: crate::layout2::Lu) -> f32 {
@@ -1288,6 +1374,8 @@ struct Painter<'a> {
     /// the device's CTM while the ops being recorded play: the device scale, then each
     /// enclosing transform (from its render pass' origin, whole pixels aside)
     ctm: Matrix,
+    /// `ctm` outside every transform: the device scale factor
+    page_ctm: Matrix,
     /// the document time animations are sampled at, in milliseconds
     time_ms: f64,
     /// device space from recorded space (the enclosing transforms)
@@ -1670,12 +1758,29 @@ impl<'a> Painter<'a> {
         {
             // a composited element paints in its own space, relative to its border box
             // (as paint2 records BoxNode backdrops), then blurs what is behind it
+            let page_xform = self.xform;
+            let (x, y, place) = match self.transform(f) {
+                Some(m) => {
+                    let (lx, ly, total) = placed(x, y, &m);
+                    self.xform = page_xform.then(&total);
+                    (lx, ly, Some(Matrix(total.to_sk())))
+                }
+                None => (x, y, None),
+            };
             let (l, t, w, h) = self.snapped(f, x, y);
             // the render pass places its content at the border box's origin
             let saved_xform = self.xform;
             self.xform = saved_xform.then(&transform2::Affine::translate(l as f64, t as f64));
+            // under a transform the text is laid on the pixels the pass rasters to
+            let saved_ctm = self.ctm;
+            if place.is_some() || self.ctm != self.page_ctm {
+                let total = paint2::concat(&saved_ctm, &place.unwrap_or(Matrix::I));
+                let (raster, _) = paint2::pass_matrices(&total);
+                self.ctm = paint2::concat(&raster, &Matrix::translate(l as f32, t as f32));
+            }
             let content = self.layer_content(f, x - l as f32, y - t as f32);
-            self.xform = saved_xform;
+            self.ctm = saved_ctm;
+            self.xform = page_xform;
             let clip = self.box_style(f.node, l, t, w, h).border_clip();
             let v = self.bounds(f, x, y, None).unwrap_or(clip.rect);
             let bounds = Rect {
@@ -1684,7 +1789,7 @@ impl<'a> Painter<'a> {
                 right: v.right.ceil(),
                 bottom: v.bottom.ceil(),
             };
-            return vec![DrawOp::Backdrop(Box::new(paint2::BackdropOp {
+            let ops = vec![DrawOp::Backdrop(Box::new(paint2::BackdropOp {
                 sigma: s.backdrop_blur,
                 clip,
                 bounds,
@@ -1692,7 +1797,12 @@ impl<'a> Painter<'a> {
                 content,
                 quad_clip: None,
                 quad_masks: Vec::new(),
+                matrix: None,
             }))];
+            return match place {
+                Some(m) => vec![DrawOp::Transform(m, ops)],
+                None => ops,
+            };
         }
         if let Some(m) = self.transform(f) {
             return self.transformed(f, x, y, &m);
@@ -1718,14 +1828,7 @@ impl<'a> Painter<'a> {
     /// transform relative to the parent's space, PaintOffsetTranslation · M in double, is
     /// one TranslateOp / ConcatOp.
     fn transformed(&mut self, f: &'a Frag, x: f32, y: f32, m: &transform2::Affine) -> Vec<DrawOp> {
-        // LayoutUnit::Round
-        let (rx, ry) = ((x + 0.5).floor(), (y + 0.5).floor());
-        let total = transform2::Affine::translate(rx as f64, ry as f64).then(m);
-        let (lx, ly) = if m.is_translate() {
-            (x - rx, y - ry)
-        } else {
-            (0., 0.)
-        };
+        let (lx, ly, total) = placed(x, y, m);
         let matrix = Matrix(total.to_sk());
         let saved = self.ctm;
         self.ctm = paint2::concat(&saved, &matrix);
@@ -4121,6 +4224,46 @@ mod tests {
         let (r, g, _) = at(&p, 120, 70);
         assert!((90..165).contains(&r) && (90..165).contains(&g), "{r} {g}");
         assert_eq!(at(&p, 200, 70), (0, 255, 0));
+    }
+
+    #[test]
+    fn a_backdrop_filter_moves_with_its_transform() {
+        let p = draw(
+            r#"<body style="margin:0;background:#f00"><div style="position:absolute;left:200px;top:100px;width:100px;height:60px;transform:translate(-50%,-50%);background:#00f;backdrop-filter:blur(4px)"></div>"#,
+        );
+        assert_eq!(at(&p, 160, 80), (0, 0, 255));
+        assert_eq!(at(&p, 260, 120), (255, 0, 0));
+        let p = draw(
+            r#"<body style="margin:0;background:#f00"><div style="position:absolute;left:100px;top:100px;width:100px;height:20px;transform:rotate(90deg);background:#00f;backdrop-filter:blur(4px)"></div>"#,
+        );
+        assert_eq!(at(&p, 150, 70), (0, 0, 255));
+        assert_eq!(at(&p, 110, 110), (255, 0, 0));
+    }
+
+    #[test]
+    fn a_turned_box_keeps_its_shadow_and_its_blur() {
+        let p = draw(
+            r#"<body style="margin:0"><div style="position:absolute;left:100px;top:100px;width:100px;height:40px;transform:rotate(180deg);box-shadow:0 30px 10px #000"></div>"#,
+        );
+        // the shadow's offset turns with the box
+        assert!(at(&p, 150, 85).0 < 40);
+        assert_eq!(at(&p, 150, 160), (255, 255, 255));
+        for turn in ["180deg", "90deg", "45deg"] {
+            let p = draw(&format!(
+                r#"<body style="margin:0"><div style="position:absolute;left:100px;top:100px;width:100px;height:100px;transform:rotate({turn});background:#000;filter:blur(5px)"></div>"#
+            ));
+            assert_eq!(at(&p, 150, 150), (0, 0, 0), "{turn}");
+        }
+    }
+
+    #[test]
+    fn a_blurred_inset_shadow_fades_from_the_edge() {
+        let p = draw(
+            r#"<body style="margin:0"><div style="width:200px;height:200px;border-radius:20px;box-shadow:inset 0 0 20px #000"></div>"#,
+        );
+        let (edge, inner) = (at(&p, 100, 1).0, at(&p, 100, 8).0);
+        assert!(edge < inner && inner < 255, "{edge} {inner}");
+        assert_eq!(at(&p, 100, 100), (255, 255, 255));
     }
 
     #[test]

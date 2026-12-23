@@ -43,7 +43,7 @@ mod styled_stroke;
 pub mod text;
 
 use crate::layers::Area;
-use crate::raster::{Blitter, Canvas8, FillRule, IntRect, Op, Path, Rect, fill_path_ex};
+use crate::raster::{Blitter, Canvas8, IntRect, Op, Path, Rect, fill_path_ex};
 use crate::value::LineStyle;
 use rrect::{FloatRoundedRect, RRect, Radii};
 use shadow::{ClipBlit, TileClip};
@@ -804,10 +804,7 @@ impl Device<'_> {
         if !(o.left <= i.left && o.top <= i.top && o.right >= i.right && o.bottom >= i.bottom) {
             return;
         }
-        let mut p = Path::new(FillRule::EvenOdd);
-        rrect::add_rrect(&mut p, outer, rrect::Dir::Cw);
-        rrect::add_rrect(&mut p, inner, rrect::Dir::Cw);
-        self.draw_path(&p, paint);
+        self.draw_path(&rrect::drrect_path(outer, inner), paint);
     }
 }
 
@@ -1375,6 +1372,10 @@ pub fn scale_root(ops: Vec<DrawOp>, scale: f32) -> Vec<DrawOp> {
                         rr.radii.map(|(x, y)| (x * scale, y * scale)),
                     );
                 }
+                if let Some(m) = &mut b.matrix {
+                    m.0[2] *= scale;
+                    m.0[5] *= scale;
+                }
                 b.content = scale_root(std::mem::take(&mut b.content), scale);
                 out.push(DrawOp::Backdrop(b));
             }
@@ -1473,8 +1474,9 @@ fn meets(a: &IntRect, b: &IntRect) -> bool {
 fn pass_footprint(op: &DrawOp) -> Option<IntRect> {
     match op {
         DrawOp::Backdrop(b) => {
-            let r = round_out(&b.bounds);
-            let m = (3. * b.sigma).ceil() as i32 + 2;
+            let r = round_out(&b.target_bounds());
+            let scale = b.matrix.map_or(1., |m| m.map_radius(1.));
+            let m = (3. * b.sigma * scale).ceil() as i32 + 2;
             Some(IntRect::new(
                 r.left - m,
                 r.top - m,
@@ -1557,6 +1559,19 @@ pub struct BackdropOp {
     /// the ancestors' rounded overflow clips, which cut the quads anti-aliased (the
     /// mask_filter_info of their synthesized effects)
     pub quad_masks: Vec<RRect>,
+    /// what takes the element's space (`clip`, `bounds`, `origin` and `content`) to the
+    /// pass it draws in, when that isn't a translate by whole pixels
+    pub matrix: Option<matrix::Matrix>,
+}
+
+impl BackdropOp {
+    /// The render pass' bounds in the pass it draws in.
+    pub fn target_bounds(&self) -> Rect {
+        match &self.matrix {
+            Some(m) => map_corners(m, &self.bounds),
+            None => self.bounds,
+        }
+    }
 }
 
 /// A cc layer of its own, or an effect composited by viz as a render pass: its content
@@ -1627,6 +1642,9 @@ fn pass_alpha(opacity: f32) -> u32 {
 /// pass whose pixel (0, 0) is absolute (ox, oy): what is behind the element is what that
 /// pass holds. Both quads are cut by the clips above the element.
 fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp, ox: i32, oy: i32) {
+    if let Some(m) = &b.matrix {
+        return draw_mapped_backdrop(pix, b, m, ox, oy);
+    }
     let (dx, dy) = (-ox as f32, -oy as f32);
     let page = IntRect::new(0, 0, pix.width, pix.height);
     let quad = match b.quad_clip {
@@ -1690,10 +1708,152 @@ fn draw_backdrop(pix: &mut Pixmap, b: &BackdropOp, ox: i32, oy: i32) {
             pix.data[i] = match cover(x, y) {
                 255 => blend::src_over(s, pix.data[i]),
                 0 => pix.data[i],
-                a => blend::blend_argb32(s, pix.data[i], a),
+                // the clip cuts the content in its pass, and then the pass' quad
+                a => blend::blend_argb32(blend::blend_argb32(s, 0, a), pix.data[i], a),
             };
         }
     }
+}
+
+/// How a render pass under `m` rasters and draws: the matrix its content rasters with, and
+/// what takes those pixels to the target. Content that stays upright rasters where it lands
+/// (cc's raster_translation), so text is as sharp as outside a pass; otherwise it takes only
+/// the scale.
+pub(crate) fn pass_matrices(m: &matrix::Matrix) -> (matrix::Matrix, matrix::Matrix) {
+    let [sx, kx, ky, sy] = m.linear();
+    if kx == 0. && ky == 0. && sx > 0. && sy > 0. {
+        return (*m, matrix::Matrix::I);
+    }
+    let (w, h) = ((sx * sx + ky * ky).sqrt(), (kx * kx + sy * sy).sqrt());
+    (
+        matrix::Matrix::scale_translate(w, h, 0., 0.),
+        matrix::Matrix::affine([sx / w, kx / h, ky / w, sy / h], m.0[2], m.0[5]),
+    )
+}
+
+/// `draw_backdrop` for a pass that doesn't land on whole pixels: its quads have
+/// anti-aliased edges, and a turned one is sampled bilinearly.
+fn draw_mapped_backdrop(pix: &mut Pixmap, b: &BackdropOp, m: &matrix::Matrix, ox: i32, oy: i32) {
+    let m = &m.post_translate(-ox as f32, -oy as f32);
+    let (raster, rest) = pass_matrices(m);
+    let (Some(back), Some(_)) = (rest.invert(), raster.invert()) else {
+        return;
+    };
+    let page = IntRect::new(0, 0, pix.width, pix.height);
+    let quad = b.quad_clip.map_or(Some(page), |q| {
+        IntRect::new(q.left - ox, q.top - oy, q.right - ox, q.bottom - oy).intersect(&page)
+    });
+    // the quad: the surface's whole pixels, before the raster's fractional translate
+    let [w, _, _, h] = raster.linear();
+    let (tx, ty) = (raster.0[2], raster.0[5]);
+    let scaled = matrix::Matrix::scale_translate(w, h, 0., 0.);
+    let own = round_out(&map_rect(&scaled, &b.bounds));
+    let quad_rect = Rect {
+        left: own.left as f32 + tx,
+        top: own.top as f32 + ty,
+        right: own.right as f32 + tx,
+        bottom: own.bottom as f32 + ty,
+    };
+    let Some(cut) = quad.and_then(|q| round_out(&map_corners(&rest, &quad_rect)).intersect(&q))
+    else {
+        return;
+    };
+    let clip = RRect::from_rect_radii(
+        map_rect(&scaled, &b.clip.rect),
+        b.clip.radii.map(|(x, y)| (x * w, y * h)),
+    );
+    let through = concat(&rest, &matrix::Matrix::translate(tx, ty));
+    let behind = backdrop::filtered_through(
+        &pix.data,
+        pix.width,
+        pix.height,
+        &clip,
+        &through,
+        scaled.map_radius(b.sigma),
+    );
+    let mut edge = rrect::rect_path(&quad_rect);
+    for p in &mut edge.pts {
+        (p.x, p.y) = rest.map_point(p.x, p.y);
+    }
+    let mut edges = crate::raster::Canvas8::new(cut, 0);
+    crate::raster::fill_path_ex(&edge, cut, &mut edges, false, true);
+    let mask = quad_coverage(&b.quad_masks, cut, -ox as f32, -oy as f32);
+    // an upright pass rasters only what shows
+    let pass = round_out(&quad_rect);
+    let pass = if rest == matrix::Matrix::I {
+        let Some(p) = pass.intersect(&cut) else {
+            return;
+        };
+        p
+    } else {
+        pass
+    };
+    let mut layer = Pixmap {
+        width: pass.width(),
+        height: pass.height(),
+        data: vec![0; crate::raster::raster_len(pass.width(), pass.height())],
+    };
+    let origin = matrix::Matrix::translate(b.origin.0 as f32, b.origin.1 as f32);
+    let content = [DrawOp::Transform(
+        concat(&raster, &origin),
+        b.content.clone(),
+    )];
+    play_pass(&mut layer, &content, pass.left, pass.top, None);
+    for y in cut.top..cut.bottom {
+        for x in cut.left..cut.right {
+            let k = ((y - cut.top) * cut.width() + x - cut.left) as usize;
+            let clipped = mask.as_ref().map_or(255, |m| m[k] as u32);
+            if clipped == 0 {
+                continue;
+            }
+            let (u, v) = back.map_point(x as f32 + 0.5, y as f32 + 0.5);
+            let d = &mut pix.data[(y * page.right + x) as usize];
+            // the backdrop's rect draws without anti-aliasing
+            if let Some((r, img)) = &behind
+                && (r.left..r.right).contains(&x)
+                && (r.top..r.bottom).contains(&y)
+                && (quad_rect.left..quad_rect.right).contains(&u)
+                && (quad_rect.top..quad_rect.bottom).contains(&v)
+            {
+                let s = img.px[((y - r.top) * r.width() + x - r.left) as usize];
+                *d = backdrop::lowp_src_over(backdrop::lowp_scale(s, clipped), *d);
+            }
+            let cover = filter::div255_accurate(edges.data[k] as u32 * clipped);
+            let (u, v) = (u - pass.left as f32, v - pass.top as f32);
+            let s = bilinear(&layer.data, layer.width, layer.height, u, v);
+            *d = backdrop::lowp_src_over(backdrop::lowp_scale(s, cover), *d);
+        }
+    }
+}
+
+/// A bilinear sample of premultiplied pixels at (u, v), transparent outside them.
+fn bilinear(px: &[u32], w: i32, h: i32, u: f32, v: f32) -> u32 {
+    let (u, v) = (u - 0.5, v - 0.5);
+    let (iu, iv) = (u.floor(), v.floor());
+    let (fu, fv) = (u - iu, v - iv);
+    let (iu, iv) = (iu as i32, iv as i32);
+    let texel = |x: i32, y: i32| {
+        if x < 0 || y < 0 || x >= w || y >= h {
+            0
+        } else {
+            px[(y * w + x) as usize]
+        }
+    };
+    let of = [
+        (texel(iu, iv), (1. - fu) * (1. - fv)),
+        (texel(iu + 1, iv), fu * (1. - fv)),
+        (texel(iu, iv + 1), (1. - fu) * fv),
+        (texel(iu + 1, iv + 1), fu * fv),
+    ];
+    if of.iter().all(|p| p.0 == of[0].0) {
+        return of[0].0;
+    }
+    let mut out = 0;
+    for sh in [0, 8, 16, 24] {
+        let sum: f32 = of.iter().map(|&(p, w)| ((p >> sh) & 255) as f32 * w).sum();
+        out |= ((sum + 0.5) as u32).min(255) << sh;
+    }
+    out
 }
 
 /// The anti-aliased coverage of the rounded clips `masks`, moved by (dx, dy), over `area`.
@@ -1931,9 +2091,36 @@ fn run(dev: &mut Device, op: &DrawOp, full: IntRect) {
         DrawOp::ClipPath(c, ops) => clip_path_ops(dev, c, ops, full),
         DrawOp::ClipOut(rr, ops) => clip_out_ops(dev, rr, ops, full),
         DrawOp::Blend(b) => blend_layer(dev, b, full),
-        DrawOp::Backdrop(_) => eprintln!("paint2: nested backdrop filters are not supported"),
-        DrawOp::Composited(_) => {
-            eprintln!("paint2: composited effects inside a layer's ops are not supported")
+        // inside a layer or a rotation there is no pass to read what is behind: the content
+        // draws without the blur
+        DrawOp::Backdrop(b) => {
+            let m = matrix::Matrix::translate(b.origin.0 as f32, b.origin.1 as f32);
+            transformed(dev, &m, &b.content, full);
+        }
+        DrawOp::Composited(c) => {
+            let (alpha, bounds) = (c.alpha, c.bounds);
+            match c.mode {
+                Some(mode) => blend_layer(
+                    dev,
+                    &BlendOp {
+                        mode,
+                        alpha,
+                        bounds,
+                        content: c.content.clone(),
+                    },
+                    full,
+                ),
+                None => alpha_layer(
+                    dev,
+                    &AlphaLayer {
+                        alpha,
+                        bounds,
+                        ops: c.content.clone(),
+                        init_previous: false,
+                    },
+                    full,
+                ),
+            }
         }
         DrawOp::Text(t) => {
             // the recorder placed the glyph masks in device pixels from the whole pixels
@@ -2506,17 +2693,15 @@ pub(crate) fn raster_ops_clipped(
 
 /// The filtered layer's restore: its result drawn as a sprite (S32A_Opaque) on this tile.
 fn filter_layer(dev: &mut Device, f: &filter::FilterOp) {
-    if !dev.is_translate() && dev.is_scale_translate() {
-        let k = dev.lin[0];
-        let d = f.scaled.get_or_init(|| Box::new(f.scaled_by(k)));
-        let lin = dev.lin;
-        dev.lin = IDENTITY;
-        filter_layer(dev, d);
-        dev.lin = lin;
-        return;
-    }
     if !dev.is_translate() {
-        eprintln!("paint2: filters under a non-translate transform are not supported");
+        let lin = dev.lin;
+        let m = f.mapped.get_or_init(|| Box::new(f.under(lin)));
+        dev.lin = IDENTITY;
+        match m.rest {
+            None => filter_layer(dev, &m.op),
+            Some(rest) => turned_filter_layer(dev, &m.op, rest),
+        }
+        dev.lin = lin;
         return;
     }
     // the layer is the CTM's space (skif::Mapping::decomposeCTM keeps a scale/translate
@@ -2554,6 +2739,65 @@ fn filter_layer(dev: &mut Device, f: &filter::FilterOp) {
                     0 => continue,
                     255 => f.restore(s, dev.px[di]),
                     c => blend::blend_argb32(s, dev.px[di], c),
+                };
+            }
+        }
+    }
+}
+
+/// A filtered layer drawn through what its scale leaves of the CTM, `rest` and the
+/// device's translate: bilinear samples, transparent past the layer.
+fn turned_filter_layer(dev: &mut Device, f: &filter::FilterOp, rest: [f32; 4]) {
+    let [a, c, b, d] = rest;
+    let det = a * d - b * c;
+    if det == 0. || !det.is_finite() {
+        return;
+    }
+    let (tx, ty) = (dev.dx, dev.dy);
+    let to_layer = |x: f32, y: f32| {
+        let (x, y) = (x - tx, y - ty);
+        ((d * x - c * y) / det, (a * y - b * x) / det)
+    };
+    let Some(area) = dev.clip_bounds().intersect(&dev.keep) else {
+        return;
+    };
+    // the part of the layer this tile shows, a pixel around it for the samples
+    let corners = [
+        (area.left, area.top),
+        (area.right, area.top),
+        (area.left, area.bottom),
+        (area.right, area.bottom),
+    ]
+    .map(|(x, y)| to_layer(x as f32, y as f32));
+    let span = |v: [f32; 4]| {
+        (
+            v.into_iter().fold(f32::INFINITY, f32::min).floor() as i32 - 1,
+            v.into_iter().fold(f32::NEG_INFINITY, f32::max).ceil() as i32 + 1,
+        )
+    };
+    let (l, r) = span(corners.map(|p| p.0));
+    let (t, bottom) = span(corners.map(|p| p.1));
+    let Some(parts) = f.evaluate(IntRect::new(l, t, r, bottom), (0., 0.)) else {
+        return;
+    };
+    for (at, img) in &parts {
+        for y in area.top..area.bottom {
+            for x in area.left..area.right {
+                let (u, v) = to_layer(x as f32 + 0.5, y as f32 + 0.5);
+                let (u, v) = (u - at.left as f32, v - at.top as f32);
+                let s = bilinear(&img.px, img.width, img.height, u, v);
+                if s == 0 {
+                    continue;
+                }
+                let di = ((y + dev.oy) * dev.stride + x + dev.ox) as usize;
+                let cov = dev
+                    .out_clip
+                    .as_ref()
+                    .map_or(255, |clip| clip.coverage(x, y));
+                dev.px[di] = match cov {
+                    0 => continue,
+                    255 => f.restore(s, dev.px[di]),
+                    cov => blend::blend_argb32(s, dev.px[di], cov),
                 };
             }
         }
