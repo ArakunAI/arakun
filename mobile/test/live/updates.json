@@ -1,0 +1,22 @@
+[
+  {
+    "name": "one of three that work",
+    "update": { "v": 1, "at": 1766480000, "id": "s1", "title": "Fix the login redirect", "status": "working", "since": 1766479748, "asks": "", "working": 3, "waiting": 0 },
+    "want": { "name": "Fix the login redirect", "line": "Working · 2 more working", "more": "2 more working", "took": null }
+  },
+  {
+    "name": "one that asks, while others work",
+    "update": { "v": 1, "at": 1766480000, "id": "s1", "title": "Fix the login redirect", "status": "needs_input", "since": 1766479748, "asks": "Run: npm test", "working": 2, "waiting": 2 },
+    "want": { "name": "Fix the login redirect", "line": "Run: npm test", "more": "1 more needs you · 2 more working", "took": null }
+  },
+  {
+    "name": "one that failed, with no title",
+    "update": { "v": 1, "at": 1766480000, "id": "s2", "title": "", "status": "error", "since": null, "asks": "", "working": 0, "waiting": 1 },
+    "want": { "name": "Untitled session", "line": "Stopped with an error", "more": null, "took": null }
+  },
+  {
+    "name": "the last one, done",
+    "update": { "v": 1, "at": 1766480000, "id": "s1", "title": "Fix the login redirect", "status": "idle", "since": 1766479240, "asks": "", "working": 0, "waiting": 0 },
+    "want": { "name": "Fix the login redirect", "line": "Done", "more": null, "took": "12:40" }
+  }
+]

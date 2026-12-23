@@ -33,7 +33,7 @@ struct SessionsProvider: TimelineProvider {
 }
 
 /// design/tokens.json's colors, light and dark, which expo-target.config.js makes color sets of.
-private enum Palette {
+enum Palette {
     static let background = Color("background")
     static let text = Color("text")
     static let textSubtle = Color("textSubtle")
@@ -44,7 +44,7 @@ private enum Palette {
 }
 
 /// A session's mark, as the app draws it: an amber dot needs you, a red one failed, a blue ring works, none when done.
-private struct Mark: View {
+struct Mark: View {
     let status: SessionStatus
 
     var body: some View {
@@ -249,5 +249,6 @@ struct ArakunHomeWidgets: WidgetBundle {
     var body: some Widget {
         SessionsWidget()
         LockWidget()
+        SessionsLiveActivity()
     }
 }

@@ -164,15 +164,7 @@ public enum WebPush {
         else { throw Failure.malformed("sender key") }
         let ecdh = shared.withUnsafeBytes { Data($0) }
 
-        // RFC 8291 §3.3 and §3.4: the auth secret salts the shared secret,
-        // then the message's salt makes its key and nonce.
-        var info = Data("WebPush: info\0".utf8)
-        info.append(keys.publicKey)
-        info.append(senderKey)
-        let ikm = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: ecdh), salt: keys.auth, info: info, outputByteCount: 32)
-        let cek = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("Content-Encoding: aes128gcm\0".utf8), outputByteCount: 16)
-        let nonce = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("Content-Encoding: nonce\0".utf8), outputByteCount: 12)
-            .withUnsafeBytes { Data($0) }
+        let (cek, nonce) = contentKeys(ecdh: ecdh, auth: keys.auth, receiver: keys.publicKey, sender: senderKey, salt: salt)
 
         let plain: Data
         do {
@@ -184,6 +176,30 @@ public enum WebPush {
         // The last record's delimiter is a 2, and only zeros may follow it.
         guard let end = plain.lastIndex(where: { $0 != 0 }), plain[end] == 2 else { throw Failure.malformed("padding") }
         return plain.subdata(in: 0..<end)
+    }
+
+    /// `plain` sealed to `keys` as the computer seals it, for what the app
+    /// itself puts in a Live Activity.
+    public static func seal(_ plain: Data, keys: PushKeys) throws -> Data {
+        let sender = P256.KeyAgreement.PrivateKey()
+        let senderKey = sender.publicKey.x963Representation
+        let ecdh = try sender.sharedSecretFromKeyAgreement(with: keys.privateKey.publicKey).withUnsafeBytes { Data($0) }
+        let salt = SymmetricKey(size: .bits128).withUnsafeBytes { Data($0) }
+        let (cek, nonce) = contentKeys(ecdh: ecdh, auth: keys.auth, receiver: keys.publicKey, sender: senderKey, salt: salt)
+        let box = try AES.GCM.seal(plain + [2], using: cek, nonce: AES.GCM.Nonce(data: nonce))
+        // The record size: 4096, as the computer writes it.
+        return salt + [0, 0, 16, 0, 65] + senderKey + box.ciphertext + box.tag
+    }
+
+    /// RFC 8291 §3.3 and §3.4: the auth secret salts the shared secret, then
+    /// the message's salt makes its key and nonce.
+    private static func contentKeys(ecdh: Data, auth: Data, receiver: Data, sender: Data, salt: Data) -> (SymmetricKey, Data) {
+        let info = Data("WebPush: info\0".utf8) + receiver + sender
+        let ikm = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: ecdh), salt: auth, info: info, outputByteCount: 32)
+        let cek = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("Content-Encoding: aes128gcm\0".utf8), outputByteCount: 16)
+        let nonce = HKDF<SHA256>.deriveKey(inputKeyMaterial: ikm, salt: salt, info: Data("Content-Encoding: nonce\0".utf8), outputByteCount: 12)
+            .withUnsafeBytes { Data($0) }
+        return (cek, nonce)
     }
 
     /// The notice in an APNs alert's `e`: the whole sealed body, in base64url.

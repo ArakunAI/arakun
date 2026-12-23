@@ -46,6 +46,11 @@ which the desktop app embeds and the Worker in `cloud/` serves
   extension shares, or the Keystore; never in a log. Android needs the four
   `ARAKUN_FCM_*` variables at prebuild (`plugins/google-services.js`), or it has no
   notices.
+- **The Live Activity** (`targets/widget/LiveActivity.swift`, `modules/push/live.ts`)
+  opens a sealed update while it draws, when iOS keeps the Keychain from it. Its keys
+  are a pair of their own in the App Group (`modules/push/ios/Shared/LiveUpdate.swift`);
+  the notices' keys never go there. The widget target gets the push module's Swift
+  copied in too (`targets/share.js`). What an update says is in `test/live`.
 - **The watch apps** draw only what `src/watch/format.ts` writes, and send only the
   commands it reads ([the spec](../docs/superpowers/specs/2026-12-16-watch-apps-design.md),
   and [what was added](../docs/superpowers/specs/2026-12-19-watch-redesign-and-widgets-design.md)).

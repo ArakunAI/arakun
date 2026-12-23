@@ -42,6 +42,14 @@ describe("share", () => {
     expect(fs.readFileSync(copy, "utf8")).toContain("struct C {}");
   });
 
+  it("copies a file from elsewhere in the app by its path", () => {
+    const f = folders();
+    share(f.target, ["Format.swift", "modules/push/ios/Shared/JSON.swift"], f.source);
+    share(f.target, ["Format.swift", "modules/push/ios/Shared/JSON.swift"], f.source);
+    expect(fs.readdirSync(f.shared).sort()).toEqual(["Format.swift", "JSON.swift"]);
+    expect(fs.readFileSync(path.join(f.shared, "JSON.swift"), "utf8")).toMatch(/^\/\/ Copied from modules\/push\/ios\/Shared at prebuild/);
+  });
+
   it("shares only files the watch app has", () => {
     const f = folders();
     expect(() => share(f.target, ["Missing.swift"], f.source)).toThrow();

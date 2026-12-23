@@ -39,6 +39,10 @@ describe("the widgets' App Group", () => {
     expect(push.entitlements(config.ios!.bundleIdentifier!)).toContain(`<string>${groups?.[0]}</string>`);
   });
 
+  it("holds the Live Activity's keys, which its views read as they draw", () => {
+    expect(read("modules/push/ios/Shared/LiveUpdate.swift")).toContain("containerURL(forSecurityApplicationGroupIdentifier: WidgetPatch.group)");
+  });
+
   it("is given to the widget target, and not to the watch's", () => {
     const widget = require("../targets/widget/expo-target.config.js")(config);
     expect(widget.entitlements["com.apple.security.application-groups"]).toEqual(groups);

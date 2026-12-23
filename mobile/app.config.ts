@@ -51,6 +51,8 @@ const config: ExpoConfig = {
       // opening of notices (RFC 8291), from Apple's CryptoKit and @noble,
       // which Apple counts as exempt; it spares each upload the question.
       ITSAppUsesNonExemptEncryption: false,
+      // targets/widget/LiveActivity.swift.
+      NSSupportsLiveActivities: true,
     },
   },
   android: {

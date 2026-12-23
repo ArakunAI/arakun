@@ -13,5 +13,6 @@ Pod::Spec.new do |s|
   s.source         = { git: '' }
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = 'ArakunPushModule.swift', 'Shared/**/*.swift'
+  s.frameworks   = 'ActivityKit'
+  s.source_files = 'ArakunPushModule.swift', 'ArakunLiveModule.swift', 'Shared/**/*.swift'
 end
