@@ -7,7 +7,7 @@
 //! the projects, as the app's own (`shell::servers`): a session picked here
 //! opens there.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -40,6 +40,11 @@ pub enum ServersEvent {
     /// Choose how long one task may run on a cloud environment, in minutes
     /// or `None` for no limit.
     CloudRunLimit { label: String, minutes: Option<u32> },
+    /// Preview, a checkpoint or the allowed hosts of a cloud environment.
+    CloudDo { label: String, what: CloudDo },
+    /// Make a cloud environment with the files of a checkpoint of the one
+    /// with this label.
+    CloudFork { label: String, checkpoint: String },
     /// Try again to connect to a cloud environment being set up.
     CloudReconnect,
     /// Open a terminal on a cloud environment that signs `agent` in there.
@@ -263,6 +268,61 @@ pub enum CloudCall {
         act: crate::cloud::CloudAct,
     },
     RunLimit(String),
+    Do {
+        label: String,
+        what: CloudDo,
+    },
+}
+
+/// What the cards on a cloud environment's page ask for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CloudDo {
+    /// Open the web server on this port in the browser.
+    Preview(u16),
+    /// Keep the files as they are now, under this name.
+    Save(String),
+    /// Go back to the checkpoint with this ID.
+    Restore(String),
+    RemoveCheckpoint(String),
+    /// Allow only these hosts, or any with `None`.
+    Hosts(Option<Vec<String>>),
+}
+
+/// A card on a cloud environment's page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CloudCard {
+    Preview,
+    Checkpoints,
+    Network,
+}
+
+impl CloudDo {
+    /// The card that asks for it, which also says why it failed.
+    pub fn card(&self) -> CloudCard {
+        match self {
+            CloudDo::Preview(_) => CloudCard::Preview,
+            CloudDo::Save(_) | CloudDo::Restore(_) | CloudDo::RemoveCheckpoint(_) => {
+                CloudCard::Checkpoints
+            }
+            CloudDo::Hosts(_) => CloudCard::Network,
+        }
+    }
+}
+
+/// What a cloud environment's page shows of it besides its state. `None`
+/// from a service that does not have it: its card is not shown.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct CloudMore {
+    pub checkpoints: Option<crate::cloud::CloudCheckpoints>,
+    pub hosts: Option<crate::cloud::CloudHosts>,
+}
+
+/// Why the last thing a card asked for failed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CloudFailed {
+    pub label: String,
+    pub card: CloudCard,
+    pub why: String,
 }
 
 /// The Cloud section: the state, the calls under way, and what went wrong
@@ -275,6 +335,9 @@ pub struct CloudRow {
     /// The environments made in this app session, followed through their
     /// setup. A restart forgets them, and their cards show one line again.
     pub setups: Vec<Setup>,
+    /// The rest of each environment, by its label.
+    pub more: BTreeMap<String, CloudMore>,
+    pub failed: Option<CloudFailed>,
 }
 
 /// One step of making a cloud environment.
@@ -382,6 +445,8 @@ pub struct Setup {
     /// Every step was done: the card shows its usual line again, with the
     /// sign-in's closing line.
     pub over: bool,
+    /// The label of the environment whose checkpoint it is made from.
+    pub from: Option<String>,
 }
 
 impl Setup {
@@ -659,8 +724,29 @@ impl CloudRow {
     pub fn busy_on(&self, label: &str) -> bool {
         self.calls.iter().any(|c| match c {
             CloudCall::Act { label: l, .. } | CloudCall::RunLimit(l) => l == label,
+            // A preview changes nothing there.
+            CloudCall::Do {
+                what: CloudDo::Preview(_),
+                ..
+            } => false,
+            CloudCall::Do { label: l, .. } => l == label,
             CloudCall::Ask | CloudCall::Make => false,
         })
+    }
+
+    /// What a card asked for on this environment and is under way.
+    fn doing(&self, label: &str, card: CloudCard) -> Option<&CloudDo> {
+        self.calls.iter().find_map(|c| match c {
+            CloudCall::Do { label: l, what } if l == label && what.card() == card => Some(what),
+            _ => None,
+        })
+    }
+
+    fn failed_on(&self, label: &str, card: CloudCard) -> Option<&str> {
+        self.failed
+            .as_ref()
+            .filter(|f| f.label == label && f.card == card)
+            .map(|f| f.why.as_str())
     }
 
     /// The wake, stop or removal under way on this environment.
@@ -674,10 +760,36 @@ impl CloudRow {
     /// Whether `call` would wait on one of the same kind already under way.
     pub fn taken(&self, call: &CloudCall) -> bool {
         match call {
-            CloudCall::Act { label, .. } | CloudCall::RunLimit(label) => self.busy_on(label),
+            CloudCall::Do {
+                label,
+                what: CloudDo::Preview(_),
+            } => self.doing(label, CloudCard::Preview).is_some(),
+            CloudCall::Act { label, .. }
+            | CloudCall::RunLimit(label)
+            | CloudCall::Do { label, .. } => self.busy_on(label),
             other => self.calls.contains(other),
         }
     }
+}
+
+/// The port typed for a preview. Ports under 1024 and the server's own are
+/// refused by the service, which says so.
+fn preview_port(text: &str) -> Option<u16> {
+    text.trim().parse().ok().filter(|p| *p > 0)
+}
+
+/// The host in what was typed or pasted, which may be a whole address.
+fn host_typed(text: &str) -> Option<String> {
+    let text = text.trim();
+    let rest = text.split_once("://").map_or(text, |(_, rest)| rest);
+    let host = rest.split(['/', ':', '?', '#']).next().unwrap_or_default();
+    (!host.is_empty()).then(|| host.to_lowercase())
+}
+
+/// How many of the plan's checkpoints are kept. The files from before the
+/// last restore have no name and do not count.
+fn kept(list: &crate::cloud::CloudCheckpoints) -> usize {
+    list.checkpoints.iter().filter(|c| c.name.is_some()).count()
 }
 
 /// A length of time as the service says it: whole minutes under an hour,
@@ -731,6 +843,30 @@ pub fn make_line(
         max = max_machines(usage)
     )
     .to_string()
+}
+
+/// The server of a fork that just joined the list, when the page of the
+/// environment it was made from is still the one shown.
+fn fork_to_pick(old: &ServersState, new: &ServersState, pick: &Pick) -> Option<String> {
+    let Pick::Server(shown) = pick else {
+        return None;
+    };
+    let from = old
+        .servers
+        .iter()
+        .find(|s| s.id == *shown)?
+        .label
+        .as_ref()?;
+    new.servers
+        .iter()
+        .filter(|s| !old.servers.iter().any(|o| o.id == s.id))
+        .find(|s| {
+            new.cloud
+                .setups
+                .iter()
+                .any(|f| f.from.as_ref() == Some(from) && f.label.is_some() && f.label == s.label)
+        })
+        .map(|s| s.id.clone())
 }
 
 /// Whether the account may ask for access now: never did, or was declined
@@ -1115,6 +1251,23 @@ const SIDE_W: f32 = 320.;
 /// What a server is installed with.
 const INSTALL: &str = "curl -fsSL https://arakun.ai/install-server | sh"; // l10n: a shell command
 
+/// The port a preview offers first.
+const FIRST_PORT: &str = "5173";
+
+/// What was typed and pressed on the page of one cloud environment.
+struct CloudDraft {
+    /// The environment it is for: another one's page starts empty.
+    label: Option<String>,
+    port: Entity<TextInput>,
+    checkpoint: Entity<TextInput>,
+    host: Entity<TextInput>,
+    /// Restore or Remove was pressed once on a checkpoint; the next press counts.
+    confirm: Option<CloudDo>,
+    /// The hosts allowed before the limit was turned off, for when it is
+    /// turned on again.
+    hosts: Vec<String>,
+}
+
 pub struct ServersView {
     state: ServersState,
     this: ThisComputer,
@@ -1135,6 +1288,8 @@ pub struct ServersView {
     cloud_reason: Entity<TextInput>,
     /// Remove was pressed once on the cloud environment with this label.
     confirm_cloud_remove: Option<String>,
+    /// What the cards of a cloud environment's page hold until it is asked for.
+    cloud_draft: CloudDraft,
     /// The ⋯ menu is open on this server.
     menu: Option<String>,
     /// The pairing by link copies the MCP sign-ins.
@@ -1155,12 +1310,29 @@ impl ServersView {
         let folder = cx.new(|cx| TextInput::new("~/code/app", cx).mono());
         let cloud_reason =
             cx.new(|cx| TextInput::new(t!("computers-cloud-reason-placeholder"), cx));
+        let cloud_draft = CloudDraft {
+            label: None,
+            // Vite's port: the likeliest one until another is typed.
+            port: cx.new(|cx| {
+                let mut port = TextInput::new("", cx).mono();
+                port.set_text(FIRST_PORT, cx);
+                port
+            }),
+            checkpoint: cx
+                .new(|cx| TextInput::new(t!("computers-cloud-checkpoint-placeholder"), cx)),
+            host: cx.new(|cx| TextInput::new(t!("computers-cloud-host-placeholder"), cx)),
+            confirm: None,
+            hosts: Vec::new(),
+        };
         let on_submit = |cx: &mut Context<Self>,
                          input: &Entity<TextInput>,
                          act: fn(&mut Self, &mut Context<Self>)| {
             cx.subscribe(input, move |this, _, ev: &InputEvent, cx| {
-                if *ev == InputEvent::Submit {
-                    act(this, cx);
+                match ev {
+                    InputEvent::Submit => act(this, cx),
+                    // The button beside it goes on or off.
+                    InputEvent::Changed => cx.notify(),
+                    _ => {}
                 }
             })
         };
@@ -1169,6 +1341,9 @@ impl ServersView {
             on_submit(cx, &clone_url, Self::clone_repo),
             on_submit(cx, &folder, Self::add_folder),
             on_submit(cx, &cloud_reason, Self::ask_cloud),
+            on_submit(cx, &cloud_draft.port, Self::open_preview),
+            on_submit(cx, &cloud_draft.checkpoint, Self::save_checkpoint),
+            on_submit(cx, &cloud_draft.host, Self::add_host),
         ];
         Self {
             state: ServersState::default(),
@@ -1183,6 +1358,7 @@ impl ServersView {
             confirm_remove: None,
             cloud_reason,
             confirm_cloud_remove: None,
+            cloud_draft,
             _clock: None,
             menu: None,
             pair_sign_ins: false,
@@ -1211,6 +1387,10 @@ impl ServersView {
             self.sheet = None;
             self.pick = Pick::Server(id);
         }
+        if let Some(id) = fork_to_pick(&self.state, &state, &self.pick) {
+            self.pick = Pick::Server(id);
+        }
+        self.clear_done_drafts(&state, cx);
         let known = |id: &str| state.servers.iter().any(|s| s.id == id);
         if let Pick::Server(id) = &self.pick
             && !known(id)
@@ -1292,6 +1472,104 @@ impl ServersView {
         }
         let reason = self.cloud_reason.read(cx).text().trim().to_string();
         cx.emit(ServersEvent::CloudAsk(reason));
+    }
+
+    /// The cloud environment whose page is shown, by its label.
+    fn cloud_picked(&self) -> Option<String> {
+        let Pick::Server(id) = &self.pick else {
+            return None;
+        };
+        self.server(id)
+            .filter(|s| s.cloud)
+            .and_then(|s| s.label.clone())
+    }
+
+    /// Empties what was typed for another cloud environment than the one
+    /// whose page is about to be shown. The port stays: it is likely the same.
+    fn keep_cloud_draft(&mut self, cx: &mut Context<Self>) {
+        let label = self.cloud_picked();
+        let draft = &mut self.cloud_draft;
+        if label.is_none() || draft.label == label {
+            return;
+        }
+        draft.label = label;
+        draft.confirm = None;
+        draft.hosts.clear();
+        draft.checkpoint.update(cx, |i, cx| i.set_text("", cx));
+        draft.host.update(cx, |i, cx| i.set_text("", cx));
+    }
+
+    /// A checkpoint's name and a host leave their fields once the account
+    /// has them, and stay when it refused.
+    fn clear_done_drafts(&mut self, state: &ServersState, cx: &mut Context<Self>) {
+        let Some(label) = self.cloud_draft.label.clone() else {
+            return;
+        };
+        let done = |card| {
+            let was = self.state.cloud.doing(&label, card)?;
+            let over = state.cloud.doing(&label, card).is_none()
+                && state.cloud.failed_on(&label, card).is_none();
+            over.then_some(was)
+        };
+        if let Some(CloudDo::Save(_)) = done(CloudCard::Checkpoints) {
+            self.cloud_draft
+                .checkpoint
+                .update(cx, |i, cx| i.set_text("", cx));
+        }
+        let host = host_typed(self.cloud_draft.host.read(cx).text());
+        if let (Some(CloudDo::Hosts(Some(hosts))), Some(host)) = (done(CloudCard::Network), host)
+            && hosts.contains(&host)
+        {
+            self.cloud_draft.host.update(cx, |i, cx| i.set_text("", cx));
+        }
+    }
+
+    fn cloud_do(&mut self, what: CloudDo, cx: &mut Context<Self>) {
+        self.cloud_draft.confirm = None;
+        if let Some(label) = self.cloud_picked() {
+            cx.emit(ServersEvent::CloudDo { label, what });
+        }
+        cx.notify();
+    }
+
+    fn open_preview(&mut self, cx: &mut Context<Self>) {
+        if let Some(port) = preview_port(self.cloud_draft.port.read(cx).text()) {
+            self.cloud_do(CloudDo::Preview(port), cx);
+        }
+    }
+
+    fn save_checkpoint(&mut self, cx: &mut Context<Self>) {
+        let name = self
+            .cloud_draft
+            .checkpoint
+            .read(cx)
+            .text()
+            .trim()
+            .to_string();
+        if !name.is_empty() {
+            self.cloud_do(CloudDo::Save(name), cx);
+        }
+    }
+
+    /// The hosts the environment whose page is shown is limited to.
+    fn hosts_picked(&self) -> Option<Vec<String>> {
+        let more = self.state.cloud.more.get(&self.cloud_picked()?)?;
+        more.hosts.as_ref()?.hosts.clone()
+    }
+
+    fn add_host(&mut self, cx: &mut Context<Self>) {
+        let Some(host) = host_typed(self.cloud_draft.host.read(cx).text()) else {
+            return;
+        };
+        let Some(mut hosts) = self.hosts_picked() else {
+            return;
+        };
+        if hosts.contains(&host) {
+            self.cloud_draft.host.update(cx, |i, cx| i.set_text("", cx));
+            return;
+        }
+        hosts.push(host);
+        self.cloud_do(CloudDo::Hosts(Some(hosts)), cx);
     }
 
     fn pair(&mut self, cx: &mut Context<Self>) {
@@ -2455,6 +2733,485 @@ impl ServersView {
             .into_any_element()
     }
 
+    /// The cards of a cloud environment's page: a preview of a web server
+    /// there, its checkpoints and the hosts it may reach. A card the service
+    /// has nothing for is left out.
+    fn cloud_cards(&self, server: &ServerRow, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let cloud = &self.state.cloud;
+        let CloudState::Ready { machines, .. } = &cloud.state else {
+            return Vec::new();
+        };
+        let Some(m) = machines
+            .iter()
+            .find(|m| server.cloud && Some(&m.label) == server.label.as_ref())
+        else {
+            return Vec::new();
+        };
+        let Some(more) = cloud.more.get(&m.label) else {
+            return Vec::new();
+        };
+        let mut cards = Vec::new();
+        // The service learned previews before checkpoints, and does not say
+        // by itself that it has them.
+        if let Some(list) = &more.checkpoints {
+            cards.push(self.preview_card(m, cx));
+            cards.push(self.checkpoints_card(m, list, cx));
+        }
+        if let Some(hosts) = &more.hosts {
+            cards.push(self.network_card(m, hosts.hosts.as_deref(), cx));
+        }
+        cards
+    }
+
+    /// A card's body: its parts, and why the last thing it asked for failed.
+    fn cloud_card_body(&self, label: &str, card: CloudCard, parts: Vec<AnyElement>) -> gpui::Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(8.))
+            .py(ui::sp(8.))
+            .children(parts)
+            .children(self.state.cloud.failed_on(label, card).map(|why| {
+                ui::text(
+                    Type::Caption,
+                    theme::error().into(),
+                    crate::redact::text(why).into_owned(),
+                )
+            }))
+    }
+
+    fn preview_card(&self, m: &crate::cloud::CloudMachine, cx: &mut Context<Self>) -> AnyElement {
+        let cloud = &self.state.cloud;
+        let note =
+            |t: SharedString| ui::text(Type::Caption, theme::text_subtle(), t).into_any_element();
+        let parts = if m.running {
+            let opening = cloud.doing(&m.label, CloudCard::Preview).is_some();
+            let ready = !opening && preview_port(self.cloud_draft.port.read(cx).text()).is_some();
+            vec![
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .child(
+                        ui::field()
+                            .flex_1()
+                            .child(ui::text(
+                                Type::Body,
+                                theme::text_subtle(),
+                                t!("computers-cloud-preview-port"),
+                            ))
+                            .child(self.cloud_draft.port.clone()),
+                    )
+                    .child(
+                        ui::button(
+                            "computers-cloud-preview-open",
+                            if opening {
+                                t!("computers-cloud-preview-opening")
+                            } else {
+                                t!("computers-cloud-preview-open")
+                            },
+                            ButtonKind::Outline,
+                            ready,
+                        )
+                        // action: none, it acts on the environment of this page.
+                        .on_click(cx.listener(|this, _, _, cx| this.open_preview(cx))),
+                    )
+                    .into_any_element(),
+                note(t!("computers-cloud-preview-note")),
+            ]
+        } else {
+            let mut parts = vec![note(t!("computers-cloud-preview-asleep"))];
+            let doing = cloud.acting_on(&m.label);
+            if can_wake(m) {
+                let label = m.label.clone();
+                parts.push(
+                    div()
+                        .flex()
+                        .child(
+                            ui::button(
+                                "computers-cloud-preview-wake",
+                                cloud_act_label(crate::cloud::CloudAct::Wake, doing),
+                                ButtonKind::Outline,
+                                !cloud.busy_on(&m.label),
+                            )
+                            // action: none, it acts on the environment of this page.
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.emit(ServersEvent::Cloud {
+                                        label: label.clone(),
+                                        act: crate::cloud::CloudAct::Wake,
+                                    })
+                                },
+                            )),
+                        )
+                        .into_any_element(),
+                );
+            }
+            parts
+        };
+        Self::side_card(
+            &t!("computers-cloud-preview-title"),
+            self.cloud_card_body(&m.label, CloudCard::Preview, parts),
+        )
+    }
+
+    fn checkpoints_card(
+        &self,
+        m: &crate::cloud::CloudMachine,
+        list: &crate::cloud::CloudCheckpoints,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let cloud = &self.state.cloud;
+        let busy = cloud.busy_on(&m.label);
+        let now = crate::model::unix_now();
+        let caption = |t: SharedString| ui::text(Type::Caption, theme::text_subtle(), t);
+        let mut parts: Vec<AnyElement> = list
+            .checkpoints
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                self.checkpoint_row(m, c, i, now, cx)
+                    .border_b_1()
+                    .border_color(theme::border_subtle())
+                    .into_any_element()
+            })
+            .collect();
+        if parts.is_empty() {
+            parts.push(caption(t!("computers-cloud-checkpoints-none")).into_any_element());
+        }
+        let count = kept(list);
+        if count >= list.max as usize {
+            parts.push(caption(t!("computers-cloud-checkpoints-full")).into_any_element());
+        } else {
+            let ready = !busy
+                && !self
+                    .cloud_draft
+                    .checkpoint
+                    .read(cx)
+                    .text()
+                    .trim()
+                    .is_empty();
+            let saving = matches!(
+                cloud.doing(&m.label, CloudCard::Checkpoints),
+                Some(CloudDo::Save(_))
+            );
+            parts.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .child(
+                        ui::field()
+                            .flex_1()
+                            .child(self.cloud_draft.checkpoint.clone()),
+                    )
+                    .child(
+                        ui::button(
+                            "computers-cloud-checkpoint-save",
+                            if saving {
+                                t!("computers-cloud-checkpoint-saving")
+                            } else {
+                                t!("computers-cloud-checkpoint-save")
+                            },
+                            ButtonKind::Outline,
+                            ready,
+                        )
+                        // action: none, it acts on the environment of this page.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if ready {
+                                this.save_checkpoint(cx);
+                            }
+                        })),
+                    )
+                    .into_any_element(),
+            );
+        }
+        parts.push(
+            caption(t!(
+                "computers-cloud-checkpoints-count",
+                made = count,
+                max = list.max
+            ))
+            .into_any_element(),
+        );
+        Self::side_card(
+            &t!("computers-cloud-checkpoints-title"),
+            self.cloud_card_body(&m.label, CloudCard::Checkpoints, parts),
+        )
+    }
+
+    /// One checkpoint: its name, its age and size, and what can be done with
+    /// it. Restore and Remove ask first, in the same place.
+    fn checkpoint_row(
+        &self,
+        m: &crate::cloud::CloudMachine,
+        c: &crate::cloud::CloudCheckpoint,
+        at: usize,
+        now: u64,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let cloud = &self.state.cloud;
+        let busy = cloud.busy_on(&m.label);
+        let restore = CloudDo::Restore(c.id.clone());
+        let remove = CloudDo::RemoveCheckpoint(c.id.clone());
+        let doing = cloud.doing(&m.label, CloudCard::Checkpoints);
+        let name = match &c.name {
+            Some(name) => crate::redact::text(name).into_owned(),
+            None => t!("computers-cloud-checkpoint-before").to_string(),
+        };
+        let asking = self
+            .cloud_draft
+            .confirm
+            .as_ref()
+            .filter(|w| **w == restore || **w == remove)
+            .cloned();
+        let press = |what: CloudDo| {
+            cx.listener(move |this, _, _, cx| {
+                if !busy {
+                    this.cloud_draft.confirm = Some(what.clone());
+                    cx.notify();
+                }
+            })
+        };
+        let caption = |t: SharedString| ui::text(Type::Caption, theme::text_subtle(), t);
+        let column = div().flex().flex_col().gap(ui::sp(4.)).pb(ui::sp(8.));
+        if let Some(what) = asking {
+            let restoring = what == restore;
+            let (title, note, yes) = if restoring {
+                let computer = crate::redact::text(&m.name).into_owned();
+                (
+                    match &c.name {
+                        Some(_) => t!("computers-cloud-restore-ask", name = &name),
+                        None => t!("computers-cloud-restore-ask-before"),
+                    },
+                    if m.running {
+                        t!("computers-cloud-restore-note-awake", computer = computer)
+                    } else {
+                        t!("computers-cloud-restore-note-asleep", computer = computer)
+                    },
+                    t!("computers-cloud-checkpoint-restore"),
+                )
+            } else {
+                (
+                    t!("computers-remove-ask", name = &name),
+                    t!("computers-cloud-checkpoint-remove-note"),
+                    t!("computers-remove"),
+                )
+            };
+            return column
+                .child(ui::text(Type::Label, theme::text(), title))
+                .child(caption(note))
+                .when(restoring, |d| {
+                    d.child(caption(t!("computers-cloud-restore-loses")))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .justify_end()
+                        .gap(ui::sp(6.))
+                        .pt(ui::sp(4.))
+                        .child(
+                            ui::button(
+                                ("computers-cloud-checkpoint-keep", at),
+                                t!("computers-keep"),
+                                ButtonKind::Ghost,
+                                true,
+                            )
+                            // action: none, it closes this row's question.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.cloud_draft.confirm = None;
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            ui::button(
+                                ("computers-cloud-checkpoint-yes", at),
+                                yes,
+                                if restoring {
+                                    ButtonKind::Primary
+                                } else {
+                                    ButtonKind::Danger
+                                },
+                                !busy,
+                            )
+                            // action: none, it acts on one row of this page.
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if !busy {
+                                        this.cloud_do(what.clone(), cx);
+                                    }
+                                },
+                            )),
+                        ),
+                );
+        }
+        let age = ago(c.at / 1000, now);
+        let about = match c.name {
+            Some(_) => format!("{age} · {}", crate::ci::size_label(c.size)),
+            None => format!("{age} · {}", t!("computers-cloud-checkpoint-before-note")),
+        };
+        let making = cloud.making();
+        let (label, id) = (m.label.clone(), c.id.clone());
+        column
+            .child(ui::text(Type::Label, theme::text(), name.clone()).truncate())
+            .child(caption(about.into()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(6.))
+                    .pt(ui::sp(2.))
+                    .child(
+                        ui::button(
+                            ("computers-cloud-checkpoint-restore", at),
+                            if doing == Some(&restore) {
+                                t!("computers-cloud-checkpoint-restoring")
+                            } else {
+                                t!("computers-cloud-checkpoint-restore")
+                            },
+                            ButtonKind::Outline,
+                            !busy,
+                        )
+                        // action: none, it acts on one row of this page.
+                        .on_click(press(restore)),
+                    )
+                    // It copies nothing from the environment, so it does not
+                    // wait on it.
+                    .child(
+                        ui::button(
+                            ("computers-cloud-checkpoint-fork", at),
+                            t!("computers-cloud-checkpoint-fork"),
+                            ButtonKind::Ghost,
+                            !making,
+                        )
+                        // action: none, it acts on one row of this page.
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            if !making {
+                                cx.emit(ServersEvent::CloudFork {
+                                    label: label.clone(),
+                                    checkpoint: id.clone(),
+                                });
+                            }
+                        })),
+                    )
+                    .child(div().flex_1())
+                    .child(
+                        ui::icon_button(
+                            ("computers-cloud-checkpoint-remove", at),
+                            "delete02",
+                            14.,
+                            t!("computers-cloud-checkpoint-remove", name = &name),
+                        )
+                        // action: none, it acts on one row of this page.
+                        .on_click(press(remove)),
+                    ),
+            )
+    }
+
+    fn network_card(
+        &self,
+        m: &crate::cloud::CloudMachine,
+        hosts: Option<&[String]>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let busy = self.state.cloud.busy_on(&m.label);
+        let on = hosts.is_some();
+        let was = hosts.map(<[String]>::to_vec);
+        let caption =
+            |t: SharedString| ui::text(Type::Caption, theme::text_subtle(), t).into_any_element();
+        let mut parts = vec![
+            ui::switch_row(
+                "computers-cloud-only-hosts",
+                &t!("computers-cloud-only-hosts"),
+                on,
+            )
+            .px_0()
+            // action: none, it acts on the environment of this page.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if busy {
+                    return;
+                }
+                let next = match &was {
+                    Some(hosts) => {
+                        this.cloud_draft.hosts = hosts.clone();
+                        None
+                    }
+                    None => Some(this.cloud_draft.hosts.clone()),
+                };
+                this.cloud_do(CloudDo::Hosts(next), cx);
+            }))
+            .into_any_element(),
+            caption(if on {
+                t!("computers-cloud-only-hosts-on")
+            } else {
+                t!("computers-cloud-only-hosts-off")
+            }),
+        ];
+        if let Some(hosts) = hosts {
+            let ready = !busy && host_typed(self.cloud_draft.host.read(cx).text()).is_some();
+            for (i, host) in hosts.iter().enumerate() {
+                let shown = crate::redact::text(host).into_owned();
+                let rest: Vec<String> = hosts.iter().filter(|h| *h != host).cloned().collect();
+                parts.push(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(ui::sp(8.))
+                        .child(
+                            ui::text(Type::Mono, theme::text(), shown.clone())
+                                .flex_1()
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .child(
+                            ui::icon_button(
+                                ("computers-cloud-host-remove", i),
+                                "cancel01",
+                                13.,
+                                t!("computers-cloud-host-remove", host = shown),
+                            )
+                            // action: none, it acts on one row of this page.
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if !busy {
+                                        this.cloud_do(CloudDo::Hosts(Some(rest.clone())), cx);
+                                    }
+                                },
+                            )),
+                        )
+                        .into_any_element(),
+                );
+            }
+            parts.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .child(ui::field().flex_1().child(self.cloud_draft.host.clone()))
+                    .child(
+                        ui::button(
+                            "computers-cloud-host-add",
+                            t!("computers-cloud-host-add"),
+                            ButtonKind::Outline,
+                            ready,
+                        )
+                        // action: none, it acts on the environment of this page.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if ready {
+                                this.add_host(cx);
+                            }
+                        })),
+                    )
+                    .into_any_element(),
+            );
+            parts.push(caption(t!("computers-cloud-only-hosts-always")));
+        }
+        Self::side_card(
+            &t!("computers-cloud-network-title"),
+            self.cloud_card_body(&m.label, CloudCard::Network, parts),
+        )
+    }
+
     /// A card under a heading, in the detail's side column.
     fn side_card(title: &str, body: impl IntoElement) -> AnyElement {
         div()
@@ -2970,6 +3727,9 @@ impl ServersView {
                 .child(self.sign_ins_row(server, cx))
                 .child(self.remove_row(server, cx)),
         );
+        let mut side = vec![info];
+        side.extend(self.cloud_cards(server, cx));
+        side.push(settings);
         let form = (self.adding_place.as_deref() == Some(server.id.as_str()))
             .then(|| self.render_add_place(server, cx));
         let notice = Self::away_notice(server, now);
@@ -2995,7 +3755,7 @@ impl ServersView {
             top,
             connected.then(|| Self::stats(&server.sessions, &envs, &server.agents)),
             self.render_envs(Some(&server.id), &envs, &note, cx),
-            vec![info, settings],
+            side,
         )
     }
 
@@ -3565,6 +4325,13 @@ impl Render for ServersView {
         self.cloud_reason.update(cx, |i, cx| {
             i.set_placeholder(t!("computers-cloud-reason-placeholder"), cx)
         });
+        self.cloud_draft.checkpoint.update(cx, |i, cx| {
+            i.set_placeholder(t!("computers-cloud-checkpoint-placeholder"), cx)
+        });
+        self.cloud_draft.host.update(cx, |i, cx| {
+            i.set_placeholder(t!("computers-cloud-host-placeholder"), cx)
+        });
+        self.keep_cloud_draft(cx);
         let online = 1 + self
             .state
             .servers
@@ -3892,6 +4659,98 @@ mod tests {
         assert!(row.busy_on("aaaaaaaaaaaaaaaa"));
         // A run limit is no wake, stop or removal to name on a button.
         assert_eq!(row.acting_on("aaaaaaaaaaaaaaaa"), None);
+    }
+
+    #[test]
+    fn a_checkpoint_or_hosts_call_holds_its_environment_and_a_preview_does_not() {
+        let call = |what: CloudDo| CloudCall::Do {
+            label: "aaaaaaaaaaaaaaaa".into(),
+            what,
+        };
+        let wake = CloudCall::Act {
+            label: "aaaaaaaaaaaaaaaa".into(),
+            act: crate::cloud::CloudAct::Wake,
+        };
+        let mut row = CloudRow {
+            calls: vec![call(CloudDo::Preview(5173))],
+            ..Default::default()
+        };
+        assert!(!row.taken(&wake) && !row.taken(&call(CloudDo::Save("a".into()))));
+        assert!(row.taken(&call(CloudDo::Preview(3000))));
+        row.calls = vec![call(CloudDo::Save("a".into()))];
+        assert!(row.taken(&wake) && row.taken(&call(CloudDo::Hosts(None))));
+        assert!(!row.taken(&call(CloudDo::Preview(5173))));
+        assert!(!row.busy_on("bbbbbbbbbbbbbbbb"));
+        // Why it failed shows in the card that asked, on that page only.
+        row.failed = Some(CloudFailed {
+            label: "aaaaaaaaaaaaaaaa".into(),
+            card: CloudDo::Restore("1".into()).card(),
+            why: "An agent is working.".into(),
+        });
+        let on = |label, card| row.failed_on(label, card).is_some();
+        assert!(on("aaaaaaaaaaaaaaaa", CloudCard::Checkpoints));
+        assert!(!on("aaaaaaaaaaaaaaaa", CloudCard::Network));
+        assert!(!on("bbbbbbbbbbbbbbbb", CloudCard::Checkpoints));
+    }
+
+    #[test]
+    fn a_host_is_read_from_a_name_or_an_address_and_a_port_from_a_number() {
+        for (typed, host) in [
+            (" API.Stripe.com ", Some("api.stripe.com")),
+            ("*.example.com", Some("*.example.com")),
+            ("https://example.com:8443/docs?q=1", Some("example.com")),
+            ("  ", None),
+            ("https://", None),
+        ] {
+            assert_eq!(host_typed(typed).as_deref(), host, "{typed}");
+        }
+        assert_eq!(preview_port(" 5173 "), Some(5173));
+        for wrong in ["", "0", "65536", "vite", "-1"] {
+            assert_eq!(preview_port(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_files_from_before_a_restore_do_not_count_as_a_checkpoint() {
+        let point = |name: Option<&str>| crate::cloud::CloudCheckpoint {
+            id: "1".into(),
+            name: name.map(str::to_string),
+            at: 0,
+            size: 0,
+        };
+        let list = crate::cloud::CloudCheckpoints {
+            checkpoints: vec![point(Some("Login works")), point(None)],
+            max: 5,
+        };
+        assert_eq!(kept(&list), 1);
+    }
+
+    #[test]
+    fn a_fork_is_picked_from_the_page_it_was_made_on_only() {
+        let row = |id: &str, label: &str| ServerRow {
+            label: Some(label.into()),
+            cloud: true,
+            ..server(id, "Cloud", Reach::Connected)
+        };
+        let old = ServersState {
+            servers: vec![row("a", "aaaaaaaaaaaaaaaa"), row("b", "bbbbbbbbbbbbbbbb")],
+            ..Default::default()
+        };
+        let mut new = old.clone();
+        new.servers.push(row("c", MADE));
+        new.cloud.setups = vec![Setup {
+            from: Some("aaaaaaaaaaaaaaaa".into()),
+            ..made()
+        }];
+        let pick = |id: &str| Pick::Server(id.into());
+        assert_eq!(fork_to_pick(&old, &new, &pick("a")).as_deref(), Some("c"));
+        assert_eq!(fork_to_pick(&old, &new, &pick("b")), None);
+        assert_eq!(fork_to_pick(&old, &new, &Pick::This), None);
+        // It is picked once, as it joins.
+        assert_eq!(fork_to_pick(&new, &new, &pick("a")), None);
+        // One made empty is not a fork.
+        new.cloud.setups = vec![made()];
+        assert_eq!(fork_to_pick(&old, &new, &pick("a")), None);
     }
 
     #[test]

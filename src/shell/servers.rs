@@ -1603,6 +1603,8 @@ impl Shell {
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudDo { .. }
+            | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudReconnect
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. } => {
@@ -1695,6 +1697,8 @@ impl Shell {
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
             | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudDo { .. }
+            | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudReconnect
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. }

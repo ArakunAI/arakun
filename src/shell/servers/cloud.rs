@@ -12,8 +12,10 @@
 use super::*;
 use crate::cloud::{self, CloudAct};
 use crate::servers_view::{
-    CLOUD_WORK, CloudCall, CloudRow, CloudState, ServersState, Setup, SignInAgent,
+    CLOUD_WORK, CloudCall, CloudDo, CloudFailed, CloudMore, CloudRow, CloudState, ServersState,
+    Setup, SignInAgent,
 };
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -165,9 +167,13 @@ fn made(row: &mut CloudRow, done: Result<Option<String>, cloud::Error>) {
 
 /// Starts following a request to make an environment, in place of one
 /// that failed.
-fn make_asked(row: &mut CloudRow, now: Instant) {
+/// `from` is the environment whose checkpoint it starts with, if any.
+fn make_asked(row: &mut CloudRow, from: Option<String>, now: Instant) {
     row.setups.retain(|s| s.label.is_some());
-    row.setups.push(Setup::making(now));
+    row.setups.push(Setup {
+        from,
+        ..Setup::making(now)
+    });
 }
 
 /// Starts the setup of `label` over, for a wake that tries its start again.
@@ -179,6 +185,7 @@ fn wake_asked(row: &mut CloudRow, label: &str, now: Instant) {
     {
         *setup = Setup {
             label: setup.label.take(),
+            from: setup.from.take(),
             ..Setup::making(now)
         };
     }
@@ -246,6 +253,139 @@ fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
         machines: list,
         usage,
     })
+}
+
+/// What each environment's page shows besides its state. Where the service
+/// could not be asked, what was known stays.
+fn read_more(
+    base: &str,
+    token: &str,
+    labels: &[String],
+    known: &BTreeMap<String, CloudMore>,
+) -> BTreeMap<String, CloudMore> {
+    if crate::arakun_teams::fixture().is_some() {
+        return labels
+            .iter()
+            .map(|l| {
+                let more = known.get(l).cloned().unwrap_or_else(|| fixture_more(l));
+                (l.clone(), more)
+            })
+            .collect();
+    }
+    std::thread::scope(|scope| {
+        let asked: Vec<_> = labels
+            .iter()
+            .map(|label| {
+                (
+                    label,
+                    scope.spawn(move || cloud::cloud_checkpoints(base, token, label)),
+                    scope.spawn(move || cloud::cloud_hosts(base, token, label)),
+                )
+            })
+            .collect();
+        asked
+            .into_iter()
+            .map(|(label, checkpoints, hosts)| {
+                let known = known.get(label).cloned().unwrap_or_default();
+                let more = CloudMore {
+                    checkpoints: match checkpoints.join() {
+                        Ok(Ok(list)) => list,
+                        _ => known.checkpoints,
+                    },
+                    hosts: match hosts.join() {
+                        Ok(Ok(hosts)) => hosts,
+                        _ => known.hosts,
+                    },
+                };
+                (label.clone(), more)
+            })
+            .collect()
+    })
+}
+
+/// Does what a card on an environment's page asked for. The answer is the
+/// link to open, for a preview.
+fn do_it(
+    base: &str,
+    token: &str,
+    label: &str,
+    what: &CloudDo,
+) -> Result<Option<String>, cloud::Error> {
+    match what {
+        CloudDo::Preview(port) => cloud::cloud_preview(base, token, label, *port).map(Some),
+        CloudDo::Save(name) => {
+            cloud::save_cloud_checkpoint(base, token, label, name).map(|()| None)
+        }
+        CloudDo::Restore(id) => {
+            cloud::restore_cloud_checkpoint(base, token, label, id).map(|()| None)
+        }
+        CloudDo::RemoveCheckpoint(id) => {
+            cloud::remove_cloud_checkpoint(base, token, label, id).map(|()| None)
+        }
+        CloudDo::Hosts(hosts) => {
+            cloud::set_cloud_hosts(base, token, label, hosts.as_deref()).map(|_| None)
+        }
+    }
+}
+
+/// The page of the fixture's awake environment has two checkpoints and a
+/// list of hosts; the others have neither.
+fn fixture_more(label: &str) -> CloudMore {
+    let now = crate::model::unix_now();
+    let point = |id: &str, name: Option<&str>, ago: u64, size: u64| cloud::CloudCheckpoint {
+        id: id.into(),
+        name: name.map(str::to_string),
+        at: now.saturating_sub(ago) * 1000,
+        size,
+    };
+    let awake = label == "cloudcloudcloud3";
+    CloudMore {
+        checkpoints: Some(cloud::CloudCheckpoints {
+            checkpoints: if awake {
+                vec![
+                    point("1", Some("Before the refactor"), 2 * 3600, 76_546_048), // l10n: made up
+                    point("2", Some("Login works"), 26 * 3600, 74_448_896),        // l10n: made up
+                    point("3", None, 1800, 74_448_896),
+                ]
+            } else {
+                Vec::new()
+            },
+            max: 5,
+        }),
+        hosts: Some(cloud::CloudHosts {
+            hosts: awake.then(|| vec!["api.stripe.com".into(), "*.example.com".into()]),
+        }),
+    }
+}
+
+/// Adds the checkpoint the fixture's environment was asked to keep.
+fn fixture_save(more: &mut CloudMore, name: &str) {
+    if let Some(list) = &mut more.checkpoints {
+        list.checkpoints.push(cloud::CloudCheckpoint {
+            id: format!("saved-{}", crate::model::unix_now()),
+            name: Some(name.to_string()),
+            at: crate::model::unix_now() * 1000,
+            size: 76_546_048,
+        });
+    }
+}
+
+/// Shows a change the service took before the account is asked again: the
+/// next change of the hosts starts from the list shown.
+fn changed(more: &mut CloudMore, what: &CloudDo) {
+    match what {
+        CloudDo::Preview(_) | CloudDo::Save(_) | CloudDo::Restore(_) => {}
+        CloudDo::RemoveCheckpoint(id) => {
+            if let Some(list) = &mut more.checkpoints {
+                list.checkpoints.retain(|c| c.id != *id);
+            }
+        }
+        CloudDo::Hosts(hosts) => {
+            more.hosts = Some(cloud::CloudHosts {
+                hosts: hosts.clone(),
+            });
+        }
+    }
 }
 
 /// The label of the environment the fixture's account makes.
@@ -382,9 +522,14 @@ impl Shell {
             return;
         };
         let asked = (base.clone(), token.clone());
+        let known = cloud.row.more.clone();
         cloud._task = Some(cx.spawn_in(window, async move |this, cx| {
             let read = cx
-                .background_spawn(async move { read(&base, &token) })
+                .background_spawn(async move {
+                    let state = read(&base, &token)?;
+                    let more = read_more(&base, &token, &labels(&state), &known);
+                    Ok((state, more))
+                })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.servers_cloud_read(asked, read, window, cx)
@@ -395,7 +540,7 @@ impl Shell {
     fn servers_cloud_read(
         &mut self,
         asked: (String, String),
-        read: Result<CloudState, cloud::Error>,
+        read: Result<(CloudState, BTreeMap<String, CloudMore>), cloud::Error>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -408,8 +553,9 @@ impl Shell {
         }
         cloud._task = None;
         match read {
-            Ok(state) => {
+            Ok((state, more)) => {
                 cloud.row.state = state;
+                cloud.row.more = more;
                 cloud.row.error = None;
             }
             Err(cloud::Error::SignedOut) => {
@@ -473,6 +619,16 @@ impl Shell {
             }
             return;
         }
+        if let ServersEvent::CloudDo { label, what } = ev {
+            let call = CloudCall::Do {
+                label: label.clone(),
+                what: what.clone(),
+            };
+            if !link.cloud.row.taken(&call) {
+                self.servers_cloud_do(base, token, label.clone(), what.clone(), window, cx);
+            }
+            return;
+        }
         match ev {
             // A new list dials a server whose connection gave up.
             ServersEvent::CloudReconnect => {
@@ -513,6 +669,16 @@ impl Shell {
                 CloudCall::Make,
                 Box::new(move || cloud::make_cloud_machine(&base, &token).map(|m| Some(m.label))),
             ),
+            ServersEvent::CloudFork { label, checkpoint } => {
+                let (label, checkpoint) = (label.clone(), checkpoint.clone());
+                (
+                    CloudCall::Make,
+                    Box::new(move || {
+                        cloud::fork_cloud_machine(&base, &token, &label, &checkpoint)
+                            .map(|m| Some(m.label))
+                    }),
+                )
+            }
             ServersEvent::Cloud { label, act } => {
                 let (label, act) = (label.clone(), *act);
                 (
@@ -539,7 +705,13 @@ impl Shell {
         link.cloud.row.calls.push(call.clone());
         link.cloud.row.error = None;
         match &call {
-            CloudCall::Make => make_asked(&mut link.cloud.row, Instant::now()),
+            CloudCall::Make => {
+                let from = match ev {
+                    ServersEvent::CloudFork { label, .. } => Some(label.clone()),
+                    _ => None,
+                };
+                make_asked(&mut link.cloud.row, from, Instant::now());
+            }
             CloudCall::Act {
                 label,
                 act: CloudAct::Wake,
@@ -626,6 +798,96 @@ impl Shell {
             sign_in_opened(&mut link.cloud.row, label, agent);
         }
         self.sync_servers_view(cx);
+    }
+
+    /// Does what a card on an environment's page asked for, then asks the
+    /// account again. An environment that was awake is woken after a restore,
+    /// which leaves it asleep.
+    fn servers_cloud_do(
+        &mut self,
+        base: String,
+        token: String,
+        label: String,
+        what: CloudDo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        let call = CloudCall::Do {
+            label: label.clone(),
+            what: what.clone(),
+        };
+        link.cloud.row.calls.push(call.clone());
+        link.cloud.row.failed = None;
+        let asked = link.cloud.asked.clone();
+        let awake = matches!(&link.cloud.row.state, CloudState::Ready { machines, .. }
+            if machines.iter().any(|m| m.label == label && m.running));
+        self.sync_servers_view(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let fixture = crate::arakun_teams::fixture().is_some();
+            let done = if fixture {
+                Ok(match what {
+                    CloudDo::Preview(port) => Some(format!("http://127.0.0.1:{port}")),
+                    _ => None,
+                })
+            } else {
+                let (label, what) = (label.clone(), what.clone());
+                cx.background_spawn(async move { do_it(&base, &token, &label, &what) })
+                    .await
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(link) = &mut this.servers else {
+                    return;
+                };
+                // Signed in again as someone else meanwhile: not their card.
+                if link.cloud.asked != asked {
+                    return;
+                }
+                let row = &mut link.cloud.row;
+                row.calls.retain(|c| *c != call);
+                match done {
+                    Ok(url) => {
+                        if let Some(more) = row.more.get_mut(&label) {
+                            changed(more, &what);
+                            if fixture && let CloudDo::Save(name) = &what {
+                                fixture_save(more, name);
+                            }
+                        }
+                        if let Some(url) = url {
+                            this.sync_servers_view(cx);
+                            this.open_page(url, window, cx);
+                            return;
+                        }
+                    }
+                    Err(cloud::Error::SignedOut) => {
+                        this.teams.update(cx, |t, cx| t.session_ended(cx));
+                        return;
+                    }
+                    Err(e) => {
+                        row.failed = Some(CloudFailed {
+                            label: label.clone(),
+                            card: what.card(),
+                            why: e.to_string(),
+                        });
+                        // It may have been done all the same: the list says.
+                        this.servers_ask_cloud(window, cx);
+                        this.sync_servers_view(cx);
+                        return;
+                    }
+                }
+                if awake && matches!(what, CloudDo::Restore(_)) {
+                    let act = CloudAct::Wake;
+                    // It asks the account again when it is done.
+                    this.servers_cloud_event(&ServersEvent::Cloud { label, act }, window, cx);
+                    return;
+                }
+                this.servers_ask_cloud(window, cx);
+                this.sync_servers_view(cx);
+            });
+        })
+        .detach();
     }
 
     /// Chooses how long one task may run, and shows the environment the
@@ -769,6 +1031,43 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_hosts_or_checkpoints_shows_before_the_account_is_read() {
+        let mut more = fixture_more("cloudcloudcloud3");
+        let hosts = Some(vec!["api.stripe.com".to_string()]);
+        changed(&mut more, &CloudDo::Hosts(hosts.clone()));
+        assert_eq!(more.hosts, Some(cloud::CloudHosts { hosts }));
+        changed(&mut more, &CloudDo::RemoveCheckpoint("1".into()));
+        let ids = |m: &CloudMore| -> Vec<String> {
+            let list = m.checkpoints.as_ref().unwrap();
+            list.checkpoints.iter().map(|c| c.id.clone()).collect()
+        };
+        assert_eq!(ids(&more), ["2", "3"]);
+        changed(&mut more, &CloudDo::Restore("2".into()));
+        assert_eq!(ids(&more), ["2", "3"]);
+    }
+
+    #[test]
+    fn what_is_known_of_an_environment_stays_when_the_service_does_not_answer() {
+        let label = "abcdefghijklmnop".to_string();
+        let known = BTreeMap::from([(label.clone(), fixture_more("cloudcloudcloud3"))]);
+        // Nothing listens on port 1.
+        let base = "http://127.0.0.1:1";
+        let more = read_more(base, "s", std::slice::from_ref(&label), &known);
+        assert_eq!(more, known);
+        // One that left the account is forgotten.
+        assert!(read_more(base, "s", &[], &known).is_empty());
+    }
+
+    #[test]
+    fn a_fork_keeps_the_environment_it_is_made_from_when_its_start_is_retried() {
+        let mut row = CloudRow::default();
+        make_asked(&mut row, Some("abcdefghijklmnop".into()), Instant::now());
+        made(&mut row, Ok(Some("ponmlkjihgfedcba".into())));
+        wake_asked(&mut row, "ponmlkjihgfedcba", Instant::now());
+        assert_eq!(row.setups[0].from.as_deref(), Some("abcdefghijklmnop"));
+    }
+
+    #[test]
     fn only_a_first_start_is_asked_about_again_soon() {
         assert!(starting(&machine(false, false, None)));
         assert!(!starting(&machine(true, false, None)));
@@ -814,7 +1113,7 @@ mod tests {
             state: machine(running, true, None),
             calls: vec![acting(act)],
             error: None,
-            setups: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -957,7 +1256,7 @@ mod tests {
             calls: vec![CloudCall::Make],
             ..Default::default()
         };
-        make_asked(&mut row, now);
+        make_asked(&mut row, None, now);
         assert_eq!(row.setups, [Setup::making(now)]);
         made(&mut row, Ok(Some(LABEL.into())));
         assert!(row.calls.is_empty());
@@ -967,13 +1266,13 @@ mod tests {
         // A refusal stays on its own card, not under the section.
         let refused =
             cloud::Error::Refused("the account has as many machines as its plan allows".into());
-        make_asked(&mut row, now);
+        make_asked(&mut row, None, now);
         made(&mut row, Err(refused.clone()));
         assert_eq!(row.setups.len(), 2);
         assert_eq!(row.setups[1].error, Some(refused.to_string()));
         assert_eq!(row.error, None);
         // Made again, the failed one goes; the made one stays.
-        make_asked(&mut row, now);
+        make_asked(&mut row, None, now);
         assert_eq!(row.setups.len(), 2);
         assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
         assert_eq!(row.setups[1], Setup::making(now));
