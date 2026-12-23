@@ -2712,6 +2712,24 @@ fn family_list(v: &str) -> Option<Vec<String>> {
                     .map(str::to_string);
             }
             let words: Vec<&str> = f.split_whitespace().collect();
+            // a CSS-wide keyword is not a name: `font: 16px inherit` is dropped
+            let keyword = |w: &str| {
+                [
+                    "inherit",
+                    "initial",
+                    "unset",
+                    "revert",
+                    "revert-layer",
+                    "default",
+                ]
+                .iter()
+                .any(|k| w.eq_ignore_ascii_case(k))
+            };
+            if let [only] = words.as_slice()
+                && keyword(only)
+            {
+                return None;
+            }
             (!words.is_empty() && words.iter().all(|w| word(w)))
                 .then(|| words.join(" ").replace('\\', ""))
         })
@@ -5888,6 +5906,16 @@ fn logical(k: &str, v: &str) -> Option<Vec<(&'static str, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_css_wide_keyword_is_not_a_font_name() {
+        for v in ["inherit", "Initial", "Arial, unset", "default"] {
+            assert!(family_list(v).is_none(), "{v}");
+        }
+        assert!(parse_font("16px/1.4 inherit").is_none());
+        assert_eq!(family_list("\"inherit\"").unwrap(), ["inherit"]);
+        assert_eq!(family_list("Default Sans").unwrap(), ["Default Sans"]);
+    }
 
     #[test]
     fn scoped_rules_match_inside_their_root() {
