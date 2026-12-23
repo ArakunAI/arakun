@@ -1539,6 +1539,28 @@ impl SettingsDialog {
         reg_stacked(Id::Island, seg)
     }
 
+    /// Where the island is: it is dragged there, so the row only puts it back.
+    /// The island reads the settings and moves by itself.
+    #[cfg(windows)]
+    fn island_place_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        let moved = crate::settings::read(|s| s.general.island_place.is_some());
+        let reset = ui::button(
+            "island-place-reset",
+            t!("settings-island-place-reset"),
+            ui::ButtonKind::Outline,
+            moved,
+        )
+        .when(moved, |b| {
+            // action: none, a setting of this dialog.
+            b.on_click(cx.listener(|this, _, _, cx| {
+                let saving = crate::settings::change(|s| s.general.island_place = None);
+                this.watch_save(Id::IslandPlace, saving, cx);
+                cx.notify();
+            }))
+        });
+        self.with_save_error(Id::IslandPlace, reg_row(Id::IslandPlace, reset))
+    }
+
     /// A registry switch, as the palette turns it too.
     fn switch_row(&self, id: Id, cx: &mut Context<Self>) -> AnyElement {
         self.switch_row_hint(id, reg::entry(id).hint, cx)
@@ -1731,7 +1753,10 @@ impl SettingsDialog {
                 #[allow(unused_mut)]
                 let mut island = vec![(Id::Island, self.island_row(cx))];
                 #[cfg(windows)]
-                island.push((Id::IslandStays, self.switch_row(Id::IslandStays, cx)));
+                island.extend([
+                    (Id::IslandPlace, self.island_place_row(cx)),
+                    (Id::IslandStays, self.switch_row(Id::IslandStays, cx)),
+                ]);
                 #[cfg(feature = "coderlabs")]
                 island.push((
                     Id::Island,

@@ -1073,6 +1073,8 @@ mod host {
                     }
                     self.show_in_app(FromIsland::Settings);
                 }
+                // The island did it.
+                MenuPick::Recenter => {}
                 MenuPick::Show(show) => {
                     if let Some(app) = &self.app {
                         // It saves the choice, and ends the island on `Off`.

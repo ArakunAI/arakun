@@ -165,6 +165,17 @@ const SCREENS_EVERY: Duration = Duration::from_secs(2);
 #[cfg(windows)]
 const POINTER_CHECK: Duration = Duration::from_millis(100);
 
+/// How often a dragged island follows the pointer, and how far the pointer
+/// goes before a press is a drag, in the screen's pixels.
+#[cfg(windows)]
+const DRAG_EVERY: Duration = Duration::from_millis(8);
+#[cfg(windows)]
+const DRAG_FROM: i32 = 6;
+/// How often the island checks it is still where it belongs: a screen may have
+/// gone, or the place been reset in Settings.
+#[cfg(windows)]
+const HOME_EVERY: Duration = Duration::from_secs(1);
+
 /// How long a hiding island stays out after the last thing that called it
 /// out, so two calls in a row don't blink it.
 const HIDE_AFTER: Duration = Duration::from_secs(2);
@@ -914,6 +925,14 @@ pub enum IslandEvent {
     Menu(MenuPick),
 }
 
+/// Keeps where the island was dragged to, for this run and the next.
+#[cfg(windows)]
+fn keep_place(place: Option<crate::settings::IslandPlace>) {
+    if let Err(e) = crate::settings::change_now(|s| s.general.island_place = place) {
+        eprintln!("arakun: island: could not save its place: {e}");
+    }
+}
+
 /// An entry of the right-click menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPick {
@@ -921,23 +940,26 @@ pub enum MenuPick {
     Open,
     /// When the island shows from now on.
     Show(Show),
+    /// Back to the top center of the main screen.
+    Recenter,
     /// Settings, where the island's rows are.
     Settings,
 }
 
 impl MenuPick {
-    /// The menu of an island set to `show`, top to bottom.
-    fn all(show: Show) -> [MenuPick; 4] {
+    /// The menu of an island set to `show`, top to bottom. `moved`: it isn't
+    /// where it starts.
+    fn all(show: Show, moved: bool) -> Vec<MenuPick> {
         let other = match show {
             Show::Attention => Show::Always,
             _ => Show::Attention,
         };
-        [
-            MenuPick::Open,
-            MenuPick::Show(other),
-            MenuPick::Settings,
-            MenuPick::Show(Show::Off),
-        ]
+        let mut all = vec![MenuPick::Open, MenuPick::Show(other)];
+        if moved {
+            all.push(MenuPick::Recenter);
+        }
+        all.extend([MenuPick::Settings, MenuPick::Show(Show::Off)]);
+        all
     }
 
     fn label(self) -> SharedString {
@@ -945,6 +967,7 @@ impl MenuPick {
             MenuPick::Open => crate::t!("island-menu-open"),
             MenuPick::Show(Show::Attention) => crate::t!("island-menu-hide"),
             MenuPick::Show(Show::Always) => crate::t!("island-menu-always"),
+            MenuPick::Recenter => crate::t!("island-menu-recenter"),
             MenuPick::Settings => crate::t!("island-menu-settings"),
             MenuPick::Show(Show::Off) => crate::t!("island-menu-off"),
         }
@@ -955,6 +978,7 @@ impl MenuPick {
             MenuPick::Open => "icons/app-window.svg",
             MenuPick::Show(Show::Attention) => "icons/view-off.svg",
             MenuPick::Show(Show::Always) => "icons/view.svg",
+            MenuPick::Recenter => "icons/arrow-up02.svg",
             MenuPick::Settings => "icons/settings01.svg",
             MenuPick::Show(Show::Off) => "icons/cancel01.svg",
         }
@@ -1467,6 +1491,9 @@ pub struct Island {
     /// The island's window, once it has drawn.
     #[cfg(windows)]
     window: Option<win::Handle>,
+    /// The island follows the pointer.
+    #[cfg(windows)]
+    dragged: bool,
     tick_wake: futures::channel::mpsc::UnboundedSender<()>,
     tick_asleep: std::rc::Rc<std::cell::Cell<bool>>,
     call: Option<CallView>,
@@ -1535,6 +1562,21 @@ impl Island {
             }
         })
         .detach();
+        #[cfg(windows)]
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(HOME_EVERY).await;
+                let alive = this.update(cx, |island, cx| {
+                    if !island.dragged {
+                        island.go_home(cx);
+                    }
+                });
+                if alive.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         let edge = screen_edge();
         let show = starting_show(std::env::var(SHOW_VAR).ok().as_deref());
         let view = View::Compact(Phase::Sleeping);
@@ -1578,6 +1620,8 @@ impl Island {
             screens_at: Instant::now(),
             #[cfg(windows)]
             window: None,
+            #[cfg(windows)]
+            dragged: false,
             tick_wake,
             tick_asleep,
             call: None,
@@ -2015,8 +2059,9 @@ impl Island {
         cx.notify();
     }
 
-    fn menu_picks(&self) -> [MenuPick; 4] {
-        MenuPick::all(self.show)
+    fn menu_picks(&self) -> Vec<MenuPick> {
+        let moved = cfg!(windows) && crate::settings::read(|s| s.general.island_place.is_some());
+        MenuPick::all(self.show, moved)
     }
 
     /// Opens the right-click menu in the island, or closes it. A card out
@@ -2038,6 +2083,11 @@ impl Island {
         if let MenuPick::Show(show) = pick {
             self.show = show;
             self.refresh(cx);
+        }
+        #[cfg(windows)]
+        if pick == MenuPick::Recenter {
+            keep_place(None);
+            self.go_home(cx);
         }
         cx.emit(IslandEvent::Menu(pick));
     }
@@ -2182,6 +2232,92 @@ impl Island {
             }
         })
         .detach();
+    }
+
+    /// Puts the window where it belongs, if it isn't there. From a task of its
+    /// own: Windows tells GPUI of the move while it happens, which must not be
+    /// in the middle of an update.
+    #[cfg(windows)]
+    fn go_home(&self, cx: &mut Context<Self>) {
+        let Some(window) = self.window else {
+            return;
+        };
+        cx.spawn(async move |_, _| {
+            // Twice: on a screen of another scale the window changes its width.
+            for _ in 0..2 {
+                let place = crate::settings::read(|s| s.general.island_place.clone());
+                let Some((left, top, width)) = win::frame(window) else {
+                    return;
+                };
+                match win::home(place.as_ref(), width) {
+                    Some(home) if home != (left, top) => win::move_to(window, home.0, home.1),
+                    _ => return,
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The button went down on the island: it follows the pointer until the
+    /// button is let go, and stays on the top edge there. Let go without
+    /// having moved, it was a click.
+    #[cfg(windows)]
+    fn press(&mut self, cx: &mut Context<Self>) {
+        let (Some(window), Some(from)) = (self.window, win::cursor()) else {
+            cx.emit(IslandEvent::Pressed);
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let mut dragged = false;
+            let mut at = from;
+            while win::pressed() {
+                at = win::cursor().unwrap_or(at);
+                if !dragged && (at.0 - from.0).abs().max((at.1 - from.1).abs()) >= DRAG_FROM {
+                    dragged = true;
+                    if this
+                        .update(cx, |island, cx| island.set_dragged(true, cx))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                if dragged && let Some((.., width)) = win::frame(window) {
+                    // Held by its middle, whatever the list it was picked up from.
+                    let grip = width as f32 / WIN_W * COMPACT_H / 2.;
+                    win::move_to(window, at.0 - width / 2, at.1 - grip as i32);
+                }
+                cx.background_executor().timer(DRAG_EVERY).await;
+            }
+            if dragged && let Some((.., width)) = win::frame(window) {
+                keep_place(win::dropped(at.0, at.1, width));
+            }
+            let _ = this.update(cx, |island, cx| {
+                if dragged {
+                    island.set_dragged(false, cx);
+                    island.go_home(cx);
+                } else {
+                    cx.emit(IslandEvent::Pressed);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// While it follows the pointer the island floats, a pill off the edge.
+    #[cfg(windows)]
+    fn set_dragged(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.dragged = on;
+        self.peek = false;
+        self.edge = if on {
+            Edge::Pill {
+                w: 0.,
+                h: 0.,
+                top: 0.,
+            }
+        } else {
+            screen_edge()
+        };
+        cx.notify();
     }
 
     /// Whether the pointer is on the island or its card, as Windows says.
@@ -2611,7 +2747,8 @@ impl Island {
     /// The right-click menu, with the list's head and rows.
     fn menu_rows(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let picks = self.menu_picks();
-        let (w, h) = View::Menu(picks.len()).size(self.edge);
+        let n = picks.len();
+        let (w, h) = View::Menu(n).size(self.edge);
         let last_radius =
             (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS);
         let dim = hsla(0., 0., 1., 0.5);
@@ -2636,7 +2773,7 @@ impl Island {
                     .child(crate::t!("settings-row-island-title")),
             )
             .children(picks.into_iter().enumerate().map(|(i, pick)| {
-                let last = i + 1 == picks.len();
+                let last = i + 1 == n;
                 self.row_box(("menu", i), last, last_radius, cx)
                     .role(gpui::Role::MenuItem)
                     .aria_label(pick.label())
@@ -3308,7 +3445,11 @@ impl Render for Island {
         #[cfg(windows)]
         {
             // Each time: the scale changes with the screen.
+            let first = self.window.is_none();
             self.window = win::Handle::of(window);
+            if first {
+                self.go_home(cx);
+            }
         }
         self.arm(Instant::now());
         let now = Instant::now();
@@ -3518,6 +3659,11 @@ impl Render for Island {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
+                    // Windows has no calls: there the raccoon is the island,
+                    // to click and to drag.
+                    if cfg!(windows) {
+                        return;
+                    }
                     cx.stop_propagation();
                     this.peek = false;
                     cx.emit(IslandEvent::Face);
@@ -3533,9 +3679,12 @@ impl Render for Island {
                 cx.listener(|this, _, _, cx| {
                     if this.menu {
                         this.set_menu(false, cx);
-                    } else {
-                        cx.emit(IslandEvent::Pressed)
+                        return;
                     }
+                    #[cfg(windows)]
+                    this.press(cx);
+                    #[cfg(not(windows))]
+                    cx.emit(IslandEvent::Pressed);
                 }),
             )
             .when(cfg!(windows), |d| {
@@ -3602,9 +3751,10 @@ mod tests {
             (Show::Always, Show::Attention),
             (Show::Attention, Show::Always),
         ] {
-            let picks = MenuPick::all(show);
+            assert!(!MenuPick::all(show, false).contains(&MenuPick::Recenter));
+            let picks = MenuPick::all(show, true);
             assert_eq!(picks[1], MenuPick::Show(other));
-            assert_eq!(picks[3], MenuPick::Show(Show::Off));
+            assert_eq!(picks[4], MenuPick::Show(Show::Off));
             // It has to fit in the island's window.
             let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
             assert!(w <= WIN_W && h <= WIN_H);

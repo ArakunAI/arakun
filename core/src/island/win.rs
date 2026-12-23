@@ -1,11 +1,21 @@
-//! What the island asks Windows itself: GPUI there says nothing of a pointer
-//! that left the window.
+//! What the island asks Windows itself: where the pointer is, since GPUI says
+//! nothing there of one that left the window, and where its window goes, since
+//! GPUI can't move one. Everything here is in the screen's pixels but `pointer`.
 
 use gpui::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use windows_sys::Win32::Foundation::{HWND, POINT};
-use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
-use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetCursorPos};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
+use windows_sys::Win32::Graphics::Gdi::{
+    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+    MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, ScreenToClient,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AllowSetForegroundWindow, GetCursorPos, GetSystemMetrics, GetWindowRect, SM_SWAPBUTTON,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+};
+
+use crate::settings::IslandPlace;
 
 /// The island's window. It lives as long as the process, which ends with it.
 #[derive(Clone, Copy)]
@@ -40,5 +50,222 @@ pub fn allow_front(pid: u32) {
     // SAFETY: takes a process id by value; a wrong one only fails.
     unsafe {
         AllowSetForegroundWindow(pid);
+    }
+}
+
+/// Where the pointer is on the screens.
+pub fn cursor() -> Option<(i32, i32)> {
+    let mut at = POINT { x: 0, y: 0 };
+    // SAFETY: `at` outlives the call.
+    (unsafe { GetCursorPos(&mut at) } != 0).then_some((at.x, at.y))
+}
+
+/// Whether the button that clicks is down, with the buttons swapped or not.
+pub fn pressed() -> bool {
+    // SAFETY: both only read the state of the input devices.
+    unsafe {
+        let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+            VK_RBUTTON
+        } else {
+            VK_LBUTTON
+        };
+        GetAsyncKeyState(key.into()) < 0
+    }
+}
+
+/// The window's left, top and width.
+pub fn frame(window: Handle) -> Option<(i32, i32, i32)> {
+    let mut r = RECT::default();
+    // SAFETY: `r` outlives the call, and the window is this process's own.
+    (unsafe { GetWindowRect(window.hwnd as HWND, &mut r) } != 0).then_some((
+        r.left,
+        r.top,
+        r.right - r.left,
+    ))
+}
+
+/// Moves the window. GPUI hears of it at once, so never call it while the
+/// app is being updated or drawn.
+pub fn move_to(window: Handle, x: i32, y: i32) {
+    // SAFETY: the window is this process's own, and this is its thread.
+    unsafe {
+        SetWindowPos(
+            window.hwnd as HWND,
+            std::ptr::null_mut(),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// A screen: its name, whether it is the main one, and the part of it the
+/// taskbar leaves free.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Screen {
+    pub name: String,
+    pub main: bool,
+    pub work: Work,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Work {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+}
+
+/// `MONITORINFOF_PRIMARY`, which windows-sys keeps in another feature.
+const PRIMARY: u32 = 1;
+
+fn screen(monitor: HMONITOR) -> Option<Screen> {
+    let mut info = MONITORINFOEXW::default();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    // SAFETY: a MONITORINFOEXW starts with its MONITORINFO, and its size says which it is.
+    let ok = unsafe { GetMonitorInfoW(monitor, (&raw mut info).cast::<MONITORINFO>()) } != 0;
+    let work = info.monitorInfo.rcWork;
+    ok.then(|| Screen {
+        name: String::from_utf16_lossy(&info.szDevice)
+            .trim_end_matches('\0')
+            .to_string(),
+        main: info.monitorInfo.dwFlags & PRIMARY != 0,
+        work: Work {
+            left: work.left,
+            top: work.top,
+            width: work.right - work.left,
+        },
+    })
+}
+
+/// The screen at a point, or the closest one.
+fn screen_at(x: i32, y: i32) -> Option<Screen> {
+    // SAFETY: takes a point by value.
+    screen(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) })
+}
+
+/// The screen called `name`, or the main one.
+fn screen_named(name: &str) -> Option<Screen> {
+    unsafe extern "system" fn each(
+        monitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        all: LPARAM,
+    ) -> windows_sys::core::BOOL {
+        // SAFETY: `all` is the vector below, alive for the whole call.
+        unsafe { &mut *(all as *mut Vec<HMONITOR>) }.push(monitor);
+        1
+    }
+    let mut all: Vec<HMONITOR> = Vec::new();
+    if !name.is_empty() {
+        // SAFETY: `each` runs during the call only, with `all`.
+        unsafe {
+            EnumDisplayMonitors(
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                Some(each),
+                &raw mut all as LPARAM,
+            );
+        }
+    }
+    all.into_iter()
+        .filter_map(screen)
+        .find(|s| s.name == name)
+        .or_else(|| {
+            // SAFETY: takes a point by value.
+            screen(unsafe { MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY) })
+        })
+}
+
+/// Where a window `width` wide goes for `place`: its left and top.
+pub fn home(place: Option<&IslandPlace>, width: i32) -> Option<(i32, i32)> {
+    let s = screen_named(place.map_or("", |p| &p.screen))?;
+    let across = place.map_or(MIDDLE, |p| p.across);
+    Some((left_for(s.work, across, width), s.work.top))
+}
+
+/// What to keep for an island let go with the pointer at (x, y). `None` for
+/// where it is without being moved.
+pub fn dropped(x: i32, y: i32, width: i32) -> Option<IslandPlace> {
+    let s = screen_at(x, y)?;
+    let across = across_for(s.work, x, width);
+    (!s.main || across != MIDDLE).then_some(IslandPlace {
+        screen: s.name,
+        across,
+    })
+}
+
+/// `IslandPlace::across` of the middle, and of the whole width.
+const MIDDLE: u32 = 5_000;
+const WHOLE: i64 = 10_000;
+/// Let go this close to the middle, in shares of the window's width, it goes there.
+const SNAP: f32 = 0.08;
+/// How much of the window's width an open list takes on each side of the
+/// middle, with a margin: that much stays on the screen.
+const HALF_OPEN: f32 = 250. / 560.;
+
+/// The window's left for its middle at `across`, with an open list on the screen.
+fn left_for(work: Work, across: u32, width: i32) -> i32 {
+    let half = (width as f32 * HALF_OPEN) as i32;
+    let middle = work.left + (i64::from(work.width) * i64::from(across) / WHOLE) as i32;
+    let (least, most) = (work.left + half, work.left + work.width - half);
+    let middle = if least <= most {
+        middle.clamp(least, most)
+    } else {
+        work.left + work.width / 2
+    };
+    middle - width / 2
+}
+
+fn across_for(work: Work, x: i32, width: i32) -> u32 {
+    let middle = work.left + work.width / 2;
+    if ((x - middle).abs() as f32) < width as f32 * SNAP {
+        return MIDDLE;
+    }
+    let from_left = i64::from((x - work.left).clamp(0, work.width));
+    (from_left * WHOLE / i64::from(work.width.max(1))) as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WORK: Work = Work {
+        left: 2560,
+        top: -434,
+        width: 1440,
+    };
+
+    #[test]
+    fn an_island_not_moved_is_in_the_middle() {
+        assert_eq!(left_for(WORK, MIDDLE, 560), 2560 + 720 - 280);
+    }
+
+    #[test]
+    fn it_goes_back_to_where_it_was_let_go() {
+        let x = 2560 + 400;
+        let left = left_for(WORK, across_for(WORK, x, 560), 560);
+        assert!((left + 280 - x).abs() <= 1, "{left}");
+    }
+
+    #[test]
+    fn near_the_middle_it_snaps() {
+        assert_eq!(across_for(WORK, 2560 + 720 + 40, 560), MIDDLE);
+        assert_ne!(across_for(WORK, 2560 + 720 + 60, 560), MIDDLE);
+    }
+
+    #[test]
+    fn an_open_list_stays_on_the_screen() {
+        // The list is 480 wide in a window 560 wide.
+        for (x, scale) in [(0, 1), (9_999, 1), (0, 2), (10_000, 2)] {
+            let width = 560 * scale;
+            let middle = left_for(WORK, x, width) + width / 2;
+            assert!(middle - 240 * scale >= WORK.left);
+            assert!(middle + 240 * scale <= WORK.left + WORK.width);
+        }
+        // A screen too narrow for it gets it in the middle.
+        let narrow = Work { width: 300, ..WORK };
+        assert_eq!(left_for(narrow, 0, 560) + 280, 2560 + 150);
     }
 }
