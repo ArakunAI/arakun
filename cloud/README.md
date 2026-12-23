@@ -1332,7 +1332,9 @@ production), 10 a minute per account; a stop is never refused.
   `git-receive-pack`) the Worker adds an installation token for the one
   repository in the URL: read for a fetch, write for a push, good for an hour. The
   object keeps it in memory to use again, never on disk, so no snapshot holds
-  one. Other `github.com` requests pass on as they came, with no token. git in the
+  one. Other `github.com` requests pass on as they came, with no token.
+  The files of an `arakun-server` release are kept in the `COPIES` bucket
+  (`src/cloud_release.ts`), so each comes from GitHub once and its limit cannot stop a later first start. git in the
   image turns `git@github.com:` URLs into `https://github.com/`.
   The app being installed is not enough, since anyone may install it anywhere:
   the owner's own GitHub account must be able to read the repository, and write

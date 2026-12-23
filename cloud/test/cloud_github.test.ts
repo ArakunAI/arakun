@@ -22,6 +22,7 @@ import {
   TokenCache,
   UNCLEAR_REPO,
 } from "../src/cloud_github";
+import { sweepCopies } from "../src/cloud_copy";
 import { MachineLife, newMachineKey, type MachineRecord } from "../src/cloud_machine";
 import { fromB64url } from "../src/util";
 import { ADMIN, call, signIn, signInByEmail } from "./helpers";
@@ -339,6 +340,52 @@ describe("the handler of a machine's github.com traffic", () => {
     expect((await h.fetch(new Request("http://github.com/octo/hello.git/git-upload-pack"))).status).toBe(421);
     expect(app.git.length).toBe(1);
     expect(app.minted).toEqual([]);
+  });
+});
+
+describe("the files of a server release", () => {
+  const base = "https://github.com/ArakunAI/arakun/releases/download/v1.2.3/";
+  const ask = async (url: string) => {
+    const work: Promise<unknown>[] = [];
+    const h = new GitHubGit({ props: { label: "l" }, waitUntil: (p: Promise<unknown>) => work.push(p) } as unknown as ExecutionContext, env);
+    const res = await h.fetch(new Request(url));
+    const text = await res.text();
+    await Promise.all(work);
+    return { status: res.status, text };
+  };
+  /// GitHub answers with `body`, and says how long it is.
+  const answer = (status: number, body: string, length = body.length) =>
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      app.git.push(new Request(input as RequestInfo));
+      return new Response(body, { status, headers: { "Content-Length": String(length) } });
+    });
+
+  it("come from GitHub once, and stay until the Worker names another release", async () => {
+    answer(200, "sums");
+    expect(await ask(`${base}SHA256SUMS`)).toEqual({ status: 200, text: "sums" });
+    answer(429, "slow down");
+    expect(await ask(`${base}SHA256SUMS`)).toEqual({ status: 200, text: "sums" });
+    expect(app.git).toHaveLength(1);
+    const before = env.CLOUD_SERVER_VERSION;
+    try {
+      env.CLOUD_SERVER_VERSION = "v1.2.3";
+      await sweepCopies(env);
+      expect(await env.COPIES!.head("releases/v1.2.3/SHA256SUMS")).not.toBeNull();
+      env.CLOUD_SERVER_VERSION = "v1.2.4";
+      await sweepCopies(env);
+      expect(await env.COPIES!.head("releases/v1.2.3/SHA256SUMS")).toBeNull();
+    } finally {
+      env.CLOUD_SERVER_VERSION = before;
+    }
+  });
+
+  it("are not kept when GitHub refuses, nor any other file", async () => {
+    answer(429, "slow down");
+    expect((await ask(`${base}SHA256SUMS`)).status).toBe(429);
+    answer(200, "x");
+    await ask(`${base}arakun-v1.2.3-macos.dmg`);
+    await ask("https://github.com/evil/arakun/releases/download/v1.2.3/SHA256SUMS");
+    expect((await env.COPIES!.list({ prefix: "releases/" })).objects).toEqual([]);
   });
 });
 

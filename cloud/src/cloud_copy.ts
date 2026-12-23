@@ -16,6 +16,7 @@
 
 import { DirectoryBackup, SandboxBackupError, type DirectoryBackupGatewayBinding, type DirectoryBackupRecord } from "@cloudflare/sandbox";
 import { REBUILT } from "./cloud_copy_rebuilt";
+import { RELEASES } from "./cloud_release";
 import { report } from "./telemetry";
 import type { Env } from "./util";
 
@@ -183,6 +184,10 @@ export async function sweepCopies(env: Env): Promise<void> {
     const page = await bucket.list({ delimiter: "/", cursor });
     for (const prefix of page.delimitedPrefixes) {
       try {
+        if (prefix === RELEASES) {
+          await removeAll(bucket, prefix, (key) => !key.startsWith(`${RELEASES}${env.CLOUD_SERVER_VERSION}/`));
+          continue;
+        }
         const row = await env.DB.prepare("SELECT 1 FROM cloud_machines WHERE label = ?").bind(prefix.slice(0, -1)).first();
         if (!row) await removeAll(bucket, prefix, () => true);
       } catch (e) {

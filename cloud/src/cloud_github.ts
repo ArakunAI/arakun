@@ -39,6 +39,7 @@
 
 import { noteHost } from "./cloud_egress";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { releaseFile } from "./cloud_release";
 import { b64url, type Env } from "./util";
 import { guardClass, report } from "./telemetry";
 
@@ -468,7 +469,7 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     this.ctx.waitUntil(noteHost(this.env, this.ctx.props.label, host));
     if (host === API_HOST) return this.api(request, url);
     const git = parseGitRequest(url);
-    if (!git) return fetch(request, { redirect: "manual" });
+    if (!git) return (await releaseFile(this.env, this.ctx, request)) ?? fetch(request, { redirect: "manual" });
     const ns = this.env.CLOUD_MACHINE;
     if (!ns) return refusal(503, "Arakun Cloud: cloud machines are not set up here.\n");
     let access: Access;
