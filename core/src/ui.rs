@@ -1080,11 +1080,27 @@ pub fn menu_item(
     danger: bool,
     enabled: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    let color: Hsla = if danger {
+    let lead = icon(icon_name, 14.).text_color(menu_item_color(danger));
+    menu_item_lead(id, lead.into_any_element(), label, danger, enabled)
+}
+
+fn menu_item_color(danger: bool) -> Hsla {
+    if danger {
         theme::error().into()
     } else {
         theme::text_muted()
-    };
+    }
+}
+
+/// `menu_item` with any element before its label, such as an agent's logo.
+pub fn menu_item_lead(
+    id: impl Into<ElementId>,
+    leading: gpui::AnyElement,
+    label: impl Into<SharedString>,
+    danger: bool,
+    enabled: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let color = menu_item_color(danger);
     let label = label.into();
     div()
         .id(id)
@@ -1104,7 +1120,7 @@ pub fn menu_item(
             ))
         })
         .when(!enabled, |d| d.opacity(0.4))
-        .child(icon(icon_name, 14.).text_color(color))
+        .child(leading)
         .child(div().flex_1().min_w_0().truncate().child(label))
 }
 

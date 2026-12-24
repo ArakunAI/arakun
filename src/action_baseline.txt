@@ -75,8 +75,8 @@ src/posthog_view/overview.rs 1
 src/posthog_view/people.rs 6
 src/posthog_view/scope.rs 2
 src/profile_dialog.rs 4
-src/runs_view/detail.rs 21
-src/runs_view/graph.rs 9
+src/runs_view/detail.rs 20
+src/runs_view/graph.rs 8
 src/runs_view/mod.rs 4
 src/servers_view.rs 38
 src/settings_view.rs 47

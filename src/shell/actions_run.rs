@@ -279,7 +279,10 @@ impl Shell {
                 todos.save();
             }
             Act::RerunCi { root, id } => self.ci.update(cx, |ci, cx| ci.act(&root, id, false, cx)),
-            Act::FixRun { root, id } => self.fix_run(&root, id, window, cx),
+            Act::FixRun { root, id } => {
+                let agent = self.views.runs.read(cx).fix_agent();
+                self.fix_run(&root, id, agent, window, cx)
+            }
             Act::OpenPull(item) => self.reveal_pull(&item, window, cx),
             Act::MergePull { pull, head } => {
                 let palette = match &self.modal {

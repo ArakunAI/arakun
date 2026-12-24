@@ -13,8 +13,8 @@ use gpui::{
 };
 
 use super::{
-    AMBER, GREEN, RED, RunsEvent, RunsView, empty, header_button, hex, soft, state_color,
-    state_icon,
+    AMBER, GREEN, RED, RunsEvent, RunsView, empty, fix::FixPlace, header_button, hex, soft,
+    state_color, state_icon,
 };
 use crate::ci::graph::{Graph, Lane};
 use crate::ci::{Load, Pr, Repo, Review, Run, State};
@@ -751,15 +751,7 @@ impl RunsView {
                 },
             )
             .when_some(failing_run, |d, id| {
-                d.child(
-                    header_button("graph-fix", "sparkles", t!("runs-fix-with-droid"), None)
-                        .font_sans()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(root) = this.root.clone() {
-                                cx.emit(RunsEvent::Fix { root, run: id });
-                            }
-                        })),
-                )
+                d.child(self.render_fix(id, FixPlace::Footer, cx))
             })
             .when_some(revert, |d, sha| {
                 let short = sha.get(..7).unwrap_or(&sha).to_string();

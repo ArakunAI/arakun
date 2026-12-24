@@ -543,7 +543,10 @@ Python package come later.
 ## GitHub
 
 - **CI and checks.** GitHub Actions runs for each project, with jobs, annotations and
-  the failing log, read through the `gh` CLI.
+  the failing log, read through the `gh` CLI. On a failed run, "Fix with <agent>" (or `F`)
+  starts a session with the failure on the agent you picked last. The arrow beside it
+  lists the other agents this computer can run; the one you pick there starts the fix,
+  and is the one the button names from then on.
 - **Create a pull request.** The pull request chip of the Changes panel opens the
   branch's pull request, or a dialog that creates one: the title (from the first
   commit), the branch it merges into (the remote's default one; type another for a

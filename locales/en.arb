@@ -11767,9 +11767,17 @@
   "@runs-graph-push": {
     "description": "Runs tab › graph: a button that pushes the branch's commits. $count is how many are not pushed."
   },
-  "runs-fix-with-droid": "Fix with Droid",
-  "@runs-fix-with-droid": {
-    "description": "Runs tab › graph and run page: a button that starts a Droid session to fix the failed run. Keep \"Droid\": it is an agent's name."
+  "runs-fix-with": "Fix with {agent}",
+  "@runs-fix-with": {
+    "description": "Runs tab › graph and run page: a button that starts a session to fix the failed run. {agent} is the name of the agent it starts, such as Claude."
+  },
+  "runs-fix-menu": "Fix with",
+  "@runs-fix-menu": {
+    "description": "Runs tab › graph and run page: the heading of the menu beside \"Fix with Claude\". The names of the agents follow it, one per row; clicking one starts the fix with it."
+  },
+  "runs-fix-other-agent": "Fix with another agent",
+  "@runs-fix-other-agent": {
+    "description": "Runs tab › graph and run page: the tooltip and name of the arrow beside \"Fix with Claude\". It opens the menu of agents."
   },
   "runs-graph-revert": "Revert {short}",
   "@runs-graph-revert": {
