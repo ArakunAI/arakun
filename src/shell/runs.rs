@@ -488,6 +488,10 @@ impl Shell {
             return false;
         };
         let branch = &run.head_branch;
+        // The session can be gone by now; its fix still has a result.
+        let agent = self
+            .session_mut(&lp.env_path, &lp.session)
+            .map_or_else(|| t!("runs-fix-the-agent"), |s| s.agent.label().into());
         let open = || {
             Some(Open::Runs {
                 root: root.to_path_buf(),
@@ -500,7 +504,7 @@ impl Shell {
                 self.notify(
                     AlertKind::Success,
                     &t!("runs-fix-passed", branch = branch, number = run.number),
-                    &t!("runs-fix-passed-body"),
+                    &t!("runs-fix-passed-by", agent = agent.as_ref()),
                     open(),
                     cx,
                 );
@@ -532,7 +536,12 @@ impl Shell {
                         branch = branch,
                         number = run.number
                     ),
-                    &t!("runs-fix-sent-back", round = round, rounds = FIX_ROUNDS),
+                    &t!(
+                        "runs-fix-sent-back-to",
+                        agent = agent.as_ref(),
+                        round = round,
+                        rounds = FIX_ROUNDS
+                    ),
                     open(),
                     cx,
                 );
@@ -546,7 +555,11 @@ impl Shell {
                         branch = branch,
                         number = run.number
                     ),
-                    &t!("runs-fix-gave-up", rounds = FIX_ROUNDS),
+                    &t!(
+                        "runs-fix-agent-gave-up",
+                        agent = agent.as_ref(),
+                        rounds = FIX_ROUNDS
+                    ),
                     open(),
                     cx,
                 );

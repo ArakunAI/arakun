@@ -1,7 +1,7 @@
 //! The fix button of a failed run: it names the agent it starts, with a menu
 //! beside it to start another one.
 
-use gpui::Anchor;
+use gpui::{Anchor, AppContext as _};
 
 use super::*;
 
