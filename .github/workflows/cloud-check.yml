@@ -3,14 +3,16 @@ name: Cloud check
 # Runs cloud/scripts/machine-check.ts against the hosted cloud Worker: it
 # makes, wakes, sleeps, wakes and removes a real cloud machine. Once a day, by
 # hand, and after each production deploy (cloud-deploy.yml starts it). Every
-# failure goes to the staff's phones through Arakun's ntfy server (cloud/ntfy,
-# topic arakun-alerts) with the step that failed, and the first pass after one
-# says it works again (.github/scripts/cloud-watch-post.sh). Nothing here rolls
-# back or stops anything.
+# failure goes to the staff's phones through Pushover with the step that failed,
+# and the first pass after one says it works again
+# (.github/scripts/cloud-watch-post.sh). Nothing here rolls back or stops
+# anything.
 #
-# The `cloud-watch` environment holds NTFY_TOKEN (as for cloud-health.yml) and
-# ARAKUN_CHECK_SESSION, the session of the check's account (see "Checking a
-# cloud machine" in cloud/README.md).
+# The `cloud-watch` environment holds PUSHOVER_TOKEN and PUSHOVER_USER (as for
+# cloud-health.yml) and ARAKUN_CHECK_SESSION, the session of the check's account
+# (see "Checking a cloud machine" in cloud/README.md). Until the session is set,
+# the check is skipped with a warning: a run that always fails hides a real
+# failure. A session that ran out still fails.
 
 on:
   schedule:
@@ -20,8 +22,29 @@ on:
 permissions: {}
 
 jobs:
+  # A job's `if` cannot read secrets, so this one says whether the session is set.
+  setup:
+    name: Check setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: cloud-watch
+    outputs:
+      ready: ${{ steps.session.outputs.ready }}
+    steps:
+      - name: Look for the check's session
+        id: session
+        env:
+          READY: ${{ secrets.ARAKUN_CHECK_SESSION != '' }}
+        run: |
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+          if [ "$READY" != true ]; then
+            echo "::warning::No cloud machine was checked: ARAKUN_CHECK_SESSION is not set in the cloud-watch environment (cloud/README.md, Watching production)"
+          fi
+
   check:
     name: Machine check
+    needs: setup
+    if: needs.setup.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cloud-watch
@@ -63,7 +86,8 @@ jobs:
       - name: Tell the staff's phones
         if: always() && steps.check.outcome != 'skipped'
         env:
-          NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          PUSHOVER_TOKEN: ${{ secrets.PUSHOVER_TOKEN }}
+          PUSHOVER_USER: ${{ secrets.PUSHOVER_USER }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
