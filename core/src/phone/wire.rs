@@ -991,17 +991,7 @@ fn head(text: &str, max: usize) -> String {
 
 /// The shell command a tool ran, when its input says.
 fn command(t: &crate::agent::ToolCall) -> Option<String> {
-    let input = t.raw_input.as_ref()?;
-    let raw = match input.get("command").or_else(|| input.get("cmd"))? {
-        Value::String(s) => s.clone(),
-        Value::Array(parts) => parts
-            .iter()
-            .filter_map(Value::as_str)
-            .collect::<Vec<_>>()
-            .join(" "),
-        _ => return None,
-    };
-    Some(head(raw.trim(), CLIP_COMMAND))
+    Some(head(&t.command()?, CLIP_COMMAND))
 }
 
 fn file_name(p: &std::path::Path) -> String {
@@ -2076,6 +2066,7 @@ mod tests {
             terminal_output: "ok\n".into(),
             terminal_dropped_lines: 0,
             exit_code: Some(0),
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,
@@ -2109,6 +2100,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,
@@ -2177,6 +2169,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,
@@ -2222,6 +2215,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: Some("task1".into()),
             tool_name: None,
             secret: None,
@@ -2249,6 +2243,7 @@ mod tests {
             terminal_output: "KEY=hunter2\n".into(),
             terminal_dropped_lines: 0,
             exit_code: Some(0),
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: Some(".env".into()),
@@ -2281,6 +2276,7 @@ mod tests {
             terminal_output: String::new(),
             terminal_dropped_lines: 0,
             exit_code: None,
+            elapsed_ms: None,
             parent: None,
             tool_name: None,
             secret: None,

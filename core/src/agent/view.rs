@@ -477,6 +477,9 @@ pub struct ThreadView {
     search: Option<Search>,
     /// Where the current match was laid out, to scroll it into view.
     spot: Spot,
+    /// The entry being scrolled to from outside the transcript: its row says
+    /// in `spot` where it is.
+    going_to: Option<usize>,
     /// Frames waited for the current match to be laid out.
     settle_tries: u8,
     /// Phase groups opened or closed by hand, by their first entry.
@@ -629,6 +632,7 @@ impl ThreadView {
             spacing: crate::ui::space_scale(),
             search: None,
             spot: Rc::new(Cell::new(None)),
+            going_to: None,
             settle_tries: 0,
             phase_open: HashMap::new(),
             live_scroll: None,

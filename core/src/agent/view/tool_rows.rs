@@ -659,6 +659,14 @@ impl ThreadView {
                 }
             })
             .group(group.clone())
+            .when(self.going_to == Some(ix), |d| {
+                let spot = self.spot.clone();
+                d.relative().child(
+                    gpui::canvas(move |at, _, _| spot.set(Some(at)), |_, _, _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+            })
             .flex()
             .items_center()
             .gap(crate::ui::sp(6.))

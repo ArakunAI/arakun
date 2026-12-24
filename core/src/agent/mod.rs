@@ -14,6 +14,7 @@ pub mod claude_auth;
 pub mod claude_ext;
 pub mod cli_login;
 pub mod cliproxy;
+mod command_runs;
 pub mod context_fix;
 pub mod devin_plan;
 pub mod diff;
@@ -56,6 +57,7 @@ mod view;
 pub(crate) mod web;
 pub mod workers_ai;
 
+pub use command_runs::{CommandEnd, CommandRun, command_runs};
 pub use focus::Focus;
 pub use kind::{AgentKind, RegistryId};
 pub use launch::{

@@ -676,6 +676,7 @@ fn new_tool(id: &str) -> ToolCall {
         terminal_output: String::new(),
         terminal_dropped_lines: 0,
         exit_code: None,
+        elapsed_ms: None,
         parent: None,
         tool_name: None,
         secret: None,
@@ -2187,7 +2188,7 @@ impl Thread {
                     && let Some(Entry::Tool(t)) = self.entries.get_mut(ix).map(Arc::make_mut)
                 {
                     finish_tool(t, &n["content"], n["isError"].as_bool().unwrap_or(false));
-                    self.tool_started.remove(&id);
+                    self.stop_clock(&id);
                     self.fill_replaced(ix);
                     self.entries_changed(ix, cx);
                 }
