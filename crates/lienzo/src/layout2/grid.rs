@@ -2128,6 +2128,7 @@ fn item_space(
         new_fc: true,
         fixed_h_definite: true,
         block_indefinite: false,
+        share_indefinite: false,
         clamp: None,
     }
 }

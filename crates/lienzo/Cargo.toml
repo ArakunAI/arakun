@@ -35,6 +35,8 @@ harfrust = "0.16"
 unicode-segmentation.workspace = true
 unicode-linebreak = "0.1.5"
 # general categories: ::first-letter, capitalize; emoji: which font shows them
+# which characters stand upright in vertical text
+icu_properties = "2"
 unicode-properties = { version = "0.1.3", default-features = false, features = ["general-category", "emoji"] }
 # parallel tile raster
 rayon = "1.11"

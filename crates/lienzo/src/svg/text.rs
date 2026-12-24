@@ -116,6 +116,8 @@ fn shaped(fonts: &mut FontDb, runs: &[Run], factor: f32) -> Vec<(FontSpec, Arc<V
         let spec = FontSpec {
             size: font.size * factor,
             letter_spacing: font.letter_spacing * factor,
+            // no vertical text in SVG
+            lines: Default::default(),
             ..font.clone()
         };
         let text: String = group.iter().map(|r| r.text.as_str()).collect();

@@ -109,6 +109,37 @@ pub struct Tree {
     pub viewport_clips: bool,
     /// a list item's marker, when it goes outside the item's content
     pub markers: HashMap<usize, usize>,
+    /// the styles of the boxes in vertical lines, turned to the lines' own directions
+    /// (`Computed::turned`)
+    pub turned: HashMap<(style::Writing, usize), Computed>,
+}
+
+impl Tree {
+    /// Fills `turned`: each box is read in its own lines' directions, and in the ones of
+    /// the box around it.
+    fn turn_styles(&mut self) {
+        // the root's lines run as the body's (CSS Writing Modes 4 §8)
+        let body = self.boxes[self.root].children.iter().copied().find(|&c| {
+            let tag = self.boxes[c].dom.map(|d| self.elements[d].0.as_str());
+            tag == Some("body")
+        });
+        if let Some(w) = body.map(|b| self.boxes[b].style.writing)
+            && w != self.boxes[self.root].style.writing
+        {
+            Rc::make_mut(&mut self.boxes[self.root].style).writing = w;
+        }
+        for (i, b) in self.boxes.iter().enumerate() {
+            let own = b.style.writing;
+            let around = b.parent.map_or(own, |p| self.boxes[p].style.writing);
+            for mode in [own, around] {
+                if mode.vertical() {
+                    self.turned
+                        .entry((mode, i))
+                        .or_insert_with(|| b.style.turned(mode));
+                }
+            }
+        }
+    }
 }
 
 /// CSS counters (css-lists-3 §4). An instance lives among the siblings of the element that
@@ -526,6 +557,7 @@ impl<'a> Builder<'a> {
                 relpos_inlines: HashMap::new(),
                 viewport_clips: false,
                 markers: HashMap::new(),
+                turned: HashMap::new(),
             },
             index: HashMap::new(),
             slots: Vec::new(),
@@ -563,6 +595,7 @@ impl<'a> Builder<'a> {
         b.tree.root = root;
         b.tree.lang = b.lang.clone();
         super::table::collapse_borders(&mut b.tree);
+        b.tree.turn_styles();
         b.tree
     }
 

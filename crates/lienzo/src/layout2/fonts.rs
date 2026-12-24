@@ -88,6 +88,22 @@ pub struct Glyph {
     pub id: u32,
     pub dx: i32,
     pub dy: i32,
+    /// it stands in a vertical line: `adv` is its height, and `dx` and `dy` place it from
+    /// the middle of the line
+    pub upright: bool,
+}
+
+impl Glyph {
+    /// Where it goes (x, y down) with the pen at `pen`, from the start of its text's
+    /// baseline.
+    pub fn place(&self, pen: i64) -> (f32, f32) {
+        if self.upright {
+            let y = (pen as f64 / 65536.) as f32;
+            return (self.dx as f32 / 65536., y + -self.dy as f32 / 65536.);
+        }
+        let x = ((pen + self.dx as i64) as f64 / 65536.) as f32;
+        (x, -self.dy as f32 / 65536.)
+    }
 }
 
 /// What a shaped text depends on: text, primary face, letter-spacing, families,
@@ -99,6 +115,7 @@ type ShapeKey = (
     Vec<String>,
     u32,
     bool,
+    Lines,
     Arc<FontFeatures>,
 );
 
@@ -113,7 +130,27 @@ pub struct FontSpec {
     pub stretch: f32,
     pub size: f32,
     pub letter_spacing: f32,
+    pub lines: Lines,
     pub features: Arc<FontFeatures>,
+}
+
+/// How letters stand in the lines text is set in (FontOrientation).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Lines {
+    /// along the line, also when the whole line is turned
+    #[default]
+    Flat,
+    /// in a vertical line, upright for the scripts written that way
+    Mixed,
+    /// in a vertical line, all upright
+    Upright,
+}
+
+/// Whether a character stands upright in vertical text (Character::
+/// IsUprightInMixedVertical).
+fn stands(c: char) -> bool {
+    use icu_properties::{CodePointMapData, props::VerticalOrientation};
+    CodePointMapData::<VerticalOrientation>::new().get(c) != VerticalOrientation::Rotated
 }
 
 impl FontSpec {
@@ -146,6 +183,22 @@ pub struct Metrics {
     /// the line of a <select>, without the gap
     pub no_gap: Lu,
     pub x_height: f32,
+}
+
+impl Metrics {
+    /// Vertical lines have their baseline in the middle of the font (kCentralBaseline).
+    pub fn in_lines(self, lines: Lines) -> Metrics {
+        if lines == Lines::Flat {
+            return self;
+        }
+        let h = self.ascent + self.descent;
+        let descent = Lu::from_int((h / 2).floor());
+        Metrics {
+            ascent: h - descent,
+            descent,
+            ..self
+        }
+    }
 }
 
 /// A unicode-range descriptor: `U+0-7F, U+4??` as inclusive code point ranges.
@@ -643,6 +696,11 @@ impl FontDb {
         self.load_path(path.to_str()?, 0)
     }
 
+    /// Whether the page's language is `lang`.
+    pub fn is_locale(&self, lang: &str) -> bool {
+        self.locale.split('-').next() == Some(lang)
+    }
+
     /// The document language for system fallback; no `lang` means the browser's.
     pub fn set_locale(&mut self, lang: &str) {
         self.locale = if lang.is_empty() {
@@ -1043,8 +1101,14 @@ impl FontDb {
         v
     }
 
-    /// Metrics of the primary font, as Blink's FontMetrics rounds them.
+    /// Metrics of the primary font as the text's lines align it.
     pub fn metrics(&mut self, spec: &FontSpec) -> Metrics {
+        self.flat_metrics(spec).in_lines(spec.lines)
+    }
+
+    /// Metrics of the primary font about its alphabetic baseline, as Blink's FontMetrics
+    /// rounds them.
+    pub fn flat_metrics(&mut self, spec: &FontSpec) -> Metrics {
         let Some(key) = self.primary(spec) else {
             return Metrics {
                 ascent: Lu(0),
@@ -1100,7 +1164,7 @@ impl FontDb {
     /// NormalizedTypoAscentAndDescent), falling back to the ascent and descent.
     pub fn deco_metrics(&mut self, spec: &FontSpec) -> DecoMetrics {
         use skrifa::raw::TableProvider;
-        let m = self.metrics(spec);
+        let m = self.flat_metrics(spec);
         let em = spec.size;
         let fallback = |a: f32, d: f32| {
             let h = a + d;
@@ -1138,6 +1202,10 @@ impl FontDb {
             {
                 out.em_height = Some(v);
             }
+        }
+        if spec.lines != Lines::Flat {
+            let h = Lu::from_f32_round(em);
+            out.em_height = Some((h - h / 2, h / 2));
         }
         out
     }
@@ -1190,6 +1258,7 @@ impl FontDb {
             spec.families.clone(),
             spec.weight.to_bits(),
             spec.italic,
+            spec.lines,
             spec.features.clone(),
         );
         if let Some(v) = self.shaped.get(&cache_key) {
@@ -1279,16 +1348,23 @@ impl FontDb {
             }
         }
         // split into runs by face; what nothing has stays with the primary font (.notdef)
-        let mut runs: Vec<(FaceKey, usize, usize)> = Vec::new();
+        // or turns another way (OrientationIterator)
+        let mut upright = vec![spec.lines == Lines::Upright; chars.len()];
+        if spec.lines == Lines::Mixed {
+            for &(a, b, _) in &clusters {
+                upright[a..b].fill(stands(chars[a]));
+            }
+        }
+        let mut runs: Vec<(FaceKey, bool, usize, usize)> = Vec::new();
         for (i, f) in face.iter().enumerate() {
             let f = f.unwrap_or(primary);
             match runs.last_mut() {
-                Some((g, _, e)) if *g == f => *e = i + 1,
-                _ => runs.push((f, i, i + 1)),
+                Some((g, u, _, e)) if *g == f && *u == upright[i] => *e = i + 1,
+                _ => runs.push((f, upright[i], i, i + 1)),
             }
         }
         let mut out = Vec::new();
-        for (key, s, e) in runs {
+        for (key, upright, s, e) in runs {
             let run: String = chars[s..e].iter().collect();
             // char index of each byte offset in the run
             let mut byte_to_char = vec![0usize; run.len() + 1];
@@ -1302,7 +1378,7 @@ impl FontDb {
                 Some(&c) if space_stands_in(c) && !self.has_char(key, c) => format!("{run}{c}"),
                 _ => run.clone(),
             };
-            let Some(buf) = self.shape_run(key, &shaped, spec, script) else {
+            let Some(buf) = self.shape_run(key, &shaped, spec, upright, script) else {
                 continue;
             };
             // letter-spacing as TextRunLayoutUnit(float) (truncated), once per cluster
@@ -1323,11 +1399,16 @@ impl FontDb {
                 };
                 out.push(Glyph {
                     ch: ci,
-                    adv: pos.x_advance as i64 + spacing,
+                    adv: if upright {
+                        -(pos.y_advance as i64)
+                    } else {
+                        pos.x_advance as i64
+                    } + spacing,
                     face: key,
                     id: info.glyph_id,
                     dx: pos.x_offset,
                     dy: pos.y_offset,
+                    upright,
                 });
             }
         }
@@ -1343,14 +1424,17 @@ impl FontDb {
         key: FaceKey,
         run: &str,
         spec: &FontSpec,
+        upright: bool,
         script: impl Fn() -> Option<harfrust::Script>,
     ) -> Option<Buffer> {
         let (hfont, advances) = {
             let i = self.instance(key);
             (i.1.clone(), i.2.clone())
         };
+        let tall = upright.then(|| self.tall_metrics(key));
         let funcs = BlinkAdvances {
             advances: &advances,
+            tall: tall.as_ref(),
         };
         let shaper = ShaperFont::new(&hfont)
             .with_scale((key.size * 65536.0) as i32)
@@ -1358,6 +1442,9 @@ impl FontDb {
         let mut buf = Buffer::new();
         buf.push_str(run);
         buf.guess_segment_properties();
+        if upright {
+            buf.set_direction(harfrust::Direction::TopToBottom);
+        }
         if own_script(&buf).is_none()
             && let Some(s) = script()
         {
@@ -1424,7 +1511,7 @@ impl FontDb {
         // an accented letter the font has only as one character
         cluster.len() > 1 && {
             let text: String = cluster.iter().collect();
-            self.shape_run(key, &text, spec, || None)
+            self.shape_run(key, &text, spec, false, || None)
                 .is_some_and(|b| b.glyph_infos().iter().all(|g| g.glyph_id != 0))
         }
     }
@@ -1687,6 +1774,50 @@ fn is_zero_width(c: char) -> bool {
 
 struct BlinkAdvances<'a> {
     advances: &'a [i32],
+    tall: Option<&'a TallMetrics>,
+}
+
+/// What sets a font's glyphs in vertical lines (OpenTypeVerticalData), in font units.
+struct TallMetrics {
+    /// px per font unit
+    scale: f32,
+    widths: Vec<u16>,
+    heights: Vec<u16>,
+    top_bearings: Vec<i16>,
+    /// the VORG table: its default and the glyphs with an origin of their own
+    origins: Option<(i16, HashMap<u32, i16>)>,
+    /// for a font without vertical metrics
+    ascent: f32,
+    height: f32,
+    scaler: ScalerFont,
+    slanted: bool,
+}
+
+impl TallMetrics {
+    fn at<T: Copy>(v: &[T], glyph: u32) -> Option<T> {
+        v.get(glyph as usize).or(v.last()).copied()
+    }
+
+    fn advance(&self, glyph: u32) -> f32 {
+        Self::at(&self.heights, glyph).map_or(self.height, |h| h as f32 * self.scale)
+    }
+
+    /// The middle of the glyph's top, from its horizontal origin (y up).
+    fn origin(&self, glyph: u32) -> (f32, f32) {
+        let x = Self::at(&self.widths, glyph).unwrap_or(0) as f32 * self.scale / 2.;
+        if let Some((default, own)) = &self.origins {
+            return (x, *own.get(&glyph).unwrap_or(default) as f32 * self.scale);
+        }
+        let Some(bearing) = Self::at(&self.top_bearings, glyph) else {
+            return (x, self.ascent);
+        };
+        // the top of the glyph's mask, in whole pixels
+        let all = crate::raster::IntRect::new(-4096, -4096, 4096, 4096);
+        let top =
+            crate::text2::glyph_coverage(&self.scaler, self.slanted, 0., glyph, 0., 0., all, 1.)
+                .map_or(0, |(b, _)| b.top);
+        (x, bearing as f32 * self.scale - top as f32)
+    }
 }
 impl harfrust::FontFuncs for BlinkAdvances<'_> {
     fn glyph_h_advance(&self, _font: &ShaperFont, glyph: harfrust::GlyphId) -> i32 {
@@ -1695,9 +1826,68 @@ impl harfrust::FontFuncs for BlinkAdvances<'_> {
             .copied()
             .unwrap_or(0)
     }
+
+    fn glyph_v_advance(&self, font: &ShaperFont, glyph: harfrust::GlyphId) -> i32 {
+        match self.tall {
+            Some(t) => (-t.advance(glyph.to_u32()) * 65536.) as i32,
+            None => font.default_glyph_v_advance(glyph),
+        }
+    }
+
+    fn glyph_v_origin(&self, font: &ShaperFont, glyph: harfrust::GlyphId) -> (i32, i32) {
+        match self.tall {
+            Some(t) => {
+                let (x, y) = t.origin(glyph.to_u32());
+                ((x * 65536.) as i32, (y * 65536.) as i32)
+            }
+            None => font.default_glyph_v_origin(glyph),
+        }
+    }
 }
 
 impl FontDb {
+    fn tall_metrics(&mut self, key: FaceKey) -> TallMetrics {
+        use skrifa::raw::TableProvider;
+        let m = self.face_metrics(key);
+        let font = self.instance(key).0.clone();
+        let file = &self.files[key.file];
+        let mut t = TallMetrics {
+            scale: 0.,
+            widths: Vec::new(),
+            heights: Vec::new(),
+            top_bearings: Vec::new(),
+            origins: None,
+            ascent: m.ascent.to_f32(),
+            height: (m.ascent + m.descent).to_f32(),
+            scaler: crate::text2::glyph_scaler(&font, key.size, key.synthetic_italic),
+            slanted: key.synthetic_italic,
+        };
+        let Ok(fref) = skrifa::FontRef::from_index(file.bytes.as_slice(), file.index) else {
+            return t;
+        };
+        t.scale = key.size / fref.head().map_or(1000., |h| h.units_per_em() as f32);
+        if let Ok(hmtx) = fref.hmtx() {
+            t.widths = hmtx.h_metrics().iter().map(|m| m.advance()).collect();
+        }
+        let (Ok(_), Ok(vmtx)) = (fref.vhea(), fref.vmtx()) else {
+            return t;
+        };
+        t.heights = vmtx.v_metrics().iter().map(|m| m.advance()).collect();
+        if let Ok(vorg) = fref.vorg() {
+            let own = vorg
+                .vert_origin_y_metrics()
+                .iter()
+                .map(|m| (m.glyph_index().to_u32(), m.vert_origin_y()))
+                .collect();
+            t.origins = Some((vorg.default_vert_origin_y(), own));
+            return t;
+        }
+        t.top_bearings = vmtx.v_metrics().iter().map(|m| m.side_bearing()).collect();
+        t.top_bearings
+            .extend(vmtx.top_side_bearings().iter().map(|b| b.get()));
+        t
+    }
+
     /// The face's font with its variations applied, for drawing.
     pub fn face_font(&mut self, key: FaceKey) -> skrifa::Font {
         self.instance(key).0.clone()
@@ -1780,6 +1970,7 @@ mod tests {
             stretch: 100.,
             size: 16.,
             letter_spacing: 0.,
+            lines: Lines::Flat,
             features: Default::default(),
         }
     }

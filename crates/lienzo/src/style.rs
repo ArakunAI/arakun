@@ -1409,6 +1409,100 @@ impl Vars {
     }
 }
 
+/// writing-mode: which way lines run and stack.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Writing {
+    #[default]
+    Horizontal,
+    VerticalRl,
+    VerticalLr,
+    SidewaysRl,
+    SidewaysLr,
+}
+
+impl Writing {
+    pub fn vertical(self) -> bool {
+        self != Writing::Horizontal
+    }
+
+    /// The page's side (top, right, bottom, left) behind each side of a box in its lines'
+    /// own directions, where left is a line's start and top is where the lines start.
+    fn sides(self) -> [usize; 4] {
+        match self {
+            Writing::Horizontal => [0, 1, 2, 3],
+            Writing::VerticalRl | Writing::SidewaysRl => [1, 2, 3, 0],
+            Writing::VerticalLr => [3, 2, 1, 0],
+            Writing::SidewaysLr => [3, 0, 1, 2],
+        }
+    }
+
+    /// The physical property behind one `logical` names as in horizontal lines.
+    fn page_name(self, k: &'static str) -> &'static str {
+        if !self.vertical() {
+            return k;
+        }
+        // each property's names for the top, right, bottom and left
+        const SIDES: [[&str; 4]; 6] = [
+            ["top", "right", "bottom", "left"],
+            ["margin-top", "margin-right", "margin-bottom", "margin-left"],
+            [
+                "padding-top",
+                "padding-right",
+                "padding-bottom",
+                "padding-left",
+            ],
+            ["border-top", "border-right", "border-bottom", "border-left"],
+            [
+                "border-top-width",
+                "border-right-width",
+                "border-bottom-width",
+                "border-left-width",
+            ],
+            [
+                "border-top-color",
+                "border-right-color",
+                "border-bottom-color",
+                "border-left-color",
+            ],
+        ];
+        for names in &SIDES {
+            if let Some(i) = names.iter().position(|n| *n == k) {
+                return names[self.sides()[i]];
+            }
+        }
+        // a corner is between the sides its name joins
+        const CORNERS: [(&str, [usize; 2]); 4] = [
+            ("border-top-left-radius", [0, 3]),
+            ("border-top-right-radius", [0, 1]),
+            ("border-bottom-right-radius", [2, 1]),
+            ("border-bottom-left-radius", [2, 3]),
+        ];
+        if let Some((_, at)) = CORNERS.iter().find(|(n, _)| *n == k) {
+            let page = at.map(|i| self.sides()[i]);
+            let same = |c: &&(&str, [usize; 2])| c.1.iter().all(|i| page.contains(i));
+            return CORNERS.iter().find(same).map_or(k, |c| c.0);
+        }
+        match k {
+            "width" => "height",
+            "height" => "width",
+            "min-width" => "min-height",
+            "min-height" => "min-width",
+            "max-width" => "max-height",
+            "max-height" => "max-width",
+            k => k,
+        }
+    }
+}
+
+/// text-orientation: how letters stand in vertical lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TextOrientation {
+    #[default]
+    Mixed,
+    Upright,
+    Sideways,
+}
+
 #[derive(Clone, Debug)]
 pub struct Computed {
     pub display: Display,
@@ -1418,10 +1512,13 @@ pub struct Computed {
     pub border_collapse: bool,
     /// table-layout: fixed
     pub table_fixed: bool,
-    /// direction: rtl (only in horizontal writing modes: vertical ones aren't laid out
-    /// yet, and right to left there doesn't mean the right side)
+    /// direction: rtl (only in horizontal writing modes: right to left doesn't mean the
+    /// right side in the others, and they are laid out left to right)
     pub rtl: bool,
-    pub vertical: bool,
+    /// writing-mode; inherited
+    pub writing: Writing,
+    /// text-orientation; inherited
+    pub text_orientation: TextOrientation,
     /// unicode-bidi: plaintext (each paragraph's direction from its text)
     pub bidi_plaintext: bool,
     /// a part of a table with collapsed borders: the borders it paints (layout2::table)
@@ -2188,7 +2285,8 @@ impl Computed {
             border_collapse: false,
             table_fixed: false,
             rtl: false,
-            vertical: false,
+            writing: Writing::Horizontal,
+            text_orientation: TextOrientation::Mixed,
             bidi_plaintext: false,
             collapsed: None,
             caption_bottom: false,
@@ -2406,7 +2504,8 @@ impl Computed {
         c.border_collapse = from.border_collapse;
         c.caption_bottom = from.caption_bottom;
         c.rtl = from.rtl;
-        c.vertical = from.vertical;
+        c.writing = from.writing;
+        c.text_orientation = from.text_orientation;
         c.image_pixelated = from.image_pixelated;
     }
 }
@@ -3031,14 +3130,27 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
         }
         "border-collapse" => c.border_collapse = v == "collapse",
         "table-layout" => c.table_fixed = v == "fixed",
-        "direction" => c.rtl = v == "rtl" && !c.vertical,
+        "direction" => c.rtl = v == "rtl" && !c.writing.vertical(),
         "unicode-bidi" => c.bidi_plaintext = v == "plaintext",
         "writing-mode" | "-webkit-writing-mode" => {
-            c.vertical = v.starts_with("vertical")
-                || v.starts_with("sideways")
-                || matches!(v, "tb" | "tb-rl");
-            if c.vertical {
+            c.writing = match v {
+                "horizontal-tb" | "lr" | "lr-tb" | "rl" | "rl-tb" => Writing::Horizontal,
+                "vertical-rl" | "tb" | "tb-rl" => Writing::VerticalRl,
+                "vertical-lr" | "tb-lr" => Writing::VerticalLr,
+                "sideways-rl" => Writing::SidewaysRl,
+                "sideways-lr" => Writing::SidewaysLr,
+                _ => c.writing,
+            };
+            if c.writing.vertical() {
                 c.rtl = false;
+            }
+        }
+        "text-orientation" | "-webkit-text-orientation" => {
+            c.text_orientation = match v {
+                "mixed" | "vertical-right" => TextOrientation::Mixed,
+                "upright" => TextOrientation::Upright,
+                "sideways" | "sideways-right" => TextOrientation::Sideways,
+                _ => c.text_orientation,
             }
         }
         "caption-side" => c.caption_bottom = v == "bottom",
@@ -4404,6 +4516,28 @@ fn underline_position(v: &str) -> Option<u8> {
     Some(bits)
 }
 
+impl Computed {
+    /// The style as a box in lines of `mode` has it in their own directions, where left is
+    /// a line's start and top is where the lines start (LogicalSize, BoxStrut).
+    pub fn turned(&self, mode: Writing) -> Computed {
+        let sides = mode.sides();
+        let mut c = self.clone();
+        c.margin = sides.map(|i| self.margin[i]);
+        c.padding = sides.map(|i| self.padding[i]);
+        c.border_width = sides.map(|i| self.border_width[i]);
+        c.inset = sides.map(|i| self.inset[i]);
+        if mode.vertical() {
+            std::mem::swap(&mut c.width, &mut c.height);
+            std::mem::swap(&mut c.min_width, &mut c.min_height);
+            std::mem::swap(&mut c.max_width, &mut c.max_height);
+            if let Some(r) = &mut c.aspect_ratio {
+                std::mem::swap(&mut r.w, &mut r.h);
+            }
+        }
+        c
+    }
+}
+
 /// StyleAdjuster's text decoration step: the parent's decorations (which `c` inherited)
 /// stop at atomic inlines, floats, out-of-flow boxes and replaced elements; then the
 /// box's own text-decoration-line makes it a decorating box.
@@ -4697,11 +4831,13 @@ fn compute_inner(
     // the font first: em lengths in the same rule set resolve against its size, and ex
     // and ch against its primary face
     let font_prop = |k: &str| k == "font" || k.starts_with("font-");
+    // and the writing mode: the sides logical properties name depend on it
+    let writing = |k: &str| matches!(k, "writing-mode" | "-webkit-writing-mode");
     // a `font` also sets the line height, which goes with the declarations around it
     let mut font_lines = Vec::new();
     for (k, v) in &decls {
         let (k, v): (&str, &str) = (k, v);
-        if font_prop(k) {
+        if font_prop(k) || writing(k) {
             if matches!(
                 v,
                 "inherit" | "unset" | "revert" | "revert-layer" | "initial"
@@ -4795,10 +4931,10 @@ fn compute_inner(
             } else {
                 v
             };
-            // logical properties: horizontal-tb, left-to-right
             let v = viewport_units(&v, sheet.viewport);
             if let Some(phys) = logical(k, &v) {
                 for (pk, pv) in phys {
+                    let pk = c.writing.page_name(pk);
                     apply(&mut c, parent, pk, if pv.is_empty() { &v } else { &pv });
                 }
                 continue;
@@ -4858,6 +4994,10 @@ fn compute_inner(
                 | "textarea"
                 | "button"
         );
+    // an inline box whose lines run another way is a block inside the line
+    if c.display == Display::Inline && c.writing != parent.writing && !c.display_contents {
+        c.display = Display::InlineBlock;
+    }
     apply_decorations(&mut c, parent, replaced);
     // StyleAdjuster: tables never take the -webkit- values of text-align
     if c.display.is_table() && c.text_align.starts_with("-webkit-") {
@@ -5695,6 +5835,7 @@ fn is_inherited(k: &str) -> bool {
                 | "word-wrap"
                 | "hyphens"
                 | "writing-mode"
+                | "text-orientation"
                 | "color-scheme"
                 | "orphans"
                 | "widows"
@@ -5740,7 +5881,9 @@ fn css_wide(c: &mut Computed, parent: &Computed, k: &str, v: &str) -> bool {
         &*INITIAL
     };
     match logical(k, v) {
-        Some(physical) => physical.iter().all(|(k, _)| take(c, from, k)),
+        Some(physical) => physical
+            .iter()
+            .all(|(k, _)| take(c, from, c.writing.page_name(k))),
         None => take(c, from, k),
     }
 }
@@ -5763,7 +5906,8 @@ fn take(c: &mut Computed, from: &Computed, k: &str) -> bool {
         "table-layout" => copy!(table_fixed),
         "direction" => copy!(rtl),
         "unicode-bidi" => copy!(bidi_plaintext),
-        "writing-mode" | "-webkit-writing-mode" => copy!(vertical, rtl),
+        "writing-mode" | "-webkit-writing-mode" => copy!(writing, rtl),
+        "text-orientation" | "-webkit-text-orientation" => copy!(text_orientation),
         "caption-side" => copy!(caption_bottom),
         "appearance" | "-webkit-appearance" | "-moz-appearance" => copy!(appearance_none),
         "resize" => copy!(resize),

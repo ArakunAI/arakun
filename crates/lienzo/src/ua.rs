@@ -19,17 +19,17 @@ article, aside, h1, h2, h3, h4, h5, h6, hgroup, nav, section, ul, ol, menu, dir,
 center { text-align: -webkit-center }
 address, cite, dfn, em, i, var { font-style: italic }
 tt, code, kbd, samp { font-family: monospace }
-listing, plaintext, xmp { white-space: pre; font-family: monospace; margin-top: 1em; margin-bottom: 1em }
+listing, plaintext, xmp { white-space: pre; font-family: monospace; margin-block-start: 1em; margin-block-end: 1em }
 mark { background-color: yellow; color: black }
-h1 { font-size: 2em; font-weight: bold; margin-top: 0.67em; margin-bottom: 0.67em }
-h2 { font-size: 1.5em; font-weight: bold; margin-top: 0.83em; margin-bottom: 0.83em }
-h3 { font-size: 1.17em; font-weight: bold; margin-top: 1em; margin-bottom: 1em }
-h4 { font-weight: bold; margin-top: 1.33em; margin-bottom: 1.33em }
-h5 { font-size: 0.83em; font-weight: bold; margin-top: 1.67em; margin-bottom: 1.67em }
-h6 { font-size: 0.67em; font-weight: bold; margin-top: 2.33em; margin-bottom: 2.33em }
-blockquote, dl, figure, p, pre { margin-top: 1em; margin-bottom: 1em }
-blockquote, figure { margin-left: 40px; margin-right: 40px }
-dd { margin-left: 40px }
+h1 { font-size: 2em; font-weight: bold; margin-block-start: 0.67em; margin-block-end: 0.67em }
+h2 { font-size: 1.5em; font-weight: bold; margin-block-start: 0.83em; margin-block-end: 0.83em }
+h3 { font-size: 1.17em; font-weight: bold; margin-block-start: 1em; margin-block-end: 1em }
+h4 { font-weight: bold; margin-block-start: 1.33em; margin-block-end: 1.33em }
+h5 { font-size: 0.83em; font-weight: bold; margin-block-start: 1.67em; margin-block-end: 1.67em }
+h6 { font-size: 0.67em; font-weight: bold; margin-block-start: 2.33em; margin-block-end: 2.33em }
+blockquote, dl, figure, p, pre { margin-block-start: 1em; margin-block-end: 1em }
+blockquote, figure { margin-inline-start: 40px; margin-inline-end: 40px }
+dd { margin-inline-start: 40px }
 hr { margin: 0.5em auto; border: 1px inset; color: gray; overflow: hidden }
 big { font-size: larger }
 small { font-size: smaller }
@@ -55,9 +55,9 @@ ul, menu, dir { list-style-type: disc }
 ol { list-style-type: decimal }
 ul ul, ol ul { list-style-type: circle }
 ol ol ul, ol ul ul, ul ol ul, ul ul ul { list-style-type: square }
-ul, ol, menu, dir { margin-top: 1em; margin-bottom: 1em; padding-left: 40px }
+ul, ol, menu, dir { margin-block-start: 1em; margin-block-end: 1em; padding-inline-start: 40px }
 ul ul, ul ol, ul menu, ul dir, ul dl, ol ul, ol ol, ol menu, ol dir, ol dl, menu ul, menu ol, menu menu, menu dir, menu dl,
-dir ul, dir ol, dir menu, dir dir, dir dl, dl ul, dl ol, dl menu, dl dir, dl dl { margin-top: 0; margin-bottom: 0 }
+dir ul, dir ol, dir menu, dir dir, dir dl, dl ul, dl ol, dl menu, dl dir, dl dl { margin-block-start: 0; margin-block-end: 0 }
 fieldset { margin-left: 2px; margin-right: 2px; padding: 0.35em 0.75em 0.625em; border: 2px groove rgb(239, 239, 239) }
 legend { padding-left: 2px; padding-right: 2px }
 iframe { border: 2px inset rgb(118, 118, 118) }
