@@ -1,15 +1,43 @@
 //! What sits on the composer: the session's footer, the queue and the banners above it.
 
 use super::*;
+use crate::agent::Folder;
 use crate::ui::Type;
 
 /// Queued messages shown before the queue scrolls: five rows.
 const QUEUE_LIST_H: f32 = 5. * 28.;
 
+/// A step this long says how long it has taken.
+const SHOW_SECONDS: Duration = Duration::from_secs(3);
+/// Steps this long say why, or that they take longer than they should.
+const SLOW_FOLDER: Duration = Duration::from_secs(10);
+const SLOW_AGENT: Duration = Duration::from_secs(20);
+
+/// A step of a session's start: its mark, what it does and for how long.
+fn step_row(mark: AnyElement, label: SharedString, took: Duration) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(8.))
+        .ty(Type::Body)
+        .text_color(theme::text_subtle())
+        .child(mark)
+        .child(label)
+        .when(took >= SHOW_SECONDS, |d| {
+            d.child(
+                div()
+                    .ty(Type::Caption)
+                    .text_color(theme::text_faint())
+                    .child(fmt_elapsed(took.as_millis() as u64)),
+            )
+        })
+}
+
 impl ThreadView {
     pub(super) fn render_footer(&self, cx: &Context<Self>) -> AnyElement {
         let t = self.thread.read(cx);
         match t.status() {
+            _ if t.is_starting() => self.render_opening(t),
             ThreadStatus::Connecting => div()
                 .flex()
                 .items_center()
@@ -32,7 +60,9 @@ impl ThreadView {
                 // A server's session runs there: retrying it, or its log, would
                 // be this computer's. The server says when to sign in there.
                 let here = !t.is_remote();
-                let log = here.then(|| launch::log_path(t.kind()));
+                // Git said why there is no folder; the agent never ran.
+                let no_folder = matches!(t.opening_folder(), Some(Folder::Failed(_)));
+                let log = (here && !no_folder).then(|| launch::log_path(t.kind()));
                 // A registry agent offers the ways it lists, not a CLI's sign-in.
                 let methods = t.sign_in_methods();
                 let registry = matches!(t.kind(), AgentKind::Registry(_)) && here;
@@ -114,6 +144,32 @@ impl ThreadView {
                                                 })),
                                         )
                                     })
+                                    .when(t.is_opening(), |row| {
+                                        row.child(
+                                            crate::ui::labelled(
+                                                div().id("edit-unsent"),
+                                                gpui::Role::Button,
+                                                t!("opening-edit-message"),
+                                            )
+                                            .flex()
+                                            .items_center()
+                                            .h(px(24.))
+                                            .px(crate::ui::sp(8.))
+                                            .rounded(crate::ui::rad(8.))
+                                            .bg(theme::fill_selected())
+                                            .text_color(theme::text_muted())
+                                            .ty(Type::Label)
+                                            .cursor_pointer()
+                                            .hover(|s| s.bg(theme::mix(0.18)))
+                                            .child(t!("opening-edit-message"))
+                                            // action: none, Stop does the same while it starts.
+                                            .on_click(
+                                                cx.listener(|_, _, _, cx| {
+                                                    cx.emit(ThreadViewEvent::EditUnsent)
+                                                }),
+                                            ),
+                                        )
+                                    })
                                     .when(needs_login, |d| {
                                         d.child(
                                             div()
@@ -171,7 +227,7 @@ impl ThreadView {
                                         )
                                     }))
                                     // The shell hides it when nothing can be sent.
-                                    .when(self.can_tell_us, |row| {
+                                    .when(self.can_tell_us && !no_folder, |row| {
                                         row.child(
                                             div()
                                                 .id("tell-us")
@@ -217,6 +273,72 @@ impl ThreadView {
             // Room for the raccoon perched on the composer.
             _ => div().h(px(40.)).into_any_element(),
         }
+    }
+
+    /// What the first prompt waits on, under it: its folder, then its agent.
+    fn render_opening(&self, t: &Thread) -> AnyElement {
+        let step = t.opening_elapsed();
+        let agent = t.kind().label();
+        let mut rows = div().flex().flex_col().gap(crate::ui::sp(6.));
+        let making = match t.opening_folder() {
+            Some(Folder::Making { copying }) => Some(*copying),
+            Some(Folder::Made(took)) => {
+                let name = t.cwd().file_name().unwrap_or_default().to_string_lossy();
+                rows = rows.child(
+                    step_row(
+                        icon("tick02", 14.)
+                            .text_color(theme::success())
+                            .into_any_element(),
+                        t!("opening-env-made"),
+                        *took,
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .ty(Type::Caption)
+                            .text_color(theme::text_faint())
+                            .child(name.into_owned()),
+                    ),
+                );
+                None
+            }
+            _ => None,
+        };
+        let label = match making {
+            Some(_) => t!("opening-env-making"),
+            None => t!("opening-agent-starting", agent = agent),
+        };
+        let why = match making {
+            Some(false) => (step >= SLOW_FOLDER).then(|| t!("opening-slow-server")),
+            Some(true) => (step >= SLOW_FOLDER).then(|| t!("opening-slow-copy")),
+            None => t
+                .opening_detail()
+                .or_else(|| (step >= SLOW_AGENT).then(|| t!("opening-slow-agent", agent = agent))),
+        };
+        rows.child(step_row(
+            spinner(self.active, 14., theme::mix(0.45)),
+            label,
+            step,
+        ))
+        .when_some(why, |d, why| {
+            d.child(
+                div()
+                    .flex()
+                    .gap(crate::ui::sp(8.))
+                    .ty(Type::Caption)
+                    .text_color(theme::text_faint())
+                    // Under the label, past the spinner.
+                    .child(div().flex_none().w(px(14.)))
+                    .child(div().flex_1().min_w_0().child(why)),
+            )
+        })
+        .px(crate::ui::sp(16.))
+        .pt(crate::ui::sp(8.))
+        // Room for the raccoon perched on the composer.
+        .pb(crate::ui::sp(32.))
+        .into_any_element()
     }
 
     /// The key a registry agent's key method takes: one masked field per

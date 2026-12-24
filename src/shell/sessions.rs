@@ -130,6 +130,7 @@ pub fn status_of(t: &Thread) -> Status {
         ThreadStatus::Error(_) if t.needs_install().is_some() => Status::NeedsInput,
         ThreadStatus::Working | ThreadStatus::Connecting if t.is_busy() => Status::Working,
         ThreadStatus::Working => Status::Working,
+        _ if t.is_starting() => Status::Working,
         ThreadStatus::Error(_) => Status::Error,
         ThreadStatus::Connecting | ThreadStatus::Idle => Status::Idle,
     }
@@ -153,6 +154,7 @@ fn new_session_id() -> SharedString {
 }
 
 /// A first prompt waiting for the worktree it will start in.
+#[derive(Clone)]
 pub(super) struct QueuedPrompt {
     text: String,
     /// Where it was written: what it mentions is found there.
@@ -176,6 +178,26 @@ impl QueuedPrompt {
     /// Where it was written.
     pub(super) fn from(&self) -> &Path {
         &self.from
+    }
+
+    pub(super) fn set_from(&mut self, from: PathBuf) {
+        self.from = from;
+    }
+
+    pub(super) fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub(super) fn set_text(&mut self, text: String) {
+        self.text = text;
+    }
+
+    pub(super) fn agent(&self) -> AgentKind {
+        self.agent
+    }
+
+    pub(super) fn tab(&self) -> Option<u64> {
+        self.tab
     }
 
     /// What was picked for the session it starts.
@@ -544,6 +566,7 @@ impl Shell {
                     window,
                     cx,
                 ),
+                ThreadViewEvent::EditUnsent => this.call_off(&env, &sid_for_notes, window, cx),
                 ThreadViewEvent::Recap {
                     from,
                     agent,
@@ -806,6 +829,7 @@ impl Shell {
                     None => self.sign_in(kind, window, cx),
                 }
             }
+            ThreadEvent::FolderWanted => self.make_folder(env_path, window, cx),
             ThreadEvent::TerminalSignIn { command, env } => {
                 let (command, env) = (command.clone(), env.clone());
                 self.spawn_terminal_with_env(env_path, Some(command), env, true, window, cx);
@@ -844,6 +868,9 @@ impl Shell {
             }
             ThreadEvent::StatusChanged | ThreadEvent::NeedsPermission => {
                 let status = listed_status(thread.read(cx));
+                if !thread.read(cx).is_opening() {
+                    self.openings.retain(|o| o.id != *id);
+                }
                 if status == Status::Error {
                     report_failure(thread, false, cx);
                 }
@@ -1006,6 +1033,8 @@ impl Shell {
         // may start, unless the session was archived: then it goes with it. So
         // does a turn waiting for the usage limit to reset.
         let archived = env.sessions[i].settled;
+        // Reopened, it would start its agent in a folder that is not there yet.
+        let making = env.making;
         let busy = matches!(env.sessions[i].status, Status::Working | Status::NeedsInput)
             || env.sessions[i].live.as_ref().is_some_and(|l| {
                 let t = l.thread.read(cx);
@@ -1015,7 +1044,7 @@ impl Shell {
                     t.keeps_agent() || t.limit_due().is_some()
                 }
             });
-        if open || busy || self.check_running(id) || self.phone_watching(env_path, id) {
+        if open || busy || making || self.check_running(id) || self.phone_watching(env_path, id) {
             return;
         }
         let Some(env) = self.find_env_mut(env_path) else {
@@ -1093,7 +1122,7 @@ impl Shell {
     /// Closes the blank New session tab a queued prompt was written in, now
     /// that its session shows in a tab of its own. It stays when something
     /// was typed there since, or when it is a pane of a split.
-    fn close_written_tab(
+    pub(super) fn close_written_tab(
         &mut self,
         tab: Option<u64>,
         from: &Path,
@@ -1635,7 +1664,14 @@ impl Shell {
         session.status = Status::Working;
         session.focus = focus;
         env.sessions.insert(0, session);
+        let making = env.making;
         if show {
+            let prompt = queued_from(env, text.clone());
+            self.openings.push(super::preparing::Opening {
+                env: env_path.to_path_buf(),
+                id: id.clone(),
+                prompt,
+            });
             let tab = Tab::of(
                 env_path,
                 title,
@@ -1652,8 +1688,11 @@ impl Shell {
         );
         let env_path = env_path.to_path_buf();
         // Every way a session starts (the composer, automations, `arakun agent new`) passes here.
-        self.name_after_first_prompt(&env_path, &text, agent, cx);
-        let thread = Thread::start_new(agent, env_path.clone(), focus, cx);
+        // One still being made has no branch to rename: `folder_ready` asks then.
+        if !making {
+            self.name_after_first_prompt(&env_path, &text, agent, cx);
+        }
+        let thread = Thread::start_opening(agent, env_path.clone(), focus, making, cx);
         self.apply_env_settings(&env_path, agent, extra, &thread, cx);
         // One started in the background leaves the user's pick for theirs.
         if show && let Some(env) = self.find_env_mut(&env_path) {
@@ -1743,10 +1782,21 @@ impl Shell {
             self.servers_continue_with(&env_path, &old_id, agent, cx);
             return;
         }
-        let entries = self.session_entries(&env_path, &old_id, cx);
         let Some(ix) = self.env().session_index(&old_id) else {
             return;
         };
+        // What the old agent never got goes to the new one as it was typed.
+        let opening = self
+            .active_thread(cx)
+            .filter(|t| t.read(cx).is_opening())
+            .map(|t| {
+                let failed = matches!(
+                    t.read(cx).opening_folder(),
+                    Some(crate::agent::Folder::Failed(_))
+                );
+                (t.update(cx, |t, _| t.take_unsent()), failed)
+            });
+        let entries = self.session_entries(&env_path, &old_id, cx);
         let old = self.env_mut().sessions.remove(ix);
         let old_pid = self.phone_id(&env_path, &old_id).to_string();
         let mut agent_session = old.meta.as_ref().and_then(|m| m.session_id.clone());
@@ -1816,7 +1866,8 @@ impl Shell {
                 let _ = std::fs::remove_file(path);
             }))
             .detach();
-            Thread::start_new(agent, env_path.clone(), session.focus, cx)
+            let making = self.env().making;
+            Thread::start_opening(agent, env_path.clone(), session.focus, making, cx)
         };
         drop(old);
         let env = self.env_mut();
@@ -1831,7 +1882,19 @@ impl Shell {
         }
         self.apply_env_settings(&env_path, agent, Vec::new(), &thread, cx);
         spend_picks(self.env_mut(), agent);
-        self.attach(&env_path, &id, thread, window, cx);
+        let (unsent, retry) = opening.unwrap_or_default();
+        if let Some(o) = self.openings.iter_mut().find(|o| o.id == old_id) {
+            o.id = id.clone();
+        }
+        self.attach(&env_path, &id, thread.clone(), window, cx);
+        thread.update(cx, |t, cx| {
+            for text in unsent {
+                t.send(text, cx);
+            }
+        });
+        if retry {
+            self.make_folder(&env_path, window, cx);
+        }
         self.save_transcript(&env_path, &id, cx);
         self.note_active_tab(cx);
         self.save(cx);
@@ -1884,10 +1947,19 @@ impl Shell {
         cx.notify();
     }
 
-    pub(super) fn cancel_active(&mut self, cx: &mut Context<Self>) -> bool {
+    /// Stops what the session in front does: its turn, or its start, which
+    /// gives the prompt back.
+    pub(super) fn cancel_active(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(thread) = self.active_thread(cx) else {
             return false;
         };
+        if thread.read(cx).is_starting()
+            && let Some(id) = self.active_session_id()
+        {
+            let path = self.env().path.clone();
+            self.call_off(&path, &id, window, cx);
+            return true;
+        }
         let busy = thread.read(cx).is_busy();
         if busy {
             thread.update(cx, |t, cx| t.cancel(cx));
@@ -2758,6 +2830,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let removed: Vec<String> = sessions.iter().map(|s| s.id.to_string()).collect();
+        self.openings
+            .retain(|o| !removed.iter().any(|id| *id == *o.id));
         self.linear_sessions_removed(&removed, window, cx);
         for live in sessions.iter().filter_map(|s| s.live.as_ref()) {
             report_failure(&live.thread, true, cx);
@@ -2822,8 +2896,9 @@ impl Shell {
     pub(super) fn save_transcripts(&self, cx: &gpui::App) {
         let mut resume = Vec::new();
         for env in self.projects.iter().flat_map(|p| &p.environments) {
-            // A server keeps its own sessions' transcripts.
-            if env.remote.is_some() {
+            // A server keeps its own sessions' transcripts, and an environment
+            // that is still being made is not listed next time.
+            if env.remote.is_some() || env.making {
                 continue;
             }
             for s in env

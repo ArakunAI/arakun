@@ -475,6 +475,7 @@ fn main() {
                     | ThreadEvent::RewoundInPlace { .. }
                     | ThreadEvent::RewindChanged { .. }
                     | ThreadEvent::LoginRequested
+                    | ThreadEvent::FolderWanted
                     | ThreadEvent::TerminalSignIn { .. }
                     | ThreadEvent::ShellChanges
                     | ThreadEvent::CheckOffer { .. }

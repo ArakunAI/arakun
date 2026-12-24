@@ -342,7 +342,7 @@ impl Shell {
             let t = thread.read(cx);
             (
                 t.kind().label(),
-                t.status() == ThreadStatus::Idle && t.queued().is_empty(),
+                t.status() == ThreadStatus::Idle && !t.is_opening() && t.queued().is_empty(),
             )
         };
         // A turn the user (or its queue) already moved past keeps only the notice.

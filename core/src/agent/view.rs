@@ -385,6 +385,8 @@ pub enum ThreadViewEvent {
         error_event: Option<String>,
         agent: String,
     },
+    /// The user takes back the first prompt, which the agent never got.
+    EditUnsent,
     /// The user came back to unread turns worth a recap: `agent` should
     /// answer `prompt` once with `model`, and the answer go to
     /// [`ThreadView::set_recap`] with `from`.
@@ -877,7 +879,7 @@ impl ThreadView {
 
     fn is_busy_for_tick(&self, cx: &App) -> bool {
         let t = self.thread.read(cx);
-        ticks_for(&t.status(), &t.live_work())
+        t.is_starting() || ticks_for(&t.status(), &t.live_work())
     }
 
     pub fn mascot(&self) -> Entity<Mascot> {
@@ -887,6 +889,7 @@ impl ThreadView {
     fn sync_mascot(&self, cx: &mut Context<Self>) {
         let t = self.thread.read(cx);
         let mood = match t.status() {
+            _ if t.is_starting() => Mood::Working,
             // Starting up is not a turn: no "done" hop once it connects.
             ThreadStatus::Connecting | ThreadStatus::Idle => Mood::Idle,
             ThreadStatus::NeedsInput => Mood::Waiting,

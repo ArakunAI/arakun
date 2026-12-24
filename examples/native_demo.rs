@@ -450,6 +450,7 @@ fn main() {
                 }
                 ThreadEvent::RewindChanged { .. }
                 | ThreadEvent::LoginRequested
+                | ThreadEvent::FolderWanted
                 | ThreadEvent::TerminalSignIn { .. }
                 | ThreadEvent::SubagentsChanged { .. }
                 | ThreadEvent::ShellChanges

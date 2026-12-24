@@ -107,7 +107,10 @@ copy of it, rename it back, and start a version that can read it.
   on New session asks for the branch. A prompt written in the main checkout, such as on
   a project's start screen, starts its session in a new worktree too, on a server as here (a server that runs
   an older Arakun, or a folder there that is no repository, starts it where it was
-  written). The sidebar lists each worktree by its session's title.
+  written). The session opens as soon as you send, and says what it waits on while Git
+  makes the worktree and the agent starts. Until then, **Stop** gives the message back
+  to edit; if the worktree can't be made, **Retry** and **Edit message** are under the
+  reason. The sidebar lists each worktree by its session's title.
   The main checkout is listed only while it holds older sessions; open it from the
   project's right-click menu (Open main checkout, one per machine). Before a
   repository's first commit there is nothing to branch from, so sessions start in

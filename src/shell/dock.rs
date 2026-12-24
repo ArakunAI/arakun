@@ -41,7 +41,11 @@ impl Shell {
 
     /// A visible dock always has a shell in it.
     pub(super) fn ensure_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.dock_open && self.has_projects() && self.env().terminals.is_empty() {
+        if self.dock_open
+            && self.has_projects()
+            && self.env().terminals.is_empty()
+            && !self.env().making
+        {
             // A server that is away gets one once it is back and asked for.
             if let Some(remote) = &self.env().remote
                 && !self.server_connected(&remote.server)
@@ -442,7 +446,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
-        if crate::model::Remote::is_path(env_path) {
+        if crate::model::Remote::is_path(env_path)
+            || self.find_env(env_path).is_some_and(|e| e.making)
+        {
             return None;
         }
         let terminal = match Terminal::spawn_with_env(env_path.to_path_buf(), command, env, cx) {
