@@ -251,6 +251,7 @@ pub enum Id {
     Arcade,
     Island,
     IslandStays,
+    IslandPlace,
     Background,
     SidebarViews,
     Notifications,
@@ -383,7 +384,7 @@ impl Entry {
     pub fn available(&self) -> bool {
         match self.id {
             Id::Background => cfg!(target_os = "linux"),
-            Id::IslandStays => cfg!(windows),
+            Id::IslandStays | Id::IslandPlace => cfg!(windows),
             // Windows has no agent sandbox; the row only says so.
             _ => true,
         }
@@ -536,6 +537,16 @@ pub static ALL: &[Entry] = &[
             crate::settings::island_stays,
             crate::settings::set_island_stays,
         ),
+    },
+    Entry {
+        id: Id::IslandPlace,
+        key: "set-island-place",
+        label: Text::Key("settings-row-island-place-title"),
+        hint: Text::Key("settings-row-island-place-description"),
+        section: S::General,
+        card: Text::Key("settings-row-island-title"),
+        keywords: Text::Key("settings-row-island-place-keywords"),
+        switch: None,
     },
     Entry {
         id: Id::Background,

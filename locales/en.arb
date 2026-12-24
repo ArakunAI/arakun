@@ -8035,6 +8035,22 @@
   "@settings-row-island-keywords": {
     "description": "Settings search: more words that find Dynamic Island, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-island-place-title": "Island position",
+  "@settings-row-island-place-title": {
+    "description": "Settings › General › Dynamic Island: the name of a row, on Windows only. Its button puts the island back."
+  },
+  "settings-row-island-place-description": "Drag the island along the top of the screen, or to another screen.",
+  "@settings-row-island-place-description": {
+    "description": "Settings › General › Dynamic Island: the help text under Island position."
+  },
+  "settings-row-island-place-keywords": "move drag place monitor corner reset center",
+  "@settings-row-island-place-keywords": {
+    "description": "Settings search: more words that find Island position, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-island-place-reset": "Back to the top center",
+  "@settings-island-place-reset": {
+    "description": "Settings › General › Dynamic Island › Island position: the button that puts the island back at the top center of the main screen."
+  },
   "settings-row-island-stays-title": "Keep the island after Arakun closes",
   "@settings-row-island-stays-title": {
     "description": "Settings › General › Dynamic Island: a switch, on Windows only."
@@ -23047,6 +23063,10 @@
   "island-menu-always": "Always show",
   "@island-menu-always": {
     "description": "Dynamic Island › right-click menu (Windows): the island stays on screen. Takes the place of Hide until something needs you once that is chosen."
+  },
+  "island-menu-recenter": "Back to the top center",
+  "@island-menu-recenter": {
+    "description": "Dynamic Island › right-click menu (Windows): puts the island back at the top center of the main screen. Only there once it was moved."
   },
   "island-menu-settings": "Island settings",
   "@island-menu-settings": {

@@ -94,6 +94,10 @@ pub struct General {
     pub sessions_button: bool,
     /// Windows: the island stays up after Arakun closes.
     pub island_stays: bool,
+    /// Windows: where the island was dragged to; `None` for the top center of
+    /// the main screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub island_place: Option<IslandPlace>,
     /// Windows: an `island::Show` id picked in the island's own menu while no
     /// app was connected. The app takes it over when it starts.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -121,10 +125,22 @@ impl Default for General {
             headlines: true,
             sessions_button: true,
             island_stays: false,
+            island_place: None,
             island_picked: None,
             language: None,
         }
     }
+}
+
+/// A place on the top edge of a screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IslandPlace {
+    /// The screen's name, as Windows has it.
+    pub screen: String,
+    /// How far along the screen the island's middle is, in ten-thousandths of
+    /// its width, so another resolution keeps the place.
+    pub across: u32,
 }
 
 /// Settings › Privacy.

@@ -351,7 +351,9 @@ Manager (Windows Credentials, Generic Credentials).
 - **Dynamic Island:** an always-on-top window at the top center of the main display's
   work area, where Linux uses a layer-shell surface. Clicks around its shape reach the
   windows below, and clicking it never takes the focus from the window you type in.
-  Arakun starts `arakun island-host` when it opens, and the island closes a few
+  Drag it along the top edge, or to another screen, and it stays there; near the
+  middle it snaps to it. **Back to the top center**, in its menu and in Settings ›
+  General, undoes that. Arakun starts `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
   closes** leaves it up, for agents that run in other terminals. A right click on it
   opens a menu: open Arakun, hide until something needs you (or always show), the
