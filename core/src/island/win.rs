@@ -5,7 +5,7 @@ use gpui::Window;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::{HWND, POINT};
 use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
-use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows_sys::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetCursorPos};
 
 /// The island's window. It lives as long as the process, which ends with it.
 #[derive(Clone, Copy)]
@@ -33,4 +33,12 @@ pub fn pointer(window: Handle) -> Option<(f32, f32)> {
     let ok =
         unsafe { GetCursorPos(&mut at) != 0 && ScreenToClient(window.hwnd as HWND, &mut at) != 0 };
     ok.then(|| (at.x as f32 / window.scale, at.y as f32 / window.scale))
+}
+
+/// Lets the process `pid` bring its window to the front.
+pub fn allow_front(pid: u32) {
+    // SAFETY: takes a process id by value; a wrong one only fails.
+    unsafe {
+        AllowSetForegroundWindow(pid);
+    }
 }

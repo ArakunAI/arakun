@@ -92,6 +92,12 @@ pub struct General {
     /// While the sidebar is hidden, the title bar has a Sessions button that
     /// opens the sidebar's tree as a menu (see the app's `pinned`).
     pub sessions_button: bool,
+    /// Windows: the island stays up after Arakun closes.
+    pub island_stays: bool,
+    /// Windows: an `island::Show` id picked in the island's own menu while no
+    /// app was connected. The app takes it over when it starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub island_picked: Option<String>,
     /// The interface's language as a tag such as `nl`; `None` follows the
     /// system (see `l10n`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -114,6 +120,8 @@ impl Default for General {
             agent_sessions: AgentSessions::Nested,
             headlines: true,
             sessions_button: true,
+            island_stays: false,
+            island_picked: None,
             language: None,
         }
     }
@@ -498,6 +506,14 @@ pub fn claude_idle_compaction() -> bool {
 
 pub fn set_claude_idle_compaction(on: bool) -> Saving {
     change(|s| s.general.claude_idle_compaction = on)
+}
+
+pub fn island_stays() -> bool {
+    read(|s| s.general.island_stays)
+}
+
+pub fn set_island_stays(on: bool) -> Saving {
+    change(|s| s.general.island_stays = on)
 }
 
 pub fn recaps() -> bool {

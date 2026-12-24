@@ -239,9 +239,11 @@ fn let_go(path: &std::path::Path, within: Duration) -> bool {
 /// would go on with the old version, and keep its .exe in use. Asks it to quit
 /// and starts the new one: Windows still names the running app by the path it
 /// started from, where the new .exe now is. Does nothing when no island runs.
+/// One that closes with the app is only ended: the next app starts its own.
 #[cfg(windows)]
 pub fn restart_after_update() {
     if quit()
+        && crate::settings::island_stays()
         && let Err(e) = start_island()
     {
         eprintln!("arakun: island: could not start the new version: {e}");

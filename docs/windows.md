@@ -351,8 +351,12 @@ Manager (Windows Credentials, Generic Credentials).
 - **Dynamic Island:** an always-on-top window at the top center of the main display's
   work area, where Linux uses a layer-shell surface. Clicks around its shape reach the
   windows below, and clicking it never takes the focus from the window you type in.
-  Arakun starts `arakun island-host` when it opens, and the island stays up after
-  Arakun closes. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
+  Arakun starts `arakun island-host` when it opens, and the island closes a few
+  seconds after Arakun does. Settings › General › **Keep the island after Arakun
+  closes** leaves it up, for agents that run in other terminals. A right click on it
+  opens a menu: open Arakun, hide until something needs you (or always show), the
+  island's settings, and turn it off. The menu works with Arakun closed too, and the
+  next start keeps what you picked. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
   `control.sock`, and `arakun island …` works as on Linux. It shows no headless agents,
   since they don't run on Windows, and no notifications from other apps. After a
   change of the display's scale in Settings, the island keeps its old size until it

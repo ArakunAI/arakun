@@ -339,6 +339,15 @@ impl Shell {
                         FromIsland::View { key } | FromIsland::Row { key } => {
                             this.open_from_island(key, window, cx)
                         }
+                        FromIsland::Front => crate::background::show(window),
+                        FromIsland::Settings => {
+                            crate::background::show(window);
+                            this.open_settings(window, cx);
+                        }
+                        FromIsland::Show { show } => {
+                            isl::set_show(show);
+                            this.after_setting(crate::settings_registry::Id::Island, window, cx);
+                        }
                         // "Later" puts a message of the operator away for good.
                         FromIsland::Later { key } => {
                             if let Some(Open::Notice { id, .. }) = Open::parse(&key) {

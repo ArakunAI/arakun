@@ -1460,7 +1460,14 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
     // pane's tab is found once every environment's tabs are in.
     let mut saved_splits: Vec<(PathBuf, SplitState, u64)> = Vec::new();
     let last_agent = state.last_agent.clone();
-    crate::island::set_show(island_choice(&state.island, state.island_off));
+    // Picked in the island's menu while no app ran; `after_setting` drops it.
+    let picked = crate::settings::read(|s| s.general.island_picked.clone());
+    crate::island::set_show(
+        picked
+            .as_deref()
+            .and_then(crate::island::Show::from_id)
+            .unwrap_or_else(|| island_choice(&state.island, state.island_off)),
+    );
     crate::background::set_enabled(state.background);
     // A new install starts on the sidebar tree, which needs a wider sidebar.
     let fresh = state.fresh && state.tabs.is_none();

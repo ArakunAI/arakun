@@ -309,11 +309,15 @@ fn screen_edge() -> Edge {
 }
 
 /// Brings the app with this process id to the front, where the island can
-/// (macOS; on Linux the compositor is asked, see `island_host`).
+/// (macOS; on Linux the compositor is asked, see `island_host`). On Windows it
+/// lets that app take the front itself, which only the program the user last
+/// clicked may do or allow.
 pub fn activate_app(pid: u32) {
     #[cfg(target_os = "macos")]
     mac::activate(pid);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    win::allow_front(pid);
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = pid;
 }
 
@@ -498,6 +502,8 @@ enum View {
     List(usize),
     /// A voice call: its phase and live captions.
     Call,
+    /// The right-click menu, with this many entries.
+    Menu(usize),
     /// Tucked into the top edge: nothing needs the user (`Show::Attention`).
     Hidden,
 }
@@ -523,7 +529,7 @@ impl View {
 
     /// A list or a call: content in rows, which goes under a cutout whole.
     fn open(self) -> bool {
-        matches!(self, View::List(_) | View::Call)
+        matches!(self, View::List(_) | View::Call | View::Menu(_))
     }
 
     /// How wide a compact island is on each side of a cutout: the raccoon is
@@ -551,6 +557,7 @@ impl View {
             View::Compact(_) => (330., 36.),
             View::List(n) => (480., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Call => (440., 104.),
+            View::Menu(n) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Hidden => (0., 0.),
         }
     }
@@ -903,6 +910,55 @@ pub enum IslandEvent {
     Pressed,
     /// A click on the small raccoon: starts or ends a call.
     Face,
+    /// An entry of the right-click menu.
+    Menu(MenuPick),
+}
+
+/// An entry of the right-click menu.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuPick {
+    /// The app in front, started if it isn't running.
+    Open,
+    /// When the island shows from now on.
+    Show(Show),
+    /// Settings, where the island's rows are.
+    Settings,
+}
+
+impl MenuPick {
+    /// The menu of an island set to `show`, top to bottom.
+    fn all(show: Show) -> [MenuPick; 4] {
+        let other = match show {
+            Show::Attention => Show::Always,
+            _ => Show::Attention,
+        };
+        [
+            MenuPick::Open,
+            MenuPick::Show(other),
+            MenuPick::Settings,
+            MenuPick::Show(Show::Off),
+        ]
+    }
+
+    fn label(self) -> SharedString {
+        match self {
+            MenuPick::Open => crate::t!("island-menu-open"),
+            MenuPick::Show(Show::Attention) => crate::t!("island-menu-hide"),
+            MenuPick::Show(Show::Always) => crate::t!("island-menu-always"),
+            MenuPick::Settings => crate::t!("island-menu-settings"),
+            MenuPick::Show(Show::Off) => crate::t!("island-menu-off"),
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            MenuPick::Open => "icons/app-window.svg",
+            MenuPick::Show(Show::Attention) => "icons/view-off.svg",
+            MenuPick::Show(Show::Always) => "icons/view.svg",
+            MenuPick::Settings => "icons/settings01.svg",
+            MenuPick::Show(Show::Off) => "icons/cancel01.svg",
+        }
+    }
 }
 
 /// How loud the microphone and the voice are right now, 0 to 1: a call
@@ -1386,6 +1442,8 @@ pub struct Island {
     leaving: u64,
     /// Off after a click, so the next state shows under the pointer.
     peek: bool,
+    /// The right-click menu is open. A card waits until it closes.
+    menu: bool,
     pinned: bool,
     view: View,
     prev: Option<(View, Instant)>,
@@ -1500,6 +1558,7 @@ impl Island {
             card_hover: CardHover::default(),
             leaving: 0,
             peek: true,
+            menu: false,
             pinned: false,
             view,
             prev: None,
@@ -1667,6 +1726,7 @@ impl Island {
             || self.recording.is_some()
             || self.held.is_some()
             || self.pinned
+            || self.menu
             || self.hovered
             || self.revealed_until.is_some_and(|t| t > now)
     }
@@ -1793,7 +1853,7 @@ impl Island {
         let want = self
             .alerts
             .front()
-            .filter(|_| self.phase == Phase::Alert && !self.pinned)
+            .filter(|_| self.phase == Phase::Alert && !self.pinned && !self.menu)
             .map(|(seq, a)| (seq, a.clone()));
         match &mut self.card {
             Some(card) => {
@@ -1955,6 +2015,33 @@ impl Island {
         cx.notify();
     }
 
+    fn menu_picks(&self) -> [MenuPick; 4] {
+        MenuPick::all(self.show)
+    }
+
+    /// Opens the right-click menu in the island, or closes it. A card out
+    /// goes back in first and drips again after.
+    fn set_menu(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.menu == open {
+            return;
+        }
+        self.menu = open;
+        // Closed under the pointer, it must not turn into the list.
+        self.peek = false;
+        self.refresh(cx);
+        cx.notify();
+    }
+
+    fn pick(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
+        self.set_menu(false, cx);
+        // At once: with no app connected nobody else tells it.
+        if let MenuPick::Show(show) = pick {
+            self.show = show;
+            self.refresh(cx);
+        }
+        cx.emit(IslandEvent::Menu(pick));
+    }
+
     fn list_rows(&self) -> usize {
         self.feed.rows.len().min(MAX_ROWS)
     }
@@ -1963,6 +2050,9 @@ impl Island {
         // A card out melts back in first.
         if !self.out && self.card.is_none() {
             return View::Hidden;
+        }
+        if self.menu && self.card.is_none() {
+            return View::Menu(self.menu_picks().len());
         }
         let n = self.list_rows();
         match self.base {
@@ -2057,6 +2147,9 @@ impl Island {
             #[cfg(windows)]
             if on {
                 self.watch_leave(cx);
+            }
+            if !on {
+                self.set_menu(false, cx);
             }
             // Leaving a hiding island starts its grace.
             if self.call.is_some() || self.show == Show::Attention {
@@ -2407,13 +2500,11 @@ impl Island {
         let n = self.feed.rows.len();
         // The last row sits ROW_INSET in from the island's bottom corners: its
         // highlight's bottom corners follow them, concentric (the island's
-        // radius less the inset). GPUI rounds a box's corner to at most half
-        // its height, too flat here, so that highlight is a painted path.
+        // radius less the inset). `row_box` paints it.
         let shown = n.min(MAX_ROWS);
         let (w, h) = View::List(shown).size(self.edge);
         let last_radius =
             (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS);
-        let last_hover = self.last_row_hover;
         let head = div()
             .h(px(HEAD_H))
             .flex_none()
@@ -2452,45 +2543,7 @@ impl Island {
                 let pulse = self.dot_alpha(a.status, t, 0.);
                 let key = a.key.clone();
                 let last = i + 1 == shown;
-                div()
-                    .id(i)
-                    .relative()
-                    .h(px(ROW_H))
-                    .mx(px(ROW_INSET))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .when(!last, |d| {
-                        d.rounded(px(ROW_RADIUS))
-                            .hover(|s| s.bg(hsla(0., 0., 1., ROW_HOVER)))
-                    })
-                    .when(last, |d| {
-                        d.on_hover(cx.listener(|this, on: &bool, _, cx| {
-                            if this.last_row_hover != *on {
-                                this.last_row_hover = *on;
-                                cx.notify();
-                            }
-                        }))
-                        .when(last_hover, |d| {
-                            d.child(
-                                canvas(
-                                    |_, _, _| (),
-                                    move |b, _, window, _| {
-                                        if let Ok(path) =
-                                            row_shape(b, ROW_RADIUS, last_radius).build()
-                                        {
-                                            window.paint_path(path, hsla(0., 0., 1., ROW_HOVER));
-                                        }
-                                    },
-                                )
-                                .absolute()
-                                .top_0()
-                                .left_0()
-                                .size_full(),
-                            )
-                        })
-                    })
+                self.row_box(i, last, last_radius, cx)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -2553,6 +2606,125 @@ impl Island {
             .child(head)
             .children(rows)
             .into_any_element()
+    }
+
+    /// The right-click menu, with the list's head and rows.
+    fn menu_rows(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let picks = self.menu_picks();
+        let (w, h) = View::Menu(picks.len()).size(self.edge);
+        let last_radius =
+            (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS);
+        let dim = hsla(0., 0., 1., 0.5);
+        div()
+            .id("island-menu")
+            .role(gpui::Role::Menu)
+            .aria_label(crate::t!("settings-row-island-title"))
+            .size_full()
+            .flex()
+            .flex_col()
+            .font_sans()
+            .child(
+                div()
+                    .h(px(HEAD_H))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .pl(px(14. + SMALL_W + 10.))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(gpui::white())
+                    .child(crate::t!("settings-row-island-title")),
+            )
+            .children(picks.into_iter().enumerate().map(|(i, pick)| {
+                let last = i + 1 == picks.len();
+                self.row_box(("menu", i), last, last_radius, cx)
+                    .role(gpui::Role::MenuItem)
+                    .aria_label(pick.label())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.pick(pick, cx);
+                        }),
+                    )
+                    .child(
+                        gpui::svg()
+                            .flex_none()
+                            .path(pick.icon())
+                            .size(px(15.))
+                            .text_color(hsla(0., 0., 1., 0.7)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.5))
+                            .text_color(gpui::white())
+                            .child(pick.label()),
+                    )
+                    // Where it comes back on, once there is no island to ask.
+                    .when(pick == MenuPick::Show(Show::Off), |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .text_size(px(11.))
+                                .text_color(dim)
+                                .child(crate::t!("island-menu-off-hint")),
+                        )
+                    })
+            }))
+            .into_any_element()
+    }
+
+    /// A row's box with its highlight. The last one's bottom corners follow
+    /// the island's: GPUI rounds a box's corner to at most half its height,
+    /// too flat here, so that highlight is a painted path.
+    fn row_box(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        last: bool,
+        last_radius: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let last_hover = self.last_row_hover;
+        div()
+            .id(id)
+            .relative()
+            .h(px(ROW_H))
+            .mx(px(ROW_INSET))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .when(!last, |d| {
+                d.rounded(px(ROW_RADIUS))
+                    .hover(|s| s.bg(hsla(0., 0., 1., ROW_HOVER)))
+            })
+            .when(last, |d| {
+                d.on_hover(cx.listener(|this, on: &bool, _, cx| {
+                    if this.last_row_hover != *on {
+                        this.last_row_hover = *on;
+                        cx.notify();
+                    }
+                }))
+                .when(last_hover, |d| {
+                    d.child(
+                        canvas(
+                            |_, _, _| (),
+                            move |b, _, window, _| {
+                                if let Ok(path) = row_shape(b, ROW_RADIUS, last_radius).build() {
+                                    window.paint_path(path, hsla(0., 0., 1., ROW_HOVER));
+                                }
+                            },
+                        )
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .size_full(),
+                    )
+                })
+            })
     }
 
     /// The call: who has the turn and its waveform, the user's last words
@@ -2625,6 +2797,7 @@ impl Island {
             View::Recording => self.compact(Phase::Idle, t),
             View::List(_) => self.list(t, cx),
             View::Call => self.call_card(t),
+            View::Menu(_) => self.menu_rows(cx),
             View::Hidden => div().into_any_element(),
         }
     }
@@ -3357,8 +3530,23 @@ impl Render for Island {
             .font_sans()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|_, _, _, cx| cx.emit(IslandEvent::Pressed)),
+                cx.listener(|this, _, _, cx| {
+                    if this.menu {
+                        this.set_menu(false, cx);
+                    } else {
+                        cx.emit(IslandEvent::Pressed)
+                    }
+                }),
             )
+            .when(cfg!(windows), |d| {
+                d.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.set_menu(!this.menu, cx);
+                    }),
+                )
+            })
             .child(
                 canvas(
                     |_, _, _| {},
@@ -3407,6 +3595,21 @@ impl Render for Island {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_offers_the_other_way_to_show_and_ends_with_off() {
+        for (show, other) in [
+            (Show::Always, Show::Attention),
+            (Show::Attention, Show::Always),
+        ] {
+            let picks = MenuPick::all(show);
+            assert_eq!(picks[1], MenuPick::Show(other));
+            assert_eq!(picks[3], MenuPick::Show(Show::Off));
+            // It has to fit in the island's window.
+            let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
+            assert!(w <= WIN_W && h <= WIN_H);
+        }
+    }
 
     #[test]
     fn the_last_rows_corners_follow_the_islands() {
