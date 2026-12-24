@@ -17,6 +17,8 @@
 mod edge;
 #[cfg(target_os = "macos")]
 mod mac;
+#[cfg(windows)]
+mod win;
 
 pub use edge::Edge;
 
@@ -157,6 +159,11 @@ const POINTER_MARGIN: f32 = 80.;
 /// How often the island checks it is still on the right screen.
 #[cfg(target_os = "macos")]
 const SCREENS_EVERY: Duration = Duration::from_secs(2);
+
+/// How often Windows is asked whether the pointer is still on the island,
+/// while it is: GPUI never sends `MouseExitEvent` there.
+#[cfg(windows)]
+const POINTER_CHECK: Duration = Duration::from_millis(100);
 
 /// How long a hiding island stays out after the last thing that called it
 /// out, so two calls in a row don't blink it.
@@ -1399,6 +1406,9 @@ pub struct Island {
     pointer_still_since: Instant,
     #[cfg(target_os = "macos")]
     screens_at: Instant,
+    /// The island's window, once it has drawn.
+    #[cfg(windows)]
+    window: Option<win::Handle>,
     tick_wake: futures::channel::mpsc::UnboundedSender<()>,
     tick_asleep: std::rc::Rc<std::cell::Cell<bool>>,
     call: Option<CallView>,
@@ -1507,6 +1517,8 @@ impl Island {
             pointer_still_since: Instant::now(),
             #[cfg(target_os = "macos")]
             screens_at: Instant::now(),
+            #[cfg(windows)]
+            window: None,
             tick_wake,
             tick_asleep,
             call: None,
@@ -2042,6 +2054,10 @@ impl Island {
         if self.hovered != on {
             self.hovered = on;
             self.peek = true;
+            #[cfg(windows)]
+            if on {
+                self.watch_leave(cx);
+            }
             // Leaving a hiding island starts its grace.
             if self.call.is_some() || self.show == Show::Attention {
                 self.refresh(cx);
@@ -2050,6 +2066,42 @@ impl Island {
             }
             cx.notify();
         }
+    }
+
+    /// Asks where the pointer is until it left. Windows tells GPUI when the
+    /// pointer leaves a window, but GPUI passes no `MouseExitEvent` on there,
+    /// so an island left quickly would stay open.
+    #[cfg(windows)]
+    fn watch_leave(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(POINTER_CHECK).await;
+                let on = this.update(cx, |this, cx| {
+                    let on = this.hovered && this.pointer_inside();
+                    if this.hovered && !on {
+                        this.hover(false, cx);
+                    }
+                    on
+                });
+                if !on.unwrap_or(false) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Whether the pointer is on the island or its card, as Windows says.
+    /// True when it doesn't say.
+    #[cfg(windows)]
+    fn pointer_inside(&self) -> bool {
+        let Some((x, y)) = self.window.and_then(win::pointer) else {
+            return true;
+        };
+        self.region.iter().flatten().any(|r| {
+            let (x, y) = (x - r[0] as f32, y - r[1] as f32);
+            x >= 0. && y >= 0. && x < r[2] as f32 && y < r[3] as f32
+        })
     }
 
     /// A working agent's dot breathing, `phase` radians behind the others.
@@ -3080,6 +3132,11 @@ impl Island {
 
 impl Render for Island {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(windows)]
+        {
+            // Each time: the scale changes with the screen.
+            self.window = win::Handle::of(window);
+        }
         self.arm(Instant::now());
         let now = Instant::now();
         let dt = self
