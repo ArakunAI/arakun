@@ -58,6 +58,12 @@ delegated the issue for you. Linear never wakes an environment past the month's 
 one that stopped at the cap for one task: wake that one yourself. The issue says why when
 it cannot start, and the work waits up to 7 days.
 
+On the phone, tap a cloud environment under **Cloud** in Computers for a screen of its
+own, with **Wake**, **Stop**, **Remove** and **Sleep after**. **Open a preview** opens a
+web server that runs there in the phone's browser, by its port. **Checkpoints** saves the
+files as they are now, and restores, forks or removes a saved one. **Network** limits its
+agents to the hosts you list.
+
 The commands here are `arakun server …`. On a machine without a display, the same
 commands are `arakun-server …` (see [Install on a machine without a display](#install-on-a-machine-without-a-display)).
 

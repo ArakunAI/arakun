@@ -71,7 +71,10 @@ function Routes() {
           <Stack.Screen name="settings" />
         </Stack.Protected>
         <Stack.Protected guard={!local}>
-          <Stack.Screen name="computers" />
+          <Stack.Screen name="computers/index" />
+          <Stack.Screen name="computers/[label]/index" />
+          <Stack.Screen name="computers/[label]/checkpoints" />
+          <Stack.Screen name="computers/[label]/network" />
           <Stack.Screen name="all" />
         </Stack.Protected>
       </Stack.Protected>

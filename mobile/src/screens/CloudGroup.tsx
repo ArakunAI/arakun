@@ -2,37 +2,35 @@
 // CloudGroup (phone/src/components/CloudGroup.tsx) has them. An account with
 // the `cloud` flag sees each environment by name and why it stopped, and the
 // hours left this month, which they share. It makes another while its plan
-// has room, wakes, stops or removes each, and chooses how long one task may
-// run on each. Any other account sees the request for access instead, and
+// has room; each opens a screen of its own (CloudEnvironment.tsx). Any other account sees the request for access instead, and
 // where its request stands; without a linked GitHub account, why it can't ask.
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, TextInput, View } from "react-native";
 
 import { useAccount } from "../account/AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "../account/client";
+import { useAccountCall } from "../account/useAccountCall";
 import {
   accessLine,
   canAsk,
   canMake,
+  CLOUD_FLAG,
   CLOUD_PRIVACY_URL,
   CLOUD_TERMS_URL,
   type Access,
   type CloudMachine,
-  cloudRemoveQuestion,
   diskLine,
   GITHUB_TEXT,
   isStarting,
-  limitLabel,
   machineLine,
   makeLine,
   MAX_REASON,
-  NO_LIMIT_TEXT,
-  RUN_LIMITS,
   type Usage,
   usageLine,
 } from "../lib/cloud";
 import { textStyles, useTheme } from "../theme";
-import { ask, Button, Group, Row, Text, toast } from "../ui";
+import { Button, Group, Row, Text, toast } from "../ui";
 
 export interface Cloud {
   /** Whether the account has the flag; null until `/me` says. */
@@ -41,8 +39,32 @@ export interface Cloud {
   /** Null when the host has none set up, or before the first answer. */
   machines: CloudMachine[] | null;
   usage: Usage | null;
+  /** Whether the list was asked for and answered, or failed. */
+  read: boolean;
+  refresh(): void;
   /** Runs one change with the session; the lists are read again after it. Says why when it fails. */
   act(change: (c: AccountClient, t: SessionToken) => Promise<unknown>): Promise<boolean>;
+}
+
+// The screens that show cloud environments, each with a read of its own: a
+// change on one is read again on all, the ones under it in the stack too.
+const watching = new Set<() => void>();
+
+/** Calls `read` after every change to a cloud environment. */
+export function useOnCloudChange(read: () => void) {
+  useEffect(() => {
+    watching.add(read);
+    return () => void watching.delete(read);
+  }, [read]);
+}
+
+const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
+
+/** Whether the account has the `cloud` flag; null until `/me` says. */
+export function useCloudFlag(): boolean | null {
+  const me = useAccountCall(askMe).answer;
+  if (me.k === "loading") return null;
+  return me.k === "done" && Array.isArray(me.value.flags) && me.value.flags.includes(CLOUD_FLAG);
 }
 
 /** The account's cloud environments, or where its request for access stands. `flagged` is null until known. */
@@ -53,6 +75,9 @@ export function useCloud(flagged: boolean | null): Cloud {
   const [usage, setUsage] = useState<Usage | null>(null);
   // Bumped to read everything again at once, after a change.
   const [round, setRound] = useState(0);
+  const refresh = useCallback(() => setRound((n) => n + 1), []);
+  useOnCloudChange(refresh);
+  const [read, setRead] = useState(false);
 
   const ask = useCallback(
     async <T,>(call: (c: AccountClient, t: SessionToken) => Promise<T>, put: (v: T) => void) => {
@@ -76,9 +101,12 @@ export function useCloud(flagged: boolean | null): Cloud {
   useEffect(() => {
     if (!session?.signedIn || !flagged) return;
     let live = true;
-    const read = () => void ask((c, t) => c.cloudMachines(t), (v) => live && setMachines(v));
-    read();
-    const every = setInterval(read, starting ? 5_000 : 30_000);
+    const again = async () => {
+      await ask((c, t) => c.cloudMachines(t), (v) => live && setMachines(v));
+      if (live) setRead(true);
+    };
+    void again();
+    const every = setInterval(again, starting ? 5_000 : 30_000);
     return () => {
       live = false;
       clearInterval(every);
@@ -108,13 +136,13 @@ export function useCloud(flagged: boolean | null): Cloud {
         return false;
       } finally {
         // Refused or not, another device may have changed the list meanwhile.
-        setRound((n) => n + 1);
+        for (const again of watching) again();
       }
     },
     [session, changed],
   );
 
-  return { flagged, access, machines, usage, act };
+  return { flagged, access, machines, usage, read, refresh, act };
 }
 
 /** The request for access, with an optional reason for the reviewer. Asking agrees to `terms`, the version the service named. */
@@ -163,65 +191,15 @@ function AskForm({ cloud, terms }: { cloud: Cloud; terms?: string }) {
   );
 }
 
-/** How long one task may run before `m` sleeps; the plan's default is marked until the owner chooses. */
-function RunLimit({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
-  const value = m.run_limit_minutes;
-  const [busy, setBusy] = useState(false);
-  if (value === undefined) return null;
-  // A plan's default can be a length the owner cannot choose: it gets its own row while it holds.
-  const choices = m.run_limit_default && !RUN_LIMITS.includes(value) ? [value, ...RUN_LIMITS] : RUN_LIMITS;
-  const set = async (n: number | null) => {
-    setBusy(true);
-    await cloud.act((c, t) => c.setRunLimit(t, m.label, n));
-    setBusy(false);
-  };
-  return (
-    <Group label={`${m.name} sleeps after`}>
-      {choices.map((n) => (
-        <Row
-          key={String(n)}
-          title={`${limitLabel(n)}${n === value && m.run_limit_default ? " (plan default)" : ""}`}
-          detail={n === value && n === null ? NO_LIMIT_TEXT : undefined}
-          selected={n === value}
-          disabled={busy}
-          onPress={() => n !== value && void set(n)}
-        />
-      ))}
-    </Group>
-  );
-}
-
 function MachineRow({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
-  const theme = useTheme();
-  const [busy, setBusy] = useState<"" | "wake" | "sleep" | "remove">("");
-  const run = async (action: "wake" | "sleep" | "remove") => {
-    setBusy(action);
-    await cloud.act((c, t) => c.cloudAction(t, m.label, action));
-    setBusy("");
-  };
-  const remove = () =>
-    ask(cloudRemoveQuestion(m.name), undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Remove", style: "destructive", onPress: () => void run("remove") },
-    ]);
-  // A stop the operator or the allowance made is lifted only there: waking would be refused.
-  const canWake = !m.running && (m.stopped === null || m.stopped === "task_cap");
-  const detail = [machineLine(m, cloud.usage), diskLine(m)].filter(Boolean).join("\n");
+  const router = useRouter();
   return (
     <Row
       icon="server-stack01"
       title={m.name}
-      detail={detail}
-      trailing={
-        <View style={{ gap: theme.space.xs, alignItems: "flex-end" }}>
-          {m.running ? (
-            <Button label={busy === "sleep" ? "Stopping…" : "Stop"} accessibilityLabel={`Stop ${m.name}`} kind="outline" small disabled={!!busy} onPress={() => void run("sleep")} />
-          ) : canWake ? (
-            <Button label={busy === "wake" ? "Waking…" : "Wake"} accessibilityLabel={`Wake ${m.name}`} kind="outline" small disabled={!!busy} onPress={() => void run("wake")} />
-          ) : null}
-          <Button label="Remove" accessibilityLabel={`Remove ${m.name}`} kind="ghost" small disabled={!!busy} onPress={remove} />
-        </View>
-      }
+      detail={[machineLine(m, cloud.usage), diskLine(m)].filter(Boolean).join("\n")}
+      chevron
+      onPress={() => router.push({ pathname: "/computers/[label]", params: { label: m.label } })}
     />
   );
 }
@@ -250,7 +228,6 @@ export function CloudGroup({ cloud }: { cloud: Cloud }) {
     setMaking(false);
   };
   return (
-    <>
       <Group label="Cloud">
         {list.map((m) => (
           <MachineRow key={m.label} m={m} cloud={cloud} />
@@ -265,9 +242,5 @@ export function CloudGroup({ cloud }: { cloud: Cloud }) {
         ) : null}
         {u ? <Row icon="gauge" title={usageLine(u)} detail={u.message ?? undefined} /> : null}
       </Group>
-      {list.map((m) => (
-        <RunLimit key={m.label} m={m} cloud={cloud} />
-      ))}
-    </>
   );
 }

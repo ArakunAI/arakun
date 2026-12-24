@@ -11,7 +11,8 @@ import type { Request, Send } from "./client";
 export const overNetwork: Send = async (r: Request) => {
   // A timer, not AbortSignal.timeout, which not every engine has.
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(new Error("no answer in 30 seconds")), 30_000);
+  const wait = r.wait ?? 30_000;
+  const timer = setTimeout(() => abort.abort(new Error(`no answer in ${wait / 1000} seconds`)), wait);
   try {
     const res = await fetch(r.url, {
       method: r.method,

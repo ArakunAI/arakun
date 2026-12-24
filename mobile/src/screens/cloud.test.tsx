@@ -12,7 +12,8 @@ import { CloudGroup, useCloud } from "./CloudGroup";
 import { Computers } from "./Computers";
 import { testAccount } from "./test-account";
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ canGoBack: () => true, back: jest.fn(), replace: jest.fn() }) }));
+const mockRouter = { canGoBack: () => true, back: jest.fn(), replace: jest.fn(), push: jest.fn() };
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 
 let access: Access;
 let machines: CloudMachine[];
@@ -50,11 +51,6 @@ function host(r: Request): [number, string] {
       const made = cloud({ snapshot: false });
       machines = [...machines, made];
       return json(201, made);
-    }
-    const limit = /^\/cloud\/machines\/([^/]+)\/run-limit$/.exec(path);
-    if (limit) {
-      machines = machines.map((m) => (m.label === limit[1] ? { ...m, run_limit_minutes: body.minutes, run_limit_default: false } : m));
-      return json(200, machines.find((m) => m.label === limit[1]));
     }
     return [204, ""];
   }
@@ -180,9 +176,6 @@ describe("the environments", () => {
     await mount(true);
     expect(screen.getByText("Builder")).toBeTruthy();
     expect(screen.getByText("2 of 3 made. They share this month's hours.")).toBeTruthy();
-    // Each environment has its own buttons, named for it.
-    expect(screen.getByRole("button", { name: "Remove Cloud 2" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove Builder" })).toBeTruthy();
     await press("Make another");
     expect(sent).toEqual([{ path: "/cloud/machines", method: "POST", body: {} }]);
   });
@@ -207,43 +200,12 @@ describe("the environments", () => {
     expect(screen.queryByRole("button", { name: "Make another" })).toBeNull();
   });
 
-  it("wakes one stopped at the task cap, and says why it stopped", async () => {
+  it("opens each on a screen of its own, and says why it stopped", async () => {
     machines = [cloud({ stopped: "task_cap" })];
     await mount(true);
-    expect(screen.getByText(/^Stopped after 2 hours, the most one task may run\. Wake it to go on\./)).toBeTruthy();
-    await press("Wake Cloud");
-    expect(sent).toEqual([{ path: "/cloud/machines/abcdefghijklmnop/wake", method: "POST", body: undefined }]);
-  });
-
-  it("offers no wake while the month's hours are used, and says the service's reason", async () => {
-    const message = "This account used its 20 hours of cloud time for this month.";
-    machines = [cloud({ stopped: "allowance_used" })];
-    usage = { ...usage!, used_ms: usage!.allowance_ms, left_ms: 0, stopped: "allowance_used", message };
-    await mount(true);
-    expect(screen.getAllByText(new RegExp(message)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Wake Cloud" })).toBeNull();
-    expect(screen.getByText("0 minutes of 20 hours left this month")).toBeTruthy();
-  });
-
-  it("says the service's reason when a stop fails", async () => {
-    machines = [cloud({ running: true })];
-    answer = [404, { error: "no such cloud machine" }];
-    await mount(true);
-    await press("Stop Cloud");
-    expect(lastToast()).toBe("no such cloud machine");
-  });
-
-  it("removes one after asking", async () => {
-    const alert = jest.spyOn(Alert, "alert");
-    machines = [cloud()];
-    await mount(true);
-    await press("Remove Cloud");
-    expect(alert).toHaveBeenCalledWith("Remove Cloud? Its files and sessions go with it.", undefined, expect.any(Array));
-    const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
-    await act(async () => buttons.find((b) => b.text === "Remove")!.onPress!());
-    await settle();
-    expect(sent).toEqual([{ path: "/cloud/machines/abcdefghijklmnop", method: "DELETE", body: undefined }]);
-    alert.mockRestore();
+    await press(/^Cloud, Stopped after 2 hours, the most one task may run\. Wake it to go on\./);
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/computers/[label]", params: { label: "abcdefghijklmnop" } });
+    expect(sent).toEqual([]);
   });
 
   it("shows nothing where cloud environments are not set up", async () => {
@@ -279,74 +241,12 @@ describe("on the Computers screen", () => {
     await show();
     expect(screen.getByText(/^Cloud environment · /)).toBeTruthy();
     await press("Edit computers");
-    // The row in the list, then the one in the Cloud group: the first is the computer's.
-    await fireEvent.press(screen.getAllByRole("button", { name: "Remove Cloud" })[0]);
+    await press("Remove Cloud");
     expect(alert).toHaveBeenCalledWith("Remove Cloud? Its files and sessions go with it.", undefined, expect.any(Array));
     const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
     await act(async () => buttons.find((b) => b.text === "Remove")!.onPress!());
     await settle();
     expect(sent).toEqual([{ path: "/cloud/machines/abcdefghijklmnop", method: "DELETE", body: undefined }]);
     alert.mockRestore();
-  });
-
-  describe("run limit", () => {
-    const env = (over: Partial<CloudMachine> = {}) => cloud({ running: true, run_limit_minutes: 120, run_limit_default: true, ...over });
-    const row = (name: string) => screen.getByRole("button", { name });
-
-    beforeEach(() => {
-      computers = [server];
-      usage = { month: "2026-11", used_ms: 0, allowance_ms: 72e6, left_ms: 72e6, task_cap_ms: 72e5, stopped: null, message: null };
-    });
-
-    it("marks the plan's default until the owner picks, then shows what the service answers", async () => {
-      machines = [env()];
-      await show();
-      expect(screen.getByRole("header", { name: "Cloud sleeps after" })).toBeTruthy();
-      expect(row("2 h (plan default)")).toBeSelected();
-      for (const name of ["1 h", "4 h", "8 h", "No limit"]) expect(row(name)).not.toBeSelected();
-      await press("8 h");
-      expect(sent).toEqual([{ path: "/cloud/machines/abcdefghijklmnop/run-limit", method: "PUT", body: { minutes: 480 } }]);
-      expect(row("8 h")).toBeSelected();
-      // Chosen now: no row says it is the plan's.
-      expect(screen.queryByText(/plan default/)).toBeNull();
-    });
-
-    it("warns while no limit is chosen", async () => {
-      machines = [env({ run_limit_minutes: 240, run_limit_default: false })];
-      await show();
-      expect(screen.queryByText("An agent that gets stuck can use all of this month's hours.")).toBeNull();
-      await press("No limit");
-      expect(sent.map((s) => s.body)).toEqual([{ minutes: null }]);
-      expect(screen.getByText("An agent that gets stuck can use all of this month's hours.")).toBeTruthy();
-    });
-
-    it("gives a plan default the owner cannot choose its own row", async () => {
-      machines = [env({ run_limit_minutes: 45 })];
-      await show();
-      expect(row("45 min (plan default)")).toBeSelected();
-    });
-
-    it("says the service's reason when the change is refused, and keeps the old choice", async () => {
-      machines = [env({ run_limit_minutes: 60, run_limit_default: false })];
-      answer = [400, { error: "expected a run limit" }];
-      await show();
-      await press("4 h");
-      expect(lastToast()).toBe("expected a run limit");
-      expect(row("1 h")).toBeSelected();
-    });
-
-    it("explains a stop at the task cap with the machine's run limit, not the plan's", async () => {
-      machines = [env({ running: false, stopped: "task_cap", run_limit_minutes: 240, run_limit_default: false })];
-      await show();
-      // The plan's cap in /cloud/usage is 2 hours; the machine's own is 4.
-      expect(screen.getByText(/^Stopped after 4 hours, the most one task may run\. Wake it to go on\./)).toBeTruthy();
-    });
-
-    it("leaves the choice out for a service from before the run limit", async () => {
-      machines = [env({ run_limit_minutes: undefined, run_limit_default: undefined })];
-      await show();
-      expect(screen.getByText("Awake")).toBeTruthy();
-      expect(screen.queryByRole("header", { name: "Cloud sleeps after" })).toBeNull();
-    });
   });
 });

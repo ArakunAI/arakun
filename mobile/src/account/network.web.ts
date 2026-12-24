@@ -12,7 +12,8 @@ export const overNetwork: Send = async (r: Request) => {
   const headers = { ...r.headers };
   delete headers.Authorization;
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(new Error("no answer in 30 seconds")), 30_000);
+  const wait = r.wait ?? 30_000;
+  const timer = setTimeout(() => abort.abort(new Error(`no answer in ${wait / 1000} seconds`)), wait);
   try {
     const res = await fetch(url.href, {
       method: r.method,
