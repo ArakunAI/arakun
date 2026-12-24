@@ -171,10 +171,11 @@ const POINTER_CHECK: Duration = Duration::from_millis(100);
 const DRAG_EVERY: Duration = Duration::from_millis(8);
 #[cfg(windows)]
 const DRAG_FROM: i32 = 6;
-/// How often the island checks it is still where it belongs: a screen may have
-/// gone, or the place been reset in Settings.
+/// How often the island checks it is still where it belongs, since a screen may
+/// have gone or the place been reset in Settings, and whether an app is full
+/// screen there.
 #[cfg(windows)]
-const HOME_EVERY: Duration = Duration::from_secs(1);
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// How long a hiding island stays out after the last thing that called it
 /// out, so two calls in a row don't blink it.
@@ -1468,6 +1469,8 @@ pub struct Island {
     peek: bool,
     /// The right-click menu is open. A card waits until it closes.
     menu: bool,
+    /// An app is full screen here (Windows): the island and its cards wait.
+    covered: bool,
     pinned: bool,
     view: View,
     prev: Option<(View, Instant)>,
@@ -1542,7 +1545,9 @@ impl Island {
                 let alive = this.update(cx, |island, cx| {
                     // A card waits while it is really hovered; one that just
                     // sits under a resting pointer times out as usual.
-                    let hold = island.hovered && (island.card.is_none() || island.card_is_hot());
+                    // Under a full screen app nobody has seen it yet.
+                    let hold = island.covered
+                        || island.hovered && (island.card.is_none() || island.card_is_hot());
                     if island.alerts.tick(Instant::now(), hold) {
                         cx.emit(IslandEvent::Dismissed);
                     }
@@ -1565,10 +1570,11 @@ impl Island {
         #[cfg(windows)]
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(HOME_EVERY).await;
+                cx.background_executor().timer(LOOK_EVERY).await;
                 let alive = this.update(cx, |island, cx| {
                     if !island.dragged {
                         island.go_home(cx);
+                        island.look_for_full_screen(cx);
                     }
                 });
                 if alive.is_err() {
@@ -1601,6 +1607,7 @@ impl Island {
             leaving: 0,
             peek: true,
             menu: false,
+            covered: false,
             pinned: false,
             view,
             prev: None,
@@ -1703,7 +1710,7 @@ impl Island {
     /// already asleep with no timed alerts so the background loop parks at zero wakeups.
     fn next_tick_wait(&self) -> Option<Duration> {
         let now = Instant::now();
-        let hold = self.hovered && (self.card.is_none() || self.card_is_hot());
+        let hold = self.covered || self.hovered && (self.card.is_none() || self.card_is_hot());
         let alert_wait = self.alerts.next_deadline(now, hold);
         let sleep_wait = if self.feed.rows.iter().any(|r| r.status.active()) {
             None
@@ -1879,7 +1886,7 @@ impl Island {
             self.small.update(cx, |m, _| m.set_mood(mood));
         }
         let now = Instant::now();
-        let out = self.presence.out(self.show, self.calling(now), now);
+        let out = self.presence.out(self.show, self.calling(now), now) && !self.covered;
         if out != self.out {
             self.out = out;
             cx.notify();
@@ -1897,7 +1904,7 @@ impl Island {
         let want = self
             .alerts
             .front()
-            .filter(|_| self.phase == Phase::Alert && !self.pinned && !self.menu)
+            .filter(|_| self.phase == Phase::Alert && !self.pinned && !self.menu && !self.covered)
             .map(|(seq, a)| (seq, a.clone()));
         match &mut self.card {
             Some(card) => {
@@ -2256,6 +2263,20 @@ impl Island {
             }
         })
         .detach();
+    }
+
+    #[cfg(windows)]
+    fn look_for_full_screen(&mut self, cx: &mut Context<Self>) {
+        let covered =
+            crate::settings::island_hides_full_screen() && self.window.is_some_and(win::covered);
+        if self.covered != covered {
+            self.covered = covered;
+            if covered {
+                self.set_menu(false, cx);
+            }
+            self.refresh(cx);
+            cx.notify();
+        }
     }
 
     /// The button went down on the island: it follows the pointer until the

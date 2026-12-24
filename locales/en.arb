@@ -8051,6 +8051,18 @@
   "@settings-island-place-reset": {
     "description": "Settings › General › Dynamic Island › Island position: the button that puts the island back at the top center of the main screen."
   },
+  "settings-row-island-full-screen-title": "Hide the island in full screen",
+  "@settings-row-island-full-screen-title": {
+    "description": "Settings › General › Dynamic Island: a switch, on Windows only."
+  },
+  "settings-row-island-full-screen-description": "While an app is full screen on the island's screen. What came up meanwhile shows after.",
+  "@settings-row-island-full-screen-description": {
+    "description": "Settings › General › Dynamic Island: what the switch does."
+  },
+  "settings-row-island-full-screen-keywords": "fullscreen game video movie presentation",
+  "@settings-row-island-full-screen-keywords": {
+    "description": "Settings search: more words that find Hide the island in full screen, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-row-island-stays-title": "Keep the island after Arakun closes",
   "@settings-row-island-stays-title": {
     "description": "Settings › General › Dynamic Island: a switch, on Windows only."

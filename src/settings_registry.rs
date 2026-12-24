@@ -252,6 +252,7 @@ pub enum Id {
     Island,
     IslandStays,
     IslandPlace,
+    IslandFullScreen,
     Background,
     SidebarViews,
     Notifications,
@@ -384,7 +385,7 @@ impl Entry {
     pub fn available(&self) -> bool {
         match self.id {
             Id::Background => cfg!(target_os = "linux"),
-            Id::IslandStays | Id::IslandPlace => cfg!(windows),
+            Id::IslandStays | Id::IslandPlace | Id::IslandFullScreen => cfg!(windows),
             // Windows has no agent sandbox; the row only says so.
             _ => true,
         }
@@ -547,6 +548,19 @@ pub static ALL: &[Entry] = &[
         card: Text::Key("settings-row-island-title"),
         keywords: Text::Key("settings-row-island-place-keywords"),
         switch: None,
+    },
+    Entry {
+        id: Id::IslandFullScreen,
+        key: "set-island-full-screen",
+        label: Text::Key("settings-row-island-full-screen-title"),
+        hint: Text::Key("settings-row-island-full-screen-description"),
+        section: S::General,
+        card: Text::Key("settings-row-island-title"),
+        keywords: Text::Key("settings-row-island-full-screen-keywords"),
+        switch: sw(
+            crate::settings::island_hides_full_screen,
+            crate::settings::set_island_hides_full_screen,
+        ),
     },
     Entry {
         id: Id::Background,
