@@ -723,6 +723,9 @@ mod tests {
         let slot = Arc::new(Mutex::new(Slot::default()));
         let shared = slot.clone();
         std::thread::spawn(move || work("f".into(), jobs, shared, done));
+        // wanted before the load, which draws it: the worker looks at the slot after every
+        // job, so a change while one is under way can draw twice
+        slot.lock().unwrap().want = Some(want(1, 0.5, true));
         tx.send(Job::Load {
             rev: 1,
             source: Arc::from(crate::canvas::scene::TEMPLATE),
@@ -732,6 +735,10 @@ mod tests {
             Done::Loaded { rev: 1, result, .. } => assert_eq!(result.unwrap().0, 3.),
             _ => panic!("expected Loaded"),
         }
+        // a playing one draws the moment it is drawn at, and needs no repaint
+        assert!(matches!(wait(&mut rx), Done::Drawn { repaint: false, .. }));
+        let (k, _) = slot.lock().unwrap().out.take().expect("a drawing");
+        assert!(k.secs >= 0.5);
         slot.lock().unwrap().want = Some(want(1, 0.5, false));
         tx.send(Job::Wake).unwrap();
         assert!(matches!(
@@ -746,14 +753,8 @@ mod tests {
         assert_eq!(k.secs, 0.5);
         let s = img.size(0);
         assert_eq!((s.width.0, s.height.0), (200, 100));
-        // a still scene asked for the same again draws nothing
+        // a still scene asked for the same again draws nothing: the next answer is the load's
         tx.send(Job::Wake).unwrap();
-        // a playing one draws the moment it is drawn at, and needs no repaint
-        slot.lock().unwrap().want = Some(want(1, 0.5, true));
-        tx.send(Job::Wake).unwrap();
-        assert!(matches!(wait(&mut rx), Done::Drawn { repaint: false, .. }));
-        let (k, _) = slot.lock().unwrap().out.take().expect("a drawing");
-        assert!(k.secs >= 0.5);
         // a broken source is an error, and nothing draws for it
         tx.send(Job::Load {
             rev: 2,
