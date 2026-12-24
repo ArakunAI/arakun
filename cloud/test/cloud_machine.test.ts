@@ -43,6 +43,7 @@ import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
+import type { CheckpointState } from "../src/cloud_checkpoints";
 import { R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy";
 import { asMachine, CloudEgress, hostsOf, MIN_SERVER, noteHost, startCommand, sweepHosts, trustsStore } from "../src/cloud_egress";
 import { SandboxBackupError } from "@cloudflare/sandbox";
@@ -2049,14 +2050,20 @@ class FakeCopies implements Copies {
   failRestore: unknown = null;
   /// Runs while a save waits.
   onSave: ((signal: AbortSignal) => Promise<void>) | null = null;
+  /// The next save is of a machine that stays awake.
+  awake = false;
+  adopted: { from: string; label: string; copy: Copy }[] = [];
   constructor(private readonly box: FakeBox) {}
 
+  async adopt(from: string, label: string, copy: Copy): Promise<void> {
+    this.adopted.push({ from, label, copy });
+  }
   async route(): Promise<void> {
     this.box.intercepts.push({ host: "copies", binding: null as unknown as Fetcher, startsBefore: this.box.starts.length });
   }
   async save(_box: unknown, _label: string, signal: AbortSignal): Promise<Copy> {
     // The sign-ins and the agents are gone by now, and nothing is snapshotted yet.
-    expect(this.box.execs.at(-1)!.cmd).toEqual([MODEL_ENV, "forget"]);
+    if (!this.awake) expect(this.box.execs.at(-1)!.cmd).toEqual([MODEL_ENV, "forget"]);
     await this.onSave?.(signal);
     const copy = copyOf(`save-${this.saved.length + 1}`);
     this.saved.push(copy);
@@ -2206,6 +2213,195 @@ describe("the copy of a machine's files", () => {
     expect(await keys()).toEqual([`${made.label}/kept-home.tar.zst`, `${made.label}/kept-work.tar.zst`]);
     expect((await call("DELETE", `/cloud/machines/${made.label}`, as(who.session))).status).toBe(204);
     expect(await keys()).toEqual([]);
+  });
+});
+
+describe("a checkpoint", () => {
+  const point = (made: CheckpointState | string): CheckpointState => {
+    if (typeof made === "string") throw new Error(made);
+    return made;
+  };
+
+  it("of a machine that sleeps is the copy its sleep saved, and stays through later sleeps", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life) => {
+      expect(await life.checkpoint("early")).toBe("no_files");
+      await life.wake();
+      await life.sleep("test");
+      const made = point(await life.checkpoint("one"));
+      expect(made).toMatchObject({ name: "one", at: copies.saved[0]!.at, size: 20 });
+      expect(copies.saved).toHaveLength(1);
+      await life.wake();
+      await life.sleep("test");
+      expect(copies.swept.at(-1)).toEqual([copies.saved[1], copies.saved[0]]);
+      expect(await life.checkpoints()).toEqual({ checkpoints: [made], max: 5 });
+      expect(await life.removeCheckpoint(made.id)).toBe(true);
+      expect(copies.swept.at(-1)).toEqual([copies.saved[1]]);
+      expect(await life.removeCheckpoint(made.id)).toBe(false);
+    }, undefined, copies);
+  });
+
+  it("of a machine that is awake saves a copy, but not while an agent works or it installs", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      expect(await life.checkpoint("one")).toBe("starting");
+      await storage.delete("first_start");
+      box.status = statusText(1, 1, 1);
+      expect(await life.checkpoint("one")).toBe("working");
+      box.status = statusText(0, 0, 1);
+      copies.awake = true;
+      expect(point(await life.checkpoint("one")).at).toBe(copies.saved[0]!.at);
+      expect(box.running).toBe(true);
+      copies.onSave = () => Promise.reject(new Error("R2 is down"));
+      expect(await life.checkpoint("two")).toBe("failed");
+      expect((await life.checkpoints())!.checkpoints).toHaveLength(1);
+    }, undefined, copies);
+  });
+
+  it("holds up a sleep until it is saved, so the sleep does not remove it", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await storage.delete("first_start");
+      copies.awake = true;
+      let go!: () => void;
+      const began = new Promise<void>((started) => {
+        copies.onSave = () => new Promise((r) => { go = r; started(); });
+      });
+      const made = life.checkpoint("one");
+      await began;
+      const slept = life.sleep("test");
+      expect(box.execs.some((e) => e.cmd[1] === "forget")).toBe(false);
+      copies.onSave = null;
+      go();
+      point(await made);
+      await slept;
+      expect(copies.swept.at(-1)).toEqual([copies.saved[1], copies.saved[0]]);
+    }, undefined, copies);
+  });
+
+  it("is refused when only the snapshot has the latest files, and past the plan's count", async () => {
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudCheckpoints: 1 } }));
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      await life.sleep("test");
+      point(await life.checkpoint("one"));
+      expect(await life.checkpoint("two")).toBe("full");
+      const [first] = (await life.checkpoints())!.checkpoints;
+      await life.removeCheckpoint(first!.id);
+      copies.onSave = () => Promise.reject(new Error("R2 is down"));
+      await new Promise((r) => setTimeout(r, 2));
+      await life.wake();
+      await life.sleep("test");
+      expect(await life.checkpoint("two")).toBe("not_saved");
+    }, undefined, copies);
+    await env.CONFIG.delete("plans");
+  });
+
+  it("is restored on a start from the image, and the files before stay to go back to", async () => {
+    const m = await machineOf(await owner());
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    await withLife(m, box, async (life, storage) => {
+      await life.wake();
+      await life.sleep("test");
+      const one = point(await life.checkpoint("one"));
+      await new Promise((r) => setTimeout(r, 2));
+      await life.wake();
+      await storage.delete("first_start");
+      expect(await life.restore("00000000-0000-0000-0000-000000000000")).toBe("not_found");
+      box.status = statusText(1, 1, 1);
+      expect(await life.restore(one.id)).toBe("working");
+      expect(box.running).toBe(true);
+      box.status = statusText(0, 0, 0);
+      // A device knocks while it restores: it waits, and gets the checkpoint.
+      const restored = life.restore(one.id);
+      const woke = life.wake();
+      expect(await restored).toMatchObject({ running: false, snapshot: false, copy_at: one.at });
+      expect(await woke).toBe("running");
+      expect(box.starts.at(-1)).toMatchObject({ image: box.images[IMAGE], entrypoint: startCommand(false, true) });
+      expect(copies.restored).toEqual([copies.saved[0]]);
+      const list = (await life.checkpoints())!.checkpoints;
+      expect(list.map((p) => [p.name, p.at])).toEqual([["one", one.at], [null, copies.saved[1]!.at]]);
+      // Back again: the one without a name is replaced, not added to.
+      await storage.delete("first_start");
+      await new Promise((r) => setTimeout(r, 2));
+      await life.restore(list[1]!.id);
+      expect((await life.checkpoints())!.checkpoints.map((p) => p.at)).toEqual([one.at, copies.saved[2]!.at]);
+      expect((await life.state())!.copy_at).toBe(copies.saved[1]!.at);
+    }, undefined, copies);
+  });
+
+  it("makes another machine with its files and hosts, and no key", async () => {
+    const who = await owner();
+    const [first, second] = [await machineOf(who), await machineOf(who, "Fork")];
+    const box = new FakeBox();
+    const copies = new FakeCopies(box);
+    const fork = await withLife(first, box, async (life) => {
+      await life.wake();
+      await life.sleep("test");
+      await life.setAllowedHosts(["example.com"]);
+      await life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: "sk-ant-test" } } as unknown as Parameters<MachineLife["setModel"]>[1]);
+      const one = point(await life.checkpoint("one"));
+      return life.forkOf(one.id);
+    }, undefined, copies);
+    expect(fork).toEqual({ label: first.label, copy: copies.saved[0], hosts: ["example.com"] });
+    const other = new FakeBox();
+    const theirs = new FakeCopies(other);
+    const ns = env.CLOUD_MACHINE!;
+    await runInDurableObject(ns.get(ns.idFromName(second.label)), async (_i, state) => {
+      const life = new MachineLife(state.storage, other, env, undefined, theirs);
+      await life.create(second, fork!);
+      await life.wake();
+      expect(theirs.adopted).toEqual([{ from: first.label, label: second.label, copy: copies.saved[0] }]);
+      expect(theirs.restored).toEqual([copies.saved[0]]);
+      expect(other.starts[0]!.env).toMatchObject({ ARAKUN_CLOUD_IDENTITY: second.identity, ARAKUN_CLOUD_NAME: "Fork" });
+      expect((await life.allowedHosts())!.hosts).toEqual(["example.com"]);
+      expect(await life.model()).toEqual([]);
+      await life.sleep("test");
+      await life.wake();
+      expect(theirs.adopted).toHaveLength(1);
+    });
+  });
+
+  it("copies the files in the bucket, and goes on where a try stopped", async () => {
+    const bucket = env.COPIES!;
+    const r2 = new R2Copies(() => { throw new Error("not used"); }, bucket);
+    const copy = copyOf("fork");
+    await bucket.put("aaaaaaaaaaaaaaaa/fork-work.tar.zst", "0123456789", { customMetadata: { name: "work" } });
+    await expect(r2.adopt("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", copy)).rejects.toThrow("the home folder of the checkpoint is gone");
+    await bucket.put("aaaaaaaaaaaaaaaa/fork-home.tar.zst", "9876543210");
+    await r2.adopt("aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb", copy);
+    expect((await bucket.head("bbbbbbbbbbbbbbbb/fork-work.tar.zst"))!.customMetadata).toEqual({ name: "work" });
+    expect(await (await bucket.get("bbbbbbbbbbbbbbbb/fork-home.tar.zst"))!.text()).toBe("9876543210");
+    await r2.sweep("aaaaaaaaaaaaaaaa", []);
+    await r2.sweep("bbbbbbbbbbbbbbbb", []);
+  });
+
+  it("has routes for its owner only", async () => {
+    const [who, other] = [await owner(), await owner()];
+    const { label } = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+    const at = `/cloud/machines/${label}/checkpoints`;
+    const id = "00000000-0000-0000-0000-000000000000";
+    expect(await (await call("GET", at, as(who.session))).json()).toEqual({ checkpoints: [], max: 5 });
+    expect((await call("GET", at, as(other.session))).status).toBe(404);
+    expect((await post(at, who.session, { name: " " })).status).toBe(400);
+    expect((await call("DELETE", `${at}/${id}`, as(who.session))).status).toBe(404);
+    expect((await call("POST", `${at}/${id}/restore`, as(who.session))).status).toBe(404);
+    const fork = (session: string, from: unknown) => post("/cloud/machines", session, { from });
+    expect((await fork(who.session, { label })).status).toBe(400);
+    expect((await fork(who.session, { label, checkpoint: id })).status).toBe(404);
+    expect((await fork(other.session, { label, checkpoint: id })).status).toBe(404);
   });
 });
 

@@ -89,6 +89,8 @@ export interface Copies {
   restore(box: Container, label: string, copy: Copy, signal: AbortSignal): Promise<void>;
   /// Routes the container's copies, before a handler for all of its HTTP does.
   route(box: Container, label: string): Promise<void>;
+  /// Copies another machine's copy to this one.
+  adopt(from: string, label: string, copy: Copy): Promise<void>;
   /// Removes the machine's objects, except those of the copies in `keep`.
   sweep(label: string, keep: Copy[]): Promise<void>;
 }
@@ -157,11 +159,26 @@ export class R2Copies implements Copies {
     await run(box, ["find", FOLDERS.work.dir, "-type", "d", "-group", "work", "-exec", "chmod", "g+s", "{}", "+"], signal);
   }
 
+  async adopt(from: string, label: string, copy: Copy): Promise<void> {
+    for (const name of NAMES) {
+      const { id, size } = copy.folders[name];
+      const to = keyOf(label, id);
+      // There from a try that stopped halfway.
+      if ((await this.bucket.head(to))?.size === size) continue;
+      const found = await this.bucket.get(keyOf(from, id));
+      if (!found) throw new Error(`the ${name} folder of the checkpoint is gone`);
+      await this.bucket.put(to, found.body, { customMetadata: found.customMetadata, httpMetadata: found.httpMetadata });
+    }
+  }
+
   async sweep(label: string, keep: Copy[]): Promise<void> {
-    const kept = new Set(keep.flatMap((c) => NAMES.map((n) => `${label}/${c.folders[n].id}.tar.zst`)));
+    const kept = new Set(keep.flatMap((c) => NAMES.map((n) => keyOf(label, c.folders[n].id))));
     await removeAll(this.bucket, `${label}/`, (key) => !kept.has(key));
   }
 }
+
+/// Where `DirectoryBackup` keeps a folder.
+const keyOf = (label: string, id: string) => `${label}/${id}.tar.zst`;
 
 /// Removes the objects under `prefix` that `drop` picks.
 async function removeAll(bucket: R2Bucket, prefix: string, drop: (key: string) => boolean): Promise<void> {

@@ -292,6 +292,10 @@ machines; GitHub signs you in.
   are the folders a tool makes again, such as `node_modules`, and the places where
   tools keep sign-ins and keys in the home folder. A secret in a file of your project,
   such as `.env`, is in the copy. Kept until you remove the cloud environment.
+- **Checkpoints:** a copy of the same files that you keep under a name, and the one
+  Arakun keeps of the files from before your last restore. Kept until you remove the
+  checkpoint or the cloud environment. A cloud environment made from a checkpoint has a
+  copy of its own.
 - **Model credentials:** an API key you give is kept encrypted, and no route gives
   it back. An Anthropic or OpenAI key stays out of the cloud environment: Arakun's
   server adds it to requests on their way to that provider. Bedrock and Vertex

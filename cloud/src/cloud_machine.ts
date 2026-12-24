@@ -89,6 +89,7 @@ import {
 } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { ALWAYS } from "./cloud_hosts";
+import { stateOf, type Checkpoint, type CheckpointList, type CheckpointRefused, type CheckpointState, type Fork } from "./cloud_checkpoints";
 import { asleep, closed, inward, OPEN_PATH, opened, outward, PREVIEW_COOKIE, previewOf, Previews, silent } from "./cloud_preview";
 import { hostsFor, modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
@@ -605,6 +606,13 @@ export class MachineLife {
   private sleeping: Promise<boolean> | null = null;
   /// Stops the save of a copy that runs.
   private copying: AbortController | null = null;
+  /// Work on the checkpoints, one at a time.
+  private queue: Promise<unknown> = Promise.resolve();
+  /// The checkpoint work that a sleep waits for: it reads the disk, or
+  /// removes copies while a sleep could save one.
+  private holding: { done: Promise<unknown>; stop: AbortController } | null = null;
+  /// The restore under way, which a wake waits for.
+  private restoring: Promise<unknown> | null = null;
   private readonly previews: Previews;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
@@ -627,9 +635,12 @@ export class MachineLife {
     return (await this.storage.get<MachineRecord>("machine")) ?? null;
   }
 
-  async create(m: MachineRecord): Promise<void> {
+  async create(m: MachineRecord, fork?: Fork): Promise<void> {
     if (await this.record()) throw new Error(`machine ${m.label} exists`);
     await this.storage.put("machine", m);
+    if (!fork) return;
+    await this.storage.put("fork", fork);
+    if (fork.hosts) await this.storage.put("only_hosts", fork.hosts);
   }
 
   async state(): Promise<MachineState | null> {
@@ -723,9 +734,11 @@ export class MachineLife {
     await this.storage.put("last_active", Date.now());
     // A wake during a sleep waits for the container to stop, then starts it
     // from the snapshot just taken; "running" now would be stopped under it.
-    while (this.sleeping) {
-      this.copying?.abort(new Error("woken"));
-      await this.sleeping.catch(() => undefined);
+    // One during a restore starts from the checkpoint, and lets the sleep save
+    // the files the restore keeps.
+    while (this.sleeping || this.restoring) {
+      if (!this.restoring) this.copying?.abort(new Error("woken"));
+      await (this.restoring ?? this.sleeping)!.catch(() => undefined);
     }
     if (this.box?.running) return "running";
     this.starting ??= this.boot(origin)
@@ -811,6 +824,12 @@ export class MachineLife {
     const closed = trustsStore(this.env.CLOUD_SERVER_VERSION);
     const vars = await startEnv(this.env, m, true, stored, owner, this.shut(closed));
     if (!vars) return "not_allowed";
+    const fork = this.copies && (await this.storage.get<Fork>("fork"));
+    if (fork) {
+      await this.copies!.adopt(fork.label, m.label, fork.copy);
+      await this.storage.put("copy", fork.copy);
+      await this.storage.delete("fork");
+    }
     await this.intercept(box, m, closed);
     // A new disk: what the update said about the one before is not about it.
     await this.storage.delete("server");
@@ -871,8 +890,7 @@ export class MachineLife {
     try {
       const copy = await this.copies.save(box, m.label, stop.signal);
       await this.storage.put("copy", copy);
-      const aside = await this.storage.get<Copy>("copy_aside");
-      await this.copies.sweep(m.label, aside ? [copy, aside] : [copy]);
+      await this.tidy(m);
       const size = Object.values(copy.folders).reduce((n, f) => n + f.size, 0);
       log.info("cloud machine: saved a copy", { label: m.label, size, ms: Date.now() - copy.at });
     } catch (e) {
@@ -882,6 +900,156 @@ export class MachineLife {
       clearTimeout(late);
       this.copying = null;
     }
+  }
+
+  /// Removes every copy that nothing needs any more.
+  private async tidy(m: MachineRecord): Promise<void> {
+    const [copy, aside, points] = await Promise.all([this.storage.get<Copy>("copy"), this.storage.get<Copy>("copy_aside"), this.points()]);
+    await this.copies!.sweep(m.label, [copy, aside, ...points.map((p) => p.copy)].filter((c) => c !== undefined));
+  }
+
+  private async points(): Promise<Checkpoint[]> {
+    return (await this.storage.get<Checkpoint[]>("checkpoints")) ?? [];
+  }
+
+  async checkpoints(): Promise<CheckpointList | null> {
+    const m = await this.record();
+    if (!m) return null;
+    return { checkpoints: (await this.points()).map(stateOf), max: await this.maxCheckpoints(m) };
+  }
+
+  private async maxCheckpoints(m: MachineRecord): Promise<number> {
+    const owner = await allowedOwner(this.env, m.githubId);
+    return (await planFor(this.env.CONFIG, owner?.plan ?? "free")).cloudCheckpoints;
+  }
+
+  /// Keeps the files as they are now under a name.
+  checkpoint(name: string): Promise<CheckpointState | CheckpointRefused> {
+    return this.alone((signal) => this.keep(name, signal));
+  }
+
+  private async keep(name: string, signal: AbortSignal): Promise<CheckpointState | CheckpointRefused> {
+    const m = await this.record();
+    if (!m) return "none";
+    if (!this.copies) return "not_set_up";
+    if ((await this.points()).filter((p) => p.name !== null).length >= (await this.maxCheckpoints(m))) return "full";
+    const box = this.box;
+    let copy: Copy;
+    if (box?.running) {
+      const busy = await this.busy(box);
+      if (busy) return busy;
+      try {
+        copy = await this.copies.save(box, m.label, AbortSignal.any([signal, AbortSignal.timeout(COPY_MS)]));
+      } catch (e) {
+        report("cloud machine: could not save a checkpoint", e, { label: m.label });
+        return "failed";
+      }
+      // Removed while it saved: nothing may be written any more.
+      if (!(await this.record())) return "none";
+    } else {
+      const now = await this.files();
+      if (typeof now === "string") return now;
+      copy = now;
+    }
+    const point: Checkpoint = { id: crypto.randomUUID(), name, copy };
+    await this.storage.put("checkpoints", [...(await this.points()), point]);
+    return stateOf(point);
+  }
+
+  /// Why the disk cannot be copied now, or null. A server that does not
+  /// answer is running no agent.
+  private async busy(box: Box): Promise<"working" | "starting" | null> {
+    if ((await this.storage.get<number>("first_start")) !== undefined) return "starting";
+    const read = await this.status(box);
+    if (read === null) return null;
+    const working = "turns" in read ? read.turns.some((t) => !t.waiting_on_you) : read.working > 0 || read.agentsBusy > 0;
+    return working ? "working" : null;
+  }
+
+  /// The copy that has the files of a machine that sleeps.
+  private async files(): Promise<Copy | "no_files" | "not_saved"> {
+    const [copy, snap, start] = await Promise.all([this.storage.get<Copy>("copy"), this.storage.get<Snap>("snap"), this.storage.get<LastStart>("last_start")]);
+    if (snap && !diskGone(snap.at, Date.now()) && !(copy && start && copy.at >= start.at)) return "not_saved";
+    return copy ?? "no_files";
+  }
+
+  removeCheckpoint(id: string): Promise<boolean> {
+    return this.alone(async () => {
+      const m = await this.record();
+      const points = await this.points();
+      if (!m || !points.some((p) => p.id === id)) return false;
+      await this.storage.put("checkpoints", points.filter((p) => p.id !== id));
+      try {
+        await this.tidy(m);
+      } catch (e) {
+        // The next sleep removes it.
+        report("cloud machine: could not remove a checkpoint's files", e, { label: m.label });
+      }
+      return true;
+    });
+  }
+
+  /// Puts the machine to sleep and makes its next start one from the image
+  /// with the checkpoint's files. The files it had are kept as the checkpoint
+  /// without a name, in place of the one of the restore before.
+  restore(id: string): Promise<MachineState | CheckpointRefused> {
+    return this.queued(() => {
+      const run = this.goBack(id);
+      this.restoring = run;
+      return run.finally(() => (this.restoring = null));
+    });
+  }
+
+  private async goBack(id: string): Promise<MachineState | CheckpointRefused> {
+    const m = await this.record();
+    if (!m) return "none";
+    if (!this.copies) return "not_set_up";
+    const target = (await this.points()).find((p) => p.id === id);
+    if (!target) return "not_found";
+    if (this.box?.running) {
+      const busy = await this.busy(this.box);
+      if (busy) return busy;
+      await this.sleep("restore");
+    }
+    const now = await this.files();
+    if (now === "not_saved") return now;
+    // Removed while it went to sleep.
+    if (!(await this.record())) return "none";
+    const named = (await this.points()).filter((p) => p.name !== null);
+    const before: Checkpoint[] = now === "no_files" ? [] : [{ id: crypto.randomUUID(), name: null, copy: now }];
+    await Promise.all([
+      this.storage.put({ checkpoints: [...named, ...before], copy: target.copy }),
+      this.storage.delete(["snap", "disk_gone", "restore_tries"]),
+    ]);
+    await this.disk(m, null);
+    return (await this.state())!;
+  }
+
+  /// What a machine made from a checkpoint needs of this one.
+  async forkOf(id: string): Promise<Fork | null> {
+    const m = await this.record();
+    const point = (await this.points()).find((p) => p.id === id);
+    return m && point ? { label: m.label, copy: point.copy, hosts: (await this.storage.get<string[]>("only_hosts")) ?? null } : null;
+  }
+
+  /// Runs after the checkpoint work before it, and after a start or a sleep.
+  private queued<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(async () => {
+      while (this.sleeping || this.starting) await (this.sleeping ?? this.starting)!.catch(() => undefined);
+      return work();
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /// The same, and a sleep waits for it.
+  private alone<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    return this.queued(() => {
+      const stop = new AbortController();
+      const run = work(stop.signal);
+      this.holding = { done: run, stop };
+      return run.finally(() => (this.holding = null));
+    });
   }
 
   /// Hands the container's github.com and api.github.com traffic to the
@@ -1257,6 +1425,7 @@ export class MachineLife {
   }
 
   private async sleepNow(reason: string): Promise<boolean> {
+    await this.holding?.done.catch(() => undefined);
     const box = this.box;
     const m = await this.record();
     if (!m) return false;
@@ -1340,6 +1509,7 @@ export class MachineLife {
     const m = await this.record();
     if (m) await endCloudSession(this.env, m.label);
     this.copying?.abort(new Error("removed"));
+    this.holding?.stop.abort(new Error("removed"));
     if (this.box?.running) await this.box.destroy("removed");
     try {
       if (m) await this.copies?.sweep(m.label, []);
@@ -1368,8 +1538,28 @@ export class CloudMachine extends DurableObject<Env> {
     if (c?.running) void ctx.blockConcurrencyWhile(() => c.setInactivityTimeout(BACKSTOP_MS));
   }
 
-  create(m: MachineRecord): Promise<void> {
-    return this.life.create(m);
+  create(m: MachineRecord, fork?: Fork): Promise<void> {
+    return this.life.create(m, fork);
+  }
+
+  checkpoints(): Promise<CheckpointList | null> {
+    return this.life.checkpoints();
+  }
+
+  checkpoint(name: string): Promise<CheckpointState | CheckpointRefused> {
+    return this.life.checkpoint(name);
+  }
+
+  removeCheckpoint(id: string): Promise<boolean> {
+    return this.life.removeCheckpoint(id);
+  }
+
+  restore(id: string): Promise<MachineState | CheckpointRefused> {
+    return this.life.restore(id);
+  }
+
+  forkOf(id: string): Promise<Fork | null> {
+    return this.life.forkOf(id);
   }
 
   state(): Promise<MachineState | null> {
