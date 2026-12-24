@@ -18,6 +18,22 @@ pub struct Affine {
 }
 
 impl Affine {
+    pub fn invert(&self) -> Option<Affine> {
+        let m = self;
+        let det = m.a * m.d - m.b * m.c;
+        if det.abs() < 1e-12 {
+            return None;
+        }
+        Some(Affine {
+            a: m.d / det,
+            b: -m.b / det,
+            c: -m.c / det,
+            d: m.a / det,
+            e: (m.c * m.f - m.d * m.e) / det,
+            f: (m.b * m.e - m.a * m.f) / det,
+        })
+    }
+
     pub const I: Affine = Affine {
         a: 1.,
         b: 0.,

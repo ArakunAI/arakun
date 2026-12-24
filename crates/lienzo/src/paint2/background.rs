@@ -257,7 +257,7 @@ fn geometry(s: &BoxStyle, layer: &BgLayer, natural: Option<(Lu, Lu)>, mask: bool
     // ComputeDestRectAdjustments: the clip shrinks the destination; under a border-box clip
     // the sides whose border hides the background do (ObscuredBorderOutsets)
     let adjusts = !mask && !s.inline;
-    let obscured = s.border.map(|e| e.obscures() && adjusts);
+    let obscured = s.border.map(|e| e.hides_background() && adjusts);
     let (dest_adjust, dest_snapped) = match layer.clip {
         Area::Content => (to_content, to_content),
         Area::Padding => (widths, if adjusts { to_inner } else { widths }),
@@ -440,8 +440,12 @@ fn set_no_repeat(g: &mut Geometry, axis: usize, offset: Lu, snapped_offset: Lu) 
 
 /// OptimizeToSingleTileDraw: the source rect when one tile covers `dest` — within the
 /// tile-sized image for a generated image, in natural pixels (snapped when nearly integral)
-/// for a bitmap.
-fn single_tile_src(g: &Geometry, dest: &LRect, natural: Option<(i32, i32)>) -> Option<Rect> {
+/// for a bitmap. The flag says whether that rect equals its intersection with the image.
+fn single_tile_src(
+    g: &Geometry,
+    dest: &LRect,
+    natural: Option<(i32, i32)>,
+) -> Option<(Rect, bool)> {
     let ph = g.computed_phase();
     let one = LRect {
         x: g.snapped_dest.x + ph.0,
@@ -454,23 +458,22 @@ fn single_tile_src(g: &Geometry, dest: &LRect, natural: Option<(i32, i32)>) -> O
     }
     let off = (dest.x - one.x, dest.y - one.y);
     let Some((nw, nh)) = natural else {
-        return Some(
-            LRect {
-                x: off.0,
-                y: off.1,
-                w: g.snapped_dest.w,
-                h: g.snapped_dest.h,
-            }
-            .to_rect(),
-        );
+        let whole = LRect {
+            x: off.0,
+            y: off.1,
+            w: g.snapped_dest.w,
+            h: g.snapped_dest.h,
+        };
+        return Some((whole.to_rect(), true));
     };
     let scale = (lu_f(g.tile.0) / nw as f32, lu_f(g.tile.1) / nh as f32);
     let (x, y) = (lu_f(off.0) / scale.0, lu_f(off.1) / scale.1);
+    let (w, h) = (lu_f(dest.w) / scale.0, lu_f(dest.h) / scale.1);
     let r = Rect {
         left: x,
         top: y,
-        right: x + lu_f(dest.w) / scale.0,
-        bottom: y + lu_f(dest.h) / scale.1,
+        right: x + w,
+        bottom: y + h,
     };
     // SnapSourceRectIfNearIntegral
     let eps = 1. / ONE as f32;
@@ -484,10 +487,16 @@ fn single_tile_src(g: &Geometry, dest: &LRect, natural: Option<(i32, i32)>) -> O
             bottom: r.bottom.round(),
         };
         if rr.right > rr.left && rr.bottom > rr.top {
-            return Some(rr);
+            let inside =
+                rr.left >= 0. && rr.top >= 0. && rr.right <= nw as f32 && rr.bottom <= nh as f32;
+            return Some((rr, inside));
         }
     }
-    Some(r)
+    // gfx::RectF keeps a position and a size: intersecting recomputes the size from the
+    // edges, which can round to another number even when the image holds the whole rect
+    let same = |at: f32, size: f32, end: f32, max: f32| at >= 0. && end.min(max) - at == size;
+    let inside = same(x, w, r.right, nw as f32) && same(y, h, r.bottom, nh as f32);
+    Some((r, inside))
 }
 
 // ---------------------------------------------------------------------------------------
@@ -919,13 +928,13 @@ fn draw_image(
     }
 }
 
-/// GraphicsContext::DrawImageRRect's shader fast path: the rrect filled with the image
-/// through RectToRect(src, dest).
+/// GraphicsContext::DrawImageRRect: the rrect filled with the image through
+/// RectToRect(src, dest), or the image clipped to it when `src` isn't `inside` the image.
 fn draw_image_rrect(
     img: &BgImage,
     size: (f32, f32),
     border: &FloatRoundedRect,
-    src: &Rect,
+    (src, inside): (&Rect, bool),
     strict: bool,
     nearest: bool,
 ) -> Vec<DrawOp> {
@@ -936,19 +945,7 @@ fn draw_image_rrect(
             Paint::shader(g.shader(size.0, size.1, m)),
         )],
         BgImage::Bitmap(d) => {
-            let b = Rect {
-                left: 0.,
-                top: 0.,
-                right: d.bitmap.width as f32,
-                bottom: d.bitmap.height as f32,
-            };
-            let vis = Rect {
-                left: src.left.max(0.),
-                top: src.top.max(0.),
-                right: src.right.min(b.right),
-                bottom: src.bottom.min(b.bottom),
-            };
-            if vis != *src {
+            if !inside {
                 // the clip-based fallback
                 return vec![DrawOp::Clip(
                     border.to_sk(),
@@ -1039,9 +1036,9 @@ fn fill_layer(
                 None
             }
         } else {
-            Some(Rect::default())
+            Some((Rect::default(), true))
         };
-        if let Some(src) = src {
+        if let Some((src, inside)) = src {
             let mut color_border = color_border;
             if rounded.is_some() && !color_border.is_renderable() {
                 eprintln!("paint2: unrenderable rounded backgrounds are not supported");
@@ -1061,7 +1058,7 @@ fn fill_layer(
                         image,
                         image_size,
                         &image_border,
-                        &src,
+                        (&src, inside),
                         strict,
                         layer.nearest,
                     ));
@@ -1092,7 +1089,7 @@ fn fill_layer(
             ..geo.snapped_dest
         };
         match (single_tile_src(&geo, &subset, natural), image) {
-            (Some(src), img) => ops.extend(draw_image(
+            (Some((src, _)), img) => ops.extend(draw_image(
                 img,
                 image_size,
                 &geo.snapped_dest.to_rect(),

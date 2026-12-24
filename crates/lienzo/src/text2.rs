@@ -178,26 +178,32 @@ pub fn glyph_coverage(
     // SkScalerContext::internalGetPath: the subpixel offset moves the path before the
     // frame stroke; the integer origin comes with the glyph mask's placement
     let (ix, iy) = (gx.floor(), gy.floor());
+    path = path.translated(gx - ix, gy - iy);
     if bold > 0. {
-        path = embolden(&path.translated(gx - ix, gy - iy), bold);
-        // GenerateImageFromPath draws the path into the glyph's mask, translated by the
-        // mask's rounded-out top-left: coordinates stay small, as their float rounding
-        let b = path.bounds()?;
-        let (l, t) = (b.left.floor(), b.top.floor());
-        let (dx, dy) = ((l + ix) as i32, (t + iy) as i32);
-        let local = IntRect::new(
-            clip.left - dx,
-            clip.top - dy,
-            clip.right - dx,
-            clip.bottom - dy,
-        );
-        let (r, cov) = fill_path_coverage(&path.translated(-l, -t), local)?;
-        return Some((
-            IntRect::new(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy),
-            cov,
-        ));
+        path = embolden(&path, bold);
     }
-    fill_path_coverage(&path.translated(gx, gy), clip)
+    mask_coverage(&path, (ix as i32, iy as i32), clip)
+}
+
+/// GenerateImageFromPath: a glyph's path draws into its mask translated by the mask's
+/// rounded-out top-left, so the edges see small positive coordinates: AAA truncates them to
+/// fixed point toward zero, which rounds negative ones the other way. `at` is the whole
+/// pixels the glyph moves by.
+fn mask_coverage(path: &Path, at: (i32, i32), clip: IntRect) -> Option<(IntRect, Vec<u8>)> {
+    let b = path.bounds()?;
+    let (l, t) = (b.left.floor(), b.top.floor());
+    let (dx, dy) = (l as i32 + at.0, t as i32 + at.1);
+    let local = IntRect::new(
+        clip.left - dx,
+        clip.top - dy,
+        clip.right - dx,
+        clip.bottom - dy,
+    );
+    let (r, cov) = fill_path_coverage(&path.translated(-l, -t), local)?;
+    Some((
+        IntRect::new(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy),
+        cov,
+    ))
 }
 
 /// SkScalerContextRec::computeMatrices(kVertical) for a glyph under a skewing or
@@ -255,24 +261,7 @@ pub fn glyph_coverage_affine(
     for p in &mut path.pts {
         (p.x, p.y) = (p.x * sa[0] + p.y * sa[1], p.x * sa[2] + p.y * sa[3]);
     }
-    // GenerateImageFromPath draws into the glyph's mask translated by its rounded-out
-    // top-left, so the edges see small positive coordinates: AAA truncates them to fixed
-    // point toward zero, which rounds negative ones the other way
-    let path = path.translated(gx, gy);
-    let b = path.bounds()?;
-    let (l, t) = (b.left.floor(), b.top.floor());
-    let (dx, dy) = (l as i32, t as i32);
-    let local = IntRect::new(
-        clip.left - dx,
-        clip.top - dy,
-        clip.right - dx,
-        clip.bottom - dy,
-    );
-    let (r, cov) = fill_path_coverage(&path.translated(-l, -t), local)?;
-    Some((
-        IntRect::new(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy),
-        cov,
-    ))
+    mask_coverage(&path.translated(gx, gy), (0, 0), clip)
 }
 
 /// What frames a glyph's outline, in the text's own space.
@@ -315,15 +304,8 @@ pub fn glyph_framed(
         let local = crate::svg::path::transformed(&path, &dev.invert()?);
         crate::svg::path::transformed(&frame(&local), &dev)
     };
-    let b = path.bounds()?;
-    let (l, t) = (b.left.floor(), b.top.floor());
-    let (dx, dy) = (l as i32, t as i32);
     let big = IntRect::new(-4096, -4096, 4096, 4096);
-    let (r, cov) = fill_path_coverage(&path.translated(-l, -t), big)?;
-    Some((
-        IntRect::new(r.left + dx, r.top + dy, r.right + dx, r.bottom + dy),
-        cov,
-    ))
+    mask_coverage(&path, (0, 0), big)
 }
 
 /// A glyph Skia draws as a path (SkStrikeSpec::ShouldDrawAsPath: past 256 px): the unhinted

@@ -683,6 +683,11 @@ fn trimmed_end(p: &Para, a: usize, b: usize) -> usize {
     e
 }
 
+/// LineBreaker::AvailableWidthToFit: an epsilon forgives what rounding added.
+fn to_fit(avail: Lu) -> Lu {
+    if avail > Lu(0) { avail + Lu(1) } else { avail }
+}
+
 /// The end of the line that starts at atom `pos` in `avail`.
 fn break_one(
     ctx: &Ctx,
@@ -693,8 +698,7 @@ fn break_one(
     cb_w: Lu,
     minmax: Option<&[Lu]>,
 ) -> usize {
-    // LineBreaker::AvailableWidthToFit: an epsilon forgives what rounding added
-    let avail = if avail > Lu(0) { avail + Lu(1) } else { avail };
+    let avail = to_fit(avail);
     let n = p.atoms.len();
     // collapsible spaces at the start of a line are removed
     let mut start = pos;
@@ -2485,7 +2489,7 @@ pub fn layout(
                 });
             }
             out.clamped = true;
-        } else if used > r - l && truncates(ctx, n) {
+        } else if used > to_fit(r - l) && truncates(ctx, n) {
             truncate_line(ctx, n, &mut frags, r - l);
         }
         let align = line_align(ctx.style(n), pl, end, ctx);

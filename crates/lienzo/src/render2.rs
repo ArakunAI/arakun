@@ -30,13 +30,13 @@ use crate::paint2::bitmap::{self, Decoded, Fit, Replaced};
 use crate::paint2::blend::BlendMode;
 use crate::paint2::filter::{FilterOp, Kind as FilterKind};
 use crate::paint2::gradient::{CssGradient, Edge, Kind as GKind, LinearDir, RadialSize};
-use crate::paint2::layerize::Chunk;
+use crate::paint2::layerize::{self, CUT, Chunk, Space, intersect};
 use crate::paint2::matrix::Matrix;
 use crate::paint2::rrect::RRect;
 use crate::paint2::text::{TextOp, TextShadow};
 use crate::paint2::{self, BoxStyle, Color, DrawOp, Len, Pixmap, Shadow, Side};
 use crate::raster::{IntRect, Rect};
-use crate::style::{Computed, Position, Stylesheet};
+use crate::style::{Computed, Overflow, Position, Stylesheet};
 use crate::text2::GlyphMask;
 use crate::transform2;
 use crate::transform2::{Mat4, Proj};
@@ -788,6 +788,7 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         skip_bg: None,
         outlines: tree.boxes.iter().any(|b| b.style.outline.drawn_width() > 0),
         strays: HashMap::new(),
+        apart: Default::default(),
         stray_bounds: HashMap::new(),
         masking: false,
         ctm: Matrix::scale_translate(scale, scale, 0., 0.),
@@ -795,9 +796,18 @@ fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64
         scene: None,
         entering: None,
         tight_text: false,
+        chunked: false,
+        space: Space::default(),
         standing: false,
         time_ms,
         xform: transform2::Affine::I,
+        // a page that scrolls is painted past the viewport
+        cull: (root.h.to_f32() <= h as f32).then_some(Rect {
+            left: 0.,
+            top: 0.,
+            right: w as f32,
+            bottom: h as f32,
+        }),
         regions: Vec::new(),
         act,
         anim_images,
@@ -1048,6 +1058,26 @@ fn raster_images(
         .collect()
 }
 
+/// Takes the layers beside a composited box out of its painting, under its overflow clip.
+fn lift(ops: Vec<DrawOp>, above: &mut Vec<DrawOp>) -> Vec<DrawOp> {
+    let mut out = Vec::new();
+    for op in ops {
+        match op {
+            DrawOp::Projected(_) => above.push(op),
+            DrawOp::Clip(c, inner) => {
+                let mut inside = Vec::new();
+                let rest = lift(inner, &mut inside);
+                if !inside.is_empty() {
+                    above.push(DrawOp::Clip(c, inside));
+                }
+                out.push(DrawOp::Clip(c, rest));
+            }
+            op => out.push(op),
+        }
+    }
+    out
+}
+
 /// paint2 runs backdrop filters and composited effects between a pass' tiled ops, not inside
 /// them: one inside overflow clips moves out, splitting the clip around it. A backdrop
 /// filter takes the clip along for its quads; a composited effect moves only out of a clip
@@ -1221,6 +1251,52 @@ struct Scene {
     xform: transform2::Affine,
 }
 
+/// The ops of a box's layer without the box's own overflow clip around them.
+fn unclip(ops: Vec<DrawOp>) -> Vec<DrawOp> {
+    ops.into_iter()
+        .flat_map(|op| match op {
+            DrawOp::Clip(_, inner) => inner,
+            op => vec![op],
+        })
+        .collect()
+}
+
+/// As far as an animation can take something that nothing clips.
+const EVERYWHERE: Rect = Rect {
+    left: -1e6,
+    top: -1e6,
+    right: 1e6,
+    bottom: 1e6,
+};
+
+/// The chunks a flow with cuts makes.
+fn pieces(c: Chunk) -> Vec<Chunk> {
+    if c.node.is_some() {
+        return vec![c];
+    }
+    let mut parts = layerize::split(c.ops);
+    if parts.len() == 1 {
+        let ops = parts.remove(0);
+        return vec![Chunk { ops, ..c }];
+    }
+    let (bounds, space) = (c.bounds, c.space);
+    let piece = |ops: Vec<DrawOp>| Chunk {
+        bounds: intersect(&paint2::visual_rect(&ops).unwrap_or(EMPTY), &bounds),
+        ops,
+        node: None,
+        space,
+        groups: Vec::new(),
+        loose: None,
+        frame: layerize::FLAT,
+    };
+    parts.into_iter().map(piece).collect()
+}
+
+/// A chunk's box grown by what its ops paint past it.
+fn with_ink(bounds: Rect, ops: &[DrawOp]) -> Rect {
+    paint2::ink(ops).map_or(bounds, |r| paint2::union_rect(&bounds, &r))
+}
+
 /// Where a box at (x, y) with transform `m` paints: its offset in the transform's space,
 /// and the transform with the box's rounded offset (LayoutUnit::Round) in it.
 fn placed(x: f32, y: f32, m: &transform2::Affine) -> (f32, f32, transform2::Affine) {
@@ -1238,6 +1314,32 @@ fn lu(v: crate::layout2::Lu) -> f32 {
 }
 
 /// LayoutUnit::Round on a float of 1/64 multiples.
+/// The whole pixels around `r` seen through `m`.
+fn enclosing(m: &transform2::Affine, r: &Rect) -> Rect {
+    let corners = [
+        (r.left, r.top),
+        (r.right, r.top),
+        (r.left, r.bottom),
+        (r.right, r.bottom),
+    ]
+    .map(|(x, y)| m.map(x as f64, y as f64))
+    .map(|(x, y)| (x as f32, y as f32));
+    let xs = corners.map(|c| c.0);
+    let ys = corners.map(|c| c.1);
+    Rect {
+        left: xs.into_iter().fold(f32::MAX, f32::min).floor(),
+        top: ys.into_iter().fold(f32::MAX, f32::min).floor(),
+        right: xs.into_iter().fold(f32::MIN, f32::max).ceil(),
+        bottom: ys.into_iter().fold(f32::MIN, f32::max).ceil(),
+    }
+}
+
+/// Whether anything in `f` ends past it.
+fn overflows(f: &Frag) -> bool {
+    let past = |k: &Placed| k.x + k.frag.w > f.w || k.y + k.frag.h > f.h;
+    f.kids.iter().any(past)
+}
+
 fn snap(v: f32) -> i32 {
     (v + 0.5).floor() as i32
 }
@@ -1401,6 +1503,8 @@ struct Painter<'a> {
     /// by the node of a stacking context that is still to paint, the layers of it that were
     /// found outside its box: positioned from further up
     strays: HashMap<usize, Vec<Layer<'a>>>,
+    /// the turned boxes inside composited ones that are layers of their own
+    apart: std::collections::HashSet<usize>,
     /// by the node of a stacking context, where its strays paint, from its box's corner
     stray_bounds: HashMap<usize, Rect>,
     /// text paints as the mask of a `background-clip: text`: black, without shadows
@@ -1416,11 +1520,18 @@ struct Painter<'a> {
     entering: Option<Scene>,
     /// `bounds` takes text by its line boxes, without room for ink past them
     tight_text: bool,
+    /// recording the page's own group: contexts without an effect give their chunks to it
+    chunked: bool,
+    /// the compositor's space the chunks being recorded are in
+    space: Space,
     /// painting the glyphs that stand in a vertical line, and only them
     standing: bool,
     /// the document time animations are sampled at, in milliseconds
     time_ms: f64,
     /// device space from recorded space (the enclosing transforms)
+    /// What can be seen of the box being painted, in its own space (CullRect): the viewport
+    /// cut by the clips above it. None when nothing bounds it.
+    cull: Option<Rect>,
     xform: transform2::Affine,
     /// what changes after `time_ms`, where
     regions: Vec<crate::anim::Region>,
@@ -1446,6 +1557,7 @@ fn radii(s: &Computed) -> [(Len, Len); 4] {
 }
 
 /// A layer in the z-order lists of a stacking context.
+#[derive(Clone)]
 struct Layer<'f> {
     z: i32,
     frag: &'f Frag,
@@ -1719,13 +1831,22 @@ impl<'a> Painter<'a> {
             || hs.clip_path.is_some()
             || hs.mask.has_image()
             || hs.backdrop_blur > 0.
-            || hs.mix_blend_mode.is_some()
-            || hs.clips();
+            || hs.mix_blend_mode.is_some();
+        // its overflow is the viewport's, which cuts nothing here
         if !own_effects {
+            self.chunked = true;
             // the root group's paint chunks, layerized: the view's background is in the
             // root element's property state, so it is the group's first chunk
             ops.extend(self.decorations(&html.frag, hx, hy));
-            let mut chunks = vec![Chunk { ops, bounds: page }];
+            let mut chunks = vec![Chunk {
+                ops,
+                bounds: page,
+                node: None,
+                space: Space::default(),
+                groups: Vec::new(),
+                loose: None,
+                frame: layerize::FLAT,
+            }];
             let (below, above) = self.context_chunks(&html.frag, hx, hy);
             chunks.extend(below);
             let outline = self.outline(&html.frag, hx, hy);
@@ -1733,9 +1854,15 @@ impl<'a> Painter<'a> {
                 chunks.push(Chunk {
                     ops: outline,
                     bounds: page,
+                    node: None,
+                    space: Space::default(),
+                    groups: Vec::new(),
+                    loose: None,
+                    frame: layerize::FLAT,
                 });
             }
             chunks.extend(above);
+            self.chunked = false;
             ops = paint2::layerize::layerize(chunks, page);
             if self.blends_below(&html.frag) {
                 // the isolation effect: with several layers it is a render surface
@@ -1826,7 +1953,9 @@ impl<'a> Painter<'a> {
                 let (raster, _) = paint2::pass_matrices(&total);
                 self.ctm = paint2::concat(&raster, &Matrix::translate(l as f32, t as f32));
             }
+            let cull = self.cull.take();
             let content = self.layer_content(f, x - l as f32, y - t as f32);
+            self.cull = cull;
             self.ctm = saved_ctm;
             self.xform = page_xform;
             let clip = self.box_style(f.node, l, t, w, h).border_clip();
@@ -1868,7 +1997,8 @@ impl<'a> Painter<'a> {
         let parent = self.tree.boxes[f.node].parent;
         let scene = self.scene.filter(|c| Some(c.node) == parent);
         let own = self.transform_3d(f);
-        let turned = scene.is_none() && self.turned_layer(f, own.as_ref());
+        let turned =
+            scene.is_none() && (self.turned_layer(f, own.as_ref()) || self.apart.contains(&f.node));
         if own.is_none() && !turned && scene.is_none_or(|c| !c.shared) {
             return None;
         }
@@ -1876,11 +2006,18 @@ impl<'a> Painter<'a> {
             .then(&own.unwrap_or(Mat4::I));
         let total = scene.map_or(at, |c| c.space.then(&at));
         // a transform in the plane, seen from straight ahead, draws in place
+        // (but one in a scene that isn't upright on the page has its surface there)
+        let on_page = |m: &Matrix| m.0[1] == 0. && m.0[3] == 0. && m.0[0] == self.page_ctm.0[0];
         if !turned
+            && scene.is_none_or(|c| !c.shared || on_page(&c.ctm))
             && own.is_none_or(|m| m.in_plane().is_some())
             && total.flat() == at.flat()
             && !(s.backface_hidden && total.shows_back())
         {
+            if own.is_some() {
+                let apart = self.layers_apart(f);
+                self.apart.extend(apart);
+            }
             return None;
         }
         if s.backface_hidden && total.shows_back() {
@@ -1893,7 +2030,10 @@ impl<'a> Painter<'a> {
         self.tight_text = true;
         let bounds = self.bounds(f, 0., 0., None);
         self.tight_text = false;
-        let bounds = bounds?;
+        let mut bounds = bounds?;
+        if s.clips() && s.overflow.0 != Overflow::Visible && s.overflow.1 != Overflow::Visible {
+            bounds = self.decoration_rect(f, 0., 0.);
+        }
         let mut bounds = Rect {
             left: bounds.left.floor(),
             top: bounds.top.floor(),
@@ -1907,6 +2047,9 @@ impl<'a> Painter<'a> {
             raster =
                 Matrix::scale_translate(raster.0[0].max(least), raster.0[4].max(least), 0., 0.);
         }
+        // the layer's pixels start at its corner
+        let (sx, sy) = (raster.0[0], raster.0[4]);
+        raster = Matrix::scale_translate(sx, sy, -bounds.left * sx, -bounds.top * sy);
         let (cx, cy) = (lu(f.w) as f64 / 2., lu(f.h) as f64 / 2.);
         self.ctm = raster;
         let xform = scene.map_or(outer_xform, |c| c.xform);
@@ -1920,9 +2063,79 @@ impl<'a> Painter<'a> {
                 xform,
             });
         }
+        let cull = self.cull.take();
+        let apart = self.layers_apart(f);
+        let split = !apart.is_empty();
+        self.apart.extend(apart);
+        let sharp = s.will_change.sharp;
+        let raster_of = |p: &Self, b: &Rect| {
+            let m = p.raster_matrix(&ctm, &total, b);
+            let least = if sharp { p.page_ctm.0[0] } else { 0. };
+            let (sx, sy) = (m.0[0].max(least), m.0[4].max(least));
+            Matrix::scale_translate(sx, sy, -b.left * sx, -b.top * sy)
+        };
+        let layers = if split || s.keeps_3d() {
+            None
+        } else {
+            self.sublayers(f, &raster_of)
+        };
+        if let Some(layers) = layers {
+            self.cull = cull;
+            (self.ctm, self.xform) = (outer_ctm, outer_xform);
+            let depth = total.depth(cx, cy);
+            let flat = scene.is_some_and(|c| c.shared);
+            let op = |place, raster, bounds, content, surface| {
+                DrawOp::Projected(Box::new(paint2::ProjectedOp {
+                    place,
+                    raster,
+                    bounds,
+                    depth,
+                    content,
+                    surface,
+                }))
+            };
+            // on the page upright, clips cut the quads; else they need a surface
+            let clip = s
+                .clips()
+                .then(|| self.layout_box_style(f, 0., 0.).padding_clip());
+            let upright = clip.is_none_or(|c| c.is_rect() && outer_ctm.0[1] == 0.)
+                && place.affine().is_some_and(|m| m.b == 0. && m.c == 0.);
+            let within = |inner: Vec<DrawOp>| match clip {
+                Some(c) if c.is_rect() => vec![DrawOp::Clip(c, inner)],
+                Some(c) => vec![DrawOp::ClipLayer(c, inner)],
+                None => inner,
+            };
+            let on = if flat { Mat4::I.flat() } else { place };
+            let base = Matrix::scale_translate(sx, sy, 0., 0.);
+            let mut layers = layers.into_iter();
+            let mut out = Vec::new();
+            if let Some((raster, bounds, content)) = layers.next() {
+                out.push(op(on, raster, bounds, content, false));
+            }
+            if clip.is_some() && !flat && !upright {
+                let mut around: Option<Rect> = None;
+                let inner = layers
+                    .map(|(raster, bounds, content)| {
+                        around = union(around, bounds);
+                        op(Mat4::I.flat(), raster, bounds, unclip(content), false)
+                    })
+                    .collect();
+                let around = around.unwrap_or(bounds);
+                out.push(op(place, base, around, within(inner), true));
+            } else {
+                out.extend(
+                    layers.map(|(raster, bounds, content)| op(on, raster, bounds, content, false)),
+                );
+            }
+            if flat {
+                return Some(vec![op(place, base, bounds, out, true)]);
+            }
+            return Some(out);
+        }
         let content = self.layer_content(f, 0., 0.);
+        self.cull = cull;
         (self.ctm, self.xform) = (outer_ctm, outer_xform);
-        if raster == Matrix::I {
+        if (sx, sy) == (1., 1.) {
             for op in &content {
                 if let DrawOp::Text(t) = op
                     && let Some(b) = t.bounds()
@@ -1945,10 +2158,52 @@ impl<'a> Painter<'a> {
                 bounds,
                 depth,
                 content,
+                surface: false,
             }))
         };
         if !s.keeps_3d() {
-            return Some(vec![layer(content)]);
+            let mut above = Vec::new();
+            let content = if split {
+                lift(content, &mut above)
+            } else {
+                content
+            };
+            // a render surface: layers draw into its pixels, which start at the box's corner,
+            // and those on the page
+            let surface = |content: Vec<DrawOp>| {
+                DrawOp::Projected(Box::new(paint2::ProjectedOp {
+                    place,
+                    raster: Matrix::scale_translate(sx, sy, 0., 0.),
+                    bounds,
+                    depth,
+                    content,
+                    surface: true,
+                }))
+            };
+            let whole = |v: f32| v == v.round();
+            if scene.is_some_and(|c| c.shared) {
+                // RenderSurfaceReason::k3dTransformFlattening
+                if above.is_empty() && whole(bounds.left * sx) && whole(bounds.top * sy) {
+                    return Some(vec![surface(content)]);
+                }
+                let mut layers = vec![DrawOp::Projected(Box::new(paint2::ProjectedOp {
+                    place: Mat4::I.flat(),
+                    raster,
+                    bounds,
+                    depth,
+                    content,
+                    surface: false,
+                }))];
+                layers.extend(above);
+                return Some(vec![surface(layers)]);
+            }
+            let mut out = vec![layer(content)];
+            if !above.is_empty() {
+                // RenderSurfaceReason::kClipAxisAlignment: a clip that isn't upright on the
+                // page has a surface where it is
+                out.push(surface(above));
+            }
+            return Some(out);
         }
         // the children in its space are beside it, the farthest first
         let mut planes: Vec<(f64, DrawOp)> = Vec::new();
@@ -1969,6 +2224,124 @@ impl<'a> Painter<'a> {
         // planes as deep as each other keep the paint order
         planes.sort_by(|a, b| ((a.0 * 64.).round()).total_cmp(&(b.0 * 64.).round()));
         Some(planes.into_iter().map(|p| p.1).collect())
+    }
+
+    /// The layers a composited box's content makes when it isn't one: how each rasters, its
+    /// bounds and its ops.
+    fn sublayers(
+        &mut self,
+        f: &'a Frag,
+        raster_of: &dyn Fn(&Self, &Rect) -> Matrix,
+    ) -> Option<Vec<(Matrix, Rect, Vec<DrawOp>)>> {
+        let s = self.style(f.node);
+        let grouped = s.opacity < 1.
+            || s.filter.is_some()
+            || s.clip_path.is_some()
+            || s.mask.has_image()
+            || s.backdrop_blur > 0.
+            || s.mix_blend_mode.is_some()
+            || s.clip_rect.is_some();
+        if grouped || self.blends_below(f) {
+            return None;
+        }
+        let space = Space {
+            node: Some(f.node),
+            reach: None,
+        };
+        let (outer, chunked) = (self.space, self.chunked);
+        (self.space, self.chunked) = (space, true);
+        let (strays, bounds) = (self.strays.clone(), self.stray_bounds.clone());
+        let (hits, regions) = (self.hits.len(), self.regions.len());
+        let ctm = self.ctm;
+        let entering = self.entering;
+        let chunks = self.own_chunks(f, 0., 0.);
+        let limit = self.bounds(f, 0., 0., None).unwrap_or(EMPTY);
+        let rounded = s.clips() && s.border_radius.iter().any(|&r| r != 0.);
+        let parts = if chunks.len() > 1 {
+            paint2::layerize::partition(chunks.clone(), limit, rounded)
+        } else {
+            None
+        };
+        let parts = parts.filter(|p| p.len() > 1);
+        let mut out = Vec::new();
+        for (from, b) in parts.iter().flatten() {
+            let b = Rect {
+                left: b.left.floor(),
+                top: b.top.floor(),
+                right: b.right.ceil(),
+                bottom: b.bottom.ceil(),
+            };
+            let raster = raster_of(self, &b);
+            let off = |i: usize| (raster.0[i] - ctm.0[i]).fract() == 0.;
+            let same = raster.linear() == ctm.linear() && off(2) && off(5);
+            let mut again = Vec::new();
+            if !same {
+                // its glyphs raster at another scale
+                (self.strays, self.stray_bounds) = (strays.clone(), bounds.clone());
+                self.hits.truncate(hits);
+                self.regions.truncate(regions);
+                (self.ctm, self.entering) = (raster, entering);
+                again = self.own_chunks(f, 0., 0.);
+            }
+            let all = if same { &chunks } else { &again };
+            let ops = from.iter().flat_map(|&i| all[i].ops.clone()).collect();
+            out.push((raster, b, ops));
+        }
+        self.ctm = ctm;
+        (self.space, self.chunked) = (outer, chunked);
+        if out.is_empty() {
+            (self.strays, self.stray_bounds) = (strays, bounds);
+            self.hits.truncate(hits);
+            self.regions.truncate(regions);
+            self.entering = entering;
+            return None;
+        }
+        Some(out)
+    }
+
+    /// The turned boxes in composited box `f` that Blink can't draw into its layer: they are
+    /// layers beside it, resampled once.
+    fn layers_apart(&mut self, f: &'a Frag) -> Vec<usize> {
+        let s = self.style(f.node);
+        if s.keeps_3d() || s.opacity < 1. || s.filter.is_some() || s.mask.has_image() {
+            return Vec::new();
+        }
+        let mut turned = false;
+        self.collect_layers(f, 0., 0., &mut Vec::new(), &mut |p, l| {
+            turned |= p.transform(l.frag).is_some_and(|m| m.b != 0. || m.c != 0.);
+        });
+        if !turned {
+            return Vec::new();
+        }
+        let (strays, bounds) = (self.strays.clone(), self.stray_bounds.clone());
+        let (hits, regions) = (self.hits.len(), self.regions.len());
+        let limit = self.bounds(f, 0., 0., None).unwrap_or(EMPTY);
+        let chunked = std::mem::replace(&mut self.chunked, false);
+        let mut chunks = vec![Chunk {
+            ops: self.decorations(f, 0., 0.),
+            bounds: self.decoration_rect(f, 0., 0.),
+            node: None,
+            space: Space::default(),
+            groups: Vec::new(),
+            loose: None,
+            frame: layerize::FLAT,
+        }];
+        let (below, above) = self.context_chunks(f, 0., 0.);
+        chunks.extend(below);
+        chunks.extend(above);
+        if s.clips() {
+            let (l, t, w, h) = self.snapped(f, 0., 0.);
+            let clip = self.box_style(f.node, l, t, w, h).padding_clip().rect;
+            for c in &mut chunks[1..] {
+                c.bounds = intersect(&c.bounds, &clip);
+            }
+        }
+        self.chunked = chunked;
+        (self.strays, self.stray_bounds) = (strays, bounds);
+        self.hits.truncate(hits);
+        self.regions.truncate(regions);
+        let rounded = s.clips() && s.border_radius.iter().any(|&r| r != 0.);
+        paint2::layerize::apart(chunks, limit, rounded, s.backface_hidden)
     }
 
     /// Whether `f` is a compositor layer drawn turned, or smaller than it rasters: its
@@ -2096,9 +2469,15 @@ impl<'a> Painter<'a> {
         self.ctm = paint2::concat(&saved, &matrix);
         let saved_xform = self.xform;
         self.xform = saved_xform.then(&total);
+        let cull = self.cull;
+        self.cull = cull
+            .filter(|_| !self.style(f.node).will_change.transform)
+            .zip(total.invert())
+            .map(|(r, back)| enclosing(&back, &r));
         let content = self.layer_content(f, lx, ly);
         self.ctm = saved;
         self.xform = saved_xform;
+        self.cull = cull;
         if content.is_empty() {
             return content;
         }
@@ -2109,7 +2488,10 @@ impl<'a> Painter<'a> {
         let scene = self.scene_of(f, x, y);
         let outer_scene = std::mem::replace(&mut self.scene, scene);
         let mut ops = self.decorations(f, x, y);
+        let cull = self.cull_effects(f, x, y);
+        self.cull_overflow(f, x, y);
         let (below, above) = self.context_chunks(f, x, y);
+        self.cull = cull;
         let outline = self.outline(f, x, y);
         self.scene = outer_scene;
         let ops_of = |chunks: Vec<Chunk>| chunks.into_iter().flat_map(|c| c.ops);
@@ -2164,36 +2546,15 @@ impl<'a> Painter<'a> {
         let Some(clip) = s.clip_path.as_deref().filter(|_| !ops.is_empty()) else {
             return ops;
         };
-        let (w, h) = (lu(f.w), lu(f.h));
-        let rounded;
-        let path = match clip {
-            ClipPath::Reference(id) => {
-                let Some(root) = self.els.first().copied() else {
-                    return ops;
-                };
-                let (ids, at) = (&self.svg_ids, [x, y, w, h]);
-                return crate::svg::clip_box(root, id, self.sheet, ids, at, ops, self.time_ms);
-            }
-            ClipPath::Shape(shape, area) => {
-                let (b, p) = (crate::layout2::borders(s), crate::layout2::bp(s, f.w));
-                // how far in from the border box each side of the reference box is
-                let [t, r, b, l] = match area {
-                    ClipArea::Border => [0.; 4],
-                    ClipArea::Padding => [b.top, b.right, b.bottom, b.left].map(lu),
-                    ClipArea::Content => [p.top, p.right, p.bottom, p.left].map(lu),
-                    ClipArea::Margin => s.margin.map(|m| -m.px_or(0.)),
-                };
-                if let Some(shape) = shape {
-                    rounded = shape.is_rounded();
-                    let (w, h) = ((w - l - r).max(0.), (h - t - b).max(0.));
-                    shape.path(w, h).translated(x + l, y + t)
-                } else {
-                    rounded = s.border_radius.iter().any(|&r| r != 0.);
-                    let q = |v: f32| (v * 64.).round() as i32;
-                    let bs = BoxStyle::shape([q(x), q(y), f.w.0, f.h.0], radii(s));
-                    paint2::rrect::rrect_path(&bs.inset_clip([t, r, b, l].map(q)))
-                }
-            }
+        if let ClipPath::Reference(id) = clip {
+            let Some(root) = self.els.first().copied() else {
+                return ops;
+            };
+            let (ids, at) = (&self.svg_ids, [x, y, lu(f.w), lu(f.h)]);
+            return crate::svg::clip_box(root, id, self.sheet, ids, at, ops, self.time_ms);
+        }
+        let Some((path, rounded)) = self.clip_shape(f, x, y) else {
+            return ops;
         };
         let clip = if rounded {
             paint2::ClipPathOp::rounded(vec![], path)
@@ -2201,6 +2562,34 @@ impl<'a> Painter<'a> {
             paint2::ClipPathOp::new(vec![], path)
         };
         vec![DrawOp::ClipPath(Box::new(clip), ops)]
+    }
+
+    /// The basic shape or box of the box's `clip-path`, and whether it has curves.
+    fn clip_shape(&self, f: &Frag, x: f32, y: f32) -> Option<(crate::raster::Path, bool)> {
+        let s = self.style(f.node);
+        let Some(ClipPath::Shape(shape, area)) = s.clip_path.as_deref() else {
+            return None;
+        };
+        let (w, h) = (lu(f.w), lu(f.h));
+        let (b, p) = (crate::layout2::borders(s), crate::layout2::bp(s, f.w));
+        // how far in from the border box each side of the reference box is
+        let [t, r, b, l] = match area {
+            ClipArea::Border => [0.; 4],
+            ClipArea::Padding => [b.top, b.right, b.bottom, b.left].map(lu),
+            ClipArea::Content => [p.top, p.right, p.bottom, p.left].map(lu),
+            ClipArea::Margin => s.margin.map(|m| -m.px_or(0.)),
+        };
+        if let Some(shape) = shape {
+            let rounded = shape.is_rounded();
+            let (w, h) = ((w - l - r).max(0.), (h - t - b).max(0.));
+            Some((shape.path(w, h).translated(x + l, y + t), rounded))
+        } else {
+            let rounded = s.border_radius.iter().any(|&r| r != 0.);
+            let q = |v: f32| (v * 64.).round() as i32;
+            let bs = BoxStyle::shape([q(x), q(y), f.w.0, f.h.0], radii(s));
+            let path = paint2::rrect::rrect_path(&bs.inset_clip([t, r, b, l].map(q)));
+            Some((path, rounded))
+        }
     }
 
     /// A stacking context's painting inside its decorations, as paint chunks in order:
@@ -2236,10 +2625,18 @@ impl<'a> Painter<'a> {
         self.flow(f, x, y, &mut flow);
         // the flow's hit records go where its chunk goes: after the negative layers
         let mut flow_hits = Some(self.hits.split_off(mark));
+        let tight = std::mem::replace(&mut self.tight_text, true);
         let flow_bounds = self.bounds(f, x, y, None).unwrap_or(EMPTY);
+        self.tight_text = tight;
+        let flow_bounds = with_ink(flow_bounds, &flow);
         let mut flow = Some(Chunk {
             ops: flow,
             bounds: flow_bounds,
+            node: None,
+            space: self.space,
+            groups: Vec::new(),
+            loose: None,
+            frame: layerize::FLAT,
         });
         for l in &layers {
             if l.z >= 0
@@ -2248,16 +2645,19 @@ impl<'a> Painter<'a> {
                 chunks.push(c);
                 self.hits.extend(flow_hits.take().unwrap_or_default());
             }
-            let chunk = self.layer_chunk(l);
-            if l.z < 0 { &mut chunks } else { &mut above }.push(chunk);
+            let own = self.layer_chunks(l);
+            if l.z < 0 { &mut chunks } else { &mut above }.extend(own);
         }
         // the ones whose context has nothing to paint
         for context in waiting {
             for l in self.strays.remove(&context).unwrap_or_default() {
-                above.push(self.layer_chunk(&l));
+                above.extend(self.layer_chunks(&l));
             }
         }
         chunks.extend(flow);
+        if self.chunked {
+            chunks = chunks.into_iter().flat_map(pieces).collect();
+        }
         self.hits.extend(flow_hits.take().unwrap_or_default());
         for c in [&mut chunks, &mut above] {
             c.retain(|c| !c.ops.is_empty());
@@ -2275,11 +2675,207 @@ impl<'a> Painter<'a> {
         }
     }
 
+    /// The paint chunks of a z-ordered layer. A stacking context with neither an effect nor
+    /// a turn of its own is no group: its layers join the ones of the context around it.
+    fn layer_chunks(&mut self, l: &Layer<'a>) -> Vec<Chunk> {
+        let f = l.frag;
+        let s = self.style(f.node);
+        let space = if s.composited() && !self.tree.boxes[f.node].is_inline_box() {
+            Space {
+                node: Some(f.node),
+                reach: s.will_change.roams.then_some(EVERYWHERE),
+            }
+        } else {
+            self.space
+        };
+        let outer = std::mem::replace(&mut self.space, space);
+        let flat = self.chunked && self.is_flat(f);
+        let chunked = std::mem::replace(&mut self.chunked, flat);
+        let mut chunks = if flat {
+            self.flat_chunks(l)
+        } else {
+            vec![self.layer_chunk(l)]
+        };
+        (self.space, self.chunked) = (outer, chunked);
+        chunks.iter_mut().for_each(|c| {
+            c.space.reach = c.space.reach.map(|r| self.clipped(r, &l.clips));
+        });
+        chunks
+    }
+
+    /// NeedsEffectFor2DScaleTransform: a box that only scales has an effect node.
+    fn is_scale(&self, f: &Frag) -> bool {
+        let s = self.style(f.node);
+        let replaced = matches!(self.tree.boxes[f.node].kind, Kind::Replaced(_));
+        let Some(m) = self.transform(f).filter(|_| !replaced) else {
+            return false;
+        };
+        let (w, h) = (lu(f.w), lu(f.h));
+        let (ox, oy) = transform2::origin(s.transform_origin.as_deref(), w, h, s.font_size);
+        // nothing but the origin moves it
+        let still = |at: f64, scale: f64, by: f64| (at * (1. - scale) - by).abs() < 1e-3;
+        !s.will_change.transform
+            && (m.b, m.c) == (0., 0.)
+            && (m.a, m.d) != (1., 1.)
+            && still(ox, m.a, m.e)
+            && still(oy, m.d, m.f)
+    }
+
+    /// Whether the stacking context's chunks can be layers of the group around it.
+    fn is_flat(&mut self, f: &'a Frag) -> bool {
+        let s = self.style(f.node);
+        let b = &self.tree.boxes[f.node];
+        let grouped = s.opacity < 1.
+            || s.filter.is_some()
+            || s.clip_path.is_some()
+            || s.mask.has_image()
+            || s.backdrop_blur > 0.
+            || s.mix_blend_mode.is_some()
+            || s.clip_rect.is_some()
+            || s.holds_3d()
+            || s.backface_hidden;
+        let scene = self.scene.is_some_and(|c| Some(c.node) == b.parent);
+        if grouped || scene || f.kind != FragKind::Box || self.apart.contains(&f.node) {
+            return false;
+        }
+        let in_place = |m: transform2::Affine| m.is_translate() || !s.composited();
+        self.transform_3d(f).is_none_or(|m| m.in_plane().is_some())
+            && self.transform(f).is_none_or(in_place)
+            && !(self.stacking_context(f.node) && self.blends_below(f))
+    }
+
+    /// `transformed` and `layer_content` of a box with nothing but a transform and clips,
+    /// chunk by chunk.
+    fn flat_chunks(&mut self, l: &Layer<'a>) -> Vec<Chunk> {
+        let f = l.frag;
+        let (cull, ctm, xform) = (self.cull, self.ctm, self.xform);
+        for (f, x, y) in &l.clips {
+            self.cull_overflow(f, *x, *y);
+        }
+        let (mut x, mut y, mut place) = (l.x, l.y, None);
+        if let Some(m) = self.transform(f) {
+            let (lx, ly, total) = placed(x, y, &m);
+            let matrix = Matrix(total.to_sk());
+            self.ctm = paint2::concat(&ctm, &matrix);
+            self.xform = xform.then(&total);
+            self.cull = self
+                .cull
+                .filter(|_| !self.style(f.node).will_change.transform)
+                .zip(total.invert())
+                .map(|(r, back)| enclosing(&back, &r));
+            (x, y, place) = (lx, ly, Some((matrix, total)));
+        }
+        if self.style(f.node).composited() {
+            let apart = self.layers_apart(f);
+            self.apart.extend(apart);
+        }
+        let mut chunks = self.own_chunks(f, x, y);
+        let group = self.is_scale(f);
+        (self.ctm, self.xform, self.cull) = (ctm, xform, cull);
+        for c in &mut chunks {
+            let mut ops = std::mem::take(&mut c.ops);
+            if let Some((m, total)) = place {
+                ops = vec![DrawOp::Transform(m, ops)];
+                if group {
+                    // its layers start on whole pixels of its own space
+                    c.groups.insert(0, f.node);
+                    c.bounds = Rect {
+                        left: c.bounds.left.floor(),
+                        top: c.bounds.top.floor(),
+                        right: c.bounds.right.ceil(),
+                        bottom: c.bounds.bottom.ceil(),
+                    };
+                }
+                c.bounds = paint2::map_corners(&m, &c.bounds);
+                c.space.reach = c.space.reach.map(|r| paint2::map_corners(&m, &r));
+                if group || !c.groups.is_empty() {
+                    c.frame = total.then(&c.frame);
+                }
+                c.loose = match c.loose {
+                    Some(r) if !group => Some(paint2::map_corners(&m, &r)),
+                    _ => group.then_some(c.bounds),
+                };
+            }
+            c.ops = self.ancestor_clips(&l.clips, ops);
+            c.bounds = self.clipped(c.bounds, &l.clips);
+            c.node = Some(f.node);
+        }
+        chunks
+    }
+
+    /// `layer_content` of a box without effects, chunk by chunk: its decorations, then what
+    /// is in it, each under its overflow clip.
+    fn own_chunks(&mut self, f: &'a Frag, x: f32, y: f32) -> Vec<Chunk> {
+        let scene = self.scene_of(f, x, y);
+        let outer_scene = std::mem::replace(&mut self.scene, scene);
+        let mut chunks = vec![Chunk {
+            ops: self.decorations(f, x, y),
+            bounds: self.decoration_rect(f, x, y),
+            node: Some(f.node),
+            space: self.space,
+            groups: Vec::new(),
+            loose: None,
+            frame: layerize::FLAT,
+        }];
+        let own_cull = self.cull_effects(f, x, y);
+        self.cull_overflow(f, x, y);
+        let (mut below, mut above) = self.context_chunks(f, x, y);
+        self.cull = own_cull;
+        let outline = self.outline(f, x, y);
+        self.scene = outer_scene;
+        if self.style(f.node).clips() {
+            let (l, t, w, h) = self.snapped(f, x, y);
+            let clip = self.box_style(f.node, l, t, w, h).padding_clip().rect;
+            for c in below.iter_mut().chain(&mut above) {
+                c.bounds = intersect(&c.bounds, &clip);
+                c.space.reach = c.space.reach.map(|r| intersect(&r, &clip));
+                c.ops = self.clip_content(f, x, y, std::mem::take(&mut c.ops));
+            }
+        } else if below.first().is_some_and(|c| c.node.is_none()) {
+            // its flow goes on with the chunk of its decorations
+            let flow = below.remove(0);
+            chunks[0].ops.extend(flow.ops);
+            chunks[0].bounds = paint2::union_rect(&chunks[0].bounds, &flow.bounds);
+        }
+        chunks.extend(below);
+        if !outline.is_empty() {
+            chunks.push(Chunk {
+                ops: outline,
+                bounds: self.decoration_rect(f, x, y),
+                node: Some(f.node),
+                space: self.space,
+                groups: Vec::new(),
+                loose: None,
+                frame: layerize::FLAT,
+            });
+        }
+        chunks.extend(above);
+        chunks.retain(|c| !c.ops.is_empty());
+        chunks
+    }
+
     fn layer_chunk(&mut self, l: &Layer<'a>) -> Chunk {
+        let cull = self.cull;
+        for (f, x, y) in &l.clips {
+            self.cull_overflow(f, *x, *y);
+        }
         let ops = self.layer(l.frag, l.x, l.y);
+        self.cull = cull;
         let ops = self.ancestor_clips(&l.clips, ops);
+        let tight = std::mem::replace(&mut self.tight_text, true);
         let bounds = self.chunk_bounds(l.frag, l.x, l.y, &l.clips);
-        Chunk { ops, bounds }
+        self.tight_text = tight;
+        let bounds = with_ink(bounds, &ops);
+        let node = Some(l.frag.node);
+        Chunk {
+            ops,
+            bounds,
+            node,
+            space: self.space,
+            groups: Vec::new(),
+            loose: None,
+            frame: layerize::FLAT,
+        }
     }
 
     /// A z-ordered layer's visual rect in the context's space (through its own transform),
@@ -2288,7 +2884,7 @@ impl<'a> Painter<'a> {
         let parent = self.tree.boxes[f.node].parent;
         let scene = self.scene.filter(|c| Some(c.node) == parent);
         let seen = self.seen(scene.map(|c| c.space), f, x, y);
-        let mut b = match self.transform(f) {
+        let b = match self.transform(f) {
             _ if seen.is_some() => {
                 let b = self.bounds(f, 0., 0., None).unwrap_or(EMPTY);
                 let page = Rect {
@@ -2331,6 +2927,11 @@ impl<'a> Painter<'a> {
             },
             None => self.bounds(f, x, y, None).unwrap_or(EMPTY),
         };
+        self.clipped(b, clips)
+    }
+
+    /// `b` cut by the overflow clips of `clips`.
+    fn clipped(&mut self, mut b: Rect, clips: &[(&Frag, f32, f32)]) -> Rect {
         for (cf, cx, cy) in clips {
             let (l, t, w, h) = self.snapped(cf, *cx, *cy);
             let c = self.box_style(cf.node, l, t, w, h).padding_clip().rect;
@@ -2462,7 +3063,20 @@ impl<'a> Painter<'a> {
             out.extend(self.decorations(&k.frag, kx, ky));
             let mut inner = Vec::new();
             self.flow_bg(&k.frag, kx, ky, &mut inner);
-            out.extend(self.clip_content(&k.frag, kx, ky, inner));
+            let clipped = self.clip_content(&k.frag, kx, ky, inner);
+            self.push_cut(&k.frag, clipped, out);
+        }
+    }
+
+    /// Adds what a box's overflow clip cuts, in a paint chunk of its own.
+    fn push_cut(&self, f: &Frag, ops: Vec<DrawOp>, out: &mut Vec<DrawOp>) {
+        let clips = f.node != usize::MAX && self.style(f.node).clips();
+        if self.chunked && clips && !ops.is_empty() {
+            out.push(CUT);
+            out.extend(ops);
+            out.push(CUT);
+        } else {
+            out.extend(ops);
         }
     }
 
@@ -2478,8 +3092,11 @@ impl<'a> Painter<'a> {
                 Role::Float => out.extend(self.atomic(&k.frag, kx, ky)),
                 Role::Flow => {
                     let mut inner = Vec::new();
+                    let cull = self.cull_overflow(&k.frag, kx, ky);
                     self.flow_floats(&k.frag, kx, ky, &mut inner);
-                    out.extend(self.clip_content(&k.frag, kx, ky, inner));
+                    self.cull = cull;
+                    let clipped = self.clip_content(&k.frag, kx, ky, inner);
+                    self.push_cut(&k.frag, clipped, out);
                 }
                 _ => {}
             }
@@ -2490,7 +3107,15 @@ impl<'a> Painter<'a> {
     /// boxes in tree order.
     fn flow_fg(&mut self, f: &Frag, x: f32, y: f32, out: &mut Vec<DrawOp>) {
         if f.kind == FragKind::Box && f.node != usize::MAX {
-            out.extend(self.replaced(f, x, y));
+            let ops = self.replaced(f, x, y);
+            let clipped = matches!(ops.first(), Some(DrawOp::Clip(..) | DrawOp::Transform(..)));
+            if self.chunked && clipped {
+                out.push(CUT);
+                out.extend(ops);
+                out.push(CUT);
+            } else {
+                out.extend(ops);
+            }
         }
         for (i, k) in f.kids.iter().enumerate() {
             let (kx, ky) = (x + lu(k.x), y + lu(k.y));
@@ -2507,8 +3132,11 @@ impl<'a> Painter<'a> {
                     Role::Atomic => out.extend(self.atomic(&k.frag, kx, ky)),
                     Role::Flow => {
                         let mut inner = Vec::new();
+                        let cull = self.cull_overflow(&k.frag, kx, ky);
                         self.flow_fg(&k.frag, kx, ky, &mut inner);
-                        out.extend(self.clip_content(&k.frag, kx, ky, inner));
+                        self.cull = cull;
+                        let clipped = self.clip_content(&k.frag, kx, ky, inner);
+                        self.push_cut(&k.frag, clipped, out);
                     }
                 },
             }
@@ -2583,8 +3211,11 @@ impl<'a> Painter<'a> {
     fn atomic(&mut self, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         let mut ops = self.decorations(f, x, y);
         let mut content = Vec::new();
+        let cull = self.cull_overflow(f, x, y);
         self.flow(f, x, y, &mut content);
-        ops.extend(self.clip_content(f, x, y, content));
+        self.cull = cull;
+        let clipped = self.clip_content(f, x, y, content);
+        self.push_cut(f, clipped, &mut ops);
         ops.extend(self.outline(f, x, y));
         ops
     }
@@ -2601,7 +3232,8 @@ impl<'a> Painter<'a> {
                     if self.role(&k.frag) == Role::Flow {
                         let mut inner = Vec::new();
                         self.flow_outlines(&k.frag, kx, ky, &mut inner);
-                        out.extend(self.clip_content(&k.frag, kx, ky, inner));
+                        let clipped = self.clip_content(&k.frag, kx, ky, inner);
+                        self.push_cut(&k.frag, clipped, out);
                         out.extend(self.outline(&k.frag, kx, ky));
                     }
                 }
@@ -2683,8 +3315,8 @@ impl<'a> Painter<'a> {
 
     /// The box's border box, pixel-snapped (PixelSnappedIntRect).
     fn snapped(&self, f: &Frag, x: f32, y: f32) -> (i32, i32, i32, i32) {
-        let (l, t) = (snap(x), snap(y));
-        (l, t, snap(x + lu(f.w)) - l, snap(y + lu(f.h)) - t)
+        let size = |v: Lu, at: f32| crate::layout2::unit::snap_size_to_pixel(v, Lu::from_f32(at));
+        (snap(x), snap(y), size(f.w, x), size(f.h, y))
     }
 
     /// The box's style at its pixel-snapped rect, keeping the layout rect it snaps from.
@@ -2711,9 +3343,10 @@ impl<'a> Painter<'a> {
             }
         };
         let border = std::array::from_fn(|i| {
+            let unset = s.border_style[i].is_none() && !s.border_color_set[i];
             Side::new(
                 bw(s.border_width[i]),
-                color(s.border_paint(i)),
+                color(if unset { s.color } else { s.border_paint(i) }),
                 s.border_style[i].unwrap_or_default(),
             )
         });
@@ -2776,6 +3409,7 @@ impl<'a> Painter<'a> {
             layout: None,
             strip: None,
             inline: false,
+            halves: None,
         }
     }
 
@@ -2982,8 +3616,9 @@ impl<'a> Painter<'a> {
         // collapsed table borders: none of the box's own; each edge it paints, centered
         // on its border box's edge at the full width
         let collapsed = s.collapsed.clone();
-        if collapsed.is_some() {
-            // the halves stay for the padding box (inset shadows, background clips)
+        if let Some(c) = &collapsed {
+            bs.halves = Some(c.sides.each_ref().map(|side| (side.0 * 32.) as i32));
+            // the halves stay for the padding box (background clips)
             for side in &mut bs.border {
                 side.color = Color::rgba(0, 0, 0, 0.);
             }
@@ -3155,8 +3790,20 @@ impl<'a> Painter<'a> {
         if content.is_empty() || !boxed || !self.style(f.node).clips() {
             return content;
         }
-        let (l, t, w, h) = self.snapped(f, x, y);
-        let mut clip = self.box_style(f.node, l, t, w, h).padding_clip();
+        // `overflow: clip` keeps an image in its content box, where it is painted anyway
+        // (overflow-clip-margin: content-box in the UA sheet), and cuts it to the corners;
+        // an <svg> clips like that whichever its overflow (LayoutSVGRoot::ClipsToContentBox)
+        let node = &self.tree.boxes[f.node];
+        let svg = || {
+            let el = node.dom.and_then(|d| self.els.get(d));
+            el.is_some_and(|e| e.value().name() == "svg")
+        };
+        if matches!(node.kind, Kind::Replaced(_))
+            && (self.style(f.node).overflow == (Overflow::Clip, Overflow::Clip) || svg())
+        {
+            return self.layout_box_style(f, x, y).in_corners(content);
+        }
+        let mut clip = self.layout_box_style(f, x, y).padding_clip();
         let r = clip.rect;
         let open = self
             .style(f.node)
@@ -3173,6 +3820,63 @@ impl<'a> Painter<'a> {
         }
         let content = self.clip_field(f, x, y, content);
         vec![DrawOp::Clip(clip, content)]
+    }
+
+    /// Cuts what can be seen by the box's overflow clip, before it goes on whole pixels
+    /// (ClipPaintPropertyNode::LayoutClipRect); returns what it was. A box that scrolls
+    /// paints past its clip.
+    fn cull_overflow(&mut self, f: &Frag, x: f32, y: f32) -> Option<Rect> {
+        let cull = self.cull;
+        if f.node == usize::MAX || f.kind != FragKind::Box || !self.style(f.node).clips() {
+            return cull;
+        }
+        let s = self.style(f.node);
+        if [s.overflow.0, s.overflow.1].contains(&Overflow::Scroll) && overflows(f) {
+            self.cull = None;
+            return cull;
+        }
+        let edge = crate::layout2::borders(s);
+        let [left, top, right, bottom] = s.overflow_clip([
+            x + lu(edge.left),
+            y + lu(edge.top),
+            x + lu(f.w - edge.right),
+            y + lu(f.h - edge.bottom),
+        ]);
+        self.cull_to(Rect {
+            left,
+            top,
+            right,
+            bottom,
+        });
+        cull
+    }
+
+    fn cull_to(&mut self, r: Rect) {
+        let r = enclosing(&transform2::Affine::I, &r);
+        self.cull = Some(self.cull.map_or(r, |c| intersect(&c, &r)));
+    }
+
+    /// Cuts what can be seen by the box's `clip-path` and mask; returns what it was. A filter
+    /// that moves pixels needs all of what it draws.
+    fn cull_effects(&mut self, f: &Frag, x: f32, y: f32) -> Option<Rect> {
+        let cull = self.cull;
+        let s = self.style(f.node);
+        if let Some((path, _)) = self.clip_shape(f, x, y) {
+            self.cull_to(path.bounds().unwrap_or(EMPTY));
+        }
+        if s.mask.has_image() {
+            self.cull_to(Rect {
+                left: x,
+                top: y,
+                right: x + lu(f.w),
+                bottom: y + lu(f.h),
+            });
+        }
+        let moves = |f: &str| crate::filters::reach(f, s.font_size) > 0.;
+        if s.filter.as_deref().is_some_and(moves) {
+            self.cull = None;
+        }
+        cull
     }
 
     /// A text field's text, cut at its sides by the editor inside its padding.
@@ -3405,7 +4109,12 @@ impl<'a> Painter<'a> {
                 bottom: r.bottom + e,
             };
         }
-        let mut acc = union(acc, r);
+        let clip = (f.node != usize::MAX && f.kind == FragKind::Box)
+            .then(|| self.overflow_rect(f, x, y))
+            .flatten();
+        let outer = union(acc, r);
+        // what its overflow clip cuts is measured by itself
+        let mut acc = if clip.is_some() { None } else { outer };
         if f.kind != FragKind::Text
             && let Some(b) = self.stray_bounds.get(&f.node)
         {
@@ -3466,7 +4175,38 @@ impl<'a> Painter<'a> {
                 None => acc = self.bounds(&k.frag, kx, ky, acc),
             }
         }
-        acc
+        match (clip, acc) {
+            (Some(c), Some(inside)) => {
+                let cut = intersect(&inside, &c);
+                let empty = cut.right <= cut.left || cut.bottom <= cut.top;
+                if empty { outer } else { union(outer, cut) }
+            }
+            (Some(_), None) => outer,
+            (None, acc) => acc,
+        }
+    }
+
+    /// The rect a box's overflow clip leaves, on whole pixels.
+    fn overflow_rect(&self, f: &Frag, x: f32, y: f32) -> Option<Rect> {
+        let s = self.style(f.node);
+        if !s.clips() {
+            return None;
+        }
+        let (l, t, w, h) = self.snapped(f, x, y);
+        let b = crate::layout2::borders(s);
+        let (l, t, r, b) = (
+            l as f32 + lu(b.left),
+            t as f32 + lu(b.top),
+            (l + w) as f32 - lu(b.right),
+            (t + h) as f32 - lu(b.bottom),
+        );
+        let [left, top, right, bottom] = s.overflow_clip([l, t, r, b]);
+        Some(Rect {
+            left,
+            top,
+            right,
+            bottom,
+        })
     }
 
     /// A decoded image (PNG, JPEG, or SVG rasterized at `size`).
@@ -3522,7 +4262,7 @@ impl<'a> Painter<'a> {
     }
 
     /// A list marker's shape (ListMarkerPainter::PaintSymbol): a bullet on its snapped
-    /// rect, a <summary>'s triangle where it was laid out.
+    /// rect, a <summary>'s triangle to a fraction of a pixel.
     fn symbol(&self, symbol: Symbol, f: &Frag, x: f32, y: f32) -> Vec<DrawOp> {
         use paint2::shape::{Geom, ShapeOp};
         use paint2::stroke::{Cap, Join, StrokeStyle};
@@ -3531,11 +4271,13 @@ impl<'a> Painter<'a> {
             return Vec::new();
         }
         let r = if matches!(symbol, Symbol::Open | Symbol::Closed) {
+            // it stands on the baseline, which text puts on a whole pixel
+            let bottom = snap(y + lu(f.h)) as f32;
             Rect {
                 left: x,
-                top: y,
+                top: bottom - lu(f.h),
                 right: x + lu(f.w),
-                bottom: y + lu(f.h),
+                bottom,
             }
         } else {
             // a bullet has a pixel to each side in its box, and is as tall as it is wide
@@ -3634,6 +4376,7 @@ impl<'a> Painter<'a> {
                 clip: content,
                 size,
                 origin: (l as f32 + lu(edge.left), t as f32 + lu(edge.top)),
+                corner: (l as f32, t as f32),
             };
             let a = crate::svg::activity(el, self.sheet, self.time_ms);
             if a.changes {
@@ -3663,6 +4406,8 @@ impl<'a> Painter<'a> {
                 lu(f.w) - bw[1] - bw[3] - pad[1] - pad[3],
                 lu(f.h) - bw[0] - bw[2] - pad[0] - pad[2],
             );
+            let content_size = container;
+            let paint;
             let dst = {
                 {
                     // LayoutReplaced::ComputeObjectFitAndPositionRect in LayoutUnits
@@ -3720,6 +4465,12 @@ impl<'a> Painter<'a> {
                     let oy = Lu::from_f32(py.resolve((bhgt - size.1).to_f32()));
                     let (l, t) = (bx + ox, by + oy);
                     container = (size.0.to_f32(), size.1.to_f32());
+                    paint = Rect {
+                        left: lu(l),
+                        top: lu(t),
+                        right: lu(l + size.0),
+                        bottom: lu(t + size.1),
+                    };
                     // ToPixelSnappedRect
                     Rect {
                         left: l.round() as f32,
@@ -3732,6 +4483,34 @@ impl<'a> Painter<'a> {
             if std::env::var_os("LZ_DEBUG").is_some() {
                 eprintln!("svg dst {dst:?} container {container:?} fw {:?}", lu(f.w));
             }
+            // ImagePainter::PaintReplaced: only the part in the content box is drawn, and of
+            // one that covers all there is to see, only that
+            let q = |v: f32| Lu::from_f32(v).to_f32();
+            let (left, top) = (q(x + bw[3] + pad[3]), q(y + bw[0] + pad[0]));
+            let content = Rect {
+                left,
+                top,
+                right: left + q(content_size.0),
+                bottom: top + q(content_size.1),
+            };
+            let around = enclosing(&transform2::Affine::I, &content);
+            let visual = match self.cull {
+                Some(c) if intersect(&around, &c) == c => intersect(&content, &c),
+                _ => content,
+            };
+            let shown = intersect(
+                &Rect {
+                    left: visual.left.round(),
+                    top: visual.top.round(),
+                    right: visual.right.round(),
+                    bottom: visual.bottom.round(),
+                },
+                &dst,
+            );
+            if shown.left >= shown.right || shown.top >= shown.bottom {
+                return Vec::new();
+            }
+            let shown = (intersect(&visual, &paint) != paint).then_some(shown);
             // SVGImage::DrawForContainer: drawPicture of the document's record
             // SVG text needs the page's fonts: the document's <text> chunks come back here
             let time_ms = self.time_ms;
@@ -3746,35 +4525,13 @@ impl<'a> Painter<'a> {
                 };
                 self.mark(enclosing, crate::anim::RegionKind::SvgImage);
             }
-            let ops = {
-                let mut host = svg_host::SvgHost {
-                    painter: self,
-                    image: true,
-                };
-                let host = std::cell::RefCell::new(&mut host as &mut dyn crate::svg::Host);
-                vec![DrawOp::Record(doc.record_at(
-                    dst,
-                    container,
-                    Some(&host),
-                    time_ms,
-                ))]
+            let mut host = svg_host::SvgHost {
+                painter: self,
+                image: true,
             };
-            // replaced content clips to the content box (overflow-clip-margin: content-box)
-            let content = Rect {
-                left: inner.left + pad[3],
-                top: inner.top + pad[0],
-                right: (inner.right - pad[1]).max(inner.left + pad[3]),
-                bottom: (inner.bottom - pad[2]).max(inner.top + pad[0]),
-            };
-            return if dst.left < content.left
-                || dst.top < content.top
-                || dst.right > content.right
-                || dst.bottom > content.bottom
-            {
-                vec![DrawOp::Clip(paint2::rrect::RRect::from_rect(content), ops)]
-            } else {
-                ops
-            };
+            let host = std::cell::RefCell::new(&mut host as &mut dyn crate::svg::Host);
+            let record = DrawOp::Record(doc.record_at(dst, container, shown, Some(&host), time_ms));
+            return vec![record];
         }
         self.mark_image(&src, inner);
         let Some(image) = self.image(&src, Some((cw, ch))) else {
@@ -3808,7 +4565,7 @@ impl<'a> Painter<'a> {
             content,
             nearest: s.image_pixelated,
         };
-        paint2::record_replaced(&bs, &r)
+        paint2::record_replaced(&r)
     }
 
     /// A text fragment (TextFragmentPainter): its underlines and overlines, the glyphs,
@@ -3818,10 +4575,22 @@ impl<'a> Painter<'a> {
         // text_fragment_painter.cc)
         let in_line = f.in_line.map_or(0., lu);
         let y = (y - in_line + 0.5).floor() + in_line;
+        let top = y;
         if f.node != usize::MAX && self.style(f.node).writing.vertical() {
             return self.vertical_text(f, x, y);
         }
-        self.line_text(f, x, y)
+        let mut ops = self.line_text(f, x, y);
+        for op in &mut ops {
+            if let DrawOp::Text(t) = op {
+                t.chunk = Some(Rect {
+                    left: x,
+                    top,
+                    right: x + lu(f.w),
+                    bottom: top + lu(f.h),
+                });
+            }
+        }
+        ops
     }
 
     /// Text in a vertical line, a box `f` of the page at (x, y): turned about it with the

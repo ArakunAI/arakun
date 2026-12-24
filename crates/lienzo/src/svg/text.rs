@@ -151,10 +151,10 @@ pub fn place(fonts: &mut FontDb, runs: &[Run], length: Option<f32>, factor: f32)
     let mut chunks: Vec<usize> = Vec::new();
     let shaped = shaped(fonts, runs, factor);
     for (i, (r, (spec, glyphs))) in runs.iter().zip(shaped).enumerate() {
-        let width = FontDb::width_of(&glyphs, 0..usize::MAX);
+        let width = Lu::from_f32_ceil(FontDb::width_of(&glyphs, 0..usize::MAX));
         let m = fonts.metrics(&spec);
         let css = item.to_f32();
-        item += Lu::from_f32_ceil(width);
+        item += width;
         if i == 0 || r.x.is_some() || r.y.is_some() {
             chunks.push(i);
         }
@@ -183,7 +183,7 @@ pub fn place(fonts: &mut FontDb, runs: &[Run], length: Option<f32>, factor: f32)
             factor,
             left: css + shift.0,
             top: shift.1 - raise - over,
-            width,
+            width: width.to_f32(),
             ascent: m.ascent.to_f32(),
             descent: m.descent.to_f32(),
             weight: r.font.weight,

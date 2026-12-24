@@ -1472,6 +1472,9 @@ struct Place<'a> {
     prefix_aff: Aff,
     /// the chain above the root's local space
     above: Aff,
+    /// the whole pixel the box moves to; a root that clips moves there before its clip, so
+    /// its content doesn't carry it
+    corner: (f64, f64),
     viewport: (f32, f32),
     container_scale: (f32, f32),
     host_style: Style,
@@ -1496,7 +1499,7 @@ fn record_root<'a>(
     let inner = view_box_size(&root)
         .or_else(|| synthesized_view_box(&root).filter(|_| image))
         .unwrap_or(viewport);
-    let rec = Rec {
+    let mut rec = Rec {
         sheet,
         root,
         prefix: place.prefix,
@@ -1518,6 +1521,11 @@ fn record_root<'a>(
         s.text = place.host_style.text.clone();
     }
     let _ = rec.root_style.set(s.clone());
+    if !s.overflow_visible {
+        rec.above = rec
+            .above
+            .mul(&Aff::translate(-place.corner.0, -place.corner.1));
+    }
     if s.display_none || view_box_disables(&root) {
         return (vec![], false);
     }
@@ -1550,6 +1558,8 @@ pub struct RootBox {
     pub size: (f32, f32),
     /// where its corner is drawn: the border box moves to a whole pixel
     pub origin: (f32, f32),
+    /// the border box's corner, on a whole pixel
+    pub corner: (f32, f32),
 }
 
 /// An inline `<svg>` of a page, laid out in `root`; `style` is its computed style, and its
@@ -1575,6 +1585,7 @@ pub fn record_inline<'a>(
         prefix: vec![],
         prefix_aff: Aff::I,
         above: Aff::translate(root.origin.0 as f64, root.origin.1 as f64),
+        corner: (root.corner.0 as f64, root.corner.1 as f64),
         viewport: root.size,
         container_scale: (1., 1.),
         host_style: Style::initial([c.r, c.g, c.b, c.a], vars, Rc::new(text)),
@@ -1585,9 +1596,19 @@ pub fn record_inline<'a>(
     if ops.is_empty() || overflows {
         return ops;
     }
-    vec![DrawOp::Clip(
-        crate::paint2::rrect::RRect::from_rect(root.clip),
-        ops,
+    let ((x, y), c) = (root.corner, root.clip);
+    let clip = Rect {
+        left: c.left - x,
+        top: c.top - y,
+        right: c.right - x,
+        bottom: c.bottom - y,
+    };
+    vec![DrawOp::Transform(
+        Matrix::translate(x, y),
+        vec![DrawOp::Clip(
+            crate::paint2::rrect::RRect::from_rect(clip),
+            ops,
+        )],
     )]
 }
 
@@ -1658,16 +1679,18 @@ impl Document {
         container: (f32, f32),
         host: Option<&'a HostCell<'a>>,
     ) -> Vec<DrawOp> {
-        self.record_at(dst, container, host, 0.)
+        self.record_at(dst, container, None, host, 0.)
     }
 
-    /// `record` with the document's animations at `time_ms`. Chrome starts an image
+    /// `record` of the part of `dst` in `shown`, with the document's animations at `time_ms`.
+    /// Chrome starts an image
     /// document's timeline when the image loads and runs it on its own timer; lienzo gives
     /// every image document the page's clock, as if each loaded with the page.
     pub fn record_at<'a>(
         &'a self,
         dst: Rect,
         container: (f32, f32),
+        shown: Option<Rect>,
         host: Option<&'a HostCell<'a>>,
         time_ms: f64,
     ) -> Vec<DrawOp> {
@@ -1679,13 +1702,24 @@ impl Document {
             return vec![];
         }
         // the frame view at the rounded container size; the source rect compensates
-        // (CalculateResidualScale)
+        // (CalculateResidualScale), but only its size: the origin of a cropped one stays
         let (rx, ry) = (cw.round() / cw, ch.round() / ch);
+        let (origin, size, dst) = match shown {
+            None => ((0., 0.), container, dst),
+            Some(r) => {
+                // gfx::MapRect
+                let kx = cw / (dst.right - dst.left);
+                let ky = ch / (dst.bottom - dst.top);
+                let origin = ((r.left - dst.left) * kx, (r.top - dst.top) * ky);
+                let size = ((r.right - r.left) * kx, (r.bottom - r.top) * ky);
+                (origin, size, r)
+            }
+        };
         let src = Rect {
-            left: 0.,
-            top: 0.,
-            right: cw * rx,
-            bottom: ch * ry,
+            left: origin.0,
+            top: origin.1,
+            right: origin.0 + size.0 * rx,
+            bottom: origin.1 + size.1 * ry,
         };
         // SkM44::RectToRect
         let (sx, sy) = (
@@ -1706,6 +1740,7 @@ impl Document {
             prefix: vec![to_dst],
             prefix_aff: to_dst_aff,
             above,
+            corner: (0., 0.),
             viewport: (sw, sh),
             container_scale,
             host_style: Style::initial(
@@ -1726,9 +1761,13 @@ impl Document {
             right: dst.right.ceil(),
             bottom: dst.bottom.ceil(),
         };
-        vec![DrawOp::Clip(
-            crate::paint2::rrect::RRect::from_rect(clip),
-            ops,
+        vec![DrawOp::ClipPath(
+            Box::new(crate::paint2::ClipPathOp::crisp(&clip)),
+            // the image's own document clips to its view, anti-aliased
+            vec![DrawOp::Clip(
+                crate::paint2::rrect::RRect::from_rect(clip),
+                ops,
+            )],
         )]
     }
 }
@@ -1758,6 +1797,7 @@ pub fn rasterize_at(bytes: &[u8], w: u32, h: u32, time_ms: f64) -> Option<crate:
             bottom: h as f32,
         },
         (w as f32, h as f32),
+        None,
         None,
         time_ms,
     );

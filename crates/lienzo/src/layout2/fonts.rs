@@ -297,6 +297,8 @@ pub struct FontDb {
     files: Vec<File>,
     declared: Vec<Declared>,
     instances: HashMap<FaceKey, (skrifa::Font, harfrust::Font, Arc<Vec<i32>>)>,
+    /// `outline_bytes` of each file, with the bytes they come from
+    outline_files: HashMap<usize, (Bytes, Option<Bytes>)>,
     /// fontconfig's sorted fallback list per locale: (path, index, charset ranges)
     #[cfg_attr(windows, allow(dead_code))]
     sorted: HashMap<String, Vec<(String, u32, Vec<(u32, u32)>)>>,
@@ -323,6 +325,23 @@ fn name_of(font: &skrifa::Font) -> Option<String> {
         .get(NameId::TYPOGRAPHIC_FAMILY_NAME)
         .or_else(|| names.get(NameId::FAMILY_NAME))?;
     Some(n.english_or_first()?.name().chars().collect())
+}
+
+/// `font` with its GSUB table marked as version 1.0, which has no feature variations; None
+/// when it has none. Chromium 156 has skrifa 0.46, whose autohinter doesn't look for glyphs
+/// there and leaves unhinted the ones only they reach (a bold's alternates). Newer versions
+/// hint them: drop this when Chromium updates.
+fn without_feature_variations(font: &[u8], index: u32) -> Option<Vec<u8>> {
+    use skrifa::raw::TableProvider;
+    let fref = skrifa::FontRef::from_index(font, index).ok()?;
+    fref.gsub().ok()?.feature_variations()?.ok()?;
+    let gsub = skrifa::Tag::new(b"GSUB");
+    let records = fref.table_directory().table_records();
+    let at = records.iter().find(|r| r.tag() == gsub)?.offset() as usize;
+    let mut out = font.to_vec();
+    // the minor version, after the major one
+    out.get_mut(at + 2..at + 4)?.fill(0);
+    Some(out)
 }
 
 fn load_file(bytes: Bytes, index: u32) -> Option<File> {
@@ -364,6 +383,7 @@ impl FontDb {
             declared: Vec::new(),
             pending: HashMap::new(),
             instances: HashMap::new(),
+            outline_files: HashMap::new(),
             sorted: HashMap::new(),
             fallback: HashMap::new(),
             system: HashMap::new(),
@@ -999,12 +1019,30 @@ impl FontDb {
             .find_map(|f| self.faces_for(spec, f, &[' ']).first().map(|k| k.0))
     }
 
+    /// The bytes a face's outlines are read from when they aren't the file's own.
+    fn outline_bytes(&mut self, file: usize) -> Option<Bytes> {
+        let bytes = &self.files[file].bytes;
+        if let Some((of, changed)) = self.outline_files.get(&file)
+            && Arc::ptr_eq(of, bytes)
+        {
+            return changed.clone();
+        }
+        let changed = without_feature_variations(bytes, self.files[file].index).map(Arc::new);
+        let entry = (bytes.clone(), changed.clone());
+        self.outline_files.insert(file, entry);
+        changed
+    }
+
     fn instance(&mut self, key: FaceKey) -> &(skrifa::Font, harfrust::Font, Arc<Vec<i32>>) {
         if !self.instances.contains_key(&key) {
             let bytes = self.files[key.file].bytes.clone();
             let index = self.files[key.file].index;
             let blob: Arc<dyn AsRef<[u8]> + Send + Sync> = bytes.clone();
-            let base = skrifa::Font::new(blob.clone(), index).expect("a font");
+            let outlines: Arc<dyn AsRef<[u8]> + Send + Sync> = match self.outline_bytes(key.file) {
+                Some(changed) => changed,
+                None => blob.clone(),
+            };
+            let base = skrifa::Font::new(outlines, index).expect("a font");
             let hbase = harfrust::Font::new(blob, index).expect("a font");
             let has = |tag: &[u8; 4]| base.axes().iter().any(|a| a.tag() == skrifa::Tag::new(tag));
             let mut vars: Vec<(&str, f32)> = Vec::new();
@@ -1028,16 +1066,20 @@ impl FontDb {
             // advances as Skia's Fontations scaler reports them (unhinted, linear metrics:
             // skrifa's FreeType-style 16.16 scale), then SkiaScalarToHarfBuzzPosition
             let advances = {
+                // text drawn as paths is measured at one size and scaled
+                // (SkStrikeSpec::MakeCanonicalized, kCanonicalTextSizeForPaths)
+                let measured = if key.size > 256. { 64. } else { key.size };
                 let fref = skrifa::FontRef::from_index(bytes.as_slice(), index).expect("a font");
                 let coords: Vec<_> = s.normalized_coords().to_vec();
                 let gm = skrifa::metrics::GlyphMetrics::new(
                     &fref,
-                    skrifa::instance::Size::new(key.size),
+                    skrifa::instance::Size::new(measured),
                     skrifa::instance::LocationRef::new(&coords),
                 );
                 let mut adv: Vec<i32> = (0..gm.glyph_count())
                     .map(|g| {
-                        (gm.advance_width(skrifa::GlyphId::new(g)).unwrap_or(0.) * 65536.0) as i32
+                        let w = gm.advance_width(skrifa::GlyphId::new(g)).unwrap_or(0.);
+                        (w * (key.size / measured) * 65536.0) as i32
                     })
                     .collect();
                 // bitmap-only fonts (Noto Color Emoji): Skia's FreeType scaler loads the strike
@@ -1269,15 +1311,15 @@ impl FontDb {
         for f in &spec.families {
             keys.extend(self.faces_for(spec, f, &chars));
         }
-        if keys.is_empty() {
-            keys.push((primary, Ranges::default()));
-        }
         // with the families exhausted, the user's standard font (Times New Roman) comes
         // before system fallback (FontFallbackList::GetFontData, -webkit-standard)
         for (k, r) in self.faces_for(spec, "serif", &chars) {
             if !keys.iter().any(|(q, _)| *q == k) {
                 keys.push((k, r));
             }
+        }
+        if keys.is_empty() {
+            keys.push((primary, Ranges::default()));
         }
         // the font of each cluster: the family list, then system fallback
         let mut face: Vec<Option<FaceKey>> = vec![None; chars.len()];

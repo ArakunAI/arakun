@@ -596,6 +596,7 @@ impl FilterOp {
         &self,
         desired: IntRect,
         frac: (f32, f32),
+        space: super::Space,
     ) -> Option<Vec<(IntRect, Bitmap)>> {
         let mv = |r: &Rect| Rect {
             left: r.left + frac.0,
@@ -608,11 +609,11 @@ impl FilterOp {
             let source = g
                 .input_bounds(desired, frac)
                 .and_then(|r| r.intersect(&content))
-                .map(|b| (b, self.layer(b, frac)));
+                .map(|b| (b, self.layer(b, frac, space)));
             return Some(vec![g.run(source, desired, frac)?]);
         }
         let b = self.input_bounds(desired, content)?;
-        let layer = self.layer(b, frac);
+        let layer = self.layer(b, frac, space);
         match &self.kind {
             Kind::DropShadow {
                 dx,
@@ -691,7 +692,7 @@ impl FilterOp {
     }
 
     /// The content's pixels in `b`.
-    fn layer(&self, b: IntRect, frac: (f32, f32)) -> Bitmap {
+    fn layer(&self, b: IntRect, frac: (f32, f32), space: super::Space) -> Bitmap {
         let mut padded = Bitmap::new(b.width() + 2, b.height() + 2);
         let inner = IntRect::new(1, 1, b.width() + 1, b.height() + 1);
         super::raster_ops_clipped(
@@ -701,6 +702,7 @@ impl FilterOp {
             frac,
             inner,
             &self.content,
+            space,
         );
         let mut layer = Bitmap::new(b.width(), b.height());
         for y in 0..b.height() {
@@ -716,16 +718,22 @@ impl FilterOp {
     /// outputs take Sprite_D32_S32 (S32A_Opaque); a deferred color filter puts the draw
     /// through SkRasterPipelineSpriteBlitter, in highp floats because matrix_4x5 has no
     /// lowp stage (load_8888, the filter, srcover, store_8888 rounding to nearest even).
-    pub(super) fn restore(&self, s: u32, d: u32) -> u32 {
+    /// `cover`: the AA clip's coverage of the pixel, which S32A_Blend blends by below 255
+    /// and the pipeline scales the filtered color by (scale_1_float).
+    pub(super) fn restore(&self, s: u32, d: u32, cover: u32) -> u32 {
         match &self.kind {
             Kind::ColorMatrix(ms) => {
                 let f = |v: u32, sh: u32| ((v >> sh) & 255) as f32 * (1. / 255.);
-                let src = color_matrices(ms, [f(s, 16), f(s, 8), f(s, 0), f(s, 24)], false);
+                let mut src = color_matrices(ms, [f(s, 16), f(s, 8), f(s, 0), f(s, 24)], false);
+                if cover < 255 {
+                    src = src.map(|v| v * (cover as f32 * (1. / 255.)));
+                }
                 let dst = [f(d, 16), f(d, 8), f(d, 0), f(d, 24)];
                 let inv = 1. - src[3];
                 let o = [0, 1, 2, 3].map(|i| to_unorm(dst[i].mul_add(inv, src[i])));
                 o[3] << 24 | o[0] << 16 | o[1] << 8 | o[2]
             }
+            _ if cover < 255 => blend::blend_argb32(s, d, cover),
             _ => blend::src_over(s, d),
         }
     }
