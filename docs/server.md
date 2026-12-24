@@ -28,7 +28,22 @@ named Cloud, Cloud 2 and Cloud 3. The section lists
 each by name, whether it is awake and why it stopped, with **Wake**, **Stop** and
 **Remove**, and the hours left this month: 20 hours a month, which your cloud
 environments share, and 2 hours for one task unless you choose another limit under
-**Sleep after**. The phone's Computers screen has the same. Each time one wakes, it
+**Sleep after**. The phone's Computers screen has the same. Pick one in the app's list
+of computers for its page, which adds three cards:
+
+- **Preview** opens a web server that runs there, by its port, in the browser. The
+  environment has to be awake and the server has to listen on `0.0.0.0`. Only you can
+  open it.
+- **Checkpoints** keeps its files as they are now, under a name. **Restore** gives the
+  environment those files and first keeps the ones it has, as **Before the last
+  restore**. **Fork** makes another environment with them. Neither brings back installed
+  packages, Arakun's list of sessions there or the sign-in to your plan. You cannot save
+  or restore while an agent works.
+- **Network** limits its agents to the hosts you list with **Only these hosts**.
+  `*.example.com` is every name under example.com. GitHub, npm and the agents' own
+  services always work.
+
+Each time one wakes, it
 updates its server and the agents' CLIs (Claude Code, Codex) to the latest Arakun
 release, and keeps your files. If the update fails, it starts with the versions it had.
 Rarely, a change to the environment's system starts it with empty files; you get a notice

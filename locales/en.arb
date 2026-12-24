@@ -3163,6 +3163,138 @@
   "@computers-cloud-no-limit-warning": {
     "description": "Computers tab › Cloud: under Sleep after, with No limit picked."
   },
+  "computers-cloud-preview-title": "Preview",
+  "@computers-cloud-preview-title": {
+    "description": "Computers tab › a cloud environment's page: the heading of the card that opens a web server running there in the browser."
+  },
+  "computers-cloud-preview-port": "Port",
+  "@computers-cloud-preview-port": {
+    "description": "Computers tab › a cloud environment's page › Preview: the label in front of the field for the web server's port, a number."
+  },
+  "computers-cloud-preview-open": "Open",
+  "@computers-cloud-preview-open": {
+    "description": "Computers tab › a cloud environment's page › Preview: the button that opens the web server on that port in the browser."
+  },
+  "computers-cloud-preview-opening": "Opening…",
+  "@computers-cloud-preview-opening": {
+    "description": "Computers tab › a cloud environment's page › Preview: the Open button while the link is being made."
+  },
+  "computers-cloud-preview-note": "Only you can open it. The server must listen on 0.0.0.0.",
+  "@computers-cloud-preview-note": {
+    "description": "Computers tab › a cloud environment's page › Preview: under the port. 0.0.0.0 is an address and stays as it is."
+  },
+  "computers-cloud-preview-asleep": "Wake it to open a server that runs here.",
+  "@computers-cloud-preview-asleep": {
+    "description": "Computers tab › a cloud environment's page › Preview: in place of the port while the environment sleeps, over a Wake button."
+  },
+  "computers-cloud-checkpoints-title": "Checkpoints",
+  "@computers-cloud-checkpoints-title": {
+    "description": "Computers tab › a cloud environment's page: the heading of the card with the copies kept of its files."
+  },
+  "computers-cloud-checkpoints-none": "Keep the files as they are now, to go back to or to start another cloud environment from.",
+  "@computers-cloud-checkpoints-none": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: shown while there are none."
+  },
+  "computers-cloud-checkpoints-count": "{made} of {max} kept",
+  "@computers-cloud-checkpoints-count": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: how many are kept, of how many the plan allows. $made and $max are numbers."
+  },
+  "computers-cloud-checkpoints-full": "Remove one to keep another.",
+  "@computers-cloud-checkpoints-full": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: in place of the name field, when the plan allows no more."
+  },
+  "computers-cloud-checkpoint-placeholder": "Name this checkpoint",
+  "@computers-cloud-checkpoint-placeholder": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the placeholder of the field for a new checkpoint's name."
+  },
+  "computers-cloud-checkpoint-save": "Save",
+  "@computers-cloud-checkpoint-save": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the button that keeps the files as they are now."
+  },
+  "computers-cloud-checkpoint-saving": "Saving…",
+  "@computers-cloud-checkpoint-saving": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the Save button while the files are copied."
+  },
+  "computers-cloud-checkpoint-before": "Before the last restore",
+  "@computers-cloud-checkpoint-before": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the name of the files as they were before the last restore, which Arakun keeps by itself."
+  },
+  "computers-cloud-checkpoint-before-note": "kept until the next one",
+  "@computers-cloud-checkpoint-before-note": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: after the age of Before the last restore, as in \"2h ago · kept until the next one\". The next one is the next restore."
+  },
+  "computers-cloud-checkpoint-restore": "Restore",
+  "@computers-cloud-checkpoint-restore": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the button that gives the environment the checkpoint's files."
+  },
+  "computers-cloud-checkpoint-restoring": "Restoring…",
+  "@computers-cloud-checkpoint-restoring": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the Restore button while it runs."
+  },
+  "computers-cloud-checkpoint-fork": "Fork",
+  "@computers-cloud-checkpoint-fork": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: the button that makes a new cloud environment with the checkpoint's files."
+  },
+  "computers-cloud-checkpoint-remove": "Remove {name}",
+  "@computers-cloud-checkpoint-remove": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: what the bin button is called. $name is the checkpoint's name."
+  },
+  "computers-cloud-checkpoint-remove-note": "Its files cannot be brought back.",
+  "@computers-cloud-checkpoint-remove-note": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: under \"Remove {name}?\"."
+  },
+  "computers-cloud-restore-ask": "Restore {name}?",
+  "@computers-cloud-restore-ask": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: asks to confirm a restore. $name is the checkpoint's name."
+  },
+  "computers-cloud-restore-ask-before": "Go back to before the last restore?",
+  "@computers-cloud-restore-ask-before": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: asks to confirm going back to the files from before the last restore."
+  },
+  "computers-cloud-restore-note-awake": "{computer} goes to sleep and starts again with these files. The files it has now are kept, so you can go back.",
+  "@computers-cloud-restore-note-awake": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: under \"Restore {name}?\" while the environment is awake. $computer is its name."
+  },
+  "computers-cloud-restore-note-asleep": "{computer} has these files when it wakes. The files it has now are kept, so you can go back.",
+  "@computers-cloud-restore-note-asleep": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: under \"Restore {name}?\" while the environment sleeps. $computer is its name."
+  },
+  "computers-cloud-restore-loses": "Installed packages go, Arakun's list of sessions there starts empty, and you sign in to your plan again.",
+  "@computers-cloud-restore-loses": {
+    "description": "Computers tab › a cloud environment's page › Checkpoints: under \"Restore {name}?\", what a restore does not bring back. The plan is the agent's, such as Claude Max."
+  },
+  "computers-cloud-network-title": "Network",
+  "@computers-cloud-network-title": {
+    "description": "Computers tab › a cloud environment's page: the heading of the card with the hosts it may reach."
+  },
+  "computers-cloud-only-hosts": "Only these hosts",
+  "@computers-cloud-only-hosts": {
+    "description": "Computers tab › a cloud environment's page › Network: the switch that limits it to a list of hosts."
+  },
+  "computers-cloud-only-hosts-on": "Agents get an error at any other host.",
+  "@computers-cloud-only-hosts-on": {
+    "description": "Computers tab › a cloud environment's page › Network: under Only these hosts, when it is on."
+  },
+  "computers-cloud-only-hosts-off": "Off: agents reach any website.",
+  "@computers-cloud-only-hosts-off": {
+    "description": "Computers tab › a cloud environment's page › Network: under Only these hosts, when it is off."
+  },
+  "computers-cloud-only-hosts-always": "GitHub, npm and the agents' own services always work.",
+  "@computers-cloud-only-hosts-always": {
+    "description": "Computers tab › a cloud environment's page › Network: under the list of hosts."
+  },
+  "computers-cloud-host-placeholder": "example.com or *.example.com",
+  "@computers-cloud-host-placeholder": {
+    "description": "Computers tab › a cloud environment's page › Network: the placeholder of the field for a host to allow. Keep the two hosts as they are."
+  },
+  "computers-cloud-host-add": "Add",
+  "@computers-cloud-host-add": {
+    "description": "Computers tab › a cloud environment's page › Network: the button that allows the host typed."
+  },
+  "computers-cloud-host-remove": "Remove {host}",
+  "@computers-cloud-host-remove": {
+    "description": "Computers tab › a cloud environment's page › Network: what the button beside a host is called. $host is a host, such as example.com."
+  },
   "onboarding-step-welcome": "Welcome",
   "@onboarding-step-welcome": {
     "description": "Onboarding › step bar: the name of the welcome step."

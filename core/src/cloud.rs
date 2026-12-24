@@ -1074,6 +1074,168 @@ pub fn set_cloud_run_limit(
     json(status, &answer)
 }
 
+/// A checkpoint: the files of a cloud environment as they were at one time,
+/// kept to go back to or to make another environment from.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CloudCheckpoint {
+    pub id: String,
+    /// `None` for the files from before the last restore. There is one at
+    /// most, and the next restore replaces it.
+    pub name: Option<String>,
+    /// Unix milliseconds of the files.
+    pub at: u64,
+    /// Bytes stored.
+    pub size: u64,
+}
+
+/// A cloud environment's checkpoints, and how many with a name its plan
+/// allows.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CloudCheckpoints {
+    pub checkpoints: Vec<CloudCheckpoint>,
+    pub max: u32,
+}
+
+/// The hosts a cloud environment may reach: only `hosts` and the ones that
+/// always work, or any with `None`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CloudHosts {
+    pub hosts: Option<Vec<String>>,
+}
+
+fn machine_path(label: &str, rest: &str) -> Result<String, Error> {
+    Ok(format!("/cloud/machines/{}/{rest}", path_part(label)?))
+}
+
+/// Something of one cloud environment, or `None` from a service that does
+/// not have it (404) or has it not set up (503).
+fn get_if_there<T: serde::de::DeserializeOwned>(
+    base: &str,
+    session: &str,
+    path: &str,
+) -> Result<Option<T>, Error> {
+    let (status, body) = send(base, "GET", path, Some(session), None, LIST_LIMIT)?;
+    match status {
+        404 | 503 => Ok(None),
+        _ => json(status, &body).map(Some),
+    }
+}
+
+pub fn cloud_checkpoints(
+    base: &str,
+    session: &str,
+    label: &str,
+) -> Result<Option<CloudCheckpoints>, Error> {
+    get_if_there(base, session, &machine_path(label, "checkpoints")?)
+}
+
+/// Keeps the files of a cloud environment as they are now, under `name`.
+/// One that is awake copies them first, which can take minutes.
+pub fn save_cloud_checkpoint(
+    base: &str,
+    session: &str,
+    label: &str,
+    name: &str,
+) -> Result<(), Error> {
+    let path = machine_path(label, "checkpoints")?;
+    let body = serde_json::json!({ "name": name });
+    long_post(base, session, &path, Some(body))
+}
+
+pub fn remove_cloud_checkpoint(
+    base: &str,
+    session: &str,
+    label: &str,
+    id: &str,
+) -> Result<(), Error> {
+    let path = machine_path(label, &format!("checkpoints/{}", path_part(id)?))?;
+    act(base, session, "DELETE", &path)
+}
+
+/// Gives a cloud environment the files of one of its checkpoints. It sleeps
+/// afterwards, until it is woken.
+pub fn restore_cloud_checkpoint(
+    base: &str,
+    session: &str,
+    label: &str,
+    id: &str,
+) -> Result<(), Error> {
+    let path = machine_path(label, &format!("checkpoints/{}/restore", path_part(id)?))?;
+    long_post(base, session, &path, None)
+}
+
+/// A POST that copies files before it answers.
+fn long_post(
+    base: &str,
+    session: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<(), Error> {
+    let wait = Some(CLOUD_ACT_WAIT);
+    let (status, body) = send_within(base, "POST", path, Some(session), body, SMALL_LIMIT, wait)?;
+    match status {
+        200..=299 => Ok(()),
+        _ => Err(refusal(status, &body)),
+    }
+}
+
+/// Makes a cloud environment that starts with the files of a checkpoint of
+/// the one with `label`, as [`make_cloud_machine`] makes an empty one.
+pub fn fork_cloud_machine(
+    base: &str,
+    session: &str,
+    label: &str,
+    checkpoint: &str,
+) -> Result<CloudMachine, Error> {
+    let body = serde_json::json!({ "from": { "label": label, "checkpoint": checkpoint } });
+    let (status, body) = send(
+        base,
+        "POST",
+        "/cloud/machines",
+        Some(session),
+        Some(body),
+        SMALL_LIMIT,
+    )?;
+    json(status, &body)
+}
+
+pub fn cloud_hosts(base: &str, session: &str, label: &str) -> Result<Option<CloudHosts>, Error> {
+    get_if_there(base, session, &machine_path(label, "allowed-hosts")?)
+}
+
+/// Limits a cloud environment to `hosts` and the ones that always work, or
+/// lets it reach any with `None`.
+pub fn set_cloud_hosts(
+    base: &str,
+    session: &str,
+    label: &str,
+    hosts: Option<&[String]>,
+) -> Result<CloudHosts, Error> {
+    let path = machine_path(label, "allowed-hosts")?;
+    let body = serde_json::json!({ "hosts": hosts });
+    let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), LIST_LIMIT)?;
+    json(status, &answer)
+}
+
+/// A link to the web server on `port` of a cloud environment. It opens once,
+/// within a minute, and only then for whoever opened it.
+pub fn cloud_preview(base: &str, session: &str, label: &str, port: u16) -> Result<String, Error> {
+    #[derive(Deserialize)]
+    struct Wire {
+        url: String,
+    }
+    let path = machine_path(label, "preview")?;
+    let body = serde_json::json!({ "port": port });
+    let (status, answer) = send(base, "POST", &path, Some(session), Some(body), SMALL_LIMIT)?;
+    let wire: Wire = json(status, &answer)?;
+    // It is handed to a browser: nothing but a web page may come of it.
+    if wire.url.starts_with("https://") || local_http(&wire.url) {
+        Ok(wire.url)
+    } else {
+        Err(unreadable())
+    }
+}
+
 /// A Linear account linked to this Arakun account, as `/linear/link` answers.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct LinearLink {
@@ -2504,6 +2666,108 @@ mod tests {
             failed.update_error.as_deref(),
             Some("could not download arakun-server v1.2.3")
         );
+    }
+
+    #[test]
+    fn checkpoints_are_read_and_a_service_without_them_has_none() {
+        let label = "abcdefghijklmnop";
+        let (base, rx) = serve(
+            200,
+            r#"{"checkpoints": [{"id": "a-1", "name": "Login works", "at": 5000, "size": 73},
+                {"id": "b-2", "name": null, "at": 6000, "size": 71}], "max": 5}"#,
+        );
+        let list = cloud_checkpoints(&base, "s", label).unwrap().unwrap();
+        assert_eq!(list.max, 5);
+        assert_eq!(list.checkpoints[0].name.as_deref(), Some("Login works"));
+        assert_eq!(list.checkpoints[1].name, None);
+        let req = rx.recv().unwrap();
+        assert!(req.starts_with("GET /cloud/machines/abcdefghijklmnop/checkpoints HTTP/1.1\r\n"));
+        for status in [404, 503] {
+            let (base, _rx) = serve(status, r#"{"error": "not found"}"#);
+            assert_eq!(cloud_checkpoints(&base, "s", label), Ok(None));
+            let (base, _rx) = serve(status, r#"{"error": "not found"}"#);
+            assert_eq!(cloud_hosts(&base, "s", label), Ok(None));
+        }
+        // Any other failure does not say that there are none.
+        let (base, _rx) = serve(500, "");
+        assert!(cloud_checkpoints(&base, "s", label).is_err());
+    }
+
+    #[test]
+    fn checkpoint_calls_go_to_their_environment_and_say_why_not() {
+        let label = "abcdefghijklmnop";
+        let head = |rx: Receiver<String>| {
+            let req = rx.recv().unwrap();
+            let line = req.lines().next().unwrap().to_string();
+            (line, req.split("\r\n\r\n").nth(1).unwrap().to_string())
+        };
+        let (base, rx) = serve(201, "{}");
+        save_cloud_checkpoint(&base, "s", label, "Login works").unwrap();
+        let (line, body) = head(rx);
+        assert_eq!(
+            line,
+            "POST /cloud/machines/abcdefghijklmnop/checkpoints HTTP/1.1"
+        );
+        assert_eq!(body, r#"{"name":"Login works"}"#);
+        let (base, rx) = serve(200, "{}");
+        restore_cloud_checkpoint(&base, "s", label, "a-1").unwrap();
+        assert_eq!(
+            head(rx).0,
+            "POST /cloud/machines/abcdefghijklmnop/checkpoints/a-1/restore HTTP/1.1"
+        );
+        let (base, rx) = serve(200, "{}");
+        remove_cloud_checkpoint(&base, "s", label, "a-1").unwrap();
+        assert_eq!(
+            head(rx).0,
+            "DELETE /cloud/machines/abcdefghijklmnop/checkpoints/a-1 HTTP/1.1"
+        );
+        let (base, rx) = serve(
+            201,
+            r#"{"label": "ponmlkjihgfedcba", "name": "Cloud 2", "running": false}"#,
+        );
+        let made = fork_cloud_machine(&base, "s", label, "a-1").unwrap();
+        assert_eq!(made.label, "ponmlkjihgfedcba");
+        let (line, body) = head(rx);
+        assert_eq!(line, "POST /cloud/machines HTTP/1.1");
+        let body: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(body["from"]["label"], label);
+        assert_eq!(body["from"]["checkpoint"], "a-1");
+        let (base, _rx) = serve(409, r#"{"error": "An agent is working."}"#);
+        assert_eq!(
+            save_cloud_checkpoint(&base, "s", label, "x"),
+            Err(Error::Refused("An agent is working.".into()))
+        );
+    }
+
+    #[test]
+    fn hosts_are_set_and_a_preview_link_is_only_a_web_page() {
+        let label = "abcdefghijklmnop";
+        let (base, rx) = serve(
+            200,
+            r#"{"hosts": ["api.stripe.com"], "always": ["github.com"]}"#,
+        );
+        let set = set_cloud_hosts(&base, "s", label, Some(&["api.stripe.com".into()])).unwrap();
+        assert_eq!(set.hosts, Some(vec!["api.stripe.com".into()]));
+        assert!(
+            rx.recv()
+                .unwrap()
+                .ends_with(r#"{"hosts":["api.stripe.com"]}"#)
+        );
+        let (base, rx) = serve(200, r#"{"hosts": null, "always": []}"#);
+        assert_eq!(
+            set_cloud_hosts(&base, "s", label, None).unwrap().hosts,
+            None
+        );
+        assert!(rx.recv().unwrap().ends_with(r#"{"hosts":null}"#));
+
+        let (base, rx) = serve(200, r#"{"url": "https://5173-abc.preview.example/?t=1"}"#);
+        assert_eq!(
+            cloud_preview(&base, "s", label, 5173).unwrap(),
+            "https://5173-abc.preview.example/?t=1"
+        );
+        assert!(rx.recv().unwrap().ends_with(r#"{"port":5173}"#));
+        let (base, _rx) = serve(200, r#"{"url": "file:///etc/passwd"}"#);
+        assert!(cloud_preview(&base, "s", label, 5173).is_err());
     }
 
     #[test]
