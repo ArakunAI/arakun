@@ -23,7 +23,7 @@ turbojpeg = []
 # HTML parsing and selector matching (html5ever + Servo's selectors)
 scraper = "0.29"
 ego-tree = "0.11"
-image = { workspace = true, features = ["jpeg", "webp", "gif"] }
+image = { workspace = true, features = ["jpeg", "webp", "gif", "ico"] }
 # animated GIF frame counts (the decoder image uses)
 gif = "0.14"
 anyhow.workspace = true

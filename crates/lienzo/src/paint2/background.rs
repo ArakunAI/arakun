@@ -906,7 +906,7 @@ fn draw_image(
             {
                 return vec![];
             }
-            let (image, src) = super::decoded_draw(d, src, *dest);
+            let (image, src) = super::decoded_draw(d, src, *dest, (1., 1.));
             vec![DrawOp::Image(Box::new(super::ImageDraw {
                 image,
                 src,

@@ -336,6 +336,12 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
         let m = ctx.fonts.metrics(&super::font_spec(s));
         content_h = inline::line_height(s, &m) * s.control_rows as i32;
     }
+    // a themed <select> is as tall as its font (MenuListIntrinsicBlockSize)
+    let inner_h = content_h;
+    if s.control == 5 && !s.appearance_none && content_sized(s.height) {
+        let m = ctx.fonts.metrics(&super::font_spec(s));
+        content_h = m.ascent + m.descent + Lu::from_int(2);
+    }
     if matches!(s.control, 3 | 4) && !s.appearance_none {
         content_h = super::CHECK_SIZE;
     }
@@ -352,7 +358,8 @@ pub fn layout(ctx: &mut Ctx, n: usize, space: &Space) -> Laid {
     // text fields, buttons and selects center their content block vertically
     // (LayoutTextControlSingleLine's inner editor, the button's anonymous flex box)
     if matches!(s.control, 1 | 2 | 5) {
-        let free = h - bpad.v() - content_h;
+        let inner_h = if s.control == 5 { inner_h } else { content_h };
+        let free = h - bpad.v() - inner_h;
         // only a text field's line may stick out at both ends
         let free = if s.control == 1 {
             free

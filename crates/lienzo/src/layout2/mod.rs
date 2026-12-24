@@ -339,6 +339,7 @@ pub fn font_spec(s: &Computed) -> FontSpec {
         families: s.font_family.clone(),
         weight: s.font_weight as f32,
         italic: s.italic,
+        slants: s.synthetic_italic,
         stretch: s.font_stretch,
         size: s.font_size,
         letter_spacing: s.letter_spacing,
@@ -1822,7 +1823,21 @@ const CHECK_SIZE: Lu = Lu::from_int(13);
 /// theme's box.
 fn control_width(ctx: &mut Ctx, n: usize) -> Option<Lu> {
     let s = ctx.style(n);
+    // DateTimeEditElement::CustomStyleForLayoutObject: every piece at its widest
+    if let Some(pieces) = s.field_room.clone() {
+        let spec = font_spec(s);
+        let mut sum = 0.;
+        for p in pieces.iter() {
+            let widths = p.room.iter().chain([&p.text]).map(|t| {
+                let g = ctx.fonts.shape(t, &spec);
+                fonts::FontDb::width_of(&g, 0..usize::MAX)
+            });
+            sum += widths.fold(0., f32::max) + if p.field.is_some() { 2. } else { 0. };
+        }
+        return Some(Lu::from_int(sum.ceil() as i32));
+    }
     match s.control {
+        1 if s.temporal => return None,
         1 | 5 | 6 => {}
         3 | 4 if !s.appearance_none => return Some(CHECK_SIZE),
         _ => return None,
@@ -1944,7 +1959,7 @@ mod tests {
                 400,
                 300,
             );
-            // no natural size: the default object height
+            // the width holds, and an image without a source has no height of its own
             assert_eq!(nth_rect(&geo, "img", 0)[2], 100., "aspect-ratio:{ratio}");
         }
     }

@@ -15,6 +15,7 @@ mod clip;
 pub mod css;
 mod filter;
 mod gradient;
+mod image;
 pub mod path;
 mod pattern;
 pub mod smil;
@@ -231,6 +232,53 @@ pub trait Host {
     fn fonts(&mut self) -> &mut crate::layout2::fonts::FontDb;
     /// A placed run's glyphs under the transforms `mats`.
     fn glyphs(&mut self, run: &Placed, mats: &[Matrix], ink: Ink) -> Vec<DrawOp>;
+    /// The natural size of the image at `url`, or None when it doesn't load.
+    fn image_size(&mut self, url: &str) -> Option<ImageSize>;
+    /// An image drawn in the space under the transforms `mats`.
+    fn image(&mut self, at: ImageAt, mats: &[Matrix]) -> Vec<DrawOp>;
+}
+
+/// An image's natural size: an SVG document's may lack a side, or have only a ratio.
+#[derive(Clone, Copy)]
+pub struct ImageSize {
+    pub w: Option<f32>,
+    pub h: Option<f32>,
+    pub ratio: Option<(f32, f32)>,
+    /// an SVG document, which is laid out again at the size it is drawn at
+    pub vector: bool,
+}
+
+impl ImageSize {
+    /// The default sizing algorithm (ConcreteObjectSize) around `(w, h)`.
+    fn concrete(&self, (w, h): (f32, f32)) -> (f32, f32) {
+        match (self.w, self.h, self.ratio) {
+            (Some(w), Some(h), _) => (w, h),
+            (Some(w), None, Some((rw, rh))) => (w, w * rh / rw),
+            (None, Some(h), Some((rw, rh))) => (h * rw / rh, h),
+            (Some(w), None, None) => (w, h),
+            (None, Some(h), None) => (w, h),
+            (None, None, Some((rw, rh))) => {
+                let tall = w * rh / rw;
+                if tall <= h {
+                    (w, tall)
+                } else {
+                    (h * rw / rh, h)
+                }
+            }
+            (None, None, None) => (w, h),
+        }
+    }
+}
+
+/// Which part of an image goes where.
+pub struct ImageAt<'u> {
+    pub url: &'u str,
+    /// in pixels of the image, or of `container`
+    pub src: Rect,
+    pub dst: Rect,
+    /// the size an SVG document is laid out at
+    pub container: (f32, f32),
+    pub nearest: bool,
 }
 
 /// An embedder, borrowed for one element at a time.
@@ -589,6 +637,7 @@ impl<'a> Rec<'a> {
                     | "svg"
                     | "symbol"
                     | "text"
+                    | "image"
                     | "path"
                     | "rect"
                     | "circle"
@@ -792,6 +841,14 @@ impl<'a> Rec<'a> {
                 if let Some((object, visual)) = self.text(el, s, ctm, ops) {
                     drawn.object = Some(object);
                     drawn.visual = visual.enclosing().map(|r| r.mapped(rel));
+                }
+            }
+            "image" => {
+                if let Some(b) = self.image(el, s, anim, ctm, ops) {
+                    drawn.object = Some(b);
+                    if s.visible {
+                        drawn.visual = b.enclosing().map(|r| r.mapped(rel));
+                    }
                 }
             }
             name => {

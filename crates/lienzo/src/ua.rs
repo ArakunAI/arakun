@@ -64,6 +64,7 @@ iframe { border: 2px inset rgb(118, 118, 118) }
 svg { overflow: hidden }
 input, textarea, select, button { margin: 0; font: 13.333333px Arial; letter-spacing: normal; word-spacing: normal; text-transform: none; text-indent: 0; text-shadow: none; text-align: start; color: black }
 input { display: inline-block; padding: 1px 2px; border: 2px inset rgb(118, 118, 118); background-color: white; white-space: pre }
+input[type="date"], input[type="time"], input[type="month"], input[type="week"], input[type="datetime-local"] { font-family: monospace; padding: 0 0 0 1px }
 input[type="hidden"] { display: none }
 input[type="submit"], input[type="button"], input[type="reset"], input[type="file"], input[type="color"], button { padding: 1px 6px; border: 2px outset black; background-color: rgb(239, 239, 239); text-align: center }
 input[type="submit"], input[type="button"], input[type="reset"] { white-space: pre }
@@ -152,6 +153,72 @@ pub fn is_block_tag(tag: &str) -> bool {
 
 /// The declarations the UA sheet and the presentational attributes give `el`, lowest
 /// priority first.
+/// The rules for a pseudo-element that has a box of its own in a control.
+pub fn pseudo_decls(el: &ElementRef, pseudo: Pseudo) -> Vec<Decl<'static>> {
+    // input_multiple_fields.css
+    let boxes: &[(&'static str, &'static str)] = match pseudo {
+        Pseudo::DateEdit => &[
+            ("display", "inline-block"),
+            ("flex", "1"),
+            ("min-width", "0"),
+            ("overflow", "hidden"),
+        ],
+        Pseudo::DateWrap => &[
+            ("display", "inline-block"),
+            ("padding", "1px 0"),
+            ("white-space", "pre"),
+        ],
+        Pseudo::DateField(_) => &[("padding", "1px")],
+        _ => &[],
+    };
+    if pseudo != Pseudo::Picker {
+        return boxes
+            .iter()
+            .map(|(k, v)| ((*k).into(), (*v).into()))
+            .collect();
+    }
+    let e = el.value();
+    let time = e
+        .attr("type")
+        .is_some_and(|t| t.eq_ignore_ascii_case("time"));
+    let own = if time { CLOCK } else { CALENDAR };
+    let hidden = e.attr("disabled").is_some() || e.attr("readonly").is_some();
+    let hidden: &[_] = if hidden {
+        &[("visibility", "hidden")]
+    } else {
+        &[]
+    };
+    let common = [
+        ("display", "inline-block"),
+        ("background-origin", "content-box"),
+        ("background-repeat", "no-repeat"),
+        ("background-size", "contain"),
+    ];
+    let all = common.iter().chain(own).chain(hidden);
+    all.map(|(k, v)| ((*k).into(), (*v).into())).collect()
+}
+
+/// html.css's calendar_icon.svg and time_icon.svg.
+const CALENDAR: &[(&str, &str)] = &[
+    (
+        "background-image",
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='15' viewBox='0 0 24 24'%3E%3Cpath d='M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13z'/%3E%3C/svg%3E\")",
+    ),
+    ("width", "1em"),
+    ("height", "1em"),
+    ("padding", "2px"),
+];
+const CLOCK: &[(&str, &str)] = &[
+    (
+        "background-image",
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24'%3E%3Cpath d='M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z'/%3E%3Cpath d='M12.5 7H11v6l5.25 3.15.75-1.23-4.5-2.67z'/%3E%3C/svg%3E\")",
+    ),
+    ("width", "1.05em"),
+    ("height", "1.05em"),
+    ("margin-left", "8px"),
+    ("padding", "3px"),
+];
+
 pub fn decls(el: &ElementRef) -> Vec<Decl<'static>> {
     let mut out = ua_sheet().matching_decls(el, Pseudo::None);
     hints(el, &mut out);

@@ -108,6 +108,8 @@ pub struct FontSpec {
     pub families: Vec<String>,
     pub weight: f32,
     pub italic: bool,
+    /// a face without an italic is slanted
+    pub slants: bool,
     pub stretch: f32,
     pub size: f32,
     pub letter_spacing: f32,
@@ -141,6 +143,8 @@ pub struct Metrics {
     pub descent: Lu,
     /// FixedLineSpacing: lroundf(ascent) + lroundf(descent) + lroundf(gap)
     pub line_spacing: Lu,
+    /// the line of a <select>, without the gap
+    pub no_gap: Lu,
     pub x_height: f32,
 }
 
@@ -200,6 +204,25 @@ fn sorted_ranges(ranges: &[(u32, u32)]) -> Ranges {
         }
     }
     out.into()
+}
+
+/// The script guessed for a buffer, unless all of it is common to every script.
+fn own_script(buf: &Buffer) -> Option<harfrust::Script> {
+    buf.script()
+        .filter(|&s| s != harfrust::Script::COMMON && s != harfrust::Script::UNKNOWN)
+}
+
+/// The script a run without one of its own, at `at`, takes from the text around it: the
+/// last one before it, else the first one after (ScriptRunIterator).
+fn script_around(chars: &[char], at: usize) -> Option<harfrust::Script> {
+    let of = |&c: &char| {
+        let mut buf = Buffer::new();
+        buf.push_str(c.encode_utf8(&mut [0; 4]));
+        buf.guess_segment_properties();
+        own_script(&buf)
+    };
+    let before = chars[..at].iter().rev().find_map(of);
+    before.or_else(|| chars[at..].iter().find_map(of))
 }
 
 fn covers(ranges: &Ranges, ch: char) -> bool {
@@ -883,6 +906,7 @@ impl FontDb {
                 return Vec::new();
             };
             found.0.retain(|(_, r)| needed(r));
+            found.2 &= spec.slants;
             // a file that fails to load takes its faces with it: match again
             if found.0.iter().all(|&(file, _)| self.ensure_loaded(file)) {
                 break found;
@@ -1026,10 +1050,19 @@ impl FontDb {
                 ascent: Lu(0),
                 descent: Lu(0),
                 line_spacing: Lu(0),
+                no_gap: Lu(0),
                 x_height: 0.,
             };
         };
         self.face_metrics(key)
+    }
+
+    /// The ascent and descent of the font that shows until the web fonts load.
+    pub fn height_before_web_fonts(&mut self, spec: &FontSpec) -> Lu {
+        let web = std::mem::replace(&mut self.system_only, true);
+        let m = self.metrics(spec);
+        self.system_only = web;
+        m.no_gap
     }
 
     pub fn face_metrics(&mut self, key: FaceKey) -> Metrics {
@@ -1056,6 +1089,7 @@ impl FontDb {
             ascent: Lu::from_int(ai),
             descent: Lu::from_int(di),
             line_spacing: Lu::from_int(ai + di + gi),
+            no_gap: Lu::from_int(ai + di),
             x_height,
         }
     }
@@ -1228,7 +1262,7 @@ impl FontDb {
                 let key = FaceKey {
                     file,
                     weight: spec.weight.clamp(lo, hi),
-                    synthetic_italic: spec.italic && !self.files[file].italic,
+                    synthetic_italic: spec.italic && spec.slants && !self.files[file].italic,
                     optical: true,
                     ..primary
                 };
@@ -1261,7 +1295,14 @@ impl FontDb {
             for (ci, (bi, _)) in run.char_indices().enumerate() {
                 byte_to_char[bi] = s + ci;
             }
-            let Some(buf) = self.shape_run(key, &run, spec) else {
+            let script = || script_around(&chars, s);
+            // a wide space the font lacks is its own space while the text before it is
+            // shaped, so that text kerns against it; another font then draws it
+            let shaped = match chars.get(e) {
+                Some(&c) if space_stands_in(c) && !self.has_char(key, c) => format!("{run}{c}"),
+                _ => run.clone(),
+            };
+            let Some(buf) = self.shape_run(key, &shaped, spec, script) else {
                 continue;
             };
             // letter-spacing as TextRunLayoutUnit(float) (truncated), once per cluster
@@ -1270,6 +1311,9 @@ impl FontDb {
             let infos = buf.glyph_infos();
             let positions = buf.glyph_positions();
             for (i, (info, pos)) in infos.iter().zip(positions).enumerate() {
+                if info.cluster as usize >= run.len() {
+                    continue;
+                }
                 let ci = byte_to_char[info.cluster as usize];
                 let last_of_cluster = infos.get(i + 1).is_none_or(|n| n.cluster != info.cluster);
                 let spacing = if last_of_cluster && !is_zero_width(chars[ci]) {
@@ -1292,8 +1336,15 @@ impl FontDb {
         v
     }
 
-    /// Shapes a run of text in one face.
-    fn shape_run(&mut self, key: FaceKey, run: &str, spec: &FontSpec) -> Option<Buffer> {
+    /// Shapes a run of text in one face; `script` is the text's around it, for a run of
+    /// punctuation and symbols alone.
+    fn shape_run(
+        &mut self,
+        key: FaceKey,
+        run: &str,
+        spec: &FontSpec,
+        script: impl Fn() -> Option<harfrust::Script>,
+    ) -> Option<Buffer> {
         let (hfont, advances) = {
             let i = self.instance(key);
             (i.1.clone(), i.2.clone())
@@ -1307,6 +1358,11 @@ impl FontDb {
         let mut buf = Buffer::new();
         buf.push_str(run);
         buf.guess_segment_properties();
+        if own_script(&buf).is_none()
+            && let Some(s) = script()
+        {
+            buf.set_script(Some(s));
+        }
         let wanted = spec.features();
         let features: Vec<harfrust::Feature> = wanted
             .iter()
@@ -1368,7 +1424,7 @@ impl FontDb {
         // an accented letter the font has only as one character
         cluster.len() > 1 && {
             let text: String = cluster.iter().collect();
-            self.shape_run(key, &text, spec)
+            self.shape_run(key, &text, spec, || None)
                 .is_some_and(|b| b.glyph_infos().iter().all(|g| g.glyph_id != 0))
         }
     }
@@ -1412,6 +1468,15 @@ impl FontDb {
         }
         w
     }
+}
+
+/// Whether HarfBuzz shows `c` with the font's space, at another width, when the font lacks it
+/// (hb_unicode_funcs_t::space_fallback_type).
+fn space_stands_in(c: char) -> bool {
+    matches!(
+        c,
+        '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
+    )
 }
 
 /// fontconfig's font list sorted for a locale, scalable TrueType/CFF faces only, with
@@ -1711,6 +1776,7 @@ mod tests {
             families: families.iter().map(|f| f.to_string()).collect(),
             weight: 400.,
             italic: false,
+            slants: true,
             stretch: 100.,
             size: 16.,
             letter_spacing: 0.,

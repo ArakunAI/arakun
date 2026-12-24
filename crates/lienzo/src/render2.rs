@@ -101,6 +101,21 @@ pub fn data_url(url: &str) -> Option<Vec<u8>> {
     }
 }
 
+/// Chromium's IDR_BROKENIMAGE, which marks an image that doesn't load.
+const BROKEN_IMAGE: &str = concat!(
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAACT0lEQVR42o2Sy0tUcR",
+    "THP7/fXBvKsbCUMEKTDNokucmK8AGWbiuCiCC1yWV/QZhJLdq7aOX4oloE9lyWUlLSIogsrTBGES0t8D1z78w9p8",
+    "XVIXEIf3AW58D3/L6PY3p7e5UtPtd170Sj0XbAW5+Znp5ePVVdx57Cvf+BKu+GBpiajGOt7Wtubo4CLoCjqqy4ii",
+    "76+JId7oQUN6WUl5eTn7/7cizWVdzU1FgPJK2q4KWVVU9ZTgrbHDhU5FBcEGI5KSwnhURS8P1AaVnZQRoa6qtisd",
+    "gYsMN0dsb0SOUZwpECCvIsRfnOht9HJl0MMPphgOnJb5m5MYZIJC+QAFBSmMPO7WYTfRFIp9NUVNZSVVtHTshgDL",
+    "iJVV48fYQjIqDKj58eXtrP6oE1hqWkkEgp1kDIGqwviEjAQNbKl+yJ+kDK139MtYSNoqoBA1VQVVS2dhJqlXBuXr",
+    "yl5Vrp2gJFJNAbpK74mmIxNYPFIeIU4NhwZoHnyeDhfU5t5g4UEBF832cpNcvXxZe8n+vG5gSm7grtpyL/AqWRk4",
+    "RtXlfN0V1NGTkiggY+MpMYY2ThCeMrgxkwwII/xZvfHQz9udfWd/bVLYCOjo4SVeI2iFGZc7/zaaGf8ZXBrLoFr3",
+    "EdPDqj1SdOX4qrKlZEWfbmGZl/xsTqcFawgZoH54a7Aa4/v3rl8djdQVFFRHFUheFfD5myn/HV23wDag7cP/92Au",
+    "Bi//Gbs96XtoTO8nraASxOIpHAfsylmGMbo1Lira03Stf79vbbMTNC43q/apKEw2H+Anq3N51Ll8ULAAAAAElFTk",
+    "SuQmCC",
+);
+
 impl Resources for DiskCache {
     fn fetcher(&self) -> Option<crate::Fetcher> {
         let cache = DiskCache {
@@ -3019,7 +3034,7 @@ impl<'a> Painter<'a> {
     /// layers whose opaque backgrounds cover the background's painted extent (the padding
     /// box when the borders are opaque and solid) make BoxFragmentPainter skip the
     /// background (the bleed avoidance still counts it).
-    fn background_obscured(&self, f: &Frag) -> bool {
+    fn background_obscured(&mut self, f: &Frag) -> bool {
         let s = self.style(f.node);
         // BackgroundClipBorderBoxIsEquivalentToPaddingBox
         let equiv = (0..4).all(|i| {
@@ -3043,7 +3058,10 @@ impl<'a> Painter<'a> {
 
     /// LayoutBox::ForegroundIsKnownToBeOpaqueInRect over `r` (left, top, right, bottom in
     /// 1/64 px, local to `f`).
-    fn foreground_opaque(&self, f: &Frag, r: [i32; 4], depth: u32) -> bool {
+    fn foreground_opaque(&mut self, f: &Frag, r: [i32; 4], depth: u32) -> bool {
+        if matches!(self.tree.boxes[f.node].kind, Kind::Replaced(_)) {
+            return self.image_opaque(f, r);
+        }
         if depth == 0 {
             return false;
         }
@@ -3053,7 +3071,9 @@ impl<'a> Painter<'a> {
                 continue;
             }
             let cs = self.style(c.node);
-            // IsCandidateForOpaquenessTest: no paint layer, visible, not empty
+            let replaced = matches!(self.tree.boxes[c.node].kind, Kind::Replaced(_));
+            // IsCandidateForOpaquenessTest: no paint layer, visible, not empty; a replaced
+            // box clips its content without a layer, unless its corners are round
             let layer = cs.position != Position::Static
                 || cs.opacity < 1.
                 || cs.transforms()
@@ -3065,7 +3085,8 @@ impl<'a> Painter<'a> {
                 || cs.backdrop_blur > 0.
                 || cs.isolate
                 || cs.will_change.stacks
-                || cs.clips();
+                || (cs.clips() && !replaced)
+                || (replaced && cs.border_radius.iter().any(|&v| v != 0.));
             if layer || cs.visibility_hidden || c.w.0 == 0 || c.h.0 == 0 {
                 continue;
             }
@@ -3089,6 +3110,40 @@ impl<'a> Painter<'a> {
             }
         }
         false
+    }
+
+    /// LayoutImage::ForegroundIsKnownToBeOpaqueInRect: a bitmap without alpha that fills its
+    /// box, and the box has no border or padding for the background to show in.
+    fn image_opaque(&mut self, f: &Frag, r: [i32; 4]) -> bool {
+        let s = self.style(f.node);
+        let edge = crate::layout2::bp(s, Lu(0));
+        let edges = [edge.left, edge.top, edge.right, edge.bottom];
+        if edges.iter().any(|e| e.0 != 0)
+            || r[0] < 0
+            || r[1] < 0
+            || r[2] > f.w.0
+            || r[3] > f.h.0
+            || s.object_position != (value::Len::Pct(50.), value::Len::Pct(50.))
+            || matches!(s.object_fit.as_str(), "contain" | "none" | "scale-down")
+        {
+            return false;
+        }
+        let dom = self.tree.boxes[f.node].dom;
+        let Some(src) = dom
+            .and_then(|d| self.els.get(d).copied())
+            .filter(|e| e.value().name() == "img")
+            .and_then(|e| crate::layout2::tree::image_src(&e).map(str::to_string))
+        else {
+            return false;
+        };
+        if self.svg(&src).is_some() {
+            return false;
+        }
+        let size = (
+            f.w.to_f32().round().max(1.) as u32,
+            f.h.to_f32().round().max(1.) as u32,
+        );
+        self.image(&src, Some(size)).is_some_and(|d| d.opaque)
     }
 
     /// Children clipped to the padding box (overflow: hidden).
@@ -3168,14 +3223,20 @@ impl<'a> Painter<'a> {
             v = op.output_rect();
             ops = vec![DrawOp::Filter(Box::new(op))];
         }
+        let blend = s.mix_blend_mode.as_deref().and_then(BlendMode::parse);
         if s.mask.has_image() {
             let mut bs = self.layout_box_style(f, x, y);
             let (size, border, padding) = ((bs.w, bs.h), bs.border, bs.padding);
             let mask = self.fill_layers(s, &s.mask, Area::Border, size, border, padding);
             bs.layers.clear();
-            return paint2::record_mask(&bs, &mask, s.opacity, v, ops);
+            // a blend mode restores the masked group onto the page
+            let alpha = if blend.is_some() { 1. } else { s.opacity };
+            ops = paint2::record_mask(&bs, &mask, alpha, v, ops);
+            if blend.is_none() {
+                return ops;
+            }
         }
-        if let Some(mode) = s.mix_blend_mode.as_deref().and_then(BlendMode::parse) {
+        if let Some(mode) = blend {
             // one effect node: SaveLayerOp with the blend mode and the opacity
             return vec![DrawOp::Blend(Box::new(paint2::BlendOp {
                 mode,
@@ -3540,9 +3601,8 @@ impl<'a> Painter<'a> {
         if s.visibility_hidden {
             return Vec::new();
         }
-        let Some(el) = node.dom.and_then(|d| self.els.get(d).copied()) else {
-            return Vec::new();
-        };
+        // without an element it is the icon of an image that doesn't load
+        let el = node.dom.and_then(|d| self.els.get(d).copied());
         let (l, t, w, h) = self.snapped(f, x, y);
         let bs = self.box_style(f.node, l, t, w, h);
         let inner = bs.padding_clip().rect;
@@ -3553,10 +3613,10 @@ impl<'a> Painter<'a> {
         if std::env::var_os("LZ_DEBUG").is_some() {
             eprintln!(
                 "lienzo: replaced {:?} at {l},{t} {cw}x{ch}",
-                el.value().attr("src")
+                el.and_then(|e| e.value().attr("src"))
             );
         }
-        if el.value().name() == "svg" {
+        if let Some(el) = el.filter(|e| e.value().name() == "svg") {
             let edge = crate::layout2::bp(s, Lu(0));
             let size = |v: Lu, edges: Lu| lu((v - edges).clamp_negative_to_zero());
             let size = (size(f.w, edge.h()), size(f.h, edge.v()));
@@ -3586,7 +3646,8 @@ impl<'a> Painter<'a> {
             let host = std::cell::RefCell::new(&mut host as &mut dyn crate::svg::Host);
             return crate::svg::record_inline(el, sheet, &ids, root, &style, &host, time_ms);
         }
-        let src = crate::layout2::tree::image_src(&el)
+        let src = el
+            .map_or(Some(BROKEN_IMAGE), |e| crate::layout2::tree::image_src(&e))
             .unwrap_or("")
             .to_string();
         if let Some(doc) = self.svg(&src) {
@@ -4108,7 +4169,8 @@ impl<'a> Painter<'a> {
             let step = vector(pos, -g.dy as f32 / 65536.0);
             let raw = start.0 + step.0;
             // FontCache: bold asked of a face without it is emboldened
-            let bold = weight >= 600. && self.fonts.face_weights(g.face).1 < 600.;
+            let bold =
+                s.synthetic_bold && weight >= 600. && self.fonts.face_weights(g.face).1 < 600.;
             let offsets = std::iter::once((0., 0.)).chain(shadows.iter().map(|sh| sh.offset));
             for (k, (dx, dy)) in offsets.enumerate() {
                 let ox = raw + dx;
@@ -4218,6 +4280,7 @@ fn is_raster(b: &[u8]) -> bool {
         || b.starts_with(b"\x89PNG")
         || b.starts_with(b"RIFF")
         || b.starts_with(b"GIF8")
+        || b.starts_with(&[0, 0, 1, 0])
 }
 
 fn decode_any(bytes: &[u8], size: Option<(u32, u32)>) -> Option<Decoded> {

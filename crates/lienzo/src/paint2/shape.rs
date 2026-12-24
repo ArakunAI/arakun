@@ -232,19 +232,13 @@ impl Device<'_> {
                     }
                 }
                 if let Some(cov) = hairline {
-                    // modifyPaintForHairlines: alpha · (int)(coverage·256) >> 8
-                    let mut color = s.color.sk();
-                    if cov < 1. {
-                        let scale = (cov * 256.) as u32;
-                        color = (color & 0xFF_FFFF) | ((((color >> 24) * scale) >> 8) << 24);
-                    }
                     let dev = transformed(&src, &ctm);
                     let cap = match st.cap {
                         Cap::Butt => hair::HairCap::Butt,
                         Cap::Square => hair::HairCap::Square,
                         Cap::Round => hair::HairCap::Round,
                     };
-                    self.hair_path(&dev, cap, color);
+                    self.hair_path(&dev, cap, &s.paint().at_coverage(cov));
                     return;
                 }
                 if filled {

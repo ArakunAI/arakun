@@ -19,6 +19,27 @@ pub enum Pseudo {
     FirstLine,
     Marker,
     Placeholder,
+    /// a date field's icon (::-webkit-calendar-picker-indicator)
+    Picker,
+    /// the rest of a date field's boxes: ::-webkit-datetime-edit, its -fields-wrapper,
+    /// the -text between fields, and a field (-month-field and so on)
+    DateEdit,
+    DateWrap,
+    DateText,
+    DateField(DatePart),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DatePart {
+    Month,
+    Day,
+    Year,
+    Week,
+    Hour,
+    Minute,
+    Second,
+    Millisecond,
+    AmPm,
 }
 
 #[derive(Clone)]
@@ -1124,6 +1145,46 @@ fn split_pseudo(sel: &str) -> (Option<String>, Pseudo) {
         ("::marker", Pseudo::Marker),
         ("::placeholder", Pseudo::Placeholder),
         ("::-webkit-input-placeholder", Pseudo::Placeholder),
+        ("::-webkit-calendar-picker-indicator", Pseudo::Picker),
+        ("::-webkit-datetime-edit", Pseudo::DateEdit),
+        ("::-webkit-datetime-edit-fields-wrapper", Pseudo::DateWrap),
+        ("::-webkit-datetime-edit-text", Pseudo::DateText),
+        (
+            "::-webkit-datetime-edit-month-field",
+            Pseudo::DateField(DatePart::Month),
+        ),
+        (
+            "::-webkit-datetime-edit-day-field",
+            Pseudo::DateField(DatePart::Day),
+        ),
+        (
+            "::-webkit-datetime-edit-year-field",
+            Pseudo::DateField(DatePart::Year),
+        ),
+        (
+            "::-webkit-datetime-edit-week-field",
+            Pseudo::DateField(DatePart::Week),
+        ),
+        (
+            "::-webkit-datetime-edit-hour-field",
+            Pseudo::DateField(DatePart::Hour),
+        ),
+        (
+            "::-webkit-datetime-edit-minute-field",
+            Pseudo::DateField(DatePart::Minute),
+        ),
+        (
+            "::-webkit-datetime-edit-second-field",
+            Pseudo::DateField(DatePart::Second),
+        ),
+        (
+            "::-webkit-datetime-edit-millisecond-field",
+            Pseudo::DateField(DatePart::Millisecond),
+        ),
+        (
+            "::-webkit-datetime-edit-ampm-field",
+            Pseudo::DateField(DatePart::AmPm),
+        ),
     ] {
         // pseudo-element names are ASCII case-insensitive
         let n = sel.len();
@@ -1378,6 +1439,10 @@ pub struct Computed {
     /// a checked checkbox or radio
     pub control_checked: bool,
     pub control_disabled: bool,
+    /// a date or time field, which holds boxes of its own (see layout2::tree::temporal)
+    pub temporal: bool,
+    /// the box around those: the texts it makes room for
+    pub field_room: Option<std::sync::Arc<[crate::layout2::tree::temporal::Piece]>>,
     /// resize other than none: a corner grip on a box that scrolls
     pub resize: bool,
     /// appearance: none (the control is painted with its CSS)
@@ -1513,6 +1578,9 @@ pub struct Computed {
     pub font_size_keyword: bool,
     pub font_weight: u16,
     pub italic: bool,
+    /// font-synthesis: whether a face without a bold or an italic is made one
+    pub synthetic_bold: bool,
+    pub synthetic_italic: bool,
     pub font_stretch: f32,
     pub letter_spacing: f32,
     /// font-kerning, font-variant-* and font-feature-settings (inherited)
@@ -1569,8 +1637,8 @@ pub struct Computed {
     /// list-style-type, and list-style-position: inside (both inherited)
     pub list_style: ListStyle,
     pub list_inside: bool,
-    /// quotes: open and close strings of the first level (None: auto)
-    pub quotes: Option<(String, String)>,
+    /// quotes: the open and close strings of each level (None: auto)
+    pub quotes: Option<Vec<(String, String)>>,
     /// vertical-align as a length or percentage shift; sub and super resolve to px, other
     /// keywords to None
     pub vertical_align: Option<Len>,
@@ -1884,7 +1952,7 @@ impl Outline {
                 && width.is_none()
             {
                 width = Some(px);
-            } else if t == "currentcolor" && color.is_none() {
+            } else if t.eq_ignore_ascii_case("currentcolor") && color.is_none() {
                 color = Some(None);
             } else if let Some(c) = parse_color(&t)
                 && color.is_none()
@@ -2130,6 +2198,8 @@ impl Computed {
             control_rows: 0,
             control_checked: false,
             control_disabled: false,
+            temporal: false,
+            field_room: None,
             resize: false,
             appearance_none: false,
             select_widest: None,
@@ -2223,6 +2293,8 @@ impl Computed {
             font_size_keyword: true,
             font_weight: 400,
             italic: false,
+            synthetic_bold: true,
+            synthetic_italic: true,
             font_stretch: 100.,
             letter_spacing: 0.,
             font_features: Default::default(),
@@ -2295,6 +2367,8 @@ impl Computed {
         c.font_size_keyword = from.font_size_keyword;
         c.font_weight = from.font_weight;
         c.italic = from.italic;
+        c.synthetic_bold = from.synthetic_bold;
+        c.synthetic_italic = from.synthetic_italic;
         c.font_stretch = from.font_stretch;
         c.letter_spacing = from.letter_spacing;
         c.font_features = from.font_features.clone();
@@ -3203,7 +3277,7 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             let cs: Vec<Option<Color>> = tokens(v)
                 .iter()
                 .map(|t| {
-                    if t == "currentcolor" {
+                    if t.eq_ignore_ascii_case("currentcolor") {
                         Some(None)
                     } else {
                         parse_color(t).map(Some)
@@ -3223,7 +3297,7 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
                 .iter()
                 .position(|s| k.contains(s))
                 .unwrap();
-            if v == "currentcolor" {
+            if v.eq_ignore_ascii_case("currentcolor") {
                 c.border_color_set[side] = false;
             } else if let Some(cc) = parse_color(v) {
                 c.border_color[side] = cc;
@@ -3264,7 +3338,7 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             }
         }
         "outline-color" => {
-            if v == "currentcolor" {
+            if v.eq_ignore_ascii_case("currentcolor") {
                 c.outline.color = None;
             } else if let Some(cc) = parse_color(v) {
                 c.outline.color = Some(cc);
@@ -3715,7 +3789,7 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
                 c.color = parent.color;
             } else if let Some(cc) = parse_color(v) {
                 c.color = cc;
-            } else if v == "currentcolor" {
+            } else if v.eq_ignore_ascii_case("currentcolor") {
             }
         }
         "font-family" => {
@@ -3771,6 +3845,12 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             Some("normal") => c.italic = false,
             _ => {}
         },
+        "font-synthesis" => {
+            c.synthetic_bold = v.split_whitespace().any(|t| t == "weight");
+            c.synthetic_italic = v.split_whitespace().any(|t| t == "style");
+        }
+        "font-synthesis-weight" => c.synthetic_bold = v != "none",
+        "font-synthesis-style" => c.synthetic_italic = v != "none",
         "font-stretch" | "font-width" => {
             if let Some(p) = stretch_percent(v) {
                 c.font_stretch = p;
@@ -3931,7 +4011,7 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
             }
         }
         "text-decoration-color" => {
-            if v == "currentcolor" {
+            if v.eq_ignore_ascii_case("currentcolor") {
                 c.deco_color = None;
             } else if let Some(col) = parse_color(v) {
                 c.deco_color = Some(col);
@@ -4038,11 +4118,9 @@ pub fn apply(c: &mut Computed, parent: &Computed, k: &str, v: &str) {
                         .then(|| inner.strip_suffix(q).unwrap_or(inner).to_string())
                 })
                 .collect();
-            c.quotes = if strs.len() >= 2 {
-                Some((strs[0].clone(), strs[1].clone()))
-            } else {
-                None
-            };
+            let (pairs, _) = strs.as_chunks::<2>();
+            let pairs: Vec<_> = pairs.iter().map(|[a, b]| (a.clone(), b.clone())).collect();
+            c.quotes = (v == "none" || !pairs.is_empty()).then_some(pairs);
         }
         "vertical-align" => {
             if v == "inherit" {
@@ -4285,7 +4363,9 @@ fn parse_text_decoration(v: &str, fs: f32) -> Option<(u8, DecoStyle, Option<Colo
             style = Some(st);
         } else if let Some(th) = DecoLen::parse(t, fs, true).filter(|_| thick.is_none()) {
             thick = Some(th);
-        } else if color.is_none() && (t == "currentcolor" || parse_color(t).is_some()) {
+        } else if color.is_none()
+            && (t.eq_ignore_ascii_case("currentcolor") || parse_color(t).is_some())
+        {
             color = Some(parse_color(t));
         } else {
             return None;
@@ -4417,6 +4497,10 @@ pub fn pseudo_allows(pseudo: Pseudo, prop: &str) -> bool {
             "display" | "line-height" | "direction" | "overflow" | "text-overflow"
         );
     }
+    // input_multiple_fields.css: font: inherit !important
+    if matches!(pseudo, Pseudo::DateField(_) | Pseudo::DateText) {
+        return !prop.starts_with("font") && prop != "line-height";
+    }
     let common = prop == "color"
         || prop == "opacity"
         || prop.starts_with("font")
@@ -4545,7 +4629,8 @@ fn compute_inner(
         d.extend(sheet.animated(el, pseudo));
         d
     } else {
-        let mut d = sheet.animated(el, pseudo);
+        let mut d: Vec<Decl> = crate::ua::pseudo_decls(el, pseudo);
+        d.extend(sheet.animated(el, pseudo));
         // some take only a few properties (CSS Pseudo 4 §3.6, §2.5; Blink's
         // ValidPropertyFilter)
         if !matches!(pseudo, Pseudo::Before | Pseudo::After) {
@@ -4799,12 +4884,13 @@ fn compute_inner(
                     "hidden" | "range" => 0,
                     _ => 1,
                 };
+                c.temporal = crate::layout2::tree::temporal::is_temporal(&t);
                 c.control_size = num("size", 20);
                 c.control_checked = e.attr("checked").is_some();
                 match c.control {
                     // CreateInnerEditorStyle: no line shorter than the font, nor one that
                     // the field's own height leaves without a job
-                    1 => {
+                    1 if !c.temporal => {
                         let line = match c.line_height {
                             Some(LineHeight::Factor(f)) => {
                                 Some(LineHeight::factor_px(f, c.font_size).to_f32())
@@ -5878,6 +5964,9 @@ fn take(c: &mut Computed, from: &Computed, k: &str) -> bool {
         "font-size" => copy!(font_size, font_size_absolute, font_size_keyword),
         "font-weight" => copy!(font_weight),
         "font-style" => copy!(italic),
+        "font-synthesis" => copy!(synthetic_bold, synthetic_italic),
+        "font-synthesis-weight" => copy!(synthetic_bold),
+        "font-synthesis-style" => copy!(synthetic_italic),
         "font-stretch" | "font-width" => copy!(font_stretch),
         "font-kerning" => {
             std::sync::Arc::make_mut(&mut c.font_features).no_kerning =
