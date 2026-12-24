@@ -48,6 +48,33 @@ pub(super) fn repo_slug(dir: &Path) -> Option<String> {
     (slug.split('/').count() == 2).then(|| slug.to_string())
 }
 
+/// The read of every project's repository: one at a time. It starts two `git`
+/// for each project and can't be stopped, so asking faster than it ends
+/// would pile them up until the computer has no memory left (#3226).
+#[derive(Default)]
+pub(super) struct SlugsRead {
+    running: bool,
+    again: bool,
+}
+
+impl SlugsRead {
+    pub(super) fn running(&self) -> bool {
+        self.running
+    }
+
+    /// Whether to start one now; asked for during one, another follows it.
+    fn ask(&mut self) -> bool {
+        self.again = self.running;
+        !std::mem::replace(&mut self.running, true)
+    }
+
+    /// One ended. Whether another was asked for meanwhile.
+    fn ended(&mut self) -> bool {
+        self.running = false;
+        std::mem::take(&mut self.again)
+    }
+}
+
 /// What a merge that GitHub took says: only a merged pull request is called
 /// merged, and a stack names the pull requests that went with it.
 fn merge_text(merged: &pr::Merge, item: &ItemRef) -> String {
@@ -188,14 +215,18 @@ impl Shell {
     /// Reads each project's repository in the background into `repo_slugs`,
     /// then shows its pull requests in the open palette.
     pub(super) fn read_repo_slugs(&mut self, cx: &mut Context<Self>) {
+        if !self.repo_slugs_read.ask() {
+            return;
+        }
         let mut dirs: Vec<PathBuf> = self.projects.iter().map(|p| p.path.clone()).collect();
         if self.has_projects() {
             dirs.push(self.env().path.clone());
         }
         dirs.sort();
         dirs.dedup();
-        self.repo_slugs_read = Some(cx.spawn(async move |this, cx| {
-            let read = cx
+        cx.spawn(async move |this, cx| {
+            let asked = dirs.clone();
+            let mut read = cx
                 .background_spawn(crate::guard::task_or_default(async move {
                     dirs.into_iter()
                         .map(|d| {
@@ -205,7 +236,16 @@ impl Shell {
                         .collect::<std::collections::HashMap<_, _>>()
                 }))
                 .await;
+            // One that failed is not asked for again on every frame.
+            for dir in asked {
+                read.entry(dir).or_insert(None);
+            }
             let _ = this.update(cx, |this, cx| {
+                if this.repo_slugs_read.ended() {
+                    this.read_repo_slugs(cx);
+                }
+                // The start screen asks again for a project that came meanwhile.
+                cx.notify();
                 if this.repo_slugs == read {
                     return;
                 }
@@ -219,7 +259,8 @@ impl Shell {
                     p.update(cx, |p, cx| p.set_repos(repo, repos, items, cx));
                 }
             });
-        }));
+        })
+        .detach();
     }
 
     /// (project name, `owner/name`) of every project that lives on GitHub.
@@ -2558,6 +2599,18 @@ fn fix_prompt(e: &palette::clip::ErrorText) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn projects_are_read_once_at_a_time_however_often_it_is_asked() {
+        let mut read = SlugsRead::default();
+        assert!(read.ask());
+        let started = (0..600).filter(|_| read.ask()).count();
+        assert_eq!(started, 0, "a frame during a read starts no other");
+        assert!(read.ended(), "all of them get one more, after it");
+        assert!(read.ask());
+        assert!(!read.ended(), "and no more than that one");
+        assert!(!read.running());
+    }
 
     fn alone(outcome: pr::MergeOutcome) -> pr::Merge {
         pr::Merge {

@@ -262,16 +262,20 @@ impl Shell {
         );
     }
 
+    /// Whether the repository of the project on screen still has to be read,
+    /// and nothing reads it: this is asked on every frame.
+    fn wants_repo_slug(&self) -> bool {
+        !self.repo_slugs_read.running() && !self.repo_slugs.contains_key(&self.project().path)
+    }
+
     /// The start screen's lists; None when there is nothing to list.
     pub(super) fn render_home_work(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.home_work.wants_read(Instant::now())
-            || !self.repo_slugs.contains_key(&self.project().path)
-        {
+        if self.home_work.wants_read(Instant::now()) || self.wants_repo_slug() {
             let shell = cx.entity().downgrade();
             cx.defer(move |cx| {
                 let _ = shell.update(cx, |this, cx| {
                     this.ensure_home_issues(cx);
-                    if !this.repo_slugs.contains_key(&this.project().path) {
+                    if this.wants_repo_slug() {
                         this.read_repo_slugs(cx);
                     }
                 });
