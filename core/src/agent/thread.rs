@@ -1152,6 +1152,10 @@ pub struct Thread {
     turn_tree: Option<Shared<Task<Option<Snapshot>>>>,
     /// Working out what the last settled turn's shell commands changed.
     shell_pending: Option<Shared<Task<()>>>,
+    /// The first entry whose streamed text grew since the window was last told,
+    /// and the wait for the motion clock's tick that tells it (see [`Thread::grew`]).
+    grown: Option<usize>,
+    grown_flush: Option<Task<()>>,
     title_locked: bool,
     /// Permission requests are answered with an allow option at once: the
     /// session runs on its own (`arakun agent new`).
@@ -1769,6 +1773,8 @@ impl Thread {
             watch_offer: None,
             turn_tree: None,
             shell_pending: None,
+            grown: None,
+            grown_flush: None,
             failure: None,
             failed_at: None,
             failure_unreported: false,
@@ -2383,6 +2389,7 @@ impl Thread {
     // ---- change plumbing -------------------------------------------------
 
     fn entries_changed(&mut self, from: usize, cx: &mut Context<Self>) {
+        let from = self.grown.take().map_or(from, |g| g.min(from));
         self.meta.updated = unix_now();
         if self.turn_started.is_some()
             && let Some(Entry::Tool(t)) = self.entries.get(from).map(Arc::as_ref)
@@ -2396,6 +2403,27 @@ impl Thread {
         }
         cx.emit(ThreadEvent::EntriesChanged { from });
         cx.notify();
+    }
+
+    /// Entry `ix`'s text grew by a streamed chunk. On a software renderer each
+    /// frame costs tens of milliseconds of CPU, so the chunks that arrive
+    /// before the motion clock's next tick redraw the window once, on that tick.
+    fn grew(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if !crate::ui::motion::streams_on_tick() {
+            return self.entries_changed(ix, cx);
+        }
+        self.grown = Some(self.grown.map_or(ix, |g| g.min(ix)));
+        if self.grown_flush.is_none() {
+            self.grown_flush = Some(cx.spawn(async move |this, cx| {
+                crate::ui::motion::next_tick().await;
+                let _ = this.update(cx, |t, cx| {
+                    t.grown_flush = None;
+                    if let Some(ix) = t.grown {
+                        t.entries_changed(ix, cx);
+                    }
+                });
+            }));
+        }
     }
 
     fn meta_changed(&mut self, cx: &mut Context<Self>) {
@@ -5372,7 +5400,7 @@ impl Thread {
                 if role == 0 {
                     super::chart::strip_hint(existing);
                 }
-                self.entries_changed(last, cx);
+                self.grew(last, cx);
             }
             None => {
                 let entry = match role {

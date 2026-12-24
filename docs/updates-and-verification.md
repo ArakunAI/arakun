@@ -147,7 +147,10 @@ window. On Ubuntu 23.10 and later, browser tabs also need the AppArmor profile i
 
 **Windows:** extract `arakun-<version>-windows-x86_64.zip` and run `arakun.exe`. Keep the
 files next to it together: `arakun-helper.exe` and the CEF runtime are for browser tabs,
-and `arakun.pdb` gives crash reports Arakun's function names.
+and `arakun.pdb` gives crash reports Arakun's function names. On a machine without a GPU,
+such as a cloud VM, Windows draws the window on the CPU (the Microsoft Basic Render
+Driver); there Arakun redraws animations and streaming replies 10 times a second instead
+of 30, as it does with Mesa's software driver on Linux, and says so in its log.
 
 **macOS:** open `arakun-<version>-macos-arm64.dmg` and drag `Arakun.app` into
 `Applications`. The app and the disk image are signed with a Developer ID and notarized by

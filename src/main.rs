@@ -318,6 +318,7 @@ fn main() {
             // Fails without a usable GPU driver; say so instead of panicking.
             .unwrap_or_else(|e| window_error::exit(&format!("{e:#}")));
         let _ = shell.update(cx, |shell, window, cx| {
+            ui::motion::note_renderer(window);
             #[cfg(windows)]
             if dev::size().is_some() {
                 dev::send_to_back(window);
