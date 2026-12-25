@@ -8607,6 +8607,14 @@
   "@settings-row-island-place-keywords": {
     "description": "Settings search: more words that find Island position, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-island-hidden": "Hidden until {time}",
+  "@settings-island-hidden": {
+    "description": "Settings › General › Dynamic Island (Windows): shown while the island was hidden for a while from its menu."
+  },
+  "settings-island-show-now": "Show now",
+  "@settings-island-show-now": {
+    "description": "Settings › General › Dynamic Island (Windows): button that brings back an island hidden for a while."
+  },
   "settings-island-place-reset": "Back to the top center",
   "@settings-island-place-reset": {
     "description": "Settings › General › Dynamic Island › Island position: the button that puts the island back at the top center of the main screen."
@@ -23824,9 +23832,29 @@
   "@island-menu-inbox": {
     "description": "Dynamic Island › right-click menu (Windows): brings Arakun to the front with its Inbox open, which keeps every notice."
   },
-  "island-menu-hide": "Hide until something needs you",
+  "island-menu-hide": "Until something needs you",
   "@island-menu-hide": {
-    "description": "Dynamic Island › right-click menu (Windows): the island hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+  },
+  "island-menu-hide-title": "Hide the island",
+  "@island-menu-hide-title": {
+    "description": "Dynamic Island › right-click menu (Windows): opens the choices of how long to hide it, and heads them."
+  },
+  "island-menu-hour": "1 hour",
+  "@island-menu-hour": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides for an hour."
+  },
+  "island-menu-tomorrow": "Until tomorrow",
+  "@island-menu-tomorrow": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides until the next morning."
+  },
+  "island-menu-until": "until {time}",
+  "@island-menu-until": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): small text at the right of 1 hour and Until tomorrow, the time it is back. Keep it short."
+  },
+  "island-menu-back": "Back",
+  "@island-menu-back": {
+    "description": "Dynamic Island › right-click menu (Windows): the arrow that goes back to the whole menu, for screen readers."
   },
   "island-menu-always": "Always show",
   "@island-menu-always": {

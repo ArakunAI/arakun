@@ -363,9 +363,12 @@ Manager (Windows Credentials, Generic Credentials).
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
   closes** leaves it up, for agents that run in other terminals. A right click on it
-  opens a menu: open Arakun, see the latest notices in its Inbox, hide until something needs you (or always show), the
+  opens a menu: open Arakun, see the latest notices in its Inbox, hide the island (until
+  something needs you, for an hour or until tomorrow at 9:00) or always show it, the
   island's settings, and turn it off. The menu works with Arakun closed too, and the
-  next start keeps what you picked. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
+  next start keeps what you picked. Hidden for a while, it shows no cards, not even for a
+  request: the notices wait in the Inbox. Settings › General › Dynamic Island › **Show now**
+  or the **Show the island** command bring it back. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
   `control.sock`, and `arakun island …` works as on Linux. It shows no headless agents,
   since they don't run on Windows, and no notifications from other apps. After a
   change of the display's scale in Settings, the island keeps its old size until it

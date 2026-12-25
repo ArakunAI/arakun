@@ -40,6 +40,7 @@ use lyon_tessellation::{LineCap, LineJoin};
 use serde::{Deserialize, Serialize};
 
 use crate::mascot::{Mascot, Mood};
+use crate::platform::LocalTime;
 use crate::theme::{self, FontSans as _};
 
 /// How much larger than its own measures the island is drawn, as an `f32`'s
@@ -933,6 +934,11 @@ impl Alert {
     }
 }
 
+/// Whether it is about a request that is open until the user answers it.
+fn waits_for_answer(alert: &Alert) -> bool {
+    matches!(alert.kind, AlertKind::Input | AlertKind::Confirm)
+}
+
 /// How long a card stays when left alone: its kind's time plus about a second
 /// for every 15 words past the first 12, up to `ALERT_MAX`. A confirmation
 /// waits for its answer.
@@ -1159,6 +1165,67 @@ fn keep_place(place: Option<crate::settings::IslandPlace>) {
     }
 }
 
+/// Hides the island until `until` (Unix seconds), for this run and the next.
+#[cfg(windows)]
+fn keep_away(until: Option<u64>) {
+    if let Err(e) = crate::settings::change_now(|s| s.general.island_hidden_until = until) {
+        eprintln!("arakun: island: could not save until when it hides: {e}");
+    }
+}
+
+/// The hour "until tomorrow" ends.
+const MORNING: i32 = 9;
+
+/// How long the island hides, from its menu.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Away {
+    Hour,
+    /// Until nine in the morning.
+    Tomorrow,
+}
+
+impl Away {
+    /// When it is back, in Unix seconds.
+    fn until(self, now: u64) -> u64 {
+        match self {
+            Away::Hour => now + 3600,
+            Away::Tomorrow => morning(now, crate::platform::local_time, |t| {
+                crate::platform::from_local(t.year, t.month, t.day, MORNING, 0)
+            }),
+        }
+    }
+}
+
+/// The next nine o'clock that is a night away: asked at two, it is this
+/// morning's; asked at seven, tomorrow's.
+fn morning(
+    now: u64,
+    local: impl Fn(u64) -> Option<LocalTime>,
+    back: impl Fn(&LocalTime) -> Option<u64>,
+) -> u64 {
+    const DAY: u64 = 24 * 3600;
+    [now, now + DAY]
+        .into_iter()
+        .filter_map(|day| back(&local(day)?))
+        .find(|at| *at >= now + 4 * 3600)
+        .unwrap_or(now + DAY)
+}
+
+/// `12:42` here.
+pub fn clock(at: u64) -> String {
+    crate::platform::local_time(at)
+        .map(|t| format!("{}:{:02}", t.hour, t.minute))
+        .unwrap_or_default()
+}
+
+/// What the island's menu shows.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Menu {
+    Main,
+    /// How long to hide.
+    Hide,
+}
+
 /// An entry of the right-click menu.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MenuPick {
@@ -1168,6 +1235,9 @@ pub enum MenuPick {
     Inbox,
     /// When the island shows from now on.
     Show(Show),
+    /// How long to hide the island, which opens on its own rows.
+    Hide,
+    HideFor(Away),
     /// Back to the top center of the main screen.
     Recenter,
     /// Settings, where the island's rows are.
@@ -1178,11 +1248,10 @@ impl MenuPick {
     /// The menu of an island set to `show`, top to bottom. `moved`: it isn't
     /// where it starts.
     fn all(show: Show, moved: bool) -> Vec<MenuPick> {
-        let other = match show {
-            Show::Attention => Show::Always,
-            _ => Show::Attention,
-        };
-        let mut all = vec![MenuPick::Open, MenuPick::Inbox, MenuPick::Show(other)];
+        let mut all = vec![MenuPick::Open, MenuPick::Inbox, MenuPick::Hide];
+        if show == Show::Attention {
+            all.push(MenuPick::Show(Show::Always));
+        }
         if moved {
             all.push(MenuPick::Recenter);
         }
@@ -1190,8 +1259,37 @@ impl MenuPick {
         all
     }
 
+    /// The rows of `Hide`.
+    fn hides(show: Show) -> Vec<MenuPick> {
+        let mut all = Vec::new();
+        if show != Show::Attention {
+            all.push(MenuPick::Show(Show::Attention));
+        }
+        all.extend([
+            MenuPick::HideFor(Away::Hour),
+            MenuPick::HideFor(Away::Tomorrow),
+        ]);
+        all
+    }
+
+    /// The small text at the end of its row.
+    fn hint(self) -> Option<SharedString> {
+        match self {
+            // Where it comes back on, once there is no island to ask.
+            MenuPick::Show(Show::Off) => Some(crate::t!("island-menu-off-hint")),
+            MenuPick::HideFor(away) => {
+                let time = clock(away.until(crate::model::unix_now()));
+                Some(crate::t!("island-menu-until", time = time))
+            }
+            _ => None,
+        }
+    }
+
     fn label(self) -> SharedString {
         match self {
+            MenuPick::Hide => crate::t!("island-menu-hide-title"),
+            MenuPick::HideFor(Away::Hour) => crate::t!("island-menu-hour"),
+            MenuPick::HideFor(Away::Tomorrow) => crate::t!("island-menu-tomorrow"),
             MenuPick::Open => crate::t!("island-menu-open"),
             MenuPick::Inbox => crate::t!("island-menu-inbox"),
             MenuPick::Show(Show::Attention) => crate::t!("island-menu-hide"),
@@ -1206,7 +1304,9 @@ impl MenuPick {
         match self {
             MenuPick::Open => "icons/app-window.svg",
             MenuPick::Inbox => "icons/inbox.svg",
-            MenuPick::Show(Show::Attention) => "icons/view-off.svg",
+            MenuPick::Hide => "icons/view-off.svg",
+            MenuPick::Show(Show::Attention) => "icons/notification01.svg",
+            MenuPick::HideFor(_) => "icons/clock01.svg",
             MenuPick::Show(Show::Always) => "icons/view.svg",
             MenuPick::Recenter => "icons/arrow-up02.svg",
             MenuPick::Settings => "icons/settings01.svg",
@@ -1794,7 +1894,9 @@ pub struct Island {
     /// Off after a click, so the next state shows under the pointer.
     peek: bool,
     /// The right-click menu is open. A card waits until it closes.
-    menu: bool,
+    menu: Option<Menu>,
+    /// Hidden from the menu until then, in Unix seconds: no card comes out.
+    away_until: u64,
     /// A window is maximized here and the island shrinks for it (Windows).
     shrunk: bool,
     /// The pointer rested on the line, so the island is back until it leaves.
@@ -1879,6 +1981,7 @@ impl Island {
                     // sits under a resting pointer times out as usual.
                     // Under a full screen app nobody has seen it yet.
                     let hold = island.covered
+                        || island.away()
                         || island.hovered && (island.card.is_none() || island.card_is_hot());
                     if island.alerts.tick(Instant::now(), hold) {
                         cx.emit(IslandEvent::Dismissed);
@@ -1905,6 +2008,11 @@ impl Island {
                 cx.background_executor().timer(LOOK_EVERY).await;
                 let alive = this.update(cx, |island, cx| {
                     if !island.dragged {
+                        // "Show now" in Settings, or saved by another run.
+                        let until = crate::settings::island_hidden_until().unwrap_or(0);
+                        if until != island.away_until {
+                            island.set_away(until, cx);
+                        }
                         island.follow_size(cx);
                         island.go_home(cx);
                         island.look_for_full_screen(cx);
@@ -1942,7 +2050,8 @@ impl Island {
             card_hover: CardHover::default(),
             leaving: 0,
             peek: true,
-            menu: false,
+            menu: None,
+            away_until: 0,
             covered: false,
             shrunk: false,
             rested: false,
@@ -2049,7 +2158,9 @@ impl Island {
     /// already asleep with no timed alerts so the background loop parks at zero wakeups.
     fn next_tick_wait(&self) -> Option<Duration> {
         let now = Instant::now();
-        let hold = self.covered || self.hovered && (self.card.is_none() || self.card_is_hot());
+        let hold = self.covered
+            || self.away()
+            || self.hovered && (self.card.is_none() || self.card_is_hot());
         let alert_wait = self.alerts.next_deadline(now, hold);
         let sleep_wait = if self.feed.rows.iter().any(|r| r.status.active()) {
             None
@@ -2101,6 +2212,11 @@ impl Island {
 
     /// "Show the island": out for `REVEAL_FOR` though nothing needs the user.
     pub fn reveal(&mut self, cx: &mut Context<Self>) {
+        #[cfg(windows)]
+        if self.away() {
+            keep_away(None);
+            self.away_until = 0;
+        }
         self.revealed_until = Some(Instant::now() + REVEAL_FOR);
         self.refresh(cx);
     }
@@ -2116,12 +2232,33 @@ impl Island {
             || self.recording.is_some()
             || self.held.is_some()
             || self.pinned
-            || self.menu
+            || self.menu.is_some()
             || self.hovered
             || self.revealed_until.is_some_and(|t| t > now)
     }
 
+    /// Hidden from its menu for a while.
+    fn away(&self) -> bool {
+        self.away_until != 0 && self.away_until > crate::model::unix_now()
+    }
+
+    /// Hides it until `until`, or brings it back with 0. What waited to be
+    /// told is in the Inbox; a request still open shows once the island is back.
+    #[cfg(windows)]
+    fn set_away(&mut self, until: u64, cx: &mut Context<Self>) {
+        self.away_until = until;
+        if self.away() {
+            self.revealed_until = None;
+            self.alerts.retain(Instant::now(), waits_for_answer);
+        }
+        self.refresh(cx);
+        cx.notify();
+    }
+
     pub fn alert(&mut self, alert: Alert, cx: &mut Context<Self>) {
+        if self.away() && !waits_for_answer(&alert) {
+            return;
+        }
         let held = self.card_is_hot();
         self.alerts.push(alert, Instant::now(), held);
         self.busy_at = Some(Instant::now());
@@ -2226,7 +2363,8 @@ impl Island {
             self.small.update(cx, |m, _| m.set_mood(mood));
         }
         let now = Instant::now();
-        let out = self.presence.out(self.show, self.calling(now), now) && !self.covered;
+        let out =
+            self.presence.out(self.show, self.calling(now), now) && !self.covered && !self.away();
         if out != self.out {
             self.out = out;
             cx.notify();
@@ -2244,7 +2382,13 @@ impl Island {
         let want = self
             .alerts
             .front()
-            .filter(|_| self.phase == Phase::Alert && !self.pinned && !self.menu && !self.covered)
+            .filter(|_| {
+                self.phase == Phase::Alert
+                    && !self.pinned
+                    && self.menu.is_none()
+                    && !self.covered
+                    && !self.away()
+            })
             .map(|(seq, a)| {
                 let (alert, together) = gathered(&self.alerts.together(), &self.feed.rows)
                     .unwrap_or_else(|| (a.clone(), Vec::new()));
@@ -2461,7 +2605,10 @@ impl Island {
 
     fn menu_picks(&self) -> Vec<MenuPick> {
         let moved = cfg!(windows) && crate::settings::read(|s| s.general.island_place.is_some());
-        let mut picks = MenuPick::all(self.show, moved);
+        let mut picks = match self.menu {
+            Some(Menu::Hide) => MenuPick::hides(self.show),
+            _ => MenuPick::all(self.show, moved),
+        };
         // At the bottom it opens under the pointer that asked for it: the way
         // to Arakun goes there, not the way to turn the island off.
         if self.up {
@@ -2472,7 +2619,7 @@ impl Island {
 
     /// Opens the right-click menu in the island, or closes it. A card out
     /// goes back in first and drips again after.
-    fn set_menu(&mut self, open: bool, cx: &mut Context<Self>) {
+    fn set_menu(&mut self, open: Option<Menu>, cx: &mut Context<Self>) {
         if self.menu == open {
             return;
         }
@@ -2484,7 +2631,17 @@ impl Island {
     }
 
     fn pick(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
-        self.set_menu(false, cx);
+        if pick == MenuPick::Hide {
+            self.set_menu(Some(Menu::Hide), cx);
+            return;
+        }
+        self.set_menu(None, cx);
+        #[cfg(windows)]
+        if let MenuPick::HideFor(away) = pick {
+            let until = away.until(crate::model::unix_now());
+            keep_away(Some(until));
+            self.set_away(until, cx);
+        }
         // At once: with no app connected nobody else tells it.
         if let MenuPick::Show(show) = pick {
             self.show = show;
@@ -2507,7 +2664,7 @@ impl Island {
         if !self.out && self.card.is_none() {
             return View::Hidden;
         }
-        if self.menu && self.card.is_none() {
+        if self.menu.is_some() && self.card.is_none() {
             return View::Menu(self.menu_picks().len());
         }
         // What the user opened, a card, a call and a recording come before the line.
@@ -2617,7 +2774,7 @@ impl Island {
                 self.rested = false;
             }
             if !on {
-                self.set_menu(false, cx);
+                self.set_menu(None, cx);
             }
             // Leaving a hiding island starts its grace.
             if self.call.is_some() || self.show == Show::Attention {
@@ -2744,7 +2901,7 @@ impl Island {
         if self.covered != covered {
             self.covered = covered;
             if covered {
-                self.set_menu(false, cx);
+                self.set_menu(None, cx);
             }
             self.refresh(cx);
             cx.notify();
@@ -3421,10 +3578,14 @@ impl Island {
             (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS)
         };
         let dim = hsla(0., 0., 1., 0.5);
+        let title = match self.menu {
+            Some(Menu::Hide) => crate::t!("island-menu-hide-title"),
+            _ => crate::t!("settings-row-island-title"),
+        };
         div()
             .id("island-menu")
             .role(gpui::Role::Menu)
-            .aria_label(crate::t!("settings-row-island-title"))
+            .aria_label(title.clone())
             .size_full()
             .flex()
             .flex_col()
@@ -3439,7 +3600,8 @@ impl Island {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(gpui::white())
-                    .child(crate::t!("settings-row-island-title")),
+                    .when(self.inner_menu(), |d| d.child(self.back(cx)).pl(px(8.)))
+                    .child(title),
             )
             .children(picks.into_iter().enumerate().map(|(i, pick)| {
                 let last = i + 1 == n;
@@ -3469,18 +3631,50 @@ impl Island {
                             .text_color(gpui::white())
                             .child(pick.label()),
                     )
-                    // Where it comes back on, once there is no island to ask.
-                    .when(pick == MenuPick::Show(Show::Off), |d| {
+                    .when_some(pick.hint(), |d, hint| {
                         d.child(
                             div()
                                 .flex_none()
                                 .text_size(px(11.))
                                 .text_color(dim)
-                                .child(crate::t!("island-menu-off-hint")),
+                                .child(hint),
                         )
                     })
             }))
             .into_any_element()
+    }
+
+    /// The menu's rows are those of one of its entries, with a way back where
+    /// the raccoon is.
+    fn inner_menu(&self) -> bool {
+        self.menu.is_some_and(|m| m != Menu::Main)
+    }
+
+    fn back(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("island-menu-back")
+            .role(gpui::Role::Button)
+            .aria_label(crate::t!("island-menu-back"))
+            .size(px(28.))
+            .mr(px(2.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(ROW_RADIUS))
+            .hover(|s| s.bg(hsla(0., 0., 1., ROW_HOVER)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.set_menu(Some(Menu::Main), cx);
+                }),
+            )
+            .child(
+                gpui::svg()
+                    .path("icons/arrow-left01.svg")
+                    .size(px(15.))
+                    .text_color(hsla(0., 0., 1., 0.7)),
+            )
     }
 
     /// A row's box with its highlight. The last one's bottom corners follow
@@ -4434,8 +4628,8 @@ impl Render for Island {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    if this.menu {
-                        this.set_menu(false, cx);
+                    if this.menu.is_some() {
+                        this.set_menu(None, cx);
                         return;
                     }
                     #[cfg(windows)]
@@ -4449,7 +4643,8 @@ impl Render for Island {
                     MouseButton::Right,
                     cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();
-                        this.set_menu(!this.menu, cx);
+                        let open = this.menu.is_none().then_some(Menu::Main);
+                        this.set_menu(open, cx);
                     }),
                 )
             })
@@ -4506,7 +4701,8 @@ impl Render for Island {
             )
             .children(layers)
             .children(content)
-            .child(face)
+            // Its place is the way back's there.
+            .when(!self.inner_menu() || self.card.is_some(), |d| d.child(face))
     }
 }
 
@@ -4515,19 +4711,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menu_offers_the_other_way_to_show_and_ends_with_off() {
-        for (show, other) in [
-            (Show::Always, Show::Attention),
-            (Show::Attention, Show::Always),
-        ] {
+    fn the_menu_offers_the_other_ways_to_show_and_ends_with_off() {
+        assert!(MenuPick::all(Show::Attention, false).contains(&MenuPick::Show(Show::Always)));
+        assert!(!MenuPick::all(Show::Always, false).contains(&MenuPick::Show(Show::Always)));
+        assert!(MenuPick::hides(Show::Always).contains(&MenuPick::Show(Show::Attention)));
+        assert!(!MenuPick::hides(Show::Attention).contains(&MenuPick::Show(Show::Attention)));
+        for show in [Show::Always, Show::Attention] {
             assert!(!MenuPick::all(show, false).contains(&MenuPick::Recenter));
             let picks = MenuPick::all(show, true);
-            assert_eq!(picks[2], MenuPick::Show(other));
-            assert_eq!(picks[5], MenuPick::Show(Show::Off));
+            assert!(picks.contains(&MenuPick::Recenter));
+            assert_eq!(picks.last(), Some(&MenuPick::Show(Show::Off)));
             // It has to fit in the island's window.
             let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
             assert!(w <= WIN_W && h <= WIN_H);
         }
+    }
+
+    #[test]
+    fn hiding_until_tomorrow_ends_in_the_morning() {
+        // A clock whose days start at zero.
+        let local = |at: u64| {
+            Some(LocalTime {
+                year: 2026,
+                month: 0,
+                day: (at / 86_400) as i32,
+                hour: (at / 3600 % 24) as i32,
+                minute: 0,
+                wday: 0,
+            })
+        };
+        let back = |t: &LocalTime| Some(t.day as u64 * 86_400 + 9 * 3600);
+        let hours = |from: u64| (morning(from * 3600, local, back) / 3600) as i64 - from as i64;
+        assert_eq!(hours(22), 11, "at night, the next morning");
+        assert_eq!(hours(2), 7, "past midnight, the same one");
+        assert_eq!(hours(7), 26, "early, tomorrow's");
+        assert_eq!(Away::Hour.until(100), 3700);
     }
 
     #[test]

@@ -1539,6 +1539,40 @@ impl SettingsDialog {
                 })),
             );
         }
+        #[cfg(windows)]
+        if let Some(until) = crate::settings::island_hidden_until() {
+            let show = ui::button(
+                "island-show-now",
+                t!("settings-island-show-now"),
+                ui::ButtonKind::Outline,
+                true,
+            )
+            // action: none, a setting of this dialog.
+            .on_click(cx.listener(|this, _, _, cx| {
+                let saving = crate::settings::change(|s| s.general.island_hidden_until = None);
+                this.watch_save(Id::Island, saving, cx);
+                cx.notify();
+            }));
+            let hidden = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(crate::ui::sp(12.))
+                .ty(Type::Label)
+                .text_color(theme::text_muted())
+                .child(t!(
+                    "settings-island-hidden",
+                    time = crate::island::clock(until)
+                ))
+                .child(show);
+            let both = div()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(8.))
+                .child(seg)
+                .child(hidden);
+            return self.with_save_error(Id::Island, reg_stacked(Id::Island, both));
+        }
         reg_stacked(Id::Island, seg)
     }
 
