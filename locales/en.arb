@@ -8223,11 +8223,11 @@
   "@settings-row-island-place-title": {
     "description": "Settings › General › Dynamic Island: the name of a row, on Windows only. Its button puts the island back."
   },
-  "settings-row-island-place-description": "Drag the island along the top of the screen, or to another screen.",
+  "settings-row-island-place-description": "Drag the island along the top or bottom of any screen.",
   "@settings-row-island-place-description": {
     "description": "Settings › General › Dynamic Island: the help text under Island position."
   },
-  "settings-row-island-place-keywords": "move drag place monitor corner reset center",
+  "settings-row-island-place-keywords": "move drag place monitor corner reset center bottom taskbar",
   "@settings-row-island-place-keywords": {
     "description": "Settings search: more words that find Island position, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },

@@ -138,7 +138,7 @@ impl Default for General {
     }
 }
 
-/// A place on the top edge of a screen.
+/// A place on the top or the bottom edge of a screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct IslandPlace {
@@ -147,6 +147,8 @@ pub struct IslandPlace {
     /// How far along the screen the island's middle is, in ten-thousandths of
     /// its width, so another resolution keeps the place.
     pub across: u32,
+    /// On the bottom edge, over the taskbar, where the island opens upwards.
+    pub bottom: bool,
 }
 
 /// Settings › Privacy.
