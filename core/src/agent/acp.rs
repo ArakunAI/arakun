@@ -286,6 +286,7 @@ impl Thread {
                         seat: None,
                         seat_key: None,
                         focus: t.meta.focus,
+                        settings: t.kept_settings(),
                     }));
                 }
                 Err(e) => t.notice(
@@ -465,6 +466,7 @@ impl Thread {
                                 seat: None,
                                 seat_key: None,
                                 focus: t.meta.focus,
+                                settings: t.kept_settings(),
                             },
                             prompt,
                         });

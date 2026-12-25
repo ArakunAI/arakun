@@ -104,6 +104,7 @@ impl Demo {
                     seat: None,
                     seat_key: None,
                     focus: Default::default(),
+                    settings: Default::default(),
                 });
                 Thread::start(args.kind, args.cwd.clone(), resume, cx)
             }
