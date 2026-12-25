@@ -363,7 +363,7 @@ Manager (Windows Credentials, Generic Credentials).
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
   closes** leaves it up, for agents that run in other terminals. A right click on it
-  opens a menu: open Arakun, hide until something needs you (or always show), the
+  opens a menu: open Arakun, see the latest notices in its Inbox, hide until something needs you (or always show), the
   island's settings, and turn it off. The menu works with Arakun closed too, and the
   next start keeps what you picked. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
   `control.sock`, and `arakun island …` works as on Linux. It shows no headless agents,

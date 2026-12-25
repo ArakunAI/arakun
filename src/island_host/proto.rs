@@ -106,6 +106,8 @@ pub enum FromIsland {
     },
     /// "Open Arakun" in the island's menu.
     Front,
+    /// "Latest notices" in the island's menu.
+    Inbox,
     /// "Island settings" in the island's menu.
     Settings,
     /// When the island shows, picked in its menu.

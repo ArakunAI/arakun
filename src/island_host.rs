@@ -1080,11 +1080,16 @@ mod host {
         fn menu(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
             match pick {
                 MenuPick::Open => self.show_in_app(FromIsland::Front),
-                MenuPick::Settings => {
+                MenuPick::Inbox | MenuPick::Settings => {
+                    let to = if pick == MenuPick::Inbox {
+                        FromIsland::Inbox
+                    } else {
+                        FromIsland::Settings
+                    };
                     if self.app.is_none() {
-                        self.on_connect = Some(FromIsland::Settings);
+                        self.on_connect = Some(to.clone());
                     }
-                    self.show_in_app(FromIsland::Settings);
+                    self.show_in_app(to);
                 }
                 // The island did it.
                 MenuPick::Recenter => {}

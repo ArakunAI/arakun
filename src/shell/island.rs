@@ -340,6 +340,11 @@ impl Shell {
                             this.open_from_island(key, window, cx)
                         }
                         FromIsland::Front => crate::background::show(window),
+                        FromIsland::Inbox => {
+                            crate::background::show(window);
+                            let corner = gpui::point(px(0.), px(0.));
+                            this.open_view(crate::sidebar::View::Inbox, corner, window, cx);
+                        }
                         FromIsland::Settings => {
                             crate::background::show(window);
                             this.open_settings(window, cx);
