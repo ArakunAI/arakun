@@ -193,6 +193,7 @@ fn main() {
     if control::run_cli() {
         return;
     }
+    platform::share_heaps();
     platform::import_login_path();
     control::export_env();
     platform::refresh_login_path_async();
