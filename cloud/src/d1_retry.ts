@@ -10,7 +10,13 @@
 
 /// Messages D1 gives for a failure that a new try may not meet. "internal
 /// error;" is the one it gives, with a reference, when it says nothing more.
-const TRANSIENT = ["Network connection lost", "storage caused object to be reset", "reset because its code was updated", "internal error;"];
+const TRANSIENT = [
+  "Network connection lost",
+  "ReadableStream received over RPC disconnected prematurely",
+  "storage caused object to be reset",
+  "reset because its code was updated",
+  "internal error;",
+];
 
 /// Tries in all, the first included.
 const TRIES = 3;

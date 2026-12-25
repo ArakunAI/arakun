@@ -250,7 +250,11 @@ async function registerDevice(c: Ctx): Promise<Response> {
     return Response.json({ device_id: deviceId }, { status: 201 });
   }
   const raced = await known();
-  if (raced) return same(raced);
+  if (raced) {
+    // Perhaps our own insert, whose answer was lost: nobody was told of it.
+    if (raced.account_id === me) await deviceAdded(c.env, me);
+    return same(raced);
+  }
   if (first && (await db.prepare("SELECT 1 FROM devices WHERE account_id = ?").bind(me).first())) {
     return error(400, "a new device needs an endorsement from one of your devices");
   }
