@@ -1904,6 +1904,16 @@ impl Thread {
         self.caps.load
     }
 
+    /// Whether the agent can stop while its tab is open and lose nothing: it
+    /// can reopen the session with its memory, has no prompt queued and set
+    /// itself no wake-up.
+    pub fn can_rest(&self) -> bool {
+        (self.caps.load || self.caps.resume)
+            && !self.keeps_agent()
+            && self.queue.is_empty()
+            && !self.tasks.alarm()
+    }
+
     pub fn pending_permission(&self) -> Option<&PermissionRequest> {
         self.permissions.front()
     }
@@ -5214,7 +5224,12 @@ impl Thread {
             }
             "agent_message_chunk" => self.append_text(1, u, cx),
             "agent_thought_chunk" => self.append_text(2, u, cx),
-            "tool_call" | "tool_call_update" => self.upsert_tool(u, cx),
+            "tool_call" | "tool_call_update" => {
+                if !self.replaying {
+                    self.tasks.note_tool(u);
+                }
+                self.upsert_tool(u, cx)
+            }
             "plan" => {
                 let entries: Vec<PlanEntry> =
                     serde_json::from_value(u["entries"].clone()).unwrap_or_default();

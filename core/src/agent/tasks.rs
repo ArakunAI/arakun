@@ -53,9 +53,23 @@ pub(super) struct Tasks {
     /// When the last background task ended. The agent's turn about it comes
     /// a moment later, and the agent must still be there to take it.
     last_end: Option<Instant>,
+    /// The agent set itself a wake-up, which ends with its process.
+    alarm: bool,
 }
 
 impl Tasks {
+    /// Notes a tool call that sets a wake-up: `/loop` and scheduled prompts.
+    pub(super) fn note_tool(&mut self, u: &Value) {
+        let name = u["_meta"]["claudeCode"]["toolName"].as_str();
+        self.alarm |= matches!(name, Some("ScheduleWakeup" | "CronCreate"));
+    }
+
+    /// Whether the agent may wake by itself at a time it set. Nothing says when
+    /// the last wake-up is over, so it holds until the process ends.
+    pub(super) fn alarm(&self) -> bool {
+        self.alarm
+    }
+
     /// Applies an `async_task_spawned` or `async_task_state_update`.
     pub(super) fn update(&mut self, u: &Value) -> Change {
         let Some(id) = u["asyncTaskId"].as_str().filter(|id| !id.is_empty()) else {
@@ -166,6 +180,7 @@ impl Tasks {
         self.turn = None;
         self.cause = None;
         self.last_end = None;
+        self.alarm = false;
     }
 }
 
@@ -402,6 +417,20 @@ mod tests {
             !quiet_over(long, false, true),
             "the agent says when it ends"
         );
+    }
+
+    #[test]
+    fn a_wake_up_the_agent_set_holds_until_its_process_ends() {
+        let call = |name: &str| json!({"_meta": {"claudeCode": {"toolName": name}}});
+        let mut t = Tasks::default();
+        t.note_tool(&call("Bash"));
+        t.note_tool(&json!({}));
+        assert!(!t.alarm());
+        t.note_tool(&call("ScheduleWakeup"));
+        t.note_tool(&call("Read"));
+        assert!(t.alarm());
+        t.clear();
+        assert!(!t.alarm());
     }
 
     #[test]

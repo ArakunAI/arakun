@@ -1043,10 +1043,8 @@ impl Shell {
         for env in self.projects.iter().flat_map(|p| &p.environments) {
             for s in &env.sessions {
                 let Some(l) = &s.live else { continue };
-                let t = l.thread.read(cx);
                 let in_use = matches!(s.status, Status::Working | Status::NeedsInput)
-                    || t.keeps_agent()
-                    || !t.queued().is_empty()
+                    || !l.thread.read(cx).can_rest()
                     || shown.iter().any(|(p, id)| *p == env.path && *id == s.id);
                 live.push(((env.path.clone(), s.id.clone()), in_use));
             }
