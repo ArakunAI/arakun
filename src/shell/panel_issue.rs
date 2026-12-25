@@ -528,7 +528,7 @@ impl Shell {
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .child(
-                        icon(if linear { "check-list" } else { "github" }, 14.)
+                        icon(if linear { "linear" } else { "github" }, 14.)
                             .text_color(theme::text_subtle()),
                     )
                     .child(ui::text(Type::Label, theme::text_subtle(), key))

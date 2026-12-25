@@ -891,7 +891,7 @@ impl Shell {
             TabKind::PostHog => icon("chart-breakout-square", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
-            TabKind::Linear => icon("check-list", 14.)
+            TabKind::Linear => icon("linear", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
             TabKind::Doop => icon("paint-board", 14.)

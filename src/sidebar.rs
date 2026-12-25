@@ -203,7 +203,7 @@ impl View {
             View::Cloudflare => "internet",
             #[cfg(feature = "posthog")]
             View::PostHog => "chart-breakout-square",
-            View::Linear => "check-list",
+            View::Linear => "linear",
             View::Doop => "paint-board",
             #[cfg(feature = "coderlabs")]
             View::Site => "globe",

@@ -144,7 +144,7 @@ impl Section {
             Section::Account => "user",
             Section::Connections => "link01",
             Section::GitHub => "github",
-            Section::Linear => "check-list",
+            Section::Linear => "linear",
             #[cfg(feature = "coderlabs")]
             Section::CoderSpace => "check-list",
             Section::Shortcuts => "keyboard",
