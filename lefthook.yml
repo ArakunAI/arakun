@@ -38,7 +38,7 @@ pre-commit:
     # The Canvas tab and lienzo (crates/lienzo), which only the `canvas` feature builds.
     - name: clippy-canvas
       glob: *rust
-      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
+      run: env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p arakun-canvas -p lienzo -- -D warnings
 
     # npx would download an unrelated `tsc` package if node_modules is missing.
     # npm ci again when the lockfile is newer than the install, as after
@@ -72,11 +72,12 @@ pre-push:
   jobs:
     - name: cargo-test
       glob: *rust
-      # Then lienzo's and the Canvas tab's, which only the `canvas` feature builds.
+      # Then lienzo's, the Canvas engine's and the tab's, which only the `canvas` feature builds.
       run: >-
         env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE sh -c
         'cargo test --locked --no-default-features --features extras
         && cargo test --locked -p lienzo
+        && cargo test --locked -p arakun-canvas
         && cargo test --locked --no-default-features --features canvas --bin arakun canvas'
 
     - name: cloud-tests

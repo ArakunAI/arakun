@@ -11,12 +11,12 @@ use gpui::{
 };
 
 use super::CanvasView;
-use crate::canvas::live;
-use crate::canvas::raster::Raster;
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::live;
+use arakun_canvas::raster::Raster;
 
 /// The panel's width, and how far it and the bottom bar float from the sheet's edges.
 pub(super) const PANEL_W: f32 = 248.;

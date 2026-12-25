@@ -13,6 +13,7 @@ pub mod cli;
 pub mod clone_source;
 pub mod cloud;
 pub mod connection;
+pub mod control_message;
 pub mod crawl;
 pub mod durable;
 pub mod env_flag;

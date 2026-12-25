@@ -860,14 +860,14 @@ mod tests {
     /// screen as the old path drew it (the 1x raster resampled to the zoom) and as the
     /// exact path does, `sw`×`sh` 0xAARRGGBB pixels each.
     fn present_exactly(
-        f: &crate::canvas::Frame,
+        f: &arakun_canvas::Frame,
         base: Option<&str>,
         sw: u32,
         sh: u32,
         sf: f32,
     ) -> (Vec<u32>, Vec<u32>) {
-        use crate::canvas::exact::{self, Exact};
-        use crate::canvas::{raster, sharp};
+        use arakun_canvas::exact::{self, Exact};
+        use arakun_canvas::{raster, sharp};
         let cam = camera(
             sw as f32 / sf,
             sh as f32 / sf,
@@ -1007,7 +1007,7 @@ mod tests {
     #[test]
     fn a_frame_presented_between_the_powers_of_two_draws_pixel_for_pixel() {
         // a 1280×1100 frame fitted to a 1920×1080 screen at 1x: zoom 0.98
-        let f = crate::canvas::Frame {
+        let f = arakun_canvas::Frame {
             id: "a".into(),
             name: "08 Product color".into(),
             x: 2400.,
@@ -1044,7 +1044,7 @@ mod tests {
         ) else {
             return;
         };
-        let doc = crate::canvas::load::load(&dir).expect("the export loads");
+        let doc = arakun_canvas::load::load(&dir).expect("the export loads");
         let f = doc
             .pages
             .iter()
@@ -1094,7 +1094,7 @@ mod tests {
             f.w,
             f.h,
             cam.zoom,
-            crate::canvas::raster::scale_for(cam.zoom * sf, f.w, f.h),
+            arakun_canvas::raster::scale_for(cam.zoom * sf, f.w, f.h),
             edge_energy(&before, sw),
             edge_energy(&after, sw),
         );

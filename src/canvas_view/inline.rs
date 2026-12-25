@@ -12,10 +12,10 @@ use lienzo::embed::{NodeRef, Page};
 
 use super::CanvasView;
 use super::elements::Cmd;
-use crate::canvas::{element, props};
 use crate::input::{self, InputEvent, TextInput};
 use crate::t;
 use crate::theme;
+use arakun_canvas::{element, props};
 
 /// The text editor over an element.
 pub(super) struct Inline {

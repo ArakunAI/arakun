@@ -9,7 +9,7 @@ use lienzo::embed::{NodeRef, Slot};
 
 use super::CanvasView;
 use super::elements::Cmd;
-use crate::canvas::{element, props};
+use arakun_canvas::{element, props};
 
 /// Screen pixels the pointer moves before a press on an element becomes a drag.
 const SLOP: f32 = 3.;

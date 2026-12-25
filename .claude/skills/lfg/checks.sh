@@ -46,9 +46,10 @@ if has '^src/.*\.rs$|^core/src/(ui|theme)|^locales/en\.arb$'; then
   done
 fi
 has '^(server|core)/' && add "cargo clippy --locked -p arakun-server -- -D warnings"
-if has '^src/canvas|^crates/lienzo/'; then
-  add "cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings"
+if has '^src/canvas|^crates/(canvas|lienzo)/'; then
+  add "cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p arakun-canvas -p lienzo -- -D warnings"
   add "cargo test --locked -p lienzo"
+  add "cargo test --locked -p arakun-canvas"
   add "cargo test --locked --no-default-features --features canvas --bin arakun canvas"
 fi
 has '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' && note "Cargo.toml, Cargo.lock or deny.toml changed: commit Cargo.lock with it; CI runs cargo deny check. A new license in deny.toml needs the user's yes first."

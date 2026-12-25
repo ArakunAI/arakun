@@ -18,13 +18,13 @@ use lienzo::embed::{NodeRef, Page};
 
 use super::elements::{Cmd, Decls};
 use super::{CanvasView, side, tokens};
-use crate::canvas::props::{self, Kind};
-use crate::canvas::{client, element};
 use crate::input::{InputEvent, TextInput};
 use crate::l10n::Text;
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::props::{self, Kind};
+use arakun_canvas::{client, element};
 
 /// Where a field's value comes from in `Page::computed`.
 #[derive(Clone, Copy)]
@@ -1772,7 +1772,7 @@ mod tests {
             .collect();
         let p = element::patch(html, &edits)?;
         // one undo takes all of it back
-        let back = crate::canvas::model::apply_edits(&p.html, &p.inverse).unwrap();
+        let back = arakun_canvas::model::apply_edits(&p.html, &p.inverse).unwrap();
         assert_eq!(back, html);
         Some(p.html)
     }
@@ -1820,7 +1820,7 @@ mod tests {
 
     #[test]
     fn the_pad_reads_a_grid_from_its_computed_styles() {
-        use crate::canvas::element::Session;
+        use arakun_canvas::element::Session;
         use std::sync::Arc;
         let at = |style: &str| {
             let html = format!("<body><div style='display:grid;{style}'><p>hi</p></div></body>");
@@ -1838,8 +1838,8 @@ mod tests {
 
     #[test]
     fn a_typed_value_edits_the_page_and_undo_restores_it() {
-        use crate::canvas::element::patch;
-        use crate::canvas::model::apply_edits;
+        use arakun_canvas::element::patch;
+        use arakun_canvas::model::apply_edits;
         use std::sync::Arc;
         let html = "<body style='margin:0'><p id=a style='opacity:1;color:red'>hi</p></body>";
         let mut s = open(html);

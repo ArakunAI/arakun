@@ -18,11 +18,11 @@ use gpui::{
 
 use super::CanvasView;
 use super::bar::key;
-use crate::canvas::model::Op;
-use crate::canvas::raster;
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::model::Op;
+use arakun_canvas::raster;
 
 const MENU_W: f32 = 264.;
 const SUB_W: f32 = 236.;

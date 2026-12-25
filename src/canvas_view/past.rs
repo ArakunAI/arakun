@@ -13,13 +13,13 @@ use gpui::{
 use serde_json::Value;
 
 use super::{CanvasView, edit, side};
-use crate::canvas::Document;
-use crate::canvas::client::{self, LoggedOp};
-use crate::canvas::model::{Kind, Op};
-use crate::canvas::oplog::{self, Change, Shown, Who};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type};
+use arakun_canvas::Document;
+use arakun_canvas::client::{self, LoggedOp};
+use arakun_canvas::model::{Kind, Op};
+use arakun_canvas::oplog::{self, Change, Shown, Who};
 
 /// How many seqs back the first read goes: ops carry whole pages of HTML, so the rest of
 /// the log is read only when it is asked for.
@@ -576,7 +576,7 @@ impl CanvasView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::canvas::{Frame, Page};
+    use arakun_canvas::{Frame, Page};
     use serde_json::json;
     use std::sync::Arc;
 

@@ -1092,7 +1092,7 @@ fn forget_stored_session() {
 /// signed out of, or replaced, until that copy expired.
 fn forget_canvas_copy() {
     #[cfg(feature = "canvas")]
-    crate::canvas::session::Store::user().forget();
+    arakun_canvas::session::Store::user().forget();
 }
 
 /// What went wrong with an email sign-in, as a sentence: the server's own

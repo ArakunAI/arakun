@@ -293,6 +293,7 @@ name = "arakun"
 version = "0.49.0"
 dependencies = [
  "anyhow",
+ "arakun-canvas",
  "arakun-core",
  "backtrace",
  "base64 0.23.1",
@@ -315,13 +316,11 @@ dependencies = [
  "qrcode",
  "raw-window-handle",
  "rayon",
- "rhai",
  "ring",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "skrifa 0.50.0",
  "smallvec",
  "sysinfo 0.40.5",
  "tiny-skia 0.12.0",
@@ -333,6 +332,29 @@ dependencies = [
  "windows-sys 0.101.0",
  "x11rb 0.14.0",
  "zbus",
+]
+
+[[package]]
+name = "arakun-canvas"
+version = "0.1.0"
+dependencies = [
+ "arakun-core",
+ "futures",
+ "getrandom 0.4.4",
+ "gpui",
+ "image",
+ "libc",
+ "lienzo",
+ "log",
+ "rayon",
+ "rhai",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "skrifa 0.50.0",
+ "tiny-skia 0.12.0",
+ "tungstenite",
+ "ureq",
 ]
 
 [[package]]

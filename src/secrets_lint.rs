@@ -123,7 +123,7 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 fn no_secret_derives_a_debug_that_shows_it() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut files = Vec::new();
-    for dir in ["src", "core/src", "server/src"] {
+    for dir in ["src", "core/src", "server/src", "crates/canvas/src"] {
         sources(&root.join(dir), &mut files);
     }
     files.sort();

@@ -878,6 +878,18 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    /// `arakun canvas open` asks the window for this action by name.
+    #[cfg(feature = "canvas")]
+    #[test]
+    fn what_canvas_open_sends_is_an_action_with_those_arguments() {
+        let sent = arakun_canvas::cli::open_request("cv1", Some("p2"), Some("f3"));
+        let action = sent.action.unwrap();
+        let def = find(&action.name).unwrap();
+        for (name, _) in &action.args {
+            assert!(def.args.iter().any(|a| a.name == name), "{name}");
+        }
+    }
+
     #[test]
     fn every_entry_has_a_unique_kebab_case_name_and_a_description() {
         let mut seen = HashSet::new();

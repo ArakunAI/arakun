@@ -1,0 +1,36 @@
+# The Canvas tab's engine and the `arakun canvas` commands. A crate of its own so its tests
+# build without the app, and an edit in the app does not compile it again. The app takes it
+# with the `canvas` feature, which releases have. A workspace member, but not a default
+# one: name it with `-p arakun-canvas`.
+[package]
+name = "arakun-canvas"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+description = "The design canvas of Arakun: its model, its client and its commands"
+
+[dependencies]
+arakun-core = { path = "../../core", default-features = false }
+# without its `turbojpeg` feature: releases link no system JPEG library
+lienzo = { path = "../lienzo", default-features = false }
+gpui.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+futures.workspace = true
+tungstenite.workspace = true
+getrandom.workspace = true
+sha2.workspace = true
+log = "0.4"
+# scene frames (src/scene_engine): Rhai scripts, as the widgets have them (core/Cargo.toml),
+# rasterized with exact coverage and labels drawn from glyph outlines
+rhai.workspace = true
+tiny-skia.workspace = true
+skrifa.workspace = true
+# renders run on a pool of their own, below the UI thread (gpui already pulls it in)
+rayon = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

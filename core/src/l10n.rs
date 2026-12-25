@@ -526,6 +526,7 @@ mod tests {
         let mut files = Vec::new();
         rust_files(&root().join("src"), &mut files);
         rust_files(&root().join("core/src"), &mut files);
+        rust_files(&root().join("crates/canvas/src"), &mut files);
         let mut out = BTreeMap::new();
         for f in files {
             if f.ends_with("core/src/l10n.rs") {

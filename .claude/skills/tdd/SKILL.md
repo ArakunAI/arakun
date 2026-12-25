@@ -20,6 +20,7 @@ the pull request.
 | The app, `src/<module>…` | `#[cfg(test)] mod tests` at the bottom of the same file | `cargo test --locked --no-default-features --features extras --bin arakun <module>` |
 | Core, `core/src/<module>…` | the same, in the core file | `cargo test --locked --no-default-features -p arakun-core <module>` |
 | Lienzo, `crates/lienzo` | the same | `cargo test --locked -p lienzo` |
+| The Canvas engine and commands, `crates/canvas` | the same | `cargo test --locked -p arakun-canvas` |
 | The Canvas tab, `src/canvas*` | the same | `cargo test --locked --no-default-features --features canvas --bin arakun canvas` |
 | `cloud/`, `artifacts-kit/` | next to the code, as that folder already does (Vitest) | `(cd <dir> && npm test)` |
 | `mobile/` | next to the code (Jest) | `(cd mobile && npm test)` |

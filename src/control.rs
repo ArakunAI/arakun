@@ -16,74 +16,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use futures::channel::{mpsc, oneshot};
-use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use uds_windows::{UnixListener, UnixStream};
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct Request {
-    pub cmd: String,
-    #[serde(default)]
-    pub args: Vec<String>,
-    /// Where the command ran; picks the environment it acts on.
-    pub cwd: PathBuf,
-    /// Show the result in the pane beside the active tab.
-    #[serde(default)]
-    pub side: bool,
-    /// For `cmd` "action": which action, typed, so its arguments keep their names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub action: Option<ActionRequest>,
-    /// Whether the request came in on the sandbox socket. The listener sets it
-    /// after parsing, so a client can't claim otherwise.
-    #[serde(skip)]
-    pub sandboxed: bool,
-}
-
-/// One action of `crate::actions` to run, as `arakun action` sends it.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-pub struct ActionRequest {
-    pub name: String,
-    /// `--<name> <value>` pairs, in the order given.
-    #[serde(default)]
-    pub args: Vec<(String, String)>,
-    /// The environment to act on, by its folder or its `project/env` label;
-    /// else the one `cwd` is in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub env: Option<String>,
-}
-
-#[derive(Serialize, Deserialize, Debug)]
-pub struct Reply {
-    pub ok: bool,
-    #[serde(default)]
-    pub message: String,
-    /// A stable reason for scripts and agents, such as `needs-approval`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub code: Option<String>,
-    /// Boxed, as many functions return a `Reply` as their error.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data: Option<Box<serde_json::Value>>,
-}
-
-impl Reply {
-    pub fn ok(message: impl Into<String>) -> Self {
-        Self {
-            ok: true,
-            message: message.into(),
-            code: None,
-            data: None,
-        }
-    }
-
-    pub fn err(message: impl Into<String>) -> Self {
-        Self {
-            ok: false,
-            message: message.into(),
-            code: None,
-            data: None,
-        }
-    }
-}
+pub(crate) use arakun_core::cli::is_help;
+pub use arakun_core::control_message::{ActionRequest, Reply, Request};
 
 pub type Incoming = (Request, oneshot::Sender<Reply>);
 
@@ -627,8 +564,8 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     // `arakun canvas ls|show|edit|…` talks to the canvas server, not the window;
     // `arakun canvas <source>` still opens the tab below.
     #[cfg(feature = "canvas")]
-    if first == "canvas" && crate::canvas::cli::handles(&args[1..]) {
-        return Cli::Exit(crate::canvas::cli::run(&args[1..]));
+    if first == "canvas" && arakun_canvas::cli::handles(&args[1..]) {
+        return Cli::Exit(arakun_canvas::cli::run(&args[1..]));
     }
     if first == "artifact" {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -2282,10 +2219,6 @@ pub(crate) enum Stop {
     Usage,
     /// A mistake with its own words.
     Message(String),
-}
-
-pub(crate) fn is_help(arg: &str) -> bool {
-    matches!(arg, "-h" | "--help")
 }
 
 /// Ends a command's leading flags at `arg`, which is none of the flags it

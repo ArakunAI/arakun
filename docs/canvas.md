@@ -175,7 +175,7 @@ arakun canvas scene shot <frame> --t 1.5 --scale 2 # one moment of a scene frame
 
 `ARAKUN_CANVAS_URL` points at another server (a `cf dev` one, say), and
 `ARAKUN_CANVAS_SESSION_FILE` names a file with a session to use instead of the keyring's.
-`ARAKUN_CANVAS_E2E=<canvas name> cargo test --features canvas end_to_end` runs the test
+`ARAKUN_CANVAS_E2E=<canvas name> cargo test -p arakun-canvas end_to_end` runs the test
 against the real backend; it reuses that canvas, because the backend cannot delete one.
 
 `arakun canvas <folder|file|url>` (no command word) still opens the Canvas tab in the app.
