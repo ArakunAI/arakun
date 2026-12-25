@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Events } from "../src/events";
 import { ulid } from "../src/util";
 import { ADMIN, call } from "./helpers";
@@ -54,6 +54,31 @@ function inside(o: object): Inside {
 function retryOf(t: TeamSetup) {
   const channel = env.CHANNEL.get(env.CHANNEL.idFromName(`${t.teamId}/${t.channelId}`));
   return runInDurableObject(channel, (o) => inside(o).sql.exec("SELECT seq, wait FROM head_retry").toArray()[0] ?? null);
+}
+
+/// Makes the next device insert commit and then lose its answer, as when the
+/// stream that carries it is cut off. Returns how often the insert ran.
+function loseDeviceInsert(): { runs: number } {
+  const seen = { runs: 0 };
+  const open = env.DB.withSession.bind(env.DB);
+  const losing = (stmt: D1PreparedStatement) =>
+    ({
+      bind: (...values: unknown[]) => losing(stmt.bind(...values)),
+      run: async () => {
+        const result = await stmt.run();
+        if (++seen.runs === 1) throw new Error("D1_ERROR: ReadableStream received over RPC disconnected prematurely.");
+        return result;
+      },
+    }) as unknown as D1PreparedStatement;
+  vi.spyOn(env.DB, "withSession").mockImplementation((constraint) => {
+    const session = open(constraint);
+    return {
+      prepare: (query: string) => (query.startsWith("INSERT INTO devices") ? losing(session.prepare(query)) : session.prepare(query)),
+      batch: (statements: D1PreparedStatement[]) => session.batch(statements),
+      getBookmark: () => session.getBookmark(),
+    } as unknown as D1DatabaseSession;
+  });
+  return seen;
 }
 
 /// The next frame.
@@ -193,6 +218,21 @@ describe("team events", () => {
     const mine = await openEvents(m.user, "/events");
     const second = await makeDevice();
     await expectJson(register(m.user, second, m.device, "phone"), 201);
+    expect(await next(mine)).toEqual({ type: "changed", what: ["devices"] });
+    expect(await next(owner)).toEqual({ type: "changed", what: ["devices"] });
+    owner.ws.close();
+    mine.ws.close();
+  });
+
+  it("tell of a new device when the answer to its insert was lost", async () => {
+    const t = await team();
+    const m = await join(t);
+    const owner = await openEvents(t.owner.user, `/teams/${t.teamId}/events`);
+    const mine = await openEvents(m.user, "/events");
+    const second = await makeDevice();
+    const insert = loseDeviceInsert();
+    expect(await expectJson(register(m.user, second, m.device, "phone"), 200)).toEqual({ device_id: second.id });
+    expect(insert.runs).toBe(2);
     expect(await next(mine)).toEqual({ type: "changed", what: ["devices"] });
     expect(await next(owner)).toEqual({ type: "changed", what: ["devices"] });
     owner.ws.close();

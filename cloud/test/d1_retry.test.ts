@@ -76,6 +76,12 @@ describe("retrying", () => {
     expect(calls.count).toBe(2);
   });
 
+  it("retries when the stream with D1's answer is cut off", async () => {
+    const { db, calls } = flaky(["D1_ERROR: ReadableStream received over RPC disconnected prematurely."]);
+    await retrying(db, noWait).prepare("SELECT 1").first();
+    expect(calls.count).toBe(2);
+  });
+
   it("leaves a statement of an unwrapped binding as it is", () => {
     const { db } = flaky([]);
     const s = db.prepare("SELECT 1");
