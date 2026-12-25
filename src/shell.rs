@@ -429,6 +429,8 @@ pub struct Shell {
     /// Reads in `restoring` an `ensure_live` beat: when one ends, its older
     /// transcript is dropped instead of put back over the newer session.
     restoring_stale: std::collections::HashSet<SharedString>,
+    /// Since when each live session has been out of use (`retire_idle`).
+    idle_since: std::collections::HashMap<sessions::SessionKey, std::time::Instant>,
     /// Transcripts read while the pointer rests on their row (`switching`).
     ahead: std::collections::HashMap<SharedString, switching::Ahead>,
     /// The thread the pane drew last, to fade in the next (`switching`).
@@ -1107,6 +1109,7 @@ impl Shell {
             mention_sources: Default::default(),
             restoring: Default::default(),
             restoring_stale: Default::default(),
+            idle_since: Default::default(),
             ahead: Default::default(),
             shown: Default::default(),
             active_project,

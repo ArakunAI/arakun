@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, Context, Entity, SharedString, WeakEntity, Window};
 
@@ -21,6 +22,12 @@ use crate::model_default;
 use crate::phone::notify::{self, Kind};
 use crate::state;
 use crate::t;
+
+/// How long a session in an open tab keeps its agent off screen with nothing to do.
+const IDLE_LIMIT: Duration = Duration::from_secs(15 * 60);
+
+/// A session: its environment's path and its id.
+pub(super) type SessionKey = (PathBuf, SharedString);
 
 /// Sends an agent's error to crash reports with where it failed. The folder
 /// check tells a deleted project apart from a broken agent.
@@ -1022,7 +1029,36 @@ impl Shell {
 
     /// Stops the agent of a session nobody is looking at once it has nothing to do.
     pub(super) fn retire_if_hidden(&mut self, env_path: &Path, id: &str, cx: &mut Context<Self>) {
-        let open = self.strip.session_tab(id).is_some();
+        if self.strip.session_tab(id).is_none() {
+            self.retire_if_done(env_path, id, cx);
+        }
+    }
+
+    /// Stops the agents of open tabs that were off screen with nothing to do for
+    /// [`IDLE_LIMIT`]: each keeps hundreds of megabytes. Showing the tab brings
+    /// the session back from its transcript.
+    pub(super) fn retire_idle(&mut self, now: Instant, cx: &mut Context<Self>) {
+        let shown = self.sessions_on_screen();
+        let mut live = Vec::new();
+        for env in self.projects.iter().flat_map(|p| &p.environments) {
+            for s in &env.sessions {
+                let Some(l) = &s.live else { continue };
+                let t = l.thread.read(cx);
+                let in_use = matches!(s.status, Status::Working | Status::NeedsInput)
+                    || t.keeps_agent()
+                    || !t.queued().is_empty()
+                    || shown.iter().any(|(p, id)| *p == env.path && *id == s.id);
+                live.push(((env.path.clone(), s.id.clone()), in_use));
+            }
+        }
+        for (path, id) in idle_past_limit(&mut self.idle_since, live, now) {
+            self.retire_if_done(&path, &id, cx);
+        }
+    }
+
+    /// Saves a session's transcript, stops its agent and drops its view, unless
+    /// it works, waits on something or a phone watches it.
+    fn retire_if_done(&mut self, env_path: &Path, id: &str, cx: &mut Context<Self>) {
         let Some(env) = self.find_env_mut(env_path) else {
             return;
         };
@@ -1044,7 +1080,7 @@ impl Shell {
                     t.keeps_agent() || t.limit_due().is_some()
                 }
             });
-        if open || busy || making || self.check_running(id) || self.phone_watching(env_path, id) {
+        if busy || making || self.check_running(id) || self.phone_watching(env_path, id) {
             return;
         }
         let Some(env) = self.find_env_mut(env_path) else {
@@ -2954,6 +2990,26 @@ impl Shell {
     }
 }
 
+/// The live sessions out of use for [`IDLE_LIMIT`] at `now`. `since` keeps when
+/// each was first seen idle; one in use, or no longer live, starts over.
+fn idle_past_limit(
+    since: &mut HashMap<SessionKey, Instant>,
+    live: Vec<(SessionKey, bool)>,
+    now: Instant,
+) -> Vec<SessionKey> {
+    let idle: Vec<SessionKey> = live
+        .into_iter()
+        .filter_map(|(key, in_use)| (!in_use).then_some(key))
+        .collect();
+    since.retain(|key, _| idle.contains(key));
+    idle.into_iter()
+        .filter(|key| {
+            let start = *since.entry(key.clone()).or_insert(now);
+            now.saturating_duration_since(start) >= IDLE_LIMIT
+        })
+        .collect()
+}
+
 /// Marks a transcript `arakun restart` saves to go on by itself in the next
 /// arakun, told `why` it was cut off and what it stopped; false when the
 /// session had nothing running. Commands left in the background stop too, and
@@ -3436,6 +3492,30 @@ fn write_recap(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_session_out_of_use_for_the_limit_is_let_go() {
+        use super::{IDLE_LIMIT, idle_past_limit};
+        use std::time::{Duration, Instant};
+        let key = |id: &'static str| (std::path::PathBuf::from("/p"), id.into());
+        let mut since = Default::default();
+        let start = Instant::now();
+        let mut at = |minutes: u64, in_use: bool| {
+            let now = start + Duration::from_secs(minutes * 60);
+            idle_past_limit(&mut since, vec![(key("a"), in_use), (key("b"), true)], now)
+        };
+        let limit = IDLE_LIMIT.as_secs() / 60;
+        assert!(at(0, false).is_empty());
+        assert!(at(limit - 1, false).is_empty());
+        // Looked at or put to work, it starts over.
+        assert!(at(limit, true).is_empty());
+        assert!(at(limit + 1, false).is_empty());
+        assert!(at(2 * limit, false).is_empty());
+        assert_eq!(at(2 * limit + 1, false), vec![key("a")]);
+        // Let go, it is no longer live, and is forgotten.
+        assert!(idle_past_limit(&mut since, Vec::new(), start).is_empty());
+        assert!(since.is_empty());
+    }
+
     #[test]
     fn a_turn_waiting_for_the_usage_limit_ends_when_its_wait_is_dropped() {
         use super::{ThreadEvent, quiet_while_waiting, turn_end};
