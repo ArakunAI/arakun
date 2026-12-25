@@ -17,10 +17,12 @@
 mod edge;
 #[cfg(target_os = "macos")]
 mod mac;
+mod mute;
 #[cfg(windows)]
 mod win;
 
 pub use edge::Edge;
+pub use mute::{MuteFor, Muted, silences};
 
 use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
@@ -136,6 +138,14 @@ const ROW_RADIUS: f32 = 10.;
 /// The white of a list row under the pointer.
 const ROW_HOVER: f32 = 0.06;
 const HEAD_H: f32 = 40.;
+/// What a menu says under its rows, with the line over it.
+const NOTE_H: f32 = 52.;
+/// How long an open menu that came up under the pointer waits for it, and how
+/// long before the pointer counts as on it: it was on what the menu came from.
+#[cfg(windows)]
+const MENU_WAITS: Duration = Duration::from_secs(4);
+#[cfg(windows)]
+const MENU_SETTLE: Duration = Duration::from_millis(600);
 /// The most rows the list shows, and dots the working state does.
 pub const MAX_ROWS: usize = 6;
 const MAX_DOTS: usize = 6;
@@ -574,8 +584,8 @@ enum View {
     List(usize),
     /// A voice call: its phase and live captions.
     Call,
-    /// The right-click menu, with this many entries.
-    Menu(usize),
+    /// The right-click menu, with this many entries, and whether a note is under them.
+    Menu(usize, bool),
     /// Tucked into the top edge: nothing needs the user (`Show::Attention`).
     Hidden,
     /// Over a maximized window: a line in the color of what is most urgent.
@@ -603,7 +613,7 @@ impl View {
 
     /// A list or a call: content in rows, which goes under a cutout whole.
     fn open(self) -> bool {
-        matches!(self, View::List(_) | View::Call | View::Menu(_))
+        matches!(self, View::List(_) | View::Call | View::Menu(..))
     }
 
     /// How wide a compact island is on each side of a cutout: the raccoon is
@@ -631,7 +641,8 @@ impl View {
             View::Compact(_) => (330., 36.),
             View::List(n) => (480., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Call => (440., 104.),
-            View::Menu(n) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
+            View::Menu(n, false) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
+            View::Menu(n, true) => (480., HEAD_H + n as f32 * ROW_H + NOTE_H),
             View::Hidden => (0., 0.),
             View::Line => (LINE_W, LINE_H),
         }
@@ -934,6 +945,13 @@ impl Alert {
     }
 }
 
+/// The project of the session `key`, empty when its row doesn't say.
+fn project_of<'a>(rows: &'a [Row], key: &str) -> &'a str {
+    rows.iter()
+        .find(|r| r.key.as_ref() == key)
+        .map_or("", |r| r.project.as_ref())
+}
+
 /// Whether it is about a request that is open until the user answers it.
 fn waits_for_answer(alert: &Alert) -> bool {
     matches!(alert.kind, AlertKind::Input | AlertKind::Confirm)
@@ -1219,11 +1237,13 @@ pub fn clock(at: u64) -> String {
 }
 
 /// What the island's menu shows.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 enum Menu {
     Main,
     /// How long to hide.
     Hide,
+    /// How long to mute this session, from its row.
+    Mute(Row),
 }
 
 /// An entry of the right-click menu.
@@ -1238,6 +1258,8 @@ pub enum MenuPick {
     /// How long to hide the island, which opens on its own rows.
     Hide,
     HideFor(Away),
+    /// Of the session the menu is about.
+    Mute(MuteFor),
     /// Back to the top center of the main screen.
     Recenter,
     /// Settings, where the island's rows are.
@@ -1272,6 +1294,19 @@ impl MenuPick {
         all
     }
 
+    /// How long to mute a session, from its row.
+    fn mutes(row: &Row) -> Vec<MenuPick> {
+        let mut all = vec![MenuPick::Mute(MuteFor::Hour)];
+        if row.status.active() {
+            all.push(MenuPick::Mute(MuteFor::Finish));
+        }
+        all.push(MenuPick::Mute(MuteFor::Always));
+        if !row.project.is_empty() {
+            all.push(MenuPick::Mute(MuteFor::Project));
+        }
+        all
+    }
+
     /// The small text at the end of its row.
     fn hint(self) -> Option<SharedString> {
         match self {
@@ -1285,8 +1320,15 @@ impl MenuPick {
         }
     }
 
-    fn label(self) -> SharedString {
+    /// `project`: the one of the session the menu is about.
+    fn label(self, project: &str) -> SharedString {
         match self {
+            MenuPick::Mute(MuteFor::Hour) => crate::t!("island-menu-hour"),
+            MenuPick::Mute(MuteFor::Finish) => crate::t!("island-mute-finish"),
+            MenuPick::Mute(MuteFor::Always) => crate::t!("island-mute-always"),
+            MenuPick::Mute(MuteFor::Project) => {
+                crate::t!("island-mute-project", project = project)
+            }
             MenuPick::Hide => crate::t!("island-menu-hide-title"),
             MenuPick::HideFor(Away::Hour) => crate::t!("island-menu-hour"),
             MenuPick::HideFor(Away::Tomorrow) => crate::t!("island-menu-tomorrow"),
@@ -1306,7 +1348,10 @@ impl MenuPick {
             MenuPick::Inbox => "icons/inbox.svg",
             MenuPick::Hide => "icons/view-off.svg",
             MenuPick::Show(Show::Attention) => "icons/notification01.svg",
-            MenuPick::HideFor(_) => "icons/clock01.svg",
+            MenuPick::HideFor(_) | MenuPick::Mute(MuteFor::Hour | MuteFor::Finish) => {
+                "icons/clock01.svg"
+            }
+            MenuPick::Mute(_) => "icons/notification-off01.svg",
             MenuPick::Show(Show::Always) => "icons/view.svg",
             MenuPick::Recenter => "icons/arrow-up02.svg",
             MenuPick::Settings => "icons/settings01.svg",
@@ -1897,6 +1942,12 @@ pub struct Island {
     menu: Option<Menu>,
     /// Hidden from the menu until then, in Unix seconds: no card comes out.
     away_until: u64,
+    /// What it shows no cards for, as the settings last said.
+    muted: Vec<Muted>,
+    /// When a menu opened from a click in the island, until the pointer has
+    /// been on it: the click may have been lower than all of the menu.
+    #[cfg(windows)]
+    menu_waits: Option<Instant>,
     /// A window is maximized here and the island shrinks for it (Windows).
     shrunk: bool,
     /// The pointer rested on the line, so the island is back until it leaves.
@@ -2013,6 +2064,12 @@ impl Island {
                         if until != island.away_until {
                             island.set_away(until, cx);
                         }
+                        let muted = crate::settings::read(|s| s.general.island_muted.clone());
+                        if muted != island.muted {
+                            island.muted = muted;
+                            island.refresh(cx);
+                            cx.notify();
+                        }
                         island.follow_size(cx);
                         island.go_home(cx);
                         island.look_for_full_screen(cx);
@@ -2052,6 +2109,9 @@ impl Island {
             peek: true,
             menu: None,
             away_until: 0,
+            muted: Vec::new(),
+            #[cfg(windows)]
+            menu_waits: None,
             covered: false,
             shrunk: false,
             rested: false,
@@ -2227,7 +2287,11 @@ impl Island {
         // A recording doesn't refresh the island when it starts, so it
         // isn't promised here though it counts once something else does.
         self.alerts.front().is_some()
-            || needs_you(&self.feed.rows)
+            || self
+                .feed
+                .rows
+                .iter()
+                .any(|r| needs_you(std::slice::from_ref(r)) && !self.is_muted(r))
             || self.call.is_some()
             || self.recording.is_some()
             || self.held.is_some()
@@ -2258,6 +2322,17 @@ impl Island {
     pub fn alert(&mut self, alert: Alert, cx: &mut Context<Self>) {
         if self.away() && !waits_for_answer(&alert) {
             return;
+        }
+        if !self.muted.is_empty() {
+            let project = project_of(&self.feed.rows, &alert.key);
+            let now = crate::model::unix_now();
+            if mute::silences(&self.muted, &alert.key, project, alert.kind, now) {
+                return;
+            }
+            let mut left = self.muted.clone();
+            if mute::finish(&mut left, &alert.key, alert.kind) {
+                self.change_muted(|all, _| *all = left.clone(), cx);
+            }
         }
         let held = self.card_is_hot();
         self.alerts.push(alert, Instant::now(), held);
@@ -2605,8 +2680,9 @@ impl Island {
 
     fn menu_picks(&self) -> Vec<MenuPick> {
         let moved = cfg!(windows) && crate::settings::read(|s| s.general.island_place.is_some());
-        let mut picks = match self.menu {
+        let mut picks = match &self.menu {
             Some(Menu::Hide) => MenuPick::hides(self.show),
+            Some(Menu::Mute(row)) => MenuPick::mutes(row),
             _ => MenuPick::all(self.show, moved),
         };
         // At the bottom it opens under the pointer that asked for it: the way
@@ -2623,6 +2699,13 @@ impl Island {
         if self.menu == open {
             return;
         }
+        #[cfg(windows)]
+        {
+            self.menu_waits = open
+                .as_ref()
+                .filter(|m| **m != Menu::Main)
+                .map(|_| Instant::now());
+        }
         self.menu = open;
         // Closed under the pointer, it must not turn into the list.
         self.peek = false;
@@ -2633,6 +2716,14 @@ impl Island {
     fn pick(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
         if pick == MenuPick::Hide {
             self.set_menu(Some(Menu::Hide), cx);
+            return;
+        }
+        if let MenuPick::Mute(how) = pick {
+            if let Some(Menu::Mute(row)) = &self.menu {
+                let (key, project) = (row.key.clone(), row.project.clone());
+                self.change_muted(|all, now| mute::mute(all, &key, &project, how, now), cx);
+            }
+            self.back_out(cx);
             return;
         }
         self.set_menu(None, cx);
@@ -2655,6 +2746,65 @@ impl Island {
         cx.emit(IslandEvent::Menu(pick));
     }
 
+    /// Out of a menu that came from another view, which is back.
+    fn back_out(&mut self, cx: &mut Context<Self>) {
+        let to = match self.menu {
+            Some(Menu::Hide) => Some(Menu::Main),
+            _ => None,
+        };
+        let listed = to.is_none();
+        self.set_menu(to, cx);
+        // The list, which the pointer was on.
+        self.peek |= listed;
+    }
+
+    /// Changes what is muted, here and in the settings.
+    fn change_muted(&mut self, f: impl Fn(&mut Vec<Muted>, u64), cx: &mut Context<Self>) {
+        let now = crate::model::unix_now();
+        f(&mut self.muted, now);
+        let muted = self.muted.clone();
+        if let Err(e) = crate::settings::change_now(|s| s.general.island_muted = muted) {
+            eprintln!("arakun: island: could not save what is muted: {e}");
+        }
+        let all = self.muted.clone();
+        let rows = self.feed.rows.clone();
+        self.alerts.retain(Instant::now(), |a| {
+            !mute::silences(&all, &a.key, project_of(&rows, &a.key), a.kind, now)
+        });
+        self.refresh(cx);
+        cx.notify();
+    }
+
+    fn is_muted(&self, row: &Row) -> bool {
+        !self.muted.is_empty()
+            && mute::is_muted(
+                &self.muted,
+                &row.key,
+                &row.project,
+                crate::model::unix_now(),
+            )
+    }
+
+    /// The bell of a row: how long to mute it, or hear from it again.
+    fn mute_row(&mut self, row: &Row, cx: &mut Context<Self>) {
+        if self.is_muted(row) {
+            self.change_muted(|all, _| mute::unmute(all, &row.key, &row.project), cx);
+        } else {
+            self.set_menu(Some(Menu::Mute(row.clone())), cx);
+        }
+    }
+
+    /// Whether the open menu says something under its rows.
+    fn menu_note(&self) -> bool {
+        matches!(self.menu, Some(Menu::Mute(_)))
+    }
+
+    /// The menu waits for a pointer that opened it from under where it is.
+    #[cfg(windows)]
+    fn awaits_pointer(&self) -> bool {
+        self.menu_waits.is_some_and(|at| at.elapsed() < MENU_WAITS)
+    }
+
     fn list_rows(&self) -> usize {
         self.feed.rows.len().min(MAX_ROWS)
     }
@@ -2665,7 +2815,7 @@ impl Island {
             return View::Hidden;
         }
         if self.menu.is_some() && self.card.is_none() {
-            return View::Menu(self.menu_picks().len());
+            return View::Menu(self.menu_picks().len(), self.menu_note());
         }
         // What the user opened, a card, a call and a recording come before the line.
         let busy_with = self.pinned
@@ -2738,6 +2888,10 @@ impl Island {
     /// tool's overlay takes the pointer away the moment it opens, and the
     /// expanded island should still be there when the screen freezes.
     fn hover(&mut self, on: bool, cx: &mut Context<Self>) {
+        #[cfg(windows)]
+        if !on && self.awaits_pointer() {
+            return;
+        }
         if !on && let Some(a) = &mut self.armed {
             a.2 = true;
         }
@@ -2815,7 +2969,11 @@ impl Island {
             loop {
                 cx.background_executor().timer(POINTER_CHECK).await;
                 let on = this.update(cx, |this, cx| {
-                    let on = this.hovered && this.pointer_inside();
+                    let inside = this.pointer_inside();
+                    if inside && this.menu_waits.is_some_and(|at| at.elapsed() > MENU_SETTLE) {
+                        this.menu_waits = None;
+                    }
+                    let on = this.hovered && (inside || this.awaits_pointer());
                     if this.hovered && !on {
                         this.hover(false, cx);
                     }
@@ -3500,6 +3658,7 @@ impl Island {
                 let key = a.key.clone();
                 let last = i + 1 == shown;
                 let named = !a.name.is_empty();
+                let muted = self.is_muted(a);
                 let (name, beside) = a.words(self.row_hover == Some(i));
                 self.row_box("row", i, last, last_radius, cx)
                     .on_mouse_down(
@@ -3536,25 +3695,41 @@ impl Island {
                             .truncate()
                             .child(beside),
                     )
-                    .child(
-                        div()
-                            .flex_none()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(hsla(0., 0., 1., 0.4))
-                            .child(a.elapsed.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(40.))
-                            .flex()
-                            .justify_end()
-                            .font_family(theme::FONT_MONO)
-                            .text_size(px(11.))
-                            .text_color(hsla(0., 0., 1., 0.75))
-                            .child(a.cost.clone()),
-                    )
+                    .map(|d| {
+                        // What can be done with it takes the place of its times.
+                        if cfg!(windows) && self.row_hover == Some(i) {
+                            d.child(self.row_buttons(a, muted, cx))
+                        } else {
+                            d.when(muted, |d| {
+                                d.child(
+                                    gpui::svg()
+                                        .flex_none()
+                                        .path("icons/notification-off01.svg")
+                                        .size(px(13.))
+                                        .text_color(hsla(0., 0., 1., 0.4)),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(hsla(0., 0., 1., 0.4))
+                                    .child(a.elapsed.clone()),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(40.))
+                                    .flex()
+                                    .justify_end()
+                                    .font_family(theme::FONT_MONO)
+                                    .text_size(px(11.))
+                                    .text_color(hsla(0., 0., 1., 0.75))
+                                    .child(a.cost.clone()),
+                            )
+                        }
+                    })
             });
         div()
             .size_full()
@@ -3566,20 +3741,54 @@ impl Island {
             .into_any_element()
     }
 
+    /// What can be done with a session from its row, under the pointer.
+    fn row_buttons(&self, row: &Row, muted: bool, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let (icon, label) = if muted {
+            (
+                "icons/notification-off01.svg",
+                crate::t!("island-row-unmute"),
+            )
+        } else {
+            ("icons/notification01.svg", crate::t!("island-row-mute"))
+        };
+        let of = row.clone();
+        div()
+            .flex_none()
+            .flex()
+            .gap(px(8.))
+            .child(row_button("mute", icon, label).on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.mute_row(&of, cx);
+                }),
+            ))
+            .into_any_element()
+    }
+
     /// The right-click menu, with the list's head and rows.
     fn menu_rows(&self, cx: &mut Context<Self>) -> gpui::AnyElement {
         let picks = self.menu_picks();
         let n = picks.len();
-        let (w, h) = View::Menu(n).size(self.edge);
-        let last_radius = if self.up {
+        let noted = self.menu_note();
+        let project = match &self.menu {
+            Some(Menu::Mute(row)) => row.project.clone(),
+            _ => SharedString::default(),
+        };
+        let (w, h) = View::Menu(n, noted).size(self.edge);
+        let last_radius = if self.up || noted {
             // The round corners are at the other end.
             ROW_RADIUS
         } else {
             (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS)
         };
         let dim = hsla(0., 0., 1., 0.5);
-        let title = match self.menu {
+        let title = match &self.menu {
             Some(Menu::Hide) => crate::t!("island-menu-hide-title"),
+            Some(Menu::Mute(row)) => {
+                let (name, _) = row.words(false);
+                crate::t!("island-mute-title", session = name.as_ref())
+            }
             _ => crate::t!("settings-row-island-title"),
         };
         div()
@@ -3601,13 +3810,13 @@ impl Island {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(gpui::white())
                     .when(self.inner_menu(), |d| d.child(self.back(cx)).pl(px(8.)))
-                    .child(title),
+                    .child(div().min_w_0().truncate().child(title)),
             )
             .children(picks.into_iter().enumerate().map(|(i, pick)| {
                 let last = i + 1 == n;
                 self.row_box("menu", i, last, last_radius, cx)
                     .role(gpui::Role::MenuItem)
-                    .aria_label(pick.label())
+                    .aria_label(pick.label(&project))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -3629,7 +3838,7 @@ impl Island {
                             .truncate()
                             .text_size(px(12.5))
                             .text_color(gpui::white())
-                            .child(pick.label()),
+                            .child(pick.label(&project)),
                     )
                     .when_some(pick.hint(), |d, hint| {
                         d.child(
@@ -3641,13 +3850,27 @@ impl Island {
                         )
                     })
             }))
+            .when(noted, |d| {
+                d.child(
+                    div()
+                        .mx(px(18.))
+                        .mt(px(8.))
+                        .pt(px(9.))
+                        .border_t_1()
+                        .border_color(hsla(0., 0., 1., 0.12))
+                        .text_size(px(11.5))
+                        .text_color(dim)
+                        .truncate()
+                        .child(crate::t!("island-mute-note")),
+                )
+            })
             .into_any_element()
     }
 
     /// The menu's rows are those of one of its entries, with a way back where
     /// the raccoon is.
     fn inner_menu(&self) -> bool {
-        self.menu.is_some_and(|m| m != Menu::Main)
+        self.menu.as_ref().is_some_and(|m| *m != Menu::Main)
     }
 
     fn back(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -3666,7 +3889,7 @@ impl Island {
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
-                    this.set_menu(Some(Menu::Main), cx);
+                    this.back_out(cx);
                 }),
             )
             .child(
@@ -3799,10 +4022,35 @@ impl Island {
             View::Recording => self.compact(Phase::Idle, t),
             View::List(_) => self.list(t, cx),
             View::Call => self.call_card(t),
-            View::Menu(_) => self.menu_rows(cx),
+            View::Menu(..) => self.menu_rows(cx),
             View::Hidden | View::Line => div().into_any_element(),
         }
     }
+}
+
+/// A round button at the end of a list row.
+fn row_button(
+    id: &'static str,
+    icon: &'static str,
+    label: SharedString,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .role(gpui::Role::Button)
+        .aria_label(label)
+        .size(px(24.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(hsla(0., 0., 1., 0.08))
+        .hover(|s| s.bg(hsla(0., 0., 1., 0.2)))
+        .child(
+            gpui::svg()
+                .path(icon)
+                .size(px(13.))
+                .text_color(hsla(0., 0., 1., 0.85)),
+        )
 }
 
 /// Audio bars, each an envelope of a few slow sines so they roll like a voice.
@@ -4722,9 +4970,24 @@ mod tests {
             assert!(picks.contains(&MenuPick::Recenter));
             assert_eq!(picks.last(), Some(&MenuPick::Show(Show::Off)));
             // It has to fit in the island's window.
-            let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
+            let (w, h) = View::Menu(picks.len(), false).size(Edge::Flat);
             assert!(w <= WIN_W && h <= WIN_H);
         }
+    }
+
+    #[test]
+    fn a_row_offers_only_the_mutes_it_can_have() {
+        let mut r = row("a", Status::Working, 1);
+        r.project = "shop".into();
+        assert_eq!(MenuPick::mutes(&r).len(), 4);
+        r.status = Status::Done;
+        assert!(!MenuPick::mutes(&r).contains(&MenuPick::Mute(MuteFor::Finish)));
+        r.project = SharedString::default();
+        assert!(!MenuPick::mutes(&r).contains(&MenuPick::Mute(MuteFor::Project)));
+        assert_eq!(
+            MenuPick::Mute(MuteFor::Project).label("shop").as_ref(),
+            "The whole shop project"
+        );
     }
 
     #[test]

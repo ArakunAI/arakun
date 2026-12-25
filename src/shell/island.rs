@@ -824,6 +824,25 @@ impl Shell {
         }
     }
 
+    /// Whether the session, or its project, was muted from the island's list.
+    /// The island keeps its own cards away; this is for what stands in for it.
+    pub(super) fn is_muted(&self, env: &Path, id: &str, kind: AlertKind) -> bool {
+        let project = self
+            .projects
+            .iter()
+            .find(|p| p.environments.iter().any(|e| e.path == env))
+            .map_or("", |p| p.name.as_ref());
+        crate::settings::read(|s| {
+            isl::silences(
+                &s.general.island_muted,
+                id,
+                project,
+                kind,
+                model::unix_now(),
+            )
+        })
+    }
+
     /// The card for a turn that ended, a question, or a failure.
     pub(super) fn session_alert(
         &self,
