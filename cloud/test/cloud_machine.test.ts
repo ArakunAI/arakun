@@ -151,6 +151,7 @@ class FakeBox implements Box {
       this.failNextStart = false;
       throw new Error("snapshot not found");
     }
+    if (!this.running) throw new Error("The container has not been started");
     const line = cmd.join(" ");
     const isStatus = line === "/usr/local/bin/arakun-server status";
     const isJson = line === "/usr/local/bin/arakun-server status --json";
@@ -1220,6 +1221,64 @@ describe("a machine's lifecycle", () => {
       expect(await cloudSessions(m.label)).toBe(0);
     });
   });
+
+  for (const snapshot of [false, true]) {
+    const from = snapshot ? "its snapshot" : "the image";
+
+    it(`ends a start from ${from} when removed while the container comes up`, async () => {
+      const me = await owner();
+      const m = await machineOf(me);
+      const box = new FakeBox();
+      await withLife(m, box, async (life, storage) => {
+        if (snapshot) {
+          await life.wake();
+          await life.sleep("idle");
+        }
+        const before = box.starts.length;
+        let removed: Promise<void> | undefined;
+        box.onFirstCommand = async () => {
+          removed = life.remove();
+          await vi.waitFor(() => expect(box.running).toBe(false));
+        };
+        expect(await life.wake("owner")).toBe("no_machine");
+        await removed;
+        expect(box.starts.length).toBe(before + 1);
+        expect(box.running).toBe(false);
+        expect((await storage.list()).size).toBe(0);
+        expect(await storage.getAlarm()).toBeNull();
+        expect(await cloudSessions(m.label)).toBe(0);
+      });
+    });
+
+    it(`starts no container from ${from} when removed just before`, async () => {
+      const me = await owner();
+      const m = await machineOf(me);
+      const box = new FakeBox();
+      await withLife(m, box, async (life, storage) => {
+        if (snapshot) {
+          await life.wake();
+          await life.sleep("idle");
+        }
+        const before = box.starts.length;
+        const images = box.images;
+        let removed: Promise<void> | undefined;
+        // The start reads the images once its checks are over.
+        Object.defineProperty(box, "images", {
+          get: () => {
+            removed ??= life.remove();
+            return images;
+          },
+        });
+        expect(await life.wake("owner")).toBe("no_machine");
+        await removed;
+        expect(box.starts.length).toBe(before);
+        expect(box.running).toBe(false);
+        expect((await storage.list()).size).toBe(0);
+        expect(await storage.getAlarm()).toBeNull();
+        expect(await cloudSessions(m.label)).toBe(0);
+      });
+    });
+  }
 });
 
 /// The machine's row in D1, which the daily disk check reads.
