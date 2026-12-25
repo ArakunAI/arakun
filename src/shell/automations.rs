@@ -27,6 +27,7 @@ impl Shell {
                         this.watch_merges(cx);
                         this.clean_up_envs(window, cx);
                         this.housekeep(window, cx);
+                        this.retire_idle(std::time::Instant::now(), cx);
                         cx.notify();
                     })
                     .is_err()
