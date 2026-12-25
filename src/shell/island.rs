@@ -340,6 +340,7 @@ impl Shell {
                             this.open_from_island(key, window, cx)
                         }
                         FromIsland::Front => crate::background::show(window),
+                        FromIsland::Stop { key } => this.stop_from_island(&key, window, cx),
                         FromIsland::Inbox => {
                             crate::background::show(window);
                             let corner = gpui::point(px(0.), px(0.));
@@ -690,6 +691,9 @@ impl Shell {
                 elapsed: shown.elapsed,
                 cost: shown.cost,
                 updated: s.updated,
+                stops: cfg!(windows)
+                    && s.live.is_some()
+                    && matches!(status, isl::Status::Working | isl::Status::Waiting),
             });
         }
         rows.extend(self.program_rows(now, cx));
@@ -775,10 +779,33 @@ impl Shell {
                     elapsed: SharedString::default(),
                     cost: SharedString::default(),
                     updated: *since,
+                    stops: false,
                 });
             }
         }
         rows
+    }
+
+    /// "Stop" on a row of the island's list, like the composer's: the turn
+    /// ends and the session stays, to go on with later.
+    fn stop_from_island(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let found = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .find_map(|e| {
+                let s = e.sessions.iter().find(|s| s.id == *id)?;
+                Some((e.path.clone(), s.live.as_ref()?.thread.clone()))
+            });
+        let Some((path, thread)) = found else {
+            return;
+        };
+        if thread.read(cx).is_starting() {
+            self.call_off(&path, id, window, cx);
+        } else {
+            thread.update(cx, |t, cx| t.cancel(cx));
+        }
+        cx.notify();
     }
 
     /// An answer clicked on the island. It counts only for the request the
@@ -1372,6 +1399,7 @@ mod tests {
             elapsed: "0:58".into(),
             cost: SharedString::default(),
             updated: 1,
+            stops: false,
         };
         let feed = |status| isl::Feed {
             rows: vec![row(status)],

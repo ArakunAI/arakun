@@ -87,6 +87,7 @@ impl Watch {
                         SharedString::default()
                     },
                     updated: m.updated,
+                    stops: false,
                 });
             }
             if crate::platform::local_time(m.updated).map(|t| (t.year, t.month, t.day)) == today {
@@ -452,6 +453,7 @@ mod tests {
             elapsed: SharedString::default(),
             cost: SharedString::default(),
             updated: 0,
+            stops: false,
         };
         let headless = Seen {
             rows: vec![row("h1", "GLM 5.3")],

@@ -360,7 +360,8 @@ Manager (Windows Credentials, Generic Credentials).
   Sessions that finish almost together share one card, with a row to open each; what
   needs you comes before them, on its own card. The bell on a row of the list mutes that
   session (an hour, until it finishes, always) or its whole project: it stays in the list
-  without cards, and the same bell brings them back.
+  without cards, and the same bell brings them back. The square stops what the session
+  does, once you confirm it in the row; the session stays open.
   Settings › General › **Island size** makes it 25% larger. Arakun starts
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
