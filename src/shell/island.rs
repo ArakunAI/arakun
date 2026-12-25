@@ -667,11 +667,18 @@ impl Shell {
                 cost: SharedString::default(),
                 usd: 0.,
             });
+            let name = session_name(&s.title);
             rows.push(isl::Row {
                 key: s.id.clone(),
                 status,
                 model: shown.model,
-                doing: shown.doing,
+                // A session with nothing to say yet says its name.
+                doing: if name.as_ref() == shown.doing.as_ref() {
+                    SharedString::default()
+                } else {
+                    shown.doing
+                },
+                name,
                 elapsed: shown.elapsed,
                 cost: shown.cost,
                 updated: s.updated,
@@ -696,6 +703,7 @@ impl Shell {
                 .into_iter()
                 .map(|mut r| {
                     r.doing = crate::redact::text(&r.doing).into_owned().into();
+                    r.name = crate::redact::text(&r.name).into_owned().into();
                     r
                 })
                 .collect(),
@@ -746,6 +754,7 @@ impl Shell {
                     .key(),
                     status,
                     model: text(&record.app).unwrap_or_else(|| title.clone()),
+                    name: SharedString::default(),
                     doing: text(&record.msg)
                         .or_else(|| text(&record.title))
                         .unwrap_or(title),
@@ -768,7 +777,11 @@ impl Shell {
         cx: &App,
     ) -> isl::Alert {
         let t = thread.read(cx);
-        let model = model_label(t, None);
+        // With several sessions on one model, its name says which one it is.
+        let model = match session_name(title) {
+            name if name.is_empty() => model_label(t, None),
+            name => name.to_string(),
+        };
         let (kind, head, line) = match notice {
             Kind::Done => {
                 let reply = last_text(t.entries()).map(brief).filter(|b| !b.is_empty());
@@ -793,11 +806,30 @@ impl Shell {
             key: id.clone(),
             kind,
             title: head,
-            subtitle: line.unwrap_or_else(|| one_line(title)).into(),
+            subtitle: line
+                // On Windows the title of the card names it already.
+                .unwrap_or_else(|| {
+                    if cfg!(windows) {
+                        String::new()
+                    } else {
+                        one_line(title)
+                    }
+                })
+                .into(),
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
         }
+    }
+}
+
+/// What the island calls a session on Windows; empty elsewhere, where it names
+/// the model.
+fn session_name(title: &str) -> SharedString {
+    if cfg!(windows) {
+        one_line(title).into()
+    } else {
+        SharedString::default()
     }
 }
 
@@ -1045,6 +1077,7 @@ mod tests {
             key: "s1".into(),
             status,
             model: "Opus 5.5".into(),
+            name: SharedString::default(),
             doing: "cargo test".into(),
             elapsed: "0:58".into(),
             cost: SharedString::default(),

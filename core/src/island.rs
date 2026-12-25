@@ -657,11 +657,35 @@ pub struct Row {
     pub key: SharedString,
     pub status: Status,
     pub model: SharedString,
+    /// The session's name, listed instead of its model. Empty where the
+    /// island names the model (Linux and macOS), and from an older app.
+    #[serde(default, skip_serializing_if = "unnamed")]
+    pub name: SharedString,
     pub doing: SharedString,
     pub elapsed: SharedString,
     pub cost: SharedString,
     /// Unix seconds of its last activity.
     pub updated: u64,
+}
+
+fn unnamed(name: &SharedString) -> bool {
+    name.is_empty()
+}
+
+impl Row {
+    /// What the list calls it, and what it says beside that. The model of a
+    /// session listed by its name shows while the pointer is on the row.
+    fn words(&self, hovered: bool) -> (SharedString, SharedString) {
+        if self.name.is_empty() {
+            return (self.model.clone(), self.doing.clone());
+        }
+        let beside = match (hovered, self.doing.is_empty()) {
+            (false, _) => self.doing.clone(),
+            (true, true) => self.model.clone(),
+            (true, false) => format!("{} · {}", self.model, self.doing).into(),
+        };
+        (self.name.clone(), beside)
+    }
 }
 
 /// What the island shows of the agents, all projects at once.
@@ -1481,7 +1505,8 @@ pub struct Island {
     /// Motion is reduced: working dots hold still. Read at each render.
     still: bool,
     /// The pointer is on the list's last row, whose highlight is painted.
-    last_row_hover: bool,
+    /// The row of the list or the menu under the pointer.
+    row_hover: Option<usize>,
     /// When the last frames were painted, for `arakun island fps`.
     frames: std::collections::VecDeque<Instant>,
     phase: Phase,
@@ -1632,7 +1657,7 @@ impl Island {
         let (w, h) = view.size(edge);
         let mut island = Island {
             still: false,
-            last_row_hover: false,
+            row_hover: None,
             start: Instant::now(),
             frames: Default::default(),
             last: None,
@@ -2791,7 +2816,9 @@ impl Island {
                 let pulse = self.dot_alpha(a.status, t, 0.);
                 let key = a.key.clone();
                 let last = i + 1 == shown;
-                self.row_box(i, last, last_radius, cx)
+                let named = !a.name.is_empty();
+                let (name, beside) = a.words(self.row_hover == Some(i));
+                self.row_box("row", i, last, last_radius, cx)
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -2810,12 +2837,12 @@ impl Island {
                         div()
                             .flex_none()
                             .min_w(px(64.))
-                            .max_w(px(130.))
+                            .max_w(px(if named { 210. } else { 130. }))
                             .truncate()
                             .text_size(px(12.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(gpui::white())
-                            .child(a.model.clone()),
+                            .child(name),
                     )
                     .child(
                         div()
@@ -2824,7 +2851,7 @@ impl Island {
                             .text_size(px(12.))
                             .text_color(dim)
                             .truncate()
-                            .child(a.doing.clone()),
+                            .child(beside),
                     )
                     .child(
                         div()
@@ -2890,7 +2917,7 @@ impl Island {
             )
             .children(picks.into_iter().enumerate().map(|(i, pick)| {
                 let last = i + 1 == n;
-                self.row_box(("menu", i), last, last_radius, cx)
+                self.row_box("menu", i, last, last_radius, cx)
                     .role(gpui::Role::MenuItem)
                     .aria_label(pick.label())
                     .on_mouse_down(
@@ -2935,14 +2962,22 @@ impl Island {
     /// too flat here, so that highlight is a painted path.
     fn row_box(
         &self,
-        id: impl Into<gpui::ElementId>,
+        id: &'static str,
+        i: usize,
         last: bool,
         last_radius: f32,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
-        let last_hover = self.last_row_hover;
+        let last_hover = self.row_hover == Some(i);
         div()
-            .id(id)
+            .id((id, i))
+            .on_hover(cx.listener(move |this, on: &bool, _, cx| {
+                let row = on.then_some(i);
+                if *on || this.row_hover == Some(i) {
+                    this.row_hover = row;
+                    cx.notify();
+                }
+            }))
             .relative()
             .h(px(ROW_H))
             .mx(px(ROW_INSET))
@@ -2955,13 +2990,7 @@ impl Island {
                     .hover(|s| s.bg(hsla(0., 0., 1., ROW_HOVER)))
             })
             .when(last, |d| {
-                d.on_hover(cx.listener(|this, on: &bool, _, cx| {
-                    if this.last_row_hover != *on {
-                        this.last_row_hover = *on;
-                        cx.notify();
-                    }
-                }))
-                .when(last_hover, |d| {
+                d.when(last_hover, |d| {
                     d.child(
                         canvas(
                             |_, _, _| (),
@@ -3910,11 +3939,27 @@ mod tests {
             key: key.to_string().into(),
             status,
             model: "GLM-5.3".into(),
+            name: SharedString::default(),
             doing: SharedString::default(),
             elapsed: SharedString::default(),
             cost: SharedString::default(),
             updated,
         }
+    }
+
+    #[test]
+    fn a_named_row_shows_its_model_under_the_pointer() {
+        let mut r = row("a", Status::Working, 1);
+        r.doing = "cargo test".into();
+        assert_eq!(r.words(true), ("GLM-5.3".into(), "cargo test".into()));
+        r.name = "Fix the login".into();
+        assert_eq!(
+            r.words(false),
+            ("Fix the login".into(), "cargo test".into())
+        );
+        assert_eq!(r.words(true).1, "GLM-5.3 · cargo test");
+        r.doing = SharedString::default();
+        assert_eq!(r.words(true).1, "GLM-5.3");
     }
 
     fn alert(key: &str, kind: AlertKind) -> Alert {
