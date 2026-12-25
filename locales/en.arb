@@ -23888,6 +23888,10 @@
   "@island-stop-yes": {
     "description": "Dynamic Island › list (Windows): answer to Stop what it is doing? The turn ends; the session stays open."
   },
+  "island-no-project": "Other",
+  "@island-no-project": {
+    "description": "Dynamic Island › list (Windows): heads the agents whose project is not known, under those of each project."
+  },
   "island-mute-title": "Mute “{session}”",
   "@island-mute-title": {
     "description": "Dynamic Island › list (Windows): heads the choices of how long to mute a session, by its name."

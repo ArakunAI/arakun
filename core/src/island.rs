@@ -92,8 +92,10 @@ const WIN_W: f32 = if cfg!(target_os = "macos") {
     560.
 };
 /// Tall enough for the call card with the tallest alert card under it, and on
-/// Windows for a card that is answered on the island.
-const WIN_H: f32 = if cfg!(any(target_os = "macos", windows)) {
+/// Windows for the longest list with a heading over every row.
+const WIN_H: f32 = if cfg!(windows) {
+    460.
+} else if cfg!(target_os = "macos") {
     380.
 } else {
     300.
@@ -138,6 +140,8 @@ const ROW_RADIUS: f32 = 10.;
 /// The white of a list row under the pointer.
 const ROW_HOVER: f32 = 0.06;
 const HEAD_H: f32 = 40.;
+/// A project's name over its rows in the list.
+const GROUP_H: f32 = 26.;
 /// What a menu says under its rows, with the line over it.
 const NOTE_H: f32 = 52.;
 /// How long an open menu that came up under the pointer waits for it, and how
@@ -582,8 +586,8 @@ enum View {
     Busy(usize, usize),
     /// Recording at rest or at work: the raccoon and the green bars.
     Recording,
-    /// With this many rows.
-    List(usize),
+    /// With this many rows, and headings among them.
+    List(usize, usize),
     /// A voice call: its phase and live captions.
     Call,
     /// The right-click menu, with this many entries, and whether a note is under them.
@@ -615,7 +619,7 @@ impl View {
 
     /// A list or a call: content in rows, which goes under a cutout whole.
     fn open(self) -> bool {
-        matches!(self, View::List(_) | View::Call | View::Menu(..))
+        matches!(self, View::List(..) | View::Call | View::Menu(..))
     }
 
     /// How wide a compact island is on each side of a cutout: the raccoon is
@@ -641,7 +645,10 @@ impl View {
             View::Recording => (CONTENT_X + bars_w(REC_BARS) + PAD_R, COMPACT_H),
             View::Compact(Phase::Working) => (150., COMPACT_H),
             View::Compact(_) => (330., 36.),
-            View::List(n) => (480., HEAD_H + n as f32 * ROW_H + ROW_INSET),
+            View::List(n, heads) => (
+                480.,
+                HEAD_H + n as f32 * ROW_H + heads as f32 * GROUP_H + ROW_INSET,
+            ),
             View::Call => (440., 104.),
             View::Menu(n, false) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Menu(n, true) => (480., HEAD_H + n as f32 * ROW_H + NOTE_H),
@@ -783,6 +790,46 @@ fn busy(rows: &[Row]) -> View {
     View::Busy(dots.len(), label)
 }
 
+/// The rows the list shows, in its order, each with the project's name over
+/// it when it is the first of its project. On Windows the sessions of a
+/// project go together, those of the most urgent one first; with one project
+/// there is nothing to tell apart.
+fn listed(rows: &[Row]) -> Vec<(&Row, Option<SharedString>)> {
+    let shown = &rows[..rows.len().min(MAX_ROWS)];
+    let mut projects: Vec<&SharedString> = Vec::new();
+    for r in shown {
+        if !projects.contains(&&r.project) {
+            projects.push(&r.project);
+        }
+    }
+    if !cfg!(windows) || projects.len() < 2 {
+        return shown.iter().map(|r| (r, None)).collect();
+    }
+    // Those that say no project come last.
+    projects.sort_by_key(|p| p.is_empty());
+    let name = |p: &SharedString| match p.is_empty() {
+        true => crate::t!("island-no-project"),
+        false => p.clone(),
+    };
+    projects
+        .into_iter()
+        .flat_map(|p| {
+            let of = shown.iter().filter(move |r| r.project == *p);
+            of.enumerate()
+                .map(move |(i, r)| (r, (i == 0).then(|| name(p))))
+        })
+        .collect()
+}
+
+/// The list's view for these rows.
+fn list_view(rows: &[Row]) -> View {
+    let all = listed(rows);
+    View::List(
+        all.len(),
+        all.iter().filter(|(_, head)| head.is_some()).count(),
+    )
+}
+
 /// Whether `view`'s content, drawn from `rows` now, still has the size the
 /// view was made for. The dots and the list read the live feed, so a view kept
 /// from before the feed changed would draw the new dots or rows in the old
@@ -793,7 +840,7 @@ fn drawn_as(view: View, rows: &[Row], recording: bool) -> bool {
     match view {
         View::Busy(..) => busy(rows) == view && (!recording || bars_fit()),
         View::Compact(_) if recording => bars_fit(),
-        View::List(n) => rows.len().min(MAX_ROWS) == n,
+        View::List(..) => list_view(rows) == view,
         _ => true,
     }
 }
@@ -2832,10 +2879,6 @@ impl Island {
         self.menu_waits.is_some_and(|at| at.elapsed() < MENU_WAITS)
     }
 
-    fn list_rows(&self) -> usize {
-        self.feed.rows.len().min(MAX_ROWS)
-    }
-
     fn target(&self) -> View {
         // A card out melts back in first.
         if !self.out && self.card.is_none() {
@@ -2853,7 +2896,6 @@ impl Island {
         if self.shrunk && !self.rested && !busy_with {
             return View::Line;
         }
-        let n = self.list_rows();
         match self.base {
             // Working, in a call, is the assistant thinking.
             Phase::Speaking | Phase::Listening | Phase::Working
@@ -2862,8 +2904,11 @@ impl Island {
                 View::Call
             }
             // The list would grow over a card: it waits until the card is back in.
-            _ if self.card.is_none() && ((self.hovered && self.peek) || self.pinned) && n > 0 => {
-                View::List(n)
+            _ if self.card.is_none()
+                && ((self.hovered && self.peek) || self.pinned)
+                && !self.feed.rows.is_empty() =>
+            {
+                list_view(&self.feed.rows)
             }
             // The bars take the dots' place and need more room than the raccoon
             // alone; a call or a voice phase keeps its own wave.
@@ -3643,8 +3688,10 @@ impl Island {
         // The last row sits ROW_INSET in from the island's bottom corners: its
         // highlight's bottom corners follow them, concentric (the island's
         // radius less the inset). `row_box` paints it.
-        let shown = n.min(MAX_ROWS);
-        let (w, h) = View::List(shown).size(self.edge);
+        let all = listed(&self.feed.rows);
+        let shown = all.len();
+        let grouped = all.iter().any(|(_, head)| head.is_some());
+        let (w, h) = list_view(&self.feed.rows).size(self.edge);
         let last_radius = if self.up {
             // The round corners are at the other end.
             ROW_RADIUS
@@ -3675,96 +3722,108 @@ impl Island {
                         .child(crate::t!("island-spent-today", cost = today.as_ref())),
                 )
             });
-        let rows = self
-            .feed
-            .rows
-            .iter()
-            .take(MAX_ROWS)
-            .enumerate()
-            .map(|(i, a)| {
-                let pulse = self.dot_alpha(a.status, t, 0.);
-                let key = a.key.clone();
-                let last = i + 1 == shown;
-                let named = !a.name.is_empty();
-                let muted = self.is_muted(a);
-                let asks = a.stops && self.stopping.as_ref().is_some_and(|(k, _)| *k == a.key);
-                let (name, mut beside) = a.words(self.row_hover == Some(i));
-                if asks {
-                    beside = crate::t!("island-stop-ask");
-                }
-                self.row_box("row", i, last, last_radius, cx)
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.open(key.clone(), true, cx);
-                        }),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(a.status.color().opacity(pulse)),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .min_w(px(64.))
-                            .max_w(px(if named { 210. } else { 130. }))
-                            .truncate()
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(gpui::white())
-                            .child(name),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .text_size(px(12.))
-                            .text_color(dim)
-                            .truncate()
-                            .child(beside),
-                    )
-                    .map(|d| {
-                        // What can be done with it takes the place of its times.
-                        if asks {
-                            d.child(stop_answers(a, cx))
-                        } else if cfg!(windows) && self.row_hover == Some(i) {
-                            d.child(self.row_buttons(a, muted, cx))
-                        } else {
-                            d.when(muted, |d| {
-                                d.child(
-                                    gpui::svg()
-                                        .flex_none()
-                                        .path("icons/notification-off01.svg")
-                                        .size(px(13.))
-                                        .text_color(hsla(0., 0., 1., 0.4)),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(hsla(0., 0., 1., 0.4))
-                                    .child(a.elapsed.clone()),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .w(px(40.))
-                                    .flex()
-                                    .justify_end()
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(hsla(0., 0., 1., 0.75))
-                                    .child(a.cost.clone()),
-                            )
-                        }
-                    })
+        let rows = all.into_iter().enumerate().flat_map(|(i, (a, project))| {
+            let pulse = self.dot_alpha(a.status, t, 0.);
+            let key = a.key.clone();
+            let last = i + 1 == shown;
+            let named = !a.name.is_empty();
+            let muted = self.is_muted(a);
+            let asks = a.stops && self.stopping.as_ref().is_some_and(|(k, _)| *k == a.key);
+            let (name, mut beside) = a.words(self.row_hover == Some(i));
+            // An agent outside Arakun says its project itself.
+            if grouped && let Some(rest) = beside.strip_prefix(a.project.as_ref()) {
+                beside = rest.strip_prefix(" · ").unwrap_or(rest).to_string().into();
+            }
+            if asks {
+                beside = crate::t!("island-stop-ask");
+            }
+            let heading = project.map(|name| {
+                div()
+                    .flex_none()
+                    .h(px(GROUP_H))
+                    .px(px(18.))
+                    .flex()
+                    .items_center()
+                    .text_size(px(11.))
+                    .text_color(dim)
+                    .child(div().truncate().child(name))
+                    .into_any_element()
             });
+            let row = self
+                .row_box("row", i, last, last_radius, cx)
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.open(key.clone(), true, cx);
+                    }),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .size(px(7.))
+                        .rounded_full()
+                        .bg(a.status.color().opacity(pulse)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .min_w(px(64.))
+                        .max_w(px(if named { 210. } else { 130. }))
+                        .truncate()
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(gpui::white())
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.))
+                        .text_color(dim)
+                        .truncate()
+                        .child(beside),
+                )
+                .map(|d| {
+                    // What can be done with it takes the place of its times.
+                    if asks {
+                        d.child(stop_answers(a, cx))
+                    } else if cfg!(windows) && self.row_hover == Some(i) {
+                        d.child(self.row_buttons(a, muted, cx))
+                    } else {
+                        d.when(muted, |d| {
+                            d.child(
+                                gpui::svg()
+                                    .flex_none()
+                                    .path("icons/notification-off01.svg")
+                                    .size(px(13.))
+                                    .text_color(hsla(0., 0., 1., 0.4)),
+                            )
+                        })
+                        .child(
+                            div()
+                                .flex_none()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(hsla(0., 0., 1., 0.4))
+                                .child(a.elapsed.clone()),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .w(px(40.))
+                                .flex()
+                                .justify_end()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(hsla(0., 0., 1., 0.75))
+                                .child(a.cost.clone()),
+                        )
+                    }
+                });
+            heading.into_iter().chain([row.into_any_element()])
+        });
         div()
             .size_full()
             .flex()
@@ -4068,7 +4127,7 @@ impl Island {
             View::Busy(..) => self.compact(Phase::Working, t),
             // Any phase but a voice one shows the bars while recording.
             View::Recording => self.compact(Phase::Idle, t),
-            View::List(_) => self.list(t, cx),
+            View::List(..) => self.list(t, cx),
             View::Call => self.call_card(t),
             View::Menu(..) => self.menu_rows(cx),
             View::Hidden | View::Line => div().into_any_element(),
@@ -4871,7 +4930,7 @@ impl Render for Island {
         let animated = match self.view {
             View::Compact(Phase::Speaking | Phase::Listening) | View::Call => true,
             View::Compact(_) | View::Recording if self.recording.is_some() => true,
-            View::Compact(Phase::Working) | View::Busy(..) | View::List(_) => pulsing,
+            View::Compact(Phase::Working) | View::Busy(..) | View::List(..) => pulsing,
             _ => false,
         };
         let card_moving = self.card.as_ref().is_some_and(|c| {
@@ -5108,7 +5167,7 @@ mod tests {
         // Concentric: the island's bottom radius less the inset, for every
         // list size, and the row's own top corners still fit above them.
         for n in 1..=MAX_ROWS {
-            let (w, h) = View::List(n).size(Edge::Flat);
+            let (w, h) = View::List(n, 0).size(Edge::Flat);
             let concentric = bottom_radius(Edge::Flat, w, h) - ROW_INSET;
             assert!(concentric <= ROW_H - ROW_RADIUS, "{n} rows: {concentric}");
         }
@@ -5181,6 +5240,41 @@ mod tests {
         assert_eq!(phase_for(&busy, true, None), Phase::Alert);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn the_list_groups_by_project_when_there_are_several() {
+        let of = |key: &str, project: &str| Row {
+            project: project.to_string().into(),
+            ..row(key, Status::Working, 1)
+        };
+        let one = [of("a", "shop"), of("b", "shop")];
+        assert_eq!(list_view(&one), View::List(2, 0));
+        let rows = [
+            of("a", "shop"),
+            of("b", ""),
+            of("c", "arakun"),
+            of("d", "shop"),
+        ];
+        let shown: Vec<_> = listed(&rows)
+            .into_iter()
+            .map(|(r, head)| (r.key.to_string(), head.map(|h| h.to_string())))
+            .collect();
+        let head = |s: &str| Some(s.to_string());
+        assert_eq!(
+            shown,
+            [
+                ("a".to_string(), head("shop")),
+                ("d".to_string(), None),
+                ("c".to_string(), head("arakun")),
+                ("b".to_string(), head("Other")),
+            ]
+        );
+        assert_eq!(list_view(&rows), View::List(4, 3));
+        // The longest list still fits in the island's window.
+        let (w, h) = View::List(MAX_ROWS, MAX_ROWS).size(Edge::Flat);
+        assert!(w <= WIN_W && h <= WIN_H);
+    }
+
     #[test]
     fn rows_put_what_needs_the_user_first() {
         let mut rows = vec![
@@ -5247,8 +5341,8 @@ mod tests {
         assert!(drawn_as(one, &working(1), false));
         assert!(!drawn_as(one, &seven, false));
         assert!(drawn_as(busy(&seven), &seven, false));
-        assert!(drawn_as(View::List(3), &working(3), false));
-        assert!(!drawn_as(View::List(3), &seven, false));
+        assert!(drawn_as(View::List(3, 0), &working(3), false));
+        assert!(!drawn_as(View::List(3, 0), &seven, false));
         // Views whose content doesn't come from the rows always fit.
         assert!(drawn_as(View::Recording, &seven, true));
         assert!(drawn_as(View::Compact(Phase::Idle), &seven, false));
