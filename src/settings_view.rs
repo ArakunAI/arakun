@@ -1785,6 +1785,7 @@ impl SettingsDialog {
                         Id::IslandFullScreen,
                         self.switch_row(Id::IslandFullScreen, cx),
                     ),
+                    (Id::IslandShrinks, self.switch_row(Id::IslandShrinks, cx)),
                     (Id::IslandStays, self.switch_row(Id::IslandStays, cx)),
                 ]);
                 #[cfg(feature = "coderlabs")]

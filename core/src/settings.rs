@@ -96,6 +96,8 @@ pub struct General {
     pub island_stays: bool,
     /// Windows: the island hides while an app is full screen on its screen.
     pub island_hides_full_screen: bool,
+    /// Windows: over a maximized window the island is only a thin line.
+    pub island_shrinks: bool,
     /// Windows: how large the island is.
     pub island_size: IslandSize,
     /// Windows: where the island was dragged to; `None` for the top center of
@@ -130,6 +132,7 @@ impl Default for General {
             sessions_button: true,
             island_stays: false,
             island_hides_full_screen: true,
+            island_shrinks: false,
             island_size: IslandSize::Normal,
             island_place: None,
             island_picked: None,
@@ -566,6 +569,14 @@ pub fn island_hides_full_screen() -> bool {
 
 pub fn set_island_hides_full_screen(on: bool) -> Saving {
     change(|s| s.general.island_hides_full_screen = on)
+}
+
+pub fn island_shrinks() -> bool {
+    read(|s| s.general.island_shrinks)
+}
+
+pub fn set_island_shrinks(on: bool) -> Saving {
+    change(|s| s.general.island_shrinks = on)
 }
 
 pub fn island_size() -> IslandSize {
