@@ -33,7 +33,7 @@ use gpui::{
     AnimationExt as _, App, Bounds, Context, DispatchPhase, Entity, EventEmitter, FontWeight, Hsla,
     IntoElement, MouseButton, MouseExitEvent, MouseMoveEvent, ParentElement as _, PathBuilder,
     PathStyle, Pixels, Point, Render, SharedString, Size, StrokeOptions, Styled as _, TextRun,
-    TruncateFrom, Window, canvas, div, hsla, point, prelude::*, px, rgb, size,
+    TruncateFrom, Window, canvas, div, hsla, point, prelude::*, rgb, size,
 };
 use lyon_tessellation::{LineCap, LineJoin};
 
@@ -41,6 +41,43 @@ use serde::{Deserialize, Serialize};
 
 use crate::mascot::{Mascot, Mood};
 use crate::theme::{self, FontSans as _};
+
+/// How much larger than its own measures the island is drawn, as an `f32`'s
+/// bits: `IslandSize` on Windows. 0 is not set yet, and draws it as it is.
+static ZOOM: AtomicU32 = AtomicU32::new(0);
+
+fn zoom() -> f32 {
+    match ZOOM.load(Ordering::Relaxed) {
+        0 => 1.,
+        bits => f32::from_bits(bits),
+    }
+}
+
+/// The island's measures as the window's. Everything in this file is laid out
+/// at the normal size and grows here, so no other `px` may be used.
+fn px(v: f32) -> Pixels {
+    gpui::px(v * zoom())
+}
+
+/// The window's pixels as the island's measures.
+fn unpx(p: Pixels) -> f32 {
+    p.as_f32() / zoom()
+}
+
+/// A raccoon `width` wide at the normal size. It is made at that width, which
+/// decides its detail, so a larger island shows the same one.
+fn raccoon(width: f32, cx: &mut Context<Mascot>) -> Mascot {
+    let mut m = Mascot::new(width, cx).awake().color(gpui::white());
+    m.set_width(width * zoom(), cx);
+    m
+}
+
+/// Takes the size picked in Settings; returns whether it changed.
+#[cfg(windows)]
+fn follow_size() -> bool {
+    let bits = crate::settings::island_size().zoom().to_bits();
+    ZOOM.swap(bits, Ordering::Relaxed) != bits
+}
 
 /// The layer stays this big; only the shape inside moves, and the input
 /// region follows it so clicks around it reach the windows below. On macOS
@@ -414,6 +451,8 @@ fn pick_landscape<I: Copy>(screens: impl Iterator<Item = (I, f32, f32)>) -> Opti
 /// without, it never takes focus.
 pub fn window_options(keys: bool) -> gpui::WindowOptions {
     use gpui::{WindowBackgroundAppearance, WindowBounds, WindowOptions};
+    #[cfg(windows)]
+    follow_size();
     WindowOptions {
         titlebar: None,
         window_bounds: Some(WindowBounds::Windowed(Bounds {
@@ -1158,9 +1197,10 @@ impl CardLayout {
                     .text_system()
                     .shape_line(text.clone(), px(size), &[run], None)
                     .width
-                    .as_f32()
             };
-            if wide(&title, &bold, TITLE_SIZE) <= room && wide(&body, &plain, BODY_SIZE) <= room {
+            if wide(&title, &bold, TITLE_SIZE) <= px(room)
+                && wide(&body, &plain, BODY_SIZE) <= px(room)
+            {
                 return CardLayout {
                     title,
                     body,
@@ -1573,6 +1613,7 @@ impl Island {
                 cx.background_executor().timer(LOOK_EVERY).await;
                 let alive = this.update(cx, |island, cx| {
                     if !island.dragged {
+                        island.follow_size(cx);
                         island.go_home(cx);
                         island.look_for_full_screen(cx);
                     }
@@ -1637,8 +1678,8 @@ impl Island {
             presence: Presence::default(),
             out: show == Show::Always,
             revealed_until: None,
-            small: cx.new(|cx| Mascot::new(SMALL_W, cx).awake().color(gpui::white())),
-            big: cx.new(|cx| Mascot::new(BIG_W, cx).awake().color(gpui::white())),
+            small: cx.new(|cx| raccoon(SMALL_W, cx)),
+            big: cx.new(|cx| raccoon(BIG_W, cx)),
         };
         island.go(Phase::Sleeping, Phase::Sleeping, cx);
         island
@@ -2241,7 +2282,26 @@ impl Island {
         .detach();
     }
 
-    /// Puts the window where it belongs, if it isn't there. From a task of its
+    /// Draws the island at the size picked in Settings; `go_home` then gives
+    /// its window that size.
+    #[cfg(windows)]
+    fn follow_size(&mut self, cx: &mut Context<Self>) {
+        if !follow_size() {
+            return;
+        }
+        self.small
+            .update(cx, |m, cx| m.set_width(SMALL_W * zoom(), cx));
+        self.big.update(cx, |m, cx| m.set_width(BIG_W * zoom(), cx));
+        // Measured with the text at the old size.
+        if let Some(card) = &mut self.card {
+            card.layout = None;
+        }
+        // The same numbers, but other pixels.
+        self.region = None;
+        cx.notify();
+    }
+
+    /// Puts the window where it belongs, at its size, if it isn't. From a task of its
     /// own: Windows tells GPUI of the move while it happens, which must not be
     /// in the middle of an update.
     #[cfg(windows)]
@@ -2250,16 +2310,23 @@ impl Island {
             return;
         };
         cx.spawn(async move |_, _| {
-            // Twice: on a screen of another scale the window changes its width.
+            // Twice: on a screen of another scale the window changes its size.
             for _ in 0..2 {
                 let place = crate::settings::read(|s| s.general.island_place.clone());
-                let Some((left, top, width)) = win::frame(window) else {
+                let (width, height) = win::sized(window, WIN_W * zoom(), WIN_H * zoom());
+                let Some((left, top)) = win::home(place.as_ref(), width) else {
                     return;
                 };
-                match win::home(place.as_ref(), width) {
-                    Some(home) if home != (left, top) => win::move_to(window, home.0, home.1),
-                    _ => return,
+                let home = win::Frame {
+                    left,
+                    top,
+                    width,
+                    height,
+                };
+                if win::frame(window).is_none_or(|f| f == home) {
+                    return;
                 }
+                win::put(window, home);
             }
         })
         .detach();
@@ -2302,14 +2369,14 @@ impl Island {
                         return;
                     }
                 }
-                if dragged && let Some((.., width)) = win::frame(window) {
+                if dragged && let Some(win::Frame { width, .. }) = win::frame(window) {
                     // Held by its middle, whatever the list it was picked up from.
                     let grip = width as f32 / WIN_W * COMPACT_H / 2.;
                     win::move_to(window, at.0 - width / 2, at.1 - grip as i32);
                 }
                 cx.background_executor().timer(DRAG_EVERY).await;
             }
-            if dragged && let Some((.., width)) = win::frame(window) {
+            if dragged && let Some(win::Frame { width, .. }) = win::frame(window) {
                 keep_place(win::dropped(at.0, at.1, width));
             }
             let _ = this.update(cx, |island, cx| {
@@ -2348,6 +2415,7 @@ impl Island {
         let Some((x, y)) = self.window.and_then(win::pointer) else {
             return true;
         };
+        let (x, y) = (x / zoom(), y / zoom());
         self.region.iter().flatten().any(|r| {
             let (x, y) = (x - r[0] as f32, y - r[1] as f32);
             x >= 0. && y >= 0. && x < r[2] as f32 && y < r[3] as f32
@@ -3029,8 +3097,8 @@ fn top_radius(h: f32) -> f32 {
 /// A box with `top` and `bottom` corner radii, filling `b`. Unlike a div's
 /// rounding, a radius is not cut to half the box's height.
 fn row_shape(b: Bounds<Pixels>, top: f32, bottom: f32) -> PathBuilder {
-    let (x0, y0) = (f32::from(b.origin.x), f32::from(b.origin.y));
-    let (x1, y1) = (x0 + f32::from(b.size.width), y0 + f32::from(b.size.height));
+    let (x0, y0) = (unpx(b.origin.x), unpx(b.origin.y));
+    let (x1, y1) = (x0 + unpx(b.size.width), y0 + unpx(b.size.height));
     let p = |x: f32, y: f32| point(px(x), px(y));
     let arc =
         |pb: &mut PathBuilder, r: f32, to| pb.arc_to(point(px(r), px(r)), px(0.), false, true, to);
@@ -3579,12 +3647,12 @@ impl Render for Island {
             (oy + ih).ceil() as i32 + 1,
         ]];
         if let Some(b) = card_box {
-            let (x, y) = (b.origin.x.as_f32(), b.origin.y.as_f32());
+            let (x, y) = (unpx(b.origin.x), unpx(b.origin.y));
             region.push([
                 x.floor() as i32,
                 y.floor() as i32,
-                b.size.width.as_f32().ceil() as i32 + 1,
-                b.size.height.as_f32().ceil() as i32 + 1,
+                unpx(b.size.width).ceil() as i32 + 1,
+                unpx(b.size.height).ceil() as i32 + 1,
             ]);
         }
         // On its way in it already lets the clicks through.

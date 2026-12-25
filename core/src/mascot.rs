@@ -728,6 +728,14 @@ impl Mascot {
         self
     }
 
+    /// Draws it `width` px wide from now on, with as much detail as before.
+    pub fn set_width(&mut self, width: f32, cx: &mut Context<Self>) {
+        if self.width != width {
+            self.width = width;
+            cx.notify();
+        }
+    }
+
     /// Px from the top of the raccoon's box down to the prompter's edge, for
     /// placing a shy one.
     pub fn ledge(&self) -> f32 {

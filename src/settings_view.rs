@@ -1539,6 +1539,31 @@ impl SettingsDialog {
         reg_stacked(Id::Island, seg)
     }
 
+    /// How large the island is. It reads the settings and follows by itself.
+    #[cfg(windows)]
+    fn island_size_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::settings::IslandSize;
+        let chosen = crate::settings::island_size();
+        let mut seg = ui::segmented();
+        for (i, choice) in IslandSize::ALL.into_iter().enumerate() {
+            seg = seg.child(
+                ui::segment(
+                    (reg::entry(Id::IslandSize).key, i),
+                    None,
+                    choice.label(),
+                    choice == chosen,
+                )
+                // action: none, a setting of this dialog.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let saving = crate::settings::change(|s| s.general.island_size = choice);
+                    this.watch_save(Id::IslandSize, saving, cx);
+                    cx.notify();
+                })),
+            );
+        }
+        self.with_save_error(Id::IslandSize, reg_row(Id::IslandSize, seg))
+    }
+
     /// Where the island is: it is dragged there, so the row only puts it back.
     /// The island reads the settings and moves by itself.
     #[cfg(windows)]
@@ -1754,6 +1779,7 @@ impl SettingsDialog {
                 let mut island = vec![(Id::Island, self.island_row(cx))];
                 #[cfg(windows)]
                 island.extend([
+                    (Id::IslandSize, self.island_size_row(cx)),
                     (Id::IslandPlace, self.island_place_row(cx)),
                     (
                         Id::IslandFullScreen,
