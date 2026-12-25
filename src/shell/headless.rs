@@ -43,6 +43,7 @@ fn session_meta(m: &Meta) -> agent::SessionMeta {
         seat: None,
         seat_key: None,
         focus: crate::agent::Focus::Code,
+        settings: Default::default(),
     }
 }
 

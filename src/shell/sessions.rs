@@ -2916,6 +2916,7 @@ impl Shell {
                 seat: None,
                 seat_key: None,
                 focus: crate::agent::Focus::Code,
+                settings: Default::default(),
             });
             env.sessions.insert(0, session);
         }
@@ -3752,6 +3753,7 @@ mod tests {
                 seat: None,
                 seat_key: None,
                 focus: crate::agent::Focus::Code,
+                settings: Default::default(),
             },
             entries: Vec::new(),
             usage: Default::default(),

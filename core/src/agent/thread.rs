@@ -145,6 +145,11 @@ pub struct SessionMeta {
     /// What the session is for; files from before it read as Code.
     #[serde(default, skip_serializing_if = "is_code")]
     pub focus: super::Focus,
+    /// What the session is set to (its model, reasoning, fast mode and mode),
+    /// by [`Setting::key`]. The agent process that resumes it is given them
+    /// again: Claude's would start on the model `settings.json` names.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, String>,
 }
 
 fn is_code(focus: &super::Focus) -> bool {
@@ -166,6 +171,7 @@ impl SessionMeta {
             seat: None,
             seat_key: None,
             focus,
+            settings: BTreeMap::new(),
         }
     }
 }
@@ -1112,7 +1118,8 @@ pub struct Thread {
     last_turn_ms: Option<u64>,
     last_prompt: Option<String>,
     cancelling: bool,
-    /// ACP settings picked before the session existed, applied in order once it does.
+    /// ACP settings the agent has still to be given, in order: those picked
+    /// before the session existed, and those a resumed one had.
     want_config: Vec<(Setting, String)>,
     /// Those settings are being applied; the first prompt waits for them.
     applying_config: bool,
@@ -1338,6 +1345,15 @@ pub fn acp_option(config: &[ConfigOption], s: Setting) -> Option<&ConfigOption> 
             || (s == Setting::Fast && o.id == "fast-mode")
     })
 }
+
+/// What a resumed ACP session is set to again, in this order: the model
+/// decides which of the others are on offer.
+const RESUMED_SETTINGS: [Setting; 4] = [
+    Setting::Model,
+    Setting::Effort,
+    Setting::Fast,
+    Setting::Mode,
+];
 
 /// An ACP config option in the shape the composer menus use.
 pub fn acp_setting_options(o: &ConfigOption, s: Setting) -> (String, Vec<SettingOption>) {
@@ -2224,7 +2240,28 @@ impl Thread {
     pub fn meta(&self) -> SessionMeta {
         let mut meta = self.meta.clone();
         meta.session_id = self.session_id.clone();
+        meta.settings = self.kept_settings();
         meta
+    }
+
+    /// The settings to keep with the session. One that waits for the agent
+    /// counts as set, and what was saved stands until the agent says its own.
+    /// None for Droid, which keeps them itself, or for a server's session.
+    pub(super) fn kept_settings(&self) -> BTreeMap<String, String> {
+        if self.remote || self.backend == Backend::Native {
+            return BTreeMap::new();
+        }
+        let mut kept = self.meta.settings.clone();
+        for s in RESUMED_SETTINGS {
+            let waiting = self.want_config.iter().find(|(w, _)| *w == s);
+            let now = waiting
+                .map(|(_, v)| v.clone())
+                .or_else(|| self.acp_setting(s).map(|(v, _)| v));
+            if let Some(v) = now.filter(|v| !v.is_empty()) {
+                kept.insert(s.key().into(), v);
+            }
+        }
+        kept
     }
 
     /// A native setting in the shape ACP modes and models use, minus disabled choices.
@@ -2640,13 +2677,23 @@ impl Thread {
         } else {
             Connection::spawn(self.kind, &spec, &self.cwd, dialect)
         };
-        let (conn, mut rx) = match spawned {
-            Ok(c) => c,
+        match spawned {
+            Ok((conn, rx)) => self.set_up(conn, rx, cx),
             Err(e) => {
                 self.lease = None;
-                return self.fail(FailedAt::Spawn, format!("{e:#}"), cx);
+                self.fail(FailedAt::Spawn, format!("{e:#}"), cx)
             }
-        };
+        }
+    }
+
+    /// Sets the session up with the agent behind `conn`: goes on with the one
+    /// it had when the agent can resume it, else starts a new one.
+    fn set_up(
+        &mut self,
+        conn: Connection,
+        mut rx: fmpsc::UnboundedReceiver<Incoming>,
+        cx: &mut Context<Self>,
+    ) {
         let conn = Rc::new(conn);
         self.conn = Some(conn.clone());
         self.status_detail = Some(t!("agent-thread-connecting", agent = self.kind.label()));
@@ -2663,6 +2710,11 @@ impl Thread {
         }
         let cwd = self.cwd.display().to_string();
         let resume = self.session_id.clone();
+        if resume.is_some() {
+            self.meta.settings = self.kept_settings();
+            let kept = |s: Setting| Some((s, self.meta.settings.get(s.key())?.clone()));
+            self.want_config = RESUMED_SETTINGS.into_iter().filter_map(kept).collect();
+        }
         let have_history = self.suppress_replay;
         let kind = self.kind;
         let choice = self.auth_choice.take();
@@ -4705,22 +4757,33 @@ impl Thread {
         }
     }
 
-    /// Sends the settings picked before the session existed, one after another (a
-    /// model change can change the efforts on offer), then lets the first prompt go.
+    /// Sends the settings that wait for the agent, one after another (a model
+    /// change can change the efforts on offer), then lets the first prompt go.
     fn apply_wanted_config(&mut self, cx: &mut Context<Self>) {
-        let wants = std::mem::take(&mut self.want_config);
         let (Some(conn), Some(session)) = (self.conn.clone(), self.session_id.clone()) else {
             return;
         };
-        if wants.is_empty() || self.backend == Backend::Native {
+        if self.want_config.is_empty() || self.backend == Backend::Native {
             return;
         }
         self.applying_config = true;
         cx.spawn(async move |this, cx| {
-            for (s, value) in wants {
+            // Each stays in the list until the agent has it: a save meanwhile
+            // still counts it, and one picked meanwhile goes last.
+            let mut given = None;
+            while let Ok(Some((s, value))) = this.update(cx, |t, _| {
+                t.want_config.retain(|w| Some(w) != given.as_ref());
+                t.want_config.first().cloned()
+            }) {
+                given = Some((s, value.clone()));
                 let request = this.update(cx, |t, _| {
                     let (method, params) = if let Some(o) = acp_option(&t.config, s) {
-                        if o.current == value || !o.options.iter().any(|c| c.id == value) {
+                        // Claude's adapter also runs a model its list leaves out,
+                        // so the one a resumed session was on goes out all the same.
+                        let offered = o.options.iter().any(|c| c.id == value)
+                            || (s == Setting::Model
+                                && t.meta.settings.get(s.key()) == Some(&value));
+                        if o.current == value || !offered {
                             return None;
                         }
                         (
@@ -4747,6 +4810,10 @@ impl Thread {
                     continue;
                 };
                 let result = request.await;
+                // What is left goes to the next process.
+                if matches!(&result, Err(e) if e.code == RpcError::DISCONNECTED) {
+                    break;
+                }
                 let _ = this.update(cx, |t, cx| match result {
                     Ok(v) => {
                         t.apply_session_state(&v);
@@ -5255,6 +5322,8 @@ impl Thread {
                 }
                 self.meta_changed(cx);
             }
+            // The model of a subagent that has no session of its own here.
+            "config_option_update" if u["_meta"]["claudeCode"]["parentToolUseId"].is_string() => {}
             "config_option_update" => {
                 // An update may carry only the options that changed (Claude's
                 // adapter sends just the agent while a subagent runs): the
@@ -7588,6 +7657,109 @@ mod tests {
         // A later update of the same call does not start it over.
         t.clock_tool("a", ToolStatus::Completed);
         assert_eq!(ran(&t), first);
+    }
+
+    /// The settings Claude's adapter reports for a session on these values. It
+    /// lists the model a session is on, also one the list otherwise leaves out.
+    #[cfg(target_os = "linux")]
+    fn reported(model: &str, effort: &str, mode: &str) -> Value {
+        let option = |id: &str, category: &str, current: &str, others: &[&str]| {
+            let options: Vec<Value> = std::iter::once(&current)
+                .chain(others)
+                .map(|v| json!({"value": v, "name": v}))
+                .collect();
+            json!({"id": id, "category": category, "type": "select",
+                   "currentValue": current, "options": options})
+        };
+        json!({"configOptions": [
+            option("model", "model", model, &["default", "opus"]),
+            option("effort", "thought_level", effort, &["default", "low"]),
+            option("mode", "mode", mode, &["default", "plan"]),
+        ]})
+    }
+
+    /// Claude's adapter resumes a session on the model `settings.json` names,
+    /// the default effort and the mode of the last prompt. So does this stand-in,
+    /// which notes what it is asked for.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_resumed_session_is_set_as_it_was_before_its_first_prompt() {
+        use std::sync::Mutex;
+
+        let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = asked.clone();
+        let (conn, rx) = Connection::in_process(AgentKind::Codex, move |rx, out| {
+            let mut now = ["opus", "default", "plan"].map(String::from);
+            while let Ok(line) = rx.recv() {
+                let msg: Value = serde_json::from_str(&line).unwrap();
+                let p = &msg["params"];
+                let result = match msg["method"].as_str().unwrap_or_default() {
+                    "initialize" => json!({"agentCapabilities": {
+                        "sessionCapabilities": {"resume": {}},
+                    }}),
+                    "session/resume" => reported(&now[0], &now[1], &now[2]),
+                    "session/set_config_option" => {
+                        // A subagent says what it runs on.
+                        let mut update = reported("sonnet", "default", "plan");
+                        update["sessionUpdate"] = "config_option_update".into();
+                        update["_meta"] = json!({"claudeCode": {"parentToolUseId": "agent"}});
+                        out(json!({"jsonrpc": "2.0", "method": "session/update",
+                                   "params": {"sessionId": "s", "update": update}}));
+                        // Long enough to see what a save would keep meanwhile.
+                        std::thread::sleep(Duration::from_millis(30));
+                        let value = p["value"].as_str().unwrap();
+                        log.lock().unwrap().push(value.into());
+                        let ids = ["model", "effort", "mode"];
+                        let at = ids.iter().position(|id| p["configId"] == *id).unwrap();
+                        now[at] = value.into();
+                        reported(&now[0], &now[1], &now[2])
+                    }
+                    "session/prompt" => {
+                        log.lock().unwrap().push("the prompt".into());
+                        json!({"stopReason": "end_turn"})
+                    }
+                    _ => continue,
+                };
+                out(json!({"jsonrpc": "2.0", "id": msg["id"], "result": result}));
+            }
+        })
+        .unwrap();
+
+        gpui_platform::headless().run(move |cx| {
+            let mut before = Thread::new(AgentKind::Codex, "/p".into(), None);
+            before.session_id = Some("s".into());
+            before.apply_session_state(&reported("haiku", "low", "default"));
+            let saved = serde_json::to_string(&before.meta()).unwrap();
+            let thread = cx.new(|cx| {
+                let saved = serde_json::from_str(&saved).unwrap();
+                let mut t = Thread::new(AgentKind::Codex, "/p".into(), Some(saved));
+                t.suppress_replay = true;
+                t.queue.push("go on".into());
+                t.set_up(conn, rx, cx);
+                t
+            });
+            cx.spawn(async move |cx| {
+                // Five seconds at most: the check below says what is missing then.
+                for _ in 0..1000 {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(5))
+                        .await;
+                    let ended = thread.update(cx, |t, _| {
+                        assert_eq!(t.meta().settings, before.meta().settings);
+                        t.status == ThreadStatus::Idle && t.last_prompt.is_some()
+                    });
+                    if ended {
+                        break;
+                    }
+                }
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
+        });
+        assert_eq!(
+            *asked.lock().unwrap(),
+            ["haiku", "low", "default", "the prompt"]
+        );
     }
 
     /// The wait for a usage limit, on a real thread in a headless app: one app

@@ -347,6 +347,10 @@ in Settings, removes it. If the agent stops offering the model, new sessions sta
 agent's own default. Sessions on a server keep what that server remembers, and agents from
 the ACP registry have no default.
 
+A session stays on the model, reasoning level, fast mode and mode it was set to, whatever
+the default is: when its agent is started again, Arakun sets them again before your next
+message goes.
+
 Workers AI reads the project's `AGENTS.md` (or `CLAUDE.md`) and can use skills: a
 folder with a `SKILL.md` in `~/.claude/skills`, `~/.agents/skills`, the project's
 `.claude/skills` or `.agents/skills`, or a Claude Code plugin you turned on. Its system

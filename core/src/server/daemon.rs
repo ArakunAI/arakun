@@ -8335,6 +8335,7 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
                 seat: None,
                 seat_key: None,
                 focus: agent::Focus::Code,
+                settings: Default::default(),
             },
             entries: vec![Arc::new(Entry::Agent { text: text.into() })],
             usage: agent::Usage::default(),

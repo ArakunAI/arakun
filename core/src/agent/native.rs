@@ -1386,6 +1386,7 @@ impl Thread {
                             seat: None,
                             seat_key: None,
                             focus: t.meta.focus,
+                            settings: t.kept_settings(),
                         }));
                     }
                 }
@@ -1581,6 +1582,7 @@ impl Thread {
                         seat: None,
                         seat_key: None,
                         focus: t.meta.focus,
+                        settings: t.kept_settings(),
                     },
                     prompt: plan.map(|p| p.text).unwrap_or_default(),
                 });
