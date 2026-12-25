@@ -1054,6 +1054,8 @@ pub struct Thread {
     /// The Arakun session this thread runs, given to the agent as
     /// [`super::SESSION_VAR`].
     arakun_id: Option<String>,
+    /// Claude goes without the tools in [`LEAN_WITHOUT`].
+    lean: bool,
     session_id: Option<String>,
     agent_title: Option<String>,
     caps: Caps,
@@ -1221,6 +1223,18 @@ fn starting_line(kind: AgentKind) -> SharedString {
 fn summarize(text: &str) -> String {
     attach::title(text, 80)
 }
+
+/// Claude Code's tools a lean session goes without. Their descriptions were 9,500 of
+/// the 24,000 tokens a session loads before its first message (Claude Code 2.1.354).
+const LEAN_WITHOUT: [&str; 7] = [
+    "Agent",
+    "AskUserQuestion",
+    "ListAgents",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "ShareOnboardingGuide",
+    "Workflow",
+];
 
 /// The settings Arakun lays over Claude Code's own for a session in `cwd`.
 fn claude_settings(cwd: &Path) -> Value {
@@ -1720,6 +1734,7 @@ impl Thread {
             conn: None,
             lease: None,
             arakun_id: None,
+            lean: false,
             agent_title: None,
             caps: Caps::default(),
             auth_hint: None,
@@ -2662,7 +2677,10 @@ impl Thread {
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
-                "claudeCode": {"options": {"settings": claude_settings(&self.cwd)}},
+                "claudeCode": {"options": {
+                    "settings": claude_settings(&self.cwd),
+                    "disallowedTools": if self.lean { &LEAN_WITHOUT[..] } else { &[] },
+                }},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -4645,6 +4663,12 @@ impl Thread {
     /// from it can say which session opened the new one.
     pub fn set_arakun_id(&mut self, id: &str) {
         self.arakun_id = Some(id.to_string());
+    }
+
+    /// Whether the next agent process goes without the tools a worker rarely
+    /// needs. The same on every start, or the agent's prompt cache is lost.
+    pub fn set_lean(&mut self, on: bool) {
+        self.lean = on;
     }
 
     /// Picks the agent's first reject option, or answers "cancelled" if it offered none.

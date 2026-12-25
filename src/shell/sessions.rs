@@ -526,7 +526,11 @@ impl Shell {
     ) {
         // Before its agent starts: `connect` resolves the launch off the
         // main thread, so the process is spawned after this.
-        thread.update(cx, |t, _| t.set_arakun_id(id));
+        let lean = self.session_mut(env_path, id).is_some_and(|s| s.lean);
+        thread.update(cx, |t, _| {
+            t.set_arakun_id(id);
+            t.set_lean(lean);
+        });
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
         view.update(cx, |v, _| {
             v.set_can_tell_us(!crate::telemetry::blocked());

@@ -167,7 +167,7 @@ impl Shell {
     }
 
     /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after,
-    /// opener, report]` (older clients omit trailing optional elements; see `control::with_opener`).
+    /// opener, report, lean]` (older clients omit trailing optional elements; see `control::with_opener`).
     ///
     /// With `--worktree` and no `made` environment yet, everything is checked
     /// and `deferred` is set instead of starting: the caller makes the worktree
@@ -181,7 +181,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Reply {
         let (model, dir, title, ask, prompt, rest) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 6 => {
+            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 7 => {
                 (model, dir, title, ask, prompt, rest)
             }
             // l10n: a reply to `arakun agent`, printed in the terminal.
@@ -189,6 +189,11 @@ impl Shell {
         };
         let more = |i: usize| rest.get(i).map_or("", String::as_str);
         let (effort, mode, worktree, after) = (more(0), more(1), more(2) == "worktree", more(3));
+        let lean = more(6) == "lean";
+        if lean && !model.starts_with("claude/") {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
+            return Reply::err("--lean is for Claude Code (--model claude/<model>)");
+        }
         if !after.is_empty() {
             return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
         }
@@ -261,6 +266,12 @@ impl Shell {
                 ));
             };
             self.mark_opener(&env_path, &id, more(4), more(5) == "report");
+            if lean && let Some(s) = self.session_mut(&env_path, &id) {
+                s.lean = true;
+                if let Some(live) = &s.live {
+                    live.thread.update(cx, |t, _| t.set_lean(true));
+                }
+            }
             self.save(cx);
             cx.notify();
             let model = format!("claude/{claude}");
