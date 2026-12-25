@@ -52,6 +52,7 @@ mod demo {
             key: model.to_string().into(),
             status,
             model: model.to_string().into(),
+            name: Default::default(),
             doing: doing.to_string().into(),
             elapsed: elapsed.to_string().into(),
             cost: cost.to_string().into(),

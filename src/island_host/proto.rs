@@ -245,6 +245,7 @@ mod tests {
                 key: "s1".into(),
                 status: Status::Waiting,
                 model: "Opus 5.5".into(),
+                name: "Fix the login".into(),
                 doing: "¿Aplico el parche?".into(),
                 elapsed: "3:07".into(),
                 cost: "$1.92".into(),

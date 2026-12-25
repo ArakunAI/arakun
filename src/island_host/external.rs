@@ -170,6 +170,7 @@ impl Sessions {
                     State::Error => isl::Status::Error,
                 },
                 model: s.agent.clone(),
+                name: SharedString::default(),
                 doing: s.about(&s.prompt),
                 elapsed: SharedString::default(),
                 cost: SharedString::default(),

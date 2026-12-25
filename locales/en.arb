@@ -23262,15 +23262,15 @@
   },
   "island-alert-finished": "{model} finished",
   "@island-alert-finished": {
-    "description": "Dynamic Island › card: a session ended its turn. {model} is the model's or agent's name (\"Opus 5.5\")."
+    "description": "Dynamic Island › card: a session ended its turn. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
   "island-alert-input": "{model} needs your decision",
   "@island-alert-input": {
-    "description": "Dynamic Island › card: a session waits for an answer. {model} is the model's or agent's name (\"Opus 5.5\")."
+    "description": "Dynamic Island › card: a session waits for an answer. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
   "island-alert-failed": "{model} failed",
   "@island-alert-failed": {
-    "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\")."
+    "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
   "island-menu-open": "Open Arakun",
   "@island-menu-open": {
