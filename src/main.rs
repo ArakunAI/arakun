@@ -179,6 +179,27 @@ fn saved_place(cx: &App) -> Option<(WindowBounds, Option<gpui::DisplayId>)> {
     })
 }
 
+/// Gives freed memory back to the system once a minute. It waits until the keyboard and mouse
+/// have been still for a second, so a pass does not hold up typing or scrolling.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn return_memory_in_pauses(cx: &App) {
+    use std::time::Duration;
+    const EVERY: Duration = Duration::from_secs(60);
+    const STILL: Duration = Duration::from_secs(1);
+    let timers = cx.background_executor().clone();
+    cx.background_executor()
+        .spawn(async move {
+            loop {
+                timers.timer(EVERY).await;
+                while idle::idle_for().is_some_and(|still| still < STILL) {
+                    timers.timer(STILL).await;
+                }
+                platform::return_freed_memory();
+            }
+        })
+        .detach();
+}
+
 fn main() {
     arakun_core::host::set(arakun_core::host::Host {
         memory_prompt: memory::prompt_for,
@@ -258,6 +279,8 @@ fn main() {
         .detach();
         app_menu::install(cx);
         signals::quit_on_signals(cx);
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        return_memory_in_pauses(cx);
         // Registered before any other quit step, so the deadline covers them all.
         cx.on_app_quit(|_| {
             signals::end_if_stuck();

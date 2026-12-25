@@ -1106,6 +1106,14 @@ pub fn share_heaps() {
     }
 }
 
+/// Gives the system back what the app freed and malloc kept. With shared heaps little of it
+/// goes back by itself. A thread that allocates meanwhile waits a few milliseconds.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn return_freed_memory() {
+    // SAFETY: takes malloc's own locks and touches only free blocks.
+    unsafe { libc::malloc_trim(0) };
+}
+
 /// Refreshes the user's login-shell `PATH` off the startup critical path on
 /// macOS so subsequent child spawns and launches see any `.zshrc` updates
 /// without blocking window creation.
