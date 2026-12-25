@@ -23272,6 +23272,50 @@
   "@island-alert-failed": {
     "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
+  "island-agents": "{count, plural, one {# agent} other {# agents}}",
+  "@island-agents": {
+    "description": "Dynamic Island › list: its heading, how many sessions it knows of."
+  },
+  "island-spent-today": "{cost} today",
+  "@island-spent-today": {
+    "description": "Dynamic Island › list: right of the heading, what today's sessions cost. {cost} is an amount (\"$2.87\"). Keep it short."
+  },
+  "island-button-later": "Later",
+  "@island-button-later": {
+    "description": "Dynamic Island › card: a button that puts the card away."
+  },
+  "island-button-view": "View",
+  "@island-button-view": {
+    "description": "Dynamic Island › card: a button that opens the session in Arakun. A verb."
+  },
+  "island-button-deny": "Deny",
+  "@island-button-deny": {
+    "description": "Dynamic Island › card: a button that says no to what an agent asks permission for."
+  },
+  "island-button-approve": "Approve",
+  "@island-button-approve": {
+    "description": "Dynamic Island › card: a button that says yes to what an agent asks permission for. A verb."
+  },
+  "island-listening": "Listening",
+  "@island-listening": {
+    "description": "Dynamic Island › voice call: the microphone is on."
+  },
+  "island-thinking": "Thinking",
+  "@island-thinking": {
+    "description": "Dynamic Island › voice call: the agent works on its answer."
+  },
+  "island-outside-agent": "Agent",
+  "@island-outside-agent": {
+    "description": "Dynamic Island › list and card (Windows): what an agent that runs outside Arakun is called when it doesn't say its name."
+  },
+  "island-outside-permission": "{agent} asks for permission",
+  "@island-outside-permission": {
+    "description": "Dynamic Island › card (Windows): an agent in another terminal waits for a permission, answered there. {agent} is its name (\"Claude Code\")."
+  },
+  "island-outside-tool": "wants to use {tool}",
+  "@island-outside-tool": {
+    "description": "Dynamic Island › card (Windows): under island-outside-permission, after the project's name and a dot. {tool} is the tool's name (\"Bash\")."
+  },
   "island-menu-open": "Open Arakun",
   "@island-menu-open": {
     "description": "Dynamic Island › right-click menu (Windows): brings Arakun's window to the front, or starts it."
