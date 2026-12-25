@@ -7646,6 +7646,7 @@ mod tests {
 
     /// The settings Claude's adapter reports for a session on these values. It
     /// lists the model a session is on, also one the list otherwise leaves out.
+    #[cfg(target_os = "linux")]
     fn reported(model: &str, effort: &str, mode: &str) -> Value {
         let option = |id: &str, category: &str, current: &str, others: &[&str]| {
             let options: Vec<Value> = std::iter::once(&current)
