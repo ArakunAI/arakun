@@ -96,6 +96,8 @@ pub struct General {
     pub island_stays: bool,
     /// Windows: the island hides while an app is full screen on its screen.
     pub island_hides_full_screen: bool,
+    /// Windows: how large the island is.
+    pub island_size: IslandSize,
     /// Windows: where the island was dragged to; `None` for the top center of
     /// the main screen.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -128,6 +130,7 @@ impl Default for General {
             sessions_button: true,
             island_stays: false,
             island_hides_full_screen: true,
+            island_size: IslandSize::Normal,
             island_place: None,
             island_picked: None,
             language: None,
@@ -250,6 +253,34 @@ impl OpenImages {
         match self {
             OpenImages::Viewer => crate::t!("settings-open-images-viewer"),
             OpenImages::Beside => crate::t!("settings-open-images-beside"),
+        }
+    }
+}
+
+/// How large the island is drawn, on Windows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IslandSize {
+    #[default]
+    Normal,
+    Large,
+}
+
+impl IslandSize {
+    pub const ALL: [IslandSize; 2] = [IslandSize::Normal, IslandSize::Large];
+
+    /// How many times the normal size it is.
+    pub fn zoom(self) -> f32 {
+        match self {
+            IslandSize::Normal => 1.,
+            IslandSize::Large => 1.25,
+        }
+    }
+
+    pub fn label(self) -> gpui::SharedString {
+        match self {
+            IslandSize::Normal => crate::t!("settings-island-size-normal"),
+            IslandSize::Large => crate::t!("settings-island-size-large"),
         }
     }
 }
@@ -533,6 +564,10 @@ pub fn island_hides_full_screen() -> bool {
 
 pub fn set_island_hides_full_screen(on: bool) -> Saving {
     change(|s| s.general.island_hides_full_screen = on)
+}
+
+pub fn island_size() -> IslandSize {
+    read(|s| s.general.island_size)
 }
 
 pub fn island_stays() -> bool {

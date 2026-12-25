@@ -8199,6 +8199,26 @@
   "@settings-row-island-keywords": {
     "description": "Settings search: more words that find Dynamic Island, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-island-size-title": "Island size",
+  "@settings-row-island-size-title": {
+    "description": "Settings › General › Dynamic Island: the name of a row with two choices, Normal and Large. On Windows only."
+  },
+  "settings-row-island-size-description": "Large makes its text and buttons 25% bigger.",
+  "@settings-row-island-size-description": {
+    "description": "Settings › General › Dynamic Island: the help text under Island size. Large is the choice settings-island-size-large."
+  },
+  "settings-row-island-size-keywords": "bigger larger small text zoom scale",
+  "@settings-row-island-size-keywords": {
+    "description": "Settings search: more words that find Island size, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-island-size-normal": "Normal",
+  "@settings-island-size-normal": {
+    "description": "Settings › General › Dynamic Island › Island size: the size the island starts with."
+  },
+  "settings-island-size-large": "Large",
+  "@settings-island-size-large": {
+    "description": "Settings › General › Dynamic Island › Island size: a quarter bigger than Normal."
+  },
   "settings-row-island-place-title": "Island position",
   "@settings-row-island-place-title": {
     "description": "Settings › General › Dynamic Island: the name of a row, on Windows only. Its button puts the island back."

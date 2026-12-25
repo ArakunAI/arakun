@@ -11,12 +11,14 @@ use windows_sys::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MONITORINFOEXW, MonitorFromPoint, MonitorFromWindow,
     ScreenToClient,
 };
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, EnumWindows, GWL_EXSTYLE, GWL_STYLE, GetClassNameW, GetCursorPos,
     GetSystemMetrics, GetWindowLongW, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed,
-    SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, WS_CAPTION,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_THICKFRAME,
+    SM_SWAPBUTTON, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, USER_DEFAULT_SCREEN_DPI,
+    WS_CAPTION, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    WS_THICKFRAME,
 };
 
 use crate::settings::IslandPlace;
@@ -77,19 +79,59 @@ pub fn pressed() -> bool {
     }
 }
 
-/// The window's left, top and width.
-pub fn frame(window: Handle) -> Option<(i32, i32, i32)> {
-    let mut r = RECT::default();
-    // SAFETY: `r` outlives the call, and the window is this process's own.
-    (unsafe { GetWindowRect(window.hwnd as HWND, &mut r) } != 0).then_some((
-        r.left,
-        r.top,
-        r.right - r.left,
-    ))
+/// Where a window is and its size.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Frame {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
-/// Moves the window. GPUI hears of it at once, so never call it while the
-/// app is being updated or drawn.
+/// The window's size for one of `width` by `height` points, on the screen it is on.
+pub fn sized(window: Handle, width: f32, height: f32) -> (i32, i32) {
+    // SAFETY: the window is this process's own; 0 only for one that is gone.
+    let dpi = unsafe { GetDpiForWindow(window.hwnd as HWND) };
+    let scale = if dpi == 0 {
+        window.scale
+    } else {
+        dpi as f32 / USER_DEFAULT_SCREEN_DPI as f32
+    };
+    (
+        (width * scale).round() as i32,
+        (height * scale).round() as i32,
+    )
+}
+
+pub fn frame(window: Handle) -> Option<Frame> {
+    let mut r = RECT::default();
+    // SAFETY: `r` outlives the call, and the window is this process's own.
+    (unsafe { GetWindowRect(window.hwnd as HWND, &mut r) } != 0).then_some(Frame {
+        left: r.left,
+        top: r.top,
+        width: r.right - r.left,
+        height: r.bottom - r.top,
+    })
+}
+
+/// Moves the window and gives it a size. GPUI hears of it at once, so never
+/// call it while the app is being updated or drawn.
+pub fn put(window: Handle, to: Frame) {
+    // SAFETY: the window is this process's own, and this is its thread.
+    unsafe {
+        SetWindowPos(
+            window.hwnd as HWND,
+            std::ptr::null_mut(),
+            to.left,
+            to.top,
+            to.width,
+            to.height,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// Moves the window, with `put`'s caution.
 pub fn move_to(window: Handle, x: i32, y: i32) {
     // SAFETY: the window is this process's own, and this is its thread.
     unsafe {
