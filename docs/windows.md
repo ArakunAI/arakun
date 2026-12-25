@@ -351,8 +351,8 @@ Manager (Windows Credentials, Generic Credentials).
 - **Dynamic Island:** an always-on-top window at the top center of the main display's
   work area, where Linux uses a layer-shell surface. Clicks around its shape reach the
   windows below, and clicking it never takes the focus from the window you type in.
-  Drag it along the top edge, or to another screen, and it stays there; near the
-  middle it snaps to it. **Back to the top center**, in its menu and in Settings ›
+  Drag it along the top or the bottom edge of any screen and it stays there; near
+  the middle it snaps to it. At the bottom it sits over the taskbar and opens upwards. **Back to the top center**, in its menu and in Settings ›
   General, undoes that. While an app is full screen on its screen the island hides,
   and shows what came up meanwhile after (**Hide the island in full screen** turns
   that off). Settings › General › **Island size** makes it 25% larger. Arakun starts

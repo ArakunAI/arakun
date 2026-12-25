@@ -161,6 +161,7 @@ pub struct Work {
     pub left: i32,
     pub top: i32,
     pub width: i32,
+    pub height: i32,
 }
 
 /// `MONITORINFOF_PRIMARY`, which windows-sys keeps in another feature.
@@ -181,6 +182,7 @@ fn screen(monitor: HMONITOR) -> Option<Screen> {
             left: work.left,
             top: work.top,
             width: work.right - work.left,
+            height: work.bottom - work.top,
         },
     })
 }
@@ -224,11 +226,16 @@ fn screen_named(name: &str) -> Option<Screen> {
         })
 }
 
-/// Where a window `width` wide goes for `place`: its left and top.
-pub fn home(place: Option<&IslandPlace>, width: i32) -> Option<(i32, i32)> {
+/// Where a window of this size goes for `place`: its left and top.
+pub fn home(place: Option<&IslandPlace>, (width, height): (i32, i32)) -> Option<(i32, i32)> {
     let s = screen_named(place.map_or("", |p| &p.screen))?;
     let across = place.map_or(MIDDLE, |p| p.across);
-    Some((left_for(s.work, across, width), s.work.top))
+    let top = if place.is_some_and(|p| p.bottom) {
+        s.work.top + s.work.height - height
+    } else {
+        s.work.top
+    };
+    Some((left_for(s.work, across, width), top))
 }
 
 /// What to keep for an island let go with the pointer at (x, y). `None` for
@@ -236,9 +243,11 @@ pub fn home(place: Option<&IslandPlace>, width: i32) -> Option<(i32, i32)> {
 pub fn dropped(x: i32, y: i32, width: i32) -> Option<IslandPlace> {
     let s = screen_at(x, y)?;
     let across = across_for(s.work, x, width);
-    (!s.main || across != MIDDLE).then_some(IslandPlace {
+    let bottom = y - s.work.top > s.work.height / 2;
+    (!s.main || across != MIDDLE || bottom).then_some(IslandPlace {
         screen: s.name,
         across,
+        bottom,
     })
 }
 
@@ -376,6 +385,7 @@ mod tests {
         left: 2560,
         top: -434,
         width: 1440,
+        height: 2512,
     };
 
     #[test]

@@ -1537,6 +1537,8 @@ pub struct Island {
     /// The island follows the pointer.
     #[cfg(windows)]
     dragged: bool,
+    /// On the bottom edge of the screen (Windows): everything opens upwards.
+    up: bool,
     tick_wake: futures::channel::mpsc::UnboundedSender<()>,
     tick_asleep: std::rc::Rc<std::cell::Cell<bool>>,
     call: Option<CallView>,
@@ -1670,6 +1672,7 @@ impl Island {
             window: None,
             #[cfg(windows)]
             dragged: false,
+            up: false,
             tick_wake,
             tick_asleep,
             call: None,
@@ -2109,7 +2112,13 @@ impl Island {
 
     fn menu_picks(&self) -> Vec<MenuPick> {
         let moved = cfg!(windows) && crate::settings::read(|s| s.general.island_place.is_some());
-        MenuPick::all(self.show, moved)
+        let mut picks = MenuPick::all(self.show, moved);
+        // At the bottom it opens under the pointer that asked for it: the way
+        // to Arakun goes there, not the way to turn the island off.
+        if self.up {
+            picks.reverse();
+        }
+        picks
     }
 
     /// Opens the right-click menu in the island, or closes it. A card out
@@ -2305,16 +2314,23 @@ impl Island {
     /// own: Windows tells GPUI of the move while it happens, which must not be
     /// in the middle of an update.
     #[cfg(windows)]
-    fn go_home(&self, cx: &mut Context<Self>) {
+    fn go_home(&mut self, cx: &mut Context<Self>) {
         let Some(window) = self.window else {
             return;
         };
+        let up =
+            crate::settings::read(|s| s.general.island_place.as_ref().is_some_and(|p| p.bottom));
+        if self.up != up {
+            self.up = up;
+            self.region = None;
+            cx.notify();
+        }
         cx.spawn(async move |_, _| {
             // Twice: on a screen of another scale the window changes its size.
             for _ in 0..2 {
                 let place = crate::settings::read(|s| s.general.island_place.clone());
                 let (width, height) = win::sized(window, WIN_W * zoom(), WIN_H * zoom());
-                let Some((left, top)) = win::home(place.as_ref(), width) else {
+                let Some((left, top)) = win::home(place.as_ref(), (width, height)) else {
                     return;
                 };
                 let home = win::Frame {
@@ -2347,7 +2363,7 @@ impl Island {
     }
 
     /// The button went down on the island: it follows the pointer until the
-    /// button is let go, and stays on the top edge there. Let go without
+    /// button is let go, and stays on the nearer edge there, top or bottom. Let go without
     /// having moved, it was a click.
     #[cfg(windows)]
     fn press(&mut self, cx: &mut Context<Self>) {
@@ -2395,6 +2411,9 @@ impl Island {
     #[cfg(windows)]
     fn set_dragged(&mut self, on: bool, cx: &mut Context<Self>) {
         self.dragged = on;
+        // Held by its top, whichever edge it leaves.
+        self.up = false;
+        self.region = None;
         self.peek = false;
         self.edge = if on {
             Edge::Pill {
@@ -2728,8 +2747,12 @@ impl Island {
         // radius less the inset). `row_box` paints it.
         let shown = n.min(MAX_ROWS);
         let (w, h) = View::List(shown).size(self.edge);
-        let last_radius =
-            (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS);
+        let last_radius = if self.up {
+            // The round corners are at the other end.
+            ROW_RADIUS
+        } else {
+            (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS)
+        };
         let head = div()
             .h(px(HEAD_H))
             .flex_none()
@@ -2838,8 +2861,12 @@ impl Island {
         let picks = self.menu_picks();
         let n = picks.len();
         let (w, h) = View::Menu(n).size(self.edge);
-        let last_radius =
-            (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS);
+        let last_radius = if self.up {
+            // The round corners are at the other end.
+            ROW_RADIUS
+        } else {
+            (bottom_radius(self.edge, w, h) - ROW_INSET).clamp(ROW_RADIUS, ROW_H - ROW_RADIUS)
+        };
         let dim = hsla(0., 0., 1., 0.5);
         div()
             .id("island-menu")
@@ -3127,9 +3154,29 @@ fn bottom_radius(edge: Edge, w: f32, h: f32) -> f32 {
     }
 }
 
-/// The island, `b` being the window from the island's top down. `bow` pushes
-/// the middle of its bottom edge down (up when negative).
-fn shape(b: Bounds<Pixels>, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
+/// Where the shapes are drawn from: the left end of the edge the island hangs
+/// from. Their measures go away from that edge, which on the bottom one is up.
+#[derive(Clone, Copy)]
+struct Ground {
+    o: Point<Pixels>,
+    up: bool,
+}
+
+impl Ground {
+    fn at(self, x: f32, y: f32) -> Point<Pixels> {
+        let y = if self.up { -y } else { y };
+        point(self.o.x + px(x), self.o.y + px(y))
+    }
+
+    /// The way an arc turns, which a mirrored shape swaps.
+    fn sweep(self, sweep: bool) -> bool {
+        sweep != self.up
+    }
+}
+
+/// The island on `b`. `bow` pushes the middle of its far edge out (in when
+/// negative).
+fn shape(b: Ground, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
     if edge.floating() {
         pill(b, edge, w, h, bow, window);
     } else {
@@ -3139,14 +3186,13 @@ fn shape(b: Bounds<Pixels>, edge: Edge, w: f32, h: f32, bow: f32, window: &mut W
 
 /// The island on a plain edge or a notch: concave shoulders flaring into the
 /// top edge, straight sides, rounded bottom corners that grow with the height.
-fn hung(b: Bounds<Pixels>, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
-    let o = b.origin;
-    let p = |x: f32, y: f32| point(o.x + px(x), o.y + px(y));
+fn hung(b: Ground, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
+    let p = |x: f32, y: f32| b.at(x, y);
     let (x0, x1) = (WIN_W / 2. - w / 2., WIN_W / 2. + w / 2.);
     let s = SHOULDER.min(h / 2.);
     let r = bottom_radius(edge, w, h);
     let arc = |pb: &mut PathBuilder, rad: f32, sweep: bool, to| {
-        pb.arc_to(point(px(rad), px(rad)), px(0.), false, sweep, to)
+        pb.arc_to(point(px(rad), px(rad)), px(0.), false, b.sweep(sweep), to)
     };
 
     let mut fill = PathBuilder::fill();
@@ -3180,11 +3226,10 @@ fn hung(b: Bounds<Pixels>, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Wi
 
 /// The island around a screen's own Dynamic Island: it floats under the top
 /// edge like that one, round all the way, and its hairline goes all around.
-fn pill(b: Bounds<Pixels>, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
-    let o = b.origin;
-    let p = |x: f32, y: f32| point(o.x + px(WIN_W / 2. + x), o.y + px(y));
+fn pill(b: Ground, edge: Edge, w: f32, h: f32, bow: f32, window: &mut Window) {
+    let p = |x: f32, y: f32| b.at(WIN_W / 2. + x, y);
     let arc = |pb: &mut PathBuilder, rad: f32, to| {
-        pb.arc_to(point(px(rad), px(rad)), px(0.), false, true, to)
+        pb.arc_to(point(px(rad), px(rad)), px(0.), false, b.sweep(true), to)
     };
     let (top, bottom) = (top_radius(h), bottom_radius(edge, w, h));
     let outline = |pb: &mut PathBuilder, i: f32| {
@@ -3234,11 +3279,10 @@ fn bowed(
 
 /// The card's black: a rounded rectangle whose top edge bows up by `bow`,
 /// and its hairline at `edge` of the island's.
-fn card_shape(b: Bounds<Pixels>, c: Rounded, bow: f32, edge: f32, window: &mut Window) {
-    let o = b.origin;
-    let p = |x: f32, y: f32| point(o.x + px(WIN_W / 2. + x), o.y + px(y));
+fn card_shape(b: Ground, c: Rounded, bow: f32, edge: f32, window: &mut Window) {
+    let p = |x: f32, y: f32| b.at(WIN_W / 2. + x, y);
     let arc = |pb: &mut PathBuilder, rad: f32, to| {
-        pb.arc_to(point(px(rad), px(rad)), px(0.), false, true, to)
+        pb.arc_to(point(px(rad), px(rad)), px(0.), false, b.sweep(true), to)
     };
     let outline = |pb: &mut PathBuilder, i: f32| {
         let (x0, x1, y0, y1, r) = (
@@ -3277,14 +3321,7 @@ fn card_shape(b: Bounds<Pixels>, c: Rounded, bow: f32, edge: f32, window: &mut W
 /// radius `r` wedged between them, joined through both shapes' insides
 /// (`inset` deep, past their bowed edges). The same black as both, so no
 /// seam shows; it is painted over their hairlines, which end where it starts.
-fn neck(
-    b: Bounds<Pixels>,
-    island: Rounded,
-    card: Rounded,
-    r: f32,
-    inset: f32,
-    window: &mut Window,
-) {
+fn neck(b: Ground, island: Rounded, card: Rounded, r: f32, inset: f32, window: &mut Window) {
     // Joined weakly, only the middle holds: the neck narrows to a thread before it snaps.
     let gap = card.top - island.bottom;
     let hold = if gap <= 0. {
@@ -3295,13 +3332,14 @@ fn neck(
     let Some([c, i, k]) = wedge(island.narrowed(hold), card.narrowed(hold), r) else {
         return;
     };
-    let o = b.origin;
-    let p = |(x, y): (f32, f32)| point(o.x + px(WIN_W / 2. + x), o.y + px(y));
+    let p = |(x, y): (f32, f32)| b.at(WIN_W / 2. + x, y);
     let mirror = |(x, y): (f32, f32)| (-x, y);
     let inner = |(x, y): (f32, f32)| (x - (c.0 - x) / r * inset, y - (c.1 - y) / r * inset);
     let angle = |(x, y): (f32, f32)| (y - c.1).atan2(x - c.0);
     let large = (angle(i) - angle(k)).rem_euclid(TAU) > PI;
-    let arc = |pb: &mut PathBuilder, to| pb.arc_to(point(px(r), px(r)), px(0.), large, false, to);
+    let arc = |pb: &mut PathBuilder, to| {
+        pb.arc_to(point(px(r), px(r)), px(0.), large, b.sweep(false), to)
+    };
 
     let mut fill = PathBuilder::fill();
     fill.move_to(p(mirror(inner(i))));
@@ -3577,6 +3615,9 @@ impl Render for Island {
         let (w, h) = (self.w.x.max(0.), self.h.x.max(0.));
         let x0 = WIN_W / 2. - w / 2.;
         let hidden = self.view == View::Hidden;
+        // Where something `h` high goes that starts `y` from the island's edge.
+        let up = self.up;
+        let from_top = move |y: f32, h: f32| if up { WIN_H - y - h } else { y };
         // What follows is laid out from the island's top, `oy` under the window's.
         let edge = self.edge;
         let (oy, cut_h) = (edge.top(), edge.cut_h());
@@ -3634,7 +3675,7 @@ impl Render for Island {
         let card_box = card
             .filter(|(c, ..)| c.gone.is_none())
             .map(|(_, _, g)| Bounds {
-                origin: point(px(WIN_W / 2. - g.w / 2.), px(oy + g.top)),
+                origin: point(px(WIN_W / 2. - g.w / 2.), px(from_top(oy + g.top, g.h))),
                 size: size(px(g.w), px(g.h)),
             });
 
@@ -3642,7 +3683,7 @@ impl Render for Island {
         // at the top of the screen lands on it.
         let mut region = vec![[
             x0.floor() as i32,
-            0,
+            from_top(0., oy + ih).floor() as i32,
             w.ceil() as i32 + 1,
             (oy + ih).ceil() as i32 + 1,
         ]];
@@ -3714,7 +3755,9 @@ impl Render for Island {
             div()
                 .absolute()
                 .left(px(WIN_W / 2. - tw / 2.))
-                .top(px(oy + under + (1. - a) * -4.))
+                .top(px(
+                    from_top(oy + under, th - under) + (1. - a) * if up { 4. } else { -4. }
+                ))
                 .w(px(tw))
                 .h(px(th - under))
                 .opacity(a)
@@ -3729,9 +3772,10 @@ impl Render for Island {
         // The card's text fades in once it let go, rising a little.
         let content = card.filter(|(.., g)| g.alpha > 0.01).map(|(c, l, g)| {
             let lift = (1. - g.alpha) * 4.;
+            let top = from_top(oy + g.top, g.h) + if up { 0. } else { lift };
             div()
                 .opacity(g.alpha)
-                .child(self.card_content(c, l, oy + g.top + lift, g.h - lift, cx))
+                .child(self.card_content(c, l, top, g.h - lift, cx))
         });
 
         let mh = SMALL_W * 166. / 212.;
@@ -3742,7 +3786,7 @@ impl Render for Island {
             .left(px(x0 + FACE_X))
             // Beside the cutout while the island is compact; as it opens, down
             // to the head of what it shows under the cutout.
-            .top(px(oy
+            .top(px(from_top(oy, h)
                 + (h - HEAD_H).clamp(0., cut_h)
                 + ((h.min(HEAD_H) - mh) / 2.).max(0.)))
             .on_mouse_down(
@@ -3789,9 +3833,9 @@ impl Render for Island {
                 canvas(
                     |_, _, _| {},
                     move |b, _, window, _| {
-                        let b = Bounds {
-                            origin: point(b.origin.x, b.origin.y + px(oy)),
-                            size: b.size,
+                        let b = Ground {
+                            o: point(b.origin.x, b.origin.y + px(from_top(oy, 0.))),
+                            up,
                         };
                         let bow = shapes.map_or(0., |(_, g, _)| 0.6 * g.bulge);
                         if w >= 0.5 && ih >= 0.5 {
@@ -3804,7 +3848,7 @@ impl Render for Island {
                         // Hover by hand: on leaving, gpui keeps the last pointer
                         // position and a growing shape would claim it again.
                         let inside = Bounds {
-                            origin: point(px(x0), px(0.)),
+                            origin: point(px(x0), px(from_top(0., oy + h))),
                             size: size(px(w), px(oy + h)),
                         };
                         let on_move = weak.clone();
