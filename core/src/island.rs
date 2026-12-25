@@ -199,6 +199,8 @@ const NECK_R: f32 = 12.;
 const SETTLED: f32 = 10.;
 /// How long a card takes to melt back in; the next one drips after.
 const MELT_FOR: f32 = 0.9;
+/// How long a row has asked whether to stop its session before a click answers.
+const STOP_AFTER: Duration = Duration::from_millis(400);
 /// How long a card takes to grow for one more session, in seconds.
 const GROW_FOR: f32 = 0.25;
 /// How long a confirmation card is up before a click on "Approve" counts.
@@ -704,6 +706,9 @@ pub struct Row {
     pub cost: SharedString,
     /// Unix seconds of its last activity.
     pub updated: u64,
+    /// The app that lists it can stop what it does.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stops: bool,
 }
 
 fn unnamed(name: &SharedString) -> bool {
@@ -1151,6 +1156,8 @@ pub enum IslandEvent {
     Open(SharedString),
     /// A row of the list was clicked.
     OpenRow(SharedString),
+    /// The session stops what it does; its row asked first.
+    Stop(SharedString),
     /// "Later" put the alert about this session away.
     Later(SharedString),
     /// An alert went away, by "Later" or its time.
@@ -1944,6 +1951,8 @@ pub struct Island {
     away_until: u64,
     /// What it shows no cards for, as the settings last said.
     muted: Vec<Muted>,
+    /// The session whose row asks whether to stop it, and since when.
+    stopping: Option<(SharedString, Instant)>,
     /// When a menu opened from a click in the island, until the pointer has
     /// been on it: the click may have been lower than all of the menu.
     #[cfg(windows)]
@@ -2110,6 +2119,7 @@ impl Island {
             menu: None,
             away_until: 0,
             muted: Vec::new(),
+            stopping: None,
             #[cfg(windows)]
             menu_waits: None,
             covered: false,
@@ -2794,6 +2804,23 @@ impl Island {
         }
     }
 
+    /// The answer to a row's "Stop what it is doing?".
+    fn stop_row(&mut self, key: &SharedString, stop: bool, cx: &mut Context<Self>) {
+        // The button that asks was there: a double click is no answer.
+        if self
+            .stopping
+            .as_ref()
+            .is_none_or(|(k, at)| k != key || at.elapsed() < STOP_AFTER)
+        {
+            return;
+        }
+        self.stopping = None;
+        if stop {
+            cx.emit(IslandEvent::Stop(key.clone()));
+        }
+        cx.notify();
+    }
+
     /// Whether the open menu says something under its rows.
     fn menu_note(&self) -> bool {
         matches!(self.menu, Some(Menu::Mute(_)))
@@ -2920,6 +2947,7 @@ impl Island {
         if self.hovered != on {
             self.hovered = on;
             self.peek = true;
+            self.stopping = None;
             #[cfg(windows)]
             if on {
                 self.watch_leave(cx);
@@ -3659,7 +3687,11 @@ impl Island {
                 let last = i + 1 == shown;
                 let named = !a.name.is_empty();
                 let muted = self.is_muted(a);
-                let (name, beside) = a.words(self.row_hover == Some(i));
+                let asks = a.stops && self.stopping.as_ref().is_some_and(|(k, _)| *k == a.key);
+                let (name, mut beside) = a.words(self.row_hover == Some(i));
+                if asks {
+                    beside = crate::t!("island-stop-ask");
+                }
                 self.row_box("row", i, last, last_radius, cx)
                     .on_mouse_down(
                         MouseButton::Left,
@@ -3697,7 +3729,9 @@ impl Island {
                     )
                     .map(|d| {
                         // What can be done with it takes the place of its times.
-                        if cfg!(windows) && self.row_hover == Some(i) {
+                        if asks {
+                            d.child(stop_answers(a, cx))
+                        } else if cfg!(windows) && self.row_hover == Some(i) {
                             d.child(self.row_buttons(a, muted, cx))
                         } else {
                             d.when(muted, |d| {
@@ -3763,6 +3797,20 @@ impl Island {
                     this.mute_row(&of, cx);
                 }),
             ))
+            .when(row.stops, |d| {
+                let key = row.key.clone();
+                d.child(
+                    row_button("stop", "icons/square.svg", crate::t!("island-row-stop"))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.stopping = Some((key.clone(), Instant::now()));
+                                cx.notify();
+                            }),
+                        ),
+                )
+            })
             .into_any_element()
     }
 
@@ -4026,6 +4074,50 @@ impl Island {
             View::Hidden | View::Line => div().into_any_element(),
         }
     }
+}
+
+/// The two answers to a row's "Stop what it is doing?".
+fn stop_answers(row: &Row, cx: &mut Context<Island>) -> gpui::AnyElement {
+    let answer = |id, label: SharedString, stop: bool| {
+        div()
+            .id(id)
+            .role(gpui::Role::Button)
+            .aria_label(label.clone())
+            .h(px(24.))
+            .px(px(12.))
+            .flex()
+            .items_center()
+            .rounded_full()
+            .text_size(px(12.))
+            .map(|d| {
+                if stop {
+                    d.bg(gpui::white())
+                        .hover(|s| s.bg(hsla(0., 0., 0.86, 1.)))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(gpui::black())
+                } else {
+                    d.hover(|s| s.bg(hsla(0., 0., 1., 0.1)))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(hsla(0., 0., 1., 0.62))
+                }
+            })
+            .child(label)
+    };
+    let mut answers = div().flex_none().flex().gap(px(4.));
+    for (id, label, stop) in [
+        ("stop-no", crate::t!("island-stop-no"), false),
+        ("stop-yes", crate::t!("island-stop-yes"), true),
+    ] {
+        let key = row.key.clone();
+        answers = answers.child(answer(id, label, stop).on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.stop_row(&key, stop, cx);
+            }),
+        ));
+    }
+    answers.into_any_element()
 }
 
 /// A round button at the end of a list row.
@@ -5040,6 +5132,7 @@ mod tests {
             elapsed: SharedString::default(),
             cost: SharedString::default(),
             updated,
+            stops: false,
         }
     }
 

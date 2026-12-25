@@ -104,6 +104,8 @@ pub enum FromIsland {
         req: SharedString,
         answer: crate::island::Answer,
     },
+    /// The session stops what it does, picked in its row.
+    Stop { key: SharedString },
     /// "Open Arakun" in the island's menu.
     Front,
     /// "Latest notices" in the island's menu.
@@ -260,6 +262,7 @@ mod tests {
                 elapsed: "3:07".into(),
                 cost: "$1.92".into(),
                 updated: 7,
+                stops: true,
             }],
             today: Some("$2.87".into()),
             viewing: None,

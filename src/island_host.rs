@@ -1035,6 +1035,11 @@ mod host {
                     if key.starts_with(super::external::PREFIX) => {}
                 IslandEvent::Open(key) => self.show_in_app(FromIsland::View { key: key.clone() }),
                 IslandEvent::OpenRow(key) => self.show_in_app(FromIsland::Row { key: key.clone() }),
+                IslandEvent::Stop(key) => {
+                    if let Some(app) = &self.app {
+                        let _ = app.out.send(FromIsland::Stop { key: key.clone() });
+                    }
+                }
                 IslandEvent::Later(key) => {
                     if let Some(app) = &self.app {
                         let _ = app.out.send(FromIsland::Later { key: key.clone() });

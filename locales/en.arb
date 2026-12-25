@@ -23872,6 +23872,22 @@
   "@island-row-unmute": {
     "description": "Dynamic Island › list (Windows): the crossed-out bell on a muted session's row, for screen readers."
   },
+  "island-row-stop": "Stop",
+  "@island-row-stop": {
+    "description": "Dynamic Island › list (Windows): the square on a working session's row, for screen readers. The row then asks to confirm."
+  },
+  "island-stop-ask": "Stop what it is doing?",
+  "@island-stop-ask": {
+    "description": "Dynamic Island › list (Windows): takes the place of what the session does in its row, with No and Stop beside it. Keep it short."
+  },
+  "island-stop-no": "No",
+  "@island-stop-no": {
+    "description": "Dynamic Island › list (Windows): answer to Stop what it is doing? The session goes on."
+  },
+  "island-stop-yes": "Stop",
+  "@island-stop-yes": {
+    "description": "Dynamic Island › list (Windows): answer to Stop what it is doing? The turn ends; the session stays open."
+  },
   "island-mute-title": "Mute “{session}”",
   "@island-mute-title": {
     "description": "Dynamic Island › list (Windows): heads the choices of how long to mute a session, by its name."
