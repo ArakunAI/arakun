@@ -879,6 +879,13 @@ impl Shell {
                 // unless the turn waits for the usage limit to reset.
                 if status == Status::Error && !quiet_while_waiting(ev, waiting) {
                     self.run_chains_after(id, status, "", window, cx);
+                    if let ThreadStatus::Error(e) = thread.read(cx).status()
+                        && self
+                            .session_mut(env_path, id)
+                            .is_some_and(|s| s.status != status)
+                    {
+                        self.report_to_opener(env_path, id, Err(&e), window, cx);
+                    }
                 }
                 if let Some(s) = self.session_mut(env_path, id)
                     && s.status != status
@@ -1003,6 +1010,10 @@ impl Shell {
                 if ended.is_some() {
                     self.check_after_turn(env_path, id, thread, stop_reason, window, cx);
                     self.run_chains_after(id, status, &last_reply, window, cx);
+                    // Whoever stopped it knows, and work left running reports later.
+                    if status == Status::Idle && stop_reason != "cancelled" {
+                        self.report_to_opener(env_path, id, Ok(&last_reply), window, cx);
+                    }
                 }
                 // The island keeps how the turn ended, for after the thread is retired.
                 self.feed_island(window, cx);

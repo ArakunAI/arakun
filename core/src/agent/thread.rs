@@ -4099,6 +4099,34 @@ impl Thread {
         }
     }
 
+    /// Queues a prompt that isn't the user's when the agent can't take it now,
+    /// added to the queued one `joins` picks so it reads both in one turn. Unlike
+    /// [`Self::send`] it leaves an open question and the wait for a usage limit
+    /// alone. False when it can go now, or a server keeps the queue.
+    pub fn queue_if_busy(
+        &mut self,
+        text: &str,
+        joins: impl Fn(&str) -> bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.remote {
+            return false;
+        }
+        let busy = self.queue_paused
+            || self.limit_due.is_some()
+            || matches!(
+                self.status,
+                ThreadStatus::Working | ThreadStatus::NeedsInput
+            );
+        match self.queue.iter_mut().find(|q| joins(q)) {
+            Some(waiting) => *waiting = format!("{waiting}\n\n{text}"),
+            None if busy => self.queue.push(text.into()),
+            None => return false,
+        }
+        self.meta_changed(cx);
+        true
+    }
+
     fn drain_queue(&mut self, cx: &mut Context<Self>) {
         // A prompt sent before the limit resets would only hit it again.
         if self.status != ThreadStatus::Idle || self.applying_config || self.limit_due.is_some() {
@@ -7641,6 +7669,25 @@ mod tests {
                 t.cancel(cx);
                 assert!(t.limit_due().is_none());
                 assert!(t.queue_paused);
+            });
+
+            // Reports of other sessions wait with it, in one prompt.
+            thread.update(cx, |t, cx| {
+                let report = |q: &str| q.starts_with("report");
+                t.status = ThreadStatus::Idle;
+                (t.queue, t.queue_paused) = (Vec::new(), false);
+                assert!(!t.queue_if_busy("report 0", report, cx), "it can go now");
+                for busy in [ThreadStatus::NeedsInput, ThreadStatus::Working] {
+                    t.status = busy;
+                    assert!(t.queue_if_busy("report 0", report, cx));
+                    t.queue.clear();
+                }
+                t.finish_turn(hit(), cx);
+                assert!(t.queue_if_busy("report 1", report, cx));
+                assert!(t.queue_if_busy("report 2", report, cx));
+                assert_eq!(t.queue, q(&["report 1\n\nreport 2"]));
+                assert!(t.limit_due().is_some(), "only the user ends the wait");
+                t.queue.clear();
             });
 
             // A message of the user's goes instead, and starts the count over.
