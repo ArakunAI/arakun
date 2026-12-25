@@ -159,6 +159,7 @@ impl Sessions {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
         })
     }
 

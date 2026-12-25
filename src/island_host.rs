@@ -1040,6 +1040,15 @@ mod host {
                         let _ = app.out.send(FromIsland::Later { key: key.clone() });
                     }
                 }
+                IslandEvent::Reply { key, req, answer } => {
+                    if let Some(app) = &self.app {
+                        let _ = app.out.send(FromIsland::Answer {
+                            key: key.clone(),
+                            req: req.clone(),
+                            answer: *answer,
+                        });
+                    }
+                }
                 IslandEvent::Answer { key, req, approve } => match answer(key, req, *approve) {
                     Ok(done) => eprintln!("arakun: island: {done}"),
                     Err(e) => eprintln!("arakun: island: {e}"),
@@ -1172,6 +1181,7 @@ mod host {
                             req: SharedString::default(),
                             image: SharedString::default(),
                             brand: SharedString::default(),
+                            ask: None,
                         };
                         if let Err(e) = proto::request(&ToIsland::Alert { alert }) {
                             eprintln!("arakun: reunión: {e}");
@@ -1283,6 +1293,7 @@ mod host {
                                     req: SharedString::default(),
                                     image: SharedString::default(),
                                     brand: SharedString::default(),
+                                    ask: None,
                                 },
                                 cx,
                             );

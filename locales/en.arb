@@ -23520,6 +23520,42 @@
   "@island-button-approve": {
     "description": "Dynamic Island › card: a button that says yes to what an agent asks permission for. A verb."
   },
+  "island-button-open": "View in Arakun",
+  "@island-button-open": {
+    "description": "Dynamic Island › card (Windows): a button beside the answers that opens the session instead."
+  },
+  "island-button-reject": "Reject",
+  "@island-button-reject": {
+    "description": "Dynamic Island › card (Windows): a button that refuses what a session asks permission for."
+  },
+  "island-button-allow": "Allow",
+  "@island-button-allow": {
+    "description": "Dynamic Island › card (Windows): a button that lets a session do what it asks, this one time. A verb."
+  },
+  "island-ask-run": "Wants to run a command in {project}",
+  "@island-ask-run": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the command in a box below. {project} is the project's name."
+  },
+  "island-ask-read": "Wants to read a file in {project}",
+  "@island-ask-read": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-edit": "Wants to edit a file in {project}",
+  "@island-ask-edit": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-delete": "Wants to delete a file in {project}",
+  "@island-ask-delete": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-fetch": "Wants to open an address from {project}",
+  "@island-ask-fetch": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the address in a box below. {project} is the project's name."
+  },
+  "island-ask-question": "{session} asks",
+  "@island-ask-question": {
+    "description": "Dynamic Island › card (Windows): the title over a session's question and its choices. {session} is the session's name (\"Fix the login\")."
+  },
   "island-listening": "Listening",
   "@island-listening": {
     "description": "Dynamic Island › voice call: the microphone is on."

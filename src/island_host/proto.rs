@@ -98,6 +98,12 @@ pub enum FromIsland {
     Later { key: SharedString },
     /// A row of the list.
     Row { key: SharedString },
+    /// An answer to the request `req` of a session, clicked on its card.
+    Answer {
+        key: SharedString,
+        req: SharedString,
+        answer: crate::island::Answer,
+    },
     /// "Open Arakun" in the island's menu.
     Front,
     /// "Island settings" in the island's menu.
@@ -150,6 +156,7 @@ pub fn from_args(args: &[String]) -> Option<ToIsland> {
                 req: SharedString::default(),
                 image: SharedString::default(),
                 brand: SharedString::default(),
+                ask: None,
             },
         }),
         // The Spanish words were the first ones and "open" came before "view";
@@ -309,6 +316,7 @@ mod tests {
                 req: SharedString::default(),
                 image: SharedString::default(),
                 brand: SharedString::default(),
+                ask: None,
             },
         };
         assert_eq!(decode::<ToIsland>(&encode(&notice)).unwrap(), notice);

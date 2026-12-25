@@ -88,8 +88,9 @@ const WIN_W: f32 = if cfg!(target_os = "macos") {
 } else {
     560.
 };
-/// Tall enough for the call card with the tallest alert card under it.
-const WIN_H: f32 = if cfg!(target_os = "macos") {
+/// Tall enough for the call card with the tallest alert card under it, and on
+/// Windows for a card that is answered on the island.
+const WIN_H: f32 = if cfg!(any(target_os = "macos", windows)) {
     380.
 } else {
     300.
@@ -164,6 +165,17 @@ const TITLE_LINES: usize = 2;
 const BODY_SIZE: f32 = 12.5;
 const BODY_LH: f32 = 17.;
 const BODY_LINES: usize = 4;
+/// A question's lines: it takes an answer only when all of it shows.
+const QUESTION_LINES: usize = 8;
+/// The box with a permission's command on its card.
+const CODE_SIZE: f32 = 11.5;
+const CODE_PAD: f32 = 9.;
+const CODE_LINES: usize = 6;
+/// A question's choices on its card.
+const CHOICE_H: f32 = 32.;
+const CHOICE_GAP: f32 = 4.;
+/// From a card's text to what it asks about.
+const ASK_GAP: f32 = 12.;
 /// The fillets' radius where the card hangs from the island, at full join.
 const NECK_R: f32 = 12.;
 /// Long after a card's drip or melt has settled: where reduced motion draws it.
@@ -860,6 +872,30 @@ pub struct Alert {
     /// corner, or takes the badge's place when there is no picture.
     #[serde(default)]
     pub brand: SharedString,
+    /// What the app lets the card itself answer, for the request `req`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+}
+
+/// A request short enough to answer on its card.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ask {
+    /// A permission: the whole command, file or address it is for.
+    Permission(SharedString),
+    /// A question with these choices, of which it takes one.
+    Choices(Vec<SharedString>),
+}
+
+/// The answer to an [`Ask`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// This one time.
+    Allow,
+    Reject,
+    /// The choice at this place.
+    Choice(usize),
 }
 
 impl Alert {
@@ -868,13 +904,18 @@ impl Alert {
     pub fn buttons(&self) -> bool {
         self.kind.session() || !self.key.is_empty()
     }
+
+    /// Whether the card itself takes the answer. It stays until it has one.
+    fn answerable(&self) -> bool {
+        self.kind == AlertKind::Confirm || self.ask.is_some()
+    }
 }
 
 /// How long a card stays when left alone: its kind's time plus about a second
 /// for every 15 words past the first 12, up to `ALERT_MAX`. A confirmation
 /// waits for its answer.
 pub fn alert_for(alert: &Alert) -> Option<Duration> {
-    if alert.kind == AlertKind::Confirm {
+    if alert.answerable() {
         return None;
     }
     let base = if alert.buttons() {
@@ -980,6 +1021,12 @@ pub enum IslandEvent {
         key: SharedString,
         req: SharedString,
         approve: bool,
+    },
+    /// A card's request answered on the card.
+    Reply {
+        key: SharedString,
+        req: SharedString,
+        answer: Answer,
     },
     /// A click on the shape, off its buttons and rows.
     Pressed,
@@ -1169,6 +1216,10 @@ struct CardLayout {
     title: SharedString,
     body: SharedString,
     body_lines: usize,
+    /// The height of what the card asks about: the command, or the choices.
+    ask_h: f32,
+    /// Whether all of it shows. Nobody can allow what they can't read whole.
+    whole: bool,
     pill: bool,
     w: f32,
     h: f32,
@@ -1197,9 +1248,9 @@ impl CardLayout {
         let flat = |s: &str| SharedString::from(s.split_whitespace().collect::<Vec<_>>().join(" "));
         let (title, body) = (flat(&alert.title), flat(&alert.subtitle));
         let session = alert.kind.session();
-        // Only a confirmation keeps its buttons on the card; the others show
-        // theirs over it on hover, so they take no room.
-        let buttons = alert.kind == AlertKind::Confirm;
+        // Only a card that takes an answer keeps its buttons on it; the others
+        // show theirs over it on hover, so they take no room.
+        let buttons = alert.answerable();
         let bold = gpui::Font {
             weight: FontWeight::SEMIBOLD,
             ..theme::sans()
@@ -1229,6 +1280,8 @@ impl CardLayout {
                     title,
                     body,
                     body_lines: 1,
+                    ask_h: 0.,
+                    whole: true,
                     pill: true,
                     w: PILL_W,
                     h: PILL_H,
@@ -1237,7 +1290,10 @@ impl CardLayout {
         }
         let room = CARD_W - tx - 18.;
         let title_lines = lines(&title, bold, TITLE_SIZE, room, TITLE_LINES, window, cx);
-        let body_lines = lines(&body, plain, BODY_SIZE, room, BODY_LINES, window, cx);
+        let most = body_most(alert);
+        let body_lines = lines(&body, plain, BODY_SIZE, room, most + 1, window, cx);
+        let read = body_lines <= most;
+        let body_lines = body_lines.min(most);
         let text_h = title_lines as f32 * TITLE_LH
             + if body_lines > 0 {
                 3. + body_lines as f32 * BODY_LH
@@ -1250,13 +1306,33 @@ impl CardLayout {
             Self::face(alert)
         };
         let foot = if buttons { 12. + BUTTON_H + 14. } else { 14. };
+        let (ask_h, whole) = match &alert.ask {
+            Some(Ask::Permission(what)) => {
+                let mono = gpui::font(theme::FONT_MONO);
+                let room = CARD_W - 36. - 2. * CODE_PAD;
+                let n = lines(what, mono, CODE_SIZE, room, CODE_LINES + 1, window, cx);
+                (
+                    n.min(CODE_LINES) as f32 * BODY_LH + 2. * CODE_PAD,
+                    n <= CODE_LINES,
+                )
+            }
+            Some(Ask::Choices(_)) if !read => (0., false),
+            Some(Ask::Choices(all)) => (
+                all.len() as f32 * (CHOICE_H + CHOICE_GAP) - CHOICE_GAP,
+                true,
+            ),
+            None => (0., true),
+        };
+        let gap = if ask_h > 0. { ASK_GAP } else { 0. };
         CardLayout {
             title,
             body,
             body_lines,
+            ask_h,
+            whole,
             pill: false,
             w: CARD_W,
-            h: 14. + face.max(text_h) + foot,
+            h: 14. + face.max(text_h) + gap + ask_h + foot,
         }
     }
 }
@@ -2106,17 +2182,44 @@ impl Island {
         }
     }
 
+    /// An answer clicked on the card of a session's request. What lets the
+    /// agent go on counts only by `approvable`, like "Approve".
+    fn reply(&mut self, answer: Answer, cx: &mut Context<Self>) {
+        if answer != Answer::Reject && !self.approvable(Instant::now()) {
+            return;
+        }
+        if let Some((_, a)) = self.alerts.front().filter(|(_, a)| a.ask.is_some()) {
+            cx.emit(IslandEvent::Reply {
+                key: a.key.clone(),
+                req: a.req.clone(),
+                answer,
+            });
+            self.dismiss(cx);
+        }
+    }
+
     /// A click on "Approve" is the user's only when the card has been up a
     /// moment and the pointer came to it after it appeared, not one already there.
+    ///
+    /// Several permissions often come one after the other, each card under the
+    /// pointer that answered the last: there, moving it on the new card counts
+    /// as coming to it.
     fn approvable(&self, now: Instant) -> bool {
-        may_approve(self.armed, self.confirm_front(), now)
+        let front = self.confirm_front();
+        let mut armed = self.armed;
+        if let Some((seq, _, came)) = &mut armed
+            && self.alerts.front().is_some_and(|(_, a)| a.ask.is_some())
+        {
+            *came |= self.card_hover.is_hot(*seq);
+        }
+        may_approve(armed, front, now)
     }
 
     /// The confirmation card out, once it is.
     fn confirm_front(&self) -> Option<u64> {
         self.card
             .as_ref()
-            .filter(|c| c.alert.kind == AlertKind::Confirm && self.showing(c.seq))
+            .filter(|c| c.alert.answerable() && self.showing(c.seq))
             .map(|c| c.seq)
     }
 
@@ -2551,6 +2654,73 @@ impl Island {
             .into_any_element()
     }
 
+    /// What the card asks about: a permission's command, or a question's choices.
+    fn ask_box(
+        &self,
+        a: &Alert,
+        seq: u64,
+        layout: &CardLayout,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let tint = |a: f32| hsla(0., 0., 1., a);
+        Some(match a.ask.as_ref()? {
+            Ask::Choices(_) if !layout.whole => return None,
+            Ask::Permission(what) => div()
+                .flex_none()
+                .h(px(layout.ask_h))
+                .p(px(CODE_PAD))
+                .rounded(px(ROW_RADIUS))
+                .bg(tint(0.07))
+                .font_family(theme::FONT_MONO)
+                .text_size(px(CODE_SIZE))
+                .line_height(px(BODY_LH))
+                .text_color(tint(0.86))
+                .line_clamp(CODE_LINES)
+                .text_ellipsis()
+                .child(what.clone())
+                .into_any_element(),
+            Ask::Choices(all) => div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(CHOICE_GAP))
+                .children(all.iter().enumerate().map(|(i, choice)| {
+                    div()
+                        .id(("choice", i))
+                        .role(gpui::Role::Button)
+                        .aria_label(choice.clone())
+                        .h(px(CHOICE_H))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .gap(px(11.))
+                        .rounded(px(ROW_RADIUS))
+                        .bg(tint(0.07))
+                        .hover(|s| s.bg(tint(0.15)))
+                        .text_size(px(BODY_SIZE))
+                        .text_color(gpui::white())
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(MORE_SIZE))
+                                .text_color(tint(0.45))
+                                .child((i + 1).to_string()),
+                        )
+                        .child(div().min_w_0().truncate().child(choice.clone()))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if this.showing(seq) {
+                                    this.reply(Answer::Choice(i), cx);
+                                }
+                            }),
+                        )
+                }))
+                .into_any_element(),
+        })
+    }
+
     /// What the card says: the raccoon or a badge, the title (up to two lines)
     /// and the text (up to four), and its buttons. Laid out at the card's full
     /// width, from its top down to its bottom as it is now (still growing or
@@ -2566,6 +2736,7 @@ impl Island {
         let a = &card.alert;
         let session = a.kind.session();
         let confirm = a.kind == AlertKind::Confirm;
+        let answerable = a.answerable();
         let seq = card.seq;
         // The action is a white pill with an arrow, the way out a quiet word
         // beside it: the eye lands on what the card is for.
@@ -2574,7 +2745,7 @@ impl Island {
                 .id("primary")
                 .h(px(BUTTON_H))
                 .pl(px(13.))
-                .pr(px(10.))
+                .pr(px(if a.ask.is_some() { 13. } else { 10. }))
                 .flex()
                 .items_center()
                 .gap(px(5.))
@@ -2585,16 +2756,19 @@ impl Island {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(gpui::black())
                 .child(label)
-                .child(
-                    gpui::svg()
-                        .path("icons/arrow-right01.svg")
-                        .size(px(13.))
-                        .text_color(gpui::black()),
-                )
+                // "Allow" leads nowhere.
+                .when(a.ask.is_none(), |d| {
+                    d.child(
+                        gpui::svg()
+                            .path("icons/arrow-right01.svg")
+                            .size(px(13.))
+                            .text_color(gpui::black()),
+                    )
+                })
         };
         let quiet = |label: SharedString| {
             div()
-                .id("quiet")
+                .id(label.clone())
                 .h(px(BUTTON_H))
                 .px(px(11.))
                 .flex()
@@ -2634,7 +2808,7 @@ impl Island {
             .text_size(px(BODY_SIZE))
             .line_height(px(BODY_LH))
             .text_color(hsla(0., 0., 1., 0.66))
-            .line_clamp(BODY_LINES)
+            .line_clamp(body_most(a))
             .text_ellipsis()
             .child(layout.body.clone());
         let text = div()
@@ -2647,28 +2821,38 @@ impl Island {
         // stretch at the bottom left.
         let indent = CardLayout::text_x(a) - if session { 18. } else { 14. };
         let hot = self.card_hover.is_hot(seq);
-        let buttons = (a.buttons() && (confirm || hot)).then(|| {
+        let buttons = (a.buttons() && (answerable || hot)).then(|| {
             div()
                 .flex()
                 .items_center()
                 .when(confirm, |d| d.pl(px(indent)))
                 .gap(px(4.))
-                .children(card_buttons(confirm).map(|(label, action)| {
-                    let pill = if action { primary(label) } else { quiet(label) };
-                    pill.on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            if this.showing(seq) {
-                                match (confirm, action) {
-                                    (true, approve) => this.answer(approve, cx),
-                                    (false, true) => this.see(cx),
-                                    (false, false) => this.later(cx),
-                                }
-                            }
+                .when(a.ask.is_some(), |d| d.justify_end())
+                .children(
+                    card_buttons(a, layout.whole)
+                        .into_iter()
+                        .map(|(label, press)| {
+                            let pill = if press.is_action() {
+                                primary(label)
+                            } else {
+                                quiet(label)
+                            };
+                            pill.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    if this.showing(seq) {
+                                        match press {
+                                            Press::Confirm(approve) => this.answer(approve, cx),
+                                            Press::Reply(answer) => this.reply(answer, cx),
+                                            Press::See | Press::Open => this.see(cx),
+                                            Press::Later => this.later(cx),
+                                        }
+                                    }
+                                }),
+                            )
                         }),
-                    )
-                }))
+                )
         });
         div()
             .absolute()
@@ -2701,7 +2885,7 @@ impl Island {
                 }
             }))
             // A click anywhere on a notice opens what it is about, like "View".
-            .when(a.buttons() && !confirm, |d| {
+            .when(a.buttons() && !answerable, |d| {
                 d.cursor_pointer().on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -2724,8 +2908,9 @@ impl Island {
                     .child(face)
                     .child(text),
             )
+            .children(self.ask_box(a, seq, layout, cx))
             .map(|d| match buttons {
-                Some(row) if confirm => d.child(row),
+                Some(row) if answerable => d.child(row),
                 // Over the end of the text, which fades into the card's black.
                 Some(row) => d.child(
                     div()
@@ -3454,21 +3639,66 @@ fn avatar(alert: &Alert) -> impl IntoElement {
         })
 }
 
-/// A card's buttons, left to right, and whether each is the action. The
-/// action stays on the right, where "Approve" has always been: swapping it
-/// with "Deny" would turn a habit into the wrong answer. On hover the row
-/// sits at the card's right edge, so "View" lands under the thumb too.
-fn card_buttons(confirm: bool) -> [(SharedString, bool); 2] {
-    if confirm {
-        [
-            (crate::t!("island-button-deny"), false),
-            (crate::t!("island-button-approve"), true),
-        ]
-    } else {
-        [
-            (crate::t!("island-button-later"), false),
-            (crate::t!("island-button-view"), true),
-        ]
+/// What a card's button does.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Press {
+    Later,
+    /// "View", what the card is for.
+    See,
+    /// The same, on a card that is for something else.
+    Open,
+    Confirm(bool),
+    Reply(Answer),
+}
+
+impl Press {
+    /// Whether it is what the card is for, which the eye should land on.
+    fn is_action(self) -> bool {
+        matches!(
+            self,
+            Press::See | Press::Confirm(true) | Press::Reply(Answer::Allow)
+        )
+    }
+}
+
+/// The most lines a card gives the text under its title.
+fn body_most(a: &Alert) -> usize {
+    match a.ask {
+        Some(Ask::Choices(_)) => QUESTION_LINES,
+        _ => BODY_LINES,
+    }
+}
+
+/// A card's buttons, left to right. The action stays on the right, where
+/// "Approve" has always been: swapping it with "Deny" would turn a habit into
+/// the wrong answer. On hover the row sits at the card's right edge, so "View"
+/// lands under the thumb too. `whole`: all of what it asks shows.
+fn card_buttons(a: &Alert, whole: bool) -> Vec<(SharedString, Press)> {
+    let open = || (crate::t!("island-button-open"), Press::Open);
+    let later = || (crate::t!("island-button-later"), Press::Later);
+    match &a.ask {
+        _ if a.kind == AlertKind::Confirm => vec![
+            (crate::t!("island-button-deny"), Press::Confirm(false)),
+            (crate::t!("island-button-approve"), Press::Confirm(true)),
+        ],
+        Some(Ask::Permission(_)) => {
+            let mut row = vec![
+                open(),
+                (
+                    crate::t!("island-button-reject"),
+                    Press::Reply(Answer::Reject),
+                ),
+            ];
+            if whole {
+                row.push((
+                    crate::t!("island-button-allow"),
+                    Press::Reply(Answer::Allow),
+                ));
+            }
+            row
+        }
+        Some(Ask::Choices(_)) => vec![later(), open()],
+        None => vec![later(), (crate::t!("island-button-view"), Press::See)],
     }
 }
 
@@ -3977,6 +4207,7 @@ mod tests {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
         }
     }
 
@@ -4204,6 +4435,7 @@ mod tests {
                 req: "".into(),
                 image: "".into(),
                 brand: "".into(),
+                ask: None,
             },
             t0,
         );
@@ -4224,15 +4456,21 @@ mod tests {
     }
 
     #[test]
-    fn approve_stays_right_of_reject() {
+    fn the_action_is_the_last_button() {
+        let last = |a: &Alert, whole| super::card_buttons(a, whole).pop().unwrap();
+        let mut a = alert("s1", AlertKind::Confirm);
+        assert_eq!(last(&a, true), ("Approve".into(), Press::Confirm(true)));
+        a.kind = AlertKind::Input;
+        assert_eq!(last(&a, true), ("View".into(), Press::See));
+        a.ask = Some(Ask::Permission("npm test".into()));
         assert_eq!(
-            super::card_buttons(true),
-            [("Deny".into(), false), ("Approve".into(), true)]
+            last(&a, true),
+            ("Allow".into(), Press::Reply(Answer::Allow))
         );
-        assert_eq!(
-            super::card_buttons(false),
-            [("Later".into(), false), ("View".into(), true)]
-        );
+        // What doesn't show whole can't be allowed here.
+        let row = super::card_buttons(&a, false);
+        assert!(row.iter().all(|(_, p)| *p != Press::Reply(Answer::Allow)));
+        assert_eq!(alert_for(&a), None);
     }
 
     #[test]

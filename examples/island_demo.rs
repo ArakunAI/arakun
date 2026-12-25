@@ -98,6 +98,7 @@ mod demo {
             req: Default::default(),
             image: Default::default(),
             brand: Default::default(),
+            ask: None,
         };
         [
             alert(

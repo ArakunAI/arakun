@@ -106,6 +106,7 @@ impl Watch {
                 req: SharedString::default(),
                 image: SharedString::default(),
                 brand: SharedString::default(),
+                ask: None,
             };
             match status {
                 Status::Idle if ended => seen.alerts.push(card(
@@ -136,6 +137,7 @@ impl Watch {
                         req: p.req_id.clone().into(),
                         image: SharedString::default(),
                         brand: SharedString::default(),
+                        ask: None,
                     });
                 }
                 seen.pending.insert(ask);
