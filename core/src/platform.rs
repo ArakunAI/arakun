@@ -1089,6 +1089,31 @@ fn write_login_path_cache(file: &Path, path: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, file)
 }
 
+/// Heaps glibc's malloc keeps in the app. Two saved little more memory and slowed threads that
+/// allocate large blocks at once.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+const HEAP_ARENAS: libc::c_int = 4;
+
+/// Has the app's threads share heaps. glibc gives up to eight heaps per core, one to each
+/// thread that allocates, and what a thread frees stays in its heap: over a day with about
+/// a hundred threads that adds up to hundreds of megabytes nothing uses. Call it before
+/// other threads start; `MALLOC_ARENA_MAX` still wins.
+pub fn share_heaps() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+        // SAFETY: only sets a number malloc reads; no other thread runs yet.
+        unsafe { libc::mallopt(libc::M_ARENA_MAX, HEAP_ARENAS) };
+    }
+}
+
+/// Gives the system back what the app freed and malloc kept. With shared heaps little of it
+/// goes back by itself. A thread that allocates meanwhile waits a few milliseconds.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn return_freed_memory() {
+    // SAFETY: takes malloc's own locks and touches only free blocks.
+    unsafe { libc::malloc_trim(0) };
+}
+
 /// Refreshes the user's login-shell `PATH` off the startup critical path on
 /// macOS so subsequent child spawns and launches see any `.zshrc` updates
 /// without blocking window creation.
