@@ -2530,8 +2530,8 @@ impl Island {
             _ => right,
         };
         let label = match phase {
-            Phase::Speaking => Some(("Arakun", hsla(0., 0., 1., 0.55))),
-            Phase::Listening => Some(("Listening", theme::accent().opacity(0.7))),
+            Phase::Speaking => Some(("Arakun".into(), hsla(0., 0., 1., 0.55))),
+            Phase::Listening => Some((crate::t!("island-listening"), theme::accent().opacity(0.7))),
             _ => None,
         };
         div()
@@ -2569,9 +2569,9 @@ impl Island {
         let seq = card.seq;
         // The action is a white pill with an arrow, the way out a quiet word
         // beside it: the eye lands on what the card is for.
-        let primary = |label: &'static str| {
+        let primary = |label: SharedString| {
             div()
-                .id(label)
+                .id("primary")
                 .h(px(BUTTON_H))
                 .pl(px(13.))
                 .pr(px(10.))
@@ -2592,9 +2592,9 @@ impl Island {
                         .text_color(gpui::black()),
                 )
         };
-        let quiet = |label: &'static str| {
+        let quiet = |label: SharedString| {
             div()
-                .id(label)
+                .id("quiet")
                 .h(px(BUTTON_H))
                 .px(px(11.))
                 .flex()
@@ -2791,11 +2791,7 @@ impl Island {
                     .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(gpui::white())
-                    .child(if n == 1 {
-                        "1 agent".to_string()
-                    } else {
-                        format!("{n} agents")
-                    }),
+                    .child(crate::t!("island-agents", count = n)),
             )
             .when_some(self.feed.today.clone(), |d, today| {
                 d.child(
@@ -2803,7 +2799,7 @@ impl Island {
                         .font_family(theme::FONT_MONO)
                         .text_size(px(11.5))
                         .text_color(dim)
-                        .child(format!("{today} today")),
+                        .child(crate::t!("island-spent-today", cost = today.as_ref())),
                 )
             });
         let rows = self
@@ -3017,9 +3013,9 @@ impl Island {
         };
         let listening = c.phase == Phase::Listening;
         let (label, color) = match c.phase {
-            Phase::Listening => ("Listening", theme::accent().opacity(0.8)),
-            Phase::Working => ("Thinking", hsla(0., 0., 1., 0.45)),
-            _ => ("Arakun", hsla(0., 0., 1., 0.6)),
+            Phase::Listening => (crate::t!("island-listening"), theme::accent().opacity(0.8)),
+            Phase::Working => (crate::t!("island-thinking"), hsla(0., 0., 1., 0.45)),
+            _ => ("Arakun".into(), hsla(0., 0., 1., 0.6)),
         };
         let head = div()
             .h(px(HEAD_H))
@@ -3460,11 +3456,17 @@ fn avatar(alert: &Alert) -> impl IntoElement {
 /// action stays on the right, where "Approve" has always been: swapping it
 /// with "Deny" would turn a habit into the wrong answer. On hover the row
 /// sits at the card's right edge, so "View" lands under the thumb too.
-fn card_buttons(confirm: bool) -> [(&'static str, bool); 2] {
+fn card_buttons(confirm: bool) -> [(SharedString, bool); 2] {
     if confirm {
-        [("Deny", false), ("Approve", true)]
+        [
+            (crate::t!("island-button-deny"), false),
+            (crate::t!("island-button-approve"), true),
+        ]
     } else {
-        [("Later", false), ("View", true)]
+        [
+            (crate::t!("island-button-later"), false),
+            (crate::t!("island-button-view"), true),
+        ]
     }
 }
 
@@ -4221,11 +4223,11 @@ mod tests {
     fn approve_stays_right_of_reject() {
         assert_eq!(
             super::card_buttons(true),
-            [("Deny", false), ("Approve", true)]
+            [("Deny".into(), false), ("Approve".into(), true)]
         );
         assert_eq!(
             super::card_buttons(false),
-            [("Later", false), ("View", true)]
+            [("Later".into(), false), ("View".into(), true)]
         );
     }
 

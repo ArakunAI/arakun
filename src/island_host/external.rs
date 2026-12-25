@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::proto::ToIsland;
 use crate::island::{self as isl, Alert, AlertKind, Feed, Row};
+use crate::t;
 
 /// Finished and failed sessions stay in the list this long, as the app's do.
 const RECENT_SECS: u64 = 10 * 60;
@@ -126,18 +127,34 @@ impl Sessions {
         let tool = s
             .asks
             .strip_prefix("Claude needs your permission to use ")
-            .map(|tool| SharedString::from(format!("quiere usar {tool}")));
+            .map(|tool| t!("island-outside-tool", tool = tool));
         let (kind, title, about) = match (update.state, &tool) {
-            (State::Waiting, Some(tool)) => (AlertKind::Input, "pide permiso", tool),
-            (State::Waiting, None) => (AlertKind::Input, "te necesita", &s.asks),
-            (State::Done, _) => (AlertKind::Finished, "terminó", &s.prompt),
-            (State::Error, _) => (AlertKind::Error, "falló", &s.asks),
+            (State::Waiting, Some(tool)) => (
+                AlertKind::Input,
+                t!("island-outside-permission", agent = s.agent.as_ref()),
+                tool,
+            ),
+            (State::Waiting, None) => (
+                AlertKind::Input,
+                t!("island-spoken-input", agent = s.agent.as_ref()),
+                &s.asks,
+            ),
+            (State::Done, _) => (
+                AlertKind::Finished,
+                t!("island-alert-finished", model = s.agent.as_ref()),
+                &s.prompt,
+            ),
+            (State::Error, _) => (
+                AlertKind::Error,
+                t!("island-alert-failed", model = s.agent.as_ref()),
+                &s.asks,
+            ),
             (State::Working | State::Ended, _) => return None,
         };
         Some(Alert {
             key: update.key,
             kind,
-            title: format!("{} {title}", s.agent).into(),
+            title,
             subtitle: s.about(about),
             req: SharedString::default(),
             image: SharedString::default(),
@@ -228,7 +245,7 @@ fn from_args(args: &[String]) -> Option<Update> {
     Some(Update {
         key: format!("{PREFIX}{id}").into(),
         state: State::from_name(state)?,
-        agent: "Agente".into(),
+        agent: t!("island-outside-agent"),
         project: rest.first().cloned().unwrap_or_default().into(),
         doing: rest
             .get(1)
@@ -366,7 +383,7 @@ mod tests {
             (u.project.as_ref(), u.doing.as_ref()),
             ("web", "¿Despliego?")
         );
-        assert_eq!(u.agent, "Agente");
+        assert_eq!(u.agent, "Agent");
         assert_eq!(args(&["s1", "done"]).unwrap().project, "");
         assert_eq!(args(&["s1", "dancing"]), None);
         assert_eq!(args(&["s1"]), None);
@@ -389,7 +406,7 @@ mod tests {
             .unwrap();
         assert_eq!(asks.kind, AlertKind::Input);
         assert_eq!(asks.key, "ext:a");
-        assert_eq!(asks.title, "Claude Code te necesita");
+        assert_eq!(asks.title, "Claude Code needs you");
         assert_eq!(asks.subtitle, "ArakunAI · needs your permission");
         // A permission prompt says so at a glance, and which tool it wants.
         let tool = s
@@ -402,12 +419,12 @@ mod tests {
                 NOW,
             )
             .unwrap();
-        assert_eq!(tool.title, "Claude Code pide permiso");
-        assert_eq!(tool.subtitle, "ArakunAI · quiere usar Bash");
+        assert_eq!(tool.title, "Claude Code asks for permission");
+        assert_eq!(tool.subtitle, "ArakunAI · wants to use Bash");
         assert_eq!(s.update(update("a", State::Working, ""), NOW + 20), None);
         let done = s.update(update("a", State::Done, ""), NOW + 30).unwrap();
         assert_eq!(done.kind, AlertKind::Finished);
-        assert_eq!(done.title, "Claude Code terminó");
+        assert_eq!(done.title, "Claude Code finished");
         // The prompt it worked on, not what it last waited for.
         assert_eq!(done.subtitle, "ArakunAI · arregla el build");
         // A second Stop is no news.
@@ -419,7 +436,7 @@ mod tests {
         assert_eq!(again.subtitle, "ArakunAI · Review this");
         let failed = s.update(update("b", State::Error, "sin red"), NOW).unwrap();
         assert_eq!(failed.kind, AlertKind::Error);
-        assert_eq!(failed.title, "Claude Code falló");
+        assert_eq!(failed.title, "Claude Code failed");
     }
 
     #[test]
