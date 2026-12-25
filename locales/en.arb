@@ -23508,6 +23508,26 @@
   "@island-alert-failed": {
     "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
+  "island-finished-title": "{count, plural, one {# session finished} other {# sessions finished}}",
+  "@island-finished-title": {
+    "description": "Dynamic Island: the title of the card about several agent sessions that finished almost together."
+  },
+  "island-finished-in": "In {project}",
+  "@island-finished-in": {
+    "description": "Dynamic Island: under \"3 sessions finished\", the project they are all in."
+  },
+  "island-finished-in-two": "In {one} and {two}",
+  "@island-finished-in-two": {
+    "description": "Dynamic Island: under \"3 sessions finished\", the two projects they are in."
+  },
+  "island-finished-in-many": "{count, plural, one {In # project} other {In # projects}}",
+  "@island-finished-in-many": {
+    "description": "Dynamic Island: under \"5 sessions finished\", how many projects they are in when more than two."
+  },
+  "island-finished-ago": "{minutes, plural, =0 {now} other {# min}}",
+  "@island-finished-ago": {
+    "description": "Dynamic Island: at the end of a session's row on the card of several that finished, how long ago it did. Short."
+  },
   "island-agents": "{count, plural, one {# agent} other {# agents}}",
   "@island-agents": {
     "description": "Dynamic Island › list: its heading, how many sessions it knows of."
