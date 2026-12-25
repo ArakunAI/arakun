@@ -82,6 +82,14 @@ copy of it, rename it back, and start a version that can read it.
   session whose opener was deleted is listed like any other. While they work, the
   opener's row shows as working. The Chief tab still shows every one. Settings › Appearance ›
   Sessions an agent starts (Under its session, With the rest) turns this off.
+  With `--report`, the opener gets the session's last message (up to 4,000 bytes) as a
+  prompt each time one of its turns ends, or the error of one that failed; a turn that was
+  stopped is not reported. Reports that come while the opener works, asks something or
+  waits for its usage limit reach it together in its next turn.
+  With `--lean`, a Claude Code session goes without `Agent`, `Workflow`, `ScheduleWakeup`,
+  `AskUserQuestion`, `ReportFindings`, `ListAgents` and `ShareOnboardingGuide`: about 9,500
+  fewer tokens in every request. It can't start subagents, and asks in its reply instead of
+  on a card. The session stays lean when its agent starts again.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by

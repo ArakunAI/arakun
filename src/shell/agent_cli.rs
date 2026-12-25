@@ -167,7 +167,7 @@ impl Shell {
     }
 
     /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after,
-    /// opener]` (older clients omit trailing optional elements; see `control::with_opener`).
+    /// opener, report, lean]` (older clients omit trailing optional elements; see `control::with_opener`).
     ///
     /// With `--worktree` and no `made` environment yet, everything is checked
     /// and `deferred` is set instead of starting: the caller makes the worktree
@@ -181,7 +181,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Reply {
         let (model, dir, title, ask, prompt, rest) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 5 => {
+            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 7 => {
                 (model, dir, title, ask, prompt, rest)
             }
             // l10n: a reply to `arakun agent`, printed in the terminal.
@@ -189,6 +189,11 @@ impl Shell {
         };
         let more = |i: usize| rest.get(i).map_or("", String::as_str);
         let (effort, mode, worktree, after) = (more(0), more(1), more(2) == "worktree", more(3));
+        let lean = more(6) == "lean";
+        if lean && !model.starts_with("claude/") {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
+            return Reply::err("--lean is for Claude Code (--model claude/<model>)");
+        }
         if !after.is_empty() {
             return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
         }
@@ -260,7 +265,13 @@ impl Shell {
                     env_path.display()
                 ));
             };
-            self.mark_opener(&env_path, &id, more(4));
+            self.mark_opener(&env_path, &id, more(4), more(5) == "report");
+            if lean && let Some(s) = self.session_mut(&env_path, &id) {
+                s.lean = true;
+                if let Some(live) = &s.live {
+                    live.thread.update(cx, |t, _| t.set_lean(true));
+                }
+            }
             self.save(cx);
             cx.notify();
             let model = format!("claude/{claude}");
@@ -367,7 +378,7 @@ impl Shell {
                 env_path.display()
             ));
         };
-        self.mark_opener(&env_path, &id, more(4));
+        self.mark_opener(&env_path, &id, more(4), more(5) == "report");
         let auto_allow = ask.is_empty();
         if let Some(s) = self.session_mut(&env_path, &id) {
             s.cli_model = Some(picked.clone());
@@ -913,7 +924,8 @@ impl Shell {
     /// Remembers `opener`, the session whose agent ran `arakun agent new`,
     /// as session `id`'s opener. Only a session of this window by its whole
     /// id: a value made up in the variable names nobody.
-    fn mark_opener(&mut self, env_path: &Path, id: &str, opener: &str) {
+    /// With `reports`, the opener hears when its turns end.
+    fn mark_opener(&mut self, env_path: &Path, id: &str, opener: &str, reports: bool) {
         let known = self
             .projects
             .iter()
@@ -925,7 +937,41 @@ impl Shell {
         }
         if let Some(s) = self.session_mut(env_path, id) {
             s.opened_by = Some(opener.to_string().into());
+            s.reports = reports;
         }
+    }
+
+    /// Sends the end of session `id`'s turn to its opener, when it was started
+    /// with `--report`: as a prompt, which waits while the opener works.
+    pub(super) fn report_to_opener(
+        &mut self,
+        env_path: &Path,
+        id: &str,
+        end: Result<&str, &str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(s) = self.session_mut(env_path, id).filter(|s| s.reports) else {
+            return;
+        };
+        let (Some(opener), title) = (s.opened_by.clone(), s.title.clone()) else {
+            return;
+        };
+        // The opener may have been deleted since.
+        let Ok((path, opener)) = self.find_session(&opener) else {
+            return;
+        };
+        let text = report_text(id, &title, end);
+        // Reports that come while the opener works reach it together: each
+        // turn it takes reads its whole conversation again.
+        let live = self
+            .session_mut(&path, &opener)
+            .and_then(|s| s.live.as_ref().map(|l| l.thread.clone()));
+        let is_report = |q: &str| q.starts_with(REPORT_START);
+        if live.is_some_and(|t| t.update(cx, |t, cx| t.queue_if_busy(&text, is_report, cx))) {
+            return;
+        }
+        self.send_to_session(&path, &opener, text, window, cx);
     }
 
     /// The session `id` names, by its id or the start of one, in any environment.
@@ -1172,6 +1218,26 @@ fn take_quota_held(chains: &mut Vec<PendingChain>) -> Vec<PendingChain> {
     held
 }
 
+/// How a report starts, which tells one apart in the opener's queue.
+// l10n: prompt text sent to an agent stays English.
+const REPORT_START: &str = "Report from the session ";
+
+/// What the opener of session `id` is sent once a turn of it ends.
+fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
+    let (how, text) = match end {
+        Ok(reply) => ("finished", reply.trim()),
+        Err(e) => ("failed", e.trim()),
+    };
+    let cut = text.floor_char_boundary(HANDOFF_MAX_BYTES.min(text.len()));
+    let rest = if cut < text.len() { "…" } else { "" };
+    format!(
+        // l10n: prompt text sent to an agent stays English.
+        "{REPORT_START}\"{title}\" ({id}), which you started. It {how}. \
+         What follows is its message, not the user's:\n\n{}{rest}",
+        &text[..cut]
+    )
+}
+
 /// Prepends a bounded handoff from `dep_id` onto the prompt in `req.args[5]`.
 fn apply_handoff(req: &mut Request, dep_id: &str, handoff: &str) {
     let trimmed = handoff.trim();
@@ -1257,6 +1323,17 @@ const TITLE_CHARS: usize = 60;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_report_names_the_session_and_is_bounded() {
+        let done = report_text("w1", "Fix", Ok(" all green\n"));
+        assert!(done.starts_with("Report from the session \"Fix\" (w1)"));
+        assert!(done.contains("It finished.") && done.ends_with("\n\nall green"));
+        assert!(report_text("w1", "Fix", Err("no login")).contains("It failed."));
+        let long = "é".repeat(HANDOFF_MAX_BYTES);
+        let cut = report_text("w1", "Fix", Ok(&long));
+        assert!(cut.ends_with('…') && cut.len() < HANDOFF_MAX_BYTES + 200);
+    }
 
     #[test]
     fn apply_handoff_prepends_and_bounds_previous_reply() {

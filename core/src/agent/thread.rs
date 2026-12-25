@@ -1060,6 +1060,8 @@ pub struct Thread {
     /// The Arakun session this thread runs, given to the agent as
     /// [`super::SESSION_VAR`].
     arakun_id: Option<String>,
+    /// Claude goes without the tools in [`LEAN_WITHOUT`].
+    lean: bool,
     session_id: Option<String>,
     agent_title: Option<String>,
     caps: Caps,
@@ -1228,6 +1230,18 @@ fn starting_line(kind: AgentKind) -> SharedString {
 fn summarize(text: &str) -> String {
     attach::title(text, 80)
 }
+
+/// Claude Code's tools a lean session goes without. Their descriptions were 9,500 of
+/// the 24,000 tokens a session loads before its first message (Claude Code 2.1.354).
+const LEAN_WITHOUT: [&str; 7] = [
+    "Agent",
+    "AskUserQuestion",
+    "ListAgents",
+    "ReportFindings",
+    "ScheduleWakeup",
+    "ShareOnboardingGuide",
+    "Workflow",
+];
 
 /// The settings Arakun lays over Claude Code's own for a session in `cwd`.
 fn claude_settings(cwd: &Path) -> Value {
@@ -1736,6 +1750,7 @@ impl Thread {
             conn: None,
             lease: None,
             arakun_id: None,
+            lean: false,
             agent_title: None,
             caps: Caps::default(),
             auth_hint: None,
@@ -2724,7 +2739,10 @@ impl Thread {
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
-                "claudeCode": {"options": {"settings": claude_settings(&self.cwd)}},
+                "claudeCode": {"options": {
+                    "settings": claude_settings(&self.cwd),
+                    "disallowedTools": if self.lean { &LEAN_WITHOUT[..] } else { &[] },
+                }},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -4161,6 +4179,34 @@ impl Thread {
         }
     }
 
+    /// Queues a prompt that isn't the user's when the agent can't take it now,
+    /// added to the queued one `joins` picks so it reads both in one turn. Unlike
+    /// [`Self::send`] it leaves an open question and the wait for a usage limit
+    /// alone. False when it can go now, or a server keeps the queue.
+    pub fn queue_if_busy(
+        &mut self,
+        text: &str,
+        joins: impl Fn(&str) -> bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.remote {
+            return false;
+        }
+        let busy = self.queue_paused
+            || self.limit_due.is_some()
+            || matches!(
+                self.status,
+                ThreadStatus::Working | ThreadStatus::NeedsInput
+            );
+        match self.queue.iter_mut().find(|q| joins(q)) {
+            Some(waiting) => *waiting = format!("{waiting}\n\n{text}"),
+            None if busy => self.queue.push(text.into()),
+            None => return false,
+        }
+        self.meta_changed(cx);
+        true
+    }
+
     fn drain_queue(&mut self, cx: &mut Context<Self>) {
         // A prompt sent before the limit resets would only hit it again.
         if self.status != ThreadStatus::Idle || self.applying_config || self.limit_due.is_some() {
@@ -4679,6 +4725,12 @@ impl Thread {
     /// from it can say which session opened the new one.
     pub fn set_arakun_id(&mut self, id: &str) {
         self.arakun_id = Some(id.to_string());
+    }
+
+    /// Whether the next agent process goes without the tools a worker rarely
+    /// needs. The same on every start, or the agent's prompt cache is lost.
+    pub fn set_lean(&mut self, on: bool) {
+        self.lean = on;
     }
 
     /// Picks the agent's first reject option, or answers "cancelled" if it offered none.
@@ -7828,6 +7880,25 @@ mod tests {
                 t.cancel(cx);
                 assert!(t.limit_due().is_none());
                 assert!(t.queue_paused);
+            });
+
+            // Reports of other sessions wait with it, in one prompt.
+            thread.update(cx, |t, cx| {
+                let report = |q: &str| q.starts_with("report");
+                t.status = ThreadStatus::Idle;
+                (t.queue, t.queue_paused) = (Vec::new(), false);
+                assert!(!t.queue_if_busy("report 0", report, cx), "it can go now");
+                for busy in [ThreadStatus::NeedsInput, ThreadStatus::Working] {
+                    t.status = busy;
+                    assert!(t.queue_if_busy("report 0", report, cx));
+                    t.queue.clear();
+                }
+                t.finish_turn(hit(), cx);
+                assert!(t.queue_if_busy("report 1", report, cx));
+                assert!(t.queue_if_busy("report 2", report, cx));
+                assert_eq!(t.queue, q(&["report 1\n\nreport 2"]));
+                assert!(t.limit_due().is_some(), "only the user ends the wait");
+                t.queue.clear();
             });
 
             // A message of the user's goes instead, and starts the count over.

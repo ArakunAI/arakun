@@ -548,6 +548,12 @@ pub struct SessionState {
     /// The session whose agent started it with `arakun agent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
+    /// Its opener gets its last message when a turn ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reports: bool,
+    /// Its Claude goes without the tools a worker rarely needs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lean: bool,
     /// The line its sidebar row shows under the title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headline: Option<String>,
@@ -1368,6 +1374,8 @@ pub fn snapshot_with(
                                     settled_at: s.settled_at,
                                     unread: s.unread,
                                     opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
+                                    reports: s.reports,
+                                    lean: s.lean,
                                     headline: s.headline.as_ref().map(|h| h.to_string()),
                                 })
                                 .collect(),
@@ -1589,6 +1597,8 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.settled_at = s.settled_at;
                             session.unread = s.unread;
                             session.opened_by = s.opened_by.map(Into::into);
+                            session.reports = s.reports;
+                            session.lean = s.lean;
                             session.headline = s.headline.map(Into::into);
                             session.status = Status::Idle;
                             session
@@ -2427,12 +2437,15 @@ mod tests {
         ));
         let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
         worker.opened_by = Some("chief".into());
+        (worker.reports, worker.lean) = (true, true);
         env.sessions.push(worker);
         let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
         let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
         let sessions = &projects[0].environments[0].sessions;
         assert_eq!(sessions[0].opened_by, None);
         assert_eq!(sessions[1].opened_by.as_deref(), Some("chief"));
+        assert!(sessions[1].reports && !sessions[0].reports);
+        assert!(sessions[1].lean && !sessions[0].lean);
         // A session nobody opened writes nothing, as older files have.
         let old: SessionState =
             serde_json::from_str(r#"{"id":"s1","title":"T","agent":"claude","updated":1}"#)

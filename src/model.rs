@@ -321,6 +321,10 @@ pub struct Session {
     /// The session whose agent started this one with `arakun agent`: its
     /// opener, which watches it.
     pub opened_by: Option<SharedString>,
+    /// Its opener gets its last message when a turn ends (`--report`).
+    pub reports: bool,
+    /// Its Claude goes without the tools a worker rarely needs (`--lean`).
+    pub lean: bool,
     /// Where it sits under its opener, worked out on each draw
     /// (`Shell::sync_families`); `None` while it has none in the list or
     /// the sidebar lists such sessions like the rest.
@@ -377,6 +381,8 @@ impl Session {
             settled_at: 0,
             unread: false,
             opened_by: None,
+            reports: false,
+            lean: false,
             nest: None,
             headline: None,
             headline_job: None,

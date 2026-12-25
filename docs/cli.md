@@ -181,8 +181,8 @@ Usage:
                                and Content Signals
   arakun agent start [--agent <agent>] [--headless | --server] [--model <id>]
                      [--effort <level>] [--dir <dir>] [--worktree]
-                     [--after <id>] [--title <text>] [<flags of new or run>]
-                     <prompt…>
+                     [--after <id>] [--report] [--lean] [--title <text>]
+                     [<flags of new or run>] <prompt…>
                                start an agent and print its id. Without
                                --headless or --server it starts in the window,
                                listed in the sidebar, and takes the flags of
@@ -192,15 +192,21 @@ Usage:
                                token cost until <id> finishes and then starts
                                with its final summary (cancelled if <id> fails;
                                a Claude one is held while its 5-hour limit is at
-                               90%+). --headless starts it in a process of its
+                               90%+); --report sends its last message to the
+                               session that ran the command each time a turn of
+                               it ends, so there is no need to wait; --lean
+                               starts Claude Code without its tools for
+                               subagents, workflows, wake-ups and question
+                               cards, which saves about 9,500 tokens in each
+                               request. --headless starts it in a process of its
                                own that goes on with arakun closed (workers-ai
                                only) and takes the flags of agent run. --server
                                starts it on the arakun server running on this
                                machine, with any agent the server runs (arakun
                                server new)
   arakun agent new [--model <provider/model>] [--effort <level>] [--mode <id>]
-                   [--dir <dir>] [--worktree] [--after <id>] [--title <text>]
-                   [--ask] <prompt…>
+                   [--dir <dir>] [--worktree] [--after <id>] [--report] [--lean]
+                   [--title <text>] [--ask] <prompt…>
                                agent start in the window, the agent picked by
                                the model: OpenCode, arakun's own Workers AI
                                agent for a workers-ai/@cf/… model, or Claude
@@ -209,9 +215,13 @@ Usage:
                                --worktree creates a fresh git worktree for the
                                session; --after <id> queues it to start after
                                <id> finishes (paused automatically if Claude's
-                               5-hour limit is at 90%+); it allows its own tool
-                               calls unless --ask (Claude Code always asks in
-                               the window)
+                               5-hour limit is at 90%+); --report sends its last
+                               message to the session that ran the command each
+                               time a turn of it ends; --lean leaves out Claude
+                               Code's tools for subagents, workflows, wake-ups
+                               and question cards; it allows its own tool calls
+                               unless --ask (Claude Code always asks in the
+                               window)
   arakun agent ls [--all] [--working] [-n N]
                                list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude
