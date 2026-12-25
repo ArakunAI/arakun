@@ -108,9 +108,10 @@ pull request. Build as CI does, without the browser: `--no-default-features --fe
 tools/rustfmt.sh --check
 cargo clippy --locked --all-targets --no-default-features --features extras -- -D warnings
 cargo test --locked --no-default-features --features extras <module>   # only the modules you touched
-# the Canvas tab (src/canvas*, the `canvas` feature) or crates/lienzo changed
-cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
+# the Canvas tab (src/canvas*, crates/canvas, the `canvas` feature) or crates/lienzo changed
+cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p arakun-canvas -p lienzo -- -D warnings
 cargo test --locked -p lienzo
+cargo test --locked -p arakun-canvas
 cargo test --locked --no-default-features --features canvas --bin arakun canvas
 # cloud/ or mobile/dist changed
 (cd cloud && npm ci && npm run check)

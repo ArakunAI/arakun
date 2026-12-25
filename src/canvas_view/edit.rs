@@ -24,13 +24,13 @@ use gpui::{
 use serde_json::{Value, json};
 
 use super::{CanvasView, guides, side};
-use crate::canvas::model::{self as cm, Op};
-use crate::canvas::oplog::Shown;
-use crate::canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Type, Typography as _};
+use arakun_canvas::model::{self as cm, Op};
+use arakun_canvas::oplog::Shown;
+use arakun_canvas::{Canvas, Document, Frame, Page, client, lazy, live};
 
 /// A frame made with New frame or pasted HTML.
 const NEW_FRAME: (f64, f64) = (1440., 1024.);
@@ -1285,7 +1285,7 @@ impl CanvasView {
             return;
         };
         let (mx, my) = self.screen_middle();
-        let (w, h) = crate::canvas::scene::NEW_SIZE;
+        let (w, h) = arakun_canvas::scene::NEW_SIZE;
         let id = cm::new_id();
         let n = self
             .canvas
@@ -1301,7 +1301,7 @@ impl CanvasView {
             w,
             h,
             z: None,
-            scene: crate::canvas::scene::TEMPLATE.to_string(),
+            scene: arakun_canvas::scene::TEMPLATE.to_string(),
         };
         if self.commit(vec![op], cx) {
             self.selection = vec![id];

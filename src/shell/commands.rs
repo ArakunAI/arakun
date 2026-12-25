@@ -1037,8 +1037,8 @@ fn canvas_at(
         }
         return Ok(None);
     };
-    let base = crate::canvas::client::base_url();
-    let canvas = crate::canvas::client::canvas_in(&canvas, &base)
+    let base = arakun_canvas::client::base_url();
+    let canvas = arakun_canvas::client::canvas_in(&canvas, &base)
         .map(str::to_string)
         .unwrap_or(canvas);
     if canvas.is_empty() || canvas.contains(['/', ' ']) {
@@ -1731,7 +1731,7 @@ mod tests {
                 frame: Some("f3".into()),
             })))
         );
-        let link = format!("{}/cv1", crate::canvas::client::base_url());
+        let link = format!("{}/cv1", arakun_canvas::client::base_url());
         assert_eq!(
             build("open-canvas", &[("canvas", &link), ("page", "p2")]),
             Ok(Act::OpenCanvas(Some(CanvasAt {

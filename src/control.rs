@@ -564,8 +564,8 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     // `arakun canvas ls|show|edit|…` talks to the canvas server, not the window;
     // `arakun canvas <source>` still opens the tab below.
     #[cfg(feature = "canvas")]
-    if first == "canvas" && crate::canvas::cli::handles(&args[1..]) {
-        return Cli::Exit(crate::canvas::cli::run(&args[1..]));
+    if first == "canvas" && arakun_canvas::cli::handles(&args[1..]) {
+        return Cli::Exit(arakun_canvas::cli::run(&args[1..]));
     }
     if first == "artifact" {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));

@@ -22,13 +22,13 @@ use gpui::{
 use lienzo::embed::{NodeBoxes, NodeRef, Quad};
 
 use super::{CanvasView, Done};
-use crate::canvas::Frame;
-use crate::canvas::element::{self, Nudge, Row, Session, Up};
-use crate::canvas::model::Op;
-use crate::canvas::raster::{self, Raster};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::Frame;
+use arakun_canvas::element::{self, Nudge, Row, Session, Up};
+use arakun_canvas::model::Op;
+use arakun_canvas::raster::{self, Raster};
 
 /// Screen pixels a marquee must cover to count; less is a click on nothing.
 const MARQUEE_SLOP: f32 = 3.;

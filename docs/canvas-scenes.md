@@ -1,7 +1,7 @@
 # Canvas scene frames: the script reference
 
 A scene frame of the Canvas tab (`docs/canvas.md`) holds a Rhai script instead of
-HTML. The Canvas tab plays it with the engine in `src/canvas/scene_engine`, and
+HTML. The Canvas tab plays it with the engine in `crates/canvas/src/scene_engine`, and
 `arakun canvas guide scene` has a short start.
 
 Scripts are [Rhai](https://rhai.rs). Numbers can be written as `4` or `4.0`;

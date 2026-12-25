@@ -500,6 +500,7 @@ fn clickable_elements_have_a_role() {
     let mut paths = Vec::new();
     sources(&root.join("src"), &mut paths);
     sources(&root.join("core/src"), &mut paths);
+    sources(&root.join("crates/canvas/src"), &mut paths);
     paths.sort();
     let files: Vec<(String, String)> = paths
         .iter()

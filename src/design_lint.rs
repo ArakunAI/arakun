@@ -564,6 +564,7 @@ fn views_use_the_design_system() {
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
     sources(&root.join("core/src"), &mut files);
+    sources(&root.join("crates/canvas/src"), &mut files);
     files.sort();
     let mut report = Vec::new();
     for file in files {
@@ -631,6 +632,7 @@ fn spacing_stays_on_the_scale() {
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
     sources(&root.join("core/src"), &mut files);
+    sources(&root.join("crates/canvas/src"), &mut files);
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for file in files {
         let rel = file

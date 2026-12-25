@@ -37,8 +37,8 @@ canvas="$(cd "$canvas" && pwd)"
 
 echo "== engine: $canvas"
 (cd "$root" && CANVAS_BENCH="$canvas" ${CARGO:-cargo} test --profile release-local --locked \
-  --no-default-features --features canvas --bin arakun -- --ignored --exact --nocapture \
-  --test-threads 1 canvas::raster::tests::open_bench canvas::element::tests::edit_bench)
+  -p arakun-canvas --lib -- --ignored --exact --nocapture \
+  --test-threads 1 raster::tests::open_bench element::tests::edit_bench)
 
 if [[ -n "$app" ]]; then
   echo "== app: $app"

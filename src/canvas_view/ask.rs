@@ -10,12 +10,12 @@ use gpui::{
 };
 
 use super::{CanvasEvent, CanvasView};
-use crate::canvas::raster::Raster;
-use crate::canvas::{ask, element};
 use crate::input::{self, TextInput};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::raster::Raster;
+use arakun_canvas::{ask, element};
 
 /// Frames at most this wide are phone designs.
 const PHONE_MAX_W: u32 = 600;
@@ -130,7 +130,7 @@ impl CanvasView {
             .filter_map(|id| page.frames.iter().find(|f| &f.id == id))
             .collect();
         let first = picked.first()?;
-        let rects = |frames: &mut dyn Iterator<Item = &crate::canvas::Frame>| -> Vec<_> {
+        let rects = |frames: &mut dyn Iterator<Item = &arakun_canvas::Frame>| -> Vec<_> {
             frames.map(|f| (f.x, f.y, f.w as f32, f.h as f32)).collect()
         };
         let frames: Vec<_> = picked
@@ -369,7 +369,7 @@ mod tests {
         let page = |bg: &str| {
             let html =
                 format!("<body style='margin:0;background:{bg}'><p style='color:#888'>Hi</p>");
-            let first = crate::canvas::raster::rasterize(&html, 300, 200, None, 1., 0.);
+            let first = arakun_canvas::raster::rasterize(&html, 300, 200, None, 1., 0.);
             dark(&first.raster)
         };
         assert_eq!(page("#101014"), Some(true));

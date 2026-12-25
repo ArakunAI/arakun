@@ -203,9 +203,10 @@ cargo test --locked --no-default-features --features extras
 # server/ or core/ changed
 cargo clippy --locked -p arakun-server -- -D warnings
 
-# the Canvas tab (src/canvas*, the `canvas` feature) or lienzo (crates/lienzo)
-cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo -- -D warnings
+# the Canvas tab (src/canvas*, crates/canvas, the `canvas` feature) or lienzo (crates/lienzo)
+cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p arakun-canvas -p lienzo -- -D warnings
 cargo test --locked -p lienzo
+cargo test --locked -p arakun-canvas
 cargo test --locked --no-default-features --features canvas --bin arakun canvas
 
 # Cargo.toml, Cargo.lock or deny.toml changed (tools/setup-dev.sh --ci-tools)

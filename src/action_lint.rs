@@ -118,6 +118,7 @@ fn clicks_run_actions() {
     let mut paths = Vec::new();
     sources(&root.join("src"), &mut paths);
     sources(&root.join("core/src"), &mut paths);
+    sources(&root.join("crates/canvas/src"), &mut paths);
     paths.sort();
     let mut found: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for p in paths.iter().filter(|p| !p.ends_with("action_lint.rs")) {

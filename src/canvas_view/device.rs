@@ -16,11 +16,11 @@ use gpui::{
 
 use super::side::EDGE;
 use super::{CanvasView, ZOOM_MAX, ZOOM_MIN, present};
-use crate::canvas::model::Op;
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::model::Op;
 
 /// The devices a frame can be sized to, upright: (width, height).
 pub(super) const DEVICES: [(u32, u32); 4] = [(1440, 900), (1280, 800), (834, 1194), (390, 844)];
@@ -150,7 +150,7 @@ fn small_field(
 
 impl CanvasView {
     /// The selected frame, when one is.
-    fn device_frame(&self) -> Option<&crate::canvas::Frame> {
+    fn device_frame(&self) -> Option<&arakun_canvas::Frame> {
         let [id] = self.selection.as_slice() else {
             return None;
         };
@@ -556,7 +556,7 @@ impl CanvasView {
 
     /// The frame drawn small with the part on the stage outlined; a press or drag puts
     /// that point in the middle of the stage.
-    fn device_map(&self, f: &crate::canvas::Frame, cx: &mut Context<Self>) -> gpui::Div {
+    fn device_map(&self, f: &arakun_canvas::Frame, cx: &mut Context<Self>) -> gpui::Div {
         let (fw, fh) = (f.w.max(1) as f32, f.h.max(1) as f32);
         let s = (MAP_W / fw).min(MAP_H / fh);
         let (mw, mh) = (fw * s, fh * s);

@@ -155,6 +155,7 @@ fn the_interface_says_one_word_per_thing() {
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
     sources(&root.join("core/src"), &mut files);
+    sources(&root.join("crates/canvas/src"), &mut files);
     files.sort();
     let mut report = Vec::new();
     for file in files {

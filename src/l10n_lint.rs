@@ -32,8 +32,8 @@ const EXEMPT: &[&str] = &[
     "core/src/cli.rs",
     "src/control.rs",
     "src/artifacts/cli.rs",
-    "src/canvas/cli.rs",
-    "src/canvas/cli/",
+    "crates/canvas/src/cli.rs",
+    "crates/canvas/src/cli/",
     "src/dev.rs",
     "src/linear/cli.rs",
     // `arakun agent`: its commands and host, and the policy's verdicts, which
@@ -43,11 +43,11 @@ const EXEMPT: &[&str] = &[
     // What `arakun canvas` and its agent read: the canvas server's errors and
     // the model that mirrors its checks, selectors, loaders, and the scene
     // script's errors beside Rhai's own.
-    "src/canvas/client.rs",
-    "src/canvas/load.rs",
-    "src/canvas/model.rs",
-    "src/canvas/query.rs",
-    "src/canvas/scene_engine/script.rs",
+    "crates/canvas/src/client.rs",
+    "crates/canvas/src/load.rs",
+    "crates/canvas/src/model.rs",
+    "crates/canvas/src/query.rs",
+    "crates/canvas/src/scene_engine/script.rs",
     "src/doctor.rs",
     // `arakun shrink` and `arakun mem scripts`, which agents run.
     "src/shrink.rs",
@@ -427,6 +427,7 @@ fn interface_text_goes_through_t() {
     let mut paths: Vec<PathBuf> = Vec::new();
     sources(&root.join("src"), &mut paths);
     sources(&root.join("core/src"), &mut paths);
+    sources(&root.join("crates/canvas/src"), &mut paths);
     paths.sort();
     let mut found: BTreeMap<String, Vec<(usize, String)>> = BTreeMap::new();
     for path in &paths {

@@ -16,10 +16,10 @@ use serde_json::Value;
 
 use super::CanvasView;
 use super::inspect::swatch_of;
-use crate::canvas::{client, props};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::{client, props};
 
 /// How many rows the list shows before it scrolls; the half says there is more.
 const ROWS: f32 = 6.5;

@@ -29,17 +29,15 @@ base64.workspace = true
 # UI zoom wraps gpui's platform window (src/ui_zoom.rs); these name types in its traits
 raw-window-handle.workspace = true
 smallvec = "1"
-# the Canvas tab (src/canvas): design frames' HTML drawn natively, without a browser
-# (crates/lienzo; only a build with the `canvas` feature has it)
+# the Canvas tab (src/canvas_view.rs): its engine and commands (crates/canvas), and what
+# draws its design frames' HTML natively, without a browser (crates/lienzo). Only a build
+# with the `canvas` feature has them.
+arakun-canvas = { path = "crates/canvas", optional = true }
 # without its `turbojpeg` feature: releases link no system JPEG library
 lienzo = { path = "crates/lienzo", optional = true, default-features = false }
-# the Canvas tab's scene frames (src/canvas/scene_engine): Rhai scripts, as the
-# widgets have them (core/Cargo.toml), rasterized with exact coverage and labels
-# drawn from glyph outlines. lienzo already pulls tiny-skia and skrifa in.
-rhai = { workspace = true, optional = true }
+# a scene frame's pixels, on their way to an image
 tiny-skia = { workspace = true, optional = true }
-skrifa = { workspace = true, optional = true }
-# its renders run on a pool of their own, below the UI thread (gpui already pulls it in)
+# only a part of the `coderlabs` feature takes it (gpui already pulls it in)
 rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
 calamine = { version = "0.39", features = ["dates"] }
@@ -110,7 +108,7 @@ required-features = ["browser"]
 # Canvas tab's frames and is only built with the `canvas` feature; name it with
 # `-p lienzo` too.
 [workspace]
-members = ["core", "server", "crates/lienzo"]
+members = ["core", "server", "crates/canvas", "crates/lienzo"]
 default-members = [".", "core"]
 
 # What more than one package depends on, written once so all resolve to the same
@@ -216,10 +214,10 @@ team = []
 # CoderLabs/owner-only parts (Lab, site analytics, X log, CoderSpace tasks, OKC, voice call,
 # meeting recorder, the borrowed Claude seat). Not in the public build.
 coderlabs = ["arakun-core/coderlabs", "dep:rayon"]
-# The Canvas tab and `arakun canvas` (src/canvas, src/canvas_view.rs): design frames
+# The Canvas tab and `arakun canvas` (crates/canvas, src/canvas_view.rs): design frames
 # drawn by lienzo, on the canvas backend (cloud/canvas). In `shipped`; the backend only
 # lets in the accounts it is told to, and the tab says so to the rest.
-canvas = ["dep:lienzo", "dep:rhai", "dep:tiny-skia", "dep:skrifa", "dep:rayon"]
+canvas = ["dep:arakun-canvas", "dep:lienzo", "dep:tiny-skia"]
 
 # Thin LTO and one codegen unit let the compiler inline across crates (GPUI, the
 # terminal, the parsers), which the app's hot paths cross every frame. Release builds

@@ -205,7 +205,7 @@ jobs:
       # The Canvas tab (the `canvas` feature, in `shipped`) and lienzo
       # (crates/lienzo), which only it takes and is not a default member.
       - name: cargo clippy (canvas)
-        run: cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p lienzo --config "$CI_CARGO_CONFIG" -- -D warnings
+        run: cargo clippy --locked --all-targets --no-default-features --features arakun/canvas -p arakun -p arakun-canvas -p lienzo --config "$CI_CARGO_CONFIG" -- -D warnings
 
       # The app takes lienzo without its `turbojpeg` feature (no system library to
       # link on macOS and Windows, none to install on Linux); the step above builds it
@@ -337,9 +337,9 @@ jobs:
       - name: cargo nextest (lienzo)
         run: cargo nextest run --profile ci-lienzo --locked -p lienzo --config "$CI_CARGO_CONFIG"
 
-      # The Canvas tab's modules, which only the `canvas` feature builds.
+      # The Canvas engine (crates/canvas) and the tab's modules, which only the `canvas` feature builds.
       - name: cargo nextest (canvas)
-        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features arakun/canvas -p arakun -p arakun-canvas --config "$CI_CARGO_CONFIG" -E 'package(arakun-canvas) | test(canvas)'
 
       # Test history, failures, flaky tests and durations in Depot. Also when a
       # test failed: those are the reports that matter most.
@@ -503,11 +503,11 @@ jobs:
         shell: bash
         run: cargo nextest run --profile ci-lienzo --locked -p lienzo --no-default-features --config "$CI_CARGO_CONFIG"
 
-      # The Canvas tab's modules, with only the `canvas` feature.
+      # The Canvas engine (crates/canvas) and the tab's modules, with only the `canvas` feature.
       - name: cargo nextest (canvas)
         if: ${{ !cancelled() }}
         shell: bash
-        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features canvas --bin arakun --config "$CI_CARGO_CONFIG" canvas
+        run: cargo nextest run --profile ci-canvas --locked --no-default-features --features arakun/canvas -p arakun -p arakun-canvas --config "$CI_CARGO_CONFIG" -E 'package(arakun-canvas) | test(canvas)'
 
       # Test history, failures, flaky tests and durations in Depot. Also when a
       # test failed: those are the reports that matter most.

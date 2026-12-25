@@ -18,13 +18,13 @@ use std::time::Instant;
 use futures::channel::mpsc;
 use gpui::{Bounds, Pixels, RenderImage, SharedString, TextAlign, TextRun, Window, point, px};
 
-use crate::canvas::Frame;
-use crate::canvas::scene::Prepared;
-use crate::canvas::scene_engine::colors::Rgb;
-use crate::canvas::scene_engine::raster::Frames;
 use crate::t;
 use crate::theme;
 use crate::ui;
+use arakun_canvas::Frame;
+use arakun_canvas::scene::Prepared;
+use arakun_canvas::scene_engine::colors::Rgb;
+use arakun_canvas::scene_engine::raster::Frames;
 
 /// Frames smaller than this on screen (their longest side, in screen pixels) hold still.
 const TINY_PX: f32 = 48.;
@@ -728,7 +728,7 @@ mod tests {
         slot.lock().unwrap().want = Some(want(1, 0.5, true));
         tx.send(Job::Load {
             rev: 1,
-            source: Arc::from(crate::canvas::scene::TEMPLATE),
+            source: Arc::from(arakun_canvas::scene::TEMPLATE),
         })
         .unwrap();
         match wait(&mut rx) {
@@ -772,7 +772,7 @@ mod tests {
     fn players_follow_answers_and_drop_old_images() {
         let (done, _rx) = mpsc::unbounded();
         let mut players = Players::new(done);
-        let src: Arc<str> = Arc::from(crate::canvas::scene::TEMPLATE);
+        let src: Arc<str> = Arc::from(arakun_canvas::scene::TEMPLATE);
         let rev = players.player("f", &src).rev;
         assert!(players.land(Done::Loaded {
             id: "f".into(),
@@ -795,7 +795,7 @@ mod tests {
             pixels: 4,
         }));
         // the same text in a new Arc is the same source; new text is a new revision
-        let same: Arc<str> = Arc::from(crate::canvas::scene::TEMPLATE);
+        let same: Arc<str> = Arc::from(arakun_canvas::scene::TEMPLATE);
         assert_eq!(players.player("f", &same).rev, rev);
         let next: Arc<str> = Arc::from("let x = ;");
         let rev2 = players.player("f", &next).rev;

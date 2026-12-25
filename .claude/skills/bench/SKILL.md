@@ -94,7 +94,7 @@ for the animation to end.
 
 ## Perf: the Canvas tab on a large canvas
 
-A change to the Canvas tab (`src/canvas_view*`, `src/canvas`) or to lienzo shows what it
+A change to the Canvas tab (`src/canvas_view*`, `crates/canvas`) or to lienzo shows what it
 does to the largest canvases, against the tab's budget: an edit repainted in 16 ms, and
 120 frames a second while the plane moves.
 
@@ -109,9 +109,9 @@ It runs plain `cargo`; `CARGO=<command>` runs another one in its place.
   and share cards, with photos) to `target/bench/canvas-300`. `--canvas` takes a real one
   (a folder with `canvas.json`).
 - The engine half is two ignored tests in a `release-local` build, on the app's own
-  code: `open_bench` (`src/canvas/raster.rs`) renders every frame of the largest page at
+  code: `open_bench` (`crates/canvas/src/raster.rs`) renders every frame of the largest page at
   once on the tab's pool, at 1x and 2x, and says when the first, half and all of them
-  were ready; `edit_bench` (`src/canvas/element.rs`) makes color, text and padding edits
+  were ready; `edit_bench` (`crates/canvas/src/element.rs`) makes color, text and padding edits
   on 30 frames spread over the canvas and gives layout plus repaint against 16 ms.
 - With `--app` it runs the `canvas` scenario of `bench.py perf` (long-only, so
   `--only canvas`; `--runs` times): opens the canvas in a test Arakun, waits until no

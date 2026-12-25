@@ -30,8 +30,6 @@ mod branch_history;
 mod branches;
 mod branches_view;
 #[cfg(feature = "canvas")]
-mod canvas;
-#[cfg(feature = "canvas")]
 mod canvas_view;
 #[cfg(feature = "chief")]
 mod chief;
@@ -209,6 +207,15 @@ fn main() {
         github_read_only: github::pr::READ_ONLY,
         idle_for: idle::idle_for,
         secret_mcp: secret_mcp::command,
+    });
+    #[cfg(feature = "canvas")]
+    arakun_canvas::host::set(arakun_canvas::host::Host {
+        user_agent: http::USER_AGENT,
+        app_running: control::app_running,
+        send: control::send,
+        session: arakun_teams::canvas_session,
+        doop_host: doop::DEFAULT_HOST,
+        doop_signed_in: || doop::sessions().into_iter().map(|s| s.host).collect(),
     });
     browser::handle_subprocess();
     if control::run_cli() {

@@ -63,13 +63,13 @@ mod side;
 mod tokens;
 mod zoom;
 
-use crate::canvas::exact::{self, Exact};
-use crate::canvas::raster::{self, Player, Raster};
-use crate::canvas::sharp::{self, Sharp};
-use crate::canvas::{Canvas, Document, load};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::exact::{self, Exact};
+use arakun_canvas::raster::{self, Player, Raster};
+use arakun_canvas::sharp::{self, Sharp};
+use arakun_canvas::{Canvas, Document, load};
 
 /// Animated frames repainting at once (a third of the cores, 2 to 8): each tick also spreads over the pool, and a cap
 /// keeps the UI thread's share of the machine while many animations are on screen (the
@@ -754,8 +754,8 @@ impl CanvasView {
     /// thread and shows it.
     pub fn open(&mut self, source: String, cx: &mut Context<Self>) {
         // a canvas on the backend (`https://canvas.arakun.ai/<id>`) opens live
-        let backend = crate::canvas::client::base_url();
-        if let Some(id) = crate::canvas::client::canvas_in(&source, &backend) {
+        let backend = arakun_canvas::client::base_url();
+        if let Some(id) = arakun_canvas::client::canvas_in(&source, &backend) {
             return self.open_remote(id.to_string(), cx);
         }
         self.close_remote();
@@ -3427,7 +3427,7 @@ mod tests {
         let exact = Done::Exact {
             canvas: 1,
             key: sharp::FrameKey::of(
-                &crate::canvas::Frame::new("a".into(), "a".into(), 0., 0., 10, 10, "".into()),
+                &arakun_canvas::Frame::new("a".into(), "a".into(), 0., 0., 10, 10, "".into()),
                 None,
             ),
             scale: 1.,

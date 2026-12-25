@@ -19,10 +19,10 @@ use gpui::{
 
 use super::CanvasView;
 use super::edit::{Home, ago, now_ms};
-use crate::canvas::{client, cover, raster};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, Type};
+use arakun_canvas::{client, cover, raster};
 
 /// Page covers in the strip; more pages show as a "+N" chip at its end.
 const MAX_PAGES: usize = 8;
