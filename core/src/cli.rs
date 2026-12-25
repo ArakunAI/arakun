@@ -536,6 +536,10 @@ pub const COMMANDS: &[Command] = &[
 const COLUMN: usize = 31;
 const WIDTH: usize = 80;
 
+pub fn is_help(arg: &str) -> bool {
+    matches!(arg, "-h" | "--help")
+}
+
 /// The rows `--help` after `name` prints: its own and those of the words it
 /// starts. `None` when no command is called that.
 pub fn rows(name: &str) -> Option<Vec<&'static Command>> {
