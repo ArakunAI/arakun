@@ -8635,6 +8635,30 @@
   "@settings-row-recaps-keywords": {
     "description": "Settings search: more words that find Recap when you come back, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-swarm-at-once-title": "Workers at once",
+  "@settings-row-swarm-at-once-title": {
+    "description": "Settings › General › Agents: the name of a setting. A number picked beside it, such as 4, follows it. A worker is a session that an agent's session, its captain, started; together they are a swarm."
+  },
+  "settings-row-swarm-at-once-description": "The sessions an agent starts with arakun agent are the workers of its swarm. This many of them work at the same time. A start past that waits in line until a worker's turn ends.",
+  "@settings-row-swarm-at-once-description": {
+    "description": "Settings › General › Agents: the help text under Workers at once. \"This many\" is the number picked beside it. `arakun agent` is a command: keep it as it is."
+  },
+  "settings-row-swarm-at-once-keywords": "swarm captain workers parallel same time limit queue line arakun agent",
+  "@settings-row-swarm-at-once-keywords": {
+    "description": "Settings search: more words that find Workers at once, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-swarm-in-all-title": "Workers in a swarm",
+  "@settings-row-swarm-in-all-title": {
+    "description": "Settings › General › Agents: the name of a setting. A number picked beside it, such as 24, follows it. A swarm is one session, its captain, and the sessions it started, its workers."
+  },
+  "settings-row-swarm-in-all-description": "A swarm lists this many workers at most. A start past that is refused until you archive finished workers or pick a higher number.",
+  "@settings-row-swarm-in-all-description": {
+    "description": "Settings › General › Agents: the help text under Workers in a swarm. \"This many\" is the number picked beside it."
+  },
+  "settings-row-swarm-in-all-keywords": "swarm captain workers most total limit archive arakun agent",
+  "@settings-row-swarm-in-all-keywords": {
+    "description": "Settings search: more words that find Workers in a swarm, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-row-auto-update-title": "Update automatically",
   "@settings-row-auto-update-title": {
     "description": "Settings › General › Updates: the name of a setting."

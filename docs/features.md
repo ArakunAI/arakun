@@ -100,6 +100,26 @@ copy of it, rename it back, and start a version that can read it.
   reports is told with its first prompt who started it and that its last message is all
   that session sees. A session on a server or in a sandboxed project can't lead yet: its
   agent can't run `arakun agent` there.
+  A swarm is counted from its first opener down, the workers its workers start too,
+  whether or not that session was told to lead. At most 4 of its workers work or wait on
+  an answer at once. A start past that prints `queued  q3  waiting-place` in place of an
+  id and starts when a worker's turn ends, fails or is stopped, or the worker is removed;
+  the starts of one swarm go in the order they came. The ticket (`q3`) stands for the
+  session in `arakun agent status`, `wait` and `stop` until it exists: `status` says
+  `queued`, `wait` goes on waiting, `stop` takes the start out of the queue. A start with
+  `--after` gets a ticket too, and so does a Claude Code worker, which waits while Claude's
+  5-hour limit is at 90% or more and goes on under 85%. A follow-up with
+  `arakun agent send` is never held. A swarm lists 24 workers at most; a start past that is
+  refused until finished workers are archived. Settings › General › Agents sets both:
+  Workers at once (2, 4, 8, 16) and Workers in a swarm (12, 24, 48, 96), kept in
+  `settings.json` as `general.swarm_at_once` and `general.swarm_in_all`. The queue is not
+  kept across a restart.
+  A worker is never less careful than its captain, the nearest session that leads in its
+  line of openers. A Claude Code worker of a Claude Code captain starts at the captain's
+  permission level unless its command names one with `--mode`. While the captain asks
+  before it acts, `--mode bypassPermissions` is refused for its workers, and OpenCode and
+  Workers AI workers ask too, as with `--ask`. A captain that never asks can start workers
+  that never ask.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by

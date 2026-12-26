@@ -28,6 +28,10 @@ impl Shell {
                         this.clean_up_envs(window, cx);
                         this.housekeep(window, cx);
                         this.retire_idle(std::time::Instant::now(), cx);
+                        // A worker can go without an event that says so, its
+                        // environment removed outside Arakun: the starts in
+                        // line for its place are looked at here too.
+                        this.swarm_changed(window, cx);
                         cx.notify();
                     })
                     .is_err()

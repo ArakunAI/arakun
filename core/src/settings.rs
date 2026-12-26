@@ -85,6 +85,13 @@ pub struct General {
     /// Where the sidebar lists the sessions an agent opens with
     /// `arakun agent` (see the app's `family`).
     pub agent_sessions: AgentSessions,
+    /// The most workers of one swarm that work at once; a start over it is
+    /// queued (`agent::swarm`).
+    #[serde(deserialize_with = "swarm_at_once")]
+    pub swarm_at_once: u16,
+    /// The most workers a swarm lists; a start over it is refused.
+    #[serde(deserialize_with = "swarm_in_all")]
+    pub swarm_in_all: u16,
     /// Each session row in the sidebar has a line under its title that says
     /// what the session does or asks; a small model writes it when a turn ends
     /// (see the app's `headline`).
@@ -128,6 +135,8 @@ impl Default for General {
             recaps: true,
             open_images: OpenImages::Viewer,
             agent_sessions: AgentSessions::Nested,
+            swarm_at_once: SWARM_AT_ONCE,
+            swarm_in_all: SWARM_IN_ALL,
             headlines: true,
             sessions_button: true,
             island_stays: false,
@@ -192,7 +201,7 @@ pub struct Branches {
     /// was last used.
     #[serde(
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "keep_days"
+        deserialize_with = "above_zero"
     )]
     pub remove_archived_sessions: Option<u16>,
 }
@@ -209,10 +218,10 @@ impl Default for Branches {
     }
 }
 
-/// `remove_archived_sessions` from the file. Anything but a number of days
-/// (`"off"`, 0, a hand edit gone wrong) keeps sessions, rather than the whole
-/// file set aside.
-fn keep_days<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
+/// A number above 0 from the file, written as a number or as text. Anything
+/// else (`"off"`, 0, a hand edit gone wrong) is `None`, rather than the whole
+/// file set aside: `remove_archived_sessions` then keeps sessions.
+fn above_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::Error> {
     Ok(match serde_json::Value::deserialize(d)? {
         serde_json::Value::Number(n) => n
             .as_u64()
@@ -221,6 +230,24 @@ fn keep_days<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::E
         serde_json::Value::String(s) => s.trim().parse::<u16>().ok().filter(|&d| d > 0),
         _ => None,
     })
+}
+
+/// The workers of one swarm that work at once, unless Settings says another
+/// number, and the numbers it offers.
+pub const SWARM_AT_ONCE: u16 = 4;
+pub const SWARM_AT_ONCE_CHOICES: [u16; 4] = [2, 4, 8, 16];
+/// The workers a swarm lists at most, likewise.
+pub const SWARM_IN_ALL: u16 = 24;
+pub const SWARM_IN_ALL_CHOICES: [u16; 4] = [12, 24, 48, 96];
+
+/// A swarm's limits from the file: a hand edit that is no number above 0
+/// leaves the limit as it comes, never without one.
+fn swarm_at_once<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    Ok(above_zero(d)?.unwrap_or(SWARM_AT_ONCE))
+}
+
+fn swarm_in_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    Ok(above_zero(d)?.unwrap_or(SWARM_IN_ALL))
 }
 
 /// Where web links open.
@@ -825,6 +852,29 @@ mod tests {
     }
 
     #[test]
+    fn a_swarm_keeps_a_limit_whatever_the_file_says() {
+        let read = |json: &str| -> (u16, u16) {
+            let s: Settings = serde_json::from_str(&format!(
+                r#"{{"general":{{"swarm_at_once":{json},"swarm_in_all":{json}}}}}"#
+            ))
+            .unwrap();
+            (s.general.swarm_at_once, s.general.swarm_in_all)
+        };
+        assert_eq!(read("8"), (8, 8));
+        assert_eq!(read("\"16\""), (16, 16));
+        for wrong in ["0", "-1", "\"many\"", "true", "null", "[]"] {
+            assert_eq!(read(wrong), (SWARM_AT_ONCE, SWARM_IN_ALL), "{wrong}");
+        }
+        let unset = Settings::default().general;
+        assert_eq!(
+            (unset.swarm_at_once, unset.swarm_in_all),
+            (SWARM_AT_ONCE, SWARM_IN_ALL)
+        );
+        assert!(SWARM_AT_ONCE_CHOICES.contains(&SWARM_AT_ONCE));
+        assert!(SWARM_IN_ALL_CHOICES.contains(&SWARM_IN_ALL));
+    }
+
+    #[test]
     fn an_empty_file_is_the_defaults() {
         let s: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, Settings::default());
@@ -878,6 +928,8 @@ mod tests {
         s.general.update_channel = Some(Channel::Nightly);
         s.general.open_images = OpenImages::Beside;
         s.general.agent_sessions = AgentSessions::Listed;
+        s.general.swarm_at_once = 8;
+        s.general.swarm_in_all = 48;
         s.general.headlines = false;
         s.general.sessions_button = false;
         for (agent, reasoning) in [("claude", Some("high".into())), ("devin", None)] {

@@ -1300,7 +1300,8 @@ fn claude_system_hint(cwd: &Path, focus: super::Focus, captain: bool) -> String 
     }
     if captain {
         s.push_str("\n\n");
-        s.push_str(&super::swarm::captain_note(&AgentKind::Claude));
+        let at_once = super::swarm::limits().at_once;
+        s.push_str(&super::swarm::captain_note(&AgentKind::Claude, at_once));
     }
     s
 }
@@ -4759,7 +4760,7 @@ impl Thread {
     /// prompt.
     pub fn lead_swarm(&mut self, on: bool) {
         self.captain = on;
-        let lead = super::swarm::captain_note(&self.kind);
+        let lead = super::swarm::captain_note(&self.kind, super::swarm::limits().at_once);
         let stop = super::swarm::STOP_LEADING.to_string();
         let (told, unsaid) = if on { (lead, stop) } else { (stop, lead) };
         // A note no prompt took yet was never heard: taking it back is enough.
@@ -6762,7 +6763,8 @@ mod tests {
         let plain = claude_system_hint(Path::new("/p"), Focus::Talk, false);
         let captain = claude_system_hint(Path::new("/p"), Focus::Talk, true);
         assert!(captain.starts_with(&plain));
-        assert!(captain.ends_with(&swarm::captain_note(&AgentKind::Claude)));
+        let at_once = swarm::limits().at_once;
+        assert!(captain.ends_with(&swarm::captain_note(&AgentKind::Claude, at_once)));
         // Before its process starts nothing rides along with a prompt.
         let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
         t.lead_swarm(true);
@@ -6774,7 +6776,7 @@ mod tests {
     fn other_agents_hear_how_to_lead_with_their_next_prompt() {
         use crate::agent::swarm;
         let mut t = Thread::new(AgentKind::Codex, "/p".into(), None);
-        let lead = swarm::captain_note(&AgentKind::Codex);
+        let lead = swarm::captain_note(&AgentKind::Codex, swarm::limits().at_once);
         t.lead_swarm(true);
         assert!(t.with_notes("go".into()).contains(&lead));
         // Heard once, it is told to stop; a note it never read is taken back.

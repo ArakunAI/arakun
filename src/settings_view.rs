@@ -1657,6 +1657,43 @@ impl SettingsDialog {
         }
     }
 
+    /// One of a swarm's two limits, `Id::SwarmAtOnce` or `Id::SwarmInAll`,
+    /// with the numbers it offers.
+    fn swarm_limit_row(&self, id: Id, cx: &mut Context<Self>) -> AnyElement {
+        use crate::settings::{SWARM_AT_ONCE_CHOICES, SWARM_IN_ALL_CHOICES};
+        let at_once = id == Id::SwarmAtOnce;
+        let (choices, chosen) = crate::settings::read(|s| {
+            if at_once {
+                (SWARM_AT_ONCE_CHOICES, s.general.swarm_at_once)
+            } else {
+                (SWARM_IN_ALL_CHOICES, s.general.swarm_in_all)
+            }
+        });
+        let mut seg = ui::segmented();
+        for (i, n) in choices.into_iter().enumerate() {
+            seg = seg.child(
+                ui::segment((reg::entry(id).key, i), None, n.to_string(), n == chosen)
+                    // action: none, a setting of this dialog.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let saving = crate::settings::change(|s| {
+                            if at_once {
+                                s.general.swarm_at_once = n;
+                            } else {
+                                s.general.swarm_in_all = n;
+                            }
+                        });
+                        this.watch_save(id, saving, cx);
+                        // The starts in line go on when more may work at once.
+                        cx.emit(SettingsEvent::Switched(id));
+                        cx.notify();
+                    })),
+            );
+        }
+        let e = reg::entry(id);
+        let row = row(e.label, e.hint, seg.into_any_element()).into_any_element();
+        self.with_save_error(id, row)
+    }
+
     /// The card of `rows`, under the registry's caption for the first, with
     /// only the rows the search leaves. `None` when it leaves none.
     fn card(query: &str, rows: Vec<(Id, AnyElement)>) -> Option<AnyElement> {
@@ -1849,6 +1886,8 @@ impl SettingsDialog {
                             (Id::Memory, self.switch_row(Id::Memory, cx)),
                             (Id::AgentNotes, self.switch_row(Id::AgentNotes, cx)),
                             (Id::Recaps, self.switch_row(Id::Recaps, cx)),
+                            (Id::SwarmAtOnce, self.swarm_limit_row(Id::SwarmAtOnce, cx)),
+                            (Id::SwarmInAll, self.swarm_limit_row(Id::SwarmInAll, cx)),
                         ],
                     ),
                     Self::card(&q, self.update_rows(cx)),
