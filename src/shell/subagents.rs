@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::agent::subagent_list::{self, Line, Standing};
-use crate::agent::{SubagentState, Thread, ThreadView, ThreadViewEvent};
+use crate::agent::{Thread, ThreadView, ThreadViewEvent};
 use crate::l10n::Text;
 use crate::t;
 use crate::ui::motion;
@@ -172,6 +172,9 @@ pub(super) struct Subagents {
     pub home: Option<SharedString>,
     /// The finished subagents show, each in a row, not as one line.
     pub done_open: bool,
+    /// The row a transcript was opened from: going back puts the keyboard
+    /// focus on it again.
+    pub came_from: Option<(String, gpui::FocusHandle)>,
 }
 
 /// A subagent's transcript open in the panel.
@@ -214,15 +217,6 @@ fn standing_time(line: &Line, now: u64) -> String {
         Standing::Failed | Standing::Stopped => {
             t!("subagent-ended", state = line.standing.word(), ago = ago()).to_string()
         }
-    }
-}
-
-fn tone(state: SubagentState) -> Tone {
-    match state {
-        SubagentState::Running => Tone::Info,
-        SubagentState::Completed => Tone::Success,
-        SubagentState::Failed => Tone::Danger,
-        SubagentState::Cancelled => Tone::Neutral,
     }
 }
 
@@ -507,29 +501,43 @@ impl Shell {
             .filter(|v| Some(&v.session) == session.as_ref())
             .and_then(|v| {
                 let t = thread.as_ref()?.read(cx);
-                let s = t.subagent(&v.id)?;
-                Some((v.view.clone(), s.name.clone(), s.state, s.elapsed_secs()))
+                let id = &t.subagent(&v.id)?.id;
+                let line = t.subagent_lines(cx).into_iter().find(|l| l.id == *id)?;
+                Some((v.view.clone(), line))
             });
 
         // The tab names the session; a transcript gets a bar with the way back.
-        let header = opened.as_ref().map(|(_, name, state, _)| {
+        let header = opened.as_ref().map(|(_, line)| {
+            let now = crate::account::unix_now();
+            let name = crate::redact::chat_text(&line.name).0.into_owned();
+            let word = line.standing.word();
+            // "Failed · 3m ago" says the state itself; the others get the
+            // word, then how long.
+            let time = standing_time(line, now);
+            let ended = matches!(line.standing, Standing::Failed | Standing::Stopped);
+            let state = if ended {
+                time
+            } else {
+                format!("{word} · {time}")
+            };
             div()
                 .flex()
                 .flex_none()
                 .items_center()
                 .h(px(36.))
                 .pl(crate::ui::sp(6.))
-                .pr(crate::ui::sp(10.))
+                .pr(crate::ui::sp(12.))
                 .gap(crate::ui::sp(6.))
                 .border_b_1()
                 .border_color(theme::border_subtle())
                 .child(
                     icon_button("subagent-back", "arrow-left01", 14., t!("subagents-back"))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.subagents.view = None;
-                            cx.notify();
+                        // action: none, goes back within this tab.
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.close_subagent(window, cx);
                         })),
                 )
+                .child(standing_mark(line.standing))
                 .child(
                     div()
                         .flex_1()
@@ -537,9 +545,22 @@ impl Shell {
                         .truncate()
                         .ty(Type::Label)
                         .text_color(theme::text())
-                        .child(name.clone()),
+                        .child(name),
                 )
-                .child(ui::tag(state.label(), tone(*state)))
+                .child(
+                    div()
+                        .id("subagent-state")
+                        .role(gpui::Role::Status)
+                        .aria_label(state.clone())
+                        .flex_none()
+                        .ty(Type::Caption)
+                        .text_color(if line.standing == Standing::NeedsYou {
+                            theme::needs_you()
+                        } else {
+                            theme::text_subtle()
+                        })
+                        .child(state),
+                )
         });
 
         let body: AnyElement = match (&opened, &thread) {
@@ -650,8 +671,37 @@ impl Shell {
             .flex()
             .flex_col()
             .size_full()
+            // Esc in a transcript goes back to the list. The find bar takes
+            // its own Esc first.
+            .when(opened.is_some(), |d| {
+                d.on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
+                    if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
+                        this.close_subagent(window, cx);
+                    }
+                }))
+            })
             .children(header)
             .child(div().flex_1().min_h_0().child(body))
+    }
+
+    /// Back from a subagent's transcript to the list, with the keyboard on
+    /// the row it was opened from: the transcript that held the focus is gone.
+    fn close_subagent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.subagents.view.take() else {
+            return;
+        };
+        let row = self
+            .subagents
+            .came_from
+            .as_ref()
+            .map(|(_, row)| row.clone());
+        if view.view.focus_handle(cx).contains_focused(window, cx)
+            && let Some(row) = row
+        {
+            window.focus(&row, cx);
+        }
+        cx.notify();
     }
 
     /// Whether a Session section is open (not folded shut).
@@ -904,6 +954,12 @@ impl Shell {
         let says = crate::redact::chat_text(&line.says).0.into_owned();
         let time = standing_time(line, now);
         let needs_you = line.standing == Standing::NeedsYou;
+        let came_from = self
+            .subagents
+            .came_from
+            .as_ref()
+            .filter(|(from, _)| *from == id)
+            .map(|(_, focus)| focus.clone());
         // The state is never the mark alone: a screen reader hears the word.
         let heard = [
             name.as_str(),
@@ -921,6 +977,7 @@ impl Shell {
             gpui::Role::Button,
             heard,
         ))
+        .when_some(came_from, |d, focus| d.track_focus(&focus))
         .flex()
         .items_start()
         .gap(crate::ui::sp(8.))
@@ -982,7 +1039,13 @@ impl Shell {
                 }),
         )
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_subagent(session.clone(), Some(id.clone()), window, cx)
+            this.open_subagent(session.clone(), Some(id.clone()), window, cx);
+            // The keyboard goes with it, so Esc comes back to this row.
+            this.subagents.came_from = Some((id.clone(), cx.focus_handle()));
+            if let Some(v) = &this.subagents.view {
+                let focus = v.view.focus_handle(cx);
+                window.focus(&focus, cx);
+            }
         }))
         .into_any_element()
     }
