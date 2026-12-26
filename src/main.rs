@@ -71,6 +71,7 @@ mod headless;
 mod headline;
 mod history;
 mod http;
+mod icon_finder;
 mod idle;
 mod install_source;
 mod island_host;

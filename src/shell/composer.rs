@@ -25,6 +25,7 @@ mod tray;
 mod view;
 
 pub(super) use paste::save_image;
+pub(super) use paste::{image_ext, pasted_paths};
 
 pub(super) use coach::{Coach, ContextDialog};
 use completion::{Completion, Kind};

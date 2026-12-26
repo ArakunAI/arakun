@@ -1,18 +1,20 @@
-//! The project icon editor: show the project's favicon or an image picked
-//! for it, or draw the 8×8 pixel-art icon by hand, draw a new one at random,
-//! start from one of the classic drawings, and pick its color. The pixel art
-//! is also what shows when the image can't load.
+//! The project icon editor: show one of the icons found in the project's
+//! files or an image picked, pasted or dropped, or draw the 8×8 pixel-art icon
+//! by hand, draw a new one at random, start from one of the classic drawings,
+//! and pick its color. The pixel art is also what shows when the image can't
+//! load.
 
 use std::path::{Path, PathBuf};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, AppContext as _, Context, EventEmitter, FocusHandle, Focusable, Hsla,
+    App, AppContext as _, ClipboardEntry, Context, EventEmitter, FocusHandle, Focusable, Hsla,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, px,
 };
 
 use super::{Modal, Shell};
+use crate::icon_finder::{self, Found};
 use crate::model;
 use crate::t;
 use crate::theme;
@@ -20,6 +22,12 @@ use crate::ui::{self, ButtonKind, Type};
 
 /// One pixel of the editor's grid, in pixels.
 const CELL: f32 = 26.;
+
+/// The side of the whole grid, which an image takes in its place.
+const GRID: f32 = CELL * 8. + 2. * 7.;
+
+/// The side of one of the choices of what the icon shows.
+const TILE: f32 = 36.;
 
 pub enum IconEvent {
     Save {
@@ -58,13 +66,22 @@ pub struct IconEditor {
     favicon: Option<PathBuf>,
     /// The last image picked, kept while another choice is on.
     image: Option<PathBuf>,
+    /// The icons in the project's files, once they were looked for.
+    found: Vec<Found>,
     /// The last file picked could not be used.
     choose_failed: bool,
     focus: FocusHandle,
 }
 
+/// An image to use as the icon, from wherever it came.
+enum Picked {
+    File(PathBuf),
+    Copied { bytes: Vec<u8>, ext: &'static str },
+}
+
 /// The project's icon as the editor opens it.
 struct Current {
+    dir: PathBuf,
     name: SharedString,
     icon: u64,
     logo: u32,
@@ -78,6 +95,7 @@ impl EventEmitter<IconEvent> for IconEditor {}
 impl IconEditor {
     fn new(current: Current, drawn: u64, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Current {
+            dir,
             name,
             icon,
             logo,
@@ -92,6 +110,17 @@ impl IconEditor {
         };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let project = name.clone();
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(async move { icon_finder::find(&dir, &project) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.found = found;
+                cx.notify();
+            });
+        })
+        .detach();
         // Mirror stays on only for an icon that is already symmetric.
         let mirror = (0..8).all(|y| {
             let row = (icon >> (y * 8)) as u8;
@@ -108,6 +137,7 @@ impl IconEditor {
             source,
             favicon,
             image,
+            found: Vec::new(),
             choose_failed: false,
             focus,
         }
@@ -127,6 +157,100 @@ impl IconEditor {
         self.source = Source::Pixel;
     }
 
+    /// Shows one of the project's own icons. Its favicon is followed where it
+    /// is, as when nobody chose; any other is copied.
+    fn show_found(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.favicon.as_ref() == Some(&path) {
+            self.source = Source::Favicon;
+            self.choose_failed = false;
+            cx.notify();
+        } else {
+            self.show_image(Picked::File(path), cx);
+        }
+    }
+
+    /// Copies an image in and shows it.
+    fn show_image(&mut self, picked: Picked, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let dir = crate::paths::store(crate::paths::PROJECT_ICONS);
+            let stored = cx
+                .background_spawn(async move {
+                    match picked {
+                        // Already a copy: it was picked before.
+                        Picked::File(from) if from.starts_with(&dir) => Ok(from),
+                        Picked::File(from) => model::store_icon_image(&from, &dir),
+                        Picked::Copied { bytes, ext } => model::store_icon_bytes(&bytes, ext, &dir),
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match stored {
+                    Ok(path) => {
+                        this.image = Some(path);
+                        this.source = Source::Image;
+                        this.choose_failed = false;
+                    }
+                    Err(_) => this.choose_failed = true,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// An image that was copied, or the file of one.
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let Some(item) = cx.read_clipboard(gpui::ClipboardKind::Standard) else {
+            return;
+        };
+        let picked = item.into_entries().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(Picked::Copied {
+                ext: super::composer::image_ext(&image.format),
+                bytes: image.bytes,
+            }),
+            ClipboardEntry::ExternalPaths(paths) => {
+                paths.paths().first().cloned().map(Picked::File)
+            }
+            ClipboardEntry::String(s) => super::composer::pasted_paths(s.text())
+                .and_then(|p| p.into_iter().next())
+                .map(Picked::File),
+        });
+        if let Some(picked) = picked {
+            self.show_image(picked, cx);
+        }
+    }
+
+    /// The images to offer: what was found, and before them the ones in use
+    /// that are not among those.
+    fn offered(&self) -> Vec<(PathBuf, SharedString, bool)> {
+        let copy_of = |f: &Found, image: &Path| image.file_name() == Some(f.copy.as_ref());
+        let mut all: Vec<_> = self
+            .found
+            .iter()
+            .map(|f| {
+                let on = match self.source {
+                    Source::Pixel => false,
+                    Source::Favicon => self.favicon.as_ref() == Some(&f.path),
+                    Source::Image => self.image.as_deref().is_some_and(|i| copy_of(f, i)),
+                };
+                (f.path.clone(), f.name.clone().into(), on)
+            })
+            .collect();
+        if let Some(favicon) = &self.favicon
+            && !self.found.iter().any(|f| f.path == *favicon)
+        {
+            let on = self.source == Source::Favicon;
+            all.insert(0, (favicon.clone(), t!("project-icon-favicon"), on));
+        }
+        if let Some(image) = &self.image
+            && !self.found.iter().any(|f| copy_of(f, image))
+        {
+            let on = self.source == Source::Image;
+            all.insert(0, (image.clone(), t!("project-icon-image"), on));
+        }
+        all
+    }
+
     /// The system's file dialog; the image picked is copied in and shown.
     fn choose_image(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -140,21 +264,7 @@ impl IconEditor {
             let Some(from) = picked.and_then(|p| p.into_iter().next()) else {
                 return;
             };
-            let dir = crate::paths::store(crate::paths::PROJECT_ICONS);
-            let stored = cx
-                .background_spawn(async move { model::store_icon_image(&from, &dir) })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                match stored {
-                    Ok(path) => {
-                        this.image = Some(path);
-                        this.source = Source::Image;
-                        this.choose_failed = false;
-                    }
-                    Err(_) => this.choose_failed = true,
-                }
-                cx.notify();
-            });
+            let _ = this.update(cx, |this, cx| this.show_image(Picked::File(from), cx));
         })
         .detach();
     }
@@ -203,77 +313,104 @@ impl IconEditor {
         });
     }
 
-    /// The choice of what the icon shows, and the button to pick an image.
-    fn render_source(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let options = [
-            (
-                Source::Pixel,
-                "icon-show-pixel",
-                t!("project-icon-pixel"),
-                true,
-            ),
-            (
-                Source::Favicon,
-                "icon-show-favicon",
-                t!("project-icon-favicon"),
-                self.favicon.is_some(),
-            ),
-            (
-                Source::Image,
-                "icon-show-image",
-                t!("project-icon-image"),
-                self.image.is_some(),
-            ),
-        ];
-        let mut choice = ui::segmented().self_start();
-        for (source, id, label, offered) in options {
-            if !offered {
-                continue;
-            }
-            choice = choice.child(
-                // action: none, a choice in this dialog's draft.
-                ui::segment(id, None, label, self.source == source).on_click(cx.listener(
-                    move |this, _, _, cx| {
-                        this.source = source;
-                        cx.notify();
-                    },
-                )),
-            );
-        }
+    /// What the icon shows: the drawing, one of the images offered, or one
+    /// from anywhere else.
+    fn render_source(&self, color: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
+        let tile = |id: gpui::ElementId, name: SharedString, on: bool| {
+            div()
+                .id(id)
+                .map(|d| ui::labelled(d, gpui::Role::RadioButton, name.clone()))
+                .aria_toggled(ui::toggled(on))
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(TILE))
+                .rounded(ui::rad(ui::RADIUS))
+                .cursor_pointer()
+                .map(ui::focusable)
+                .border_1()
+                .border_color(if on { theme::text() } else { theme::border() })
+                .when(on, |d| d.bg(theme::fill_selected()))
+                .when(!on, |d| d.hover(|s| s.bg(theme::fill_hover())))
+                .tooltip(ui::tip_text(name))
+        };
+        let drawing = tile(
+            "icon-show-pixel".into(),
+            t!("project-icon-pixel"),
+            self.source == Source::Pixel,
+        )
+        .child(ui::project_icon(self.icon, 3., color))
+        // action: none, a choice in this dialog's draft.
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.source = Source::Pixel;
+            cx.notify();
+        }));
+        let images = self
+            .offered()
+            .into_iter()
+            .enumerate()
+            .map(|(n, (path, name, on))| {
+                tile(("icon-found", n).into(), name, on)
+                    .child(ui::project_badge(Some(&path), self.icon, 3., color))
+                    // action: none, a choice in this dialog's draft.
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_found(path.clone(), cx)))
+            });
+        let choice = div()
+            .id("icon-show")
+            .role(gpui::Role::RadioGroup)
+            .aria_label(t!("project-icon-show"))
+            .flex()
+            .flex_wrap()
+            .gap(ui::sp(6.))
+            .child(drawing)
+            .children(images);
         let note: Option<(Hsla, String)> = if self.choose_failed {
             Some((
                 theme::error().into(),
                 t!("project-icon-choose-failed").into(),
             ))
-        } else if self.source != Source::Pixel {
-            Some((theme::text_subtle(), t!("project-icon-fallback").into()))
         } else {
-            None
+            Some((theme::text_subtle(), t!("project-icon-paste").into()))
         };
         div()
             .flex()
             .flex_col()
             .gap(ui::sp(6.))
             .child(ui::overline(&t!("project-icon-show")))
+            .child(choice)
             .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(ui::sp(8.))
-                    .child(choice)
-                    .child(
-                        ui::button(
-                            "icon-choose",
-                            t!("project-icon-choose"),
-                            ButtonKind::Outline,
-                            true,
-                        )
-                        // action: none, fills this dialog's draft from a file.
-                        .on_click(cx.listener(|this, _, _, cx| this.choose_image(cx))),
-                    ),
+                div().flex().pt(ui::sp(4.)).child(
+                    ui::button(
+                        "icon-choose",
+                        t!("project-icon-choose"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    // action: none, fills this dialog's draft from a file.
+                    .on_click(cx.listener(|this, _, _, cx| this.choose_image(cx))),
+                ),
             )
             .children(note.map(|(color, text)| ui::text(Type::Caption, color, text)))
+    }
+
+    /// The image the icon shows, where the grid is for the drawing.
+    fn render_image(&self, image: &Path, color: Hsla) -> impl IntoElement + use<> {
+        let bits = self.icon;
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(GRID))
+            .rounded(ui::rad(ui::RADIUS_LG))
+            .bg(theme::fill_hover())
+            .child(
+                gpui::img(image.to_path_buf())
+                    .size(px(GRID * 0.62))
+                    .object_fit(gpui::ObjectFit::Contain)
+                    .with_fallback(move || ui::project_icon(bits, 16., color).into_any_element()),
+            )
     }
 
     fn render_grid(&self, color: Hsla, cx: &mut Context<Self>) -> impl IntoElement {
@@ -329,6 +466,7 @@ impl Focusable for IconEditor {
 impl Render for IconEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let color: Hsla = gpui::rgb(self.logo).into();
+        let drawing = self.source == Source::Pixel;
         let side = div()
             .flex()
             .flex_col()
@@ -370,7 +508,7 @@ impl Render for IconEditor {
                             .child(ui::project_badge(self.file(), self.icon, 1., color)),
                     ),
             )
-            .child(self.render_source(cx))
+            .child(self.render_source(color, cx))
             .child(
                 div()
                     .flex()
@@ -394,50 +532,53 @@ impl Render for IconEditor {
                         }),
                     )),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(ui::sp(6.))
-                    .child(ui::overline(&t!("project-icon-start-from")))
-                    .child(div().flex().flex_wrap().gap(ui::sp(4.)).children(
-                        ui::PROJECT_ART.iter().enumerate().map(|(n, rows)| {
-                            let bits = ui::rows_to_bits(rows);
-                            div()
-                                .id(("icon-preset", n))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .size(px(ui::INPUT_H))
-                                .rounded(ui::rad(ui::RADIUS))
-                                .cursor_pointer()
-                                .map(ui::focusable)
-                                .border_1()
-                                .border_color(theme::border())
-                                .hover(|s| s.bg(theme::fill_hover()))
-                                .child(ui::project_icon(bits, 2., theme::text_muted()))
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.icon = bits;
-                                    this.mirror = false;
-                                    this.draw();
-                                    cx.notify();
-                                }))
-                        }),
-                    )),
-            )
-            .child(
-                ui::switch_row("icon-mirror", &t!("project-icon-mirror"), self.mirror).on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.mirror = !this.mirror;
-                        cx.notify();
-                    }),
-                ),
-            );
+            // The rest is for the drawing.
+            .when(drawing, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(ui::sp(6.))
+                        .child(ui::overline(&t!("project-icon-start-from")))
+                        .child(div().flex().flex_wrap().gap(ui::sp(4.)).children(
+                            ui::PROJECT_ART.iter().enumerate().map(|(n, rows)| {
+                                let bits = ui::rows_to_bits(rows);
+                                div()
+                                    .id(("icon-preset", n))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(px(ui::INPUT_H))
+                                    .rounded(ui::rad(ui::RADIUS))
+                                    .cursor_pointer()
+                                    .map(ui::focusable)
+                                    .border_1()
+                                    .border_color(theme::border())
+                                    .hover(|s| s.bg(theme::fill_hover()))
+                                    .child(ui::project_icon(bits, 2., theme::text_muted()))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.icon = bits;
+                                        this.mirror = false;
+                                        this.draw();
+                                        cx.notify();
+                                    }))
+                            }),
+                        )),
+                )
+                .child(
+                    ui::switch_row("icon-mirror", &t!("project-icon-mirror"), self.mirror)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.mirror = !this.mirror;
+                            cx.notify();
+                        })),
+                )
+            });
 
         ui::modal_panel("project-icon", 540., t!("project-icon-title"))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
+                    "v" if ev.keystroke.modifiers.secondary(cx) => this.paste(cx),
                     "escape" => cx.emit(IconEvent::Dismissed),
                     "enter" => this.save(cx),
                     _ => {}
@@ -447,6 +588,12 @@ impl Render for IconEditor {
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.painting = None),
             )
+            .drag_over::<gpui::ExternalPaths>(|s, _, _, _| s.border_color(theme::active()))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                if let Some(path) = paths.paths().first() {
+                    this.show_image(Picked::File(path.clone()), cx);
+                }
+            }))
             .child(ui::modal_header(
                 t!("project-icon-title"),
                 None,
@@ -458,12 +605,10 @@ impl Render for IconEditor {
                     .flex()
                     .gap(ui::sp(24.))
                     .p(ui::sp(16.))
-                    // Dimmed while an image shows: the drawing is only its fallback.
-                    .child(
-                        div()
-                            .when(self.source != Source::Pixel, |d| d.opacity(0.5))
-                            .child(self.render_grid(color, cx)),
-                    )
+                    .child(match self.file() {
+                        Some(image) => self.render_image(image, color).into_any_element(),
+                        None => self.render_grid(color, cx).into_any_element(),
+                    })
                     .child(side),
             )
             .child(
@@ -473,43 +618,45 @@ impl Render for IconEditor {
                     .gap(ui::sp(8.))
                     .px(ui::sp(16.))
                     .pb(ui::sp(16.))
-                    .child(
-                        ui::button_with(
-                            "icon-shuffle",
-                            Some("refresh01"),
-                            t!("project-icon-shuffle"),
-                            ButtonKind::Outline,
-                            true,
+                    .when(drawing, |d| {
+                        d.child(
+                            ui::button_with(
+                                "icon-shuffle",
+                                Some("refresh01"),
+                                t!("project-icon-shuffle"),
+                                ButtonKind::Outline,
+                                true,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx))),
                         )
-                        .on_click(cx.listener(|this, _, _, cx| this.shuffle(cx))),
-                    )
-                    .child(
-                        ui::button(
-                            "icon-clear",
-                            t!("project-icon-clear"),
-                            ButtonKind::Ghost,
-                            self.icon != 0,
+                        .child(
+                            ui::button(
+                                "icon-clear",
+                                t!("project-icon-clear"),
+                                ButtonKind::Ghost,
+                                self.icon != 0,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.icon = 0;
+                                this.draw();
+                                cx.notify();
+                            })),
                         )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.icon = 0;
-                            this.draw();
-                            cx.notify();
-                        })),
-                    )
-                    .child(
-                        ui::button(
-                            "icon-reset",
-                            t!("project-icon-reset"),
-                            ButtonKind::Ghost,
-                            self.icon != self.drawn,
+                        .child(
+                            ui::button(
+                                "icon-reset",
+                                t!("project-icon-reset"),
+                                ButtonKind::Ghost,
+                                self.icon != self.drawn,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.icon = this.drawn;
+                                this.mirror = true;
+                                this.draw();
+                                cx.notify();
+                            })),
                         )
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.icon = this.drawn;
-                            this.mirror = true;
-                            this.draw();
-                            cx.notify();
-                        })),
-                    )
+                    })
                     .child(div().flex_1())
                     .child(
                         ui::button(
@@ -546,6 +693,7 @@ impl Shell {
         };
         let path = p.path.clone();
         let current = Current {
+            dir: path.clone(),
             name: p.name.clone(),
             icon: p.icon,
             logo: p.logo,

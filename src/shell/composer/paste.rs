@@ -143,7 +143,7 @@ pub(super) fn file_icon(path: &Path) -> &'static str {
 
 /// Text that is only a list of existing files (what file managers put on the
 /// clipboard, as `file://` URIs or plain paths), else `None`.
-fn pasted_paths(text: &str) -> Option<Vec<PathBuf>> {
+pub(in crate::shell) fn pasted_paths(text: &str) -> Option<Vec<PathBuf>> {
     let lines: Vec<&str> = text
         .lines()
         .map(str::trim)
@@ -192,7 +192,7 @@ pub(in crate::shell) fn save_image(bytes: &[u8], ext: &str) -> std::io::Result<P
 
 /// The extension a pasted image is saved under. gpui names a format by its
 /// MIME type, and any `image/` type can come off the clipboard.
-fn image_ext(format: &gpui::ImageFormat) -> &'static str {
+pub(in crate::shell) fn image_ext(format: &gpui::ImageFormat) -> &'static str {
     match format.mime_type() {
         "image/png" => "png",
         "image/jpeg" => "jpg",
