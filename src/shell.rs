@@ -157,7 +157,7 @@ use crate::tasks_view::TasksView;
 use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme::{self, FontSans as _};
-use crate::ui::motion::FoldAt;
+use crate::ui::motion::{FoldAt, RowAt};
 use crate::ui::{self, hover_icon, icon, icon_button};
 use crate::usage_card;
 use subagents::SessionSection;

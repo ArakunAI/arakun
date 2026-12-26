@@ -37,6 +37,21 @@ pub(super) enum Extra {
     },
 }
 
+/// `extras` as rows of the rail, each by its own key.
+pub(super) fn rail_rows(extras: Vec<Extra>) -> impl Iterator<Item = (SharedString, RailRow)> {
+    extras.into_iter().enumerate().map(|(i, extra)| {
+        let key = match &extra {
+            Extra::Review { item, .. } => format!("review-{}-{}", item.repo, item.number),
+            Extra::MoreReviews(_) => "more-reviews".into(),
+            Extra::RedBranch { name, .. } => format!("red-branch-{name}"),
+            Extra::Terminal { env, number, .. } => {
+                format!("terminal-{}-{number}", env.display())
+            }
+        };
+        (key.into(), RailRow::Extra(i, extra))
+    })
+}
+
 /// A Needs you row the user dismissed, as it was then. The same row in
 /// another state is a new one and shows again.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

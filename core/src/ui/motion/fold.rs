@@ -126,6 +126,20 @@ impl FoldAt {
         }
     }
 
+    /// Part of the way to being `open`, of what was `height` tall last.
+    pub(super) fn moving_at(t: f32, open: bool, height: Rc<Cell<Option<Pixels>>>) -> Self {
+        Self {
+            t,
+            moving: true,
+            open,
+            height,
+        }
+    }
+
+    pub(super) fn moving(&self) -> bool {
+        self.moving
+    }
+
     /// Whether anything of what it holds shows, so it has to be drawn.
     pub fn drawn(&self) -> bool {
         self.moving || self.open
@@ -224,8 +238,11 @@ impl Element for Fold {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let height = window.layout_bounds(*child).size.height;
-        self.at.height.set(Some(height));
+        // A closing one goes from the height it had, whatever is left in it.
+        if self.at.open || self.at.height.get().is_none() {
+            let height = window.layout_bounds(*child).size.height;
+            self.at.height.set(Some(height));
+        }
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             self.child.prepaint(window, cx)
         });

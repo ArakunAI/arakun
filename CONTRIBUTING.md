@@ -527,10 +527,11 @@ moves one way and Reduce motion reaches all of it.
   render, and draw what it returns with `leave_at`, wrapped in `motion::inert` so the
   closing surface takes no clicks. A side card that opens and closes eases its width
   with `motion::Slide`, and a list that folds under its heading eases its height with
-  `motion::Folds`, its arrow drawn by `ui::fold_arrow`.
+  `motion::Folds`, its arrow drawn by `ui::fold_arrow`. Rows that come, go and change
+  places in a list go through `motion::Rows`.
 - **Reduce motion is already handled.** gpui draws a one-shot animation at its end
-  when motion is reduced, `Leaving`, `Slide` and `Folds` snap, and `looping` draws a
-  still frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
+  when motion is reduced, `Leaving`, `Slide`, `Folds` and `Rows` snap, and
+  `looping` draws a still frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
   setting or a check of your own.
 - **Nothing redraws while idle.** A loop (a spinner, a shimmer, a pulse) goes through
   `motion::looping`, which redraws only its own view on the shared loop clock and only
