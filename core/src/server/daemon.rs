@@ -1816,19 +1816,31 @@ impl Daemon {
         from: usize,
         cx: &mut Context<Self>,
     ) {
-        if self.stopping
-            || !self
-                .subagent_open
-                .values()
-                .any(|(s, a)| s == id && a == sub)
-        {
+        if self.stopping {
             return;
         }
-        let e = self
-            .subagent_dirty
-            .entry((id.to_string(), sub.to_string()))
-            .or_insert(from);
-        *e = (*e).min(from);
+        // A phone has it open under the id it had then; `sub` is the id it
+        // had when the server first saw it. A resume changes it in between.
+        let Some(thread) = self.live.get(id).map(|l| l.thread.clone()) else {
+            return;
+        };
+        let thread = thread.read(cx);
+        let open: HashSet<String> = self
+            .subagent_open
+            .values()
+            .filter(|(s, a)| s == id && thread.same_subagent(a, sub))
+            .map(|(_, a)| a.clone())
+            .collect();
+        if open.is_empty() {
+            return;
+        }
+        for a in open {
+            let e = self
+                .subagent_dirty
+                .entry((id.to_string(), a))
+                .or_insert(from);
+            *e = (*e).min(from);
+        }
         self.schedule_flush(cx);
     }
 

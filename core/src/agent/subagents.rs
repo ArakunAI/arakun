@@ -168,6 +168,23 @@ impl Subagent {
     pub fn host(&self) -> Option<&str> {
         self.host.as_deref()
     }
+
+    /// Whether `session` is its child session, now or a generation ago.
+    fn ran_as(&self, session: &str) -> bool {
+        ran_as(&self.id, &self.earlier, session)
+    }
+}
+
+/// Whether `session` is the child session `id`, or one of the generations
+/// before it.
+fn ran_as(id: &str, earlier: &[String], session: &str) -> bool {
+    id == session || earlier.iter().any(|e| e == session)
+}
+
+/// Whether two sightings are one subagent, where either may be a generation
+/// behind the other: a server's record against the row an app already shows.
+fn same_run(a: (&str, &[String]), b: (&str, &[String])) -> bool {
+    ran_as(a.0, a.1, b.0) || ran_as(b.0, b.1, a.0)
 }
 
 impl SubagentRecord {
@@ -252,6 +269,12 @@ impl Thread {
     /// The subagents this session ran, in the order they started.
     pub fn subagents(&self) -> &[Subagent] {
         &self.subagents
+    }
+
+    /// Whether `a` and `b` name one subagent: a phone keeps the id it opened
+    /// a subagent under, which a resume has since replaced.
+    pub fn same_subagent(&self, a: &str, b: &str) -> bool {
+        a == b || self.subagent(a).is_some_and(|s| s.answers_to(b))
     }
 
     pub fn subagent(&self, id: &str) -> Option<&Subagent> {
@@ -362,6 +385,27 @@ impl Thread {
         self.turn_user = Some(ix);
     }
 
+    /// The prompt of a subagent whose calls came before it: it still reads
+    /// first.
+    fn child_prompt_first(&mut self, text: String, cx: &mut Context<Self>) {
+        if self.entries.is_empty() {
+            return self.child_prompt(text, cx);
+        }
+        let mut entries = self.entries.to_vec();
+        entries.insert(
+            0,
+            Arc::new(Entry::User {
+                text,
+                at: unix_now(),
+                elapsed_ms: None,
+                message_id: None,
+                tokens: None,
+                shell_changes: Vec::new(),
+            }),
+        );
+        self.show_entries(entries, cx);
+    }
+
     /// A subagent's thread follows its state: working while it runs, its
     /// prompt stamped with how long it took once it ends.
     fn child_state(&mut self, state: SubagentState, cx: &mut Context<Self>) {
@@ -449,7 +493,7 @@ impl Thread {
         ) {
             return self.subagent_update(u, Some(sid), cx);
         }
-        let Some(ix) = self.subagents.iter().position(|s| s.id == sid) else {
+        let Some(ix) = self.subagents.iter().position(|s| s.ran_as(sid)) else {
             return;
         };
         // Claude's adapter in the RFD form keeps the Agent call in the parent's
@@ -465,7 +509,7 @@ impl Thread {
             let ix = self
                 .subagents
                 .iter()
-                .position(|s| s.id == sid)
+                .position(|s| s.ran_as(sid))
                 .unwrap_or(ix);
             self.subagents[ix].call = Some(call);
             cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
@@ -473,7 +517,7 @@ impl Thread {
         let Some(child) = self
             .subagents
             .iter()
-            .find(|s| s.id == sid)
+            .find(|s| s.ran_as(sid))
             .map(|s| s.thread.clone())
         else {
             return;
@@ -554,6 +598,16 @@ impl Thread {
         }
     }
 
+    /// The id the subagent whose session is `host` has now: it may have been
+    /// resumed since it started the one that names it.
+    fn host_now(&self, host: Option<&str>) -> Option<String> {
+        let host = host?;
+        self.subagents
+            .iter()
+            .find(|s| s.ran_as(host))
+            .map(|s| s.id.clone())
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn spawn_subagent(
         &mut self,
@@ -582,14 +636,12 @@ impl Thread {
             }
             c.child_state(SubagentState::Running, cx);
         });
-        let host = host
-            .filter(|h| self.subagents.iter().any(|s| s.id == *h))
-            .map(str::to_string);
+        let host = self.host_now(host);
         if stand_in {
             let call = marker_call(&id, &name, &task);
             match host
                 .as_deref()
-                .and_then(|h| self.subagents.iter().find(|s| s.id == h))
+                .and_then(|h| self.subagents.iter().find(|s| s.ran_as(h)))
             {
                 Some(h) => h.thread.clone().update(cx, |c, cx| {
                     c.push_entry(Entry::Tool(call), cx);
@@ -630,11 +682,16 @@ impl Thread {
         stand_in: bool,
         cx: &mut Context<Self>,
     ) {
-        let host = host
-            .filter(|h| self.subagents.iter().any(|s| s.id == *h))
-            .map(str::to_string);
+        let host = self.host_now(host);
+        // The ones it started name it by the id it had then.
+        let previous = self.subagents[ix].id.clone();
+        for s in &mut self.subagents {
+            if s.host.as_deref() == Some(previous.as_str()) {
+                s.host = Some(id.clone());
+            }
+        }
         let s = &mut self.subagents[ix];
-        let previous = std::mem::replace(&mut s.id, id.clone());
+        s.id = id.clone();
         s.earlier.push(previous);
         if !task.trim().is_empty() {
             s.task = task.clone();
@@ -657,7 +714,7 @@ impl Thread {
             let call = marker_call(&id, &name, &task);
             match host
                 .as_deref()
-                .and_then(|h| self.subagents.iter().find(|s| s.id == h))
+                .and_then(|h| self.subagents.iter().find(|s| s.ran_as(h)))
             {
                 Some(h) => h.thread.clone().update(cx, |c, cx| {
                     c.push_entry(Entry::Tool(call), cx);
@@ -734,7 +791,7 @@ impl Thread {
             }
         };
         match host
-            .and_then(|h| self.subagents.iter().find(|s| s.id == h))
+            .and_then(|h| self.subagents.iter().find(|s| s.ran_as(h)))
             .map(|s| s.thread.clone())
         {
             Some(h) => h.update(cx, set),
@@ -886,6 +943,20 @@ impl Thread {
         }
     }
 
+    /// Ends the subagents that ran inside a Task call: the turn that call
+    /// belongs to was stopped, and some agents never close it.
+    pub(super) fn stop_task_subagents(&mut self, cx: &mut Context<Self>) {
+        let running: Vec<String> = self
+            .subagents
+            .iter()
+            .filter(|s| s.mirrored && s.state.is_running())
+            .map(|s| s.id.clone())
+            .collect();
+        for id in running {
+            self.set_subagent_state(&id, SubagentState::Cancelled, cx);
+        }
+    }
+
     /// Mirrors a Task call, or a call made under one, into its subagent.
     pub(super) fn mirror_subagent(&mut self, ix: usize, cx: &mut Context<Self>) {
         if self.parent.is_some() {
@@ -943,6 +1014,21 @@ impl Thread {
                 }
                 Some(i) => {
                     let s = &mut self.subagents[i];
+                    // OpenCode and Droid open the call first and send what it
+                    // asks in a later update.
+                    let asked = !task.is_empty() && s.task != task;
+                    if asked {
+                        let first = s.task.is_empty();
+                        s.task = task.clone();
+                        let thread = s.thread.clone();
+                        if first {
+                            thread.update(cx, |c, cx| c.child_prompt_first(task, cx));
+                        }
+                    }
+                    let s = &mut self.subagents[i];
+                    if asked && s.name == name && s.state == state {
+                        cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
+                    }
                     if s.name != name || s.state != state {
                         s.name = name;
                         if s.state != state {
@@ -1027,9 +1113,12 @@ impl Thread {
             match self
                 .subagents
                 .iter_mut()
-                .find(|s| s.id == r.id && !s.mirrored)
+                .find(|s| !s.mirrored && same_run((&s.id, &s.earlier), (&r.id, &r.earlier)))
             {
                 Some(s) => {
+                    // A resume gave it a new id since the row was made.
+                    s.id = r.id;
+                    s.host = r.host;
                     s.name = r.name;
                     s.task = r.task;
                     s.ended = ended;
@@ -1215,6 +1304,32 @@ mod tests {
         let back: SubagentRecord =
             serde_json::from_str(&serde_json::to_string(&resumed).unwrap()).unwrap();
         assert_eq!(back.earlier, ["a1"]);
+    }
+
+    #[test]
+    fn a_session_is_the_run_it_was_a_generation_ago() {
+        let earlier = vec!["a1b2".to_string(), "a1b2:generation:1".to_string()];
+        let now = "a1b2:generation:2";
+        assert!(ran_as(now, &earlier, now));
+        assert!(ran_as(now, &earlier, "a1b2"));
+        assert!(ran_as(now, &earlier, "a1b2:generation:1"));
+        assert!(!ran_as(now, &earlier, "c3d4"));
+        // Another generation of the same agent that this run never was.
+        assert!(!ran_as(now, &earlier, "a1b2:generation:3"));
+    }
+
+    #[test]
+    fn a_record_a_generation_ahead_is_the_row_already_shown() {
+        let none: &[String] = &[];
+        let earlier = vec!["a1b2".to_string()];
+        // The server resumed it; the app still has the row under the first id.
+        assert!(same_run(("a1b2", none), ("a1b2:generation:1", &earlier)));
+        // A record saved before the resume, read after it.
+        assert!(same_run(("a1b2:generation:1", &earlier), ("a1b2", none)));
+        assert!(same_run(("a1b2", none), ("a1b2", none)));
+        assert!(!same_run(("a1b2", none), ("c3d4", none)));
+        // The same agent is not enough: the record must name the row's id.
+        assert!(!same_run(("a1b2", none), ("a1b2:generation:1", none)));
     }
 
     #[test]
