@@ -114,7 +114,7 @@ src/shell/session_actions.rs 17
 src/shell/session_tree.rs 15
 src/shell/session_tree/folded.rs 4
 src/shell/sidebar_builder.rs 5
-src/shell/subagents.rs 6
+src/shell/subagents.rs 5
 src/shell/survey_card.rs 2
 src/shell/titlebar.rs 8
 src/subnav.rs 1
