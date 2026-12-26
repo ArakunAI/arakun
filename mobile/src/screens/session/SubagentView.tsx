@@ -9,7 +9,7 @@ import type { Session, Subagent, SubagentTranscript } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { Overlay, Text } from "../../ui";
 import { EntryContext, type EntryHandlers } from "./Entry";
-import { ranFor, stateLabel, SubagentContext, useTicking, type SubagentHandlers } from "./Subagents";
+import { ranFor, standingLabel, SubagentContext, useTicking, type SubagentHandlers } from "./Subagents";
 import { Transcript } from "./Transcript";
 
 /**
@@ -84,7 +84,7 @@ export function SubagentView({ agent, subagent: a, transcript: t, handlers, inOp
   );
   const empty = !t.loaded ? "Loading…" : t.count ? "" : running ? "Waiting for its first step…" : "Nothing in it.";
   return (
-    <Overlay open back closeLabel="Back to the session" title={name} detail={a ? [stateLabel(a.state), ranFor(a)].filter(Boolean).join(" · ") : ""} onClose={onBack}>
+    <Overlay open back closeLabel="Back to the session" title={name} detail={a ? [standingLabel(a), ranFor(a)].filter(Boolean).join(" · ") : ""} onClose={onBack}>
       {empty ? (
         <Text tone="textSubtle" style={{ padding: theme.space.xl }}>
           {empty}

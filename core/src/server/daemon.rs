@@ -1854,7 +1854,19 @@ impl Daemon {
         match self.live.get(id) {
             Some(live) => {
                 let t = live.thread.read(cx);
-                let heads: Vec<wire::SubagentHead> = t.subagents().iter().map(Into::into).collect();
+                let asks = t.subagent_asks();
+                let heads: Vec<wire::SubagentHead> = t
+                    .subagents()
+                    .iter()
+                    .map(|s| {
+                        let mut head = wire::SubagentHead::from(s);
+                        head.asks = asks
+                            .iter()
+                            .find(|(id, _)| *id == s.id)
+                            .map(|(_, asks)| asks.as_str());
+                        head
+                    })
+                    .collect();
                 wire::brief_subagents_message(id, &heads)
             }
             None => self
@@ -2048,6 +2060,11 @@ impl Daemon {
                 {
                     s.status = status;
                     s.updated = unix_now();
+                }
+                // A subagent's request came or was answered: its card on a
+                // phone says "Needs you", or stops saying it.
+                if !thread.read(cx).subagents().is_empty() {
+                    self.subagents_changed(id, cx);
                 }
                 // A rewind asked for while the agent was starting.
                 self.rewind_step(id, thread, cx);

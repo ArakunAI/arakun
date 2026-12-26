@@ -104,6 +104,8 @@ export interface Subagent {
   call?: string | null;
   /** The subagent that started it, when another one did. */
   host?: string | null;
+  /** What it waits on you for, while it does. An older computer never sends it. */
+  asks?: string | null;
 }
 
 /** The transcript of the subagent open on this phone: entries `from..from+entries.length` of `count`. */

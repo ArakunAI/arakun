@@ -326,24 +326,38 @@ impl Thread {
         subagent_list::lines(&self.subagent_facts(cx), unix_now())
     }
 
+    /// What each subagent that waits on the user waits for, by its id.
+    pub fn subagent_asks(&self) -> Vec<(String, String)> {
+        self.subagents
+            .iter()
+            .filter(|s| s.state.is_running())
+            .filter_map(|s| Some((s.id.clone(), self.asks_of(s)?)))
+            .collect()
+    }
+
+    /// The permission or question of `s` that waits for an answer, in the
+    /// agent's words.
+    fn asks_of(&self, s: &Subagent) -> Option<String> {
+        self.permissions
+            .iter()
+            .find(|p| p.session.as_deref().is_some_and(|id| s.ran_as(id)))
+            .map(|p| p.title.replace('`', ""))
+            .or_else(|| {
+                self.native
+                    .questions
+                    .iter()
+                    .find(|q| q.session.as_deref().is_some_and(|id| s.ran_as(id)))
+                    .and_then(|q| q.questions.first())
+                    .map(|q| q.question.clone())
+            })
+    }
+
     fn subagent_facts(&self, cx: &App) -> Vec<subagent_list::Fact> {
         self.subagents
             .iter()
             .map(|s| {
                 let child = s.thread.read(cx);
-                let asks = self
-                    .permissions
-                    .iter()
-                    .find(|p| p.session.as_deref().is_some_and(|id| s.ran_as(id)))
-                    .map(|p| p.title.replace('`', ""))
-                    .or_else(|| {
-                        self.native
-                            .questions
-                            .iter()
-                            .find(|q| q.session.as_deref().is_some_and(|id| s.ran_as(id)))
-                            .and_then(|q| q.questions.first())
-                            .map(|q| q.question.clone())
-                    });
+                let asks = self.asks_of(s);
                 let trail = child.trail();
                 let said = match s.state {
                     SubagentState::Failed => why_failed(child.entries()),

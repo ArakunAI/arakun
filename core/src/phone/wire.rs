@@ -1603,6 +1603,9 @@ pub struct SubagentHead<'a> {
     pub call: Option<&'a str>,
     /// The subagent that started it, when another one did.
     pub host: Option<&'a str>,
+    /// What it waits on you for, while it does: a permission's or a
+    /// question's words. The session knows, not the subagent.
+    pub asks: Option<&'a str>,
 }
 
 impl<'a> From<&'a Subagent> for SubagentHead<'a> {
@@ -1617,6 +1620,7 @@ impl<'a> From<&'a Subagent> for SubagentHead<'a> {
             // A mirrored one is its Task call.
             call: s.call.as_deref().or(s.mirrored.then_some(s.id.as_str())),
             host: s.host(),
+            asks: None,
         }
     }
 }
@@ -1632,6 +1636,7 @@ impl<'a> From<&'a SubagentRecord> for SubagentHead<'a> {
             ended: r.ended,
             call: r.call.as_deref(),
             host: r.host.as_deref(),
+            asks: None,
         }
     }
 }
@@ -1643,10 +1648,16 @@ pub fn brief_subagents_message(id: &str, subagents: &[SubagentHead]) -> String {
     let list: Vec<Value> = subagents
         .iter()
         .map(|s| {
-            json!({
+            let mut v = json!({
                 "id": s.id, "name": s.name, "task": head(s.task, CLIP_TASK), "state": s.state,
                 "started": s.started, "ended": s.ended, "call": s.call, "host": s.host,
-            })
+            });
+            // Only while it waits: a phone that reads no `asks` shows it as
+            // running, as before.
+            if let Some(asks) = s.asks {
+                v["asks"] = json!(head(asks, CLIP_TASK));
+            }
+            v
         })
         .collect();
     let mut skip = 0;
@@ -2797,6 +2808,19 @@ mod tests {
 
         // The app, which reads them whole, does not take a brief list for one.
         assert!(read_subagents(&msg).is_err());
+    }
+
+    #[test]
+    fn a_subagent_that_waits_says_what_for_and_the_others_leave_it_out() {
+        let sent = [
+            record("a", "Fix the tests", Vec::new()),
+            record("b", "Check the docs", Vec::new()),
+        ];
+        let mut heads: Vec<SubagentHead> = sent.iter().map(Into::into).collect();
+        heads[0].asks = Some("Run npm test");
+        let msg: Value = serde_json::from_str(&brief_subagents_message("s1", &heads)).unwrap();
+        assert_eq!(msg["subagents"][0]["asks"], "Run npm test");
+        assert!(msg["subagents"][1].get("asks").is_none());
     }
 
     #[test]

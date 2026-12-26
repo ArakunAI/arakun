@@ -319,6 +319,21 @@ describe("subagents", () => {
     expect(screen.queryByRole("button", { name: "Explore, done" })).toBeNull();
   });
 
+  it("says Needs you and what for while a subagent waits, and Working when the computer says no more", async () => {
+    const waits = { ...explore, state: "running", ended: null, asks: "Run npm test" };
+    await show(heldLink({ session: subagentSession(), subagents: [waits] }));
+    expect(screen.getByRole("button", { name: "Explore, Needs you: Run npm test. Open its transcript" })).toBeTruthy();
+    expect(screen.getByText(/^Needs you · /)).toBeTruthy();
+    expect(screen.getByText("Run npm test")).toBeTruthy();
+    expect(screen.queryByText("Find where the build breaks")).toBeNull();
+  });
+
+  it("shows a running subagent of an older computer, which sends no asks, as Working", async () => {
+    await show(heldLink({ session: subagentSession(), subagents: [{ ...explore, state: "running", ended: null }] }));
+    expect(screen.getByRole("button", { name: "Explore, Working. Open its transcript" })).toBeTruthy();
+    expect(screen.getByText("Find where the build breaks")).toBeTruthy();
+  });
+
   it("opens the transcript on a tap, follows it live, and goes back to the session", async () => {
     const link = heldLink({ session: subagentSession(), subagents: [explore] });
     await show(link);
