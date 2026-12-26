@@ -213,12 +213,13 @@ impl Shell {
 
     /// The end of an opener's row: how many sessions it started, or how
     /// many of them ask the person something, with a chevron that shows
-    /// or hides them under it.
+    /// or hides them under it, turned as far as they are open.
     pub(super) fn render_family_toggle(
         &self,
         id_prefix: &str,
         root: &SharedString,
         f: &Family,
+        turn: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.family_open(root);
@@ -258,17 +259,7 @@ impl Shell {
             .hover(|s| s.bg(theme::fill_selected()))
             .tooltip(ui::tip_text(label))
             .child(text)
-            .child(
-                icon(
-                    if open {
-                        "arrow-down01"
-                    } else {
-                        "arrow-right01"
-                    },
-                    12.,
-                )
-                .text_color(color),
-            )
+            .child(ui::fold_arrow(turn, 12.).text_color(color))
             // action: none, shows or hides rows of the sidebar.
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

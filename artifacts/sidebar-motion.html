@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidebar motion</title>
+<meta name="description" content="Try the sidebar's motion today and in three options: folds, rows, and everything.">
+<style>
+  :root {
+    color-scheme: dark;
+    --ground: #0b0b0b; --sheet: #131313; --ink: #ebebeb;
+    --muted: rgb(235 235 235 / .8); --subtle: rgb(235 235 235 / .6); --faint: rgb(235 235 235 / .42);
+    --line: rgb(235 235 235 / .13); --hover: rgb(235 235 235 / .07); --selected: rgb(235 235 235 / .12);
+    --amber: #ffb547; --working: #86a6f2; --ok: #3fb950;
+    --speed: 1; --fold: 0ms; --row: 0ms; --fade: 0ms; --pick: 0ms;
+    --out: cubic-bezier(.17, .84, .44, 1);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --ground: #fff; --sheet: #f5f5f5; --ink: #121212;
+      --muted: rgb(18 18 18 / .96); --subtle: rgb(18 18 18 / .72); --faint: rgb(18 18 18 / .55);
+      --line: rgb(18 18 18 / .13); --hover: rgb(18 18 18 / .07); --selected: rgb(18 18 18 / .12);
+      --amber: #995c00; --working: #3b5fc0; --ok: #1a7f37;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 14px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 24px; }
+  h1 { margin: 0 0 4px; font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+  p { margin: 0; color: var(--subtle); }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
+
+  .levels { display: flex; flex-wrap: wrap; gap: 4px; margin: 20px 0 8px; }
+  .levels button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; color: var(--subtle); }
+  .levels button[aria-checked=true] { background: var(--selected); color: var(--ink); }
+  #says { min-height: 42px; }
+
+  .stage { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 16px; align-items: flex-start; }
+  .window { display: flex; flex: 1 1 440px; height: 520px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .work { flex: 1; min-width: 0; margin: 8px 8px 8px 0; border-radius: 8px; background: var(--sheet); display: grid; place-items: center; color: var(--faint); padding: 12px; text-align: center; }
+  .controls { flex: 0 1 220px; display: flex; flex-direction: column; gap: 4px; }
+  .controls button { text-align: left; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .controls button:hover { background: var(--hover); }
+  .controls label { display: flex; gap: 8px; align-items: center; margin-top: 8px; color: var(--subtle); }
+
+  aside { position: relative; flex: none; width: 264px; overflow: hidden; transition: width var(--pick) var(--out); }
+  aside.narrow { width: 52px; }
+  .full, .tiles { position: absolute; top: 0; bottom: 0; transition: opacity var(--pick) var(--out); }
+  .full { width: 264px; padding: 10px 8px; overflow-y: auto; }
+  .tiles { width: 52px; padding: 10px 8px; opacity: 0; visibility: hidden; }
+  .narrow .full { opacity: 0; visibility: hidden; }
+  .narrow .tiles { opacity: 1; visibility: visible; }
+  .tile { display: grid; place-items: center; height: 36px; }
+
+  .list { position: relative; }
+  #fill { position: absolute; left: 0; right: 0; top: 0; height: 28px; border-radius: 8px; background: var(--selected); transition: transform var(--pick) var(--out), opacity var(--fade); }
+  .head { position: relative; display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 6px; border-radius: 8px; font-weight: 500; text-align: left; }
+  button.head:hover, .row:hover { background: var(--hover); }
+  .caption { overflow: hidden; transition: height var(--h, 0ms) var(--out); font-size: 12px; font-weight: 400; color: var(--subtle); }
+  .count { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--faint); }
+  .chev { width: 12px; height: 12px; flex: none; color: var(--faint); transition: transform var(--fold) var(--out); }
+  [aria-expanded=true] .chev { transform: rotate(90deg); }
+  .badge { width: 16px; height: 16px; flex: none; border-radius: 5px; display: grid; place-items: center; font-size: 10px; font-weight: 600; background: var(--ink); color: var(--ground); }
+  .body { position: relative; overflow: hidden; transition: height var(--h, 0ms) var(--out); }
+  .row { position: absolute; left: 0; right: 0; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 20px; border-radius: 8px; color: var(--muted); text-align: left; transition: transform var(--row) var(--out), opacity var(--fade) var(--out); }
+  .row span:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.on { color: var(--ink); }
+  .plain .row.on { background: var(--selected); }
+  .plain #fill { display: none; }
+  .row.gone { opacity: 0; pointer-events: none; }
+  .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; border: 1.5px solid var(--faint); transition: background-color var(--pick), border-color var(--pick); }
+  .dot.needs { background: var(--amber); border-color: var(--amber); }
+  .dot.working { border-color: var(--working); }
+  .dot.done { background: var(--ok); border-color: var(--ok); }
+  #still { margin-top: 12px; display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+    #still { display: block; }
+  }
+</style>
+<main>
+  <h1>Sidebar motion</h1>
+  <p>Pick an option, then use the sidebar or the buttons beside it.</p>
+  <div class="levels" role="radiogroup" aria-label="Option" id="levels"></div>
+  <p id="says" aria-live="polite"></p>
+  <div class="stage">
+    <div class="window">
+      <aside id="side">
+        <div class="full"><div class="list" id="list"><div id="fill"></div></div></div>
+        <div class="tiles" id="tiles" aria-hidden="true"></div>
+      </aside>
+      <div class="work" id="work"></div>
+    </div>
+    <div class="controls">
+      <h2>Make something happen</h2>
+      <button type="button" id="ask">A session needs you</button>
+      <button type="button" id="answer">Answer it</button>
+      <button type="button" id="latest">A session moves to the top</button>
+      <button type="button" id="new">New session</button>
+      <button type="button" id="archive">Archive the open session</button>
+      <button type="button" id="narrow">Narrow to icons, or widen</button>
+      <label><input type="checkbox" id="slow"> Five times slower</label>
+    </div>
+  </div>
+  <p id="still">Your system asks for reduced motion, so every option snaps here, as it would in Arakun.</p>
+</main>
+<script type="module">
+const PITCH = 29;
+const $ = id => document.getElementById(id);
+const LEVELS = [
+  ["Today", "Folds, rows and the selection change in one frame."],
+  ["1. Folds", "Sections, projects and finished sessions open and close smoothly. Rows still jump when a session needs you, moves or goes."],
+  ["2. Folds and rows", "Also: a new row fades in, a row that goes fades out, and the others slide to their new places."],
+  ["3. Everything", "Also: the selection slides to the session you open, state marks fade between colors, and narrowing to icons eases the width."],
+];
+let level = 2, made = 0, narrow = false, picked = "s2";
+const names = { s1: "Fix the login redirect", s2: "Speed up the test suite", s3: "Write release notes", s4: "Update the icons", s5: "Move billing to webhooks", s6: "Dark mode for emails", s7: "Rename the settings page" };
+const state = { s1: "working", s2: "idle", s3: "done", s4: "idle", s5: "working", s6: "idle", s7: "done" };
+const groups = [
+  { id: "needs", name: "Needs you", ids: [], open: true, caption: true },
+  { id: "app", name: "app", ids: ["s1", "s2", "s3", "s4"], open: true },
+  { id: "site", name: "website", ids: ["s5", "s6", "s7"], open: true },
+];
+const from = {};               // the project a waiting session goes back to
+const els = new Map();         // "group/session" -> row
+const chev = '<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 3 7.5 6l-3 3"/></svg>';
+
+for (const g of groups) {
+  g.head = document.createElement(g.caption ? "div" : "button");
+  g.head.className = "head" + (g.caption ? " caption" : "");
+  g.head.innerHTML = (g.caption ? "" : chev + `<span class="badge">${g.name[0].toUpperCase()}</span>`) + `<span>${g.name}</span><span class="count"></span>`;
+  g.body = document.createElement("div");
+  g.body.className = "body";
+  if (!g.caption) g.head.onclick = () => { g.open = !g.open; draw("fold"); };
+  $("list").append(g.head, g.body);
+  if (!g.caption) $("tiles").insertAdjacentHTML("beforeend", `<div class="tile"><span class="badge">${g.name[0].toUpperCase()}</span></div>`);
+}
+
+function times(cause) {
+  const slow = $("slow").checked ? 5 : 1;
+  const set = (name, ms, on) => document.documentElement.style.setProperty(name, (on ? ms * slow : 0) + "ms");
+  set("--fold", 220, level >= 1);
+  set("--h", cause === "fold" ? 220 : 280, cause === "fold" ? level >= 1 : level >= 2);
+  set("--row", 280, level >= 2);
+  set("--fade", 140, level >= 2);
+  set("--pick", 220, level >= 3);
+  return (level >= 2 ? 140 : 0) * slow;
+}
+
+function draw(cause) {
+  const fade = times(cause);
+  $("side").classList.toggle("plain", level < 3);
+  $("side").classList.toggle("narrow", narrow);
+  let y = 0, at = null;
+  const live = new Set();
+  for (const g of groups) {
+    const empty = g.caption && !g.ids.length;
+    if (g.caption) g.head.style.height = empty ? "0px" : "28px";
+    if (!empty) y += 28;
+    if (!g.caption) g.head.setAttribute("aria-expanded", g.open);
+    g.head.querySelector(".count").textContent = g.ids.length;
+    g.ids.forEach((id, i) => {
+      const key = g.id + "/" + id;
+      live.add(key);
+      let row = els.get(key);
+      const born = !row;
+      if (born) {
+        row = document.createElement("button");
+        row.className = "row gone";
+        row.innerHTML = '<span class="dot"></span><span></span>';
+        row.onclick = () => { picked = id; draw("pick"); };
+        row.style.transition = "none";
+        row.style.transform = `translateY(${i * PITCH}px)`;
+        g.body.append(row);
+        els.set(key, row);
+        row.offsetHeight;      // starts from here, not from the top
+        row.style.transition = "";
+      }
+      row.classList.remove("gone");
+      row.lastChild.textContent = names[id];
+      row.firstChild.className = "dot " + state[id];
+      row.classList.toggle("on", id === picked);
+      row.tabIndex = g.open ? 0 : -1;
+      row.style.transform = `translateY(${i * PITCH}px)`;
+      if (id === picked && g.open) at = y + i * PITCH;
+    });
+    const h = g.open ? g.ids.length * PITCH : 0;
+    g.body.style.height = h + "px";
+    y += h;
+  }
+  for (const [key, row] of els) if (!live.has(key)) {
+    els.delete(key);
+    row.classList.add("gone");
+    row.tabIndex = -1;
+    setTimeout(() => row.remove(), fade);
+  }
+  $("fill").style.opacity = at === null ? 0 : 1;
+  if (at !== null) $("fill").style.transform = `translateY(${at}px)`;
+  $("work").textContent = names[picked] ?? "No session open";
+  $("ask").disabled = groups[0].ids.length > 2;
+  $("answer").disabled = !groups[0].ids.length;
+}
+
+const projects = groups.slice(1);
+const first = f => projects.flatMap(g => g.ids.map(id => [g, id])).find(f);
+$("ask").onclick = () => {
+  const hit = first(([, id]) => state[id] === "working") ?? first(([, id]) => state[id] === "idle");
+  if (!hit) return;
+  const [g, id] = hit;
+  g.ids.splice(g.ids.indexOf(id), 1);
+  from[id] = g; state[id] = "needs"; groups[0].ids.push(id);
+  draw("rows");
+};
+$("answer").onclick = () => {
+  const id = groups[0].ids.shift();
+  if (!id) return;
+  state[id] = "working"; from[id].ids.unshift(id);
+  draw("rows");
+};
+$("latest").onclick = () => {
+  const g = projects.find(g => g.open && g.ids.length > 1);
+  if (!g) return;
+  g.ids.unshift(g.ids.pop()); state[g.ids[0]] = "working";
+  draw("rows");
+};
+$("new").onclick = () => {
+  const id = "n" + ++made;
+  names[id] = "New session " + made; state[id] = "idle"; picked = id;
+  projects[0].open = true; projects[0].ids.unshift(id);
+  draw("rows");
+};
+$("archive").onclick = () => {
+  const g = groups.find(g => g.ids.includes(picked));
+  if (!g) return;
+  const i = g.ids.indexOf(picked);
+  g.ids.splice(i, 1);
+  picked = g.ids[Math.min(i, g.ids.length - 1)] ?? first(() => true)?.[1];
+  draw("rows");
+};
+$("narrow").onclick = () => { narrow = !narrow; draw("pick"); };
+$("slow").onchange = () => draw("pick");
+
+LEVELS.forEach(([name], i) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.setAttribute("role", "radio"); b.textContent = name;
+  b.onclick = () => choose(i);
+  $("levels").append(b);
+});
+function choose(i) {
+  level = i;
+  [...$("levels").children].forEach((b, n) => b.setAttribute("aria-checked", n === i));
+  $("says").textContent = LEVELS[i][1];
+  draw("pick");
+}
+choose(2);
+</script>
+</html>

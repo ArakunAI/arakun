@@ -498,12 +498,19 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
+        let fold = self.rail.motion.fold(format!("section-{si}"), !folded);
+        // Arranging, a folded segment is open and still says it folds.
+        let turn = if arranging && section.collapsed {
+            0.
+        } else {
+            fold.t
+        };
         let mut body = div()
             .flex()
             .flex_col()
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
-        if !folded {
+        if fold.drawn() {
             // Narrowed, every piece is one icon, so Inbox keeps its own.
             let pair = if narrow || arranging {
                 None
@@ -617,17 +624,7 @@ impl Shell {
                     })
                 })
                 .when(collapsible, |d| {
-                    d.child(
-                        icon(
-                            if section.collapsed {
-                                "arrow-right01"
-                            } else {
-                                "arrow-down01"
-                            },
-                            12.,
-                        )
-                        .text_color(theme::text_faint()),
-                    )
+                    d.child(ui::fold_arrow(turn, 12.).text_color(theme::text_faint()))
                 })
                 // The tree's own heading gives way to this one, and so does
                 // its sort button.
@@ -688,7 +685,7 @@ impl Shell {
                     .relative()
             })
             .children(title)
-            .child(body)
+            .children(fold.rows(0., vec![body.into_any_element()]))
             .children(end)
             .when(arranging, |d| {
                 d.child(super::arrange::dashed_outline(

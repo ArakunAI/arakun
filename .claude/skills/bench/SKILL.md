@@ -21,7 +21,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | --- | --- | --- |
 | `idle` | Nothing, 10 s, on the home page | Anything that draws or polls with nothing happening |
 | `palette`, `sidebar`, `zoom` | Opens and closes them | Slow frames in common actions |
-| `transitions` | Opens and closes the New environment dialog, slides the Workspace panel shut and open, switches between two file tabs; five rounds, each given time to finish | Dropped frames (`frames_over_budget`) in `ui::motion` animations |
+| `transitions` | Opens and closes the New environment dialog, slides the Workspace panel shut and open, folds and unfolds the project in the sidebar, switches between two file tabs; five rounds, each given time to finish | Dropped frames (`frames_over_budget`) in `ui::motion` animations |
 | `scroll` | Scrolls a 6,000-line file tab | File view frame time |
 | `terminal` | About 4 MB of output in a dock terminal | Terminal throughput |
 | `changes` | 3,000 untracked files and one of 64 MB in the project, idle for two of the Changes poll's 15 s rounds | The Changes poll (#603); its git runs show as `child_cpu_pct` |

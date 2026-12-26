@@ -157,6 +157,7 @@ use crate::tasks_view::TasksView;
 use crate::team_view::{TeamEvent, TeamView};
 use crate::terminal::{Terminal, TerminalEvent, TerminalView};
 use crate::theme::{self, FontSans as _};
+use crate::ui::motion::FoldAt;
 use crate::ui::{self, hover_icon, icon, icon_button};
 use crate::usage_card;
 use subagents::SessionSection;
@@ -3958,6 +3959,9 @@ impl Shell {
         let rail = self.rail_shown();
         let rail_w = if rail { self.rail_width() + gap() } else { 0. };
         let rail_at = self.rail.slide.track(rail, rail_w, window);
+        if !rail_at.visible() {
+            self.rail.motion.forget();
+        }
         let panel = self.panel_shown();
         let panel_w = if panel {
             self.panel_width() + gap()
