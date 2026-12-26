@@ -10,6 +10,7 @@ use super::authorship::{self, Writer};
 use super::checkpoint::{self, Kind as Cp, Meta};
 use super::forecast;
 use super::history::{self, Entry, Kind};
+use super::land::{self, How, Outcome};
 use super::restore::{self, Done};
 
 // l10n: CLI help and replies of `arakun vcs`, read in a terminal and by agents.
@@ -40,6 +41,23 @@ const USAGE: &str = "usage: arakun vcs log [-n N] [--json]      the history, new
                                             base branch, and with each other
                                             environment (uncommitted work counts;
                                             nothing is merged or changed)
+       arakun vcs sync [--merge] [--start] [--onto <branch>] [--json]
+                                            bring this environment's branch onto
+                                            its base branch as git has it now (no
+                                            fetch): a rebase, or a merge with
+                                            --merge. One history entry; uncommitted
+                                            changes stay. A sync that would conflict
+                                            changes nothing and names the files;
+                                            --start leaves the conflict in the files
+                                            to resolve
+       arakun vcs land <environment>… [--json]
+                                            merge the branches of other environments
+                                            (or branches, by name) into this one, a
+                                            merge commit each, those without
+                                            conflicts first. Stops at the first
+                                            conflict and leaves it in the files.
+                                            What they have not committed is not
+                                            landed. One history entry
 every command takes --env <name> for another environment of this repository";
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -52,7 +70,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 }
 
 /// The checkout of the environment `name` in the repository `cwd` is in.
-fn environment(cwd: &Path, name: &str) -> Result<PathBuf, String> {
+pub(super) fn environment(cwd: &Path, name: &str) -> Result<PathBuf, String> {
     let listed = git(cwd, &["worktree", "list", "--porcelain"])
         .ok_or_else(|| "not in a git repository".to_string())?;
     let mut names = Vec::new();
@@ -207,6 +225,63 @@ fn done_json(done: &Done) -> serde_json::Value {
     })
 }
 
+fn undo_hint(out: &Outcome) -> String {
+    match out.entry {
+        Some(n) => format!("; this is entry {n}, `arakun vcs undo {n}` takes it back"),
+        None => String::new(),
+    }
+}
+
+/// What `arakun vcs sync` says.
+fn synced(out: &Outcome) -> String {
+    let base = out.with.first().map(String::as_str).unwrap_or_default();
+    let files = out.conflicts.join("\n  ");
+    if out.up_to_date {
+        return format!("already on {base}: nothing to sync");
+    }
+    if let Some(prompt) = out.prompt.as_ref().filter(|_| out.started) {
+        return format!("{prompt}{}", undo_hint(out));
+    }
+    if let Some(prompt) = &out.prompt {
+        return format!("synced onto {base}{}\n{prompt}", undo_hint(out));
+    }
+    if !out.conflicts.is_empty() {
+        return format!(
+            "nothing changed: a sync onto {base} would conflict in {}\n  {files}\n\
+             `arakun vcs sync --start` leaves the conflict in the files to resolve",
+            plural(out.conflicts.len(), "file")
+        );
+    }
+    format!("synced onto {base}{}", undo_hint(out))
+}
+
+/// What `arakun vcs land` says.
+fn landed(out: &Outcome) -> String {
+    let mut said = Vec::new();
+    if out.up_to_date {
+        said.push("nothing to land: this branch has their commits already".to_string());
+    }
+    if !out.with.is_empty() {
+        said.push(format!("landed {}{}", out.with.join(", "), undo_hint(out)));
+    }
+    if let Some(prompt) = &out.prompt {
+        said.push(prompt.clone());
+    }
+    if !out.not_landed.is_empty() {
+        said.push(format!("not landed yet: {}", out.not_landed.join(", ")));
+    }
+    if !out.uncommitted.is_empty() {
+        said.push(format!(
+            "not landed, as it is not committed there: changes in {}",
+            out.uncommitted.join(", ")
+        ));
+    }
+    if !out.with.is_empty() && !out.started {
+        said.push("`arakun check` runs the project's check on the result".to_string());
+    }
+    said.join("\n")
+}
+
 /// Runs `arakun vcs <args>` in `cwd`. `me` is the session the caller runs in
 /// (`ARAKUN_SESSION`), when an agent calls.
 pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<String, String> {
@@ -214,12 +289,16 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
     let mut env = None;
     let mut limit = 30usize;
     let mut by_checkpoint = false;
+    let (mut merge, mut start, mut onto) = (false, false, None);
     let mut rest: Vec<&String> = Vec::new();
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--json" => json = true,
             "--checkpoint" => by_checkpoint = true,
+            "--merge" => merge = true,
+            "--start" => start = true,
+            "--onto" => onto = Some(it.next().ok_or("usage: --onto <branch>")?),
             "--env" => env = Some(it.next().ok_or("usage: --env <name>")?),
             "-n" => {
                 limit = it
@@ -395,19 +474,7 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
             })
         }
         Some("conflicts") => {
-            // The files as they are now; with checkpoints off, what is committed.
-            let seen = Meta {
-                kind: Cp::Seen,
-                session: None,
-                turn: None,
-                name: None,
-            };
-            let ours = match crate::settings::checkpoints() {
-                true => checkpoint::take(&top, &seen).map(|cp| cp.commit),
-                false => None,
-            }
-            .unwrap_or_else(|| "HEAD".to_string());
-            let all = forecast::of(&top, &ours).map_err(|off| off.to_string())?;
+            let all = forecast::now(&top).map_err(|off| off.to_string())?;
             if json {
                 let rows: Vec<_> = all
                     .iter()
@@ -547,6 +614,22 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
             }
             .map_err(refused)?;
             Ok(finish(done, "undone"))
+        }
+        Some("sync") if rest.len() == 1 => {
+            let how = if merge { How::Merge } else { How::Rebase };
+            let onto = onto.map(String::as_str);
+            let done = land::sync(&top, onto, how, start, me).map_err(refused)?;
+            Ok(match json {
+                true => json!(done).to_string(),
+                false => synced(&done),
+            })
+        }
+        Some("land") if rest.len() > 1 => {
+            let done = land::land(&top, &paths(1), me).map_err(refused)?;
+            Ok(match json {
+                true => json!(done).to_string(),
+                false => landed(&done),
+            })
         }
         _ => Err(USAGE.to_string()),
     }
@@ -886,6 +969,34 @@ mod tests {
         let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(rows[1]["with"], "other");
         assert_eq!(rows[1]["files"][0], "kept.txt");
+    }
+    #[test]
+    fn sync_and_land_say_what_they_did() {
+        let repo = Repo::new("cli-land");
+        let work = repo.worktree("work");
+        repo.write("new.txt", "from main\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "base moves"]);
+        std::fs::write(work.join("mine.txt"), "mine\n").unwrap();
+        Repo::git_in(&work, &["add", "-A"]);
+        Repo::git_in(&work, &["commit", "-qm", "my work"]);
+        let said = vcs(&repo, None, &["--env", "work", "sync", "--onto", "main"]).unwrap();
+        assert!(
+            said.starts_with("synced onto main; this is entry "),
+            "{said}"
+        );
+        assert_eq!(
+            vcs(&repo, None, &["--env", "work", "sync", "--onto", "main"]).unwrap(),
+            "already on main: nothing to sync"
+        );
+        let said = vcs(&repo, None, &["land", "work"]).unwrap();
+        assert!(said.starts_with("landed work; this is entry "), "{said}");
+        assert!(said.contains("arakun check"));
+        let json = vcs(&repo, None, &["land", "work", "--json"]).unwrap();
+        let again: Outcome = serde_json::from_str(&json).unwrap();
+        assert!(again.up_to_date);
+        assert!(vcs(&repo, None, &["land"]).is_err());
+        assert!(vcs(&repo, None, &["sync", "extra"]).is_err());
     }
     #[test]
     fn share_turns_sharing_on_and_off() {

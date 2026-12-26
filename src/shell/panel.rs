@@ -33,6 +33,16 @@ pub(super) struct Panel {
     pub history_folded: bool,
     /// The history read last, and what is open in it.
     pub history: Option<super::history::Shown>,
+    /// The conflict forecast of each environment read so far, by its path.
+    pub conflicts: std::collections::HashMap<std::path::PathBuf, super::conflicts::Seen>,
+    /// The Changes tab's Conflicts section is folded shut.
+    pub conflicts_folded: bool,
+    /// How the last sync or landing ended.
+    pub landing: Option<super::conflicts::Note>,
+    /// Counts those notes, so a new one eases in again.
+    pub landings: usize,
+    /// A sync or a landing is running.
+    pub landing_busy: bool,
     /// The focus of the history's rows, for its keys.
     pub history_focus: FocusHandle,
     /// The Session tab's sections folded shut; saved with the layout.
@@ -81,6 +91,11 @@ impl Panel {
             commands_folded: false,
             history_folded: true,
             history: None,
+            conflicts: Default::default(),
+            conflicts_folded: true,
+            landing: None,
+            landings: 0,
+            landing_busy: false,
             history_focus,
             session_folded: layout
                 .session_folded

@@ -1863,6 +1863,7 @@ impl Shell {
                 })
             })
             .children(pr)
+            .children(self.render_conflict_mark(pi, ei, env, cx))
             .children(self.render_machine(env, pi * 1000 + ei))
             .children(end.map(|e| div().flex_none().child(e)))
             .on_hover(cx.listener({

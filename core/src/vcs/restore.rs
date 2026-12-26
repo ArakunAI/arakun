@@ -221,7 +221,7 @@ fn put_back(top: &Path, plan: &Plan) -> Result<(), Refused> {
     Ok(())
 }
 
-fn meta(kind: Cp) -> Meta {
+pub(super) fn meta(kind: Cp) -> Meta {
     Meta {
         kind,
         session: None,
@@ -232,7 +232,7 @@ fn meta(kind: Cp) -> Meta {
 
 /// The top of the checkout, unless a turn of a session other than `me` is
 /// open there. An agent may take back its own work in its own turn.
-fn top_and_idle(dir: &Path, me: Option<&str>) -> Result<PathBuf, Refused> {
+pub(super) fn top_and_idle(dir: &Path, me: Option<&str>) -> Result<PathBuf, Refused> {
     let top = checkpoint::top_of(dir).ok_or(Refused::NoRepository)?;
     if history::open_except(&top, me) > 0 {
         return Err(Refused::TurnOpen);
@@ -414,6 +414,10 @@ pub fn undo(dir: &Path, n: u64, me: Option<&str>) -> Result<Done, Refused> {
             .first()
             .is_some_and(|newest| is_pushed(&top, newest));
     let before = checkpoint::take(&top, &meta(Cp::BeforeRestore)).ok_or(Refused::NoRepository)?;
+    if matches!(entry.kind, Kind::Sync | Kind::Land) && later.is_empty() {
+        // A sync or landing that stopped on a conflict is still going on.
+        super::land::abort_started(&top);
+    }
     if moved {
         move_back(&top, &entry.before, &entry.after)?;
     }

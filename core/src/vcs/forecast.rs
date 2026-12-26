@@ -90,7 +90,7 @@ pub fn against(dir: &Path, ours: &str, theirs: &str) -> Option<Vec<String>> {
 }
 
 /// What one environment was compared with, and the files that would conflict.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Forecast {
     /// The base branch (`origin/main`), or the other environment's name.
     pub with: String,
@@ -102,7 +102,7 @@ pub struct Forecast {
 
 /// The branch new work here is merged into: the remote's default branch, or
 /// the local one of that name.
-fn base(dir: &Path) -> Option<String> {
+pub(super) fn base(dir: &Path) -> Option<String> {
     let name = crate::git::default_base(dir, "origin");
     [format!("origin/{name}"), name].into_iter().find(|b| {
         git(
@@ -154,6 +154,31 @@ pub fn of(dir: &Path, ours: &str) -> Result<Vec<Forecast>, Off> {
     Ok(all)
 }
 
+/// The forecast of the environment at `dir` with its files as they are now;
+/// with checkpoints off, with what is committed.
+pub fn now(dir: &Path) -> Result<Vec<Forecast>, Off> {
+    let seen = checkpoint::Meta {
+        kind: checkpoint::Kind::Seen,
+        session: None,
+        turn: None,
+        name: None,
+    };
+    let ours = match crate::settings::checkpoints() {
+        true => checkpoint::take(dir, &seen).map(|cp| cp.commit),
+        false => None,
+    }
+    .unwrap_or_else(|| "HEAD".to_string());
+    of(dir, &ours)
+}
+
+/// The base branch of the environment at `dir`, and how many commits it has
+/// that the environment's branch does not.
+pub fn behind(dir: &Path) -> Option<(String, u32)> {
+    let base = base(dir)?;
+    let count = git(dir, &["rev-list", "--count", &format!("HEAD..{base}")])?;
+    Some((base, count.parse().ok()?))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +193,18 @@ mod tests {
             name: None,
         };
         take(dir, &meta).unwrap()
+    }
+
+    #[test]
+    fn counts_the_commits_the_base_is_ahead() {
+        let repo = Repo::new("forecast-behind");
+        let work = repo.worktree("work");
+        assert_eq!(behind(&work), Some(("main".to_string(), 0)));
+        repo.write("new.txt", "x\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "base moves"]);
+        assert_eq!(behind(&work), Some(("main".to_string(), 1)));
+        assert_eq!(now(&work).unwrap()[0].with, "main");
     }
 
     #[test]

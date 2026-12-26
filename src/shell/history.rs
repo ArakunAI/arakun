@@ -91,6 +91,19 @@ fn title(e: &Entry) -> String {
     parts.join(" · ")
 }
 
+/// Why nothing was done, for a person.
+pub(super) fn refused_text(refused: Refused) -> String {
+    match refused {
+        Refused::TurnOpen => t!("history-refused-turn").into(),
+        Refused::BranchMoved(Some(n)) => t!("history-refused-branch", entry = n).into(),
+        Refused::BranchMoved(None) => t!("history-refused-branch-moved").into(),
+        Refused::NoCheckpoint => t!("history-refused-checkpoint").into(),
+        Refused::NoEntry(_) => t!("history-refused-entry").into(),
+        Refused::NoRepository => t!("history-refused-git").into(),
+        Refused::Failed(why) => why,
+    }
+}
+
 /// How an undo or restore ended, in words.
 fn note_of(undo: bool, result: Result<PutBack, String>) -> Note {
     let failed = |text: String| Note {
@@ -108,15 +121,7 @@ fn note_of(undo: bool, result: Result<PutBack, String>) -> Note {
         Err(e) => return failed(e),
     };
     if let Some(refused) = back.refused {
-        return failed(match refused {
-            Refused::TurnOpen => t!("history-refused-turn").into(),
-            Refused::BranchMoved(Some(n)) => t!("history-refused-branch", entry = n).into(),
-            Refused::BranchMoved(None) => t!("history-refused-branch-moved").into(),
-            Refused::NoCheckpoint => t!("history-refused-checkpoint").into(),
-            Refused::NoEntry(_) => t!("history-refused-entry").into(),
-            Refused::NoRepository => t!("history-refused-git").into(),
-            Refused::Failed(why) => why,
-        });
+        return failed(refused_text(refused));
     }
     let mut text = vec![t!("history-done-files", count = back.files).to_string()];
     if let Some(head) = &back.head {

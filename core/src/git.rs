@@ -27,7 +27,7 @@ pub fn git(dir: &Path) -> Command {
 /// Git for what the user asked for that runs their hooks (commit, push, pull,
 /// merge, a new worktree): pinned like [`git`], but hooks run as they would in
 /// a terminal.
-fn git_hooked(dir: &Path) -> Command {
+pub(crate) fn git_hooked(dir: &Path) -> Command {
     guarded(dir, true).0
 }
 

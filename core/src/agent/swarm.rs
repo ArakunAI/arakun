@@ -110,9 +110,13 @@ pub fn captain_note(kind: &AgentKind, at_once: usize) -> String {
          lists what workers ask permission for: allow or deny what you can judge with \
          `arakun agent approve` and `deny`, and leave the rest, which reaches the user after \
          3 minutes.\n\n\
+         Before you split further, `arakun vcs conflicts` says which files of the workers \
+         would conflict with each other and with yours.\n\n\
          When the workers are done, check their work yourself: read the diffs and run the \
-         checks. Bring the branches together, or say which branch holds what. Then tell the \
-         user what was done, by which worker, and what is left."
+         checks. `arakun vcs land <branch>…` merges the workers' branches into yours, those \
+         without conflicts first, and stops at the first conflict for you to resolve; \
+         `arakun vcs undo` takes a landing back. Or say which branch holds what. Then tell \
+         the user what was done, by which worker, and what is left."
     )
 }
 
@@ -693,6 +697,8 @@ mod tests {
             "arakun agent pending",
             "arakun agent approve",
             "`deny`",
+            "arakun vcs conflicts",
+            "arakun vcs land <branch>",
         ] {
             assert!(note.contains(command), "{command}");
         }

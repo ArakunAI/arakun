@@ -100,6 +100,9 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `open-file` | Opens a file in a tab, at a line when given | `--path`, `--line` (optional) | plain | — |
 | `history-undo` | Takes an entry of the environment's history back: its files, and the branch if it moved | `--entry` | plain | — |
 | `history-restore` | Puts the files back as they were after an entry of the environment's history | `--entry` | plain | — |
+| `sync-base` | Brings the environment's branch onto its base branch; changes nothing when that would conflict | — | plain | — |
+| `sync-base-start` | Brings the environment's branch onto its base branch and leaves a conflict in the files to resolve | — | plain | — |
+| `land-branch` | Merges another environment's branch, or a branch by name, into the environment's branch | `--branch` | plain | — |
 | `open-url` | Opens a link: in a browser tab, or where it belongs | `--url` | plain | — |
 | `open-view` | Opens a view of the sidebar, such as Inbox or Usage | `--view` | plain | — |
 | `open-runs` | Opens the Runs tab, at a run when given | `--run` (optional) | plain | — |

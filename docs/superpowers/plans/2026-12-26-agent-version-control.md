@@ -271,21 +271,39 @@ environment per 30 seconds, swarm pairs first) and `Call::Conflicts` come with p
 
 `feat(app): show conflicts between environments and sync or land from there` · ARAKUN-1584
 
-1. **`core/src/vcs/land.rs`** (test first): `sync(dir, base, how)` and `land(dir,
-   branches)` as the spec says: forecast, checkpoint, stash by tag where dirty, the
-   rebase or merge with `git_hooked`, one `sync` or `land` entry, the project check
-   after a clean landing. A conflict leaves the merge in the files and returns the
-   files and a prompt for the session.
-2. **`arakun vcs sync`, `arakun vcs land <environment>…`**, `Call::Sync`,
-   `Call::Land`.
-3. **`design-ui`, then the window:** the mark on an environment's row, the line in
-   the Swarm section, "behind its base" with Sync, and Land on a captain's workers.
-4. **The captain's note** (`core/src/agent/swarm.rs`) gains its two lines; the note
-   every agent gets about `arakun vcs undo` is added here too, both tuned with
-   `bench` agent runs.
-5. **Tests:** a clean sync and its undo; a sync with dirty files; a conflicting sync
-   (the files, the prompt, undo brings the branch back); landing three workers where
-   the second conflicts; another environment's branch on the same base does not move.
+As built:
+
+1. **`core/src/vcs/land.rs`** (new): `sync(dir, onto, how, start, me)` and
+   `land(dir, names, me)`. A sync forecasts first and changes nothing when it would
+   conflict, unless `start` is set. Uncommitted changes are set aside with
+   `git stash create` (a commit no list holds, so the shared stash list is not
+   touched) and applied after. The rebase runs with the user's hooks and
+   `--no-update-refs`. A landing merges with `--no-ff`, clean ones first, and stops at
+   the first conflict. Each is one `sync` or `land` entry between two checkpoints;
+   `restore::undo` stops a rebase or merge that is still open before it moves back.
+2. **`arakun vcs sync [--merge] [--start] [--onto <branch>]`**,
+   **`arakun vcs land <environment or branch>…`**, and `Call::Conflicts`, `Call::Sync`,
+   `Call::Land` with their replies `Conflicts` and `Landing`.
+3. **The window** (`src/shell/conflicts.rs`, new): the forecast runner (a turn's end, a
+   branch or base that moved, 30 seconds apart at least), the mark on an environment's
+   row, the Conflicts section of the Changes tab with Sync and Land, the note with
+   Undo, "Start and resolve" and "Run check". Actions `sync-base`, `sync-base-start`,
+   `land-branch`.
+4. **Agents' notes:** the captain's note names `arakun vcs conflicts` and
+   `arakun vcs land`; every agent's note of commands gains one line on `arakun vcs`.
+5. **Tests:** a clean sync and its undo; a sync with uncommitted files that leaves
+   the stash list alone; a conflicting sync (the files, the prompt, undo brings the
+   branch back); a branch at the same commit that does not move; landing three workers
+   where one conflicts; a branch by name and the refusals; the commands and the calls;
+   the notes the window shows.
+
+Different from the plan: the Session tab's Swarm section arrived on `main` while
+this part was built, so the forecast's line and Land are in the Conflicts section,
+and Land shows there for a session that leads a swarm. Moving them to the Swarm
+section is a follow-up. The project check after a landing is offered as a button (and as a
+line in the command's answer), not run on its own: `arakun vcs` has no window to
+ask for the command. A file in the list does not open a diff against the other
+side. The notes were not tuned with `bench` agent runs.
 
 ## Part 11: Servers, cloud environments and the phone
 

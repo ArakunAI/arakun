@@ -382,6 +382,11 @@ pub static ACTIONS: &[Def] = &[
     plain("history-restore", Text::Key("action-history-restore"), Env)
         .takes(HISTORY_ENTRY)
         .needs_project(),
+    plain("sync-base", Text::Key("action-sync-base"), Env).needs_project(),
+    plain("sync-base-start", Text::Key("action-sync-base-start"), Env).needs_project(),
+    plain("land-branch", Text::Key("action-land-branch"), Env)
+        .takes(&[arg("branch", ArgKind::Text)])
+        .needs_project(),
     plain("open-url", Text::Key("action-open-url"), Window).takes(&[arg("url", ArgKind::Url)]),
     // Views
     plain("open-view", Text::Key("action-open-view"), Window).takes(&[arg("view", ArgKind::View)]),
@@ -652,6 +657,13 @@ pub enum Act {
     HistoryUndo(u32),
     /// Puts the files back as they were after an entry of the history.
     HistoryRestore(u32),
+    /// Brings the environment's branch onto its base; a sync that would
+    /// conflict changes nothing.
+    SyncBase,
+    /// The same, and a conflict is left in the files for a session to resolve.
+    SyncBaseStart,
+    /// Merges an environment's branch, or a branch by name, into this one.
+    LandBranch(String),
     OpenFile {
         path: PathBuf,
         line: Option<u32>,
@@ -770,6 +782,9 @@ impl Act {
             Act::RunInTerminal(_) => "run-in-terminal",
             Act::HistoryUndo(_) => "history-undo",
             Act::HistoryRestore(_) => "history-restore",
+            Act::SyncBase => "sync-base",
+            Act::SyncBaseStart => "sync-base-start",
+            Act::LandBranch(_) => "land-branch",
             Act::OpenFile { .. } => "open-file",
             Act::OpenUrl(_) => "open-url",
             Act::OpenView(_) => "open-view",
@@ -1309,6 +1324,9 @@ mod tests {
             Act::RunInTerminal("ls".into()),
             Act::HistoryUndo(1),
             Act::HistoryRestore(1),
+            Act::SyncBase,
+            Act::SyncBaseStart,
+            Act::LandBranch("worker".into()),
             Act::OpenFile {
                 path: "/p/a".into(),
                 line: None,
@@ -1419,6 +1437,9 @@ mod tests {
                 | Act::RunInTerminal(_)
                 | Act::HistoryUndo(_)
                 | Act::HistoryRestore(_)
+                | Act::SyncBase
+                | Act::SyncBaseStart
+                | Act::LandBranch(_)
                 | Act::OpenFile { .. }
                 | Act::OpenUrl(_)
                 | Act::OpenView(_)

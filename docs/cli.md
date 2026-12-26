@@ -308,9 +308,10 @@ Usage:
                                get, context, list, forget (arakun mem help)
   arakun vcs …                 the history of an environment's files and
                                branches: log, show, diff, checkpoint, restore,
-                               undo, who wrote each line (blame, stats, share)
-                               and what would conflict (conflicts) (arakun vcs
-                               help)
+                               undo, who wrote each line (blame, stats, share),
+                               what would conflict (conflicts), onto the base
+                               branch (sync) and others' branches in (land)
+                               (arakun vcs help)
   arakun artifact …            artifacts (HTML pages in artifacts/): list,
                                check, url, export, share, shares, unshare, docs,
                                example (arakun artifact help)
