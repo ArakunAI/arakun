@@ -52,6 +52,7 @@ mod shell_diff;
 pub mod skills_sh;
 pub mod subagent_list;
 pub mod subagent_trail;
+pub mod swarm;
 mod tasks;
 mod thread;
 mod view;
