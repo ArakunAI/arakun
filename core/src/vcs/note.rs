@@ -80,6 +80,7 @@ struct Metadata {
 /// order, numbered from 1 in the commit's version of the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lines {
+    // Not a secret: the hash that names a session or a person in the note.
     pub key: String,
     pub ranges: Vec<(u32, u32)>,
 }
