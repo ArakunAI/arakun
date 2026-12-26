@@ -542,12 +542,17 @@ fn status_within(cmd: &mut Command, limit: Duration) -> Option<ExitStatus> {
 }
 
 pub fn remove_worktree(repo: &Path, path: &Path, delete_branch: Option<&str>) -> Result<()> {
+    // Read while the folder still says which worktree it is.
+    let environment = crate::vcs::checkpoint::environment_of(path).filter(|e| e != "main");
     // Deletes the whole folder, untracked builds and dependencies too.
     run(
         git(repo).args(["worktree", "remove", "--force"]).arg(path),
         GIT_LONG,
     )?;
     let _ = run(git(repo).args(["worktree", "prune"]), GIT_LOCAL);
+    if let Some(environment) = environment {
+        crate::vcs::checkpoint::forget(repo, &environment);
+    }
     if let Some(branch) = delete_branch {
         run(git(repo).args(["branch", "-D", branch]), GIT_LOCAL)?;
     }

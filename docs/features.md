@@ -550,6 +550,20 @@ your own home. Arakun can't sign these agents in yet, so give one its API key th
 the environment (for example `GEMINI_API_KEY`). Agents that ship as a download or a
 Python package come later.
 
+### Checkpoints
+
+When a turn starts and when it ends, Arakun keeps the files of the environment as they
+are: a checkpoint. It holds every file git does not ignore, committed or not, except
+files over 1 MB. Nothing in your checkout, your index or your branches changes by it.
+
+A checkpoint is a commit under `refs/arakun/checkpoints/<environment>/<number>` in the
+repository's `.git` folder. Git does not push such a ref or list it as a branch. One
+is deleted after 14 days, and an environment keeps at most 300; removing an
+environment deletes its checkpoints. `git for-each-ref refs/arakun/checkpoints` lists
+them.
+
+Turn them off with `"checkpoints": false` under `general` in `settings.json`.
+
 ## GitHub
 
 - **CI and checks.** GitHub Actions runs for each project, with jobs, annotations and

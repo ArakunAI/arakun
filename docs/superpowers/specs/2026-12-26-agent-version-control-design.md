@@ -126,8 +126,9 @@ today), before every restore, and on `arakun vcs checkpoint <name>`. Not after e
 tool call: the edit tools already report their diffs, and a checkpoint of a large
 checkout costs tens of milliseconds.
 
-**How long:** `housekeep` deletes a checkpoint's ref after 14 days, keeps at most 300
-per environment, and never deletes a named one or the newest. Removing an environment
+**How long:** a checkpoint's ref is deleted after 14 days, and at most 300 are kept
+per environment; a named one and the newest always stay. Arakun looks for old ones
+every fiftieth checkpoint of an environment. Removing an environment
 (`git::remove_worktree`) deletes its refs and its history file. Git's own cleanup then frees
 the objects.
 

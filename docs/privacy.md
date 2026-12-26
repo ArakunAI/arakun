@@ -257,6 +257,16 @@ The title and what a session asks show on the Lock Screen; iOS hides both while 
 phone is locked if you have turned that on for the Lock Screen. Turn the Live Activity
 off under Notifications in the app's Settings. Signing out ends it and erases its keys.
 
+## Checkpoints
+
+When a turn starts and ends, Arakun keeps the files of the environment in the
+repository's `.git` folder on the computer the agent runs on
+([Checkpoints](features.md#checkpoints)). A checkpoint holds every file git does not
+ignore, so a secret in a file you did not ignore is in it. Checkpoints are never
+pushed and never leave that computer. They are deleted after 14 days, or right away
+with `git update-ref -d <ref>`; `"checkpoints": false` under `general` in
+`settings.json` stops new ones.
+
 ## Cloud environments
 
 <!--
