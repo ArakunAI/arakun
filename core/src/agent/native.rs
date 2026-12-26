@@ -409,6 +409,10 @@ pub struct RewindPlan {
     pub in_place: bool,
     pub loading: bool,
     pub running: bool,
+    /// The files as the environment's history has them, when it knows the
+    /// turns: the checkout's top folder and what to put back from which
+    /// checkpoint. `restore` and `delete` then name the same files.
+    pub checkpoint: Option<(PathBuf, crate::vcs::restore::Plan)>,
 }
 
 /// What a rewind does to the files, as [`RewindPlan`] holds it: restore, delete, evicted.
@@ -1400,7 +1404,10 @@ impl Thread {
     /// or an agent that forks sessions at a message (Claude Code). A server's
     /// session asks its server, which says so when its agent cannot.
     pub fn can_rewind(&self, ix: usize) -> bool {
-        (self.remote || self.native_live() || (self.acp_live() && self.caps.fork))
+        // An agent that cannot fork still gets its files back from the
+        // environment's checkpoints, and the prompt in a new session.
+        let acp = self.acp_live() && (self.caps.fork || crate::settings::checkpoints());
+        (self.remote || self.native_live() || acp)
             && !self.is_busy()
             && matches!(
                 self.entries.get(ix).map(Arc::as_ref),
@@ -1448,6 +1455,7 @@ impl Thread {
             in_place: false,
             loading: true,
             running: false,
+            checkpoint: None,
         });
         cx.emit(ThreadEvent::RewindChanged { entry: ix });
         cx.notify();
@@ -1617,6 +1625,7 @@ impl Thread {
             in_place: false,
             loading: true,
             running: false,
+            checkpoint: None,
         });
         cx.emit(ThreadEvent::RewindChanged { entry: ix });
         cx.emit(ThreadEvent::Remote(super::RemoteAction::RewindPlan(ix)));

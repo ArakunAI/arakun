@@ -4,7 +4,7 @@
 //! is lost by it.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::checkpoint::{self, Kind as Cp, Meta};
 use super::history::{self, Entry, Kind, New, State};
@@ -231,7 +231,7 @@ fn meta(kind: Cp) -> Meta {
 
 /// The top of the checkout, unless a turn of a session other than `me` is
 /// open there. An agent may take back its own work in its own turn.
-fn top_and_idle(dir: &Path, me: Option<&str>) -> Result<std::path::PathBuf, Refused> {
+fn top_and_idle(dir: &Path, me: Option<&str>) -> Result<PathBuf, Refused> {
     let top = checkpoint::top_of(dir).ok_or(Refused::NoRepository)?;
     if history::open_except(&top, me) > 0 {
         return Err(Refused::TurnOpen);
@@ -465,6 +465,50 @@ pub fn undo_turn(dir: &Path, me: &str) -> Result<Done, Refused> {
         pushed,
         kept: Some(kept.n),
     })
+}
+
+/// What going back to before turn number `turn` of `session` would do: the
+/// files that session's turns changed from then on, as they were before the
+/// first of them. None when the history has no such turn, or its checkpoint
+/// is no longer kept; the caller then goes by what it knows itself.
+pub fn plan_since_turn(dir: &Path, session: &str, turn: u32) -> Option<(PathBuf, Plan)> {
+    let top = checkpoint::top_of(dir)?;
+    let all = history::read(&top, usize::MAX);
+    let of_session = |e: &&Entry| {
+        e.kind == Kind::Turn
+            && e.who.session.as_deref() == Some(session)
+            && e.who.turn.is_some_and(|t| t >= turn)
+    };
+    // After an earlier rewind a turn number is used again: the newest entry
+    // with the lowest number is where this run of turns began.
+    let lowest = all
+        .iter()
+        .filter(of_session)
+        .filter_map(|e| e.who.turn)
+        .min()?;
+    let first = all
+        .iter()
+        .filter(of_session)
+        .find(|e| e.who.turn == Some(lowest))?;
+    let target = first.before.checkpoint.clone()?;
+    let paths: BTreeSet<String> = all
+        .iter()
+        .filter(of_session)
+        .filter(|e| e.n >= first.n)
+        .flat_map(|e| changed_in(&top, e))
+        .collect();
+    if paths.is_empty() {
+        return None;
+    }
+    let paths: Vec<String> = paths.into_iter().collect();
+    let plan = plan(&top, &target, &paths).ok()?;
+    Some((top, plan))
+}
+
+/// Puts back what `plan` says in the checkout at `top`, with a checkpoint
+/// before and a history entry, as a restore.
+pub fn put_back_recorded(top: &Path, plan: &Plan) -> Result<(), Refused> {
+    apply(top, plan, Kind::Restore, None).map(|_| ())
 }
 
 /// Whether a turn of session `me` is open in the environment at `dir`.

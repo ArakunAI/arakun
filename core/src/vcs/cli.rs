@@ -613,6 +613,41 @@ mod tests {
     }
 
     #[test]
+    fn a_rewind_takes_back_a_sessions_turns_from_one_on() {
+        let repo = Repo::new("c-rewind");
+        let numbered = |session: &str, n: u32, work: &dyn Fn()| {
+            let start = take(&repo.0, &Meta::turn(Cp::TurnStart, Some(session.into()), n)).unwrap();
+            work();
+            let end = take(&repo.0, &Meta::turn(Cp::TurnEnd, Some(session.into()), n)).unwrap();
+            let who = Who {
+                turn: Some(n),
+                ..who(session)
+            };
+            record_turn(&repo.0, &start, &end, who, false);
+        };
+        numbered("s1", 1, &|| repo.write("one.txt", "1\n"));
+        numbered("s1", 2, &|| {
+            repo.write("kept.txt", "second\n");
+            std::fs::write(repo.0.join("bin.dat"), [0u8, 1, 2]).unwrap();
+        });
+        numbered("s2", 1, &|| repo.write("theirs.txt", "t\n"));
+        numbered("s1", 3, &|| repo.write("kept.txt", "third\n"));
+        // Before turn 2 of s1: what turns 2 and 3 changed, not turn 1's file
+        // and not the other session's.
+        let (top, plan) = restore::plan_since_turn(&repo.0, "s1", 2).unwrap();
+        assert_eq!(plan.write, ["kept.txt"]);
+        assert_eq!(plan.delete, ["bin.dat"]);
+        restore::put_back_recorded(&top, &plan).unwrap();
+        assert_eq!(read(&repo, "kept.txt").as_deref(), Some("a\nb\n"));
+        assert_eq!(read(&repo, "one.txt").as_deref(), Some("1\n"));
+        assert_eq!(read(&repo, "theirs.txt").as_deref(), Some("t\n"));
+        assert_eq!(history::read(&repo.0, 1)[0].kind, Kind::Restore);
+        // A turn the history does not know.
+        assert!(restore::plan_since_turn(&repo.0, "s1", 9).is_none());
+        assert!(restore::plan_since_turn(&repo.0, "nobody", 1).is_none());
+    }
+
+    #[test]
     fn another_environment_is_reached_by_name() {
         let repo = Repo::new("c-env");
         let other = repo.worktree("lilac");

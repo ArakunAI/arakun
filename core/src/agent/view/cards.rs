@@ -67,6 +67,10 @@ impl ThreadView {
                     .text_color(theme::text_subtle())
                     .child(if plan.in_place {
                         t!("agent-view-cards-rewind-body-in-place", summary = summary)
+                    } else if plan.message_id.is_empty() && plan.entry > 0 {
+                        // Nothing to fork at, and not the first prompt: the
+                        // new session knows none of what was said before.
+                        t!("agent-view-cards-rewind-body-fresh", summary = summary)
                     } else {
                         t!("agent-view-cards-rewind-body", summary = summary)
                     }),
