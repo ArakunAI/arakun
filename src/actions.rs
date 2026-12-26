@@ -325,6 +325,7 @@ pub static ACTIONS: &[Def] = &[
         OnScreen,
     ),
     plain("pin-tab", Text::Key("keymap-pin-tab"), OnScreen),
+    plain("lead-swarm", Text::Key("action-lead-swarm"), OnScreen),
     plain("split-right", Text::Key("action-split-right"), OnScreen),
     plain("split-down", Text::Key("action-split-down"), OnScreen),
     plain(
@@ -612,6 +613,7 @@ pub enum Act {
     MoveTabLeft,
     MoveTabRight,
     PinTab,
+    LeadSwarm,
     SplitRight,
     SplitDown,
     FocusPrevPane,
@@ -725,6 +727,7 @@ impl Act {
             Act::MoveTabLeft => "move-tab-left",
             Act::MoveTabRight => "move-tab-right",
             Act::PinTab => "pin-tab",
+            Act::LeadSwarm => "lead-swarm",
             Act::SplitRight => "split-right",
             Act::SplitDown => "split-down",
             Act::FocusPrevPane => "focus-prev-pane",
@@ -1256,6 +1259,7 @@ mod tests {
             Act::MoveTabLeft,
             Act::MoveTabRight,
             Act::PinTab,
+            Act::LeadSwarm,
             Act::SplitRight,
             Act::SplitDown,
             Act::FocusPrevPane,
@@ -1361,6 +1365,7 @@ mod tests {
                 | Act::MoveTabLeft
                 | Act::MoveTabRight
                 | Act::PinTab
+                | Act::LeadSwarm
                 | Act::SplitRight
                 | Act::SplitDown
                 | Act::FocusPrevPane

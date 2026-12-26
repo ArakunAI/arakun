@@ -111,7 +111,8 @@ to be tuned with `bench` agent runs:
 > worker is a session of its own and knows nothing of this one: give it the goal, the
 > files, what done means and what to report. Add `--worktree` when it changes files, so
 > each worker has its own branch and folder; leave it out for reading and research.
-> `--model` picks a smaller model for a simple part. The command prints the worker's
+> `--agent` picks the worker's agent (claude, opencode or workers-ai; opencode without
+> it) and `--model` a smaller model for a simple part. The command prints the worker's
 > id.
 >
 > Arakun runs at most {at_once} of your workers at once and queues the rest. A queued
@@ -132,9 +133,14 @@ to be tuned with `bench` agent runs:
 Turning Swarm off sends one line the same way: "You no longer lead a swarm. Start no
 more workers."
 
+A Claude Code captain reads the start command with `--agent claude` in it: a start that
+names no agent runs OpenCode, which allows its own tool calls.
+
 ### What a worker is told
 
-A session started by another session gets a hidden note with its first prompt:
+A session that reports to the one that started it gets a hidden note with its first
+prompt. One that does not report gets none, since the note says its last message is
+sent on:
 
 > You are a worker in a swarm. The session "{title}" ({id}) leads it and gave you the
 > task below. It does not see your work, only your last message, which is sent to it

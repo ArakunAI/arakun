@@ -4371,6 +4371,18 @@
   "@palette-cmd-toggle-subagents-blurb": {
     "description": "Command palette: help text in the preview of \"Toggle session tab\"."
   },
+  "palette-cmd-lead-swarm": "Lead a swarm",
+  "@palette-cmd-lead-swarm": {
+    "description": "Command palette: the command that makes the session in front the captain of a swarm. A swarm is a captain session and the worker sessions it starts."
+  },
+  "palette-cmd-stop-leading-swarm": "Stop leading the swarm",
+  "@palette-cmd-stop-leading-swarm": {
+    "description": "Command palette: the same command once the session in front leads a swarm. It tells the session to start no more workers."
+  },
+  "palette-cmd-lead-swarm-blurb": "The session in front splits its goal into parts and starts a worker session for each.",
+  "@palette-cmd-lead-swarm-blurb": {
+    "description": "Command palette: help text in the preview of \"Lead a swarm\" and \"Stop leading the swarm\"."
+  },
   "palette-cmd-close-tab": "Close tab",
   "@palette-cmd-close-tab": {
     "description": "Command palette: the command that closes the tab in front."
@@ -28294,6 +28306,10 @@
   },
   "action-next-tab": "Shows the next tab, across environments.",
   "@action-next-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-lead-swarm": "Has the session in front lead a swarm, or stop leading one.",
+  "@action-lead-swarm": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
   "action-prev-tab": "Shows the previous tab, across environments.",

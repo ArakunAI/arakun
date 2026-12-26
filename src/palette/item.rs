@@ -34,6 +34,7 @@ pub enum Target {
     CustomizeSidebar,
     ShowIsland,
     ToggleSubagents,
+    LeadSwarm,
     CloseTab,
     ReopenClosedTab,
     ZoomIn,

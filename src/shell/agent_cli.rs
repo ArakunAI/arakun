@@ -10,7 +10,7 @@ use gpui::{App, AppContext as _, Context, SharedString, Window};
 use super::sessions::{next_picks, status_of};
 use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
-use crate::agent::swarm::{HANDOFF_MAX_BYTES, REPORT_START, report_text};
+use crate::agent::swarm::{self, HANDOFF_MAX_BYTES, REPORT_START, report_text};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, plan, workers_ai};
 use crate::control::{self, Reply, Request};
 use crate::island::AlertKind;
@@ -166,7 +166,8 @@ impl Shell {
     }
 
     /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after,
-    /// opener, report, lean]` (older clients omit trailing optional elements; see `control::with_opener`).
+    /// opener, report, lean, captain]` (older clients omit trailing optional elements; see
+    /// `control::with_opener`).
     ///
     /// With `--worktree` and no `made` environment yet, everything is checked
     /// and `deferred` is set instead of starting: the caller makes the worktree
@@ -180,7 +181,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Reply {
         let (model, dir, title, ask, prompt, rest) = match &req.args[..] {
-            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 7 => {
+            [_, model, dir, title, ask, prompt, rest @ ..] if rest.len() <= 8 => {
                 (model, dir, title, ask, prompt, rest)
             }
             // l10n: a reply to `arakun agent`, printed in the terminal.
@@ -188,10 +189,20 @@ impl Shell {
         };
         let more = |i: usize| rest.get(i).map_or("", String::as_str);
         let (effort, mode, worktree, after) = (more(0), more(1), more(2) == "worktree", more(3));
-        let lean = more(6) == "lean";
+        let (lean, captain) = (more(6) == "lean", more(7) == "captain");
         if lean && !model.starts_with("claude/") {
             // l10n: a reply to `arakun agent`, printed in the terminal.
             return Reply::err("--lean is for Claude Code (--model claude/<model>)");
+        }
+        if captain {
+            let folder = if dir.is_empty() {
+                req.cwd.as_path()
+            } else {
+                Path::new(dir)
+            };
+            if let Some(why) = super::swarm::cant_lead(model::Remote::is_path(folder), folder) {
+                return Reply::err(format!("--captain: {why}"));
+            }
         }
         if !after.is_empty() {
             return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
@@ -264,7 +275,10 @@ impl Shell {
                     env_path.display()
                 ));
             };
-            self.mark_opener(&env_path, &id, more(4), more(5) == "report");
+            self.mark_opener(&env_path, &id, more(4), more(5) == "report", cx);
+            if captain {
+                self.lead_swarm(&env_path, &id, true, cx);
+            }
             if lean && let Some(s) = self.session_mut(&env_path, &id) {
                 s.lean = true;
                 if let Some(live) = &s.live {
@@ -377,7 +391,10 @@ impl Shell {
                 env_path.display()
             ));
         };
-        self.mark_opener(&env_path, &id, more(4), more(5) == "report");
+        self.mark_opener(&env_path, &id, more(4), more(5) == "report", cx);
+        if captain {
+            self.lead_swarm(&env_path, &id, true, cx);
+        }
         let auto_allow = ask.is_empty();
         if let Some(s) = self.session_mut(&env_path, &id) {
             s.cli_model = Some(picked.clone());
@@ -923,20 +940,35 @@ impl Shell {
     /// Remembers `opener`, the session whose agent ran `arakun agent new`,
     /// as session `id`'s opener. Only a session of this window by its whole
     /// id: a value made up in the variable names nobody.
-    /// With `reports`, the opener hears when its turns end.
-    fn mark_opener(&mut self, env_path: &Path, id: &str, opener: &str, reports: bool) {
-        let known = self
+    /// With `reports`, the opener hears when its turns end, and the new
+    /// session is told so with its first prompt. A captain's worker reports
+    /// without `--report`: a captain is told not to poll.
+    fn mark_opener(
+        &mut self,
+        env_path: &Path,
+        id: &str,
+        opener: &str,
+        reports: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let leads = self
             .projects
             .iter()
             .flat_map(|p| &p.environments)
             .flat_map(|e| &e.sessions)
-            .any(|s| s.id.as_ref() == opener);
-        if !known || opener == id {
+            .find(|s| s.id.as_ref() == opener)
+            .map(|s| (s.captain, s.title.clone()));
+        let Some((captain, title)) = leads.filter(|_| opener != id) else {
             return;
-        }
+        };
+        let reports = reports || captain;
         if let Some(s) = self.session_mut(env_path, id) {
             s.opened_by = Some(opener.to_string().into());
             s.reports = reports;
+            if reports && let Some(live) = &s.live {
+                let note = swarm::worker_note(&title, opener);
+                live.thread.update(cx, |t, _| t.add_note(note));
+            }
         }
     }
 

@@ -555,6 +555,9 @@ the README. Use these:
 | **space** | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project |
 | **focus** | what a session is for: Code, Talk, Research, Write or Plan | mode, which is the agent's permission level |
 | **session** | one talk with an agent, and what is in it | chat, conversation (GitHub's own Conversation tab keeps its name) |
+| **swarm** | a captain and the workers it started, working on one goal | team, fleet, crew |
+| **captain** | the session that leads a swarm: it splits the goal and starts the workers | orchestrator, lead |
+| **worker** | a session a captain started | subagent, which is an agent's own helper inside one session |
 | **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |
 | **color scheme** | a set of colors in Customize | palette, which is the above |
 | **Workspace panel** | the panel on the right of a session | workspace on its own |

@@ -325,6 +325,10 @@ pub struct Session {
     pub reports: bool,
     /// Its Claude goes without the tools a worker rarely needs (`--lean`).
     pub lean: bool,
+    /// It leads a swarm: its agent is told to split the goal and start
+    /// workers. Kept on the session, not its environment, so a worker
+    /// started in the same folder does not lead too.
+    pub captain: bool,
     /// Where it sits under its opener, worked out on each draw
     /// (`Shell::sync_families`); `None` while it has none in the list or
     /// the sidebar lists such sessions like the rest.
@@ -383,6 +387,7 @@ impl Session {
             opened_by: None,
             reports: false,
             lean: false,
+            captain: false,
             nest: None,
             headline: None,
             headline_job: None,
