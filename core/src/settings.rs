@@ -79,6 +79,9 @@ pub struct General {
     /// Coming back to a session with unread turns, a small model recaps
     /// them under the unread divider (`agent::recap`).
     pub recaps: bool,
+    /// The files of an environment are kept when each turn starts and ends
+    /// (`vcs::checkpoint`), to go back to.
+    pub checkpoints: bool,
     /// What a plain click on an image in a session does; the command key
     /// with the click does the other one (`image_viewer::pick`).
     pub open_images: OpenImages,
@@ -133,6 +136,7 @@ impl Default for General {
             agent_notes: true,
             claude_idle_compaction: false,
             recaps: true,
+            checkpoints: true,
             open_images: OpenImages::Viewer,
             agent_sessions: AgentSessions::Nested,
             swarm_at_once: SWARM_AT_ONCE,
@@ -624,6 +628,14 @@ pub fn recaps() -> bool {
 
 pub fn set_recaps(on: bool) -> Saving {
     change(|s| s.general.recaps = on)
+}
+
+pub fn checkpoints() -> bool {
+    read(|s| s.general.checkpoints)
+}
+
+pub fn set_checkpoints(on: bool) -> Saving {
+    change(|s| s.general.checkpoints = on)
 }
 
 /// What new sessions of `agent` start on, when the user set it.

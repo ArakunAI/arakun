@@ -59,10 +59,12 @@ issue.
    checkpoint with the session, the turn number and `turn-start` / `turn-end`. The
    end one is taken after every turn, not only one that ran a shell command.
 4. **Keeping:** `checkpoint::prune(repo, now)` (14 days, 300 per environment, never a
-   named one or the newest), called from the app's and the server's daily
-   housekeeping. `git::remove_worktree` deletes the environment's refs.
-5. **Setting:** `vcs.checkpoints` per project, on at first (`core/src/settings.rs`);
-   off means `take` writes the tree only.
+   named one or the newest), called from `take` each time an environment's count
+   passes a multiple of 50, so the app, a server and a cloud environment all do it.
+   `git::remove_worktree` deletes the environment's refs.
+5. **Setting:** `general.checkpoints`, on at first (`core/src/settings.rs`), for all
+   projects until Settings › Version control has a row per project (part 5). Off,
+   the turn's trees are written and not kept.
 6. **Tests:** untracked and deleted files are in the tree; an ignored file and one
    over 1 MB are not, and the big one is listed; the index is untouched; an unchanged
    checkout gives the same checkpoint; a repository with no commit; `git gc

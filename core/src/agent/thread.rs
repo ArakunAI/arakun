@@ -28,6 +28,7 @@ use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
 use crate::t;
+use crate::vcs::checkpoint;
 
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
@@ -98,6 +99,15 @@ impl FailedAt {
             FailedAt::Session(c) | FailedAt::Exited(c) => c,
             _ => None,
         }
+    }
+}
+
+/// The working files of the checkout at `cwd` for a turn's start or end: kept
+/// as a checkpoint with `meta`, or only written when checkpoints are off.
+fn turn_files(cwd: &Path, meta: Option<checkpoint::Meta>) -> Option<Snapshot> {
+    match meta {
+        Some(meta) => checkpoint::take(cwd, &meta).map(|c| c.files),
+        None => shell_diff::snapshot(cwd),
     }
 }
 
@@ -3488,11 +3498,10 @@ impl Thread {
         self.turn_started = Some(Instant::now());
         if push_user || self.turn_tree.is_none() {
             let cwd = self.cwd.clone();
+            let meta = self.checkpoint_meta(checkpoint::Kind::TurnStart);
             self.turn_tree = Some(
-                cx.background_spawn(crate::guard::task(
-                    async move { shell_diff::snapshot(&cwd) },
-                ))
-                .shared(),
+                cx.background_spawn(crate::guard::task(async move { turn_files(&cwd, meta) }))
+                    .shared(),
             );
         }
         self.turn_tokens = self.usage.total_tokens();
@@ -3917,8 +3926,32 @@ impl Thread {
         self.diff_shell_changes(cx);
     }
 
-    /// Once a turn that ran shell commands settles, compares the checkout with
-    /// how it was when the turn started.
+    /// What a checkpoint of this session's open turn says. None when
+    /// checkpoints are turned off: the turn's files are then written and not
+    /// kept.
+    fn checkpoint_meta(&self, kind: checkpoint::Kind) -> Option<checkpoint::Meta> {
+        if !crate::settings::checkpoints() {
+            return None;
+        }
+        // Turns are counted by their prompts, the open one included.
+        let through = self.turn_user.map_or(self.entries.len(), |ix| ix + 1);
+        let turn = self
+            .entries
+            .iter()
+            .take(through)
+            .filter(|e| matches!(&***e, Entry::User { .. }))
+            .count()
+            .max(1);
+        Some(checkpoint::Meta::turn(
+            kind,
+            self.arakun_id.clone(),
+            u32::try_from(turn).unwrap_or(u32::MAX),
+        ))
+    }
+
+    /// Once a turn settles, takes its end checkpoint, and after a turn that
+    /// ran shell commands compares the checkout with how it was when the turn
+    /// started.
     fn diff_shell_changes(&mut self, cx: &mut Context<Self>) {
         let Some(start) = self.turn_tree.take() else {
             return;
@@ -3932,17 +3965,27 @@ impl Thread {
             .unwrap_or(&[])
             .iter()
             .any(|e| matches!(&**e, Entry::Tool(t) if t.kind == "execute"));
+        let meta = self.checkpoint_meta(checkpoint::Kind::TurnEnd);
+        let cwd = self.cwd.clone();
         if !ran_shell {
+            // Nothing to show: the edit tools reported their own diffs.
+            if meta.is_some() {
+                cx.background_spawn(crate::guard::task(async move {
+                    if start.await.is_some() {
+                        turn_files(&cwd, meta);
+                    }
+                }))
+                .detach();
+            }
             return;
         }
-        let cwd = self.cwd.clone();
         let task = cx.spawn(async move |this, cx| {
             let Some(before) = start.await else {
                 return;
             };
             let changes = cx
                 .background_spawn(crate::guard::task(async move {
-                    shell_diff::snapshot(&cwd)
+                    turn_files(&cwd, meta)
                         .map(|after| shell_diff::changes(&before, &after))
                         .unwrap_or_default()
                 }))

@@ -59,6 +59,7 @@ pub mod terminal;
 pub mod theme;
 pub mod tls;
 pub mod ui;
+pub mod vcs;
 pub mod when;
 pub mod widget;
 pub mod zoom;
