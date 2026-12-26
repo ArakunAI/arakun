@@ -15,7 +15,7 @@ use gpui::{
     Subscription, Window, canvas, div, point, px, size,
 };
 
-use crate::agent::{Setting, Thread};
+use crate::agent::{Setting, Thread, swarm};
 use crate::chief::{self, Digest, Line, Phase, Queued, Role, Slot, ToolUse};
 use crate::model::Status;
 use crate::t;
@@ -235,7 +235,7 @@ impl ChiefView {
         for (at, s) in self.sources.iter().enumerate() {
             let d = digests[at].as_ref();
             let parsed = d.and_then(|d| d.dispatched.as_deref());
-            let Some(sent) = chief::started_by(&s.id, &opened_by, parsed) else {
+            let Some(sent) = swarm::started_by(&s.id, &opened_by, parsed) else {
                 continue;
             };
             chiefs.push(Orchestrator {
@@ -292,7 +292,7 @@ impl ChiefView {
                         .rev()
                         .find_map(|e| match &**e {
                             crate::agent::Entry::Tool(c) if c.id == p.tool_call_id => {
-                                Some(chief::call_command(c))
+                                Some(swarm::call_command(c))
                             }
                             _ => None,
                         })

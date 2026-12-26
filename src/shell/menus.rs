@@ -192,30 +192,17 @@ impl Shell {
         use crate::agent::Setting;
         let current = |s| self.setting_choices(s, cx).map(|(c, _)| c);
         match self.composer_agent() {
-            AgentKind::Claude => {
+            // Claude's mode, Codex's sandbox and approval preset, and Devin's
+            // mode: Code, Smart, Ask, Plan or Bypass.
+            kind @ (AgentKind::Claude | AgentKind::Codex | AgentKind::Devin) => {
                 let label = self.setting_value_label(Setting::Mode, cx)?;
-                Some((
-                    label,
-                    current(Setting::Mode).as_deref() == Some("bypassPermissions"),
-                ))
+                let mode = current(Setting::Mode).unwrap_or_default();
+                Some((label, crate::agent::swarm::never_asks(&kind, &mode)))
             }
             // Build or Plan; what Build may do without asking is OpenCode's own config.
             AgentKind::OpenCode => self
                 .setting_value_label(Setting::Mode, cx)
                 .map(|l| (l, false)),
-            // Codex's sandbox and approval preset; full access never asks.
-            AgentKind::Codex => {
-                let label = self.setting_value_label(Setting::Mode, cx)?;
-                Some((
-                    label,
-                    current(Setting::Mode).as_deref() == Some("agent-full-access"),
-                ))
-            }
-            // Devin's mode: Code, Smart, Ask, Plan or Bypass; bypass never asks.
-            AgentKind::Devin => {
-                let label = self.setting_value_label(Setting::Mode, cx)?;
-                Some((label, current(Setting::Mode).as_deref() == Some("bypass")))
-            }
             // Grok Build's mode: Agent, Plan or Ask. None of them skips asking.
             AgentKind::GrokBuild => {
                 let label = self.setting_value_label(Setting::Mode, cx)?;

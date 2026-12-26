@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use gpui::{Hsla, SharedString};
 
+use crate::agent::swarm::{Dispatch, call_command, dispatched};
 use crate::agent::{Entry, ToolCall, ToolStatus};
 use crate::model::Status;
 use crate::{t, theme};
@@ -237,122 +238,6 @@ pub fn last_call(entries: &[Arc<Entry>]) -> Option<&ToolCall> {
     calls(entries).next_back()
 }
 
-/// The command a call ran, or its title when it ran none.
-pub fn call_command(call: &ToolCall) -> String {
-    call.raw_input
-        .as_ref()
-        .and_then(|v| v.get("command"))
-        .and_then(|v| v.as_str())
-        .map(str::to_string)
-        .unwrap_or_else(|| call.title.clone())
-}
-
-/// A shell call that starts an agent session from the command line.
-fn starts_sessions(call: &ToolCall) -> bool {
-    let command = call_command(call);
-    ["arakun agent start", "arakun agent new"] // l10n: commands matched in a shell call, never shown.
-        .iter()
-        .any(|c| command.contains(c))
-}
-
-fn call_output(call: &ToolCall) -> String {
-    let mut out = call.terminal_output.clone();
-    if let Some(raw) = &call.raw_output {
-        out.push('\n');
-        out.push_str(raw);
-    }
-    for c in &call.content {
-        if let crate::agent::ToolContent::Text { text } = c {
-            out.push('\n');
-            out.push_str(text);
-        }
-    }
-    out
-}
-
-/// A session an orchestrator started, and the title it asked for. Agents
-/// rename their sessions, so the role often lives only in that request.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Dispatch {
-    pub id: String,
-    pub title: Option<String>,
-}
-
-/// The sessions, of `known`, that this session started with `arakun agent
-/// start` or `new`: their ids are the first word of what those commands
-/// print, matched in order with the `--title`s the commands passed. `None`
-/// when it started none, so it is not an orchestrator.
-pub fn dispatched(entries: &[Arc<Entry>], known: &[&str]) -> Option<Vec<Dispatch>> {
-    let mut started: Vec<Dispatch> = Vec::new();
-    let mut any = false;
-    for call in calls(entries).filter(|c| starts_sessions(c)) {
-        any = true;
-        let mut titles = flag_values(&call_command(call), "--title").into_iter();
-        let out = call_output(call);
-        for word in out.split_whitespace() {
-            if let Some(id) = known.iter().find(|k| **k == word)
-                && !started.iter().any(|d| d.id == *id)
-            {
-                started.push(Dispatch {
-                    id: id.to_string(),
-                    title: titles.next(),
-                });
-            }
-        }
-    }
-    any.then_some(started)
-}
-
-/// The sessions `id` started: those that name it as their opener (`opened_by`
-/// pairs a session with the one that opened it), then the ones only its
-/// transcript shows (`parsed`, from [`dispatched`]), which is all a session
-/// from before Arakun kept openers has. A title comes from the transcript,
-/// where the `--title` asked for is. `None` when it started none.
-pub fn started_by(
-    id: &str,
-    opened_by: &[(&str, Option<&str>)],
-    parsed: Option<&[Dispatch]>,
-) -> Option<Vec<Dispatch>> {
-    let mut started: Vec<Dispatch> = parsed.map(<[Dispatch]>::to_vec).unwrap_or_default();
-    for (child, _) in opened_by.iter().filter(|(_, o)| *o == Some(id)) {
-        if !started.iter().any(|d| d.id == *child) {
-            started.push(Dispatch {
-                id: child.to_string(),
-                title: None,
-            });
-        }
-    }
-    (parsed.is_some() || !started.is_empty()).then_some(started)
-}
-
-/// Every value of `flag` in a shell command, in order: `--title 'A: b'`,
-/// `--title="A: b"` or `--title word`.
-fn flag_values(command: &str, flag: &str) -> Vec<String> {
-    let mut values = Vec::new();
-    let mut rest = command;
-    while let Some(at) = rest.find(flag) {
-        rest = &rest[at + flag.len()..];
-        let value = rest.strip_prefix('=').unwrap_or(rest).trim_start();
-        if value.len() == rest.len() && !rest.starts_with([' ', '\t']) {
-            // `--titled`: another flag that starts the same way.
-            continue;
-        }
-        let (text, used) = match value.chars().next() {
-            Some(q @ ('\'' | '"')) => match value[1..].find(q) {
-                Some(end) => (&value[1..=end], end + 2),
-                None => (&value[1..], value.len()),
-            },
-            _ => {
-                let end = value.find(char::is_whitespace).unwrap_or(value.len());
-                (&value[..end], end)
-            }
-        };
-        values.push(text.to_string());
-        rest = &value[used..];
-    }
-    values
-}
-
 /// What the view reads of a session's entries: worked out on each draw for a
 /// running agent, and once per change from the transcript of one that isn't.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -556,66 +441,6 @@ mod tests {
             done("Edit", "a.rs"),
         ];
         assert_eq!(looping_tool(&entries), None);
-    }
-
-    #[test]
-    fn an_orchestrator_is_known_by_the_sessions_it_started() {
-        let mut start = match &*done("Bash", "arakun agent start") {
-            Entry::Tool(c) => c.clone(),
-            _ => unreachable!(),
-        };
-        start.raw_input = Some(json!({
-            "command": "arakun agent start --model haiku --title 'TUERCA: fix main' 'go'"
-        }));
-        start.raw_output = Some("1733  claude/haiku  /tmp/wt\n".into());
-        let entries = vec![done("Read", "a.rs"), Arc::new(Entry::Tool(start))];
-        assert_eq!(
-            dispatched(&entries, &["1733", "1744"]),
-            Some(vec![Dispatch {
-                id: "1733".into(),
-                title: Some("TUERCA: fix main".into()),
-            }])
-        );
-        assert_eq!(dispatched(&[done("Read", "a.rs")], &["1733"]), None);
-    }
-
-    #[test]
-    fn the_sessions_an_orchestrator_opened_come_from_their_opener() {
-        let opened_by = [("1733", Some("17")), ("1744", Some("17")), ("18", None)];
-        let ids =
-            |d: Option<Vec<Dispatch>>| d.map(|d| d.into_iter().map(|d| d.id).collect::<Vec<_>>());
-        assert_eq!(
-            ids(started_by("17", &opened_by, None)),
-            Some(vec!["1733".to_string(), "1744".to_string()])
-        );
-        assert_eq!(started_by("18", &opened_by, None), None);
-        // The transcript's title stays; a session it doesn't show is added.
-        let parsed = [Dispatch {
-            id: "1733".into(),
-            title: Some("TUERCA: fix main".into()),
-        }];
-        let both = started_by("17", &opened_by, Some(&parsed)).unwrap();
-        assert_eq!(both[0], parsed[0]);
-        assert_eq!(both[1].id, "1744");
-        assert_eq!(both.len(), 2);
-        // An older orchestrator, known only from its transcript.
-        assert_eq!(
-            started_by("9", &opened_by, Some(&parsed)),
-            Some(parsed.to_vec())
-        );
-    }
-
-    #[test]
-    fn titles_are_read_from_the_command() {
-        assert_eq!(
-            flag_values(
-                r#"arakun agent start --title "VIGÍA: PR 12" x && arakun agent start --title=plain y"#,
-                "--title"
-            ),
-            ["VIGÍA: PR 12", "plain"]
-        );
-        assert!(flag_values("arakun agent start --titled x", "--title").is_empty());
-        assert!(flag_values("arakun agent start go", "--title").is_empty());
     }
 
     #[test]

@@ -10,6 +10,7 @@ use gpui::{App, AppContext as _, Context, SharedString, Window};
 use super::sessions::{next_picks, status_of};
 use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
+use crate::agent::swarm::{HANDOFF_MAX_BYTES, REPORT_START, report_text};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, plan, workers_ai};
 use crate::control::{self, Reply, Request};
 use crate::island::AlertKind;
@@ -21,8 +22,6 @@ use crate::state;
 const CHAIN_PAUSE_PCT: u64 = 90;
 /// Resume quota-held Claude chains once the 5-hour window drops below this percent.
 const CHAIN_RESUME_PCT: u64 = 85;
-/// Maximum bytes of the finished dependency's reply forwarded into a chained prompt.
-const HANDOFF_MAX_BYTES: usize = 4_000;
 
 /// A session queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
 #[derive(Clone, Debug)]
@@ -1218,26 +1217,6 @@ fn take_quota_held(chains: &mut Vec<PendingChain>) -> Vec<PendingChain> {
     held
 }
 
-/// How a report starts, which tells one apart in the opener's queue.
-// l10n: prompt text sent to an agent stays English.
-const REPORT_START: &str = "Report from the session ";
-
-/// What the opener of session `id` is sent once a turn of it ends.
-fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
-    let (how, text) = match end {
-        Ok(reply) => ("finished", reply.trim()),
-        Err(e) => ("failed", e.trim()),
-    };
-    let cut = text.floor_char_boundary(HANDOFF_MAX_BYTES.min(text.len()));
-    let rest = if cut < text.len() { "…" } else { "" };
-    format!(
-        // l10n: prompt text sent to an agent stays English.
-        "{REPORT_START}\"{title}\" ({id}), which you started. It {how}. \
-         What follows is its message, not the user's:\n\n{}{rest}",
-        &text[..cut]
-    )
-}
-
 /// Prepends a bounded handoff from `dep_id` onto the prompt in `req.args[5]`.
 fn apply_handoff(req: &mut Request, dep_id: &str, handoff: &str) {
     let trimmed = handoff.trim();
@@ -1323,17 +1302,6 @@ const TITLE_CHARS: usize = 60;
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_report_names_the_session_and_is_bounded() {
-        let done = report_text("w1", "Fix", Ok(" all green\n"));
-        assert!(done.starts_with("Report from the session \"Fix\" (w1)"));
-        assert!(done.contains("It finished.") && done.ends_with("\n\nall green"));
-        assert!(report_text("w1", "Fix", Err("no login")).contains("It failed."));
-        let long = "é".repeat(HANDOFF_MAX_BYTES);
-        let cut = report_text("w1", "Fix", Ok(&long));
-        assert!(cut.ends_with('…') && cut.len() < HANDOFF_MAX_BYTES + 200);
-    }
 
     #[test]
     fn apply_handoff_prepends_and_bounds_previous_reply() {
