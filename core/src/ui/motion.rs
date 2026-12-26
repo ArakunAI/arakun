@@ -19,6 +19,9 @@ use gpui::{
     Rgba, Styled, Window, px,
 };
 
+mod fold;
+pub use fold::{FoldAt, Folds};
+
 /// Tooltips and small menus: there before the hand has stopped.
 pub const FAST: Duration = Duration::from_millis(140);
 /// Dialogs and the panels they open.

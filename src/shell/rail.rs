@@ -73,6 +73,43 @@ pub(super) struct Rail {
     _tree_filter: Subscription,
     /// Eases the rail in and out as it shows and hides.
     pub slide: ui::motion::Slide<bool>,
+    pub motion: RailMotion,
+}
+
+/// How what the rail lists moves. Noted while drawing, which only borrows
+/// the shell.
+#[derive(Default)]
+pub(super) struct RailMotion {
+    /// The rail is being drawn, at its full width. The Sessions menu and the
+    /// flyout draw the same rows, and theirs stay still.
+    drawing: std::cell::Cell<bool>,
+    folds: std::cell::RefCell<ui::motion::Folds>,
+}
+
+impl RailMotion {
+    /// Where the rail's fold `key` is, now that it is `open` or not.
+    pub fn fold(&self, key: impl Into<SharedString>, open: bool) -> FoldAt {
+        if self.drawing.get() {
+            self.folds.borrow_mut().track(key, open)
+        } else {
+            FoldAt::still(open)
+        }
+    }
+
+    /// Lets go of where everything was, while the rail is out of sight or
+    /// drawn another way: what changes then is not played later.
+    pub fn forget(&self) {
+        self.folds.borrow_mut().forget();
+    }
+
+    /// Runs `draw`, the drawing of the rail, with what it lists moving.
+    fn play<R>(&self, window: &Window, draw: impl FnOnce() -> R) -> R {
+        self.drawing.set(true);
+        let drawn = draw();
+        self.drawing.set(false);
+        self.folds.borrow_mut().drawn(window);
+        drawn
+    }
 }
 
 impl Rail {
@@ -110,6 +147,7 @@ impl Rail {
             chats_tab: false,
             chats_fill: Default::default(),
             slide: Default::default(),
+            motion: Default::default(),
             tree_filter,
             _tree_filter: sub,
         }
@@ -535,6 +573,14 @@ impl Shell {
     /// The rail: its card, and beside it at the window's edge the strip of
     /// tiles when the layout has one. Ctrl+B hides the card and keeps the strip.
     pub(super) fn render_rail(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.rail_narrow() || self.arranging() {
+            self.rail.motion.forget();
+            return self.render_rail_parts(window, cx);
+        }
+        (self.rail.motion).play(window, || self.render_rail_parts(window, cx))
+    }
+
+    fn render_rail_parts(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.rail_strip() {
             return self.render_rail_card(window, cx).into_any_element();
         }
@@ -1038,7 +1084,13 @@ impl Shell {
                     )
                     .when(!only_open, |d| self.project_drag(d, pi, cx)),
             );
-            if selected && show_envs {
+            let fold = if only_open {
+                FoldAt::still(selected)
+            } else {
+                let key = format!("envs-{}", project.path.display());
+                self.rail.motion.fold(key, selected)
+            };
+            if show_envs && fold.drawn() {
                 // The open project alone: its environments get a heading
                 // with the + on it. Otherwise they indent under the project.
                 let mut envs = div()
@@ -1076,7 +1128,7 @@ impl Shell {
                         })),
                     );
                 }
-                if !self.pick_bar_under_active() {
+                if selected && !self.pick_bar_under_active() {
                     envs = envs.children(self.render_pick_bar(cx));
                 }
                 for (i, name) in self
@@ -1123,7 +1175,7 @@ impl Shell {
                             )),
                     );
                 }
-                projects = projects.child(envs);
+                projects = projects.children(fold.rows(4., vec![envs.into_any_element()]));
                 // The Active list already shows what runs elsewhere.
                 if only_open && !active_above {
                     projects = projects.children(self.render_elsewhere(cx));

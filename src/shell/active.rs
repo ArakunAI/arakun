@@ -131,8 +131,12 @@ impl Shell {
                 let row = &rows[i];
                 let current = open_env == Some((row.project, row.env))
                     && open.as_ref() == Some(&row.session.id);
-                list = list.child(self.render_active_row(row, current, cx));
-                if self.family_open(&row.session.id) {
+                let id = &row.session.id;
+                let fold =
+                    (self.rail.motion).fold(format!("active-family-{id}"), self.family_open(id));
+                list = list.child(self.render_active_row(row, current, fold.t, cx));
+                if fold.drawn() {
+                    let mut kids = Vec::new();
                     for (pi, ei, session) in self.family_members(&row.session.id) {
                         let kid = Row {
                             project: pi,
@@ -143,8 +147,9 @@ impl Shell {
                         };
                         let current =
                             open_env == Some((pi, ei)) && open.as_ref() == Some(&session.id);
-                        list = list.child(self.render_active_row(&kid, current, cx));
+                        kids.push(self.render_active_row(&kid, current, 0., cx));
                     }
+                    list = list.children(fold.rows(2., kids));
                 }
             }
             if group == Group::NeedsYou
@@ -181,7 +186,14 @@ impl Shell {
             .child(n.to_string())
     }
 
-    fn render_active_row(&self, row: &Row, current: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// One session's row; `turn` is how far the sessions under it are open.
+    fn render_active_row(
+        &self,
+        row: &Row,
+        current: bool,
+        turn: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let project = &self.projects[row.project];
         let env = &project.environments[row.env];
         let s = row.session;
@@ -268,7 +280,7 @@ impl Shell {
             })
             // An opener's row ends with its folded sessions' toggle.
             .when_some(family.filter(|_| !archive_shown), |d, f| {
-                d.child(self.render_family_toggle("active", &s.id, f, cx))
+                d.child(self.render_family_toggle("active", &s.id, f, turn, cx))
             })
             // On hover, the project name gives way to an archive button.
             .when(archive_shown, |d| {

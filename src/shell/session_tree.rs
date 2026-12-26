@@ -67,6 +67,10 @@ fn fill_place(chats: bool) -> f32 {
 /// Height of a session row whose title fits on one line.
 const ROW_H: f32 = 30.;
 
+/// The gap between the tree's rows, as a step of `ui::sp`: the one its lists
+/// have, for the rows that move in them.
+const ROW_GAP: f32 = 1.;
+
 /// How strong the title and mark of a session with no tab open are drawn,
 /// over the faint gray: about a quarter of full text, so the sessions in
 /// use stand out. The theme has no gray that far back.
@@ -1233,39 +1237,52 @@ impl Shell {
             urgent,
         } in self.tree_listing(query.as_deref(), cx)
         {
+            let fold = match pi {
+                Some(pi) => {
+                    let path = self.projects[pi].path.display();
+                    self.rail.motion.fold(format!("tree-{path}"), open)
+                }
+                None => FoldAt::still(open),
+            };
             if let Some(pi) = pi {
                 list = list.child(self.render_tree_project(
                     pi,
                     rows.len(),
-                    open,
+                    (open, fold.t),
                     urgent.filter(|_| !open),
                     &layout,
                     cx,
                 ));
             }
-            if open {
+            if fold.drawn() {
+                let mut out = Vec::new();
                 let (done, live): (Vec<Row>, Vec<Row>) =
                     rows.into_iter().partition(|r| r.band == Band::Done);
                 let mut band = None;
                 for row in live {
                     if band.is_some_and(|b| b != row.band) {
-                        list = list.child(tree_rule(layout.group));
+                        out.push(tree_rule(layout.group).into_any_element());
                     }
                     band = Some(row.band);
                     let selected = open_id.as_ref() == Some(&row.id);
-                    list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
+                    out.extend(self.render_tree_row(row, selected, false, &layout, cx));
                 }
                 if let (Some(pi), false) = (pi, done.is_empty()) {
                     let shown = self.projects[pi].done_open;
-                    list = list.child(self.render_tree_done(pi, done.len(), shown, cx));
-                    if shown {
+                    let path = self.projects[pi].path.display();
+                    let fold = self.rail.motion.fold(format!("done-{path}"), shown);
+                    let head = self.render_tree_done(pi, done.len(), (shown, fold.t), cx);
+                    out.push(head.into_any_element());
+                    if fold.drawn() {
+                        let mut rows = Vec::new();
                         for row in done {
                             let selected = open_id.as_ref() == Some(&row.id);
-                            list = list
-                                .children(self.render_tree_row(row, selected, false, &layout, cx));
+                            rows.extend(self.render_tree_row(row, selected, false, &layout, cx));
                         }
+                        out.extend(fold.rows(ROW_GAP, rows));
                     }
                 }
+                list = list.children(fold.rows(ROW_GAP, out));
             }
         }
         // Archived sessions are a click away, as in the projects list.
@@ -1624,7 +1641,7 @@ impl Shell {
         &self,
         pi: usize,
         count: usize,
-        open: bool,
+        (open, turn): (bool, f32),
         urgent: Option<RowState>,
         layout: &TabLayout,
         cx: &mut Context<Self>,
@@ -1660,17 +1677,7 @@ impl Shell {
             .ty(Type::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text())
-            .child(
-                icon(
-                    if open {
-                        "arrow-down01"
-                    } else {
-                        "arrow-right01"
-                    },
-                    12.,
-                )
-                .text_color(theme::text_faint()),
-            )
+            .child(ui::fold_arrow(turn, 12.).text_color(theme::text_faint()))
             .child(
                 div()
                     .flex()
@@ -1748,7 +1755,7 @@ impl Shell {
         &self,
         pi: usize,
         n: usize,
-        shown: bool,
+        (shown, turn): (bool, f32),
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let label = t!(
@@ -1790,17 +1797,7 @@ impl Shell {
                     .truncate()
                     .child(t!("session-tree-done", count = n)),
             )
-            .child(
-                icon(
-                    if shown {
-                        "arrow-down01"
-                    } else {
-                        "arrow-right01"
-                    },
-                    12.,
-                )
-                .flex_none(),
-            )
+            .child(ui::fold_arrow(turn, 12.))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(p) = this.projects.get_mut(pi) {
                     p.done_open = !p.done_open;
@@ -1825,28 +1822,38 @@ impl Shell {
         let family = (row.family)
             .then(|| self.family(&row.id))
             .flatten()
-            .map(|f| (f.clone(), self.family_open(&row.id)));
+            .map(|f| {
+                let key = format!("{}-family-{}", if needs { "needs" } else { "tree" }, row.id);
+                let fold = self.rail.motion.fold(key, self.family_open(&row.id));
+                (f.clone(), fold)
+            });
         let kids = match &family {
-            Some((_, true)) => self.kid_rows(&row.id, cx),
+            Some((_, fold)) if fold.drawn() => self.kid_rows(&row.id, cx),
             _ => Vec::new(),
         };
+        let fold = family.as_ref().map(|(_, fold)| fold.clone());
+        let family = family.map(|(f, fold)| (f, fold.t));
         let open_id = self.active_session_id();
         let mut out = vec![self.render_tree_row_alone(row, selected, needs, family, layout, cx)];
-        for kid in kids {
-            let selected = open_id.as_ref() == Some(&kid.id);
-            out.push(self.render_tree_row_alone(kid, selected, false, None, layout, cx));
+        if let Some(fold) = fold {
+            let mut under = Vec::new();
+            for kid in kids {
+                let selected = open_id.as_ref() == Some(&kid.id);
+                under.push(self.render_tree_row_alone(kid, selected, false, None, layout, cx));
+            }
+            out.extend(fold.rows(ROW_GAP, under));
         }
         out
     }
 
     /// One row of `render_tree_row`, without the sessions folded under it;
-    /// `family` is what folds under it and whether that shows.
+    /// `family` is what folds under it and how far that is open.
     fn render_tree_row_alone(
         &self,
         row: Row,
         selected: bool,
         needs: bool,
-        family: Option<(super::family::Family, bool)>,
+        family: Option<(super::family::Family, f32)>,
         layout: &TabLayout,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -2064,8 +2071,9 @@ impl Shell {
                             .text_color(state.word_color())
                             .child(text)
                     }))
-                    .children(family.as_ref().map(|(f, _)| {
-                        self.render_family_toggle(if needs { "needs" } else { "tree" }, &id, f, cx)
+                    .children(family.as_ref().map(|(f, turn)| {
+                        let prefix = if needs { "needs" } else { "tree" };
+                        self.render_family_toggle(prefix, &id, f, *turn, cx)
                     }))
                     // In the full text color so pinned rows stand out, not
                     // amber, which only means the session needs you. It stays
