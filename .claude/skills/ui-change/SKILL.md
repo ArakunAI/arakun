@@ -78,13 +78,14 @@ the pull request.
 ## See it
 
 `arakun dev` runs a second, fresh Arakun from your build. On Linux it runs on a
-virtual display and needs `Xvfb`. On macOS and Windows it opens a window of its
-own that never takes the focus (on Windows behind your windows), and `dev shot`
-has it render its own window, so it needs no Screen Recording permission and
-works while the window is covered. Input goes into the test Arakun directly, so
-it never touches the user's pointer, keyboard or own Arakun. `dev text` and
-clicking by text need `tesseract` (`tools/setup-dev.sh --yes --display`
-installs what is missing; on Windows `winget install UB-Mannheim.TesseractOCR`).
+virtual display and needs `Xvfb`. On macOS its window is out of sight (`dev start
+--window` shows it) and `dev shot` has the app render it, so it needs no Screen
+Recording permission; file dialogs don't open out of sight. On Windows it opens a
+window behind yours, which never takes the focus and may be covered. Input goes
+into the test Arakun directly, so it never touches the user's pointer, keyboard or
+own Arakun. `dev text` and clicking by text need `tesseract` (`tools/setup-dev.sh
+--yes --display` installs what is missing; on Windows `winget install
+UB-Mannheim.TesseractOCR`).
 
 ```sh
 cargo build --no-default-features --features extras

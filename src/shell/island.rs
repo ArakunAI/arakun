@@ -309,12 +309,12 @@ impl Shell {
 
     /// Connects to the island to match Settings, starting it when none runs.
     pub(crate) fn sync_island(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // On Windows the island is a window of its own, above all others: the
-        // test arakun of `arakun dev` would put one on the person's screen.
-        let dev_on_windows = cfg!(windows) && crate::dev::size().is_some();
-        let want = crate::island::enabled() && crate::island::supported(cx) && !dev_on_windows;
+        // The island is a window of its own, above all others: the test arakun
+        // of `arakun dev` would put one on the person's screen.
+        let dev = (cfg!(windows) && crate::dev::size().is_some()) || crate::dev::hidden();
+        let want = crate::island::enabled() && crate::island::supported(cx) && !dev;
         if !want {
-            if crate::island::enabled() && !dev_on_windows {
+            if crate::island::enabled() && !dev {
                 log_once(
                     // l10n: a log line
                     "arakun: no Dynamic Island: it needs macOS, or Linux on Wayland with layer-shell",

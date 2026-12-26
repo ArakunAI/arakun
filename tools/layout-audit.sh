@@ -15,7 +15,7 @@ step() { touch "$mark"; "$@"; }
 snap() {
   sleep 1.3 # let animations settle
   python3 -I tools/layout_audit.py snap "$frame" "$out/$1.json" \
-    --newer-than "$mark" "${prev[@]}"
+    --newer-than "$mark" ${prev[@]+"${prev[@]}"} # bash 3.2 (macOS): an empty array is unset
   prev=(--differs-from "$out/$1.json")
 }
 
