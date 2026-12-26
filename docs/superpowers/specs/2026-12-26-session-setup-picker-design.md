@@ -225,6 +225,10 @@ What changed while building, where this differs from the sections above:
   per level (`ui::slider`), in place of the bars and of segments; Reasoning no longer
   previews a level on hover. Every row has an icon and each focus shows its own, and
   the panel is 380 px wide to hold them.
+- **Search:** the selected row is filled, without a highlight that glides between
+  rows or an eased scroll. A server's models that have not arrived read as any agent
+  without a list, so `menu-setup-asking` is not used, and neither is
+  `menu-setup-focus-set`. A long model id is cut at its end, not in the middle.
 
 ## Decided against
 

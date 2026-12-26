@@ -1083,7 +1083,7 @@ impl Shell {
                 self.cycle_permissions(cx);
                 cx.notify();
             }
-            ComposerEvent::SetupMenu(at) => self.open_composer_menu(MenuTarget::Setup, *at, cx),
+            ComposerEvent::SetupMenu(at) => self.open_setup_menu(*at, window, cx),
             ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),

@@ -16387,6 +16387,30 @@
   "@menu-rail-usage-open": {
     "description": "Sidebar › usage card menu: opens the Usage tab."
   },
+  "menu-setup-search": "Search the models of every agent",
+  "@menu-setup-search": {
+    "description": "Composer › setup menu: the placeholder of the search field over the models."
+  },
+  "menu-setup-results": "Models that match",
+  "@menu-setup-results": {
+    "description": "Composer › setup menu: heading over what the search found, in place of an agent's models."
+  },
+  "menu-setup-no-match": "No model matches \"{query}\". The search covers {count, plural, one {# agent} other {# agents}}.",
+  "@menu-setup-no-match": {
+    "description": "Composer › setup menu: shown, and said to screen readers, when the search finds no model. {query} is what was typed and {count} how many agents were searched."
+  },
+  "menu-setup-matches": "{count, plural, one {# model matches} other {# models match}}",
+  "@menu-setup-matches": {
+    "description": "Composer › setup menu: said to screen readers after a search. {count} is how many models match."
+  },
+  "menu-setup-uses": "Uses {agent}",
+  "@menu-setup-uses": {
+    "description": "Composer › setup menu: at the end of a search result of another agent, before the first prompt: picking it makes the composer use that agent. {agent} is the agent's name, such as Codex."
+  },
+  "menu-setup-continues": "Continues with {agent}",
+  "@menu-setup-continues": {
+    "description": "Composer › setup menu: at the end of a search result of another agent, in a running session: picking it hands the session over. {agent} is the agent's name, such as Codex."
+  },
   "menu-setup-focus": "Focus",
   "@menu-setup-focus": {
     "description": "Composer › setup menu: label of the row that picks what a new session is for (code, talk, research, writing, planning). What the picked one asks of the agent follows it on the same line."

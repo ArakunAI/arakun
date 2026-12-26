@@ -161,7 +161,10 @@ On the desktop, one chip in the bar says what the next prompt runs with: the age
 icon, the model and its reasoning level, what the session is for, and the permissions,
 in the warning color when the agent never asks. It opens one menu for all of it: the
 shown agent's models, Reasoning and Fast, Focus, the permissions, and the agents in a
-strip at the bottom. Focus and the permissions are segmented rows whose fill glides
+strip at the bottom. The caret starts in a search field over the models: what is
+typed finds the models of every agent on offer by name, id or agent, grouped by
+agent with the typed letters in semibold, and the selected match of another agent
+says "Uses Codex", or "Continues with Codex" in a running session. Focus and the permissions are segmented rows whose fill glides
 to the pick, each with a line that says what the pick means, and pointing at a
 segment previews its meaning there. Levels whose names do not fit side by side show
 as a row each. Reasoning and Droid's Autonomy run from less to more, so each is a

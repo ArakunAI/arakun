@@ -183,7 +183,9 @@ More about some of them:
   agent icons at the bottom shows an agent's models and reasoning, and a dot marks the
   agent in use. `↑` / `↓` move through the models and the rows below them, `←` / `→`
   move between agents (on the Reasoning, Focus and permissions rows they step the
-  pick), `Enter` picks and `Esc` closes. Only a model of another agent closes the
+  pick), `Enter` picks and `Esc` closes. Typing searches the models of every agent by
+  model or agent name: `Enter` picks the first match, `Esc` empties the search, and
+  with text in it `←` / `→` move the caret. Only a model of another agent closes the
   menu: after any other pick it stays open for the next one. In a running session, only picking one of another agent's models or
   Continue with hands the session to another agent; reasoning and fast
   mode for another agent are kept for when you switch to it. Picking a different
