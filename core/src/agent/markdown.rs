@@ -1054,6 +1054,28 @@ pub fn copy_with_feedback(text: &str, window: &mut Window, cx: &mut App) {
         .detach();
 }
 
+/// A copy button with a name of its own ("Copy the command"), which is also
+/// its tooltip. It is a Tab stop, and shows a check after it is pressed.
+pub fn copy_button_named(
+    id: impl Into<ElementId>,
+    text: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+) -> AnyElement {
+    let text = text.into();
+    if is_asking(&text) {
+        return copy_button_sized(id, text, 24., 14.);
+    }
+    let glyph = if was_copied(&text) {
+        "tick02"
+    } else {
+        "copy01"
+    };
+    crate::ui::icon_button(id, glyph, 14., label)
+        // action: none, copies the text beside it.
+        .on_click(move |_, window, cx| copy_or_ask(&text, window, cx))
+        .into_any_element()
+}
+
 /// A copy button that shows a check for a moment after it is pressed.
 pub fn copy_button(id: impl Into<ElementId>, text: impl Into<SharedString>) -> AnyElement {
     copy_button_sized(id, text, 24., 14.)

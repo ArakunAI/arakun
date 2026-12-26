@@ -532,6 +532,26 @@
   "@agent-view-work-explored": {
     "description": "Chat › a finished turn's fold: part of the summary, when the agent read and searched files."
   },
+  "agent-view-work-failed": "{count, plural, one {# failed} other {# failed}}",
+  "@agent-view-work-failed": {
+    "description": "Session view › a folded phase of the agent's work: how many of its steps failed, after the summary, in the error color."
+  },
+  "agent-view-tasks": "Tasks",
+  "@agent-view-tasks": {
+    "description": "Session view: the title of the card that lists the agent's tasks for a turn. Also the name of the button that folds it."
+  },
+  "agent-view-tasks-done": "{done} of {total} done",
+  "@agent-view-tasks-done": {
+    "description": "Session view › Tasks card: how many tasks are done, on the card of a finished turn. {done} and {total} are numbers."
+  },
+  "agent-view-tool-rows-copy-command": "Copy the command",
+  "@agent-view-tool-rows-copy-command": {
+    "description": "Session view › command card: the button that copies the command. Also its tooltip."
+  },
+  "agent-view-tool-rows-copy-output": "Copy the output",
+  "@agent-view-tool-rows-copy-output": {
+    "description": "Session view › command card: the button that copies the output the card shows. Also its tooltip."
+  },
   "agent-view-work-ran-commands": "{count, plural, one {Ran a command} other {Ran # commands}}",
   "@agent-view-work-ran-commands": {
     "description": "Chat › a finished turn's fold: part of the summary of what the agent did, joined to the other parts with ·."
