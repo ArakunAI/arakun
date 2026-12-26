@@ -626,9 +626,18 @@ impl Found {
 /// OCR scale: UI text is small for tesseract at 1 px a point.
 const OCR_SCALE: f32 = 3.;
 
+/// How much a shot `shot` pixels wide of a window `window` wide is enlarged for
+/// tesseract. A Retina shot has more pixels already, and tripling those takes a
+/// minute.
+fn ocr_scale(shot: u32, window: u32) -> f32 {
+    (OCR_SCALE * window as f32 / shot.max(1) as f32).clamp(1., OCR_SCALE)
+}
+
 /// The words on screen, grouped in lines. The shot is made gray, light on dark
-/// turned dark on light, and tripled (dimmed text under a dialog needs it), which is what tesseract reads best.
+/// turned dark on light, and enlarged (dimmed text under a dialog needs it),
+/// which is what tesseract reads best.
 fn screen_lines() -> Result<Vec<Vec<Found>>, String> {
+    let inst = running().ok_or("no test arakun is running; start one with `arakun dev start`")?;
     let raw = PathBuf::from(shot(Some(root().join("ocr-shot.png")))?);
     let mut img = image::open(&raw).map_err(|e| e.to_string())?.to_luma8();
     let mean = img.pixels().map(|p| p.0[0] as u64).sum::<u64>() / (img.len() as u64).max(1);
@@ -636,10 +645,11 @@ fn screen_lines() -> Result<Vec<Vec<Found>>, String> {
         image::imageops::invert(&mut img);
     }
     let (w, h) = img.dimensions();
+    let scale = ocr_scale(w, inst.width);
     let big = image::imageops::resize(
         &img,
-        (w as f32 * OCR_SCALE) as u32,
-        (h as f32 * OCR_SCALE) as u32,
+        (w as f32 * scale) as u32,
+        (h as f32 * scale) as u32,
         image::imageops::FilterType::Triangle,
     );
     let input = root().join("ocr-in.png");
@@ -650,7 +660,7 @@ fn screen_lines() -> Result<Vec<Vec<Found>>, String> {
         .stderr(Stdio::null())
         .output()
         .map_err(|e| format!("tesseract: {e} (install it to read the screen)"))?;
-    Ok(parse_tsv(&String::from_utf8_lossy(&out.stdout), OCR_SCALE))
+    Ok(parse_tsv(&String::from_utf8_lossy(&out.stdout), scale))
 }
 
 /// Tesseract's TSV: word rows (level 5) with their block, paragraph and line.
@@ -1487,6 +1497,13 @@ mod tests {
         assert_eq!(found[0].center(), (125., 15.));
         assert_eq!(find_in(&lines, "import").len(), 2);
         assert!(find_in(&lines, "export").is_empty());
+    }
+
+    #[test]
+    fn a_retina_shot_is_enlarged_less_for_ocr() {
+        assert_eq!(ocr_scale(1440, 1440), 3.);
+        assert_eq!(ocr_scale(2880, 1440), 1.5);
+        assert_eq!(ocr_scale(5760, 1440), 1., "never made smaller");
     }
 
     #[test]
