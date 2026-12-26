@@ -18,6 +18,8 @@ pub(super) struct Panel {
     /// The Changes list, which takes the arrow keys while it has the focus.
     pub changes_focus: FocusHandle,
     pub changes_scroll: ScrollHandle,
+    /// The focus of the button that shows or hides the panel (`panel_toggle`).
+    pub toggle_focus: FocusHandle,
     /// The row of the Changes list opened last: a file shows in both sections,
     /// so its path alone can't say which row the arrow keys move from.
     pub changes_cursor: Option<(ChangeSide, String)>,
@@ -52,7 +54,11 @@ impl Panel {
         names
     }
 
-    pub fn new(layout: &state::Layout, changes_focus: FocusHandle) -> Self {
+    pub fn new(
+        layout: &state::Layout,
+        changes_focus: FocusHandle,
+        toggle_focus: FocusHandle,
+    ) -> Self {
         Self {
             open: layout.panel_open,
             width: layout.panel_w,
@@ -60,6 +66,7 @@ impl Panel {
             explorer_scroll: UniformListScrollHandle::new(),
             changes_folded: Default::default(),
             changes_focus,
+            toggle_focus,
             changes_scroll: ScrollHandle::new(),
             changes_cursor: None,
             changes_tree: layout.changes_tree,
@@ -121,6 +128,23 @@ impl Shell {
                 )
             },
         }
+    }
+
+    /// The button that shows or hides the Workspace panel. It is always the
+    /// last one at the right: in the panel's header while the panel shows, else
+    /// in the title bar. Both take the same focus, so a press from the keyboard
+    /// keeps it when the button changes place.
+    pub(super) fn panel_toggle(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        icon_button(
+            "panel-toggle",
+            "layout-align-right",
+            14.,
+            t!("titlebar-workspace-panel"),
+        )
+        .track_focus(&self.panel.toggle_focus)
+        .on_click(cx.listener(|this, _, window, cx| {
+            let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
+        }))
     }
 
     /// The panel's card: Customize while it is open or slides out, else the
@@ -210,6 +234,16 @@ impl Shell {
             .child(
                 icon_button("panel-new", "add01", 14., t!("panel-new-session"))
                     .on_click(cx.listener(|this, _, window, cx| this.new_session(window, cx))),
+            )
+            // Sliding out, the panel keeps the button's place empty: the title
+            // bar has it already.
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(ui::ICON_BUTTON))
+                    .when(self.workspace_panel_shown(), |d| {
+                        d.child(self.panel_toggle(cx))
+                    }),
             );
 
         let changed_files = env.changes.len();

@@ -995,7 +995,11 @@ impl Shell {
                 _ => {}
             });
         let rail = rail::Rail::new(&layout, cx);
-        let panel = panel::Panel::new(&layout, cx.focus_handle());
+        let panel = panel::Panel::new(
+            &layout,
+            cx.focus_handle(),
+            cx.focus_handle().tab_index(0).tab_stop(true),
+        );
         let notes_input = cx.new(|cx| TextInput::new(t!("notes-placeholder"), cx));
         let notes_input_sub = cx.subscribe(&notes_input, |this, input, ev: &InputEvent, cx| {
             if let InputEvent::Submit = ev {
@@ -3895,6 +3899,11 @@ impl Shell {
     /// The workspace panel is open and the window has room for it this frame.
     fn panel_shown(&self) -> bool {
         self.panel_wanted() && !self.side_crowded.get()
+    }
+
+    /// The Workspace panel itself shows, not Customize in its place.
+    fn workspace_panel_shown(&self) -> bool {
+        self.panel_shown() && self.panel.customize.is_none()
     }
 
     /// Something should sit in the workspace panel's place: the panel of a

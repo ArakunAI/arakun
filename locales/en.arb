@@ -9779,10 +9779,6 @@
   "@sidebar-show": {
     "description": "Sidebar › narrowed to icons: the button that widens it again. Keep Ctrl+B as written."
   },
-  "sidebar-workspace-panel": "Workspace panel",
-  "@sidebar-workspace-panel": {
-    "description": "Sidebar › header: the button that shows or hides the workspace panel on the right."
-  },
   "sidebar-switcher-trying-title": "This is the new sidebar",
   "@sidebar-switcher-trying-title": {
     "description": "Sidebar › card offering the new layout, while you try it: its title."
