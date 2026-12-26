@@ -1382,7 +1382,7 @@ impl Shell {
     }
 
     fn palette_commands(&self, items: &mut Vec<Item>, cx: &App) {
-        Self::command_rows(self.has_projects(), items);
+        Self::command_rows(self.has_projects(), self.leads_here(), items);
         // The settings pilot read last (every minute, off this thread's
         // drawing): the palette never waits on the disk.
         let p = self.pilot.read(cx);
@@ -1398,7 +1398,7 @@ impl Shell {
     /// The palette's command rows, keyed `command:<action>` as `pins.json`
     /// saves them. Their keys come from the keymap; `menu_keys` are the ones
     /// the macOS menu binds, which the keymap does not hold.
-    fn command_rows(has_projects: bool, items: &mut Vec<Item>) {
+    fn command_rows(has_projects: bool, leads: bool, items: &mut Vec<Item>) {
         let mut add = |key: &str,
                        icon: &'static str,
                        label: Text,
@@ -1493,6 +1493,18 @@ impl Shell {
                 &[],
                 Text::Key("palette-cmd-toggle-subagents-blurb"),
                 Target::ToggleSubagents,
+            );
+            add(
+                "lead-swarm",
+                "bot",
+                Text::Key(if leads {
+                    "palette-cmd-stop-leading-swarm"
+                } else {
+                    "palette-cmd-lead-swarm"
+                }),
+                &[],
+                Text::Key("palette-cmd-lead-swarm-blurb"),
+                Target::LeadSwarm,
             );
             add(
                 "close-tab",
@@ -2505,6 +2517,7 @@ fn act_for(
         Target::CustomizeSidebar => Act::CustomizeSidebar,
         Target::ShowIsland => Act::ShowIsland,
         Target::ToggleSubagents => Act::ToggleSubagents,
+        Target::LeadSwarm => Act::LeadSwarm,
         Target::CloseTab => Act::CloseTab,
         Target::ReopenClosedTab => Act::ReopenTab,
         Target::ZoomIn => Act::ZoomIn,
@@ -2741,6 +2754,7 @@ mod tests {
             Target::CustomizeSidebar,
             Target::ShowIsland,
             Target::ToggleSubagents,
+            Target::LeadSwarm,
             Target::CloseTab,
             Target::ReopenClosedTab,
             Target::ZoomIn,
@@ -2823,6 +2837,7 @@ mod tests {
                     Target::CustomizeSidebar => "CustomizeSidebar",
                     Target::ShowIsland => "ShowIsland",
                     Target::ToggleSubagents => "ToggleSubagents",
+                    Target::LeadSwarm => "LeadSwarm",
                     Target::CloseTab => "CloseTab",
                     Target::ReopenClosedTab => "ReopenClosedTab",
                     Target::ZoomIn => "ZoomIn",
@@ -2951,7 +2966,7 @@ mod tests {
     #[test]
     fn a_pinned_command_still_runs_its_action() {
         let mut rows = Vec::new();
-        Shell::command_rows(true, &mut rows);
+        Shell::command_rows(true, false, &mut rows);
         let pin = palette::pins::Pin {
             kind: "command".into(),
             id: "new-session".into(),
@@ -2983,7 +2998,7 @@ mod tests {
     #[test]
     fn command_rows_show_the_keymaps_keys() {
         let mut rows = Vec::new();
-        Shell::command_rows(true, &mut rows);
+        Shell::command_rows(true, false, &mut rows);
         let mut keyed = 0;
         for row in &rows {
             let action = row.key.trim_start_matches("command:");

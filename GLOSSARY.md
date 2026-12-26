@@ -48,6 +48,20 @@ An open **Turn** with no **Agent event** and almost no CPU use for 20 minutes,
 and not **Waiting on you**.
 _Avoid_: hung, frozen, dead
 
+**Swarm**:
+A **captain** and the **workers** it started, working on one goal.
+_Avoid_: team (a team is people), fleet, crew
+
+**Captain**:
+The **session** that leads a **swarm**. It splits the goal, starts the workers, answers
+what they ask where it can, and reports to the person.
+_Avoid_: orchestrator, lead, manager
+
+**Worker**:
+A **session** a **captain** started, or one a worker started. It runs in an
+**environment** like any session, and the person can open it and write to it.
+_Avoid_: subagent (an agent's own helper inside one session), child
+
 **Cloud environment**:
 A computer Arakun hosts for one account, which keeps that account's **sessions**
 working while their own computer is off. It is a place agents run, not an

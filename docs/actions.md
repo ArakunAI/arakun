@@ -84,6 +84,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `move-tab-left` | Moves the tab in front one place left | — | plain | `Ctrl+Shift+PgUp` |
 | `move-tab-right` | Moves the tab in front one place right | — | plain | `Ctrl+Shift+PgDn` |
 | `pin-tab` | Pin or unpin the session's tab in the title bar | — | plain | `Alt+P` |
+| `lead-swarm` | Has the session in front lead a swarm, or stop leading one | — | plain | — |
 | `split-right` | Splits the tab area into panes side by side; again for a third pane, then to unsplit | — | plain | `Ctrl+D` |
 | `split-down` | Splits the tab area into panes one above the other; again for a third pane, then to unsplit | — | plain | `Ctrl+Shift+D` |
 | `focus-prev-pane` | Moves the focus to the previous pane | — | plain | `Ctrl+Alt+Left` / `Ctrl+Alt+Up` |

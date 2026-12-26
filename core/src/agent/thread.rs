@@ -1062,6 +1062,8 @@ pub struct Thread {
     arakun_id: Option<String>,
     /// Claude goes without the tools in [`LEAN_WITHOUT`].
     lean: bool,
+    /// It leads a swarm: Claude is told how in its system prompt.
+    captain: bool,
     session_id: Option<String>,
     agent_title: Option<String>,
     caps: Caps,
@@ -1285,8 +1287,9 @@ fn sets_idle_compaction(path: &Path) -> bool {
 }
 
 /// What Claude's adapter appends to its system prompt: the window's commands
-/// when there is a window, and always how to draw a picture in the chat.
-fn claude_system_hint(cwd: &Path, focus: super::Focus) -> String {
+/// when there is a window, always how to draw a picture in the chat, and how
+/// to lead a swarm for a captain.
+fn claude_system_hint(cwd: &Path, focus: super::Focus, captain: bool) -> String {
     let mut s = match launch::agent_hint(AgentKind::Claude, Some(cwd)) {
         Some(hint) => format!("{hint}\n\n{}", super::chart::DRAW_NOTE),
         None => super::chart::DRAW_NOTE.to_string(),
@@ -1294,6 +1297,10 @@ fn claude_system_hint(cwd: &Path, focus: super::Focus) -> String {
     if let Some(note) = focus.note() {
         s.push_str("\n\n");
         s.push_str(note);
+    }
+    if captain {
+        s.push_str("\n\n");
+        s.push_str(&super::swarm::captain_note(&AgentKind::Claude));
     }
     s
 }
@@ -1751,6 +1758,7 @@ impl Thread {
             lease: None,
             arakun_id: None,
             lean: false,
+            captain: false,
             agent_title: None,
             caps: Caps::default(),
             auth_hint: None,
@@ -2738,7 +2746,7 @@ impl Thread {
         let servers = self.acp_mcp_servers();
         let meta = match self.kind {
             AgentKind::Claude => json!({
-                "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus)},
+                "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus, self.captain)},
                 "claudeCode": {"options": {
                     "settings": claude_settings(&self.cwd),
                     "disallowedTools": if self.lean { &LEAN_WITHOUT[..] } else { &[] },
@@ -4740,6 +4748,31 @@ impl Thread {
         self.lean = on;
     }
 
+    /// Whether this session leads a swarm, as its saved state says. Set
+    /// before the agent starts: Claude's next process is told how to lead in
+    /// its system prompt.
+    pub fn set_captain(&mut self, on: bool) {
+        self.captain = on;
+    }
+
+    /// Turns leading a swarm on or off, and tells the agent with the next
+    /// prompt.
+    pub fn lead_swarm(&mut self, on: bool) {
+        self.captain = on;
+        let lead = super::swarm::captain_note(&self.kind);
+        let stop = super::swarm::STOP_LEADING.to_string();
+        let (told, unsaid) = if on { (lead, stop) } else { (stop, lead) };
+        // A note no prompt took yet was never heard: taking it back is enough.
+        if self.remove_note(&unsaid) {
+            return;
+        }
+        // No process yet: Claude's next one reads it in its system prompt.
+        if on && self.kind == AgentKind::Claude && self.conn.is_none() {
+            return;
+        }
+        self.add_note(told);
+    }
+
     /// Picks the agent's first reject option, or answers "cancelled" if it offered none.
     pub fn set_auto_allow(&mut self, on: bool) {
         self.auto_allow = on;
@@ -6709,7 +6742,7 @@ mod tests {
 
     #[test]
     fn claude_learns_to_draw_from_its_system_prompt() {
-        let hint = claude_system_hint(Path::new("/p"), crate::agent::Focus::Code);
+        let hint = claude_system_hint(Path::new("/p"), crate::agent::Focus::Code, false);
         assert!(hint.ends_with(crate::agent::chart::DRAW_NOTE));
         assert!(!hint.contains("<arakun-hint>"));
     }
@@ -6717,10 +6750,40 @@ mod tests {
     #[test]
     fn claude_hears_the_sessions_focus_in_its_system_prompt() {
         use crate::agent::Focus;
-        let code = claude_system_hint(Path::new("/p"), Focus::Code);
-        let talk = claude_system_hint(Path::new("/p"), Focus::Talk);
+        let code = claude_system_hint(Path::new("/p"), Focus::Code, false);
+        let talk = claude_system_hint(Path::new("/p"), Focus::Talk, false);
         assert!(talk.starts_with(&code));
         assert!(talk.ends_with(Focus::Talk.note().unwrap()));
+    }
+
+    #[test]
+    fn a_captain_on_claude_hears_how_to_lead_in_its_system_prompt() {
+        use crate::agent::{Focus, swarm};
+        let plain = claude_system_hint(Path::new("/p"), Focus::Talk, false);
+        let captain = claude_system_hint(Path::new("/p"), Focus::Talk, true);
+        assert!(captain.starts_with(&plain));
+        assert!(captain.ends_with(&swarm::captain_note(&AgentKind::Claude)));
+        // Before its process starts nothing rides along with a prompt.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        t.lead_swarm(true);
+        assert!(t.captain);
+        assert_eq!(t.with_notes("go".into()), "go");
+    }
+
+    #[test]
+    fn other_agents_hear_how_to_lead_with_their_next_prompt() {
+        use crate::agent::swarm;
+        let mut t = Thread::new(AgentKind::Codex, "/p".into(), None);
+        let lead = swarm::captain_note(&AgentKind::Codex);
+        t.lead_swarm(true);
+        assert!(t.with_notes("go".into()).contains(&lead));
+        // Heard once, it is told to stop; a note it never read is taken back.
+        t.lead_swarm(false);
+        assert!(!t.captain);
+        assert!(t.with_notes("next".into()).contains(swarm::STOP_LEADING));
+        t.lead_swarm(true);
+        t.lead_swarm(false);
+        assert_eq!(t.with_notes("last".into()), "last");
     }
 
     #[test]

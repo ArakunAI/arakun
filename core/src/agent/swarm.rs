@@ -66,6 +66,58 @@ pub fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
     )
 }
 
+/// What a captain is told: how to lead a swarm with the `arakun agent`
+/// commands. Claude Code reads it in its system prompt, the other agents
+/// with a prompt.
+pub fn captain_note(kind: &AgentKind) -> String {
+    // A start that names no agent runs OpenCode, whoever runs the command.
+    let agent = if *kind == AgentKind::Claude {
+        "--agent claude "
+    } else {
+        ""
+    };
+    format!(
+        // l10n: prompt text sent to an agent stays English.
+        "You lead a swarm in this session: you are its captain. Split the user's goal into \
+         parts that can be worked on at the same time, hand each part to a worker, and keep \
+         for yourself what is small or needs the whole picture.\n\n\
+         Start a worker with `arakun agent start {agent}--title \"<what it does>\" <its task>`. \
+         A worker is a session of its own and knows nothing of this one: give it the goal, \
+         the files, what done means and what to report. Add `--worktree` when it changes \
+         files, so each worker has its own branch and folder; leave it out for reading and \
+         research. `--agent` picks the worker's agent (claude, opencode or workers-ai; \
+         opencode without it) and `--model` a smaller model for a simple part. The command \
+         prints the worker's id.\n\n\
+         Each worker's last message comes to you as a report when its turn ends, so do not \
+         poll. While you wait, do your own part or end your turn. \
+         `arakun agent send <id> <text>` gives a worker more to do, `arakun agent log <id>` \
+         shows what it did, and `arakun agent stop <id>` stops it. `arakun agent pending` \
+         lists what workers ask permission for: allow or deny what you can judge with \
+         `arakun agent approve` and `deny`, and leave the rest, which reaches the user after \
+         3 minutes.\n\n\
+         When the workers are done, check their work yourself: read the diffs and run the \
+         checks. Bring the branches together, or say which branch holds what. Then tell the \
+         user what was done, by which worker, and what is left."
+    )
+}
+
+/// What a captain is told once it leads no more.
+// l10n: prompt text sent to an agent stays English.
+pub const STOP_LEADING: &str = "You no longer lead a swarm. Start no more workers.";
+
+/// What a worker that reports is told with its first prompt: who started it
+/// and what that session will see of its work.
+pub fn worker_note(captain_title: &str, captain_id: &str) -> String {
+    format!(
+        // l10n: prompt text sent to an agent stays English.
+        "You are a worker in a swarm. The session \"{captain_title}\" ({captain_id}) leads \
+         it and gave you the task below. It does not see your work, only your last message, \
+         which is sent to it when your turn ends. End with a report: what you did, what is \
+         left, and the branch or pull request that holds it. Don't start sessions of your \
+         own unless the task says so."
+    )
+}
+
 /// Whether an agent at this permission level acts without asking at all:
 /// Claude Code's bypass, Codex's full access and Devin's bypass. What the
 /// other agents may do without asking is their own setting, not a level.
@@ -243,6 +295,34 @@ mod tests {
         let long = "é".repeat(HANDOFF_MAX_BYTES);
         let cut = report_text("w1", "Fix", Ok(&long));
         assert!(cut.ends_with('…') && cut.len() < HANDOFF_MAX_BYTES + 200);
+    }
+
+    #[test]
+    fn a_captain_is_told_each_command_it_leads_with() {
+        let note = captain_note(&AgentKind::Claude);
+        for command in [
+            "arakun agent start --agent claude --title",
+            "--worktree",
+            "arakun agent send <id>",
+            "arakun agent log <id>",
+            "arakun agent stop <id>",
+            "arakun agent pending",
+            "arakun agent approve",
+            "`deny`",
+        ] {
+            assert!(note.contains(command), "{command}");
+        }
+        // Only Claude Code's workers default to its own agent.
+        let other = captain_note(&AgentKind::Codex);
+        assert!(other.contains("arakun agent start --title"));
+        assert!(!other.contains("start --agent claude"));
+    }
+
+    #[test]
+    fn a_worker_is_told_who_leads_it() {
+        let note = worker_note("Ship the \"v2\" API", "c1");
+        assert!(note.contains("The session \"Ship the \"v2\" API\" (c1) leads it"));
+        assert!(note.contains("End with a report"));
     }
 
     #[test]

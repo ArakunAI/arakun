@@ -110,6 +110,7 @@ mod site;
 mod subagents;
 mod subnav;
 mod survey_card;
+mod swarm;
 mod switching;
 mod tab_motion;
 mod tab_views;
