@@ -289,6 +289,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 | `ARAKUN_SERVER_SOCKET` | The socket of the `arakun server` that started Arakun's MCP server. |
 | `ARAKUN_SYSTEM_APPEND` | A file whose text goes at the end of a headless agent's system prompt (`--append-system-prompt`). |
 | `ARAKUN_DEV` | The window size of the test Arakun `arakun dev` starts. It also turns off notifications and update checks there. |
+| `ARAKUN_DEV_HIDDEN` | `1` keeps that test Arakun out of sight on macOS. `arakun dev start` sets it, unless you pass `--window`. |
 | `ARAKUN_TOAST_TITLE`, `ARAKUN_TOAST_BODY`, `ARAKUN_SOUND`, `ARAKUN_IMAGE` | Hand a notification, a sound or an image to the system's own tools on Windows and macOS. |
 | `ARAKUN_KNOBS`, `ARAKUN_WEB_URL`, `ARAKUN_WEB_BLOCK`, `ARAKUN_WORKERS_AI_URL`, `ARAKUN_WORKERS_AI_KEY`, `ARAKUN_LAB_ALLOW_ALL`, `ARAKUN_CLEF_URL` | Set by the team's agent test bench to tune and watch Arakun's own agent loop. |
 

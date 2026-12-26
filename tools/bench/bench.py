@@ -15,7 +15,7 @@ untracked files, the Artifacts tab, a fake agent's long transcript)
 and reads, per scenario, the frames from the log and the CPU time and memory of
 the process. `large` starts it again from a large saved state. --all adds the
 long scenarios (the mascot asleep, a soak, a 300-frame canvas opened and panned
-over). Linux runs it on Xvfb; macOS in an unfocused window.
+over). Linux runs it on Xvfb; macOS out of sight.
 
 agent copies each task in tools/bench/tasks/ to a scratch git repository and
 gives its prompt to Claude Code, then runs the task's hidden check. The arakun
@@ -548,8 +548,9 @@ SCENARIOS = {
     "changes": scenario_changes,
     "artifacts": scenario_artifacts,
     "canvas": scenario_canvas,
-    # Only Linux can give the test window the focus (focus_window); on macOS the
-    # session would still its loops and the numbers would mean nothing.
+    # These need a window that reads as active, or the session stills its loops.
+    # Linux gives it the focus (focus_window). Out of sight on macOS it reads as
+    # active too, but nobody has checked these numbers there yet.
     **({
         "working": scenario_working,
         "transcript": scenario_transcript,

@@ -149,6 +149,17 @@ fn scale_input(input: PlatformInput, k: f32) -> PlatformInput {
 
 struct ZoomPlatform(Rc<dyn Platform>);
 
+/// The answer to a file dialog in a test arakun that is out of sight: the
+/// system's would open on the user's desktop.
+fn no_dialog<T>() -> oneshot::Receiver<Result<T>> {
+    let (tx, rx) = oneshot::channel();
+    // l10n: only a developer's test arakun says this
+    let _ = tx.send(Err(anyhow::anyhow!(
+        "no file dialogs out of sight; start it with `arakun dev start --window`"
+    )));
+    rx
+}
+
 impl Platform for ZoomPlatform {
     fn open_window(
         &self,
@@ -183,7 +194,9 @@ impl Platform for ZoomPlatform {
         self.0.restart(binary_path, arguments)
     }
     fn activate(&self, ignoring_other_apps: bool) {
-        self.0.activate(ignoring_other_apps)
+        if !crate::dev::hidden() {
+            self.0.activate(ignoring_other_apps)
+        }
     }
     // The trait's defaults do nothing: without these, macOS never hears the
     // island host's accessory policy and shows it in the Dock.
@@ -256,6 +269,9 @@ impl Platform for ZoomPlatform {
         &self,
         options: PathPromptOptions,
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
+        if crate::dev::hidden() {
+            return no_dialog();
+        }
         self.0.prompt_for_paths(options)
     }
     fn prompt_for_new_path(
@@ -263,6 +279,9 @@ impl Platform for ZoomPlatform {
         directory: &Path,
         suggested_name: Option<&str>,
     ) -> oneshot::Receiver<Result<Option<PathBuf>>> {
+        if crate::dev::hidden() {
+            return no_dialog();
+        }
         self.0.prompt_for_new_path(directory, suggested_name)
     }
     fn can_select_mixed_files_and_dirs(&self) -> bool {
@@ -447,6 +466,10 @@ impl PlatformWindow for ZoomWindow {
         self.inner.scale_factor() * factor()
     }
     fn mouse_position(&self) -> Point<Pixels> {
+        // The user's pointer, which is not over a window they can't see.
+        if crate::dev::hidden() {
+            return point(gpui::px(-1.), gpui::px(-1.));
+        }
         scale_point(self.inner.mouse_position(), 1. / factor())
     }
     fn on_input(&self, mut callback: Box<dyn FnMut(PlatformInput) -> DispatchEventResult>) {
@@ -531,16 +554,25 @@ impl PlatformWindow for ZoomWindow {
         detail: Option<&str>,
         answers: &[PromptButton],
     ) -> Option<oneshot::Receiver<usize>> {
+        // `None`: gpui draws the prompt in the window itself.
+        if crate::dev::hidden() {
+            return None;
+        }
         self.inner.prompt(level, msg, detail, answers)
     }
     fn activate(&self) {
-        self.inner.activate()
+        if !crate::dev::hidden() {
+            self.inner.activate()
+        }
     }
     fn request_attention(&self) {
-        self.inner.request_attention()
+        if !crate::dev::hidden() {
+            self.inner.request_attention()
+        }
     }
     fn is_active(&self) -> bool {
-        self.inner.is_active()
+        // Out of sight it never gets the focus, but is the only window there.
+        crate::dev::hidden() || self.inner.is_active()
     }
     fn visibility(&self) -> WindowVisibility {
         self.inner.visibility()

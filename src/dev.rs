@@ -1,10 +1,11 @@
 //! `arakun dev`: a second arakun, started from this binary, for checking
 //! arakun's own UI. On Linux it runs inside a virtual X display (Xvfb) and
-//! screenshots read that display. On macOS and Windows it runs in a window of
-//! its own that never takes the focus (on Windows, behind the user's windows):
-//! on macOS the app renders its screenshots itself, on Windows `PrintWindow`
-//! copies the window even while it is covered. Input is dispatched inside the
-//! app, so the user's pointer and keyboard are never touched.
+//! screenshots read that display. macOS has no such display, so there the
+//! window itself is out of sight (see `mac::hide`) and the app renders its
+//! screenshots; `--window` shows it. On Windows it runs in a window of its own
+//! behind the user's, which `PrintWindow` copies even while it is covered.
+//! Input is dispatched inside the app, so the user's pointer and keyboard are
+//! never touched.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -19,11 +20,12 @@ use serde::{Deserialize, Serialize};
 use crate::control::{self, Reply, Request};
 
 pub const USAGE: &str = "\
-arakun dev start [dir] [--size WxH] [--seed DIR]
+arakun dev start [dir] [--size WxH] [--seed DIR] [--window]
                                   start a fresh test arakun (Linux: on a virtual display;
-                                  macOS, Windows: in a window that never takes the focus,
-                                  on Windows behind yours), with
+                                  macOS: out of sight; Windows: in a window behind yours
+                                  that never takes the focus), with
                                   dir (default: here) as its project; restarts one.
+                                  --window (macOS) shows its window, to watch it.
                                   --seed starts it from DIR/state.json (if there is
                                   one) and DIR/data (its XDG data home) instead of
                                   an empty state
@@ -50,6 +52,9 @@ const DEFAULT_SIZE: (u32, u32) = (1440, 900);
 
 /// Set in the test arakun's environment: its window size, `WxH`.
 const ENV: &str = "ARAKUN_DEV";
+
+/// Set to 1 as well when nothing of it may show on the user's desktop (macOS).
+const HIDDEN_ENV: &str = "ARAKUN_DEV_HIDDEN";
 
 #[derive(Serialize, Deserialize, Debug)]
 struct Instance {
@@ -95,6 +100,16 @@ pub fn size() -> Option<(f32, f32)> {
         w.parse::<f32>().ok()? / scale,
         h.parse::<f32>().ok()? / scale,
     ))
+}
+
+/// Whether this process is a test arakun on macOS that stays out of sight. It
+/// acts as if it had a display of its own: its window counts as the active one
+/// and it puts nothing on the user's desktop.
+pub fn hidden() -> bool {
+    static HIDDEN: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        cfg!(target_os = "macos") && size().is_some() && crate::env_flag::on(HIDDEN_ENV)
+    });
+    *HIDDEN
 }
 
 /// `arakun dev …`; `None` hands the arguments to the normal CLI, aimed at the
@@ -241,6 +256,8 @@ struct StartArgs {
     size: (u32, u32),
     /// A folder with the state.json and data the test arakun starts from.
     seed: Option<PathBuf>,
+    /// Show the window on macOS instead of keeping it out of sight.
+    window: bool,
 }
 
 fn start_args(args: &[String]) -> Result<StartArgs, String> {
@@ -248,6 +265,7 @@ fn start_args(args: &[String]) -> Result<StartArgs, String> {
         dir: None,
         size: DEFAULT_SIZE,
         seed: None,
+        window: false,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -262,6 +280,11 @@ fn start_args(args: &[String]) -> Result<StartArgs, String> {
                 .ok_or_else(|| format!("bad --size {v}: WxH, at least 800x520"))?;
         } else if arg == "--seed" {
             out.seed = Some(it.next().ok_or("--seed needs a folder")?.into());
+        } else if arg == "--window" {
+            if !cfg!(target_os = "macos") {
+                return Err("--window is for macOS only".into());
+            }
+            out.window = true;
         } else if out.dir.is_none() {
             out.dir = Some(arg.clone());
         } else {
@@ -354,6 +377,7 @@ fn start(args: &[String]) -> Result<String, String> {
         dir,
         size: (width, height),
         seed,
+        window,
     } = start_args(args)?;
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     // Without the `\\?\` prefix Windows adds, which the state and git can't use.
@@ -406,6 +430,9 @@ fn start(args: &[String]) -> Result<String, String> {
         // their notifications but must not mark them read.
         .env("ARAKUN_GITHUB", "readonly")
         .env(ENV, format!("{width}x{height}"));
+    if cfg!(target_os = "macos") {
+        cmd.env(HIDDEN_ENV, if window { "0" } else { "1" });
+    }
     // Windows takes the data folder from LOCALAPPDATA, not XDG_DATA_HOME:
     // without it the test arakun would use the person's own sessions and memory.
     if cfg!(windows) {
@@ -467,6 +494,8 @@ fn start(args: &[String]) -> Result<String, String> {
         format!("on display :{display}")
     } else if cfg!(windows) {
         "in its own window, behind yours".into()
+    } else if !window {
+        "out of sight".into()
     } else {
         "in its own window".into()
     };
@@ -1307,39 +1336,122 @@ pub fn handle(req: &Request) -> Result<Vec<Synth>, Reply> {
     parse_input(&req.args).map_err(Reply::err)
 }
 
-/// Keeps the test arakun's covered window drawing on macOS.
+#[cfg(target_os = "macos")]
+pub use mac::hide;
+
+/// The test arakun's window on macOS: keeps it out of sight, and drawing.
 #[cfg(target_os = "macos")]
 mod mac {
-    use std::ffi::c_void;
+    use std::ffi::{CStr, c_char, c_void};
+
+    type Id = *mut c_void;
+
+    /// An `NSRect`.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
 
     #[link(name = "objc")]
     unsafe extern "C" {
-        fn sel_registerName(name: *const std::ffi::c_char) -> *mut c_void;
+        fn sel_registerName(name: *const c_char) -> Id;
         fn objc_msgSend();
+        fn object_getClass(obj: Id) -> Id;
+        fn class_addMethod(class: Id, name: Id, imp: *const c_void, types: *const c_char) -> bool;
+    }
+
+    /// An `NSSize`.
+    #[repr(C)]
+    struct Size {
+        w: f64,
+        h: f64,
+    }
+
+    /// `objc_msgSend` as a function with the signature of the method it sends.
+    macro_rules! send {
+        (fn($($arg:ty),*) -> $ret:ty) => {
+            std::mem::transmute::<*const c_void, extern "C" fn(Id, Id $(, $arg)*) -> $ret>(
+                objc_msgSend as *const c_void,
+            )
+        };
+    }
+
+    fn sel(name: &CStr) -> Id {
+        // SAFETY: a NUL-terminated name.
+        unsafe { sel_registerName(name.as_ptr()) }
+    }
+
+    fn ns_view(window: &gpui::Window) -> Option<Id> {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+            RawWindowHandle::AppKit(handle) => Some(handle.ns_view.as_ptr()),
+            _ => None,
+        }
+    }
+
+    /// `-[NSWindow constrainFrameRect:toScreen:]` that lets any frame be.
+    extern "C" fn any_frame(_: Id, _: Id, frame: Rect, _: Id) -> Rect {
+        frame
+    }
+
+    /// Orders the window, opened with `show: false`, in at `size` points where
+    /// nobody sees it: transparent, and closed to the pointer. gpui only draws
+    /// a window AppKit calls visible. A transparent one still is, unless an
+    /// opaque window covers it or it is on another Space, so it goes above the
+    /// others on every Space.
+    pub fn hide(window: &gpui::Window, (w, h): (f32, f32)) {
+        const SCREEN_SAVER_LEVEL: isize = 1000;
+        const ALL_SPACES: usize = 1 << 0;
+        const STATIONARY: usize = 1 << 4;
+        const IGNORES_CYCLE: usize = 1 << 6;
+        const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+
+        let Some(view) = ns_view(window) else {
+            return;
+        };
+        // SAFETY: `view` is gpui's live view, on the main thread; each
+        // objc_msgSend is cast to its method's signature, and `any_frame` has
+        // the signature its type string says.
+        unsafe {
+            let window = send!(fn() -> Id)(view, sel(c"window"));
+            if window.is_null() {
+                return;
+            }
+            send!(fn(f64) -> ())(window, sel(c"setAlphaValue:"), 0.);
+            send!(fn(bool) -> ())(window, sel(c"setIgnoresMouseEvents:"), true);
+            send!(fn(isize) -> ())(window, sel(c"setLevel:"), SCREEN_SAVER_LEVEL);
+            send!(fn(usize) -> ())(
+                window,
+                sel(c"setCollectionBehavior:"),
+                ALL_SPACES | STATIONARY | IGNORES_CYCLE | FULL_SCREEN_AUXILIARY,
+            );
+            // AppKit shrinks a titled window to its screen, which `--size` may exceed.
+            class_addMethod(
+                object_getClass(window),
+                sel(c"constrainFrameRect:toScreen:"),
+                any_frame as *const c_void,
+                c"{CGRect={CGPoint=dd}{CGSize=dd}}@:{CGRect={CGPoint=dd}{CGSize=dd}}@".as_ptr(),
+            );
+            let size = Size {
+                w: w.into(),
+                h: h.into(),
+            };
+            send!(fn(Size) -> ())(window, sel(c"setContentSize:"), size);
+            send!(fn() -> ())(window, sel(c"orderFrontRegardless"));
+        }
     }
 
     /// Asks AppKit to draw the window. gpui stops drawing a window that is
     /// covered, as the test arakun's mostly is, and draws one frame when its
     /// layer is asked to display.
     pub(super) fn redraw(window: &gpui::Window) {
-        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-        let Ok(RawWindowHandle::AppKit(handle)) =
-            HasWindowHandle::window_handle(window).map(|h| h.as_raw())
-        else {
-            return;
-        };
-        // SAFETY: `ns_view` is gpui's live view, on the main thread; objc_msgSend
-        // is cast to the signature of `-[NSView setNeedsDisplay:]`.
-        unsafe {
-            let set_needs_display = std::mem::transmute::<
-                *const c_void,
-                extern "C" fn(*mut c_void, *mut c_void, bool),
-            >(objc_msgSend as *const c_void);
-            set_needs_display(
-                handle.ns_view.as_ptr(),
-                sel_registerName(c"setNeedsDisplay:".as_ptr()),
-                true,
-            );
+        if let Some(view) = ns_view(window) {
+            // SAFETY: as in `hide`.
+            unsafe { send!(fn(bool) -> ())(view, sel(c"setNeedsDisplay:"), true) };
         }
     }
 }
@@ -1455,6 +1567,7 @@ mod tests {
             dir: None,
             size: DEFAULT_SIZE,
             seed: None,
+            window: false,
         };
         assert_eq!(start_args(&[]), Ok(none));
         assert_eq!(
@@ -1463,8 +1576,15 @@ mod tests {
                 dir: Some("proj".into()),
                 size: (1200, 800),
                 seed: Some("/tmp/s".into()),
+                window: false,
             })
         );
+        let window = start_args(&s(&["--window"])).map(|a| a.window);
+        if cfg!(target_os = "macos") {
+            assert_eq!(window, Ok(true));
+        } else {
+            assert!(window.is_err(), "only macOS can do both");
+        }
         assert!(start_args(&s(&["--size", "10x10"])).is_err());
         assert!(start_args(&s(&["--size"])).is_err());
         assert!(start_args(&s(&["--seed"])).is_err());

@@ -460,9 +460,11 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   [Words in other languages](#words-in-other-languages).
 - **See your change.** `arakun dev start` runs a second, fresh Arakun from your build,
   with data of its own. On Linux it runs on a virtual display (it needs `Xvfb`). On
-  macOS it opens a window that never takes the focus, and `dev shot` has it render
-  that window itself, so it needs no Screen Recording permission. Both need
-  `tesseract` for `dev text` and clicking by text. Input goes into the test Arakun
+  macOS it runs out of sight: its window is transparent and lets clicks through, it
+  has no Dock icon, and it may be larger than the screen (`--size 2560x1440`).
+  `dev start --window` shows the window instead, for when you want to watch. `dev
+  shot` has the app render the window itself, so it needs no Screen Recording
+  permission. Both need `tesseract` for `dev text` and clicking by text. Input goes into the test Arakun
   directly, so it never touches your pointer, your keyboard or your own Arakun:
 
   ```sh
@@ -479,7 +481,7 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   project with history, uncommitted edits and a finished Claude Code session that made
   them. `tools/product-shots.sh` uses it for the README screenshots.
 - **Check the drawn layout.** `tools/layout-audit.sh` opens the main screens in a test
-  Arakun (as above, so Linux with `Xvfb`) with `GPUI_LAYOUT_AUDIT` set, and
+  Arakun (as above) with `GPUI_LAYOUT_AUDIT` set, and
   `tools/layout_audit.py` checks the boxes GPUI drew: corners that don't nest, uneven
   insets, children cut by a border. It fails on a problem and on a screen it could not
   read, so an empty or stale dump never passes. CI does not run it, since it needs the

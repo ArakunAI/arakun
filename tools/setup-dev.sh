@@ -322,7 +322,7 @@ fi
 # --- display tools ---
 if [ $display = 1 ]; then
   if [ "$os" = Darwin ]; then
-    # No Xvfb: the test Arakun runs in a window of its own. Only reading the
+    # No Xvfb: the test Arakun hides its own window. Only reading the
     # screen (`arakun dev text`, clicking by text) needs tesseract.
     say "arakun dev (tesseract)"
     if command -v tesseract >/dev/null; then

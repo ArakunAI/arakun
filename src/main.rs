@@ -244,6 +244,12 @@ fn main() {
     let platform =
         window_error::catch(ui_zoom::platform).unwrap_or_else(|e| window_error::exit(&e));
     let app = gpui::Application::with_platform(platform).with_assets(assets::Assets);
+    // Out of sight also means out of the Dock and Cmd+Tab.
+    let app = if dev::hidden() {
+        app.with_windowing(gpui::WindowingRequest::Headless)
+    } else {
+        app
+    };
     // A Dock click (or `open -a Arakun`) while no window shows, say the window
     // is minimized. Without a window there is nothing to bring back, so a new
     // Arakun takes over once this one has quit.
@@ -342,6 +348,8 @@ fn main() {
                     // Opened active, the test arakun of `arakun dev` would take
                     // the typing of the person at this desktop.
                     focus: !(cfg!(windows) && dev::size().is_some()),
+                    // `dev::hide` orders it in, once nobody can see it.
+                    show: !dev::hidden(),
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| shell::Shell::new(window, cx)),
@@ -353,6 +361,10 @@ fn main() {
             #[cfg(windows)]
             if dev::size().is_some() {
                 dev::send_to_back(window);
+            }
+            #[cfg(target_os = "macos")]
+            if let Some(size) = dev::size().filter(|_| dev::hidden()) {
+                dev::hide(window, size);
             }
             // The setup asks about reports itself; the dialog is for everyone else.
             shell.onboard_if_new(window, cx);
