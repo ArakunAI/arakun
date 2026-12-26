@@ -1043,7 +1043,10 @@ pub fn was_copied(text: &str) -> bool {
 
 /// Copies `text` and redraws now and once the "copied" moment is over.
 pub fn copy_with_feedback(text: &str, window: &mut Window, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+    cx.write_clipboard(
+        gpui::ClipboardKind::Standard,
+        ClipboardItem::new_string(text.to_string()),
+    );
     COPIED.with(|c| c.borrow_mut().insert(hash_of(text), Instant::now()));
     window.refresh();
     window

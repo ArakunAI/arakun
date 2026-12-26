@@ -1312,7 +1312,7 @@ impl CanvasView {
 
     pub(super) fn paste(&mut self, cx: &mut Context<Self>) {
         let text = cx
-            .read_from_clipboard()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|c| c.text())
             .unwrap_or_default();
         if text.trim_start().starts_with('<') {

@@ -224,16 +224,20 @@ impl TextField {
             "a" if ctrl => self.select_all(cx),
             "c" | "x" if ctrl => {
                 if !self.selected.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(
-                        self.content[self.selected.clone()].to_string(),
-                    ));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(self.content[self.selected.clone()].to_string()),
+                    );
                     if ks.key == "x" {
                         self.replace(self.selected.clone(), "", cx);
                     }
                 }
             }
             "v" if ctrl => {
-                if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                if let Some(text) = cx
+                    .read_clipboard(gpui::ClipboardKind::Standard)
+                    .and_then(|item| item.text())
+                {
                     self.replace(self.selected.clone(), text.trim(), cx);
                 }
             }

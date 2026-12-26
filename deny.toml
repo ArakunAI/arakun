@@ -76,10 +76,12 @@ unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
 # Our fork of GPUI (see [patch] in Cargo.toml), and the git sources GPUI
-# itself takes: Zed's forks. zed-industries/gpui is not here: the [patch] replaces
-# every crate Cargo.toml names from it.
+# itself takes: Zed's forks, and the fork of async-task GPUI pins to a commit
+# until `WeakWaker` is in a release. zed-industries/gpui is not here: the
+# [patch] replaces every crate Cargo.toml names from it.
 allow-git = [
     "https://github.com/arakunai/gpui",
+    "https://github.com/Veykril/async-task",
     "https://github.com/zed-industries/font-kit",
     "https://github.com/zed-industries/xim-rs.git",
 ]

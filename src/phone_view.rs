@@ -385,7 +385,10 @@ impl PhoneView {
     }
 
     fn copy(&mut self, text: &str, cx: &mut Context<Self>) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(text.to_string()),
+        );
         self.copied = Some(text.to_string());
         cx.notify();
     }

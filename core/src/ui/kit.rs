@@ -158,10 +158,10 @@ pub trait Typography: Styled + Sized {
             Type::Mono | Type::Overline => s.font_family(theme::FONT_MONO),
             // A page's big number changes in place; tabular figures keep its
             // digits from shifting as it does.
-            Type::Display => s.font_features(gpui::FontFeatures(std::sync::Arc::new(vec![(
-                "tnum".into(),
+            Type::Display => s.font_features(gpui::FontFeatures::new([(
+                gpui::FontFeatureTag::expect_valid(*b"tnum"),
                 1,
-            )]))),
+            )])),
             _ => s,
         }
     }
@@ -1502,7 +1502,7 @@ pub fn lead_spinner() -> AnyElement {
             .child(
                 icon("loading03", 15.)
                     .text_color(theme::working())
-                    .with_transformation(gpui::Transformation::rotate(gpui::percentage(t))),
+                    .with_transformation(gpui::Transformation::rotate(gpui::turns(t))),
             )
     })
 }

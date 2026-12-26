@@ -345,7 +345,10 @@ impl CanvasView {
             }
             "c" if k.modifiers.platform || k.modifiers.control => {
                 if let Some(c) = self.home_at(pos) {
-                    cx.write_to_clipboard(ClipboardItem::new_string(c.id.clone()));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(c.id.clone()),
+                    );
                 }
             }
             _ => return false,

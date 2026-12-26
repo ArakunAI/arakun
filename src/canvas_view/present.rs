@@ -450,6 +450,11 @@ impl CanvasView {
         let dy = match e.delta {
             gpui::ScrollDelta::Pixels(d) => d.y.as_f32(),
             gpui::ScrollDelta::Lines(d) => d.y * 48.,
+            // A wheel set to move a screen at a time: a notch scrolls by the
+            // stage's height.
+            gpui::ScrollDelta::Pages(d) => {
+                d.y * self.stage.get().map_or(0., |b| b.size.height.as_f32())
+            }
         };
         self.present_scroll(-dy, None, cx);
     }

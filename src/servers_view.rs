@@ -3593,7 +3593,10 @@ impl ServersView {
             .child(
                 ui::icon_button(id, "copy01", 13., t!("computers-copy")).on_click(
                     move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
+                        cx.write_clipboard(
+                            gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(text.to_string()),
+                        )
                     },
                 ),
             )
@@ -3829,7 +3832,10 @@ impl ServersView {
                         d.child(
                             ui::menu_item("computers-copy", "copy01", what, false, true).on_click(
                                 cx.listener(move |this, _, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                                    cx.write_clipboard(
+                                        gpui::ClipboardKind::Standard,
+                                        ClipboardItem::new_string(value.clone()),
+                                    );
                                     this.menu = None;
                                     cx.notify();
                                 }),

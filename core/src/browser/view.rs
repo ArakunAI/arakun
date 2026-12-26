@@ -716,7 +716,10 @@ impl BrowserView {
                     .last_input
                     .is_some_and(|t| t.elapsed() < Duration::from_secs(5))
                 {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text),
+                    );
                 }
             }
             Update::PopupShow(show) => {
@@ -973,6 +976,12 @@ impl BrowserView {
         let (dx, dy) = match ev.delta {
             ScrollDelta::Pixels(p) => (f32::from(p.x), f32::from(p.y)),
             ScrollDelta::Lines(l) => (l.x * 50.0, l.y * 50.0),
+            // A wheel set to move a screen at a time: a notch scrolls the
+            // page by its own size.
+            ScrollDelta::Pages(p) => {
+                let page = self.page_bounds.get().size;
+                (p.x * f32::from(page.width), p.y * f32::from(page.height))
+            }
         };
         let e = self.page_point(ev.position, &ev.modifiers, 0);
         host.send_mouse_wheel_event(Some(&e), dx.round() as i32, dy.round() as i32);
@@ -1103,7 +1112,10 @@ impl BrowserView {
             }
             let copy = m.control && !m.alt && matches!(ks.key.as_str(), "c" | "x" | "insert");
             if copy && !self.selection.is_empty() {
-                cx.write_to_clipboard(ClipboardItem::new_string(self.selection.clone()));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(self.selection.clone()),
+                );
             }
         }
         // On macOS the editing shortcuts come from the app's Edit menu, not from the page's
@@ -1171,16 +1183,26 @@ impl BrowserView {
             MenuCommand::Forward => self.forward(cx),
             MenuCommand::Reload => self.reload(cx),
             MenuCommand::OpenLink => cx.emit(BrowserEvent::OpenInNewTab(menu.link)),
-            MenuCommand::CopyLink => cx.write_to_clipboard(ClipboardItem::new_string(menu.link)),
+            MenuCommand::CopyLink => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(menu.link),
+            ),
             MenuCommand::OpenImage => {
                 cx.emit(BrowserEvent::OpenInNewTab(menu.image.unwrap_or_default()))
             }
-            MenuCommand::CopyImage => {
-                cx.write_to_clipboard(ClipboardItem::new_string(menu.image.unwrap_or_default()))
-            }
-            MenuCommand::Copy => cx.write_to_clipboard(ClipboardItem::new_string(menu.selection)),
+            MenuCommand::CopyImage => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(menu.image.unwrap_or_default()),
+            ),
+            MenuCommand::Copy => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(menu.selection),
+            ),
             MenuCommand::Cut => {
-                cx.write_to_clipboard(ClipboardItem::new_string(menu.selection));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(menu.selection),
+                );
                 if let Some(f) = frame {
                     f.del();
                 }
@@ -1201,7 +1223,10 @@ impl BrowserView {
         let frame = self.tab.browser().and_then(|b| b.focused_frame());
         #[cfg(target_os = "linux")]
         {
-            let Some(text) = cx.read_from_clipboard().and_then(|c| c.text()) else {
+            let Some(text) = cx
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|c| c.text())
+            else {
                 return;
             };
             if let Some(frame) = frame {
@@ -1815,7 +1840,7 @@ impl Render for BrowserView {
                 if pane.supports_action(Action::CustomAction) {
                     pane.push_custom_action(CustomAction {
                         id: OPEN_IN_BROWSER,
-                        description: t!("browser-open-system").to_string().into(),
+                        description: t!("browser-open-system").to_string(),
                     });
                 }
                 let Some(tab) = a11y_tree else {

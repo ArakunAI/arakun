@@ -3698,7 +3698,10 @@ impl Shell {
                             if *sidebar {
                                 look.sidebar = serde_json::to_value(&this.sidebar).ok();
                             }
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(look.encode()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                gpui::ClipboardItem::new_string(look.encode()),
+                            );
                         }
                         CustomizeEvent::ImportLayout(layout) => {
                             match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {

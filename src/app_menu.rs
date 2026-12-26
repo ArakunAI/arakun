@@ -40,6 +40,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &Hide, cx| run_app_act(&Act::Hide, cx));
     cx.on_action(|_: &HideOthers, cx| run_app_act(&Act::HideOthers, cx));
     // The list has no "show all": it undoes Hide Others, which only macOS has.
+    #[cfg(target_os = "macos")]
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
     cx.on_action(|_: &Minimize, cx| on_active_window(cx, Act::MinimizeWindow));
     cx.on_action(|_: &Zoom, cx| on_active_window(cx, Act::MaximizeWindow));

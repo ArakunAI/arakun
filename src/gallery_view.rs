@@ -334,10 +334,12 @@ impl Render for GalleryView {
                 Type::Mono => "src/usage_view.rs:812".to_string(),
                 _ => t!("gallery-sample-text").to_string(),
             };
-            let w = match weight {
-                FontWeight::SEMIBOLD => "Semibold",
-                FontWeight::MEDIUM => "Medium",
-                _ => "Regular",
+            let w = if weight == FontWeight::SEMIBOLD {
+                "Semibold"
+            } else if weight == FontWeight::MEDIUM {
+                "Medium"
+            } else {
+                "Regular"
             };
             type_rows = type_rows.child(
                 div()

@@ -978,7 +978,8 @@ impl ThreadView {
                 .right_0()
                 .w(px(LANE_ROOM))
                 .on_scroll(cx.listener(|this, ev: &ScrollEvent, window, cx| {
-                    let delta = ev.delta.pixel_delta(window.line_height());
+                    let page = this.list.viewport_bounds().size;
+                    let delta = ev.delta.pixel_delta(window.line_height(), page);
                     this.glide = None;
                     this.list.scroll_by(-delta.y);
                     this.following = this.list.is_following_tail();

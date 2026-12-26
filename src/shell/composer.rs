@@ -631,7 +631,7 @@ impl Composer {
         if let Some(op) = clipboard {
             cx.stop_propagation();
             match op {
-                0 => self.paste(cx.read_from_clipboard(), cx),
+                0 => self.paste(cx.read_clipboard(gpui::ClipboardKind::Standard), cx),
                 1 => self.copy(false, cx),
                 2 => self.copy(true, cx),
                 _ => {

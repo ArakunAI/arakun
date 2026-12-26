@@ -851,7 +851,10 @@ impl ArtifactsView {
                 }
                 match result {
                     Ok(share) => {
-                        cx.write_to_clipboard(ClipboardItem::new_string(share.url.clone()));
+                        cx.write_clipboard(
+                            gpui::ClipboardKind::Standard,
+                            ClipboardItem::new_string(share.url.clone()),
+                        );
                         let shared = Sharing::Shared {
                             share,
                             removing: false,
@@ -914,7 +917,10 @@ impl ArtifactsView {
                 match shares {
                     Ok(list) => match cloud::find_share(&list, upload.size, upload.since) {
                         Some(share) => {
-                            cx.write_to_clipboard(ClipboardItem::new_string(share.url.clone()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(share.url.clone()),
+                            );
                             let shared = Sharing::Shared {
                                 share: share.clone(),
                                 removing: false,
@@ -1058,7 +1064,10 @@ impl ArtifactsView {
                             true,
                         )
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(url.clone()),
+                            );
                         }),
                     )
                     .child(
@@ -1248,7 +1257,10 @@ impl ArtifactsView {
                             true,
                         )
                         .on_click(move |_, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(url.clone()),
+                            );
                         }),
                     )
                     .child(

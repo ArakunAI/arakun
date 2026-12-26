@@ -82,7 +82,7 @@ pub fn fold_arrow(t: f32, size: f32) -> Svg {
         icon("arrow-down01", size)
     } else {
         icon("arrow-right01", size)
-            .with_transformation(gpui::Transformation::rotate(gpui::percentage(t * 0.25)))
+            .with_transformation(gpui::Transformation::rotate(gpui::turns(t * 0.25)))
     }
 }
 
@@ -1319,7 +1319,7 @@ pub fn spinner(size: f32, color: Hsla) -> impl IntoElement {
     motion::looping(std::time::Duration::from_millis(900), |t| {
         icon("loading03", size)
             .text_color(color)
-            .with_transformation(gpui::Transformation::rotate(gpui::percentage(t)))
+            .with_transformation(gpui::Transformation::rotate(gpui::turns(t)))
     })
 }
 

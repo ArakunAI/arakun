@@ -132,7 +132,10 @@ impl ThreadView {
                                 let copy = |plain: bool| {
                                     cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
                                         if let Some(text) = this.selected_text(plain) {
-                                            cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                            cx.write_clipboard(
+                                                gpui::ClipboardKind::Standard,
+                                                ClipboardItem::new_string(text),
+                                            );
                                         }
                                         this.clear_selection();
                                         cx.notify();

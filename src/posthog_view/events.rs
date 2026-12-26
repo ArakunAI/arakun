@@ -1167,7 +1167,10 @@ impl EventsTab {
                             true,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(json.clone()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                gpui::ClipboardItem::new_string(json.clone()),
+                            );
                             this.copied = true;
                             cx.notify();
                         })),

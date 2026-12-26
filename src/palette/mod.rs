@@ -729,7 +729,10 @@ impl Palette {
                 return;
             }
             Target::Copy(text) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text.clone()),
+                );
                 self.show_note(t!("palette-note-copied"), true, cx);
                 return;
             }
@@ -924,7 +927,10 @@ impl Palette {
             }
             actions::Do::Go(target) => match target {
                 Target::Copy(text) => {
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_string(text),
+                    );
                     self.show_note(t!("palette-note-copied"), true, cx);
                 }
                 Target::Merge(item) => {
@@ -1141,7 +1147,10 @@ impl Palette {
                     })
                     .collect::<Vec<_>>()
                     .join("\n");
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                cx.write_clipboard(
+                    gpui::ClipboardKind::Standard,
+                    ClipboardItem::new_string(text),
+                );
                 self.show_note(
                     t!("palette-note-copied-count", count = picked.len()),
                     true,
@@ -1371,7 +1380,10 @@ impl Palette {
         if a.text.is_empty() {
             return false;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(a.text.clone()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(a.text.clone()),
+        );
         self.show_note(t!("palette-note-answer-copied"), true, cx);
         true
     }
