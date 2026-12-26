@@ -393,6 +393,12 @@ pub const COMMANDS: &[Command] = &[
          (arakun mem help)",
     ),
     user(
+        "vcs",
+        "vcs …",
+        "the history of an environment's files and branches: log, show, diff, checkpoint, \
+         restore, undo (arakun vcs help)",
+    ),
+    user(
         "artifact",
         "artifact …",
         "artifacts (HTML pages in artifacts/): list, check, url, export, share, shares, \

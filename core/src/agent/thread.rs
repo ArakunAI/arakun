@@ -129,10 +129,11 @@ fn turn_start(cwd: &Path, meta: Option<checkpoint::Meta>) -> Option<TurnFiles> {
     if history::turns_open(&top) == 0 {
         history::record_outside(&top, &cp);
     }
+    let open = history::open_turn(&top, meta.session.as_deref(), Some(&cp));
     Some(TurnFiles {
         files: cp.files.clone(),
         checkpoint: Some(cp),
-        open: Some(Arc::new(history::open_turn(&top))),
+        open: Some(Arc::new(open)),
     })
 }
 

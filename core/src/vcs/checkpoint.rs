@@ -127,6 +127,10 @@ pub struct Listed {
     pub at: u64,
     pub kind: Option<Kind>,
     pub name: Option<String>,
+    /// The session whose turn it belongs to.
+    pub session: Option<String>,
+    /// The branch HEAD was on.
+    pub branch: Option<String>,
 }
 
 fn git(dir: &Path, index: Option<&Path>, args: &[&str], input: Option<&[u8]>) -> Option<Vec<u8>> {
@@ -453,7 +457,9 @@ fn listed(dir: &Path, environment: &str) -> Vec<Listed> {
     // checkpoint: a name is free text.
     let format = "--format=%(refname)\x1f%(objectname)\x1f%(committerdate:unix)\x1f\
                   %(trailers:key=Arakun-Kind,valueonly)\x1f\
-                  %(trailers:key=Arakun-Name,valueonly)\x1e";
+                  %(trailers:key=Arakun-Name,valueonly)\x1f\
+                  %(trailers:key=Arakun-Session,valueonly)\x1f\
+                  %(trailers:key=Arakun-Branch,valueonly)\x1e";
     let Some(out) = git(dir, None, &["for-each-ref", format, &prefix], None) else {
         return Vec::new();
     };
@@ -465,13 +471,16 @@ fn listed(dir: &Path, environment: &str) -> Vec<Listed> {
             let commit = fields.next()?.to_string();
             let at = fields.next()?.trim().parse().ok()?;
             let kind = Kind::parse(fields.next()?.trim());
-            let name = Some(fields.next()?.trim().to_string()).filter(|n| !n.is_empty());
+            let mut text = || Some(fields.next()?.trim().to_string()).filter(|t| !t.is_empty());
+            let (name, session, branch) = (text(), text(), text());
             Some(Listed {
                 n,
                 commit,
                 at,
                 kind,
                 name,
+                session,
+                branch,
             })
         })
         .collect();
@@ -582,6 +591,9 @@ pub(crate) mod tests {
             repo.git(&["config", "user.name", "t"]);
             repo.git(&["config", "user.email", "t@t"]);
             repo.git(&["config", "core.hooksPath", "/dev/null"]);
+            // Git for Windows checks files out with CRLF by default, and a
+            // restored file would differ from the one the test wrote.
+            repo.git(&["config", "core.autocrlf", "false"]);
             repo.write("kept.txt", "a\nb\n");
             repo.write(".gitignore", "target\n");
             repo.git(&["add", "-A"]);
@@ -696,6 +708,9 @@ pub(crate) mod tests {
         assert_eq!(all[3].kind, Some(Kind::Named));
         assert_eq!(all[3].name.as_deref(), Some("before the migration"));
         assert_eq!(all[0].kind, Some(Kind::TurnEnd));
+        assert_eq!(all[0].session.as_deref(), Some("s1"));
+        assert_eq!(all[0].branch.as_deref(), Some("main"));
+        assert_eq!(all[3].session, None);
     }
 
     #[test]
@@ -767,6 +782,8 @@ pub(crate) mod tests {
             at,
             kind: Some(kind),
             name: None,
+            session: None,
+            branch: None,
         };
         let now = 100 * 86_400;
         let old = now - KEPT_SECS - 1;

@@ -545,6 +545,11 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         return Cli::Exit(crate::memory::cli(&args[1..], &cwd));
     }
+    // Git in the folder it is called from: no window needed.
+    if first == "vcs" {
+        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+        return Cli::Exit(crate::vcs::cli::main(&args[1..], &cwd));
+    }
     #[cfg(feature = "team")]
     if first == "team" {
         return Cli::Exit(crate::team::cli(&args[1..]));

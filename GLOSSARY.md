@@ -79,8 +79,19 @@ An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
 **Checkpoint**:
-The files of a **cloud environment** at one moment, kept under a name to go back to.
+The files of an **environment** at one moment, kept to go back to. Arakun makes one
+when a **turn** starts and when it ends; a person or an agent can make one with a
+name. A **cloud environment**'s checkpoint keeps the rest of its disk too.
 _Avoid_: snapshot, backup, save point
+
+**History** (of an environment):
+What happened to an **environment**'s files and branches, newest first: turns, commits
+and other moves made with git, edits between turns, restores and undos.
+_Avoid_: operation log, timeline, reflog
+
+**Undo** (of a history entry):
+Put the files and the branch back as they were before that entry. An undo is an entry
+itself, so it can be undone.
 
 **Fork** (of a cloud environment):
 A new **cloud environment** made from a **checkpoint** of another. A session can be

@@ -32,6 +32,7 @@ const EXEMPT: &[&str] = &[
     "core/src/cli.rs",
     "src/control.rs",
     "src/artifacts/cli.rs",
+    "core/src/vcs/cli.rs",
     "crates/canvas/src/cli.rs",
     "crates/canvas/src/cli/",
     "src/dev.rs",

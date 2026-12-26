@@ -107,11 +107,13 @@ issue.
    `undo(dir, n)`: the plan for `before.checkpoint`, the branch back by
    compare-and-swap, `git reset`, an `undo` entry. Refused while a turn is open. An
    older entry restores only files no later entry touched.
-2. **`core/src/git_call.rs`**: `Call::History`, `EntryDiff`, `Checkpoint`,
-   `RestorePlan`, `Restore`, `Undo`, with their replies.
-3. **`src/control.rs`**: `arakun vcs log | show | diff | checkpoint | restore | undo`,
-   `--json`, `--env`. The sandboxed socket's allow list (`control.rs:81`) gets the
-   reading ones, and the writing ones for the caller's own environment.
+2. **`core/src/vcs/cli.rs`**: `arakun vcs log | show | diff | checkpoint | checkpoints
+   | restore | undo`, `--json`, `--env`, run in the folder it is called from
+   (`src/control.rs` hands `vcs` to it as it hands `mem` to memory). No window and no
+   socket: a sandboxed agent runs it as it runs `git`.
+3. **Open turns between processes:** `history::open_turn` writes a file per open turn
+   in `.git/arakun/turns/<environment>/`, and appends take a lock file. The
+   `git_call::Call`s move to part 5, the first to read them over a connection.
 4. **Docs:** `docs/features.md` "Version control"; the command table through
    `ARAKUN_BLESS=1`; `GLOSSARY.md` and CONTRIBUTING.md's word table (Checkpoint,
    History, Undo); the ADR.

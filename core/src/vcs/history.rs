@@ -62,7 +62,8 @@ impl State {
         }
     }
 
-    fn moved_from(&self, before: &State) -> bool {
+    /// Whether HEAD or the branch is elsewhere than in `before`.
+    pub fn moved_from(&self, before: &State) -> bool {
         self.head != before.head || self.branch != before.branch
     }
 }
@@ -249,6 +250,8 @@ pub fn append(dir: &Path, new: New) -> Option<Entry> {
     let files = files_changed(dir, &new.before, &new.after);
     let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     std::fs::create_dir_all(path.parent()?).ok()?;
+    // The window and an `arakun vcs` in an agent's shell both write here.
+    let _lock = FileLock::take(&path.with_extension("lock"));
     let n = read_tail(&path).last().map_or(1, |e| e.n + 1);
     let entry = Entry {
         n,
@@ -277,6 +280,46 @@ pub fn append(dir: &Path, new: New) -> Option<Entry> {
     // One write, so a reader never sees half of this entry.
     f.write_all(&line).ok()?;
     Some(entry)
+}
+
+/// A lock file beside the history, held while one process reads the last
+/// number and writes the next entry.
+struct FileLock(PathBuf);
+
+impl FileLock {
+    /// How long to wait for another writer, and when its lock counts as left
+    /// behind by a process that died.
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+    const STALE: std::time::Duration = std::time::Duration::from_secs(10);
+
+    fn take(path: &Path) -> FileLock {
+        let start = std::time::Instant::now();
+        loop {
+            let made = std::fs::File::options()
+                .write(true)
+                .create_new(true)
+                .open(path);
+            let stale = || {
+                std::fs::metadata(path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|t| t.elapsed().ok())
+                    .is_some_and(|age| age > Self::STALE)
+            };
+            // Past the wait the entry is written anyway: a number used twice
+            // is better than a turn that is not recorded.
+            if made.is_ok() || start.elapsed() > Self::WAIT || stale() {
+                return FileLock(path.to_path_buf());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 fn ends_with_newline(path: &Path) -> bool {
@@ -376,6 +419,9 @@ pub fn catch_up(dir: &Path) -> Option<Entry> {
 pub fn forget(repo: &Path, environment: &str) {
     if let Some(folder) = folder(repo) {
         let _ = std::fs::remove_file(folder.join(format!("{environment}.jsonl")));
+        if let Some(arakun) = folder.parent() {
+            let _ = std::fs::remove_dir_all(arakun.join("turns").join(environment));
+        }
     }
 }
 
@@ -387,7 +433,7 @@ struct Open {
     shared: bool,
 }
 
-/// The turns open in each checkout, by its top folder.
+/// The turns open in each checkout in this process, by its top folder.
 static OPEN: Mutex<Option<HashMap<PathBuf, Vec<Open>>>> = Mutex::new(None);
 
 /// A turn that is open in a checkout. Dropping it closes the turn.
@@ -395,18 +441,91 @@ static OPEN: Mutex<Option<HashMap<PathBuf, Vec<Open>>>> = Mutex::new(None);
 pub struct OpenTurn {
     top: PathBuf,
     id: u64,
+    /// The file that tells other processes, such as an `arakun vcs` in an
+    /// agent's shell, that the turn is open.
+    marker: Option<PathBuf>,
 }
 
-pub(crate) fn turns_open(top: &Path) -> usize {
-    let open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-    open.as_ref().and_then(|m| m.get(top)).map_or(0, Vec::len)
+/// The folder with one file per open turn of the environment at `top`, named
+/// `<process id>-<number>`. Its lines are the turn's session, then the commit
+/// of its start checkpoint, the commit HEAD was at and the branch.
+fn markers(top: &Path) -> Option<PathBuf> {
+    let environment = checkpoint::environment_of(top)?;
+    Some(folder(top)?.parent()?.join("turns").join(environment))
 }
 
-/// Notes that a turn opened in the checkout whose top folder is `top`. Every
-/// turn open there at the same time, this one too, is from then on shared.
-pub fn open_turn(top: &Path) -> OpenTurn {
+/// How many turns are open in the environment at `top`, in any process,
+/// leaving out those of the session `me`. A turn whose process is gone does
+/// not count.
+pub fn open_except(top: &Path, me: Option<&str>) -> usize {
+    let Some(dir) = markers(top) else {
+        return 0;
+    };
+    let Ok(files) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    files
+        .flatten()
+        .filter(|f| {
+            let name = f.file_name();
+            let pid = name
+                .to_str()
+                .and_then(|n| n.split_once('-'))
+                .and_then(|(pid, _)| pid.parse::<u32>().ok());
+            if !pid.is_some_and(crate::platform::process_alive) {
+                // Left by a process that died.
+                let _ = std::fs::remove_file(f.path());
+                return false;
+            }
+            let marker = std::fs::read_to_string(f.path()).unwrap_or_default();
+            me.is_none_or(|me| marker.lines().next() != Some(me))
+        })
+        .count()
+}
+
+pub fn turns_open(top: &Path) -> usize {
+    open_except(top, None)
+}
+
+/// Where the open turn of session `me` started in the environment at `top`.
+pub fn own_start(top: &Path, me: &str) -> Option<State> {
+    let files = std::fs::read_dir(markers(top)?).ok()?;
+    files.flatten().find_map(|f| {
+        let marker = std::fs::read_to_string(f.path()).ok()?;
+        let mut lines = marker.lines();
+        if lines.next() != Some(me) {
+            return None;
+        }
+        let mut field = || lines.next().filter(|l| !l.is_empty()).map(str::to_string);
+        let checkpoint = field()?;
+        Some(State {
+            checkpoint: Some(checkpoint),
+            head: field(),
+            branch: field(),
+        })
+    })
+}
+
+/// Notes that a turn of `session` opened in the checkout whose top folder is
+/// `top`, at the checkpoint `start`. Every turn open there at the same time,
+/// this one too, is from then on shared.
+pub fn open_turn(top: &Path, session: Option<&str>, start: Option<&Checkpoint>) -> OpenTurn {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let marker = markers(top).and_then(|dir| {
+        std::fs::create_dir_all(&dir).ok()?;
+        let file = dir.join(format!("{}-{id}", std::process::id()));
+        let at = start.map(State::of).unwrap_or_default();
+        let text = [
+            session.unwrap_or_default(),
+            at.checkpoint.as_deref().unwrap_or_default(),
+            at.head.as_deref().unwrap_or_default(),
+            at.branch.as_deref().unwrap_or_default(),
+        ]
+        .join("\n");
+        std::fs::write(&file, text).ok()?;
+        Some(file)
+    });
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
     let turns = open
         .get_or_insert_with(HashMap::new)
@@ -420,6 +539,7 @@ pub fn open_turn(top: &Path) -> OpenTurn {
     OpenTurn {
         top: top.to_path_buf(),
         id,
+        marker,
     }
 }
 
@@ -436,6 +556,9 @@ impl OpenTurn {
 
 impl Drop for OpenTurn {
     fn drop(&mut self) {
+        if let Some(marker) = &self.marker {
+            let _ = std::fs::remove_file(marker);
+        }
         let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(map) = open.as_mut()
             && let Some(turns) = map.get_mut(&self.top)
@@ -538,17 +661,20 @@ mod tests {
         let repo = Repo::new("h-shared");
         take(&repo.0, &turn(Cp::TurnEnd)).unwrap();
         let top = checkpoint::top_of(&repo.0).unwrap();
-        let one = open_turn(&top);
+        let one = open_turn(&top, Some("s1"), None);
         assert!(!one.shared());
+        // Its own session is not in its way; any other is.
+        assert_eq!(open_except(&top, Some("s1")), 0);
+        assert_eq!(open_except(&top, Some("s2")), 1);
         repo.write("kept.txt", "x\n");
         assert!(catch_up(&repo.0).is_none());
-        let two = open_turn(&top);
+        let two = open_turn(&top, None, None);
         assert!(one.shared() && two.shared());
         drop(two);
         // It stays shared: the other's changes are in its stretch.
         assert!(one.shared());
         drop(one);
-        assert!(!open_turn(&top).shared());
+        assert!(!open_turn(&top, None, None).shared());
         assert_eq!(catch_up(&repo.0).unwrap().kind, Kind::Edit);
     }
 

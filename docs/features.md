@@ -606,6 +606,38 @@ the environment when that is removed.
 
 Turn them off with `"checkpoints": false` under `general` in `settings.json`.
 
+### History and undo
+
+`arakun vcs` reads the history of the environment it is run in and goes back in it. It
+works for you in a terminal and for an agent in its shell, and needs no window.
+
+```sh
+arakun vcs log                       # the history, newest first
+arakun vcs show 12                   # one entry and the files it changed
+arakun vcs diff 12                   # what entry 12 changed
+arakun vcs undo                      # take back the newest entry
+arakun vcs undo 12                   # take back entry 12
+arakun vcs restore 12 src/main.rs    # one file as it was after entry 12
+arakun vcs checkpoint before the migration
+arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
+```
+
+- **Undo** puts back the files an entry changed. When the entry moved the branch (a
+  commit, a reset, a rebase), the branch goes back too, so the commits a
+  `git reset --hard` dropped are on it again. What was staged is no longer staged.
+- **Undo is an entry itself.** Undoing it brings back what it took away.
+- **An older entry** gives back only the files no later entry changed, and lists the
+  rest. When a later entry moved the branch, undo that one first.
+- **Never pushed.** Undo of commits a remote already has moves your local branch and
+  says so; the remote keeps them.
+- **While a turn is open**, another session and you wait for it to end. The agent of
+  that turn can run `arakun vcs undo` to go back to where its turn started.
+- **Left alone:** files git ignores, and files over 1 MB.
+- **Line endings** come back as git checks them out: with `core.autocrlf` on, a
+  restored file has CRLF.
+- `--env <name>` reaches another environment of the repository, and `--json` gives the
+  answer as JSON.
+
 ## GitHub
 
 - **CI and checks.** GitHub Actions runs for each project, with jobs, annotations and
