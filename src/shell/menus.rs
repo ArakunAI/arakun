@@ -282,7 +282,7 @@ impl Shell {
 
     /// The registry agents of the latest sessions, newest first, at most
     /// [`USED_IN_STRIP`] of them.
-    fn used_registry_agents(&self) -> Vec<AgentKind> {
+    pub(super) fn used_registry_agents(&self) -> Vec<AgentKind> {
         let mut used: Vec<(u64, AgentKind)> = self
             .projects
             .iter()

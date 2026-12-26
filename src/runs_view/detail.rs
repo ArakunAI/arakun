@@ -12,8 +12,8 @@ use gpui::{
 };
 
 use super::{
-    AMBER, DetailState, GREEN, Page, RED, RunsEvent, RunsView, empty, header_button, hex,
-    mono_chip, soft, state_color, state_icon,
+    AMBER, DetailState, GREEN, Page, RED, RunsEvent, RunsView, empty, fix::FixPlace, header_button,
+    hex, mono_chip, soft, state_color, state_icon,
 };
 use crate::ci::{self, Annotation, Detail, Job, Level, LineKind, LogLine, Run, State};
 use crate::model::{self, Status};
@@ -193,27 +193,7 @@ impl RunsView {
                             }))
                             .into_any_element()
                     }
-                    None => ui::button_with(
-                        "run-fix",
-                        Some("sparkles"),
-                        t!("runs-fix-with-droid"),
-                        ui::ButtonKind::Primary,
-                        true,
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .min_w(px(16.))
-                            .h(px(16.))
-                            .rounded(crate::ui::rad(ui::RADIUS_SM))
-                            .bg(gpui::hsla(0., 0., 0., 0.12))
-                            .ty(Type::Caption)
-                            .child("F"),
-                    )
-                    .on_click(cx.listener(|this, _, _, cx| this.fix(cx)))
-                    .into_any_element(),
+                    None => self.render_fix(run_id, FixPlace::Header, cx),
                 })
             })
     }

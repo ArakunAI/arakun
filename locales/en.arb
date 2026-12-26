@@ -11475,9 +11475,13 @@
   "@runs-fix-passed": {
     "description": "Notification from the Runs tab: CI passed after an agent's fix. $branch is the branch's name, $number the run's number."
   },
-  "runs-fix-passed-body": "Droid's fix is green.",
-  "@runs-fix-passed-body": {
-    "description": "Notification from the Runs tab: the body under \"CI passes on …\" after an agent's fix. Keep \"Droid\": it is an agent's name."
+  "runs-fix-the-agent": "The agent",
+  "@runs-fix-the-agent": {
+    "description": "Notification from the Runs tab: starts the sentences \"The agent fixed it…\" and \"The agent tried 3 times…\" when the session that fixed the run, and so its agent's name, is gone."
+  },
+  "runs-fix-passed-by": "{agent} fixed it: the checks are green.",
+  "@runs-fix-passed-by": {
+    "description": "Notification from the Runs tab: the body under \"CI passes on …\" after an agent's fix. {agent} is the agent's name, such as Claude."
   },
   "runs-fix-passed-notice": "CI passes on {branch}. Fixed.",
   "@runs-fix-passed-notice": {
@@ -11487,13 +11491,13 @@
   "@runs-fix-still-failing": {
     "description": "Notification from the Runs tab: CI failed again after an agent's fix. $branch is the branch's name, $number the run's number."
   },
-  "runs-fix-sent-back": "Sent back to Droid (try {round} of {rounds}).",
-  "@runs-fix-sent-back": {
-    "description": "Notification from the Runs tab: the new failure went back to the fixing agent. $round is this try's number, $rounds how many tries it gets. Keep \"Droid\": it is an agent's name."
+  "runs-fix-sent-back-to": "{agent} has it again (try {round} of {rounds}).",
+  "@runs-fix-sent-back-to": {
+    "description": "Notification from the Runs tab: the new failure went back to the fixing agent. {agent} is the agent's name, such as Claude, {round} this try's number, {rounds} how many tries it gets."
   },
-  "runs-fix-gave-up": "Droid tried {rounds} times; it needs you now.",
-  "@runs-fix-gave-up": {
-    "description": "Notification from the Runs tab: the fixing agent used up its tries. $rounds is how many. Keep \"Droid\": it is an agent's name."
+  "runs-fix-agent-gave-up": "{agent} tried {rounds} times; it needs you now.",
+  "@runs-fix-agent-gave-up": {
+    "description": "Notification from the Runs tab: the fixing agent used up its tries. {agent} is the agent's name, such as Claude, {rounds} how many."
   },
   "runs-reverted": "Reverted {short} in {branch}. Push to run CI.",
   "@runs-reverted": {
@@ -11767,9 +11771,17 @@
   "@runs-graph-push": {
     "description": "Runs tab › graph: a button that pushes the branch's commits. $count is how many are not pushed."
   },
-  "runs-fix-with-droid": "Fix with Droid",
-  "@runs-fix-with-droid": {
-    "description": "Runs tab › graph and run page: a button that starts a Droid session to fix the failed run. Keep \"Droid\": it is an agent's name."
+  "runs-fix-with": "Fix with {agent}",
+  "@runs-fix-with": {
+    "description": "Runs tab › graph and run page: a button that starts a session to fix the failed run. {agent} is the name of the agent it starts, such as Claude."
+  },
+  "runs-fix-menu": "Fix with",
+  "@runs-fix-menu": {
+    "description": "Runs tab › graph and run page: the heading of the menu beside \"Fix with Claude\". The names of the agents follow it, one per row; clicking one starts the fix with it."
+  },
+  "runs-fix-other-agent": "Fix with another agent",
+  "@runs-fix-other-agent": {
+    "description": "Runs tab › graph and run page: the tooltip and name of the arrow beside \"Fix with Claude\". It opens the menu of agents."
   },
   "runs-graph-revert": "Revert {short}",
   "@runs-graph-revert": {

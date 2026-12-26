@@ -13,8 +13,8 @@ use gpui::{
 };
 
 use super::{
-    AMBER, GREEN, RED, RunsEvent, RunsView, empty, header_button, hex, soft, state_color,
-    state_icon,
+    AMBER, GREEN, RED, RunsEvent, RunsView, empty, fix::FixPlace, header_button, hex, soft,
+    state_color, state_icon,
 };
 use crate::ci::graph::{Graph, Lane};
 use crate::ci::{Load, Pr, Repo, Review, Run, State};
@@ -751,15 +751,7 @@ impl RunsView {
                 },
             )
             .when_some(failing_run, |d, id| {
-                d.child(
-                    header_button("graph-fix", "sparkles", t!("runs-fix-with-droid"), None)
-                        .font_sans()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(root) = this.root.clone() {
-                                cx.emit(RunsEvent::Fix { root, run: id });
-                            }
-                        })),
-                )
+                d.child(self.render_fix(id, FixPlace::Footer, cx))
             })
             .when_some(revert, |d, sha| {
                 let short = sha.get(..7).unwrap_or(&sha).to_string();
@@ -921,19 +913,22 @@ fn pr_chip(
         .into_any_element()
 }
 
+/// Long branch names are cut, so the footer's buttons stay whole.
 fn legend(color: Hsla, name: String) -> gpui::Div {
     div()
         .flex()
+        .min_w_0()
         .items_center()
         .gap(crate::ui::sp(6.))
         .child(
             div()
+                .flex_none()
                 .w(px(12.))
                 .h(px(2.))
                 .rounded(crate::ui::rad(4.))
                 .bg(color),
         )
-        .child(name)
+        .child(div().min_w_0().truncate().child(name))
 }
 
 fn lane_x(lane: Lane) -> f32 {

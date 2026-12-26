@@ -3,6 +3,7 @@
 //! artifacts, from where a failure goes to an agent.
 
 mod detail;
+mod fix;
 mod graph;
 
 use crate::ui::{Type, Typography as _};
@@ -13,7 +14,7 @@ use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
     Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
-    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
     UniformListScrollHandle, Window, div, px, rgb, rgba,
 };
 
@@ -43,7 +44,11 @@ pub const AMBER: u32 = theme::ATTENTION;
 
 pub enum RunsEvent {
     /// Hand the failed run to an agent.
-    Fix { root: PathBuf, run: u64 },
+    Fix {
+        root: PathBuf,
+        run: u64,
+        agent: AgentKind,
+    },
     OpenSession {
         project: usize,
         env: usize,
@@ -133,6 +138,14 @@ pub struct RunsView {
     sessions: HashMap<u64, Vec<LinkedSession>>,
     /// Pull request URL → the session that opened it.
     pr_sessions: HashMap<String, LinkedSession>,
+    /// The agents that can run on this computer, once looked up.
+    runnable: Option<Vec<AgentKind>>,
+    /// The registry agents of the latest sessions.
+    used_agents: Vec<AgentKind>,
+    /// The look-up that fills `runnable`.
+    finding_agents: Option<Task<()>>,
+    /// Whether the menu of agents beside the fix button is open.
+    fix_menu: bool,
     list_scroll: ScrollHandle,
     detail_scroll: ScrollHandle,
     log_scroll: UniformListScrollHandle,
@@ -224,6 +237,10 @@ impl RunsView {
             expanded: HashSet::new(),
             sessions: HashMap::new(),
             pr_sessions: HashMap::new(),
+            runnable: None,
+            used_agents: Vec::new(),
+            finding_agents: None,
+            fix_menu: false,
             list_scroll: ScrollHandle::new(),
             detail_scroll: ScrollHandle::new(),
             log_scroll: UniformListScrollHandle::new(),
@@ -247,6 +264,7 @@ impl RunsView {
             self.graph_branch = None;
             self.revert_confirm = None;
             self.notice = None;
+            self.fix_menu = false;
         }
         if self.current_branch != current {
             // Switching environments shows the new one's branch.
@@ -272,9 +290,11 @@ impl RunsView {
         &mut self,
         sessions: HashMap<u64, Vec<LinkedSession>>,
         prs: HashMap<String, LinkedSession>,
+        used_agents: Vec<AgentKind>,
     ) {
         self.sessions = sessions;
         self.pr_sessions = prs;
+        self.used_agents = used_agents;
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -289,6 +309,7 @@ impl RunsView {
             self.detail_scroll = ScrollHandle::new();
         }
         self.selected = id;
+        self.fix_menu = false;
         if let (Some(root), Some(id)) = (self.root.clone(), id) {
             self.ci.update(cx, |ci, cx| ci.load_detail(&root, id, cx));
         }
@@ -307,6 +328,10 @@ impl RunsView {
             return;
         }
         match k.key.as_str() {
+            "escape" if self.fix_menu => {
+                self.fix_menu = false;
+                cx.notify();
+            }
             "escape" if self.selected.is_some() => self.select(None, cx),
             "r" if self.selected.is_some() => self.act(false, cx),
             "f" if self.selected.is_some() => self.fix(cx),
@@ -333,7 +358,12 @@ impl RunsView {
             .and_then(|r| r.run(id))
             .is_some_and(|r| r.state() == State::Failed);
         if failed {
-            cx.emit(RunsEvent::Fix { root, run: id });
+            let agent = self.fix_agent();
+            cx.emit(RunsEvent::Fix {
+                root,
+                run: id,
+                agent,
+            });
         }
     }
 
@@ -415,6 +445,7 @@ impl RunsView {
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.mode = m;
+                    this.fix_menu = false;
                     cx.notify();
                 }))
             }),
@@ -808,6 +839,9 @@ impl Focusable for RunsView {
 
 impl Render for RunsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.finding_agents.is_none() {
+            self.find_agents(cx);
+        }
         let run = match (&self.root, self.selected) {
             (Some(root), Some(id)) => self.ci.read(cx).repo(root).and_then(|r| r.run(id)).cloned(),
             _ => None,

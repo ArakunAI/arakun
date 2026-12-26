@@ -1,5 +1,5 @@
 //! The Runs tab (GitHub Actions): opening it, its rail badge and status-bar
-//! chips, desktop notices for finished runs, and handing a failure to Droid.
+//! chips, desktop notices for finished runs, and handing a failure to an agent.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -109,9 +109,10 @@ impl Shell {
         }
         let (root, name) = (p.path.clone(), p.name.clone());
         let current = Some(self.env().branch.to_string());
+        let used_agents = self.used_registry_agents();
         self.views.runs.update(cx, |v, _| {
             v.set_project(Some(root), name, branches, current);
-            v.set_sessions(linked, prs);
+            v.set_sessions(linked, prs, used_agents);
         });
     }
 
@@ -167,7 +168,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         match ev {
-            RunsEvent::Fix { root, run } => self.fix_run(root, *run, window, cx),
+            RunsEvent::Fix { root, run, agent } => self.fix_run(root, *run, *agent, window, cx),
             RunsEvent::Revert { branch, sha } => self.revert_commit(branch, sha, cx),
             RunsEvent::Push { branch } => self.push_branch(branch, cx),
             RunsEvent::OpenPr { branch, url } => self.open_pr(branch, url.as_deref(), cx),
@@ -210,12 +211,13 @@ impl Shell {
         }
     }
 
-    /// Starts Droid on a failed run, with the failure as its first prompt, in the
+    /// Starts `agent` on a failed run, with the failure as its first prompt, in the
     /// environment of the run's branch. A branch with no environment gets one.
     pub(super) fn fix_run(
         &mut self,
         root: &Path,
         run_id: u64,
+        agent: AgentKind,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -241,7 +243,7 @@ impl Shell {
         {
             let path = env.path.clone();
             let prompt = ci::fix_prompt(&run, detail.as_deref(), &run.head_branch);
-            self.start_fix(&path, &run, prompt, window, cx);
+            self.start_fix(&path, &run, agent, prompt, window, cx);
             return;
         }
         let main = project
@@ -253,7 +255,7 @@ impl Shell {
             // Tags have no branch to check out; the main checkout gets the fix.
             let (path, branch) = (main.path.clone(), main.branch.to_string());
             let prompt = ci::fix_prompt(&run, detail.as_deref(), &branch);
-            self.start_fix(&path, &run, prompt, window, cx);
+            self.start_fix(&path, &run, agent, prompt, window, cx);
             return;
         }
         let wt = model::worktree_path(&project.name, &run.head_branch);
@@ -279,7 +281,7 @@ impl Shell {
                     }
                     this.refresh_project(pi, cx);
                     let prompt = ci::fix_prompt(&run, detail.as_deref(), &branch);
-                    this.start_fix(&wt, &run, prompt, window, cx);
+                    this.start_fix(&wt, &run, agent, prompt, window, cx);
                 }
                 Err(e) => {
                     let open = Open::Runs {
@@ -486,6 +488,10 @@ impl Shell {
             return false;
         };
         let branch = &run.head_branch;
+        // The session can be gone by now; its fix still has a result.
+        let agent = self
+            .session_mut(&lp.env_path, &lp.session)
+            .map_or_else(|| t!("runs-fix-the-agent"), |s| s.agent.label().into());
         let open = || {
             Some(Open::Runs {
                 root: root.to_path_buf(),
@@ -498,7 +504,7 @@ impl Shell {
                 self.notify(
                     AlertKind::Success,
                     &t!("runs-fix-passed", branch = branch, number = run.number),
-                    &t!("runs-fix-passed-body"),
+                    &t!("runs-fix-passed-by", agent = agent.as_ref()),
                     open(),
                     cx,
                 );
@@ -530,7 +536,12 @@ impl Shell {
                         branch = branch,
                         number = run.number
                     ),
-                    &t!("runs-fix-sent-back", round = round, rounds = FIX_ROUNDS),
+                    &t!(
+                        "runs-fix-sent-back-to",
+                        agent = agent.as_ref(),
+                        round = round,
+                        rounds = FIX_ROUNDS
+                    ),
                     open(),
                     cx,
                 );
@@ -544,7 +555,11 @@ impl Shell {
                         branch = branch,
                         number = run.number
                     ),
-                    &t!("runs-fix-gave-up", rounds = FIX_ROUNDS),
+                    &t!(
+                        "runs-fix-agent-gave-up",
+                        agent = agent.as_ref(),
+                        rounds = FIX_ROUNDS
+                    ),
                     open(),
                     cx,
                 );
@@ -600,14 +615,14 @@ impl Shell {
         &mut self,
         env_path: &Path,
         run: &ci::Run,
+        agent: AgentKind,
         prompt: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let title = t!("runs-fix-session-title", number = run.number);
         // The tab stays on the run; the fix shows in its timeline and opens from there.
-        let Some(id) =
-            self.start_session_in(env_path, AgentKind::Droid, title, prompt, false, window, cx)
+        let Some(id) = self.start_session_in(env_path, agent, title, prompt, false, window, cx)
         else {
             return;
         };
