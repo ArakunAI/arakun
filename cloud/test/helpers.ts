@@ -754,3 +754,43 @@ export function spyOnBatch() {
   );
   return vi.spyOn(env.DB, "batch");
 }
+
+/// Counts the round trips to D1 that requests to the Worker make from here on:
+/// a statement run alone is one, and so is a batch. `rows` holds what each
+/// batch answered. Like `spyOnBatch`, it stands in for the request's D1
+/// session, so what a Durable Object reads is not counted.
+export function countRoundTrips(): { n: number; rows: unknown[][][] } {
+  const seen = { n: 0, rows: [] as unknown[][][] };
+  const real = new WeakMap<object, D1PreparedStatement>();
+  const counted = (s: D1PreparedStatement): D1PreparedStatement => {
+    const run =
+      <A extends unknown[], R>(f: (...args: A) => R) =>
+      (...args: A): R => {
+        seen.n++;
+        return f(...args);
+      };
+    const wrapped = {
+      bind: (...values: unknown[]) => counted(s.bind(...values)),
+      first: run((column?: string) => (column === undefined ? s.first() : s.first(column))),
+      all: run(() => s.all()),
+      run: run(() => s.run()),
+      raw: run((options?: { columnNames?: boolean }) => s.raw(options as { columnNames: true })),
+    } as unknown as D1PreparedStatement;
+    real.set(wrapped, s);
+    return wrapped;
+  };
+  vi.spyOn(env.DB, "withSession").mockImplementation(
+    () =>
+      ({
+        prepare: (query: string) => counted(env.DB.prepare(query)),
+        batch: async (statements: D1PreparedStatement[]) => {
+          seen.n++;
+          const results = await env.DB.batch(statements.map((s) => real.get(s) ?? s));
+          seen.rows.push(results.map((r) => r.results));
+          return results;
+        },
+        getBookmark: () => null,
+      }) as unknown as D1DatabaseSession,
+  );
+  return seen;
+}

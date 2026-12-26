@@ -52,16 +52,16 @@ export async function notices(request: Request, env: Env, url: URL): Promise<Res
   return new Response(null, { status: 204 });
 }
 
-/// The account's unread notices for /me, oldest first.
-export async function unreadNotices(env: Env, accountId: number): Promise<Notice[]> {
-  const rows = await env.DB.prepare(
-    `SELECT n.id, n.text, n.url FROM notices n
+/// The account's unread notices for /me, oldest first: a statement, so /me
+/// reads them in its batch.
+export function unreadNoticesQuery(db: D1Database, accountId: number): D1PreparedStatement {
+  return db
+    .prepare(
+      `SELECT n.id, n.text, n.url FROM notices n
      WHERE ${VISIBLE} AND NOT EXISTS (SELECT 1 FROM notice_reads r WHERE r.notice_id = n.id AND r.account_id = ?1)
      ORDER BY n.created_at, n.id LIMIT ?3`,
-  )
-    .bind(accountId, now(), MAX_NOTICES)
-    .all<Notice>();
-  return rows.results;
+    )
+    .bind(accountId, now(), MAX_NOTICES);
 }
 
 /// `{ account_id?, text, url?, expires_at? }` from the operator. The text is

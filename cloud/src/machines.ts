@@ -111,15 +111,18 @@ async function computerDoor(request: Request, env: Env, url: URL, label: string,
 /// A device's door: only a session of the account the machine is registered to.
 async function deviceDoor(request: Request, env: Env, url: URL, label: string, ctx: ExecutionContext): Promise<Response> {
   if (!isUpgrade(request)) return notASocket(env);
-  const [disabled, s] = await Promise.all([disabledReason(env.CONFIG), session(request, env)]);
+  // The machine's row needs only the label, so it is read while the session
+  // is checked, not after it.
+  const [disabled, s, row] = await Promise.all([
+    disabledReason(env.CONFIG),
+    session(request, env),
+    env.DB.prepare(`SELECT m.account_id, c.label IS NOT NULL AS cloud FROM machines m LEFT JOIN cloud_machines c ON c.label = m.label WHERE m.label = ?`)
+      .bind(label)
+      .first<{ account_id: number; cloud: number }>(),
+  ]);
   if (disabled) return refuseSocket("ws", "disabled", disabled);
   if (!s) return refuseSocket("ws", "signed_out");
   if (s.blocked) return refuseSocket("ws", "blocked");
-  const row = await env.DB.prepare(
-    `SELECT m.account_id, c.label IS NOT NULL AS cloud FROM machines m LEFT JOIN cloud_machines c ON c.label = m.label WHERE m.label = ?`,
-  )
-    .bind(label)
-    .first<{ account_id: number; cloud: number }>();
   if (row === null) return refuseSocket("ws", "no_machine");
   if (row.account_id !== s.accountId) return refuseSocket("ws", "not_yours");
   // A start takes seconds: the socket opens now, and the relay tells the
