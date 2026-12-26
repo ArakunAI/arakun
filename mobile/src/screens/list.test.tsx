@@ -4,7 +4,7 @@ import { Text } from "react-native";
 import { pick, pickedComputer } from "../account/picked";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
-import { needsYou } from "../lib/sessions";
+import { doneHeading, needsYou, stateGroups } from "../lib/sessions";
 import { lastToast, LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
 import { changeWords, placeLine, REFRESH_WAIT_MS, SessionList } from "./SessionList";
@@ -16,6 +16,8 @@ const { Provider: NoAccount } = testAccount({}, null);
 // The scenarios of phone/src/routes/list.test.tsx.
 
 const now = Math.floor(Date.now() / 1000);
+// The heading over a session that ended two minutes ago: "Done today", but for two minutes after midnight.
+const DONE = doneHeading(now - 120, now);
 const row = (id: string, status: string, over = {}) => ({ id, title: `t-${id}`, agent: "claude", status, project: "web", updated: now - 120, ...over });
 const inbox = [
   row("a", "working"),
@@ -55,13 +57,29 @@ const groups = () => {
 const rowOf = (id: string) => screen.getByRole("button", { name: new RegExp(`^(t-)?${id},`) });
 
 describe("the list", () => {
-  it("puts what needs you first, then the rest by project", async () => {
+  it("puts what needs you first, then what works, then what is done", async () => {
     await show(heldLink({ inbox, host: "mbp" }));
     expect(groups()).toEqual([
       ["Needs you · 2", "t-c", "t-d"],
-      ["web", "t-a", "t-e"],
-      ["api", "t-b"],
+      ["Working · 1", "t-a"],
+      [DONE, "t-b", "t-e"],
     ]);
+  });
+
+  it("folds what ended more than a week ago, and unfolds it under its month", async () => {
+    const old = [row("a", "idle"), row("b", "idle", { updated: now - 40 * 86400 }), row("c", "idle", { updated: now - 41 * 86400 })] as LinkState["inbox"];
+    await show(heldLink({ inbox: old, host: "mbp" }));
+    expect(groups()).toEqual([[DONE, "t-a"]]);
+    await fireEvent.press(screen.getByRole("button", { name: "Show 2 older" }));
+    expect(groups().flat()).toEqual(expect.arrayContaining(["t-b", "t-c"]));
+    await fireEvent.press(screen.getByRole("button", { name: "Show fewer" }));
+    expect(groups()).toEqual([[DONE, "t-a"]]);
+  });
+
+  it("lists the older ones at once when nothing ended this week", async () => {
+    await show(heldLink({ inbox: [row("b", "idle", { updated: now - 40 * 86400 })] as LinkState["inbox"], host: "mbp" }));
+    expect(rowOf("b")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /older|fewer/ })).toBeNull();
   });
 
   it("names the computer as its title", async () => {
@@ -78,7 +96,10 @@ describe("the list", () => {
     expect(within(rowOf("d")).getByText("Failed")).toBeTruthy();
     expect(within(rowOf("d")).getByText("Codex · 2m ago · web")).toBeTruthy();
     expect(within(rowOf("d")).getByTestId("mark-failed", { includeHiddenElements: true })).toBeTruthy();
-    expect(within(rowOf("e")).getByText("Done · 2m ago")).toBeTruthy();
+    // A finished one is a single line: its project and its age, under the heading that says Done.
+    expect(rowOf("e").props.accessibilityLabel).toBe("t-e, Done · 2m ago · web");
+    expect(within(rowOf("e")).getByText("web")).toBeTruthy();
+    expect(within(rowOf("e")).getByText("2m")).toBeTruthy();
     expect(within(rowOf("e")).queryByTestId(/^mark-/, { includeHiddenElements: true })).toBeNull();
   });
 
@@ -86,7 +107,7 @@ describe("the list", () => {
     await show(heldLink({ inbox, host: "mbp" }));
     const box = screen.getByLabelText("Search sessions");
     await fireEvent.changeText(box, "API");
-    expect(groups()).toEqual([["api", "t-b"]]);
+    expect(groups()).toEqual([[DONE, "t-b"]]);
     await fireEvent.changeText(box, "billing");
     expect(groups()).toEqual([]);
     expect(screen.getByRole("header", { name: "No sessions match “billing”" })).toBeTruthy();
@@ -181,21 +202,20 @@ describe("the list", () => {
 
   it("marks a muted session", async () => {
     await show(heldLink({ inbox, host: "mbp", me: { muted: ["b"] } as LinkState["me"] }));
-    expect(rowOf("b").props.accessibilityLabel).toBe("t-b, Muted, Done · 2m ago");
+    expect(rowOf("b").props.accessibilityLabel).toBe("t-b, Muted, Done · 2m ago · api");
   });
 });
 
 describe("a row", () => {
-  it("ends its line with the branch, and with the project where rows of several mix", async () => {
+  it("ends its line with the project, and the branch when that is not the project's own folder", async () => {
     const rows = [
       row("a", "working", { env: "env/quiet-heron" }),
       row("b", "working", { env: "web" }),
       row("c", "needs_input", { env: "env/brave-otter", asks: { kind: "question", text: "Which plan?" } }),
     ] as LinkState["inbox"];
     await show(heldLink({ inbox: rows, host: "mbp" }));
-    expect(within(rowOf("a")).getByText("Working · Claude Code · env/quiet-heron")).toBeTruthy();
-    // The project's own folder: the heading over the row has said it.
-    expect(within(rowOf("b")).getByText("Working · Claude Code")).toBeTruthy();
+    expect(within(rowOf("a")).getByText("Working · Claude Code · web · env/quiet-heron")).toBeTruthy();
+    expect(within(rowOf("b")).getByText("Working · Claude Code · web")).toBeTruthy();
     expect(within(rowOf("c")).getByText("Needs you · Which plan? · web · env/brave-otter")).toBeTruthy();
   });
 
@@ -203,7 +223,7 @@ describe("a row", () => {
     await show(heldLink({ inbox: [row("a", "working", { added: 24, removed: 6 }), row("b", "idle")] as LinkState["inbox"], host: "mbp" }));
     expect(within(rowOf("a")).getByText("+24")).toBeTruthy();
     expect(within(rowOf("a")).getByText("−6")).toBeTruthy();
-    expect(rowOf("a").props.accessibilityLabel).toBe("t-a, Working · Claude Code, 24 lines added, 6 removed");
+    expect(rowOf("a").props.accessibilityLabel).toBe("t-a, Working · Claude Code · web, 24 lines added, 6 removed");
     expect(within(rowOf("b")).queryByText(/^[+−]/)).toBeNull();
   });
 
@@ -388,6 +408,37 @@ describe("the computer's name", () => {
     await signedIn(1);
     expect(screen.getByRole("header", { name: "mbp" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /switch computers/ })).toBeNull();
+  });
+});
+
+describe("the groups", () => {
+  // Noon on 16 December 2026, in the zone the tests run in.
+  const noon = new Date(2026, 11, 16, 12).getTime() / 1000;
+  const at = (days: number, status = "idle") => ({ id: `d${days}`, status, updated: noon - days * 86400 }) as LinkState["inbox"][number];
+
+  it("puts a finished session under the day it ended, then its month", () => {
+    expect(doneHeading(noon - 3600, noon)).toBe("Done today");
+    expect(doneHeading(noon - 13 * 3600, noon)).toBe("Done yesterday");
+    expect(doneHeading(noon - 6 * 86400, noon)).toBe("Done this week");
+    expect(doneHeading(noon - 7 * 86400, noon)).toBe("Done in December");
+    expect(doneHeading(noon - 30 * 86400, noon)).toBe("Done in November");
+    expect(doneHeading(noon - 400 * 86400, noon)).toBe("Done in November 2025");
+  });
+
+  it("counts what is older than a week, and lists it when asked", () => {
+    const rows = [at(0), at(1), at(3), at(4), at(9), at(40)];
+    const week = stateGroups(rows, (s) => s, { now: noon });
+    expect(week.groups.map((g) => [g.name, g.data.length])).toEqual([["Done today", 1], ["Done yesterday", 1], ["Done this week", 2]]);
+    expect(week.older).toBe(2);
+    const all = stateGroups(rows, (s) => s, { now: noon, all: true });
+    expect(all.groups.map((g) => g.name).slice(-2)).toEqual(["Done in December", "Done in November"]);
+    expect(all.older).toBe(0);
+  });
+
+  it("keeps a waiting or working session out of the days, however old", () => {
+    const { groups, older } = stateGroups([at(50, "error"), at(60, "working")], (s) => s, { now: noon });
+    expect(groups.map((g) => [g.name, g.count])).toEqual([["Needs you", 1], ["Working", 1]]);
+    expect(older).toBe(0);
   });
 });
 

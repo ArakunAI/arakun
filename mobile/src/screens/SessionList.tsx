@@ -1,6 +1,7 @@
 // The home screen: one list of the computer's sessions, as docs/design.md
-// "Navigation on mobile" has it. What needs you comes first, then the rest
-// by project, with search above. The computer's name is the title.
+// "Navigation on mobile" has it. What needs you comes first, then what works,
+// then what is done under the day it ended, with search above. The
+// computer's name is the title.
 
 import { useRouter } from "expo-router";
 import { useContext, useEffect, useMemo, useState } from "react";
@@ -10,14 +11,14 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAccount } from "../account/AccountProvider";
 import { usePicked } from "../account/picked";
 import { useAccountCall } from "../account/useAccountCall";
-import { agoText, clock } from "../lib/format";
+import { ago, agoText, clock } from "../lib/format";
 import { LinkContext, useLink, type Link } from "../lib/link";
 import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName } from "../lib/places";
 import { answerOnce } from "../lib/reply";
-import { asksLine, connecting, connectingHint, listGroups } from "../lib/sessions";
+import { asksLine, connecting, connectingHint, shown, stateGroups, type StateGroup } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
@@ -79,16 +80,19 @@ export interface SessionRowProps {
   onOpen: (id: string) => void;
   /** Its computer, first in the line, in a list of several computers. */
   where?: string;
-  /** The rows around it are of several projects: the line names its own. */
-  mixed?: boolean;
+}
+
+/** What a row says under or after its title: its computer, state and place. No heading names the project, so the row does. */
+function lineOf(s: InboxSession, where?: string): string {
+  return [where, rowLine(s), placeLine(s, true)].filter(Boolean).join(" · ");
 }
 
 /** A session in the list: its mark, title and change, "Failed" when it failed, and its line. */
-export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) {
+export function SessionRow({ s, muted, onOpen, where }: SessionRowProps) {
   const theme = useTheme();
   const status = s.status ?? "idle";
   const title = s.title || "Untitled session";
-  const line = [where, rowLine(s), placeLine(s, mixed)].filter(Boolean).join(" · ");
+  const line = lineOf(s, where);
   const failed = status === "error";
   const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line, changeWords(s)].filter(Boolean).join(", ");
   return (
@@ -137,6 +141,56 @@ export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) 
       </View>
       <Text variant="callout" tone="textSubtle" numberOfLines={2} style={{ paddingLeft: MARK + theme.space.md }}>
         {line}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * A finished session: one line with its title, where it ran and how long
+ * ago, so a screen holds twice as many as cards would. The state is in the
+ * heading over it.
+ */
+export function DoneRow({ s, muted, onOpen, where }: SessionRowProps) {
+  const theme = useTheme();
+  const title = s.title || "Untitled session";
+  const place = [where, placeLine(s, true)].filter(Boolean).join(" · ");
+  return (
+    <Pressable
+      testID={`row-${s.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={[title, muted ? "Muted" : "", lineOf(s, where), changeWords(s)].filter(Boolean).join(", ")}
+      onPress={() => onOpen(s.id)}
+      style={({ pressed, hovered }: PressState) => [
+        styles.flat,
+        styles.wrap,
+        {
+          columnGap: theme.space.md,
+          minHeight: theme.size.touch,
+          paddingVertical: theme.space.xs,
+          paddingHorizontal: theme.space.xxs,
+          borderColor: theme.color.borderSubtle,
+          backgroundColor: pressed || hovered ? theme.color.fillHover : undefined,
+        },
+      ]}
+    >
+      {/* Wraps: with large text the place and the age drop under the title. */}
+      <Text variant="body" numberOfLines={1} style={styles.title}>
+        {title}
+      </Text>
+      {muted ? <Icon name="notification-off01" size={12} tone="textFaint" /> : null}
+      {s.settled ? (
+        <Text variant="caption" tone="textFaint">
+          Archived
+        </Text>
+      ) : null}
+      {place ? (
+        <Text variant="callout" tone="textSubtle" numberOfLines={1} style={styles.place}>
+          {place}
+        </Text>
+      ) : null}
+      <Text variant="caption" tone="textFaint">
+        {ago(s.updated ?? 0)}
       </Text>
     </Pressable>
   );
@@ -243,44 +297,22 @@ export function AskRow({ s, call, muted, onOpen, link }: { s: InboxSession; call
   );
 }
 
-/** The heading over a group of sessions; what needs you says how many. */
-function GroupHead({ name, needs, count }: { name: string; needs?: boolean; count: number }) {
+/** The heading over a group of sessions; what needs you and what works say how many. */
+export function GroupHead({ group }: { group: Pick<StateGroup<unknown>, "name" | "count" | "needs"> }) {
   const theme = useTheme();
   return (
-    <Text variant="eyebrow" accessibilityRole="header" tone={needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.xxs }}>
-      {needs ? `${name} · ${count}` : name}
-    </Text>
+    <View testID={`group-${group.name}`} style={{ paddingTop: theme.space.xl, paddingBottom: theme.space.sm }}>
+      <Text variant="eyebrow" accessibilityRole="header" tone={group.needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.xxs }}>
+        {group.count ? `${group.name} · ${group.count}` : group.name}
+      </Text>
+    </View>
   );
 }
 
-/** A heading and its sessions; `where` names each row's computer, in a list of several. */
-export function SessionGroup({
-  name,
-  needs,
-  mixed = needs,
-  rows,
-  muted,
-  onOpen,
-  where,
-}: {
-  name: string;
-  needs?: boolean;
-  /** The rows are of several projects. What needs you always is. */
-  mixed?: boolean;
-  rows: InboxSession[];
-  muted: string[];
-  onOpen: (id: string) => void;
-  where?: (s: InboxSession) => string;
-}) {
+/** The space between two cards. Flat rows have a line of their own. */
+export function RowGap({ section }: { section: Pick<StateGroup<unknown>, "flat"> }) {
   const theme = useTheme();
-  return (
-    <View testID={`group-${name}`} style={{ marginTop: theme.space.xl, gap: theme.space.sm }}>
-      <GroupHead name={name} needs={needs} count={rows.length} />
-      {rows.map((s) => (
-        <SessionRow key={s.id} s={s} muted={muted.includes(s.id)} onOpen={onOpen} where={where?.(s)} mixed={mixed} />
-      ))}
-    </View>
-  );
+  return section.flat ? null : <View style={{ height: theme.space.sm }} />;
 }
 
 /** Whether the computer has said anything yet: it names itself with its first list. */
@@ -376,13 +408,6 @@ function Title({ name }: { name: string }) {
   );
 }
 
-interface Section {
-  name: string;
-  needs?: boolean;
-  mixed?: boolean;
-  data: InboxSession[];
-}
-
 export function SessionList() {
   const theme = useTheme();
   const router = useRouter();
@@ -397,20 +422,22 @@ export function SessionList() {
   const muted = useMuted();
   const [query, setQuery] = useState("");
   const [unfolded, setUnfolded] = useState(false);
+  const [allDone, setAllDone] = useState(false);
   const since = offlineSince(link, connected);
   const offline = connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since);
   const { refreshing, refresh } = useRefresh(link, inbox);
 
-  const { sections, archived } = useMemo(() => {
-    const { needs, projects, loose, archived } = listGroups(inbox, query);
-    const sections: Section[] = [
-      { name: "Needs you", needs: true, mixed: true, data: needs },
-      ...projects.map((p) => ({ name: p.name || "No project", data: p.rows })),
-      { name: "Other", data: loose },
-      { name: "Archived", mixed: true, data: unfolded ? archived : [] },
-    ].filter((g) => g.data.length);
-    return { sections, archived: archived.length };
-  }, [inbox, query, unfolded]);
+  const searching = !!query.trim();
+  const { sections, older, archived } = useMemo(() => {
+    // What a search finds always shows, however old.
+    const rows = shown(inbox, query);
+    let { groups, older } = stateGroups(rows, (s) => s, { all: searching || allDone });
+    // Nothing from this week: the older ones are the list, not a button under an empty screen.
+    if (!groups.length && older) ({ groups, older } = stateGroups(rows, (s) => s, { all: true }));
+    const archived = searching ? [] : inbox.filter((s) => s.settled);
+    if (unfolded && archived.length) groups.push({ name: "Archived", flat: true, data: archived });
+    return { sections: groups, older, archived: archived.length };
+  }, [inbox, query, searching, allDone, unfolded]);
 
   // Through the link first, so the session screen finds it open.
   const open = (id: string) => {
@@ -432,23 +459,23 @@ export function SessionList() {
         testID="sessions"
         sections={sections}
         keyExtractor={(s) => s.id}
-        renderSectionHeader={({ section }) => (
-          <View testID={`group-${section.name}`} style={{ paddingTop: theme.space.xl, paddingBottom: theme.space.sm }}>
-            <GroupHead name={section.name} needs={section.needs} count={section.data.length} />
-          </View>
-        )}
+        renderSectionHeader={({ section }) => <GroupHead group={section} />}
         renderItem={({ item, section }) => {
+          if (section.flat) return <DoneRow s={item} muted={muted.includes(item.id)} onOpen={open} />;
           const call = link ? askedCall(item) : null;
           // Keyed by the request: a new one starts with its buttons, whatever the last one was doing.
           if (link && call) return <AskRow key={call} s={item} call={call} muted={muted.includes(item.id)} onOpen={open} link={link} />;
-          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} mixed={section.mixed} />;
+          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} />;
         }}
-        ItemSeparatorComponent={() => <View style={{ height: theme.space.sm }} />}
+        ItemSeparatorComponent={RowGap}
         ListEmptyComponent={<Nothing query={query} />}
         ListFooterComponent={
-          archived ? <Button label={unfolded ? "Hide archived" : `Show ${archived} archived`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined
+          <>
+            {older || allDone ? <Button label={allDone ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setAllDone(!allDone)} /> : null}
+            {archived ? <Button label={unfolded ? "Hide archived" : `Show ${archived} archived`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : null}
+          </>
         }
-        ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.lg }}
+        ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.lg, gap: theme.space.xs }}
         // A heading that stayed at the top would lie over the rows: it has no ground of its own.
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"
@@ -470,6 +497,9 @@ export function SessionList() {
 const styles = StyleSheet.create({
   page: { flex: 1 },
   row: { borderWidth: StyleSheet.hairlineWidth },
+  flat: { flexDirection: "row", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth },
+  // Under half the row: the title keeps the rest.
+  place: { flexShrink: 1, maxWidth: "45%" },
   line: { flexDirection: "row", alignItems: "flex-start" },
   wrap: { flexWrap: "wrap" },
   answers: { alignItems: "center" },

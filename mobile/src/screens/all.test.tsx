@@ -7,7 +7,7 @@ import { Text } from "react-native";
 import { pickedComputer, pick } from "../account/picked";
 import { closeAll, LINGER_MS } from "../account/pool";
 import type { InboxSession, LinkState } from "../lib/model";
-import { allGroups, AllSessions, type Place } from "./AllSessions";
+import { allRows, AllSessions, type Place } from "./AllSessions";
 import type { HeldLink } from "./demo";
 import { testAccount } from "./test-account";
 
@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 
 describe("the list of all computers", () => {
-  it("puts what needs you first from any computer, naming it, then each computer's own", async () => {
+  it("puts what needs you first from any computer, then the rest by state, each row naming its computer", async () => {
     await show();
     const needs = screen.getByRole("header", { name: "Needs you · 2" });
     expect(needs).toBeTruthy();
@@ -77,8 +77,9 @@ describe("the list of all computers", () => {
     expect(labels.filter((l) => /^(t-|deploy)/.test(l)).map((l) => l.split(", ")[0])).toEqual(["t-b1", "t-s2", "t-s1", "deploy"]);
     expect(screen.getByRole("button", { name: /^t-b1, Failed, Build box · / })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^t-s2, Studio · Needs you/ })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Studio" })).toBeTruthy();
-    expect(screen.getByRole("header", { name: "Build box" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^deploy, Build box · / })).toBeTruthy();
+    // A computer with sessions has no heading of its own.
+    expect(screen.queryByRole("header", { name: "Studio" })).toBeNull();
   });
 
   it("reaches only the online computers, and says when the others were last seen", async () => {
@@ -103,8 +104,7 @@ describe("the list of all computers", () => {
     await fireEvent.changeText(screen.getByLabelText("Search sessions"), "deploy");
     const labels = screen.getAllByRole("button").map((b) => String(b.props.accessibilityLabel));
     expect(labels.filter((l) => /^(t-|deploy)/.test(l)).map((l) => l.split(", ")[0])).toEqual(["deploy"]);
-    // A computer with nothing found, or none reached, is left out.
-    expect(screen.queryByRole("header", { name: "Studio" })).toBeNull();
+    // A computer not reached is left out.
     expect(screen.queryByRole("header", { name: "Air" })).toBeNull();
     await fireEvent.changeText(screen.getByLabelText("Search sessions"), "billing");
     expect(screen.getByRole("header", { name: "No sessions match “billing”" })).toBeTruthy();
@@ -134,7 +134,7 @@ describe("the groups", () => {
       { computer: studio, state: state({ inbox: [] }) },
       { computer: box, state: state({ connected: false, inbox: [] }) },
     ];
-    expect(allGroups(places).computers.map((c) => [c.computer.name, c.line])).toEqual([
+    expect(allRows(places).notes.map((c) => [c.computer.name, c.line])).toEqual([
       ["Studio", "No sessions yet"],
       ["Build box", "Reaching Build box through the relay"],
       ["Air", "Last seen 1d ago"],
