@@ -16,9 +16,9 @@ checkpoints. The window, `arakun vcs` and a paired server all go through
 
 **Spec:** `docs/superpowers/specs/2026-12-26-agent-version-control-design.md` ·
 picture `artifacts/agent-version-control.html` · decision record
-`docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md` · design issue
-ARAKUN-1573. After approval: a Linear project "Version control for agents" with one
-issue per part.
+`docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md` · Linear project
+"Version control for agents": ARAKUN-1573 is the design, each part below names its
+issue.
 
 ## Global constraints
 
@@ -44,7 +44,7 @@ issue per part.
 
 ## Part 1: Checkpoints
 
-`feat(vcs): keep the files of an environment at each turn`
+`feat(vcs): keep the files of an environment at each turn` · ARAKUN-1575
 
 1. **`core/src/vcs/mod.rs`, `core/src/vcs/checkpoint.rs`** (new, test first).
    `environment_of(dir) -> String` (the name under `.git/worktrees`, or `main`).
@@ -74,7 +74,7 @@ issue per part.
 
 ## Part 2: History
 
-`feat(vcs): record what happens to an environment's files and branches`
+`feat(vcs): record what happens to an environment's files and branches` · ARAKUN-1576
 
 1. **`core/src/vcs/history.rs`** (new, test first). `Entry { n, at, kind, session,
    turn, agent, model, before, after, commits, files, shared, name }`, `State { head,
@@ -96,7 +96,7 @@ issue per part.
 
 ## Part 3: Restore, undo and `arakun vcs`
 
-`feat(vcs): take back anything an agent did with arakun vcs undo`
+`feat(vcs): take back anything an agent did with arakun vcs undo` · ARAKUN-1577
 
 1. **`core/src/vcs/restore.rs`** (new, test first). `plan(dir, target, paths) ->
    RestorePlan { write, delete, skipped_big, conflicts }` and `apply`. `apply` takes a
@@ -123,7 +123,7 @@ issue per part.
 
 ## Part 4: Rewind for every agent
 
-`feat(agent): rewind restores files for every agent`
+`feat(agent): rewind restores files for every agent` · ARAKUN-1578
 
 1. **`core/src/agent/native.rs`, `acp.rs`** (`can_rewind`, `begin_rewind`,
    `confirm_rewind`): the files come from the start checkpoint of the turn at that
@@ -140,7 +140,7 @@ issue per part.
 
 ## Part 5: History in the Changes panel
 
-`feat(app): show an environment's history and undo from it`
+`feat(app): show an environment's history and undo from it` · ARAKUN-1579
 
 1. **`design-ui`:** the section, its rows, empty and loading states, the undo
    confirmation, a shared entry. Mockup in `artifacts/`.
@@ -154,7 +154,7 @@ issue per part.
 
 ## Part 6: Authorship
 
-`feat(vcs): record which session wrote each line`
+`feat(vcs): record which session wrote each line` · ARAKUN-1580
 
 1. **`core/src/vcs/note.rs`** (new, test first): read and write of the Git AI
    Standard 3.0.0 note. `session_key(tool, id)`, `human_key(committer)`, ranges.
@@ -184,7 +184,7 @@ issue per part.
 
 ## Part 7: Sharing authorship
 
-`feat(vcs): share authorship with the repository when asked`
+`feat(vcs): share authorship with the repository when asked` · ARAKUN-1581
 
 1. **Setting** `vcs.share_authorship` per project, off. On: `git::push` adds
    `refs/notes/ai`, `git::fetch` fetches it into `refs/notes/ai-remote/<remote>` and
@@ -196,7 +196,7 @@ issue per part.
 
 ## Part 8: Authorship in the file view and the diff
 
-`feat(app): show who wrote each line`
+`feat(app): show who wrote each line` · ARAKUN-1582
 
 1. **`design-ui`:** the column, the hover, a line not recorded, off by default or on.
 2. **The file view and the diff view:** a column from `Call::Blame`, asked for when
@@ -206,7 +206,7 @@ issue per part.
 
 ## Part 9: The conflict forecast
 
-`feat(vcs): say which environments would conflict before a merge`
+`feat(vcs): say which environments would conflict before a merge` · ARAKUN-1583
 
 1. **`core/src/vcs/forecast.rs`** (new, test first): `against(dir, a, b) ->
    Forecast { files }` with `git merge-tree --write-tree --name-only -z`;
@@ -221,7 +221,7 @@ issue per part.
 
 ## Part 10: Conflicts, sync and land in the window
 
-`feat(app): show conflicts between environments and sync or land from there`
+`feat(app): show conflicts between environments and sync or land from there` · ARAKUN-1584
 
 1. **`core/src/vcs/land.rs`** (test first): `sync(dir, base, how)` and `land(dir,
    branches)` as the spec says: forecast, checkpoint, stash by tag where dirty, the
@@ -241,7 +241,7 @@ issue per part.
 
 ## Part 11: Servers, cloud environments and the phone
 
-`feat(phone): show an environment's history and undo from the phone`
+`feat(phone): show an environment's history and undo from the phone` · ARAKUN-1585
 
 1. **Server:** the daemon takes checkpoints for its turns (part 1 already runs there)
    and answers the new `Call`s; a test per call over `ClientMsg::Git`.

@@ -1,11 +1,14 @@
 # Version control for agents, on top of git
 
-Status: proposed on 2026-12-26, waiting for approval. The approach (plain git, no new
-engine, with jj's ideas) was picked on 2026-12-26; this spec adds git-ai's and Scion's.
+Status: approved on 2026-12-26, with "Checkpoint" as the word for a turn's files too,
+checkpoints on for every project from the start, and 14 days and 300 kept until use
+shows otherwise. The approach is plain git with no new engine, and ideas from jj,
+git-ai and Scion.
 Picture: `artifacts/agent-version-control.html`. Plan:
 `docs/superpowers/plans/2026-12-26-agent-version-control.md`. Decision record:
-`docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md`. Design issue:
-ARAKUN-1573.
+`docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md`. Linear project
+"Version control for agents": ARAKUN-1573 is the design, each part of the plan names
+its issue.
 
 ## Why
 
@@ -370,9 +373,5 @@ is. The phone shows the history and offers Undo, in a later part.
 
 ## Open
 
-- Whether "Checkpoint" should cover both the turn's files and the cloud environment's
-  whole disk, as proposed, or the turn's get another word.
-- Whether checkpoints are on for every project from the start, or asked for once per
-  project. Proposed: on, with the switch in Settings.
 - The 14 days and 300 checkpoints: to be set from what `bench` and a week of use show
   in `.git` size.
