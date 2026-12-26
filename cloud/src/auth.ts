@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Sign-in: the desktop app runs GitHub's device flow itself and hands us the
-// user access token once. We ask GitHub whether our OAuth App issued it and
+// Sign-in: the desktop app signs in on GitHub in the browser and hands us the
+// code it got, with its PKCE verifier, which we trade for a user access token
+// (the callback is in web_auth.ts). `arakun-server`, the native apps and an app
+// without a browser beside it run GitHub's device flow and hand us the token
+// itself, once. Either way we ask GitHub whether our OAuth App issued it and
 // to whom, keep only the numeric ID and the login, and answer with a session
 // token of our own. Then we revoke the GitHub token: OAuth App tokens never
 // expire, and it was only needed to learn who the user is.
@@ -8,15 +11,15 @@
 // Asking /user would accept any token of the user's (the gh CLI's, a personal
 // one, another app's), so whoever held one could sign in as them. The
 // Applications API only answers for tokens our app issued, and it needs the
-// app's client secret, which lives only here as a Worker secret: the desktop
-// app's device flow has no secret.
+// app's client secret, which lives only here as a Worker secret: no client
+// has it.
 
 import { ARTIFACTS_FLAG, CLOUD_FLAG } from "./access_requests";
 import { primary } from "./d1_replicas";
 import { FLAG as LINEAR_FLAG } from "./linear";
 import { recheckAccount } from "./machines";
 import { unreadNoticesQuery, type Notice } from "./notices";
-import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
+import { accountHosts, DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
 import { log } from "./telemetry";
 
 const SESSION_DAYS = 90;
@@ -26,11 +29,17 @@ export const MAX_SESSION_DAYS = 180;
 /// 32 bytes in base64url, as `signIn` makes them.
 export const SESSION_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /// GitHub tokens are at most 255 characters; this leaves room for a change.
-export const MAX_ACCESS_TOKEN = 1024;
+const MAX_ACCESS_TOKEN = 1024;
 /// Room for the token and some JSON around it. Anyone can call sign-in, so the
 /// body is cut off here, before it is parsed.
 const MAX_SIGN_IN_BODY = 4096;
 export const GITHUB_TIMEOUT_MS = 10_000;
+/// Where GitHub sends a browser back to: the OAuth App's one callback.
+export const CALLBACK = "/auth/github/callback";
+/// GitHub's codes are 20 characters; this leaves room for a change.
+export const MAX_CODE = 256;
+/// A PKCE verifier (RFC 7636).
+const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 
 export interface Session {
   hash: string;
@@ -89,8 +98,82 @@ export class ForeignOrigin extends Error {
   }
 }
 
-export function authConfig(env: Env): Response {
-  return Response.json({ github_client_id: env.GITHUB_CLIENT_ID ?? null });
+/// `github_callback` tells the app that it can sign in in the browser, and the
+/// address GitHub has to send it back to. An app that does not get one runs
+/// the device flow.
+export function authConfig(request: Request, env: Env): Response {
+  const ready = env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET;
+  return Response.json({ github_client_id: env.GITHUB_CLIENT_ID ?? null, github_callback: ready ? callbackUrl(request, env) : null });
+}
+
+/// The callback GitHub knows. On a former account host it is the canonical
+/// host's.
+function callbackUrl(request: Request, env: Env): string {
+  const url = new URL(request.url);
+  const host = accountHosts(env)[0];
+  return `${host ? `${url.protocol}//${host}` : url.origin}${CALLBACK}`;
+}
+
+/// What a client proves its GitHub user with: a token of our OAuth App, or a
+/// code and the verifier of the challenge it was asked for with.
+type Proof = { token: string } | { code: string; verifier: string };
+
+/// Reads the proof out of a request's body; null when it holds none, half of
+/// one, or two.
+export function proofIn(body: Record<string, unknown>): Proof | null {
+  const { access_token: token, code, code_verifier: verifier } = body;
+  if (token !== undefined) {
+    if (code !== undefined || typeof token !== "string" || token.length === 0 || token.length > MAX_ACCESS_TOKEN) return null;
+    return { token };
+  }
+  if (typeof code !== "string" || code.length === 0 || code.length > MAX_CODE) return null;
+  return typeof verifier === "string" && VERIFIER.test(verifier) ? { code, verifier } : null;
+}
+
+export const PROOF_WANTED = 'expected {"access_token": "..."} or {"code": "...", "code_verifier": "..."}';
+
+/// The GitHub user a proof is of, with its token revoked, or the error answer
+/// to give.
+export async function provenUser(proof: Proof, request: Request, env: Env): Promise<GitHubUser | Response> {
+  if ("token" in proof) return verifyAndRevoke(proof.token, env);
+  if (!env.GITHUB_CLIENT_ID || !env.GITHUB_CLIENT_SECRET) return error(503, "sign-in is not set up");
+  const got = await exchangeCode({ ...proof, redirectUri: callbackUrl(request, env) }, env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
+  if ("token" in got) return verifyAndRevoke(got.token, env);
+  return got.failed === "rejected" ? error(401, "GitHub rejected the code") : error(502, "could not reach GitHub");
+}
+
+/// The user access token for a code. GitHub answers 200 with `{ error }` for
+/// a bad code or verifier.
+export async function exchangeCode(
+  asked: { code: string; verifier?: string; redirectUri: string },
+  clientId: string,
+  clientSecret: string,
+): Promise<{ token: string } | { failed: "rejected" | "unreachable" }> {
+  try {
+    const res = await fetch("https://github.com/login/oauth/access_token", {
+      // A followed redirect would carry the client secret on.
+      redirect: "manual",
+      method: "POST",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "arakun-teams" },
+      body: JSON.stringify({
+        client_id: clientId,
+        client_secret: clientSecret,
+        code: asked.code,
+        redirect_uri: asked.redirectUri,
+        ...(asked.verifier === undefined ? {} : { code_verifier: asked.verifier }),
+      }),
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      await discard(res);
+      return { failed: "unreachable" };
+    }
+    const body: unknown = await res.json();
+    const token = isObject(body) ? body["access_token"] : null;
+    return typeof token === "string" && token.length > 0 && token.length <= MAX_ACCESS_TOKEN ? { token } : { failed: "rejected" };
+  } catch {
+    return { failed: "unreachable" };
+  }
 }
 
 export async function signIn(request: Request, env: Env): Promise<Response> {
@@ -98,10 +181,10 @@ export async function signIn(request: Request, env: Env): Promise<Response> {
 
   const body = await signInBody(request);
   if (body === TOO_BIG) return error(413, "the body is too big");
-  if (!body) return error(400, 'expected {"access_token": "..."}');
+  if (!body) return error(400, PROOF_WANTED);
   if (body === "name") return error(400, `name must be 1 to ${MAX_NAME} characters`);
   if (body === "kind") return error(400, `kind must be one of ${KINDS.join(", ")}`);
-  const user = await verifyAndRevoke(body.token, env);
+  const user = await provenUser(body.proof, request, env);
   if (user instanceof Response) return user;
 
   return signedIn(env, await newSession(env, githubIdentity(user), body.name ?? user.login, body.kind));
@@ -606,7 +689,7 @@ const TOO_BIG = Symbol("too big");
 
 async function signInBody(
   request: Request,
-): Promise<{ token: string; name: string | null; kind: string } | "name" | "kind" | typeof TOO_BIG | null> {
+): Promise<{ proof: Proof; name: string | null; kind: string } | "name" | "kind" | typeof TOO_BIG | null> {
   let body: unknown;
   try {
     // A body stream that breaks off is a bad request too, not a server error.
@@ -617,11 +700,12 @@ async function signInBody(
     return null;
   }
   if (typeof body !== "object" || body === null) return null;
-  const { access_token: token, name, kind } = body as Record<string, unknown>;
-  if (typeof token !== "string" || token.length === 0 || token.length > MAX_ACCESS_TOKEN) return null;
+  const proof = proofIn(body as Record<string, unknown>);
+  if (!proof) return null;
+  const { name, kind } = body as Record<string, unknown>;
   if (name !== undefined && (typeof name !== "string" || name.trim().length === 0 || name.length > MAX_NAME)) return "name";
   if (kind !== undefined && (typeof kind !== "string" || !KINDS.includes(kind))) return "kind";
-  return { token, name: name === undefined ? null : name.trim(), kind: kind ?? "app" };
+  return { proof, name: name === undefined ? null : name.trim(), kind: kind ?? "app" };
 }
 
 /// The value of one cookie, or null. Null too when it comes more than once:

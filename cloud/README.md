@@ -169,9 +169,15 @@ minute; a removal closes them at once.
 
 ## How sign-in works
 
-1. The desktop app runs GitHub's OAuth device flow with the public client ID
-   `Ov23lipgmMeATCa5aTr3` and the scope `user:email`. The app holds no client secret.
-2. It posts the GitHub token once to `POST /auth/github`.
+1. The desktop app opens GitHub in the browser with the public client ID
+   `Ov23lipgmMeATCa5aTr3`, the scope `user:email`, a PKCE challenge, and a `state` of
+   `app.<port>.<32 random bytes>`: the port it listens on at `127.0.0.1`. The app holds
+   no client secret, so GitHub sends the browser back to the Worker:
+   `GET /auth/github/callback` sees the app's `state` and answers a page that takes the
+   browser on to that port with the code. It signs nobody in and asks GitHub nothing.
+2. The app checks the `state` and posts the code once, with the PKCE verifier only it
+   has, to `POST /auth/github`. The Worker trades the two for a GitHub token with the
+   client secret. A code seen on the way is worth nothing without the verifier.
 3. The Worker asks GitHub's Applications API
    (`POST /applications/<client_id>/token`) whether our OAuth App issued the token and
    to whom. That call needs the app's client secret, which only the Worker has. It
@@ -186,9 +192,14 @@ minute; a removal closes them at once.
 4. Before it answers, the Worker revokes that GitHub token
    (`DELETE /applications/<client_id>/token`), since OAuth App tokens never expire
    and it was only needed to learn who the user is. So one GitHub token gives one
-   session, and signing in again means running the device flow again. If GitHub
+   session, and signing in again means asking GitHub again. If GitHub
    does not confirm the revoke, the sign-in fails and gives no session.
 5. The app sends `Authorization: Bearer <session>` from then on.
+
+`arakun-server` and the native apps run GitHub's device flow instead and post its
+token, `{"access_token"}`, in step 2. So does the desktop app when the person asks for
+a code (their browser is on another computer) or when `GET /auth/config` gives no
+`github_callback`, as an older Worker or one without `GITHUB_CLIENT_SECRET` does.
 
 The phone page signs in with GitHub's web flow, since a browser cannot keep a token to
 itself. `GET /auth/github/start` sends the browser to GitHub with a random `state`,
@@ -265,8 +276,9 @@ each.
 
 - `GET /me/sign-in` answers `{"methods": [{"provider", "name", "linked_at"}]}`, where
   `name` is the GitHub login or the address.
-- `POST /me/sign-in/github` with `{"access_token"}` from the app's device flow checks
-  and revokes the token as sign-in does, then links that GitHub user.
+- `POST /me/sign-in/github` with `{"code", "code_verifier"}` or `{"access_token"}`, as
+  `POST /auth/github` takes them, checks and revokes the token as sign-in does, then
+  links that GitHub user.
 - `POST /me/sign-in/email` with `{"email"}` mails a code as `POST /auth/email` does,
   under the same limits. That code adds the address to this account only, and does not
   sign in; a sign-in code does not add an address. `POST /me/sign-in/email/verify`
@@ -393,9 +405,10 @@ the account host. Do these once, in this order:
    ```
 
 5. On Arakun's GitHub OAuth App (the one `GITHUB_CLIENT_ID` names), add the callback
-   URL `https://app.arakun.ai/auth/github/callback`. The phone page's sign-in fails
-   with GitHub's `redirect_uri` error without it. An OAuth App has one callback URL,
-   which is why `app.arakun.dev` sends `/auth/github/start` on to `app.arakun.ai`.
+   URL `https://app.arakun.ai/auth/github/callback`. The phone page's sign-in and the
+   desktop app's fail with GitHub's `redirect_uri` error without it. An OAuth App has one callback URL,
+   which is why `app.arakun.dev` sends `/auth/github/start` on to `app.arakun.ai`, and
+   its `/auth/config` names the callback there.
 6. Add a proxied DNS record for `app.arakun.dev` in the `arakun.dev` zone (an `AAAA`
    to `100::` is enough; the Worker route answers). The `*.arakun.dev/*` route already
    covers the host, and `ACCOUNT_HOSTS` in `[env.production.vars]` makes
@@ -2283,9 +2296,9 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 
 | Request                                                                                                                                                        | Answer                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /auth/github` with `{"access_token": "..."}`                                                                                                             | `200 {session, expires_at, account_id, github_id, login, flags}`, `github_id` being the account ID under its old name. `400` without a token, `401` if GitHub rejects it, another app issued it or it was already used to sign in, `413` for a body over 4 KiB, `429` after about 10 tries a minute from one IP (see the rate limit above), `502` if GitHub cannot be reached, fails or does not revoke the token, `503` without `GITHUB_CLIENT_SECRET`.                                                                                                                                                                                                                                                            |
+| `POST /auth/github` with `{"access_token": "..."}` or `{"code": "...", "code_verifier": "..."}`                                                                                                             | `200 {session, expires_at, account_id, github_id, login, flags}`, `github_id` being the account ID under its old name. `400` without a token or a code with its verifier, `401` if GitHub rejects it, another app issued it or it was already used to sign in, `413` for a body over 4 KiB, `429` after about 10 tries a minute from one IP (see the rate limit above), `502` if GitHub cannot be reached, fails or does not revoke the token, `503` without `GITHUB_CLIENT_SECRET`.                                                                                                                                                                                                                                                            |
 | `GET /auth/github/start`                                                                                                                                       | The page's sign-in: `302` to GitHub, with the `state` in the cookie `__Host-arakun_oauth`. `302` to `/?sign_in=failed` without `GITHUB_CLIENT_SECRET`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `GET /auth/github/callback?code&state`                                                                                                                         | `302` to `/` with the session in the cookie `__Host-arakun_session`. `302` to `/?sign_in=failed` for a `state` that is not the cookie's, a refusal by GitHub, the sign-in rate limit or any other failure. Clears the state cookie either way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET /auth/github/callback?code&state`                                                                                                                         | `302` to `/` with the session in the cookie `__Host-arakun_session`. `302` to `/?sign_in=failed` for a `state` that is not the cookie's, a refusal by GitHub, the sign-in rate limit or any other failure. Clears the state cookie either way. For a `state` of the desktop app's sign-in, a `200` page that takes the browser to `http://127.0.0.1:<port>/callback` with the code, or with `error`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `GET /me` with the session                                                                                                                                     | `200 {account_id, github_id, login, flags}`, with `blocked: true` for a blocked account, or `401`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `POST /auth/logout` with the session                                                                                                                           | `204`, and the session is gone. `401` if it was not valid.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `GET /me/export` with the session                                                                                                                              | `200`, the account's data as a JSON file (see [Deleting an account](#deleting-an-account-and-exporting-its-data)). `401` without a session.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

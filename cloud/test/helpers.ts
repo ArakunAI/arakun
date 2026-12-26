@@ -2,6 +2,7 @@
 // A fake GitHub and short ways to call the Worker under test.
 import { env, SELF } from "cloudflare:test";
 import { vi } from "vitest";
+import { b64url, sha256 } from "../src/util";
 
 export const ADMIN = { Authorization: "Bearer test-secret" };
 
@@ -22,6 +23,8 @@ export const github = {
   /// Code → the access token GitHub's web flow would give for it. A code is
   /// good once.
   codes: new Map<string, string>(),
+  /// The PKCE challenge a code was asked for with, by code.
+  challenges: new Map<string, string>(),
   /// "throw", a status, or "error" (a 200 with `{ error }`, as GitHub refuses a code).
   codeOutage: null as "throw" | "error" | number | null,
   /// The bodies the code exchange was sent.
@@ -132,6 +135,7 @@ export function fakeGitHub(): void {
   github.revokeOutage = null;
   github.emails = null;
   github.codes.clear();
+  github.challenges.clear();
   github.codeOutage = null;
   github.exchanges = [];
   github.calls = [];
@@ -218,9 +222,12 @@ async function exchangeCode(req: Request): Promise<Response> {
   github.exchanges.push(body);
   if (github.codeOutage === "throw") throw new TypeError("Network connection lost.");
   if (typeof github.codeOutage === "number") return new Response("unavailable", { status: github.codeOutage });
-  const sent = JSON.parse(body) as { client_id?: string; client_secret?: string; code?: string };
+  const sent = JSON.parse(body) as { client_id?: string; client_secret?: string; code?: string; code_verifier?: string };
   const token = sent.code ? github.codes.get(sent.code) : undefined;
-  if (github.codeOutage === "error" || sent.client_id !== "Iv-test" || sent.client_secret !== "client-secret" || !token)
+  // A code asked for with a PKCE challenge needs its verifier.
+  const challenge = sent.code ? github.challenges.get(sent.code) : undefined;
+  const proven = challenge === undefined || (sent.code_verifier !== undefined && b64url(await sha256(sent.code_verifier)) === challenge);
+  if (github.codeOutage === "error" || sent.client_id !== "Iv-test" || sent.client_secret !== "client-secret" || !token || !proven)
     return Response.json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." });
   github.codes.delete(sent.code!);
   return Response.json({ access_token: token, token_type: "bearer", scope: "user:email" });
