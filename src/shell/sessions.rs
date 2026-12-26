@@ -901,10 +901,13 @@ impl Shell {
                         self.report_to_opener(env_path, id, Err(&e), window, cx);
                     }
                 }
+                let failed = (status == Status::Error)
+                    .then(|| SharedString::from(error_text(thread.read(cx))));
                 if let Some(s) = self.session_mut(env_path, id)
                     && s.status != status
                 {
                     s.status = status;
+                    s.failed = failed;
                     s.updated = model::unix_now();
                     // Used again after its merge: back in the list.
                     if status == Status::Working {
@@ -2651,6 +2654,16 @@ impl Shell {
         // now: the nest the last draw left is old in a hidden window.
         if self.live_nest(id).is_some() {
             if kind != Kind::Input {
+                // Screen readers still hear a failure: in its captain's Swarm
+                // section only a dot turns red. Once, as the notice below.
+                let first = kind == Kind::Error
+                    && NOTIFIED.with(|n| n.borrow_mut().insert(id.to_string(), kind) != Some(kind));
+                if first {
+                    let agent = t.kind().label().to_string();
+                    let place = self.place_of(env_path);
+                    let spoken = super::island::session_spoken(kind, &agent, place.as_deref());
+                    self.announce(spoken, cx);
+                }
                 return;
             }
             // At a new question its status still says what it did before.

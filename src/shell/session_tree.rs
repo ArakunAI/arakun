@@ -339,6 +339,8 @@ pub(super) struct Row {
     family: bool,
     /// Folded under its opener's row, and drawn there.
     kid: bool,
+    /// It leads a swarm (`Shell::leads`): its end shows the helm.
+    captain: bool,
     /// The line under its title (`Shell::row_headline`).
     headline: Option<SharedString>,
 }
@@ -556,6 +558,7 @@ impl Shell {
             done: false,
             family: false,
             kid: false,
+            captain: self.leads(s),
             headline: self.row_headline(s, cx),
         }
     }
@@ -1998,6 +2001,7 @@ impl Shell {
             done: _,
             family: _,
             kid,
+            captain,
             headline,
         } = row;
         let env_path = self.projects[pi].environments[ei].path.clone();
@@ -2195,6 +2199,12 @@ impl Shell {
                         let prefix = if needs { "needs" } else { "tree" };
                         self.render_family_toggle(prefix, &id, f, *turn, cx)
                     }))
+                    .when(captain && family.is_none(), |d| {
+                        d.child(Shell::captain_mark(
+                            if needs { "needs" } else { "tree" },
+                            &id,
+                        ))
+                    })
                     // In the full text color so pinned rows stand out, not
                     // amber, which only means the session needs you. It stays
                     // under the pointer too: it says why the row is first.
@@ -2456,6 +2466,7 @@ mod tests {
             done: false,
             family: false,
             kid: false,
+            captain: false,
             headline: None,
         }
     }

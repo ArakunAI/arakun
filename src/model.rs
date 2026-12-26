@@ -329,6 +329,9 @@ pub struct Session {
     /// workers. Kept on the session, not its environment, so a worker
     /// started in the same folder does not lead too.
     pub captain: bool,
+    /// Why its last turn failed, in a line. Its agent is let go with the
+    /// error, and the Swarm section of its captain still says why.
+    pub failed: Option<SharedString>,
     /// Where it sits under its opener, worked out on each draw
     /// (`Shell::sync_families`); `None` while it has none in the list or
     /// the sidebar lists such sessions like the rest.
@@ -388,6 +391,7 @@ impl Session {
             reports: false,
             lean: false,
             captain: false,
+            failed: None,
             nest: None,
             headline: None,
             headline_job: None,

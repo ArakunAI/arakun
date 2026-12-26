@@ -65,10 +65,25 @@ pub(super) struct Queue {
     pub chains: Vec<PendingChain>,
     /// The starts that left the queue, by their ticket.
     left: HashMap<SharedString, Left>,
-    /// The swarms, by their first session, of the starts whose environment is
-    /// being made: each holds a place of its swarm meanwhile.
-    making: Vec<SharedString>,
+    /// The starts whose environment is being made: each holds a place of its
+    /// swarm meanwhile.
+    making: Vec<Making>,
     issued: u32,
+    /// How many starts got a name in `making`.
+    made: u32,
+}
+
+/// A start whose environment is being made.
+#[derive(Clone, Debug)]
+struct Making {
+    /// What the Swarm section lists it under until its session exists.
+    key: SharedString,
+    /// The first session of its swarm, where it holds a place.
+    root: SharedString,
+    opener: SharedString,
+    title: SharedString,
+    /// Unix seconds it began.
+    since: u64,
 }
 
 /// What became of a start that left the queue.
@@ -122,7 +137,11 @@ impl Queue {
         let all = self.chains.iter().filter(queued).count();
         let in_line = self.chains.iter().filter(queued).filter(in_line).count();
         swarm::Coming {
-            making: self.making.iter().filter(|r| r.as_ref() == root).count(),
+            making: self
+                .making
+                .iter()
+                .filter(|m| m.root.as_ref() == root)
+                .count(),
             in_line,
             held: all - in_line,
         }
@@ -153,6 +172,61 @@ impl Queue {
         None
     }
 
+    /// Notes that the environment of the start `req`, of the swarm `root`
+    /// leads, is being made. Returns the name to take it back by.
+    fn make(&mut self, root: SharedString, req: &Request) -> SharedString {
+        self.made += 1;
+        let key: SharedString = format!("making-{}", self.made).into();
+        self.making.push(Making {
+            key: key.clone(),
+            root,
+            opener: opener_of(req).to_string().into(),
+            title: title_of(req),
+            since: model::unix_now(),
+        });
+        key
+    }
+
+    /// The starts that are no session yet and that a session `in_swarm`
+    /// asked for, as the Swarm section lists them: the ones whose
+    /// environment is being made, then the queued in the order they came.
+    /// `title` names the session a start waits to come after.
+    pub(super) fn starts(
+        &self,
+        in_swarm: impl Fn(&str) -> bool,
+        title: impl Fn(&str) -> Option<String>,
+    ) -> Vec<swarm::Start> {
+        let making = self.making.iter().filter(|m| in_swarm(&m.opener));
+        let mut out: Vec<swarm::Start> = making
+            .map(|m| swarm::Start {
+                id: m.key.to_string(),
+                title: m.title.to_string(),
+                opened_by: m.opener.to_string(),
+                waits: swarm::Waits::Environment(m.since),
+            })
+            .collect();
+        // A start's place is in its whole swarm's line, whoever asked for it.
+        let place = |c: &PendingChain| {
+            let line = self.chains.iter().filter(|o| o.why == Wait::Place);
+            let before = line
+                .filter(|o| o.root == c.root)
+                .take_while(|o| o.ticket != c.ticket);
+            before.count() + 1
+        };
+        let queued = self.chains.iter().filter(|c| in_swarm(opener_of(&c.req)));
+        out.extend(queued.map(|c| swarm::Start {
+            id: c.ticket.to_string(),
+            title: title_of(&c.req).to_string(),
+            opened_by: opener_of(&c.req).to_string(),
+            waits: match &c.why {
+                Wait::Place => swarm::Waits::Place(place(c)),
+                Wait::Quota => swarm::Waits::Limit,
+                Wait::After(id) => swarm::Waits::After(title(id).unwrap_or_else(|| id.to_string())),
+            },
+        }));
+        out
+    }
+
     /// Takes the queued starts a removed session leaves without a purpose:
     /// the ones it asked for, and the ones of the swarm it led.
     pub(super) fn forget(&mut self, id: &str) {
@@ -165,6 +239,18 @@ impl Queue {
 /// ran the command.
 fn opener_of(req: &Request) -> &str {
     req.args.get(control::OPENER_ARG).map_or("", String::as_str)
+}
+
+/// The title the session of the start `req` gets: the one it names, else the
+/// first line of its prompt.
+fn title_of(req: &Request) -> SharedString {
+    let arg = |i: usize| req.args.get(i).map_or("", String::as_str);
+    let first = || arg(5).lines().map(str::trim).find(|l| !l.is_empty());
+    match arg(3) {
+        "" => head(first().unwrap_or(""), TITLE_CHARS),
+        title => title.to_string(),
+    }
+    .into()
 }
 
 /// How far a start has come when [`Shell::agent_new`] reads it.
@@ -228,7 +314,11 @@ impl Shell {
         }
         // The ticket of a queued start stands for its session until that exists.
         let named = match self.start_queue.named(arg(1)) {
-            Some(Ticketed::Waiting(why)) => return self.queued_command(sub, arg(1), &why),
+            Some(Ticketed::Waiting(why)) => {
+                // The Swarm section lists the queue.
+                cx.notify();
+                return self.queued_command(sub, arg(1), &why);
+            }
             Some(Ticketed::Failed(why)) if sub == "status" => {
                 return Reply::ok(format!("{}\n{why}", wire::status(Status::Error)));
             }
@@ -688,6 +778,7 @@ impl Shell {
             return Reply::err(full.to_string());
         }
         let ticket = self.start_queue.push(wait, root, stripped);
+        self.swarm_grew(opener_of(req), cx);
         Reply::ok(format!("{}  {ticket}  {why}", control::QUEUED))
     }
 
@@ -880,7 +971,7 @@ impl Shell {
     /// Holds a start a session asked for to the limits of its swarm. `None`:
     /// it may start now. Else the reply: it is queued, under the ticket that
     /// names it until its session exists, or the swarm has its most workers.
-    fn hold_start(&mut self, req: &Request, cx: &App) -> Option<Reply> {
+    fn hold_start(&mut self, req: &Request, cx: &mut Context<Self>) -> Option<Reply> {
         let root = self.swarm_root(opener_of(req), cx)?;
         let model = req.args.get(1).map_or("", String::as_str);
         let quota = claude_quota_hold(model, CHAIN_PAUSE_PCT);
@@ -898,6 +989,7 @@ impl Shell {
                     _ => Wait::Place,
                 };
                 let ticket = self.start_queue.push(wait, Some(root), req.clone());
+                self.swarm_grew(opener_of(req), cx);
                 Some(Reply::ok(format!("{}  {ticket}  {why}", control::QUEUED)))
             }
             swarm::Admit::Refuse(why) => Some(Reply::err(why.to_string())),
@@ -1029,8 +1121,8 @@ impl Shell {
             name: name.clone(),
         });
         let root = self.swarm_root(opener_of(&req), cx);
-        self.start_queue.making.extend(root.clone());
-        cx.notify();
+        let making = root.map(|root| self.start_queue.make(root, &req));
+        self.swarm_grew(opener_of(&req), cx);
         cx.spawn_in(window, async move |this, cx| {
             let (key, shown) = (repo.clone(), name.clone());
             let made = cx
@@ -1041,14 +1133,9 @@ impl Shell {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.pending_envs
                     .retain(|p| !(p.repo == key && p.name == shown));
-                let held = this
-                    .start_queue
+                this.start_queue
                     .making
-                    .iter()
-                    .position(|r| Some(r) == root.as_ref());
-                if let Some(held) = held {
-                    this.start_queue.making.swap_remove(held);
-                }
+                    .retain(|m| Some(&m.key) != making.as_ref());
                 let reply = match made {
                     Ok((path, branch)) => {
                         this.worktree_created(&key, path.clone(), branch, window, cx);
@@ -1369,6 +1456,7 @@ impl Shell {
                 live.thread.update(cx, |t, _| t.add_note(note));
             }
         }
+        self.swarm_grew(opener, cx);
     }
 
     /// Sends the end of session `id`'s turn to its opener, when it was started
@@ -1672,7 +1760,7 @@ fn apply_handoff(req: &mut Request, dep_id: &str, handoff: &str) {
 
 /// What a session is doing, for an agent waiting on it: a prompt still waiting
 /// for the agent to connect already counts as work.
-fn cli_status(t: &Thread) -> Status {
+pub(super) fn cli_status(t: &Thread) -> Status {
     match status_of(t) {
         Status::Idle if !t.queued().is_empty() && !t.queue_paused() => Status::Working,
         s => s,
@@ -1943,7 +2031,9 @@ mod tests {
         queue.push(after("x"), Some("c".into()), asked_by("c"));
         queue.push(Wait::Place, Some("other".into()), asked_by("other"));
         queue.push(after("x"), None, start());
-        queue.making = vec!["c".into(), "other".into(), "c".into()];
+        for root in ["c", "other", "c"] {
+            queue.make(root.into(), &asked_by(root));
+        }
         assert_eq!(
             queue.coming("c"),
             swarm::Coming {
@@ -1953,6 +2043,53 @@ mod tests {
             }
         );
         assert_eq!(queue.coming("nobody"), swarm::Coming::default());
+    }
+
+    #[test]
+    fn a_swarm_lists_its_starts_with_what_each_waits_for() {
+        use swarm::Waits;
+        let mut queue = Queue::default();
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("other".into()), asked_by("other"));
+        queue.push(Wait::Quota, Some("c".into()), asked_by("w1"));
+        queue.push(Wait::Place, Some("c".into()), asked_by("w1"));
+        queue.push(after("x"), Some("c".into()), asked_by("c"));
+        queue.make("c".into(), &asked_by("w1"));
+        let title = |id: &str| (id == "x").then(|| "Billing routes".to_string());
+        // Session `c` lists what it and its worker asked for: the one whose
+        // environment is being made, then the queued in the order they came.
+        let starts = queue.starts(|id| matches!(id, "c" | "w1"), title);
+        let ids: Vec<&str> = starts.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["making-1", "q1", "q3", "q4", "q5"]);
+        assert!(matches!(starts[0].waits, Waits::Environment(_)));
+        let waits: Vec<Waits> = starts[1..].iter().map(|s| s.waits.clone()).collect();
+        assert_eq!(
+            waits,
+            [
+                Waits::Place(1),
+                Waits::Limit,
+                Waits::Place(2),
+                Waits::After("Billing routes".into()),
+            ]
+        );
+        // The worker lists its own, each at its place in the swarm's line.
+        let own = queue.starts(|id| id == "w1", title);
+        let own: Vec<(&str, &Waits)> = own.iter().map(|s| (s.id.as_str(), &s.waits)).collect();
+        assert_eq!(own.len(), 3);
+        assert_eq!(own[2], ("q4", &Waits::Place(2)));
+        // A session that is gone is named by its id.
+        let gone = queue.starts(|id| id == "c", |_| None);
+        assert_eq!(gone[1].waits, Waits::After("x".into()));
+    }
+
+    #[test]
+    fn a_start_is_titled_by_its_name_or_its_prompts_first_line() {
+        let mut req = asked_by("c");
+        assert_eq!(title_of(&req), "");
+        req.args[5] = "\n  Fix the login\nand the logout".into();
+        assert_eq!(title_of(&req), "Fix the login");
+        req.args[3] = "Login".into();
+        assert_eq!(title_of(&req), "Login");
     }
 
     #[test]
@@ -1975,7 +2112,7 @@ mod tests {
         free[2].status = Status::Idle;
         assert_eq!(queue.next_placed(&free, TWO), Some(1));
         // A start whose environment is being made holds the place.
-        queue.making.push("c".into());
+        queue.make("c".into(), &asked_by("c"));
         assert_eq!(queue.next_placed(&free, TWO), Some(3));
         queue.chains.remove(3);
         assert_eq!(queue.next_placed(&free, TWO), None);

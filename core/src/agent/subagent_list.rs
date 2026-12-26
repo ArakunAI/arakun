@@ -4,7 +4,8 @@
 //! subagent started sits under it.
 //!
 //! The Session tab, the bar above a subagent's transcript, the line above
-//! the input and the phone all read this one list.
+//! the input and the phone all read this one list. A swarm's workers are
+//! listed by the same rules (`swarm::facts`), with the starts that wait.
 
 use super::SubagentState;
 use crate::t;
@@ -19,6 +20,9 @@ pub enum Standing {
     NeedsYou,
     Working,
     Failed,
+    /// A worker's start that waits: for a place in its swarm, a limit, or
+    /// another worker. No subagent is ever queued.
+    Queued,
     Stopped,
     Done,
 }
@@ -30,6 +34,7 @@ impl Standing {
             Standing::NeedsYou => t!("subagent-needs-you"),
             Standing::Working => t!("subagent-working"),
             Standing::Failed => t!("subagent-failed"),
+            Standing::Queued => t!("subagent-queued"),
             Standing::Stopped => t!("subagent-stopped"),
             Standing::Done => t!("subagent-done"),
         }
@@ -62,6 +67,16 @@ pub struct Fact {
     pub last_at: Option<u64>,
     /// Its report, or the error it ended with.
     pub said: Option<String>,
+    /// What it waits for before it starts, as its line says it.
+    pub queued: Option<String>,
+}
+
+/// What a list holds, for the words that name them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Subagents,
+    /// The sessions a captain started.
+    Workers,
 }
 
 /// One row of the list.
@@ -113,6 +128,9 @@ pub fn tally_words(t: Tally) -> String {
 }
 
 fn standing(f: &Fact) -> Standing {
+    if f.queued.is_some() {
+        return Standing::Queued;
+    }
     match f.state {
         Some(SubagentState::Running) | None if f.asks.is_some() => Standing::NeedsYou,
         Some(SubagentState::Running) | None => Standing::Working,
@@ -130,7 +148,7 @@ pub fn first_line(text: &str) -> &str {
         .unwrap_or("")
 }
 
-fn says(f: &Fact, standing: Standing, waiting_on: usize, now: u64) -> String {
+fn says(f: &Fact, standing: Standing, waiting_on: usize, kind: Kind, now: u64) -> String {
     let task = || first_line(&f.task).to_string();
     let or_task = |s: &Option<String>| {
         s.as_deref()
@@ -145,9 +163,10 @@ fn says(f: &Fact, standing: Standing, waiting_on: usize, now: u64) -> String {
             }
             _ => t!("subagent-needs-you").to_string(),
         },
-        Standing::Working if waiting_on > 0 => {
-            t!("subagent-says-waiting", count = waiting_on).to_string()
-        }
+        Standing::Working if waiting_on > 0 => match kind {
+            Kind::Subagents => t!("subagent-says-waiting", count = waiting_on).to_string(),
+            Kind::Workers => t!("swarm-row-waiting", count = waiting_on).to_string(),
+        },
         Standing::Working => match f.last_at.map(|at| now.saturating_sub(at)) {
             Some(quiet) if quiet >= QUIET_SECS => {
                 t!("subagent-says-quiet", minutes = quiet / 60).to_string()
@@ -155,6 +174,7 @@ fn says(f: &Fact, standing: Standing, waiting_on: usize, now: u64) -> String {
             _ => or_task(&f.doing),
         },
         Standing::Failed | Standing::Done => or_task(&f.said),
+        Standing::Queued => f.queued.clone().unwrap_or_default(),
         Standing::Stopped => task(),
     }
 }
@@ -162,6 +182,12 @@ fn says(f: &Fact, standing: Standing, waiting_on: usize, now: u64) -> String {
 /// The list: families in the order of [`Standing`], the newest first within
 /// one, each subagent followed by the ones it started.
 pub fn lines(facts: &[Fact], now: u64) -> Vec<Line> {
+    lines_of(facts, Kind::Subagents, now)
+}
+
+/// [`lines`] for a list of `kind`. The queued keep the order they came in:
+/// the first of them starts first.
+pub fn lines_of(facts: &[Fact], kind: Kind, now: u64) -> Vec<Line> {
     let known = |id: &str| facts.iter().any(|f| f.id == id);
     // A host that is gone, or that names itself, leaves it at the top.
     let host_of = |f: &Fact| {
@@ -198,7 +224,7 @@ pub fn lines(facts: &[Fact], now: u64) -> Vec<Line> {
         group: Option<Standing>,
         facts: &[Fact],
         children: &dyn Fn(Option<&str>) -> Vec<usize>,
-        now: u64,
+        (kind, now): (Kind, u64),
         out: &mut Vec<Line>,
     ) {
         if depth > facts.len() {
@@ -209,7 +235,12 @@ pub fn lines(facts: &[Fact], now: u64) -> Vec<Line> {
             .map(|i| (family(i, facts, children, 0), i))
             .collect();
         // Newest first within a standing: the index runs oldest first.
-        ids.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        ids.sort_by(|a, b| {
+            a.0.cmp(&b.0).then(match a.0 {
+                Standing::Queued => a.1.cmp(&b.1),
+                _ => b.1.cmp(&a.1),
+            })
+        });
         for (rank, i) in ids {
             let f = &facts[i];
             let own = standing(f);
@@ -223,7 +254,7 @@ pub fn lines(facts: &[Fact], now: u64) -> Vec<Line> {
                 name: f.name.clone(),
                 standing: own,
                 group: group.unwrap_or(rank),
-                says: says(f, own, waiting_on, now),
+                says: says(f, own, waiting_on, kind, now),
                 secs: f.ended.unwrap_or(now).saturating_sub(f.started),
                 ended: f.ended,
                 depth,
@@ -234,13 +265,21 @@ pub fn lines(facts: &[Fact], now: u64) -> Vec<Line> {
                 Some(group.unwrap_or(rank)),
                 facts,
                 children,
-                now,
+                (kind, now),
                 out,
             );
         }
     }
     let mut out = Vec::with_capacity(facts.len());
-    walk(children(None), 0, None, facts, &children, now, &mut out);
+    walk(
+        children(None),
+        0,
+        None,
+        facts,
+        &children,
+        (kind, now),
+        &mut out,
+    );
     out
 }
 
@@ -290,6 +329,49 @@ mod tests {
                 working: 1
             }
         );
+    }
+
+    #[test]
+    fn the_queued_come_after_the_failed_in_the_order_they_wait() {
+        let queued = |id: &str| Fact {
+            queued: Some(format!("{id} waits")),
+            ..fact(id, SubagentState::Running)
+        };
+        let facts = [
+            fact("stopped", SubagentState::Cancelled),
+            queued("first"),
+            fact("failed", SubagentState::Failed),
+            queued("second"),
+            fact("works", SubagentState::Running),
+        ];
+        let lines = lines_of(&facts, Kind::Workers, 200);
+        assert_eq!(
+            ids(&lines),
+            ["works", "failed", "first", "second", "stopped"]
+        );
+        assert_eq!(lines[2].standing, Standing::Queued);
+        assert_eq!(lines[2].says, "first waits");
+        assert!(!Standing::Queued.is_live());
+        // It counts in the list, and not as working.
+        assert_eq!(
+            tally(&lines),
+            Tally {
+                total: 5,
+                needs_you: 0,
+                working: 1
+            }
+        );
+    }
+
+    #[test]
+    fn a_worker_waits_on_workers_and_a_subagent_on_subagents() {
+        let mut under = fact("under", SubagentState::Running);
+        under.host = Some("host".into());
+        let facts = [fact("host", SubagentState::Running), under];
+        let workers = lines_of(&facts, Kind::Workers, 200);
+        let subagents = lines(&facts, 200);
+        assert_eq!(workers[0].says, "Waiting on 1 worker");
+        assert_eq!(subagents[0].says, "Waiting on 1 subagent");
     }
 
     #[test]

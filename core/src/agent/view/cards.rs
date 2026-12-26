@@ -1239,7 +1239,7 @@ fn wants_short(wants: Wants) -> SharedString {
 
 /// What is asked for, to show in mono under the title: the command, the
 /// address, or the tool's own words. None when the title names the file.
-fn permission_asks(tool: Option<&ToolCall>, title: &str) -> Option<String> {
+pub fn permission_asks(tool: Option<&ToolCall>, title: &str) -> Option<String> {
     let own = |title: &str| {
         let title = title.replace('`', "");
         (!title.trim().is_empty()).then_some(title)

@@ -331,6 +331,9 @@ impl Shell {
                         .child(project.name.clone()),
                 )
             })
+            .when(family.is_none() && self.leads(s), |d| {
+                d.child(Shell::captain_mark("active", &s.id))
+            })
             // An opener's row ends with its folded sessions' toggle.
             .when_some(family.filter(|_| !archive_shown), |d, f| {
                 d.child(self.render_family_toggle("active", &s.id, f, turn, cx))
