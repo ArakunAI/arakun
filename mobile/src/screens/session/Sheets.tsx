@@ -11,6 +11,7 @@ import type { ClientMessage, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { Button, Empty, Group, Loading, Row, Sheet, Text } from "../../ui";
 import { Counts } from "./Entry";
+import { History } from "./History";
 
 /** Which sheet is open. `diffs` are the file's edits in the turn, as [entry, index] pairs; all are shown, in order. */
 export type SheetState = { kind: "changes" } | { kind: "diff"; name: string; diffs: [number, number][] } | { kind: "settings" } | null;
@@ -99,7 +100,13 @@ function ChangesList({ session: s, send, open }: SheetsProps) {
   const theme = useTheme();
   const turns = useTurns(s, send);
   if (!turns) return <Loading what="Reading the changes" />;
-  if (!turns.length) return <Empty icon="checkmark-circle02" title="No files changed" />;
+  if (!turns.length)
+    return (
+      <View style={{ gap: theme.space.xl }}>
+        <Empty icon="checkmark-circle02" title="No files changed" />
+        <History session={s} send={send} />
+      </View>
+    );
   return (
     <View style={{ gap: theme.space.xl }}>
       <Text variant="callout" tone="textSubtle">
@@ -124,6 +131,7 @@ function ChangesList({ session: s, send, open }: SheetsProps) {
           ))}
         </Group>
       ))}
+      <History session={s} send={send} />
     </View>
   );
 }

@@ -649,6 +649,19 @@ restores to it. After an undo a note says what went back and offers to undo that
 section reads an environment on a server too. Checkpoints are turned on and off in
 Settings › General.
 
+On the phone the same history is under the files of a session's **Changes**: a row
+per entry with **Undo**, which asks first. It reads the folder the session works in,
+on this computer or on a server, and it waits while a turn runs there. Restore, sync
+and land are done on the computer. A computer or server with an older Arakun says so
+instead of listing rows.
+
+A server keeps checkpoints for the turns that run on it, in the repository there, and
+answers for its history, undo, authorship, the conflict forecast, sync and land as
+this computer does. In a cloud environment a turn's checkpoint is this git one: its
+files only. The **Checkpoints** of a cloud environment in the Servers tab are another
+thing: each keeps the environment's files under a name, away from the environment,
+to restore or fork from ([Servers](server.md)).
+
 ### Authorship
 
 When a commit is made in an environment, Arakun works out who wrote each line it adds

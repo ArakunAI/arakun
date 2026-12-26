@@ -309,11 +309,21 @@ side. The notes were not tuned with `bench` agent runs.
 
 `feat(phone): show an environment's history and undo from the phone` · ARAKUN-1585
 
-1. **Server:** the daemon takes checkpoints for its turns (part 1 already runs there)
-   and answers the new `Call`s; a test per call over `ClientMsg::Git`.
-2. **Cloud:** `docs/cloud` says a turn's checkpoint and the disk's checkpoint apart.
-3. **Phone** (`mobile/`, with its AGENTS.md): a History list in the session's
-   Changes screen, Undo with its confirmation; the rebuilt `mobile/dist`.
+As built:
+
+1. **Server:** the daemon runs any `Call` in a folder of its own, so it answers the
+   new ones as they are; `core/src/phone/mod.rs` tests that each reads as a device
+   sends it over `ClientMsg::Git`. Its turns take checkpoints since part 1.
+2. **This computer answers a phone** (`Shell::phone_git`) for `History` and `Undo` in
+   one of its own environments; every other call is still refused there.
+3. **Cloud:** `docs/features.md` and the glossary say a turn's checkpoint and the
+   named checkpoint of the Servers tab apart.
+4. **Phone** (`mobile/`): `src/lib/history.ts` (a row's words, how an undo ended),
+   `History` in the model and the link (`history` and `undo` become numbered git
+   calls), `src/screens/session/History.tsx` under the files in the Changes sheet and
+   panel, Undo after a question; the rebuilt `mobile/dist`.
+
+Not built: the history on the watch, and a diff of an entry on the phone.
 
 ## After these parts
 
