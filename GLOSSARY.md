@@ -81,7 +81,8 @@ _Avoid_: suspend, pause, shut down
 **Checkpoint**:
 The files of an **environment** at one moment, kept to go back to. Arakun makes one
 when a **turn** starts and when it ends; a person or an agent can make one with a
-name. A **cloud environment**'s checkpoint keeps the rest of its disk too.
+name. A **cloud environment** has those too, and besides them the checkpoints of its
+Servers tab, which keep its files under a name to restore or fork from.
 _Avoid_: snapshot, backup, save point
 
 **History** (of an environment):

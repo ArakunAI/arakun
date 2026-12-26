@@ -2803,6 +2803,57 @@ mod tests {
     }
 
     #[test]
+    fn the_version_control_calls_read_as_a_device_sends_them() {
+        use crate::git_call::Call;
+        let read = |call: serde_json::Value| {
+            let sent =
+                serde_json::json!({ "type": "git", "ref": 3, "place": "/w/fix", "call": call });
+            match serde_json::from_value::<ClientMsg>(sent).unwrap() {
+                ClientMsg::Git { call, .. } => call,
+                other => panic!("{other:?}"),
+            }
+        };
+        // As the phone writes the two it sends.
+        assert_eq!(
+            read(serde_json::json!({ "op": "history", "limit": 30 })),
+            Call::History { limit: 30 }
+        );
+        assert_eq!(
+            read(serde_json::json!({ "op": "undo", "n": 4 })),
+            Call::Undo { n: 4 }
+        );
+        // And the rest, as the app writes them to a server.
+        let calls = [
+            Call::EntryDiff { n: 4, limit: None },
+            Call::Restore { n: 4 },
+            Call::Blame {
+                path: "src/a.rs".into(),
+            },
+            Call::Conflicts,
+            Call::Sync {
+                onto: None,
+                merge: false,
+                start: false,
+            },
+            Call::Land {
+                names: vec!["worker".into()],
+            },
+        ];
+        for call in calls {
+            assert_eq!(read(serde_json::to_value(&call).unwrap()), call);
+        }
+        // A sync says only what differs from the usual.
+        assert_eq!(
+            read(serde_json::json!({ "op": "sync" })),
+            Call::Sync {
+                onto: None,
+                merge: false,
+                start: false,
+            }
+        );
+    }
+
+    #[test]
     fn a_rewind_asks_for_its_plan_unless_confirmed() {
         let read = |json: &str| serde_json::from_str::<ClientMsg>(json).unwrap();
         assert_eq!(

@@ -144,6 +144,8 @@ export type ServerMessage =
   | { type: "unsent"; id: string; sent: string; message: string }
   /** Page `name` of folder `place`'s artifacts/ as one file, or why not. */
   | { type: "artifact_page"; place: string; name: string; id?: number; title?: string; html?: string; error?: string }
+  /** The answer to git call `ref`: what it gave, or why not. */
+  | { type: "git"; ref: number; ok?: unknown; error?: string; timed_out?: boolean }
   /** `id` is the session it is about, when the computer says. */
   | { type: "error"; message: string; id?: string };
 
@@ -157,6 +159,53 @@ export interface ArtifactPage {
   html?: string;
   error?: string;
 }
+
+/** One entry of an environment's history, as the computer keeps it (`arakun vcs log --json`). */
+export interface HistoryEntry {
+  n: number;
+  /** Unix seconds. */
+  at: number;
+  kind: "turn" | "git" | "edit" | "restore" | "undo" | "sync" | "land" | "named" | string;
+  session?: string;
+  turn?: number;
+  agent?: string;
+  model?: string;
+  before?: { head?: string; branch?: string };
+  after?: { head?: string; branch?: string };
+  commits?: string[];
+  files?: number;
+  name?: string;
+  undoes?: number;
+}
+
+/** A page of the history, newest first. `off`: checkpoints are turned off on the computer. */
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  turns_open: number;
+  off: boolean;
+}
+
+/** How an undo ended. `refused` is why nothing was put back, as the computer names it. */
+export interface PutBack {
+  refused?: string | Record<string, unknown> | null;
+  entry?: number | null;
+  files: number;
+  skipped: number;
+  head?: string | null;
+  pushed: boolean;
+}
+
+/** The history of the open session's folder: asked for as git call `ask`, and the undo asked for last. */
+export interface History {
+  place: string;
+  ask: number;
+  page?: HistoryPage;
+  error?: string;
+  undo?: { ask: number; n: number; done?: PutBack; error?: string };
+}
+
+/** Said when the computer does not answer for its history yet. */
+export const HISTORY_TOO_OLD = "Update Arakun on the computer to see the history here.";
 
 /** Said when the computer does not know `artifact_page` yet. */
 export const ARTIFACT_TOO_OLD = "Update Arakun on the computer to open artifacts here.";
@@ -200,6 +249,8 @@ export interface LinkState {
   changes: unknown[] | null;
   /** Diffs asked for, by `${entry}:${index}`. */
   diffs: Record<string, DiffMessage>;
+  /** The history of the open session's folder, once asked for. */
+  history: History | null;
   settings: Setting[] | null;
   /** The last answer about a New session form's choices; the form checks env and agent. */
   options: OptionsMessage | null;
@@ -252,7 +303,18 @@ export function emptyLink(): LinkState {
 }
 
 function sessionParts() {
-  return { commands: [], files: null, artifact: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, settings: null };
+  return { commands: [], files: null, artifact: null, subagents: [] as Subagent[], subagent: null, changes: null, diffs: {}, history: null, settings: null };
+}
+
+/** The history of folder `place` asked for as git call `ask`. What was read before stays on screen until the answer comes. */
+export function askHistory(s: LinkState, place: string, ask: number): LinkState {
+  const old = s.history?.place === place ? s.history : null;
+  return { ...s, history: { place, ask, page: old?.page, undo: old?.undo } };
+}
+
+/** Entry `n` of the history on screen asked to be taken back, as git call `ask`. */
+export function askUndo(s: LinkState, n: number, ask: number): LinkState {
+  return s.history ? { ...s, history: { ...s.history, undo: { ask, n } } } : s;
 }
 
 /** Page `name` of folder `place`'s artifacts/ asked for as ask `id`: loading until the computer sends it. */
@@ -409,6 +471,18 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       return forOpen(s, msg) ? { ...s, changes: msg.turns } : s;
     case "diff":
       return forOpen(s, msg) ? { ...s, diffs: { ...s.diffs, [`${msg.entry}:${msg.index}`]: msg } } : s;
+    case "git": {
+      const h = s.history;
+      if (!h) return s;
+      const failed = typeof msg.error === "string";
+      if (msg.ref === h.ask) {
+        return { ...s, history: failed ? { ...h, error: msg.error } : { ...h, page: msg.ok as HistoryPage, error: undefined } };
+      }
+      if (h.undo && msg.ref === h.undo.ask) {
+        return { ...s, history: { ...h, undo: failed ? { ...h.undo, error: msg.error } : { ...h.undo, done: msg.ok as PutBack } } };
+      }
+      return s;
+    }
     case "settings":
       return forOpen(s, msg) ? { ...s, settings: msg.settings } : s;
     case "options":
@@ -420,6 +494,10 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       // An older computer refuses the ask for an artifact by name.
       if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {
         return { ...s, artifact: { ...s.artifact, error: ARTIFACT_TOO_OLD } };
+      }
+      // An older server refuses the history's call by its name, without the call's number.
+      if (s.history && !s.history.page && /^bad message: unknown variant `(history|undo)`/.test(msg.message)) {
+        return { ...s, history: { ...s.history, error: HISTORY_TOO_OLD } };
       }
       return s;
     case "pong":

@@ -3,7 +3,7 @@
  */
 import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { Dimensions, Text } from "react-native";
+import { Alert, Dimensions, Text } from "react-native";
 
 import { setActiveLink } from "../../lib/api";
 import { LinkContext } from "../../lib/link";
@@ -161,6 +161,52 @@ describe("the changes", () => {
     await act(async () => link.set({ changes: [] }));
     await later();
     expect(screen.getByText("No files changed")).toBeTruthy();
+  });
+});
+
+describe("the history under the changes", () => {
+  const page = {
+    entries: [
+      { n: 2, at: 0, kind: "git", commits: ["abc"], files: 1 },
+      { n: 1, at: 0, kind: "turn", turn: 3, agent: "claude", files: 2 },
+    ],
+    turns_open: 0,
+    off: false,
+  };
+
+  it("lists the entries and asks before it takes one back", async () => {
+    const asked = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const link = heldLink({ session: session({ changes: { files: 1, added: 1, removed: 0 } }) });
+    await show(link);
+    await press("1 file changed");
+    // Asked for once the changes are in, under which it shows.
+    await act(async () => link.set({ changes: [] }));
+    expect(link.sent).toContainEqual({ type: "history", place: "p" });
+    await act(async () => link.set({ history: { place: "p", ask: 1, page } }));
+    expect(screen.getByRole("header", { name: "History" })).toBeTruthy();
+    expect(screen.getByText("Turn 3 · 2 files")).toBeTruthy();
+    await press("Undo: 1 commit");
+    // Nothing is sent until the question is answered.
+    expect(link.sent.filter((m) => typeOf(m) === "undo")).toEqual([]);
+    const buttons = asked.mock.calls[0][2] ?? [];
+    await act(async () => buttons.find((b) => b.text === "Undo")?.onPress?.());
+    expect(link.sent).toContainEqual({ type: "undo", n: 2 });
+    await act(async () => link.set({ history: { place: "p", ask: 1, page, undo: { ask: 2, n: 2, done: { files: 1, skipped: 0, pushed: false } } } }));
+    expect(screen.getByText("Undone: 1 file put back")).toBeTruthy();
+    // The rows are read again after it.
+    expect(link.sent.filter((m) => typeOf(m) === "history")).toHaveLength(2);
+    asked.mockRestore();
+  });
+
+  it("waits while a turn runs, and says why an older computer shows none", async () => {
+    const link = heldLink({ session: session({ changes: { files: 1, added: 1, removed: 0 } }) });
+    await show(link);
+    await press("1 file changed");
+    await act(async () => link.set({ changes: [], history: { place: "p", ask: 1, page: { ...page, turns_open: 1 } } }));
+    expect(screen.getByText("A turn is running there. Undo when it ends.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Undo: 1 commit" }).props.accessibilityState.disabled).toBe(true);
+    await act(async () => link.set({ history: { place: "p", ask: 1, error: "Update Arakun on the computer to see the history here." } }));
+    expect(screen.getByText("The history could not be read")).toBeTruthy();
   });
 });
 

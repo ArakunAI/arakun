@@ -9,6 +9,7 @@ import { useTheme } from "../../theme";
 import { Empty, IconButton, Loading, Text, useFinePointer, type PressState } from "../../ui";
 import { useSide } from "../pane";
 import { Counts } from "./Entry";
+import { History } from "./History";
 import { DiffList, dirOf, turnLabel, useTurns, type Turn } from "./Sheets";
 
 export const PANEL_WIDTH = 460;
@@ -109,7 +110,10 @@ export function ChangesPanel({ session: s, send, onClose, focus }: ChangesPanelP
       {!turns ? (
         <Loading what="Reading the changes" />
       ) : !files.length ? (
-        <Empty icon="checkmark-circle02" title="No files changed" />
+        <ScrollView contentContainerStyle={{ padding: theme.space.md, gap: theme.space.xl }}>
+          <Empty icon="checkmark-circle02" title="No files changed" />
+          <History session={s} send={send} />
+        </ScrollView>
       ) : (
         <>
           <ScrollView style={styles.files} contentContainerStyle={{ padding: theme.space.md, gap: theme.space.xxs }}>
@@ -126,6 +130,9 @@ export function ChangesPanel({ session: s, send, onClose, focus }: ChangesPanelP
                 ))}
               </View>
             ))}
+            <View style={{ paddingTop: theme.space.md }}>
+              <History session={s} send={send} />
+            </View>
           </ScrollView>
           <ScrollView
             key={shown?.key}

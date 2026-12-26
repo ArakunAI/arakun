@@ -20,6 +20,8 @@ import {
   tookMe,
   watchSubagent,
   askArtifact,
+  askHistory,
+  askUndo,
   refusedOpen,
 } from "./model";
 import { openSealed, type SealedLink } from "./sealed";
@@ -32,6 +34,8 @@ export type { LinkEvent, LinkState } from "./model";
 // can leave it looking open for minutes, and closing it can take as long, so
 // the page lets go of it and tries again at once.
 export const LOCAL_PING_MS = 15_000;
+/** How many entries of an environment's history the phone asks for. */
+export const HISTORY_PAGE = 30;
 export const LOCAL_SILENT_MS = 40_000;
 export const LOCAL_OPEN_MS = 15_000;
 const RETRY_FIRST_MS = 500;
@@ -133,6 +137,8 @@ export function createLink(opts: LinkOptions): Link {
   let ended = false;
   // The number of the last artifact page asked for.
   let artifactAsks = 0;
+  // The number of the last git call, which its answer carries back.
+  let gitAsks = 0;
   // A session started while the computer was away, sent once it is back.
   let heldStart: ClientMessage | null = null;
   // The service said there is nothing to wake: a computer of the person's own.
@@ -436,6 +442,18 @@ export function createLink(opts: LinkOptions): Link {
         const id = ++artifactAsks;
         set(askArtifact(state, msg.place, msg.name, id));
         raw({ ...msg, id });
+        return;
+      } else if (msg.type === "history" && typeof msg.place === "string") {
+        // The screen asks by folder; the computer answers a numbered git call.
+        const ref = ++gitAsks;
+        set(askHistory(state, msg.place, ref));
+        raw({ type: "git", ref, place: msg.place, call: { op: "history", limit: HISTORY_PAGE } });
+        return;
+      } else if (msg.type === "undo" && typeof msg.n === "number" && state.history) {
+        const ref = ++gitAsks;
+        const place = state.history.place;
+        set(askUndo(state, msg.n, ref));
+        raw({ type: "git", ref, place, call: { op: "undo", n: msg.n } });
         return;
       }
       raw(msg);

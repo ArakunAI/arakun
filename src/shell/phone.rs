@@ -1860,12 +1860,11 @@ impl Shell {
                 // l10n: to the phone, which shows it as is
                 wire::error("settle or delete this computer's environments in Arakun itself"),
             ),
-            // Answered with its `ref`, so whoever waits on it stops waiting.
-            ClientMsg::Git { reference, .. } => {
-                let why = anyhow::anyhow!("commit this computer's changes in Arakun itself");
-                let reply = crate::git_call::reply(reference, Err(why));
-                self.phone_send(client, reply.to_string());
-            }
+            ClientMsg::Git {
+                reference,
+                place,
+                call,
+            } => self.phone_git(client, reference, place, call, cx),
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }
@@ -1951,6 +1950,50 @@ impl Shell {
         self.phone
             .as_ref()
             .is_some_and(|link| link.watching.get(&client).is_some_and(|w| w == pid))
+    }
+
+    /// A phone reads the history of one of this computer's environments and
+    /// takes an entry back. The rest of git is done in the window. Always
+    /// answered with its `ref`, so whoever waits on it stops waiting.
+    fn phone_git(
+        &mut self,
+        client: ClientId,
+        reference: u64,
+        place: String,
+        call: crate::git_call::Call,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::git_call::Call;
+        let dir = PathBuf::from(place);
+        let refuse = |this: &Self, why: &str| {
+            let reply = crate::git_call::reply(reference, Err(anyhow::anyhow!("{why}")));
+            this.phone_send(client, reply.to_string());
+        };
+        let undo = matches!(call, Call::Undo { .. });
+        if !undo && !matches!(call, Call::History { .. }) {
+            // l10n: to the phone, which shows it as is
+            return refuse(self, "commit this computer's changes in Arakun itself");
+        }
+        if self.find_env(&dir).is_none_or(|e| e.remote.is_some()) {
+            // l10n: to the phone, which shows it as is
+            return refuse(self, "that folder is not one of this computer's");
+        }
+        cx.spawn(async move |this, cx| {
+            let run = dir.clone();
+            let done = cx
+                .background_spawn(crate::guard::task(async move { call.run(&run) }))
+                .await;
+            let reply = crate::git_call::reply(reference, done);
+            let _ = this.update(cx, |this, cx| {
+                this.phone_send(client, reply.to_string());
+                if undo {
+                    // The files changed under the window's tabs and lists.
+                    this.refresh_status(&dir, cx);
+                    this.refresh_history(cx);
+                }
+            });
+        })
+        .detach();
     }
 
     pub(super) fn phone_send(&self, client: ClientId, text: String) {
