@@ -3,14 +3,31 @@
 //! what it did comes in as a turn.
 
 use super::*;
+use crate::agent::LiveWork;
+use crate::agent::subagent_list::Standing;
+use crate::ui::motion;
+
+/// How many names the line shows before it counts the rest.
+const SHOWN: usize = 3;
 
 impl ThreadView {
     pub(super) fn render_live_work(&self, cx: &Context<Self>) -> Option<AnyElement> {
         let t = self.thread.read(cx);
-        let work = t.live_work();
+        let mut work = t.live_work();
         if work.is_empty() {
             return None;
         }
+        // The one that waits for an answer comes first, and says so.
+        let needs_you: Vec<String> = t
+            .subagent_lines(cx)
+            .into_iter()
+            .filter(|l| l.standing == Standing::NeedsYou)
+            .map(|l| l.id)
+            .collect();
+        let waits = |w: &LiveWork| w.subagent.as_ref().is_some_and(|id| needs_you.contains(id));
+        work.sort_by_key(|w| !waits(w));
+        // Names cut to a few letters each say nothing: the rest is a count.
+        let more = work.len().saturating_sub(SHOWN);
         // Left running once the turn was handed back: it can be seen and stopped.
         let background = !t.is_busy() && t.running_subagents() > 0;
         let now = crate::agent::rpc::unix_now();
@@ -53,8 +70,11 @@ impl ThreadView {
                         .overflow_hidden()
                         .ty(Type::Caption)
                         .text_color(theme::text_subtle())
-                        .children(work.iter().map(|w| {
-                            div()
+                        .children(work.iter().take(SHOWN).enumerate().map(|(i, w)| {
+                            let name = shown_name(&w.name);
+                            let asks = waits(w);
+                            let item = div()
+                                .id(("live-work-item", i))
                                 .flex()
                                 .flex_shrink(1.)
                                 .min_w_0()
@@ -62,8 +82,20 @@ impl ThreadView {
                                 .gap(crate::ui::sp(6.))
                                 // Work that may never end holds still and asks
                                 // for no redraws: its time would go stale.
-                                .child(crate::ui::working_ring(self.active && !w.open_ended))
-                                .child(div().min_w_0().truncate().child(shown_name(&w.name)))
+                                .child(if asks {
+                                    needs_you_dot()
+                                } else {
+                                    crate::ui::working_ring(self.active && !w.open_ended)
+                                })
+                                .child(div().min_w_0().truncate().child(name.clone()))
+                                .when(asks, |d| {
+                                    d.child(
+                                        div()
+                                            .flex_none()
+                                            .text_color(theme::needs_you())
+                                            .child(t!("agent-view-live-work-needs-you")),
+                                    )
+                                })
                                 .when(!w.open_ended, |d| {
                                     d.child(
                                         div()
@@ -71,8 +103,46 @@ impl ThreadView {
                                             .text_color(theme::text_faint())
                                             .child(fmt_waited(now.saturating_sub(w.started))),
                                     )
-                                })
+                                });
+                            // A background command has no transcript to open.
+                            let Some(id) = w.subagent.clone() else {
+                                return item.into_any_element();
+                            };
+                            let key = SharedString::from(format!("live-work-in-{id}"));
+                            let item = crate::ui::focusable(crate::ui::labelled(
+                                item,
+                                gpui::Role::Button,
+                                t!("agent-view-live-work-open", name = name),
+                            ))
+                            .rounded(crate::ui::rad(8.))
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(theme::content()))
+                            // action: none, opens one of this chat's own subagents.
+                            .on_click(cx.listener(
+                                move |_, _, _, cx| {
+                                    cx.emit(ThreadViewEvent::OpenSubagent(Some(id.clone())))
+                                },
+                            ));
+                            motion::fade_in(item, key, motion::FAST).into_any_element()
                         }))
+                        .when(more > 0, |d| {
+                            d.child(
+                                crate::ui::focusable(crate::ui::labelled(
+                                    div().id("live-work-more"),
+                                    gpui::Role::Button,
+                                    t!("agent-view-live-work-more", count = more),
+                                ))
+                                .flex_none()
+                                .rounded(crate::ui::rad(8.))
+                                .cursor_pointer()
+                                .hover(|s| s.text_color(theme::content()))
+                                .child(t!("agent-view-live-work-more", count = more))
+                                // action: none, opens this chat's own subagents.
+                                .on_click(cx.listener(
+                                    |_, _, _, cx| cx.emit(ThreadViewEvent::OpenSubagent(None)),
+                                )),
+                            )
+                        })
                         .when(background, |d| {
                             d.child(div().flex_1())
                                 .child(
@@ -116,4 +186,16 @@ fn shown_name(name: &str) -> String {
     } else {
         crate::redact::chat_text(name).0.into_owned()
     }
+}
+
+/// The needs-you mark: a still dot in `status.needs-you`.
+fn needs_you_dot() -> AnyElement {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .size(px(10.))
+        .child(div().size(px(7.)).rounded_full().bg(theme::needs_you()))
+        .into_any_element()
 }

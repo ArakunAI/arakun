@@ -864,6 +864,18 @@
   "@agent-view-live-work": {
     "description": "Chat › above the composer: what screen readers say of the line of subagents and background commands that still run. {names} is their names, comma-separated."
   },
+  "agent-view-live-work-needs-you": "needs you",
+  "@agent-view-live-work-needs-you": {
+    "description": "Chat › above the composer: after the name of a subagent that waits for an answer, in lower case as it continues the name."
+  },
+  "agent-view-live-work-open": "Open {name}",
+  "@agent-view-live-work-open": {
+    "description": "Chat › above the composer: the name screen readers hear for a running subagent's name, which opens its transcript. {name} is the subagent's name."
+  },
+  "agent-view-live-work-more": "{count, plural, one {# more} other {# more}}",
+  "@agent-view-live-work-more": {
+    "description": "Chat › above the composer: after three names, how many more subagents and background commands run. Opens the list."
+  },
   "agent-view-live-work-unnamed": "Background work",
   "@agent-view-live-work-unnamed": {
     "description": "Chat › above the composer: the name of a subagent or background command the agent gave no name, in the line of what still runs."
