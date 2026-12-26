@@ -106,6 +106,7 @@ files! {
     own file FRECENCY = "palette-frecency.json", "What the palette ranks first";
     own file VOICE = "voice.json", "Voice settings";
     own file PHONE = "phone.json", "The Phone tab's settings and pairings (the private keys are in the keyring)";
+    own file KEYCHAIN = "keychain.json", "The last copy of your keychain, sealed, for when there is no connection (the keys to it are in the keyring)";
     own file SERVERS = "servers.json", "Servers the app is paired with or reaches through your account (Computers tab)";
     own file SERVERS_INBOX = "servers-inbox.json", "What each paired server listed last";
     own folder SERVER_ARTIFACTS = "server-artifacts", "Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab";

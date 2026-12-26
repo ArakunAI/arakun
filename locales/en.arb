@@ -21604,6 +21604,106 @@
   "@usage-hours-ago": {
     "description": "Usage tab: when the limits were read, in hours. Follows \"Read\", as in \"Read 2h ago\"; h is short for hours."
   },
+  "keychain-name-empty": "Give it a name.",
+  "@keychain-name-empty": {
+    "description": "Settings › Keychain, saving a secret: an error when its name is empty."
+  },
+  "keychain-name-too-long": "A name is one line of at most {max} characters.",
+  "@keychain-name-too-long": {
+    "description": "Settings › Keychain, saving a secret: an error when its name is too long. {max} is a number."
+  },
+  "keychain-name-taken": "The keychain already has a secret named {name}.",
+  "@keychain-name-taken": {
+    "description": "Settings › Keychain, saving a secret: an error when another secret has the same name."
+  },
+  "keychain-variable": "{variable} is not a variable name. Use capital letters, digits and _, such as STRIPE_API_KEY.",
+  "@keychain-variable": {
+    "description": "Settings › Keychain, saving a secret: an error for the environment variable's name. {variable} is what the person typed."
+  },
+  "keychain-variable-reserved": "{variable} changes how programs run, so a secret cannot use it.",
+  "@keychain-variable-reserved": {
+    "description": "Settings › Keychain, saving a secret: an error when the environment variable is one such as PATH."
+  },
+  "keychain-variable-taken": "{name} already uses {variable} in the same cloud environments.",
+  "@keychain-variable-taken": {
+    "description": "Settings › Keychain, saving a secret: an error when two secrets would have the same environment variable. {name} is the other secret, {variable} the variable."
+  },
+  "keychain-no-hosts": "Add a host the secret may be sent to.",
+  "@keychain-no-hosts": {
+    "description": "Settings › Keychain, saving a secret: an error when it has no hosts. A host is a name such as api.stripe.com."
+  },
+  "keychain-too-many-hosts": "A secret has at most {max} hosts.",
+  "@keychain-too-many-hosts": {
+    "description": "Settings › Keychain, saving a secret: an error when it has too many hosts. {max} is a number."
+  },
+  "keychain-host": "{host} is not a host. Use a name such as api.stripe.com or *.example.com.",
+  "@keychain-host": {
+    "description": "Settings › Keychain, saving a secret: an error for one host. {host} is what the person typed."
+  },
+  "keychain-host-reserved": "A secret cannot be sent to {host}. Cloud environments sign in to GitHub and Arakun by themselves.",
+  "@keychain-host-reserved": {
+    "description": "Settings › Keychain, saving a secret: an error when a host is GitHub's or Arakun's own."
+  },
+  "keychain-value-empty": "Enter the secret.",
+  "@keychain-value-empty": {
+    "description": "Settings › Keychain, saving a secret: an error when its value is empty."
+  },
+  "keychain-value-too-long": "A secret is at most {kilobytes} KB.",
+  "@keychain-value-too-long": {
+    "description": "Settings › Keychain, saving a secret: an error when its value is too long. {kilobytes} is a number."
+  },
+  "keychain-value-one-line": "A secret is one line of letters, digits and signs.",
+  "@keychain-value-one-line": {
+    "description": "Settings › Keychain, saving a secret: an error when its value has line breaks or other characters a web request cannot carry."
+  },
+  "keychain-plan-sign-in": "The keychain takes no Claude plan sign-in: Anthropic does not let other apps store one. Use an API key, or sign in to Claude Code in the cloud environment.",
+  "@keychain-plan-sign-in": {
+    "description": "Settings › Keychain, saving a secret: an error when it is the sign-in token of a Claude subscription."
+  },
+  "keychain-full": "The keychain is full. It holds {max} secrets and 256 KB. Delete one first.",
+  "@keychain-full": {
+    "description": "Settings › Keychain, saving a secret: an error when nothing more fits. {max} is a number."
+  },
+  "keychain-keyring": "This computer's keyring did not answer: {error}.",
+  "@keychain-keyring": {
+    "description": "An error when the system's password store could not be read, so the keychain cannot be opened. {error} is the system's message."
+  },
+  "keychain-local-unreadable": "the keychain's entry in it cannot be read",
+  "@keychain-local-unreadable": {
+    "description": "Fills {error} in keychain-keyring: the entry in the system's password store is damaged."
+  },
+  "keychain-not-open": "This device cannot open the keychain yet.",
+  "@keychain-not-open": {
+    "description": "An error when something needs the keychain on a device that is not approved."
+  },
+  "keychain-exists": "Your account already has a keychain. Another device made one just now.",
+  "@keychain-exists": {
+    "description": "Settings › Keychain, Make a keychain: an error when another device was first."
+  },
+  "keychain-older": "The server sent an older keychain than this device has seen. Try again in a minute. If it stays, write to us.",
+  "@keychain-older": {
+    "description": "An error when the keychain the server sent is older than the last one, which a delay can cause for a moment."
+  },
+  "keychain-unreadable": "The keychain does not open with this device's key.",
+  "@keychain-unreadable": {
+    "description": "An error when the sealed keychain or its key cannot be decrypted."
+  },
+  "keychain-wrong-code": "That code does not open the keychain. Check each group, and use the newest code.",
+  "@keychain-wrong-code": {
+    "description": "Settings › Keychain, Use the recovery code: an error when the code is wrong. A new code is made each time a device is removed."
+  },
+  "keychain-busy": "Another device changed the keychain at the same time. Try again.",
+  "@keychain-busy": {
+    "description": "An error when a save lost to other devices several times."
+  },
+  "keychain-not-asking": "That device no longer asks to join.",
+  "@keychain-not-asking": {
+    "description": "Settings › Keychain, approving a device: an error when the request is gone."
+  },
+  "keychain-itself": "Remove this device from another approved device.",
+  "@keychain-itself": {
+    "description": "Settings › Keychain: an error when a person tries to remove the device they are on."
+  },
   "cloud-url-env-not-https": "{name} must start with https:// (http:// only for localhost).",
   "@cloud-url-env-not-https": {
     "description": "Settings › Account: the Arakun account server's address set in an environment variable is not https. {name} is the variable's name; keep https://, http:// and localhost."

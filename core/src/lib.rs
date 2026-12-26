@@ -31,6 +31,7 @@ pub mod housekeep;
 pub mod image_viewer;
 pub mod input;
 pub mod island;
+pub mod keychain;
 pub mod l10n;
 pub mod linear;
 pub mod logos;

@@ -1156,6 +1156,81 @@ pub struct CloudHosts {
     pub hosts: Option<Vec<String>>,
 }
 
+/// The account's keychain, still sealed ([`crate::keychain`]).
+pub fn keychain(base: &str, session: &str) -> Result<crate::keychain::Answer, Error> {
+    get(base, session, "/keychain", LIST_LIMIT)
+}
+
+/// False when it was not made on the newest keychain, or names a device that
+/// no longer asks to join.
+pub fn save_keychain(
+    base: &str,
+    session: &str,
+    save: &crate::keychain::Save,
+) -> Result<bool, Error> {
+    let body = serde_json::to_value(save).map_err(|_| unreadable())?;
+    let (status, answer) = send(
+        base,
+        "PUT",
+        "/keychain",
+        Some(session),
+        Some(body),
+        SMALL_LIMIT,
+    )?;
+    match status {
+        200..=299 => Ok(true),
+        409 => Ok(false),
+        _ => Err(refusal(status, &answer)),
+    }
+}
+
+pub fn delete_keychain(base: &str, session: &str) -> Result<(), Error> {
+    let (status, body) = send(
+        base,
+        "DELETE",
+        "/keychain",
+        Some(session),
+        None,
+        SMALL_LIMIT,
+    )?;
+    match status {
+        200..=299 => Ok(()),
+        _ => Err(refusal(status, &body)),
+    }
+}
+
+pub fn join_keychain(
+    base: &str,
+    session: &str,
+    sig_pub: &str,
+    enc_pub: &str,
+    name: &str,
+) -> Result<(), Error> {
+    let body = serde_json::json!({ "sig_pub": sig_pub, "enc_pub": enc_pub, "name": name });
+    let (status, answer) = send(
+        base,
+        "POST",
+        "/keychain/devices",
+        Some(session),
+        Some(body),
+        SMALL_LIMIT,
+    )?;
+    match status {
+        200..=299 => Ok(()),
+        _ => Err(refusal(status, &answer)),
+    }
+}
+
+/// Takes back a request to join. One that is gone already is fine.
+pub fn withdraw_keychain_device(base: &str, session: &str, id: &str) -> Result<(), Error> {
+    let path = format!("/keychain/devices/{}", path_part(id)?);
+    let (status, body) = send(base, "DELETE", &path, Some(session), None, SMALL_LIMIT)?;
+    match status {
+        200..=299 | 404 => Ok(()),
+        _ => Err(refusal(status, &body)),
+    }
+}
+
 fn machine_path(label: &str, rest: &str) -> Result<String, Error> {
     Ok(format!("/cloud/machines/{}/{rest}", path_part(label)?))
 }

@@ -1,0 +1,32 @@
+{
+  "note": "Written by core/src/keychain/crypto.rs; every key in it was made for it.",
+  "account": 7,
+  "keychain": "00112233445566778899aabbccddeeff",
+  "generation": 3,
+  "revision": 5,
+  "key": "Lqgrcu-hkQF-5CRKmcRx4xSqpOpQuVTr4wFt_lhJD2k",
+  "from": {
+    "id": "31bf35d90c120b89a8ba275f8b4dab4a",
+    "sig_pub": "BCj5wPLbmGr5y_W_vF0_d5FqLBZdGOY8z18fCW_-J-zOpk8zD2czICij2bUU-GoYklxpSN3cpgMcEZ1_4wFD3zc",
+    "enc_pub": "BK7R87o6ZXewFoaiCDC1o2kFsBdFRUFSNvnvxdPNd6t1DhqBrlGOoWlPWVeHHUIKnoVg5PCoWgVxnWP9-0SyEw8"
+  },
+  "to": {
+    "id": "1f8e03165388af56aa15359cedf4c8da",
+    "sig_pub": "BNsyOwiz0GpiJpjNs_uTIsjnonLvGx5_8Uc3-okf14Uf7cTyF1qAJcE3Re3vwNM9URW0t5Tgic1946iRcy7rRZo",
+    "enc_pub": "BPHl2V4MkzC2Kv8LZ1O5MqU7ATIxTi1itBWDbXAkcRLfDXh46R1zCO_wqSLP_TRb0ifzurrBbt9zqKVBbrsI658"
+  },
+  "to_enc": "VDy3wxL0bbkPQAdqgMsna0I8mVCYEVVmqZf3rE0tO3Q",
+  "envelope": "AQARIjNEVWZ3iJmqu8zd7v8xvzXZDBILiai6J1-LTatKBBMwUESz6cqz-okPSKPtB9vmSRCh2WTYC4AZAUyKWGMQxuUPyakHGgrzvw0FxbyohVjezh3XlkG4u3OVzN8GPL_FXiVIShxVgspUpORdHyZiWgA53Kks2PFTnQ-C44gaAN7Hvns6M4XU7mH2DjpebrX_yKDfryl6PEl-cb8pB2mooIb_ZUGfxNCzjcXwwPDWJAP1AJR0ArDpeN7Jk0byHLM2tsZ_Mk4mEfNv2SLn2FPcG7uoeN-ByxhhCVlh",
+  "plain": "{\"secrets\":[],\"devices\":[],\"environments\":[\"lumen\"]}",
+  "sealed": "AUm-X0gX4hYPs8jC6l6AaSsWWdvfquXh_dMomCCcCLgeWy8elAxuzf5xBihVyqJRdctfx6CT5c4bB0mWqjKiZlARrPvnFgODFzSUUz38Ulw5",
+  "code": "BPKA 41QM F1JC Q4KA 5PFT 17AW 13VK BDBC",
+  "recovery": "AQARIjNEVWZ3iJmqu8zd7v8J0FKqBEV93Wne_MM_m1wIXwW4A6f5-BR0vmI8MFnyQjTLXZWib8VSLHuX0Iwh2EX-GHHPFFQ-Ft0fQqc",
+  "numbers": [
+    "75589",
+    "54781",
+    "95805",
+    "77747",
+    "54110",
+    "95301"
+  ]
+}
