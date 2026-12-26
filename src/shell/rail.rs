@@ -52,6 +52,9 @@ pub(super) struct Rail {
     pub families: std::collections::HashMap<SharedString, super::family::Family>,
     /// The openers' rows whose folded sessions show under them.
     pub family_open: std::collections::HashSet<SharedString>,
+    /// The sessions that have a worker in the list: each is a captain, told
+    /// to lead or not (`Shell::sync_families`).
+    pub captains: std::collections::HashSet<SharedString>,
     /// What each session's row shows, by id; `None` for one folded under
     /// its opener's row (`Shell::sync_families`).
     pub rows: std::collections::HashMap<SharedString, Option<Status>>,
@@ -187,6 +190,7 @@ impl Rail {
             active_hover: None,
             families: Default::default(),
             family_open: Default::default(),
+            captains: Default::default(),
             rows: Default::default(),
             held_asks: Default::default(),
             flyout: Default::default(),

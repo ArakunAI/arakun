@@ -136,6 +136,12 @@ impl Shell {
             .flat_map(|e| &e.sessions)
             .map(|s| s.id.clone())
             .collect();
+        self.rail.captains = (self.projects.iter())
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .filter(|s| !s.settled)
+            .filter_map(|s| s.opened_by.clone())
+            .collect();
         let mut families: HashMap<SharedString, Family> = HashMap::new();
         let mut rows: HashMap<SharedString, Option<Status>> = HashMap::new();
         for (i, p) in placed.iter().enumerate() {
@@ -187,6 +193,25 @@ impl Shell {
         }
     }
 
+    /// Whether session `s` is a captain: it was told to lead a swarm, or it
+    /// has a worker in the list.
+    pub(super) fn leads(&self, s: &model::Session) -> bool {
+        s.captain || self.rail.captains.contains(&s.id)
+    }
+
+    /// The helm at the end of a captain's row that has no workers folded
+    /// under it. With some, the control that shows them carries it.
+    pub(super) fn captain_mark(id_prefix: &str, id: &str) -> AnyElement {
+        div()
+            .id(SharedString::from(format!("{id_prefix}-captain-{id}")))
+            .map(|d| ui::labelled(d, gpui::Role::Image, t!("swarm-captain")))
+            .flex()
+            .flex_none()
+            .tooltip(ui::tip_text(t!("swarm-captain")))
+            .child(icon("steering", 12.).text_color(theme::text_faint()))
+            .into_any_element()
+    }
+
     /// The sessions folded under `id`'s row show under it.
     pub(super) fn family_open(&self, id: &str) -> bool {
         self.rail.family_open.contains(id)
@@ -211,9 +236,9 @@ impl Shell {
         out
     }
 
-    /// The end of an opener's row: how many sessions it started, or how
-    /// many of them ask the person something, with a chevron that shows
-    /// or hides them under it, turned as far as they are open.
+    /// The end of a captain's row: the helm, how many workers it has, or how
+    /// many of them ask the person something, and a chevron that shows or
+    /// hides them under it, turned as far as they are open.
     pub(super) fn render_family_toggle(
         &self,
         id_prefix: &str,
@@ -258,6 +283,7 @@ impl Shell {
             .cursor_pointer()
             .hover(|s| s.bg(theme::fill_selected()))
             .tooltip(ui::tip_text(label))
+            .child(icon("steering", 12.).text_color(color))
             .child(text)
             .child(ui::fold_arrow(turn, 12.).text_color(color))
             // action: none, shows or hides rows of the sidebar.

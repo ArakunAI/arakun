@@ -137,7 +137,11 @@ impl Shell {
             .flex_none();
         self.cached_part(
             |p| &mut p.panel,
-            |s, _, cx| s.render_panel(cx),
+            |s, window, cx| {
+                let panel = s.render_panel(cx);
+                s.subagents.swarm.drawn(window);
+                panel
+            },
             panel_reads,
             style,
             cx,

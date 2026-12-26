@@ -129,14 +129,17 @@ pub(super) enum SessionSection {
     Issue,
     PullRequest,
     Artifacts,
+    /// The workers of the swarm the session leads.
+    Swarm,
     Subagents,
 }
 
 impl SessionSection {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         SessionSection::Issue,
         SessionSection::PullRequest,
         SessionSection::Artifacts,
+        SessionSection::Swarm,
         SessionSection::Subagents,
     ];
 
@@ -146,6 +149,7 @@ impl SessionSection {
             SessionSection::Issue => "issue",
             SessionSection::PullRequest => "pull_request",
             SessionSection::Artifacts => "artifacts",
+            SessionSection::Swarm => "swarm",
             SessionSection::Subagents => "subagents",
         }
     }
@@ -172,6 +176,8 @@ pub(super) struct Subagents {
     pub home: Option<SharedString>,
     /// The finished subagents show, each in a row, not as one line.
     pub done_open: bool,
+    /// The Swarm section's own state (`swarm_list`).
+    pub swarm: super::swarm_list::SwarmList,
     /// The row a transcript was opened from: going back puts the keyboard
     /// focus on it again.
     pub came_from: Option<(String, gpui::FocusHandle)>,
@@ -187,8 +193,8 @@ pub(super) struct SubagentView {
 }
 
 /// The mark of a subagent's row, as sessions have it: a pulsing ring while
-/// it works, an amber dot when it needs you, a red one when it failed, and
-/// none once it is done or stopped.
+/// it works, an amber dot when it needs you, a red one when it failed, a
+/// dashed ring while it is queued, and none once it is done or stopped.
 fn standing_mark(standing: Standing) -> AnyElement {
     let dot = |color: gpui::Hsla| {
         div()
@@ -204,6 +210,9 @@ fn standing_mark(standing: Standing) -> AnyElement {
         Standing::Working => ui::working_ring(true),
         Standing::NeedsYou => dot(theme::needs_you()),
         Standing::Failed => dot(theme::failed().into()),
+        Standing::Queued => icon("circle-dashed", 10.)
+            .text_color(theme::text_faint())
+            .into_any_element(),
         Standing::Stopped | Standing::Done => div().flex_none().size(px(10.)).into_any_element(),
     }
 }
@@ -213,6 +222,8 @@ fn standing_time(line: &Line, now: u64) -> String {
     let ago = || crate::account::ago(line.ended.unwrap_or(now), now);
     match line.standing {
         Standing::NeedsYou | Standing::Working => fmt_secs(line.secs),
+        // It has not started: its line says what it waits for.
+        Standing::Queued => String::new(),
         Standing::Done => ago(),
         Standing::Failed | Standing::Stopped => {
             t!("subagent-ended", state = line.standing.word(), ago = ago()).to_string()
@@ -254,6 +265,96 @@ fn section_note(text: SharedString) -> AnyElement {
         .py(crate::ui::sp(4.))
         .child(ui::text(Type::Caption, theme::text_subtle(), text))
         .into_any_element()
+}
+
+/// A row's words: its name and the line under it, both redacted, and its time.
+pub(super) fn row_words(line: &Line, now: u64) -> (String, String, String) {
+    (
+        crate::redact::chat_text(&line.name).0.into_owned(),
+        crate::redact::chat_text(&line.says).0.into_owned(),
+        standing_time(line, now),
+    )
+}
+
+/// What a screen reader hears for a row. The state is never the mark alone:
+/// it hears the word.
+pub(super) fn row_heard(line: &Line, name: &str, says: &str, time: &str) -> String {
+    let word = line.standing.word();
+    [name, word.as_str(), says, time]
+        .iter()
+        .filter(|p| !p.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Lays `row` out as a row of the Subagents or the Swarm list: its mark, its
+/// name with the time beside it, and under them the line that says what it
+/// does.
+pub(super) fn row_layout(
+    row: gpui::Stateful<gpui::Div>,
+    line: &Line,
+    (name, says, time): (String, String, String),
+) -> gpui::Stateful<gpui::Div> {
+    let needs_you = line.standing == Standing::NeedsYou;
+    row.flex()
+        .items_start()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(8.))
+        .rounded(crate::ui::rad(8.))
+        // One it started sits under it, a step in for each one above it.
+        .children((0..line.depth.min(4)).map(|_| div().flex_none().w(crate::ui::sp(8.))))
+        .child(
+            div()
+                .flex_none()
+                .pt(crate::ui::sp(4.))
+                .child(standing_mark(line.standing)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(crate::ui::sp(2.))
+                // The time sits beside the name, so the line under it has
+                // the row's whole width.
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(crate::ui::sp(8.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .ty(Type::Label)
+                                .text_color(theme::text())
+                                .child(name.clone()),
+                        )
+                        .child(div().flex_none().child(ui::text(
+                            Type::Caption,
+                            theme::text_faint(),
+                            time,
+                        ))),
+                )
+                .when(!says.is_empty() && says != name, |d| {
+                    d.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .ty(Type::Caption)
+                            .text_color(if needs_you {
+                                theme::needs_you()
+                            } else {
+                                theme::text_subtle()
+                            })
+                            .child(says),
+                    )
+                }),
+        )
 }
 
 impl Shell {
@@ -470,11 +571,16 @@ impl Shell {
         }));
     }
 
+    /// A row of the tab counts time: a subagent runs, or a worker of the
+    /// session's swarm does.
     fn subagents_running(&self, cx: &App) -> bool {
         self.subagents_shown()
-            && self
+            && (self
                 .active_thread(cx)
                 .is_some_and(|t| t.read(cx).running_subagents() > 0)
+                || self
+                    .active_session_id()
+                    .is_some_and(|id| self.swarm_live(&id)))
     }
 
     /// The Session tab's body.
@@ -483,12 +589,8 @@ impl Shell {
         let thread = self.active_thread(cx);
         // The tick stops while the tab is out of sight, and reopening the
         // panel or switching sessions doesn't pass through `set_panel_tab`:
-        // drawing the tab with a subagent running starts it again.
-        if self.subagents.tick.is_none()
-            && thread
-                .as_ref()
-                .is_some_and(|t| t.read(cx).running_subagents() > 0)
-        {
+        // drawing the tab with a subagent or a worker running starts it again.
+        if self.subagents.tick.is_none() && self.subagents_running(cx) {
             let shell = cx.entity().downgrade();
             cx.defer(move |cx| {
                 let _ = shell.update(cx, |this, cx| this.sync_subagent_tick(cx));
@@ -589,6 +691,7 @@ impl Shell {
                     .section_open(SessionSection::Issue)
                     .then(|| self.render_issue_section(&sid, cx));
                 let artifacts = self.render_artifacts_section(thread, cx);
+                let swarm = self.render_swarm_section(&sid, now, cx);
                 let card = pr.as_ref().map(|p| (p.repo.clone(), p.number));
                 let next = self.render_next_step(card.as_ref().map(|(r, n)| (r.as_str(), *n)), cx);
                 let pr_body = self
@@ -632,6 +735,7 @@ impl Shell {
                             d.child(body)
                         })
                     })
+                    .children(swarm)
                     // Only a session that handed work off has a list to show.
                     .when(count > 0, |d| {
                         d.child(self.fold_title(
@@ -646,7 +750,12 @@ impl Shell {
                                 let open = self.subagents.done_open;
                                 d.children(rows.iter().map(|l| self.subagent_row(l, now, &sid, cx)))
                                     .when(!done.is_empty(), |d| {
-                                        d.child(self.done_fold(done.len(), open, cx))
+                                        d.child(self.done_fold(
+                                            SessionSection::Subagents,
+                                            done.len(),
+                                            open,
+                                            cx,
+                                        ))
                                     })
                                     .when(open, |d| {
                                         d.children(done.iter().map(|l| {
@@ -705,12 +814,12 @@ impl Shell {
     }
 
     /// Whether a Session section is open (not folded shut).
-    fn section_open(&self, section: SessionSection) -> bool {
+    pub(super) fn section_open(&self, section: SessionSection) -> bool {
         !self.panel.session_folded.contains(&section)
     }
 
     /// A section's title, which folds it open or shut.
-    fn fold_title(
+    pub(super) fn fold_title(
         &self,
         section: SessionSection,
         title: SharedString,
@@ -902,11 +1011,18 @@ impl Shell {
             .into_any_element()
     }
 
-    /// "5 done": the finished subagents in one line, which opens them.
-    fn done_fold(&self, count: usize, open: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// "5 done": the finished subagents, or the finished workers of the
+    /// Swarm section, in one line, which opens them.
+    pub(super) fn done_fold(
+        &self,
+        section: SessionSection,
+        count: usize,
+        open: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let label = t!("subagent-done-count", count = count);
         ui::focusable(ui::labelled(
-            div().id("subagent-done-fold"),
+            div().id(SharedString::from(format!("{}-done-fold", section.name()))),
             gpui::Role::Button,
             label.clone(),
         ))
@@ -934,8 +1050,12 @@ impl Shell {
         )
         .child(ui::text(Type::Caption, theme::text_subtle(), label))
         // action: none, folds a list in this tab.
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.subagents.done_open = !this.subagents.done_open;
+        .on_click(cx.listener(move |this, _, _, cx| {
+            let open = match section {
+                SessionSection::Swarm => &mut this.subagents.swarm.done_open,
+                _ => &mut this.subagents.done_open,
+            };
+            *open = !*open;
             cx.notify();
         }))
         .into_any_element()
@@ -950,94 +1070,22 @@ impl Shell {
     ) -> AnyElement {
         let session = session.clone();
         let id = line.id.clone();
-        let name = crate::redact::chat_text(&line.name).0.into_owned();
-        let says = crate::redact::chat_text(&line.says).0.into_owned();
-        let time = standing_time(line, now);
-        let needs_you = line.standing == Standing::NeedsYou;
+        let words = row_words(line, now);
+        let heard = row_heard(line, &words.0, &words.1, &words.2);
         let came_from = self
             .subagents
             .came_from
             .as_ref()
             .filter(|(from, _)| *from == id)
             .map(|(_, focus)| focus.clone());
-        // The state is never the mark alone: a screen reader hears the word.
-        let heard = [
-            name.as_str(),
-            line.standing.word().as_str(),
-            says.as_str(),
-            time.as_str(),
-        ]
-        .iter()
-        .filter(|p| !p.is_empty())
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
-        ui::focusable(ui::labelled(
+        let row = ui::focusable(ui::labelled(
             div().id(SharedString::from(format!("subagent-row-{id}"))),
             gpui::Role::Button,
             heard,
         ))
         .when_some(came_from, |d, focus| d.track_focus(&focus))
-        .flex()
-        .items_start()
-        .gap(crate::ui::sp(8.))
-        .px(crate::ui::sp(8.))
-        .py(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(8.))
         .cursor_pointer()
         .hover(|d| d.bg(theme::fill_hover()))
-        // One it started sits under it, a step in for each one above it.
-        .children((0..line.depth.min(4)).map(|_| div().flex_none().w(crate::ui::sp(8.))))
-        .child(
-            div()
-                .flex_none()
-                .pt(crate::ui::sp(4.))
-                .child(standing_mark(line.standing)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .gap(crate::ui::sp(2.))
-                // The time sits beside the name, so the line under it has
-                // the row's whole width.
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(8.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .ty(Type::Label)
-                                .text_color(theme::text())
-                                .child(name.clone()),
-                        )
-                        .child(div().flex_none().child(ui::text(
-                            Type::Caption,
-                            theme::text_faint(),
-                            time,
-                        ))),
-                )
-                .when(!says.is_empty() && says != name, |d| {
-                    d.child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .ty(Type::Caption)
-                            .text_color(if needs_you {
-                                theme::needs_you()
-                            } else {
-                                theme::text_subtle()
-                            })
-                            .child(says),
-                    )
-                }),
-        )
         .on_click(cx.listener(move |this, _, window, cx| {
             this.open_subagent(session.clone(), Some(id.clone()), window, cx);
             // The keyboard goes with it, so Esc comes back to this row.
@@ -1046,8 +1094,8 @@ impl Shell {
                 let focus = v.view.focus_handle(cx);
                 window.focus(&focus, cx);
             }
-        }))
-        .into_any_element()
+        }));
+        row_layout(row, line, words).into_any_element()
     }
 }
 

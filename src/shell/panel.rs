@@ -247,9 +247,13 @@ impl Shell {
             );
 
         let changed_files = env.changes.len();
+        // The subagents of the session on screen, and the workers of its swarm.
         let subagents = self
             .active_thread(cx)
-            .map_or(0, |t| t.read(cx).subagents().len());
+            .map_or(0, |t| t.read(cx).subagents().len())
+            + self
+                .active_session_id()
+                .map_or(0, |id| self.swarm_count(&id));
         // The tab holds the task of the session on screen (its issue, pull
         // request and artifacts), so it shows whenever a session does.
         let mut shown_tabs = vec![
@@ -833,7 +837,10 @@ mod tests {
     fn folded_session_sections_keep_their_names() {
         // The saved layout holds these names: renaming one unfolds sections.
         let names: Vec<&str> = SessionSection::ALL.iter().map(|s| s.name()).collect();
-        assert_eq!(names, ["issue", "pull_request", "artifacts", "subagents"]);
+        assert_eq!(
+            names,
+            ["issue", "pull_request", "artifacts", "swarm", "subagents"]
+        );
         for s in SessionSection::ALL {
             assert_eq!(SessionSection::from_name(s.name()), Some(s));
         }

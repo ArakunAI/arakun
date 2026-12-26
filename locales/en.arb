@@ -1831,6 +1831,82 @@
   "@subagent-says-quiet": {
     "description": "Subagent row, second line: nothing came from a running subagent for three minutes or more, so it may be stuck. {minutes} is a number; m is minutes."
   },
+  "subagent-queued": "Queued",
+  "@subagent-queued": {
+    "description": "Swarm list: the state of a start that waits before it runs. A worker is a session another session's agent started."
+  },
+  "swarm-title": "Swarm",
+  "@swarm-title": {
+    "description": "Workspace panel › Session tab: title of the section that lists the workers of the swarm the session leads, shown in capitals. A swarm is a captain session and the worker sessions it started."
+  },
+  "swarm-empty-title": "No workers yet",
+  "@swarm-empty-title": {
+    "description": "Session tab › Swarm: title of the empty state of a session that leads a swarm and has started no worker."
+  },
+  "swarm-empty-body": "The captain starts them as it splits the work. Up to {count} run at once.",
+  "@swarm-empty-body": {
+    "description": "Session tab › Swarm: the line under \"No workers yet\". The captain is the session that leads the swarm. {count} is the Workers at once setting, a number of 2 or more."
+  },
+  "swarm-row-waiting": "{count, plural, one {Waiting on # worker} other {Waiting on # workers}}",
+  "@swarm-row-waiting": {
+    "description": "Swarm row, second line: the worker started workers of its own and waits for them."
+  },
+  "swarm-row-waits-captain": "Waiting on the captain: {what}",
+  "@swarm-row-waits-captain": {
+    "description": "Swarm row, second line: the worker asked for permission or asked a question, and the captain session may still answer it before it goes to the person. {what} is the command or the question, in the agent's words."
+  },
+  "swarm-row-starting": "Making its environment…",
+  "@swarm-row-starting": {
+    "description": "Swarm row, second line: the worker's environment (a git worktree of its own) is being made, and its session starts after that."
+  },
+  "swarm-row-queued-next": "Queued: starts when one finishes",
+  "@swarm-row-queued-next": {
+    "description": "Swarm row, second line: this start is first in line and runs as soon as a working worker ends its turn."
+  },
+  "swarm-row-queued-place": "Queued: number {place} in line",
+  "@swarm-row-queued-place": {
+    "description": "Swarm row, second line: this start waits behind others. {place} is its place in line, a number of 2 or more."
+  },
+  "swarm-row-queued-limit": "Queued: waits for the 5-hour limit to drop",
+  "@swarm-row-queued-limit": {
+    "description": "Swarm row, second line: this Claude Code start waits because Claude's 5-hour usage limit is nearly used."
+  },
+  "swarm-row-queued-after": "Queued: starts after {name}",
+  "@swarm-row-queued-after": {
+    "description": "Swarm row, second line: this start was asked to run after another session ends its turn. {name} is that session's title."
+  },
+  "swarm-open-to-answer": "Open to answer",
+  "@swarm-open-to-answer": {
+    "description": "Swarm row: a button under a worker that asks something this list can't answer (a plan, a secret file, a question with choices). It opens the worker's session."
+  },
+  "swarm-deny-label": "Deny",
+  "@swarm-deny-label": {
+    "description": "Swarm row: the button that says no to what a worker asks permission for. A verb."
+  },
+  "swarm-allow-label": "Allow",
+  "@swarm-allow-label": {
+    "description": "Swarm row: the button that lets a worker do what it asks, this one time. A verb."
+  },
+  "swarm-deny": "Deny {name}",
+  "@swarm-deny": {
+    "description": "Swarm row: what screen readers call the Deny button. {name} is the worker's title."
+  },
+  "swarm-allow": "Allow {name}",
+  "@swarm-allow": {
+    "description": "Swarm row: what screen readers call the Allow button. {name} is the worker's title."
+  },
+  "swarm-limits": "At most {at_once} at once, {in_all} in all",
+  "@swarm-limits": {
+    "description": "Session tab › Swarm: the line under the list, a button that opens the two settings. {at_once} is how many workers run at the same time, {in_all} how many a swarm lists; both are numbers."
+  },
+  "swarm-limits-tip": "Change the limits in Settings",
+  "@swarm-limits-tip": {
+    "description": "Session tab › Swarm: tooltip of the line with the swarm's limits."
+  },
+  "swarm-captain": "Captain",
+  "@swarm-captain": {
+    "description": "Sidebar: what screen readers and the tooltip call the helm icon at the end of the row of a session that leads a swarm."
+  },
   "app-internal-error": "Arakun hit an internal error ({error})",
   "@app-internal-error": {
     "description": "Shown where a task's own errors show, when the task crashed. {error} is the crash's message, in English."
@@ -28791,13 +28867,13 @@
   "@family-asks": {
     "description": "Sidebar: the end of the row of a session whose agent started other sessions, when some of them ask the user something it can no longer answer. {count} is how many ask."
   },
-  "family-show": "{count, plural, one {Show the session it started} other {Show the # sessions it started}}",
+  "family-show": "{count, plural, one {Show its worker} other {Show its # workers}}",
   "@family-show": {
-    "description": "Sidebar: what screen readers and the tooltip call the button that shows the sessions a session's agent started, folded under its row. {count} is how many."
+    "description": "Sidebar: what screen readers and the tooltip call the button that shows a captain's workers, the sessions its agent started, folded under its row. {count} is how many."
   },
-  "family-hide": "{count, plural, one {Hide the session it started} other {Hide the # sessions it started}}",
+  "family-hide": "{count, plural, one {Hide its worker} other {Hide its # workers}}",
   "@family-hide": {
-    "description": "Sidebar: what screen readers and the tooltip call the button that hides the sessions a session's agent started under its row. {count} is how many."
+    "description": "Sidebar: what screen readers and the tooltip call the button that hides a captain's workers, the sessions its agent started, under its row. {count} is how many."
   },
   "settings-row-agent-sessions-title": "Sessions an agent starts",
   "@settings-row-agent-sessions-title": {

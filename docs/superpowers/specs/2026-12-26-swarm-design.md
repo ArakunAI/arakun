@@ -215,8 +215,12 @@ Subagents list: the same mark, two lines and a time (`subagent_list`).
 - **Order:** needs you, working, failed, queued, stopped. Done workers fold into one
   line, "18 done", which opens them.
 - **A queued row** has a dashed mark and what it waits for: "Queued: starts when one
-  finishes", "Queued: second in line", "Queued: waits for the 5-hour limit to drop".
+  finishes", "Queued: number 2 in line", "Queued: waits for the 5-hour limit to drop".
   It is not a button.
+- **A failed row** has the red dot, "Failed" with the time, and under the title the
+  error its turn ended with.
+- **Archived.** An archived worker is off the list. An archived captain keeps its
+  section.
 - **A worker that asks.** While its question waits on the captain (the 3 minutes),
   the row reads "Waiting on the captain: run npm test" with the working mark. After
   that it reads "Needs you: …" with the amber dot and moves to the top. Either way
@@ -293,10 +297,10 @@ is only that the Swarm section answers it.
 | Normal | Six workers: one asks, three work, one is queued, one is done |
 | At the limit | Four work; three rows are queued, each with what it waits for |
 | A lot | 24 workers: the open ones, "18 done" in one line, the list scrolls inside the panel; a 90-character title is cut at its end |
-| Failed | The red dot and why: "Failed: the usage limit was reached" |
+| Failed | The red dot, "Failed · 2m ago", and why under the title: "The turn failed: the usage limit was reached" |
 | Stopped | "Stopped by you", and "2 reports wait" |
 | A start refused | The transcript shows the shell call and Arakun's reply; the captain reads it and decides |
-| The worker's agent needs a sign-in | Its row reads "Needs you: sign in to Claude Code" and opens the worker |
+| The worker's agent needs a sign-in | It failed, as its session shows it: the red dot and the agent's line, "Claude Code is not signed in. …". The row opens the worker |
 | Offline | Nothing of the swarm needs the network; a worker whose agent can't reach its model fails as any session does |
 | Sandboxed project | The switch is dimmed with its reason until part 8 |
 | A server's session | No Swarm row and no section |
@@ -338,16 +342,17 @@ swarm is idle.
 
 | When | What | With |
 | --- | --- | --- |
-| A worker starts | Its row comes in from above, and the counts change in place | `enter`, `FAST` |
-| A worker finishes | Its row leaves into the "done" line | `LeavingRows` (new), `FAST` |
-| A worker starts to need you | Its row slides to the top, and the request opens under it | the slide sidebar rows use after a drag; `enter`, `BASE` |
+| A worker starts | Its row grows in, and the counts change in place | `motion::Rows` |
+| A worker finishes | Its row fades out while its gap closes, into the "done" line | `motion::Rows` |
+| A worker starts to need you | Its row slides to the top, the rows it passes step down, and the request opens under it | `motion::Rows` |
 | A worker works | The ring pulses, as every working mark | `ui::working_ring` |
 | The Swarm switch | The knob springs, and the helm comes into the chip as the chip's parts do | as every switch; the setup chip's own motion |
 | A card in the transcript | Comes in as tool rows do | as today |
 
-`LeavingRows` is the one new piece: `Leaving` for a set of rows by id, so a row that
-is gone from the data is drawn on its way out. No list has it today; the Subagents
-list can take it later.
+No new piece. This design planned a `LeavingRows` for rows that go; the sidebar's
+lists got `motion::Rows` first, which moves rows that come, go and change place, and
+the section uses it. A queued row whose start began only closes its gap: its worker's
+row grows in. The Subagents list can take `Rows` later.
 
 ## Words in the interface
 
@@ -372,16 +377,20 @@ New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
 | `swarm-row-stopped` | Stopped by you |
 | `swarm-row-starting` | Making its environment… |
 | `swarm-row-waits-captain` | Waiting on the captain: {what} |
+| `swarm-row-waiting` | {count, plural, one {Waiting on # worker} other {Waiting on # workers}} |
+| `subagent-queued` | Queued |
 | `swarm-row-queued-next` | Queued: starts when one finishes |
-| `swarm-row-queued-place` | Queued: {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in line |
+| `swarm-row-queued-place` | Queued: number {place} in line |
 | `swarm-row-queued-limit` | Queued: waits for the 5-hour limit to drop |
 | `swarm-row-queued-after` | Queued: starts after {name} |
 | `swarm-open-to-answer` | Open to answer |
+| `swarm-deny-label` | Deny |
+| `swarm-allow-label` | Allow |
 | `swarm-deny` | Deny {name} |
 | `swarm-allow` | Allow {name} |
-| `swarm-done` | {count, plural, other {# done}} |
 | `swarm-reports-wait` | {count, plural, one {# report waits} other {# reports wait}} |
 | `swarm-limits` | At most {at_once} at once, {in_all} in all |
+| `swarm-limits-tip` | Change the limits in Settings |
 | `swarm-captain` | Captain |
 | `swarm-worker-of` | Worker of {name} |
 | `swarm-open-captain` | Open the captain, {name} |
@@ -398,7 +407,9 @@ New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
 | `settings-row-swarm-in-all-description` | How many workers one captain can have. Archive finished ones to make room. |
 
 Reworded, same keys: `family-show` ("Show its {count} workers"), `family-hide`. The
-rows reuse `subagent_list`'s state words and its "Needs you: {what}".
+rows reuse `subagent_list`'s state words, its "Needs you: {what}" and its "{count}
+done". The message format reads `plural` and `select` only, so a place in line is a
+number.
 
 Replies of `arakun agent` and the two notes stay English, with their `// l10n:`
 comments.
@@ -442,7 +453,7 @@ asking, and what may it start). The design that follows it is ARAKUN-1569.
 - **Docs.** `docs/features.md` ("Sessions an agent starts" becomes the swarm's
   section), `docs/cli.md` and `docs/actions.md` (generated), `docs/headless.md` (part
   8), `docs/storage-and-env.md` (`ARAKUN_SESSION`), `GLOSSARY.md`, CONTRIBUTING.md
-  (the words table, and `LeavingRows` under "Motion").
+  (the words table).
 - **Privacy.** No new network call. See "The phone".
 
 ## Decided against

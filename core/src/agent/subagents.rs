@@ -250,8 +250,8 @@ fn marker_call(id: &str, name: &str, task: &str) -> ToolCall {
     }
 }
 
-/// The call a subagent is on: the last one still open.
-fn open_step(entries: &[Arc<Entry>]) -> Option<String> {
+/// The call an agent is on: the last one still open.
+pub fn open_step(entries: &[Arc<Entry>]) -> Option<String> {
     entries.iter().rev().find_map(|e| match &**e {
         Entry::Tool(t) if matches!(t.status, ToolStatus::Pending | ToolStatus::InProgress) => {
             Some(t.title.replace('`', "")).filter(|t| !t.trim().is_empty())
@@ -382,6 +382,7 @@ impl Thread {
                         .or_else(|| trail.and_then(|a| a.step.clone())),
                     last_at: trail.map(|a| a.at),
                     said,
+                    queued: None,
                 }
             })
             .collect()

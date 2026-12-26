@@ -120,6 +120,14 @@ copy of it, rename it back, and start a version that can read it.
   before it acts, `--mode bypassPermissions` is refused for its workers, and OpenCode and
   Workers AI workers ask too, as with `--ask`. A captain that never asks can start workers
   that never ask.
+  The captain's Session tab lists its swarm in a Swarm section: the workers that need
+  you first, then the ones that work, failed and wait in line, and the finished ones in
+  one line that opens them. A row says what the worker does, asks or ended with, and
+  opens its session. A worker that asks for permission shows the command under its row
+  with Deny and Allow, which answer as `arakun agent deny` and `approve` do; a plan, a
+  secret file or a question gets "Open to answer". While the captain may still answer,
+  the row reads "Waiting on the captain". The line under the list opens the two limits
+  in Settings. In the sidebar a captain's row carries a helm.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by

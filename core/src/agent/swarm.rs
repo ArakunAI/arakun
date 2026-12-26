@@ -8,8 +8,10 @@
 
 use std::sync::Arc;
 
-use super::{AgentKind, Entry, ToolCall, ToolContent};
+use super::subagent_list::{Fact, first_line};
+use super::{AgentKind, Entry, SubagentState, ToolCall, ToolContent};
 use crate::model::Status;
+use crate::t;
 
 /// Who opened whom: a session and its opener (`Session::opened_by`).
 #[derive(Clone, Copy, Debug)]
@@ -313,6 +315,116 @@ pub fn admit(
     Admit::Start
 }
 
+/// A worker as the Swarm section of its captain's Session tab lists it.
+#[derive(Clone, Debug)]
+pub struct Worker {
+    pub id: String,
+    pub title: String,
+    /// Its opener: the captain, or the worker that started it.
+    pub opened_by: String,
+    pub status: Status,
+    /// Unix seconds its turn started, or ended once it rests.
+    pub since: u64,
+    /// The permission or the question that waits for an answer, in its
+    /// agent's words.
+    pub asks: Option<String>,
+    /// That question is still its openers' to answer: it has not gone up to
+    /// the person.
+    pub held: bool,
+    /// The step it is on.
+    pub doing: Option<String>,
+    /// Unix seconds of its last step, when that is known.
+    pub last_at: Option<u64>,
+    /// What its last turn ended with: its last words, or the error.
+    pub said: Option<String>,
+}
+
+/// What a start that is no session yet waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Waits {
+    /// A place in its swarm, as this one in line, from 1.
+    Place(usize),
+    /// Claude's 5-hour limit to drop.
+    Limit,
+    /// The turn of the session with this title to end (`--after`).
+    After(String),
+    /// Its environment, which is being made since this Unix second: it has
+    /// its place.
+    Environment(u64),
+}
+
+/// A start a session of the swarm asked for that is no session yet.
+#[derive(Clone, Debug)]
+pub struct Start {
+    /// Its ticket, or another name no session has.
+    pub id: String,
+    pub title: String,
+    pub opened_by: String,
+    pub waits: Waits,
+}
+
+/// The workers of the swarm `captain` leads and its `starts` that are no
+/// session yet, as `subagent_list` reads them: the workers oldest first, then
+/// the starts in the order they were asked for. A worker another worker
+/// started sits under that one.
+pub fn facts(captain: &str, workers: &[Worker], starts: &[Start], now: u64) -> Vec<Fact> {
+    let host = |opener: &str| {
+        (opener != captain && workers.iter().any(|w| w.id == opener)).then(|| opener.to_string())
+    };
+    let mut out: Vec<Fact> = workers
+        .iter()
+        .map(|w| {
+            let asking = w.status == Status::NeedsInput;
+            let asks = w.asks.as_deref().map(first_line).unwrap_or_default();
+            let rests = matches!(w.status, Status::Idle | Status::Error);
+            Fact {
+                id: w.id.clone(),
+                name: w.title.clone(),
+                state: Some(match w.status {
+                    Status::Working | Status::NeedsInput => SubagentState::Running,
+                    Status::Idle => SubagentState::Completed,
+                    Status::Error => SubagentState::Failed,
+                }),
+                started: w.since,
+                ended: rests.then_some(w.since),
+                host: host(&w.opened_by),
+                // Only a question that reached the person needs them.
+                asks: (asking && !w.held).then(|| asks.to_string()),
+                doing: match asking && w.held && !asks.is_empty() {
+                    true => Some(t!("swarm-row-waits-captain", what = asks).to_string()),
+                    false => w.doing.clone(),
+                },
+                // A worker that waits on its captain is not quiet.
+                last_at: w.last_at.filter(|_| !asking),
+                said: w.said.clone(),
+                ..Fact::default()
+            }
+        })
+        .collect();
+    out.extend(starts.iter().map(|s| {
+        let (queued, making) = match &s.waits {
+            Waits::Environment(since) => (None, Some(*since)),
+            Waits::Place(..=1) => (Some(t!("swarm-row-queued-next")), None),
+            Waits::Place(n) => (Some(t!("swarm-row-queued-place", place = *n)), None),
+            Waits::Limit => (Some(t!("swarm-row-queued-limit")), None),
+            Waits::After(name) => (
+                Some(t!("swarm-row-queued-after", name = name.as_str())),
+                None,
+            ),
+        };
+        Fact {
+            id: s.id.clone(),
+            name: s.title.clone(),
+            started: making.unwrap_or(now),
+            host: host(&s.opened_by),
+            doing: making.map(|_| t!("swarm-row-starting").to_string()),
+            queued: queued.map(|q| q.to_string()),
+            ..Fact::default()
+        }
+    }));
+    out
+}
+
 /// The command a call ran, or its title when it ran none.
 pub fn call_command(call: &ToolCall) -> String {
     call.raw_input
@@ -437,6 +549,7 @@ fn flag_values(command: &str, flag: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent::subagent_list;
     use serde_json::json;
 
     fn links<'a>(pairs: &[(&'a str, Option<&'a str>)]) -> Vec<Link<'a>> {
@@ -745,5 +858,132 @@ mod tests {
         );
         assert!(flag_values("arakun agent start --titled x", "--title").is_empty());
         assert!(flag_values("arakun agent start go", "--title").is_empty());
+    }
+
+    fn worker(id: &str, opened_by: &str, status: Status) -> Worker {
+        Worker {
+            id: id.into(),
+            title: format!("Title of {id}"),
+            opened_by: opened_by.into(),
+            status,
+            since: 100,
+            asks: None,
+            held: false,
+            doing: None,
+            last_at: None,
+            said: None,
+        }
+    }
+
+    fn start(id: &str, waits: Waits) -> Start {
+        Start {
+            id: id.into(),
+            title: format!("Title of {id}"),
+            opened_by: "cap".into(),
+            waits,
+        }
+    }
+
+    fn listed(workers: &[Worker], starts: &[Start]) -> Vec<subagent_list::Line> {
+        subagent_list::lines_of(
+            &facts("cap", workers, starts, 200),
+            subagent_list::Kind::Workers,
+            200,
+        )
+    }
+
+    #[test]
+    fn a_swarm_lists_the_asking_first_then_working_failed_queued_and_done() {
+        let mut asks = worker("asks", "cap", Status::NeedsInput);
+        asks.asks = Some("run npm test".into());
+        let mut under = worker("under", "works", Status::Working);
+        under.doing = Some("Editing routes/auth.ts".into());
+        let workers = [
+            worker("done", "cap", Status::Idle),
+            worker("works", "cap", Status::Working),
+            asks,
+            worker("failed", "cap", Status::Error),
+            under,
+        ];
+        let lines = listed(&workers, &[start("q1", Waits::Place(1))]);
+        let ids: Vec<&str> = lines.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["asks", "works", "under", "failed", "q1", "done"]);
+        // A worker's own worker sits under it; the captain's sit at the top.
+        let depths: Vec<usize> = lines.iter().map(|l| l.depth).collect();
+        assert_eq!(depths, [0, 0, 1, 0, 0, 0]);
+        assert_eq!(lines[0].says, "Needs you: run npm test");
+        assert_eq!(lines[2].says, "Editing routes/auth.ts");
+        assert_eq!(
+            subagent_list::tally(&lines),
+            subagent_list::Tally {
+                total: 6,
+                needs_you: 1,
+                working: 2
+            }
+        );
+        // A turn that ended ran no longer; a working one runs to now.
+        assert_eq!((lines[5].ended, lines[1].secs), (Some(100), 100));
+    }
+
+    #[test]
+    fn a_question_the_captain_may_still_answer_does_not_need_you() {
+        let mut held = worker("held", "cap", Status::NeedsInput);
+        held.asks = Some("run npm test\nin the app folder".into());
+        held.held = true;
+        // No step for long: it waits, it is not stuck.
+        held.last_at = Some(1);
+        let lines = listed(std::slice::from_ref(&held), &[]);
+        assert_eq!(lines[0].standing, subagent_list::Standing::Working);
+        assert_eq!(lines[0].says, "Waiting on the captain: run npm test");
+        held.held = false;
+        let lines = listed(&[held], &[]);
+        assert_eq!(lines[0].standing, subagent_list::Standing::NeedsYou);
+        assert_eq!(lines[0].says, "Needs you: run npm test");
+        // One that asks in no words still needs the person.
+        let lines = listed(&[worker("mute", "cap", Status::NeedsInput)], &[]);
+        assert_eq!(lines[0].standing, subagent_list::Standing::NeedsYou);
+        assert_eq!(lines[0].says, "Needs you");
+    }
+
+    #[test]
+    fn a_queued_start_says_what_it_waits_for() {
+        let starts = [
+            start("q1", Waits::Place(1)),
+            start("q2", Waits::Limit),
+            start("q3", Waits::Place(2)),
+            start("q4", Waits::After("Billing routes".into())),
+            start("q5", Waits::Place(3)),
+        ];
+        let lines = listed(&[], &starts);
+        let says: Vec<&str> = lines.iter().map(|l| l.says.as_str()).collect();
+        assert_eq!(
+            says,
+            [
+                "Queued: starts when one finishes",
+                "Queued: waits for the 5-hour limit to drop",
+                "Queued: number 2 in line",
+                "Queued: starts after Billing routes",
+                "Queued: number 3 in line",
+            ]
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|l| l.standing == subagent_list::Standing::Queued)
+        );
+    }
+
+    #[test]
+    fn a_start_whose_environment_is_made_works_and_sits_under_its_opener() {
+        let mut making = start("m1", Waits::Environment(150));
+        making.opened_by = "works".into();
+        let lines = listed(&[worker("works", "cap", Status::Working)], &[making]);
+        assert_eq!(lines[1].id, "m1");
+        assert_eq!(lines[1].depth, 1);
+        assert_eq!(lines[1].standing, subagent_list::Standing::Working);
+        assert_eq!(lines[1].says, "Making its environment…");
+        assert_eq!(lines[1].secs, 50);
+        // Its opener waits on it, as on any worker.
+        assert_eq!(lines[0].says, "Waiting on 1 worker");
     }
 }

@@ -48,7 +48,7 @@ pub use native::{
     SettingOption, SpecPlan, apply_setting, effort_name, fmt_count, setting_label, setting_options,
 };
 pub use opening::Folder;
-pub use subagents::{LiveWork, Subagent, SubagentRecord, SubagentState};
+pub use subagents::{LiveWork, Subagent, SubagentRecord, SubagentState, open_step};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ThreadStatus {
