@@ -47,13 +47,11 @@ pub fn color32(d: u32, c: u32) -> u32 {
         0 => d,
         255 => c,
         ca => {
-            let inv = 256 - ca;
-            let mut out = 0;
-            for sh in [0, 8, 16, 24] {
-                let r = ((((d >> sh) & 0xFF) * inv) >> 8) + ((c >> sh) & 0xFF);
-                out |= (r & 0xFF) << sh;
-            }
-            out
+            // two channels at a time, each sum wrapping on its own
+            let d = alpha_mul_q(d, 256 - ca);
+            let rb = (d & MASK) + (c & MASK);
+            let ag = ((d >> 8) & MASK) + ((c >> 8) & MASK);
+            (rb & MASK) | (ag & MASK) << 8
         }
     }
 }
@@ -423,6 +421,29 @@ pub fn scale_lowp(c: u32, alpha: f32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn color32_matches_each_channel_on_its_own() {
+        for ca in 0..256u32 {
+            for v in 0..256u32 {
+                // a color with every channel at its alpha, and one that is not premultiplied
+                for c in [ca * 0x0101_0101, ca << 24 | 0x00FF_01FE] {
+                    let d = v << 24 | (255 - v) << 16 | v << 8 | (v ^ 0x55);
+                    let want = match ca {
+                        0 => d,
+                        255 => c,
+                        _ => [0, 8, 16, 24]
+                            .map(|s| {
+                                (((d >> s & 0xFF) * (256 - ca) / 256 + (c >> s & 0xFF)) & 0xFF) << s
+                            })
+                            .iter()
+                            .sum(),
+                    };
+                    assert_eq!(color32(d, c), want, "{ca} {v}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn premultiply_rounds() {

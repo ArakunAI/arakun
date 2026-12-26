@@ -90,6 +90,7 @@ impl crate::svg::Host for SvgHost<'_, '_> {
                 alpha: 1.,
                 strict: true,
                 nearest: at.nearest,
+                cropped: Default::default(),
             }))]
         } else {
             return Vec::new();

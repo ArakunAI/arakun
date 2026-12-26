@@ -638,6 +638,7 @@ fn draw_bitmap_pattern(d: &super::bitmap::Decoded, geo: &Geometry, nearest: bool
                 alpha: 1.,
                 strict: true,
                 nearest,
+                cropped: Default::default(),
             };
             super::raster_ops_rgba(bmp, &[DrawOp::Image(Box::new(image))]);
         };
@@ -923,6 +924,7 @@ fn draw_image(
                 alpha: 1.,
                 strict,
                 nearest,
+                cropped: Default::default(),
             }))]
         }
     }
