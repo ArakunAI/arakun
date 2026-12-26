@@ -444,7 +444,11 @@ impl Shell {
             && self.panel.customize.is_none()
             && (self.panel.tab == PanelTab::Sessions || self.session_tab_elsewhere())
         {
-            self.show_subagents_tab(cx);
+            // A closed panel stays closed, with this tab ready for when it is
+            // opened. After a restart the branch read finds its old pull
+            // request again, which would open it every time.
+            self.subagents.home = self.active_session_id();
+            self.panel.tab = PanelTab::Session;
         }
         cx.notify();
     }
