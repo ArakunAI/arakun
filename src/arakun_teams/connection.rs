@@ -34,7 +34,7 @@ impl Connection for ArakunAccount {
     }
 
     fn sign_in(&self) -> Option<SignIn> {
-        Some(SignIn::DeviceCode)
+        Some(SignIn::Account)
     }
 }
 

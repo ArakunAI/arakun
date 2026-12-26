@@ -4,8 +4,9 @@
 
 <!-- First line: who is affected and what is wrong for them today. A fix says what breaks (and on which platform); a feature names the goal and what stands in the way; a chore says who is blocked. It should stay true under a different solution. The code path goes under Changes. -->
 
-<!-- Required: every pull request links its issue (open one first if there is none). For a Linear issue, use the number of its synced GitHub issue. "Closes" lets merging close it; use "Refs #ISSUE_ID" instead when it only does part of the work. -->
+<!-- Required: every pull request links its issue (open one first if there is none). ISSUE_ID is the GitHub number, also for an issue opened in Linear. "Closes" lets merging close it; use "Refs" on both lines instead when it only does part of the work. The second line links the Linear issue: keep the keyword directly before the identifier, and delete the line if you have no Linear access. -->
 Closes #ISSUE_ID
+Closes ARAKUN-LINEAR_ID
 
 ## Changes
 

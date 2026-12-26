@@ -8,6 +8,7 @@
 
 use gpui::SharedString;
 
+use crate::agent::swarm::{self, Link};
 use crate::model::Status;
 use crate::settings::AgentSessions;
 
@@ -116,13 +117,30 @@ pub fn answers(status: Status, settled: bool) -> bool {
 
 /// Each member's nest, in their order (see [`nest_of`]).
 pub fn nests(members: &[Member]) -> Vec<Option<Nest>> {
-    (0..members.len()).map(|i| nest_of(members, i)).collect()
+    let links = links(members);
+    (0..members.len())
+        .map(|i| nest_in(members, &links, i))
+        .collect()
 }
 
 /// Member `i`'s nest: `None` with no opener in the list, an opener that was
 /// deleted, or one that names itself.
 pub fn nest_of(members: &[Member], i: usize) -> Option<Nest> {
-    let line = openers(members, i);
+    nest_in(members, &links(members), i)
+}
+
+fn links<'a>(members: &[Member<'a>]) -> Vec<Link<'a>> {
+    members
+        .iter()
+        .map(|m| Link {
+            id: m.id,
+            opened_by: m.opened_by,
+        })
+        .collect()
+}
+
+fn nest_in(members: &[Member], links: &[Link], i: usize) -> Option<Nest> {
+    let line = swarm::line_of(links, i);
     let root = *line.last()?;
     let r = &members[root];
     Some(Nest {
@@ -132,30 +150,6 @@ pub fn nest_of(members: &[Member], i: usize) -> Option<Nest> {
             .all(|&k| answers(members[k].status, members[k].settled)),
         folded: !r.settled,
     })
-}
-
-/// Member `i`'s openers, its own first, up to the first of the line. A loop,
-/// which a hand edit could make, is cut at its member that comes first in
-/// the list: that one has no opener, so the loop still shows one row.
-fn openers(members: &[Member], i: usize) -> Vec<usize> {
-    let opener = |k: usize| {
-        let m = &members[k];
-        m.opened_by
-            .filter(|o| *o != m.id)
-            .and_then(|o| members.iter().position(|m| m.id == o))
-    };
-    let mut path = vec![i];
-    while let Some(up) = opener(*path.last().expect("starts with i")) {
-        if let Some(at) = path.iter().position(|p| *p == up) {
-            let cut = *path[at..].iter().min().expect("a loop has members");
-            let end = path.iter().position(|p| *p == cut).expect("on the path");
-            path.truncate(end + 1);
-            break;
-        }
-        path.push(up);
-    }
-    path.remove(0);
-    path
 }
 
 /// What a session with an opener asks of the person: a question once its

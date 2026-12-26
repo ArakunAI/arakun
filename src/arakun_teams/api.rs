@@ -92,10 +92,13 @@ impl std::fmt::Display for ApiError {
     }
 }
 
-/// Trades the GitHub token for a session, named after this machine.
-pub fn sign_in(base: &str, github_token: &str) -> Result<SignedIn, crate::cloud::Error> {
+/// Trades what GitHub gave for a session, named after this machine.
+pub fn sign_in(
+    base: &str,
+    proof: &crate::cloud::GitHubProof,
+) -> Result<SignedIn, crate::cloud::Error> {
     let name = super::hub::device_name();
-    crate::cloud::sign_in(base, github_token, &name, "app").map(SignedIn::from)
+    crate::cloud::sign_in(base, proof, &name, "app").map(SignedIn::from)
 }
 
 pub fn me(base: &str, session: &str) -> Result<Me, ApiError> {

@@ -3,14 +3,17 @@
 //! server sets per account. The Teams tab shows only to accounts with the
 //! `teams` flag. Named apart from the private `team` hub, which is something else.
 //!
-//! The app runs GitHub's device flow, hands the GitHub token to the server once
-//! and keeps only the session the server answers with, in the system keyring.
+//! The app opens GitHub in the browser and gets a code back (`browser`), or
+//! runs GitHub's device flow where that can't work. It hands what GitHub gave to
+//! the server once and keeps only the session the server answers with, in the
+//! system keyring.
 //! By email, the server mails a code, and the code typed in is traded for the
 //! session the same way.
 
 pub mod api;
 pub mod bot;
 pub mod bot_guard;
+mod browser;
 pub mod connection;
 mod coord;
 pub mod crypto;
@@ -30,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{AppContext as _, AsyncApp, Context, SharedString, Task, WeakEntity};
 
-use crate::cloud::{self, Poll};
+use crate::cloud::{self, GitHubProof, Poll};
 use crate::platform::keyring;
 use crate::t;
 use api::{ApiError, Me};
@@ -96,8 +99,13 @@ pub struct Account {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Phase {
     Idle,
-    /// Asking GitHub for a code.
+    /// Asking the server how to sign in, or GitHub for a code.
     Starting,
+    /// GitHub's page is open in the browser at `url`; waiting for the browser
+    /// to come back.
+    Browser {
+        url: SharedString,
+    },
     /// Waiting for the user to enter `user_code` at `verification_uri`
     /// before `expires_at`.
     Waiting {
@@ -107,13 +115,15 @@ pub enum Phase {
     },
     /// GitHub said yes; trading its token for a session.
     Finishing,
-    /// The code ran out before GitHub heard back. Nothing was signed in.
+    /// The code ran out before GitHub heard back, or the browser did not come
+    /// back in time. Nothing was signed in. A sign-in in the browser has no
+    /// code.
     Expired {
-        user_code: SharedString,
+        user_code: Option<SharedString>,
     },
     /// The request was turned down on GitHub.
     Denied {
-        user_code: SharedString,
+        user_code: Option<SharedString>,
     },
     /// Asking the server to mail a code to `email`.
     Mailing {
@@ -141,9 +151,8 @@ impl Phase {
     /// The code GitHub gave, while it means something to show.
     pub fn user_code(&self) -> Option<&SharedString> {
         match self {
-            Phase::Waiting { user_code, .. }
-            | Phase::Expired { user_code }
-            | Phase::Denied { user_code } => Some(user_code),
+            Phase::Waiting { user_code, .. } => Some(user_code),
+            Phase::Expired { user_code } | Phase::Denied { user_code } => user_code.as_ref(),
             _ => None,
         }
     }
@@ -593,9 +602,20 @@ impl Teams {
         self.retry_after = FIRST_RETRY;
     }
 
-    /// Starts GitHub's device flow: shows a code, opens GitHub's page for it,
-    /// and waits for the user to approve there.
+    /// Opens GitHub in the browser and waits for it to come back. On a server
+    /// or a computer that can't do that, it is [`Teams::sign_in_with_github_code`].
     pub fn sign_in(&mut self, cx: &mut Context<Self>) {
+        self.start_github(GitHubWay::Browser, cx);
+    }
+
+    /// Starts GitHub's device flow: shows a code, opens GitHub's page for it,
+    /// and waits for the user to approve there. For a browser on another
+    /// computer, which can't come back to this one.
+    pub fn sign_in_with_github_code(&mut self, cx: &mut Context<Self>) {
+        self.start_github(GitHubWay::Code, cx);
+    }
+
+    fn start_github(&mut self, way: GitHubWay, cx: &mut Context<Self>) {
         if self.session.is_some() || !self.phase.at_rest() {
             return;
         }
@@ -612,17 +632,21 @@ impl Teams {
         cx.notify();
         self._task = Some(cx.spawn(async move |this, cx| {
             let result = match fixture_sign_in() {
-                Some(outcome) => fixture_flow(&this, outcome, cx).await,
-                None => device_flow(&this, base, cx).await,
+                Some(outcome) => fixture_flow(&this, way, outcome, cx).await,
+                None => github_flow(&this, way, base, cx).await,
             };
             let _ = this.update(cx, |this, cx| {
-                let code = this.phase.user_code().cloned().unwrap_or_default();
+                let code = this.phase.user_code().cloned();
                 this.phase = Phase::Idle;
                 match result {
                     Ok((signed, saved)) => this.signed_in_as(signed, saved, cx),
                     Err(Ended::Expired) => {
                         this.error = Some(expired().into());
                         this.phase = Phase::Expired { user_code: code };
+                    }
+                    Err(Ended::Unanswered) => {
+                        this.error = Some(unanswered().into());
+                        this.phase = Phase::Expired { user_code: None };
                     }
                     Err(Ended::Denied) => {
                         this.error = Some(t!("teams-account-github-denied"));
@@ -988,16 +1012,81 @@ fn end_session(
     }
 }
 
-/// The device flow from the first request to a saved session. The GitHub
-/// token lives only inside it, and is dropped once the server has it.
-async fn device_flow(
+/// How to sign in with GitHub.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GitHubWay {
+    Browser,
+    Code,
+}
+
+/// A GitHub sign-in from the first request to a saved session. What GitHub
+/// gave lives only inside it, and is dropped once the server has it.
+async fn github_flow(
     this: &WeakEntity<Teams>,
+    way: GitHubWay,
     base: String,
     cx: &mut AsyncApp,
 ) -> Result<(api::SignedIn, Result<(), String>), Ended> {
+    let in_browser = match way {
+        GitHubWay::Browser => browser_flow(this, &base, cx).await?,
+        GitHubWay::Code => None,
+    };
+    let proof = match in_browser {
+        Some(proof) => proof,
+        None => device_flow(this, &base, cx).await?,
+    };
+    this.update(cx, |this, cx| {
+        this.phase = Phase::Finishing;
+        cx.notify();
+    })
+    .map_err(|e| Ended::Failed(e.to_string()))?;
+    cx.background_spawn(async move {
+        let signed =
+            api::sign_in(&base, &proof).map_err(|e| Ended::Failed(format!("Teams: {e}")))?;
+        let saved = keep_session(&signed);
+        Ok((signed, saved))
+    })
+    .await
+}
+
+/// The sign-in in the browser, up to what it came back with. `None` when it
+/// can't be done here.
+async fn browser_flow(
+    this: &WeakEntity<Teams>,
+    base: &str,
+    cx: &mut AsyncApp,
+) -> Result<Option<GitHubProof>, Ended> {
+    let asked = base.to_string();
+    let attempt = cx
+        .background_spawn(async move { browser::Attempt::new(&asked) })
+        .await
+        .map_err(|e| Ended::Failed(format!("Sign-in: {e}")))?;
+    let Some(attempt) = attempt else {
+        return Ok(None);
+    };
+    this.update(cx, |this, cx| {
+        this.phase = Phase::Browser {
+            url: attempt.url.clone().into(),
+        };
+        cx.open_url(&attempt.url);
+        cx.notify();
+    })
+    .map_err(|e| Ended::Failed(e.to_string()))?;
+    let back = attempt.wait(cx).await;
+    // The browser is in front: whatever it came back with is shown here.
+    cx.update(|cx| cx.activate(true));
+    back.map(Some)
+}
+
+/// The device flow, up to GitHub's token.
+async fn device_flow(
+    this: &WeakEntity<Teams>,
+    base: &str,
+    cx: &mut AsyncApp,
+) -> Result<GitHubProof, Ended> {
     // A server of one's own checks tokens against an OAuth App of its own.
     // Arakun's own for the default server, which is not asked.
-    let asked = base.clone();
+    let asked = base.to_string();
     let client_id: String = cx
         .background_spawn(async move { cloud::github_client_id(&asked) })
         .await
@@ -1022,7 +1111,7 @@ async fn device_flow(
 
     let mut interval = code.interval;
     let mut dropped = 0;
-    let token = loop {
+    loop {
         cx.background_executor().timer(interval).await;
         if Instant::now() >= deadline {
             return Err(Ended::Expired);
@@ -1045,27 +1134,12 @@ async fn device_flow(
         };
         match answer {
             Poll::Wait(pace) => interval = pace,
-            Poll::Token(token) => break token,
+            Poll::Token(token) => return Ok(GitHubProof::Token(token)),
             Poll::Expired => return Err(Ended::Expired),
             Poll::Denied => return Err(Ended::Denied),
             Poll::Failed(e) => return Err(Ended::Failed(format!("GitHub: {e}"))),
         }
-    };
-
-    this.update(cx, |this, cx| {
-        this.phase = Phase::Finishing;
-        cx.notify();
-    })
-    .map_err(|e| Ended::Failed(e.to_string()))?;
-    cx.background_spawn(async move {
-        let signed =
-            api::sign_in(&base, token.expose()).map_err(|e| Ended::Failed(format!("Teams: {e}")));
-        drop(token);
-        let signed = signed?;
-        let saved = keep_session(&signed);
-        Ok((signed, saved))
-    })
-    .await
+    }
 }
 
 /// Stores a new session in the keyring, for the next start.
@@ -1110,9 +1184,13 @@ fn email_error(e: &cloud::Error) -> String {
     }
 }
 
-/// How a device flow ended without a session.
+/// How a GitHub sign-in ended without a session.
+#[derive(Debug)]
 enum Ended {
+    /// The device flow's code ran out.
     Expired,
+    /// The browser did not come back.
+    Unanswered,
     Denied,
     Failed(String),
 }
@@ -1120,6 +1198,11 @@ enum Ended {
 /// The code GitHub gave ran out before it was entered.
 fn expired() -> String {
     t!("teams-account-github-expired").to_string()
+}
+
+/// Nobody approved in the browser.
+fn unanswered() -> String {
+    t!("teams-account-github-unanswered").to_string()
 }
 
 /// Polls in a row that may get no answer before the sign-in gives up.
@@ -1182,26 +1265,32 @@ fn load_session() -> Option<String> {
 }
 
 /// With the fixture, `ARAKUN_TEAMS_FIXTURE_SIGN_IN` starts signed out and
-/// plays the sign-in dialog without GitHub: a made-up code that opens nothing,
-/// then after a few seconds `ok` (signed in as the fixture), `expired` or
-/// `denied`; anything else keeps waiting.
+/// plays the sign-in dialog without GitHub: a wait for the browser, or a
+/// made-up code, that opens nothing, then after a few seconds `ok` (signed in as
+/// the fixture), `expired` or `denied`; anything else keeps waiting.
 fn fixture_sign_in() -> Option<String> {
     fixture()?;
     std::env::var("ARAKUN_TEAMS_FIXTURE_SIGN_IN").ok()
 }
 
-/// The fixture's sign-in, as `device_flow` would run it.
+/// The fixture's sign-in, as `github_flow` would run it.
 async fn fixture_flow(
     this: &WeakEntity<Teams>,
+    way: GitHubWay,
     outcome: String,
     cx: &mut AsyncApp,
 ) -> Result<(api::SignedIn, Result<(), String>), Ended> {
     const CODE_LIFE: Duration = Duration::from_secs(15 * 60);
     this.update(cx, |this, cx| {
-        this.phase = Phase::Waiting {
-            user_code: "WDJB-MJHT".into(),
-            verification_uri: "https://github.com/login/device".into(),
-            expires_at: Instant::now() + CODE_LIFE - Duration::from_secs(28),
+        this.phase = match way {
+            GitHubWay::Browser => Phase::Browser {
+                url: "https://github.com/login/oauth/authorize".into(),
+            },
+            GitHubWay::Code => Phase::Waiting {
+                user_code: "WDJB-MJHT".into(),
+                verification_uri: "https://github.com/login/device".into(),
+                expires_at: Instant::now() + CODE_LIFE - Duration::from_secs(28),
+            },
         };
         cx.notify();
     })
@@ -1213,6 +1302,7 @@ async fn fixture_flow(
     };
     cx.background_executor().timer(wait).await;
     match outcome.as_str() {
+        "expired" if way == GitHubWay::Browser => Err(Ended::Unanswered),
         "expired" => Err(Ended::Expired),
         "denied" => Err(Ended::Denied),
         _ => {
@@ -1383,13 +1473,14 @@ mod tests {
             verification_uri: "https://github.com/login/device".into(),
             expires_at: Instant::now(),
         }));
+        assert!(can_cancel(&Phase::Browser {
+            url: "https://github.com/login/oauth/authorize".into(),
+        }));
         // A sign-in that ended without a session is put away the same way.
         assert!(can_cancel(&Phase::Expired {
-            user_code: "ABCD-1234".into(),
+            user_code: Some("ABCD-1234".into()),
         }));
-        assert!(can_cancel(&Phase::Denied {
-            user_code: "ABCD-1234".into(),
-        }));
+        assert!(can_cancel(&Phase::Denied { user_code: None }));
         assert!(!can_cancel(&Phase::Finishing));
         assert!(can_cancel(&Phase::Mailing {
             email: "a@b.c".into()

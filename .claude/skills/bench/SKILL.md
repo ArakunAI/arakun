@@ -10,7 +10,7 @@ description: Benchmark and profile Arakun (perf frame times/CPU/RAM or agent eva
 
 | Suite | What it runs | What it measures |
 | --- | --- | --- |
-| `perf` | A test Arakun (`arakun dev`) on a fixed scratch project, with `ZED_MEASUREMENTS=1` so GPUI logs each frame's draw time. Scenarios are in the table below | Time to first frame, frames drawn, p50/p95/p99/max frame time, frames over 16.7 ms, CPU % (of the app, and of the programs it ran, such as git) and memory |
+| `perf` | A test Arakun (`arakun dev`) on a fixed scratch project, with `GPUI_MEASUREMENTS=1` so GPUI logs each frame's draw time. Scenarios are in the table below | Time to first frame, frames drawn, p50/p95/p99/max frame time, frames over 16.7 ms, CPU % (of the app, and of the programs it ran, such as git) and memory |
 | `agent` | Each task in `tools/bench/tasks/` copied to a scratch git repo, its prompt given to Claude Code, then a hidden check run | Pass rate, time, turns, tokens, cost. Runner `arakun` runs the session in a test Arakun; `claude` runs bare `claude -p` as the baseline |
 
 ## Perf scenarios
@@ -21,7 +21,7 @@ They run in this order, in one test Arakun per run, except `large`.
 | --- | --- | --- |
 | `idle` | Nothing, 10 s, on the home page | Anything that draws or polls with nothing happening |
 | `palette`, `sidebar`, `zoom` | Opens and closes them | Slow frames in common actions |
-| `transitions` | Opens and closes the New environment dialog, slides the Workspace panel shut and open, switches between two file tabs; five rounds, each given time to finish | Dropped frames (`frames_over_budget`) in `ui::motion` animations |
+| `transitions` | Opens and closes the New environment dialog, slides the Workspace panel shut and open, folds and unfolds the project in the sidebar, switches between two file tabs; five rounds, each given time to finish | Dropped frames (`frames_over_budget`) in `ui::motion` animations |
 | `scroll` | Scrolls a 6,000-line file tab | File view frame time |
 | `terminal` | About 4 MB of output in a dock terminal | Terminal throughput |
 | `changes` | 3,000 untracked files and one of 64 MB in the project, idle for two of the Changes poll's 15 s rounds | The Changes poll (#603); its git runs show as `child_cpu_pct` |

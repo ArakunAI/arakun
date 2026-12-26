@@ -101,7 +101,39 @@ impl Shell {
         let groups = arrange(&keys);
         // Review requests and red default branches wait on the person too.
         let mut extras = Some(self.needs_extras(cx)).filter(|e| !e.is_empty());
-        if groups.is_empty() && extras.is_none() {
+        let mut lines: Vec<(SharedString, RailRow)> = Vec::new();
+        let heading = |group: Group, n: usize| {
+            let key = match group {
+                Group::NeedsYou => "needs-you",
+                Group::Running => "running",
+            };
+            (key.into(), RailRow::Group(group, n))
+        };
+        let has_needs_you = groups.iter().any(|(g, _)| *g == Group::NeedsYou);
+        if !has_needs_you && let Some(extras) = extras.take() {
+            lines.push(heading(Group::NeedsYou, extras.len()));
+            lines.extend(needs_extras::rail_rows(extras));
+        }
+        for (group, ix) in groups {
+            let extra_n = match (&extras, group) {
+                (Some(e), Group::NeedsYou) => e.len(),
+                _ => 0,
+            };
+            lines.push(heading(group, ix.len() + extra_n));
+            lines.extend(ix.into_iter().map(|i| {
+                let r = &rows[i];
+                let id = r.session.id.clone();
+                let row = RailRow::Active(r.project, r.env, id.clone(), r.status);
+                (format!("session-{id}").into(), row)
+            }));
+            if group == Group::NeedsYou
+                && let Some(extras) = extras.take()
+            {
+                lines.extend(needs_extras::rail_rows(extras));
+            }
+        }
+        let lines = self.rail.motion.rows("active", lines);
+        if lines.is_empty() {
             return None;
         }
         let open = self.active_session_id();
@@ -114,51 +146,77 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(crate::ui::sp(2.));
-        let has_needs_you = groups.iter().any(|(g, _)| *g == Group::NeedsYou);
-        if !has_needs_you && let Some(extras) = extras.take() {
-            list = list.child(self.render_active_heading(Group::NeedsYou, extras.len()));
-            for (i, extra) in extras.into_iter().enumerate() {
-                list = list.child(self.render_needs_extra(i, extra, cx));
-            }
-        }
-        for (group, ix) in groups {
-            let extra_n = match (&extras, group) {
-                (Some(e), Group::NeedsYou) => e.len(),
-                _ => 0,
-            };
-            list = list.child(self.render_active_heading(group, ix.len() + extra_n));
-            for i in ix {
-                let row = &rows[i];
-                let current = open_env == Some((row.project, row.env))
-                    && open.as_ref() == Some(&row.session.id);
-                list = list.child(self.render_active_row(row, current, cx));
-                if self.family_open(&row.session.id) {
-                    for (pi, ei, session) in self.family_members(&row.session.id) {
-                        let kid = Row {
-                            project: pi,
-                            env: ei,
+        for line in lines {
+            let mut parts = Vec::new();
+            match &line.row {
+                RailRow::Group(group, n) => {
+                    parts.push(self.render_active_heading(*group, *n).into_any_element());
+                }
+                RailRow::Extra(i, extra) => {
+                    parts.push(self.render_needs_extra(*i, extra.clone(), cx));
+                }
+                RailRow::Active(pi, ei, id, status) => {
+                    // A session that was deleted has nothing left to draw.
+                    let env = self.projects.get(*pi).and_then(|p| p.environments.get(*ei));
+                    if let Some(session) = env.and_then(|e| e.sessions.iter().find(|s| s.id == *id))
+                    {
+                        let row = Row {
+                            project: *pi,
+                            env: *ei,
                             session,
-                            status: Shell::kid_status(session),
-                            kid: true,
+                            status: *status,
+                            kid: false,
                         };
-                        let current =
-                            open_env == Some((pi, ei)) && open.as_ref() == Some(&session.id);
-                        list = list.child(self.render_active_row(&kid, current, cx));
+                        let current = open_env == Some((*pi, *ei)) && open.as_ref() == Some(id);
+                        parts = self.render_active_family(&row, current, line.leaving, cx);
                     }
                 }
+                _ => {}
             }
-            if group == Group::NeedsYou
-                && let Some(extras) = extras.take()
-            {
-                for (i, extra) in extras.into_iter().enumerate() {
-                    list = list.child(self.render_needs_extra(i, extra, cx));
-                }
-            }
+            list = list.child(line.draw(2., parts));
         }
         if self.pick_bar_under_active() {
             list = list.children(self.render_pick_bar(cx));
         }
         Some(list.into_any_element())
+    }
+
+    /// A session's row and, while they show, those folded under it. A row
+    /// `leaving` goes alone.
+    fn render_active_family(
+        &self,
+        row: &Row,
+        current: bool,
+        leaving: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let id = &row.session.id;
+        if leaving {
+            return vec![self.render_active_row(row, current, 0., cx)];
+        }
+        let open = self.active_session_id();
+        let open_env = self
+            .projects
+            .get(self.active_project)
+            .map(|p| (self.active_project, p.active_env));
+        let fold = (self.rail.motion).fold(format!("active-family-{id}"), self.family_open(id));
+        let mut out = vec![self.render_active_row(row, current, fold.t, cx)];
+        if fold.drawn() {
+            let mut kids = Vec::new();
+            for (pi, ei, session) in self.family_members(id) {
+                let kid = Row {
+                    project: pi,
+                    env: ei,
+                    session,
+                    status: Shell::kid_status(session),
+                    kid: true,
+                };
+                let current = open_env == Some((pi, ei)) && open.as_ref() == Some(&session.id);
+                kids.push(self.render_active_row(&kid, current, 0., cx));
+            }
+            out.extend(fold.rows(2., kids));
+        }
+        out
     }
 
     /// A group's title and how many it holds.
@@ -181,7 +239,14 @@ impl Shell {
             .child(n.to_string())
     }
 
-    fn render_active_row(&self, row: &Row, current: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// One session's row; `turn` is how far the sessions under it are open.
+    fn render_active_row(
+        &self,
+        row: &Row,
+        current: bool,
+        turn: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let project = &self.projects[row.project];
         let env = &project.environments[row.env];
         let s = row.session;
@@ -268,7 +333,7 @@ impl Shell {
             })
             // An opener's row ends with its folded sessions' toggle.
             .when_some(family.filter(|_| !archive_shown), |d, f| {
-                d.child(self.render_family_toggle("active", &s.id, f, cx))
+                d.child(self.render_family_toggle("active", &s.id, f, turn, cx))
             })
             // On hover, the project name gives way to an archive button.
             .when(archive_shown, |d| {

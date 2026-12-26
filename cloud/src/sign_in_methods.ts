@@ -2,7 +2,7 @@
 // The ways an account signs in, which a signed-in person adds and removes.
 //
 //   GET    /me/sign-in                 → { methods }
-//   POST   /me/sign-in/github          { access_token }  → { methods }
+//   POST   /me/sign-in/github          { access_token } or { code, code_verifier } → { methods }
 //   POST   /me/sign-in/email           { email }         → { sent: true, expires_in }
 //   POST   /me/sign-in/email/verify    { email, code }   → { methods }
 //   DELETE /me/sign-in/<github|email>                    → { methods }
@@ -19,7 +19,7 @@
 // account had before or has after it, so whoever owns the account hears of a
 // change made with a stolen session.
 
-import { MAX_ACCESS_TOKEN, type Session, session, signInAllowed, verifyAndRevoke } from "./auth";
+import { PROOF_WANTED, proofIn, provenUser, type Session, session, signInAllowed } from "./auth";
 import { askedAddress, CODE, mailCode, mailWithCode, normalAddress, readBody, useCode, WRONG_CODE } from "./email_auth";
 import { error, now, type Env } from "./util";
 import { log } from "./telemetry";
@@ -75,9 +75,9 @@ async function linkGitHub(request: Request, env: Env, s: Session): Promise<Respo
   if (!(await signInAllowed(request, env))) return error(429, "too many sign-ins, try again in a minute");
   const body = await readBody(request);
   if (body === "too big") return error(413, "the body is too big");
-  const token = body?.["access_token"];
-  if (typeof token !== "string" || token.length === 0 || token.length > MAX_ACCESS_TOKEN) return error(400, 'expected {"access_token": "..."}');
-  const user = await verifyAndRevoke(token, env);
+  const proof = body && proofIn(body);
+  if (!proof) return error(400, PROOF_WANTED);
+  const user = await provenUser(proof, request, env);
   if (user instanceof Response) return user;
   const subject = String(user.id);
   return link(env, s, "github", subject, user.login, (db) => [

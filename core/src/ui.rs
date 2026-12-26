@@ -75,6 +75,17 @@ pub fn icon(name: &str, size: f32) -> Svg {
         .flex_none()
 }
 
+/// The arrow of a fold: right while closed, down while open, and turning with
+/// it in between (`motion::FoldAt::t`).
+pub fn fold_arrow(t: f32, size: f32) -> Svg {
+    if t >= 1. {
+        icon("arrow-down01", size)
+    } else {
+        icon("arrow-right01", size)
+            .with_transformation(gpui::Transformation::rotate(gpui::percentage(t * 0.25)))
+    }
+}
+
 /// Factory's mark for Droid, tinted like the text around it.
 pub fn factory_logo(size: f32) -> Svg {
     svg()

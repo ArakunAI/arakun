@@ -657,10 +657,19 @@ describe("email and config", () => {
     expect(await email()).toBeNull();
   });
 
-  it("answers the client ID on /auth/config", async () => {
+  it("answers the client ID and the callback on /auth/config", async () => {
     const res = await call("GET", "/auth/config");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ github_client_id: "Iv-test" });
+    expect(await res.json()).toEqual({ github_client_id: "Iv-test", github_callback: "https://teams.test/auth/github/callback" });
+  });
+
+  it("names the canonical host's callback, and none without the client secret", async () => {
+    const { authConfig } = await import("../src/auth");
+    const asked = new Request("https://app.old.test/auth/config");
+    const moved = authConfig(asked, { ...env, ACCOUNT_HOSTS: "app.new.test,app.old.test" });
+    expect(await moved.json()).toEqual({ github_client_id: "Iv-test", github_callback: "https://app.new.test/auth/github/callback" });
+    const secretless = authConfig(asked, { ...env, GITHUB_CLIENT_SECRET: undefined });
+    expect(await secretless.json()).toEqual({ github_client_id: "Iv-test", github_callback: null });
   });
 });
 

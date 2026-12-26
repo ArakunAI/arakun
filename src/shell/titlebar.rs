@@ -27,59 +27,31 @@ impl Shell {
             // Presses that land in the gaps around a tab stay here: aiming at a
             // tab and missing by a pixel must not slide the window away.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-        // With the rail hidden its toggles move here: one brings the rail back,
-        // the other the workspace panel.
+        // With the rail hidden, the button that brings it back moves here.
         if !self.rail_body_shown() {
-            for (id, icon_name, lit, rail) in [
-                ("title-rail", "sidebar-left", false, true),
-                (
-                    "title-panel",
-                    "layout-align-right",
-                    self.panel_shown(),
-                    false,
-                ),
-            ] {
-                strip = strip.child(
-                    div()
-                        .id(id)
-                        .map(|d| {
-                            let label = if rail {
-                                t!("titlebar-show-sidebar")
-                            } else {
-                                t!("titlebar-workspace-panel")
-                            };
-                            ui::labelled(d, gpui::Role::Button, label)
-                        })
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_center()
-                        .size(px(24.))
-                        .mr(px(2.))
-                        .rounded(crate::ui::rad(8.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme::fill_hover()))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            let act = if rail {
-                                Act::ToggleSidebar
-                            } else {
-                                Act::TogglePanel
-                            };
-                            let _ = this.run_action(act, Caller::Person, None, window, cx);
-                        }))
-                        .tooltip(ui::tip_text(crate::platform::shortcut_label(&if rail {
-                            t!("titlebar-show-sidebar-tip")
-                        } else {
-                            t!("titlebar-workspace-panel")
-                        })))
-                        .child(icon(icon_name, 14.).text_color(if lit {
-                            theme::content()
-                        } else {
-                            theme::text_muted()
-                        })),
-                );
-            }
+            strip = strip.child(
+                div()
+                    .id("title-rail")
+                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("titlebar-show-sidebar")))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(24.))
+                    .mr(px(2.))
+                    .rounded(crate::ui::rad(8.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::fill_hover()))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ =
+                            this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+                    }))
+                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+                        "titlebar-show-sidebar-tip"
+                    ))))
+                    .child(icon("sidebar-left", 14.).text_color(theme::text_muted())),
+            );
             strip = strip.child(
                 div()
                     .flex_none()
@@ -705,6 +677,19 @@ impl Shell {
                             t!("titlebar-redacted"),
                             theme::attention(),
                         )),
+                )
+            })
+            .when(!self.workspace_panel_shown(), |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .mr(if cfg!(target_os = "macos") {
+                            ui::icon_inset()
+                        } else {
+                            crate::ui::sp(6.)
+                        })
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .child(self.panel_toggle(cx)),
                 )
             })
             // macOS draws its own traffic lights at the left.

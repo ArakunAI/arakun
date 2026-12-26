@@ -83,18 +83,21 @@ session and a stand-in agent that works, asks and stops) and at
 
 ### What waits below, and moving by key
 
-- **The jump button says what is below.** It is 28 px and round, named "Jump to
-  latest", with its key in the tooltip. It grows into a pill with words when there is
-  something to know:
+- **The jump button says what waits out of view.** It is one 32 px button that changes
+  shape (ARAKUN-1549, mockup in `artifacts/jump-button.html`): a circle named "Jump to
+  latest", with its key in the tooltip, that opens to show words when there is something
+  to know.
 
-  | Below | The button |
+  | What waits | The button |
   | --- | --- |
   | Nothing new | The arrow alone |
   | The agent wrote more since you scrolled away | "New below" |
-  | A permission or a secret the session waits on | An amber dot and "Needs you" |
+  | A permission or a secret the session waits on | Amber: a dot, "Needs you" and what for ("Run a command") |
 
-  "Needs you" is the word and the color of that state everywhere else
-  (`docs/design.md`, Status). A click goes to the end, where the card is.
+  While the agent works, a ring in the working color turns around the arrow. "Needs you"
+  is the word and the color of that state everywhere else (`docs/design.md`, Status).
+  Then the button is named "Go to the request": a click goes to the card, and the arrow
+  points up when the card is above the view, also from the end of the session.
 - **Keys**, from the composer or the transcript:
 
   | Key | Does |
@@ -105,8 +108,8 @@ session and a stand-in agent that works, asks and stops) and at
 
   Each is an action in `src/keymap.rs`, so the palette and `arakun action` run them
   too. `Alt+↑` and `Alt+↓` already switch environments.
-- Going to a prompt puts it at the top of the view, eased with the glide the outline
-  uses; with Reduce motion it jumps.
+- Going to a prompt puts it at the top of the view. The button, `Ctrl+End`, the prompt
+  keys and a click on the outline share one smooth scroll; with Reduce motion they jump.
 
 ### Prompts
 
@@ -162,17 +165,22 @@ session and a stand-in agent that works, asks and stops) and at
 - **Focus.** When a permission comes, the card takes the keyboard, as today. After an
   answer the focus goes back to the composer. Tab from the card's last button goes to
   the composer.
-- **Screen readers.** The card is announced with its title and what it asks. The pill
-  is a button named "Jump to latest", with "Needs you" or "New below" as its value. A
+- **Screen readers.** The card is announced with its title and what it asks. The jump
+  button is named "Jump to latest", with "New below" as its value, or "Go to the
+  request" with "Needs you" and what is asked. A
   fold says "expanded" or "collapsed".
-- **Motion.** The pill rises in with `motion::rise` and leaves with
-  `motion::Leaving`; it comes in again when its words change, so "Needs you" is not
-  missed, and beside those words the waiting ring of the live header beats. The page
-  keys and the jump to the latest ease over `SLOW`; from far away the jump skips
-  ahead and eases the last screen and a half. After a jump to a prompt the transcript
-  slides a few pixels into place from the side it came from. A wheel or a drag ends
-  any of these at once. The Tasks fold opens with the fold the trail uses. The ring
-  is the only loop, shown only while the session waits and the window is in front.
+- **Motion.** The jump button rises in with `motion::rise` as a circle and opens. Its
+  width and color ease over `BASE` as its words change, the old words gone before the
+  new ones come, and it closes to a circle as it leaves (`motion::Leaving`). When a
+  request arrives one ring leaves the button, and beside "Needs you" the waiting ring
+  of the live header beats. The arrow runs through once under the pointer. The page
+  keys ease over `SLOW`. A jump takes `SLOW` to twice that by its distance, starts and
+  lands softly, and works out what is left on every frame, so it lands right while text
+  streams in; past two and a half screens it skips the middle, where it moves fastest.
+  After a jump to a request the card's border lights up once. A wheel or a drag ends
+  any of these at once. The Tasks fold opens with the fold the trail uses. The
+  loops, the waiting ring and the ring round the arrow, turn only while the session
+  waits or works and the window is in front.
 - **Platforms.** `Ctrl` reads `⌘` on macOS through `platform::shortcut_label`. A Mac
   laptop has Page Up, Page Down and End on `Fn` with the arrows.
 

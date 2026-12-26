@@ -146,7 +146,7 @@ fn within(
 fn probe_display() -> Result<(), String> {
     let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty());
     // gpui's own switch to its headless platform, for its tests.
-    if var("ZED_HEADLESS").is_some() {
+    if var("GPUI_HEADLESS").is_some() {
         return Ok(());
     }
     match display(var("WAYLAND_DISPLAY"), var("DISPLAY")) {

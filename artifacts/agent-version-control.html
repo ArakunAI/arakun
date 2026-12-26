@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version control for agents</title>
+<meta name="description" content="How Arakun records, undoes and attributes what agents do, on top of plain git.">
+<script src="/_kit/kit.js"></script>
+<script type="text/plain" id="graph">
+flowchart TD
+  agent((Agent)) -->|plain git, edits, shell| files[Working files and branch]
+  person((Person)) -->|edits, commits| files
+
+  subgraph vcs [core/src/vcs]
+    cp[Checkpoint]:::accent
+    hist[History]:::accent
+    undo[Restore and undo]
+    auth[Authorship]
+    fore[Conflict forecast]
+    land[Sync and land]
+  end
+
+  files -->|turn starts and ends| cp
+  cp --> hist
+  hist --> undo
+  undo -->|files and branch back| files
+  cp --> auth
+  cp --> fore
+  fore --> land
+  land -->|rebase or merge| files
+
+  subgraph git [The repository's .git folder]
+    refs[(refs/arakun/checkpoints)]:::accent
+    log[(arakun/history/*.jsonl)]:::accent
+    notes[(refs/notes/ai)]
+  end
+
+  cp --> refs
+  hist --> log
+  auth --> notes
+
+  cli>arakun vcs] --> hist & undo & auth & fore & land
+  win>Changes panel, file view, sidebar] --> hist & auth & fore
+  notes -.-> gitai>git ai blame]
+
+  %% step 1: agent, person, files, agent-->files, person-->files
+  %% caption 1: Agents and people work as today, with the git they know. Arakun does not stand in between.
+  %% step 2: files-->cp, cp, cp-->refs, refs
+  %% caption 2: From jj: when a turn starts and ends, the working files become a checkpoint, a commit kept under a ref nobody pushes.
+  %% step 3: cp-->hist, hist, hist-->log, log
+  %% caption 3: From jj: each turn, commit, reset or rebase becomes one history entry, with the state before and after.
+  %% step 4: hist-->undo, undo, undo-->files
+  %% caption 4: Undo puts files and branch back to an entry's "before". It is an entry too, so it can be undone.
+  %% step 5: cp-->auth, auth, auth-->notes, notes, notes-->gitai, gitai
+  %% caption 5: From git-ai: blame over the checkpoints says which session wrote each line, saved as a note in git-ai's format.
+  %% step 6: cp-->fore, fore, fore-->land, land, land-->files
+  %% caption 6: From Scion: conflicts between environments are found before a merge, and landing hands what is left to a session.
+  %% step 7: cli, win, cli-->hist, cli-->undo, cli-->auth, cli-->fore, cli-->land, win-->hist, win-->auth, win-->fore
+  %% caption 7: Agents reach all of it with arakun vcs; people in the Changes panel, the file view and the sidebar.
+</script>
+<script type="module">
+arakun.diagram("#graph");
+</script>

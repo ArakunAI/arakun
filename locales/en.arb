@@ -398,7 +398,51 @@
   },
   "agent-view-jump-needs-you": "Needs you",
   "@agent-view-jump-needs-you": {
-    "description": "Session view: on the jump button when the session waits for an answer to a permission or secret request further down. The same words as the session status."
+    "description": "Session view: on the jump button when the session waits for an answer to a permission or secret request out of view. What it asks follows it. The same words as the session status."
+  },
+  "agent-view-jump-request": "Go to the request",
+  "@agent-view-jump-request": {
+    "description": "Session view: the name of the jump button while the session waits for an answer, for screen readers and its tooltip. A click scrolls to the permission or secret card."
+  },
+  "agent-view-jump-ask-run": "Run a command",
+  "@agent-view-jump-ask-run": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to run a shell command."
+  },
+  "agent-view-jump-ask-edit": "Edit {file}",
+  "@agent-view-jump-ask-edit": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to change."
+  },
+  "agent-view-jump-ask-write": "Write {file}",
+  "@agent-view-jump-ask-write": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to create."
+  },
+  "agent-view-jump-ask-delete": "Delete {file}",
+  "@agent-view-jump-ask-delete": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to delete."
+  },
+  "agent-view-jump-ask-read": "Read {file}",
+  "@agent-view-jump-ask-read": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to read."
+  },
+  "agent-view-jump-ask-move": "Move a file",
+  "@agent-view-jump-ask-move": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to move or rename a file."
+  },
+  "agent-view-jump-ask-fetch": "Open a page",
+  "@agent-view-jump-ask-fetch": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to fetch a web address."
+  },
+  "agent-view-jump-ask-tool": "Use a tool",
+  "@agent-view-jump-ask-tool": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to use any other tool."
+  },
+  "agent-view-jump-ask-plan": "Approve the plan",
+  "@agent-view-jump-ask-plan": {
+    "description": "Session view: on the jump button after \"Needs you\": the agent wrote a plan and waits for it to be approved."
+  },
+  "agent-view-jump-ask-secret": "Enter a secret",
+  "@agent-view-jump-ask-secret": {
+    "description": "Session view: on the jump button after \"Needs you\": the agent asked for a secret, such as a token, that the person types into a card."
   },
   "agent-view-show-secret": "Show the secret",
   "@agent-view-show-secret": {
@@ -4326,6 +4370,18 @@
   "palette-cmd-toggle-subagents-blurb": "The session's pull request and subagents, in the Workspace panel.",
   "@palette-cmd-toggle-subagents-blurb": {
     "description": "Command palette: help text in the preview of \"Toggle session tab\"."
+  },
+  "palette-cmd-lead-swarm": "Lead a swarm",
+  "@palette-cmd-lead-swarm": {
+    "description": "Command palette: the command that makes the session in front the captain of a swarm. A swarm is a captain session and the worker sessions it starts."
+  },
+  "palette-cmd-stop-leading-swarm": "Stop leading the swarm",
+  "@palette-cmd-stop-leading-swarm": {
+    "description": "Command palette: the same command once the session in front leads a swarm. It tells the session to start no more workers."
+  },
+  "palette-cmd-lead-swarm-blurb": "The session in front splits its goal into parts and starts a worker session for each.",
+  "@palette-cmd-lead-swarm-blurb": {
+    "description": "Command palette: help text in the preview of \"Lead a swarm\" and \"Stop leading the swarm\"."
   },
   "palette-cmd-close-tab": "Close tab",
   "@palette-cmd-close-tab": {
@@ -9734,10 +9790,6 @@
   "sidebar-show": "Show sidebar (Ctrl+B)",
   "@sidebar-show": {
     "description": "Sidebar › narrowed to icons: the button that widens it again. Keep Ctrl+B as written."
-  },
-  "sidebar-workspace-panel": "Workspace panel",
-  "@sidebar-workspace-panel": {
-    "description": "Sidebar › header: the button that shows or hides the workspace panel on the right."
   },
   "sidebar-switcher-trying-title": "This is the new sidebar",
   "@sidebar-switcher-trying-title": {
@@ -18849,7 +18901,7 @@
   },
   "doop-oauth-page-nothing": "Nothing here.",
   "@doop-oauth-page-nothing": {
-    "description": "The browser page Arakun shows for any other address while it waits for the Doop sign-in."
+    "description": "The browser page Arakun shows for any other address while it waits for a sign-in in the browser, to Doop or with GitHub."
   },
   "doop-oauth-not-approved": "The sign-in was not approved ({why}).",
   "@doop-oauth-not-approved": {
@@ -25652,6 +25704,10 @@
   "@teams-account-keyring-failed": {
     "description": "Sign-in dialog: signed in, but the system keyring refused the session, so the next start asks again. {error} is the keyring's error, in English."
   },
+  "teams-account-github-unanswered": "Nobody approved the sign-in on GitHub within 15 minutes. Try again when you are ready.",
+  "@teams-account-github-unanswered": {
+    "description": "Settings › Account, and its Sign-in methods: the browser did not come back from GitHub in time."
+  },
   "teams-account-github-expired": "The code ran out before it was entered on GitHub. Try again.",
   "@teams-account-github-expired": {
     "description": "Sign-in dialog and Settings › Account › Sign-in methods: GitHub's device code expired before it was entered."
@@ -25792,9 +25848,37 @@
   "@teams-signin-open-github": {
     "description": "Sign-in dialog › GitHub: the button that opens GitHub's page in the browser."
   },
-  "teams-signin-github-asking": "Asking GitHub for a code…",
-  "@teams-signin-github-asking": {
-    "description": "Sign-in dialog › GitHub: shown while GitHub is asked for a device code."
+  "teams-signin-github-opening": "Opening GitHub…",
+  "@teams-signin-github-opening": {
+    "description": "Sign-in dialog › GitHub: shown for a moment before GitHub opens in the browser, or before its code shows."
+  },
+  "teams-signin-browser-waiting": "Approve Arakun on GitHub in your browser.",
+  "@teams-signin-browser-waiting": {
+    "description": "Sign-in dialog › GitHub: the note while GitHub is open in the browser."
+  },
+  "teams-signin-use-code": "Use a code instead",
+  "@teams-signin-use-code": {
+    "description": "Sign-in dialog › GitHub, and Settings › Account › Sign-in methods, while GitHub is open in the browser: signs in with a code to type on GitHub, for a browser on another computer."
+  },
+  "teams-signin-open-github-again": "Open GitHub again",
+  "@teams-signin-open-github-again": {
+    "description": "Sign-in dialog › GitHub: opens GitHub in the browser once more, for a page that was closed or did not open."
+  },
+  "teams-signin-unanswered-title": "Nobody approved on GitHub.",
+  "@teams-signin-unanswered-title": {
+    "description": "Sign-in dialog › GitHub: under the title, when the browser did not come back within 15 minutes."
+  },
+  "teams-signin-unanswered": "The browser did not come back within 15 minutes. Nothing was signed in.",
+  "@teams-signin-unanswered": {
+    "description": "Sign-in dialog › GitHub: what happened, when the browser did not come back in time."
+  },
+  "teams-browser-page-done": "GitHub said yes. You can close this page and go back to Arakun.",
+  "@teams-browser-page-done": {
+    "description": "The page the browser shows once GitHub approved the sign-in. Arakun is still finishing it."
+  },
+  "teams-browser-page-refused": "Nothing was signed in. You can close this page and go back to Arakun.",
+  "@teams-browser-page-refused": {
+    "description": "The page the browser shows when the sign-in was turned down on GitHub, or failed there."
   },
   "teams-signin-github-finishing": "GitHub said yes. Signing in…",
   "@teams-signin-github-finishing": {
@@ -25916,9 +26000,13 @@
   "@teams-methods-adding": {
     "description": "Settings › Account › Sign-in methods: the add button while a method is added."
   },
-  "teams-methods-github-asking": "Asking GitHub for a code…",
-  "@teams-methods-github-asking": {
-    "description": "Settings › Account › Sign-in methods: the GitHub row while GitHub is asked for a device code."
+  "teams-methods-github-opening": "Opening GitHub…",
+  "@teams-methods-github-opening": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row for a moment before GitHub opens in the browser, or before its code shows."
+  },
+  "teams-methods-github-browser": "Approve Arakun on GitHub in your browser to add your account.",
+  "@teams-methods-github-browser": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row while GitHub is open in the browser."
   },
   "teams-methods-github-enter": "Enter {code} at {uri} to add your GitHub account.",
   "@teams-methods-github-enter": {
@@ -28218,6 +28306,10 @@
   },
   "action-next-tab": "Shows the next tab, across environments.",
   "@action-next-tab": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-lead-swarm": "Has the session in front lead a swarm, or stop leading one.",
+  "@action-lead-swarm": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
   "action-prev-tab": "Shows the previous tab, across environments.",

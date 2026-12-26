@@ -8,7 +8,7 @@
     tools/bench/bench.py tasks
 
 perf starts a test Arakun (`arakun dev start`) on a fixed scratch project with
-ZED_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
+GPUI_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
 scenarios through `arakun dev` (palette, sidebar, zoom, dialogs, the Workspace
 panel and tabs coming and going, a terminal flood, a long file scrolled,
 untracked files, the Artifacts tab, a fake agent's long transcript)
@@ -45,6 +45,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TASKS = Path(__file__).resolve().parent / "tasks"
+# Makes GPUI log each frame's draw time. The name was ZED_MEASUREMENTS until GPUI
+# moved to its own repository, and releases.sh still runs releases from before that.
+MEASURE = {"GPUI_MEASUREMENTS": "1", "ZED_MEASUREMENTS": "1"}
 FRAME = re.compile(rb"frame duration: ([0-9.]+)(ns|\xc2\xb5s|us|ms|s)\b")
 UNIT_MS = {b"ns": 1e-6, "µs".encode(): 1e-3, b"us": 1e-3, b"ms": 1.0, b"s": 1000.0}
 # One frame at 60 Hz: a frame slower than this is a dropped one.
@@ -188,6 +191,29 @@ def make_fixture(path):
     subprocess.run([*git, "commit", "-qm", "fixture"], cwd=path, check=True)
 
 
+# Under the project in the sidebar, for `transitions` to fold.
+TREE_SESSIONS = 6
+
+
+def tree_seed(path, project):
+    """A start with the tree of sessions in the sidebar, as a new install has it,
+    and a few finished sessions in it: `arakun dev` alone starts empty, from the
+    state of someone who keeps their sessions in tabs."""
+    path.mkdir(parents=True, exist_ok=True)
+    root = str(project)
+    now = int(time.time())
+    sessions = [{"id": f"bench-{n}", "title": f"Finished {n}", "agent": "claude", "updated": now - 600 * (n + 1)}
+                for n in range(TREE_SESSIONS)]
+    env = {"path": root, "branch": "main", "is_main": True, "agent": "claude", "settings": [], "sessions": sessions}
+    (path / "state.json").write_text(json.dumps({
+        "projects": [{"path": root, "logo": 4906624, "art": 1, "setup": None, "notes": [], "automations": [],
+                      "active_env": root, "envs": [env]}],
+        "active_project": 0, "dock_open": False, "dock_height": 200, "rail_open": True, "rail_w": 248,
+        "panel_open": True, "arcade": False, "tabs": {},
+    }))
+    return path
+
+
 def scenario_idle(dev):
     time.sleep(10)
 
@@ -242,25 +268,45 @@ def scenario_terminal(dev):
         time.sleep(0.2)
 
 
+# The project's row in the sidebar, for scenario_transitions.
+PROJECT_ROW = {}
+
+
 def open_tabs(dev):
-    # Two file tabs to switch between, open before the measured part.
+    # Two file tabs to switch between, open before the measured part, and the
+    # project's row in the sidebar to fold it with.
     dev.run("open", "README.md")
     dev.run("open", "long.rs")
     time.sleep(1.0)
+    # The first with its name under the Projects heading: the status bar and
+    # the Workspace panel name the project too.
+    PROJECT_ROW.clear()
+    heading = text_at(dev, r"^Projects\b")
+    x, y = heading[-1] if heading else (0, 0)
+    rows = [at for at in text_at(dev, r"\bproject\b") if at[0] < 3 * x and at[1] > y]
+    if rows:
+        PROJECT_ROW["at"] = rows[-1]
+    else:
+        log("  transitions: no project in the sidebar to fold, so that part is left out")
 
 
 def scenario_transitions(dev):
     # The transitions of ui::motion, each given time to finish both ways: a
     # dialog comes in over its backdrop and fades out, the Workspace panel
-    # slides, and a tab switch brings its page in. Frames over the budget here
-    # are dropped frames in an animation someone is watching.
+    # slides, the project folds and unfolds in the sidebar, and a tab switch
+    # brings its page in. Frames over the budget here are dropped frames in an
+    # animation someone is watching.
+    mod = "cmd" if platform.system() == "Darwin" else "ctrl"
     for _ in range(5):
-        dev.run("key", "ctrl-alt-n")
+        dev.run("key", f"{mod}-alt-n")
         time.sleep(0.4)
         dev.run("key", "escape")
         time.sleep(0.4)
         for _ in range(2):
-            dev.run("key", "ctrl-alt-b")
+            dev.run("key", f"{mod}-alt-b")
+            time.sleep(0.4)
+        for _ in range(2 if PROJECT_ROW else 0):
+            dev.run("click", *PROJECT_ROW["at"])
             time.sleep(0.4)
         # To README.md and back, so the tabs the teardown closes are in front.
         for key in ["ctrl-shift-tab", "ctrl-tab"]:
@@ -596,7 +642,7 @@ def fake_agent(tmp):
 
 
 def perf_run(binary, only, workdir, agent, seed=None):
-    dev = Dev(binary, workdir, {"ZED_MEASUREMENTS": "1", "ARAKUN_CLAUDE_ACP": agent})
+    dev = Dev(binary, workdir, {**MEASURE, "ARAKUN_CLAUDE_ACP": agent})
     dev.run("stop", check=False)
     dev.find_root()
     found = {"wall": time.time()}
@@ -744,12 +790,14 @@ def cmd_perf(args):
                 log(f"  writing a canvas of {CANVAS_FRAMES} frames")
                 CANVAS["path"] = str(canvas_export.write(Path(tmp) / "canvas", CANVAS_FRAMES).parent)
         agent = fake_agent(tmp)
+        # A release from before `dev start --seed` can't start from one; the
+        # other scenarios still compare.
+        usage = subprocess.run([str(binary), "dev", "help"], capture_output=True, text=True).stdout
+        seeds = "--seed" in usage
+        tree = tree_seed(Path(tmp) / "tree", fixture.resolve()) if seeds else None
         seed = None
         if "large" in only:
-            # A release from before `dev start --seed` can't start from one;
-            # the other scenarios still compare.
-            usage = subprocess.run([str(binary), "dev", "help"], capture_output=True, text=True).stdout
-            seed = Path(tmp) / "seed" if "--seed" in usage else None
+            seed = Path(tmp) / "seed" if seeds else None
             if not seed:
                 log("  skipping large: this build can't start from a seed")
             try:
@@ -760,7 +808,7 @@ def cmd_perf(args):
                 seed = None
         for i in range(args.runs):
             log(f"perf run {i + 1}/{args.runs}")
-            run = perf_run(binary, in_app, fixture, agent) if in_app else {}
+            run = perf_run(binary, in_app, fixture, agent, seed=tree) if in_app else {}
             if seed:
                 log("  large")
                 run["large"] = large_run(binary, fixture, agent, seed)
@@ -841,7 +889,7 @@ def check_task(task_dir, spec, work):
 
 def run_in_arakun(binary, model, prompt, work, timeout, out_dir):
     usage = out_dir / "usage.jsonl"
-    dev = Dev(binary, work, {"ZED_MEASUREMENTS": "1", "ARAKUN_USAGE_LOG": str(usage)})
+    dev = Dev(binary, work, {**MEASURE, "ARAKUN_USAGE_LOG": str(usage)})
     dev.start()
     t0 = time.monotonic()
     try:

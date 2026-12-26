@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swarm: one captain session and its workers</title>
+<meta name="description" content="Mockups of three ways Arakun could show a swarm, and the recommended one in every state.">
+<style>
+  :root { --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414; color-scheme: dark; }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #dedede; --panel: #ffffff; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  h3 { margin: 28px 0 0; font-size: 16px; font-weight: 600; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 76ch; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .mode button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .mode button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  .mode button:focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; align-items: start; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 900px) { .pair, .trio { grid-template-columns: 1fr; } }
+  figure { margin: 20px 0 0; min-width: 0; }
+  .pair figure, .trio figure { margin: 0; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); max-width: 86ch; }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; margin-bottom: 8px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tag.new { color: #ffb547; }
+  body.light .tag.new { color: #995c00; }
+  table.t { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  table.t th, table.t td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  table.t th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  table.t td:first-child { white-space: nowrap; font-weight: 500; }
+  kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); font: 11.5px/1 "Geist Mono", ui-monospace, monospace; color: var(--ink); }
+
+  /* A slice of the app. Colors are design/tokens.json, dark then light. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --dialog: #1f1f1f; --on: #0b0b0b;
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --faint: rgba(var(--i),.42);
+    --b0: rgba(var(--i),.08); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2);
+    --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    --accent: #ffb547; --working: #86a6f2; --ok: #3fb950; --err: #f0705f; --claude: #d97757; --shadow: rgba(0,0,0,.45);
+    position: relative; background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    font: 14px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden;
+  }
+  body.light .app {
+    --i: 18,18,18; --sheet: #ffffff; --raised: #f6f6f5; --sunk: #f1f1f0; --dialog: #ffffff; --on: #ffffff;
+    --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); --faint: rgba(var(--i),.5);
+    --accent: #d47f00; --working: #3b5fc0; --ok: #1a7f37; --err: #cf222e; --shadow: rgba(0,0,0,.14);
+  }
+  svg.ic { width: 14px; height: 14px; flex: none; }
+  svg.s { width: 12px; height: 12px; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px; }
+  .amber { color: var(--accent) !important; }
+  .red { color: var(--err) !important; }
+
+  /* The window: sidebar, session, panel. */
+  .win { display: grid; grid-template-columns: 216px minmax(0, 1fr) 300px; min-height: 452px; }
+  .win.two { grid-template-columns: 216px minmax(0, 1fr); }
+  .win > * { min-width: 0; }
+  .side { background: var(--sunk); border-right: 1px solid var(--b0); padding: 8px 6px; }
+  .pan { border-left: 1px solid var(--b0); padding: 6px; }
+  .mid { display: flex; flex-direction: column; padding: 12px 18px 10px; }
+  @media (max-width: 900px) { .win, .win.two { grid-template-columns: 1fr; } .side { border-right: 0; border-bottom: 1px solid var(--b0); } .pan { border-left: 0; border-top: 1px solid var(--b0); } }
+  .proj { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 12px; color: var(--subtle); font-weight: 500; }
+
+  /* Rows: the sidebar's and the panel's, as the Subagents list draws them. */
+  .sec { display: flex; align-items: center; gap: 6px; padding: 8px 8px 2px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+  .sec .n { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--faint); font-weight: 400; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sec svg { color: var(--faint); }
+  .row { display: flex; gap: 8px; padding: 7px 8px; border-radius: 8px; align-items: flex-start; }
+  .row.hov { background: var(--hover); }
+  .row.on { background: var(--sel); }
+  .row.kid { margin-left: 16px; }
+  .row.wrap { flex-wrap: wrap; }
+  .mk { width: 10px; height: 18px; display: grid; place-items: center; flex: none; }
+  .mk i { width: 7px; height: 7px; border-radius: 50%; display: block; }
+  .mk .w { border: 1px solid var(--working); animation: pulse 1.2s ease-in-out infinite; }
+  .mk .n { background: var(--accent); } .mk .f { background: var(--err); }
+  .mk .q { border: 1px dashed var(--faint); }
+  @keyframes pulse { 50% { opacity: .4 } }
+  @media (prefers-reduced-motion: reduce) { .mk .w { animation: none } }
+  .tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .nm, .l2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nm { font-size: 13px; font-weight: 500; line-height: 18px; } .l2 { font-size: 12px; line-height: 16px; color: var(--subtle); }
+  .tm { font-size: 12px; line-height: 18px; color: var(--faint); flex: none; font-variant-numeric: tabular-nums; }
+  .cnt { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; line-height: 18px; color: var(--faint); flex: none; }
+  .cap { display: inline-grid; place-items: center; width: 16px; height: 18px; color: var(--subtle); flex: none; }
+  .fold { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 26px; font-size: 12px; color: var(--faint); }
+
+  /* Buttons, as ui::button draws them. */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 500; border: 1px solid var(--b2); color: var(--text); white-space: nowrap; }
+  .btn.pri { background: var(--text); color: var(--on); border-color: transparent; }
+  .btn.quiet { border-color: transparent; color: var(--subtle); padding: 0 6px; }
+  .btn.sm { height: 22px; padding: 0 8px; font-size: 11.5px; letter-spacing: 0; text-transform: none; }
+  .ask { flex-basis: 100%; margin: 4px 0 2px 18px; display: grid; gap: 6px; }
+  .cmd { padding: 5px 8px; border-radius: 6px; background: var(--hover); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acts { display: flex; gap: 6px; justify-content: flex-end; }
+
+  /* The session. */
+  .bubble { align-self: flex-end; max-width: 82%; padding: 8px 12px; border-radius: 12px; background: var(--sel); font-size: 13.5px; }
+  .reply { padding: 10px 0 6px; font-size: 13.5px; color: var(--text); }
+  .tool { display: flex; align-items: center; gap: 6px; min-height: 26px; color: var(--subtle); font-size: 12.5px; min-width: 0; }
+  .tool .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card { border: 1px solid var(--b1); border-radius: 10px; background: var(--raised); margin: 6px 0; }
+  .card .hd { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12.5px; color: var(--muted); }
+  .card .hd b { font-weight: 500; color: var(--text); }
+  .card .hd .sp { flex: 1; }
+  .card .bd { padding: 0 10px 8px 34px; font-size: 12.5px; color: var(--subtle); }
+  .card .li { display: flex; align-items: center; gap: 8px; padding: 3px 10px 3px 10px; font-size: 12.5px; min-width: 0; }
+  .card .li .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .li .m { color: var(--faint); font-size: 12px; white-space: nowrap; }
+  .grow { flex: 1; }
+  .work { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 12px; color: var(--subtle); overflow: hidden; margin-top: 8px; }
+  .work .w1 { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border-radius: 8px; }
+  .work .w1.hov { background: var(--sel); color: var(--text); }
+  .work .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .work .tm { line-height: 16px; }
+  .box { border: 1px solid var(--b1); border-radius: 12px; margin: 4px 0 0; }
+  .box .ph { padding: 10px 12px 6px; color: var(--subtle); font-size: 13px; }
+  .box .bar { display: flex; align-items: center; gap: 4px; padding: 0 8px 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; border-radius: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; min-width: 0; }
+  .chip.hov { background: var(--hover); }
+  .chip .sep { width: 1px; height: 12px; background: var(--b2); margin: 0 2px; }
+  .send { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; background: var(--text); color: var(--on); flex: none; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--claude); flex: none; }
+
+  /* The setup panel's Swarm row. */
+  .setup { width: 100%; max-width: 360px; background: var(--dialog); border: 1px solid var(--b1); border-radius: 12px; box-shadow: 0 12px 32px var(--shadow); padding: 6px; }
+  .setup .r { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; }
+  .setup .r.hov { background: var(--hover); }
+  .setup .lab { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); width: 76px; flex: none; }
+  .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--hover); gap: 2px; }
+  .seg span { padding: 3px 8px; border-radius: 6px; font-size: 12px; color: var(--subtle); }
+  .seg span.on { background: var(--sel); color: var(--text); }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--b2); position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--sheet); }
+  .sw.on { background: var(--text); } .sw.on::after { left: 14px; background: var(--on); }
+  .stub { display: grid; gap: 8px; padding: 6px 0 10px; }
+  .stub i { display: block; height: 8px; border-radius: 4px; background: var(--b0); }
+
+  /* The board (way C). */
+  .board { display: grid; grid-template-columns: 190px 28px minmax(0, 1fr) 250px; gap: 0; padding: 14px 16px; min-height: 452px; }
+  @media (max-width: 900px) { .board { grid-template-columns: 1fr; gap: 12px; } .wire { display: none; } }
+  .over { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; margin-bottom: 8px; }
+  .bcard { border: 1px solid var(--b1); border-radius: 12px; background: var(--raised); padding: 10px 12px; }
+  .bcard + .bcard { margin-top: 10px; }
+  .wire { border-left: 1px solid var(--b2); margin: 44px 0 40px 14px; position: relative; }
+  .wire::before { content: ""; position: absolute; left: -14px; top: 30px; width: 14px; border-top: 1px solid var(--b2); }
+  .tools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .tl { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--hover); color: var(--subtle); }
+  .tl.run { color: var(--working); background: color-mix(in srgb, var(--working) 15%, transparent); }
+  .slim { max-width: 380px; padding: 6px; }
+  .pad { padding: 12px 16px; }
+  .note { margin: 4px 8px 6px; font-size: 12px; color: var(--faint); }
+  .crumb { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 10px; border-bottom: 1px solid var(--b0); font-size: 12.5px; color: var(--subtle); }
+  .crumb b { font-weight: 500; color: var(--text); }
+  .empty { padding: 18px 12px 20px; text-align: center; display: grid; gap: 4px; justify-items: center; }
+  .empty b { font-size: 13px; font-weight: 500; } .empty span { font-size: 12px; color: var(--subtle); max-width: 30ch; }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-down" viewBox="0 0 24 24" fill="none"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24" fill="none"><path d="M9.00005 6C9.00005 6 15 10.4189 15 12C15 13.5812 9 18 9 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24" fill="none"><path d="M15 6C15 6 9.00001 10.4189 9 12C8.99999 13.5812 15 18 15 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24" fill="none"><path d="M12 19V5M12 5C12 5 7 9 6 11M12 5C12 5 17 9 18 11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-branch" viewBox="0 0 24 24" fill="none"><path d="M7 19H13C15.8284 19 17.2426 19 18.1213 18.1213C19 17.2426 19 15.8284 19 13V10M19 10C19.7002 10 21.0085 11.9943 21.5 12.5M19 10C18.2998 10 16.9915 11.9943 16.5 12.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M5 7L5 17" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><circle cx="5" cy="5" r="2" stroke="currentColor" stroke-width="1.75"/><circle cx="19" cy="5" r="2" stroke="currentColor" stroke-width="1.75"/><circle cx="5" cy="19" r="2" stroke="currentColor" stroke-width="1.75"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none"><path d="M22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22C17.5228 22 22 17.5228 22 12Z" stroke="currentColor" stroke-width="1.75"/><path d="M8 12.75C8 12.75 9.6 13.6625 10.4 15C10.4 15 12.8 9.75 16 8" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24" fill="none"><path d="M3 7.5C3 5.6 4.1 4.5 6 4.5H9.2C10 4.5 10.7 4.9 11.2 5.5L12 6.5H18C19.9 6.5 21 7.6 21 9.5V16.5C21 18.4 19.9 19.5 18 19.5H6C4.1 19.5 3 18.4 3 16.5V7.5Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24" fill="none"><path d="M8 7L3 12L8 17M16 7L21 12L16 17M14 4L10 20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24" fill="none"><rect x="5" y="10" width="14" height="10" rx="3" stroke="currentColor" stroke-width="1.75"/><path d="M8 10V8C8 5.8 9.8 4 12 4C14.2 4 16 5.8 16 8V10" stroke="currentColor" stroke-linecap="round" stroke-width="1.75"/></symbol>
+<!-- The captain's mark: a new icon, drawn in the set's 1.75 stroke. A helm, read at 14 px. -->
+<symbol id="i-helm" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="6" stroke="currentColor" stroke-width="1.75"/><circle cx="12" cy="12" r="1.6" stroke="currentColor" stroke-width="1.75"/><path d="M12 2.5V6M12 18V21.5M2.5 12H6M18 12H21.5M5.3 5.3L7.8 7.8M16.2 16.2L18.7 18.7M18.7 5.3L16.2 7.8M7.8 16.2L5.3 18.7" stroke="currentColor" stroke-linecap="round" stroke-width="1.75"/></symbol>
+</svg>
+
+<main>
+<div class="top"><div>
+  <div class="eyebrow">Design · ARAKUN-1553 · B approved on 2026-12-26</div>
+  <h1>Swarm</h1>
+  <p class="lead">You give one session, the captain, a goal. It splits the work, starts worker sessions, each in its own environment, answers for them where it can, and reports back. Drawn from the code, with made-up data.</p>
+</div><div class="mode" role="group" aria-label="Color mode"><button type="button" aria-pressed="true" data-mode="dark">Dark</button><button type="button" aria-pressed="false" data-mode="light">Light</button></div></div>
+
+<h2>1. Today</h2>
+<p class="lead">A session can start others from its shell, and the sidebar folds them under it. Only an agent that learned the commands from a private skill does it, and the session itself shows shell calls and nothing else.</p>
+<figure><span class="tag">Today</span><div class="app" id="today"></div>
+<figcaption><b>It works, for whoever has the skill</b>The panel knows nothing of the sessions it started. The Chief tab that draws them is left out of releases. Nothing limits how many start.</figcaption></figure>
+
+<h2>2. Three ways to make it a feature</h2>
+<p class="lead">All three start the same way: a Swarm switch in the session's setup makes it a captain, and Arakun tells the agent how to lead. They differ in where you watch the swarm and in what Arakun enforces.</p>
+
+<h3>A. The switch, and nothing else</h3>
+<figure><span class="tag new">Proposed · A</span><div class="app" id="wayA"></div>
+<figcaption><b>Two pull requests</b>The switch and the captain's instructions. The sidebar fold is what shows the swarm, as today. No limits beyond what the instructions ask for, no view of the workers in the session, desktop only.</figcaption></figure>
+
+<h3>B. The swarm lives in the captain's session <span class="tag new" style="margin-left:8px">Chosen</span></h3>
+<figure><span class="tag new">Proposed · B</span><div class="app" id="wayB"></div>
+<figcaption><b>Nine pull requests, the phone last</b>The Session tab lists the workers the way it lists subagents, and answers a worker's request in place. The transcript shows a start and a report as cards. The line above the input names who works. Arakun keeps to a limit of workers at once and queues the rest. The rules sit in <span class="mono">core/</span>, so the phone and, later, cloud environments can use them.</figcaption></figure>
+
+<h3>C. A Swarm tab</h3>
+<figure><span class="tag new">Proposed · C</span><div class="app" id="wayC"></div>
+<figcaption><b>About the same size as B</b>The Chief tab, released under a new name with its private roles taken out: every swarm on one board, with each worker's tools. You watch here and talk to the captain in its session, so one swarm is in two places. It could also come later on top of B, as a tab that is off until turned on.</figcaption></figure>
+
+<table class="t">
+<tr><th></th><th>A. Switch only</th><th>B. In the session</th><th>C. Swarm tab</th></tr>
+<tr><td>Start a swarm</td><td>Swarm switch in the setup panel</td><td>The same</td><td>The same, and from the tab</td></tr>
+<tr><td>Watch it</td><td>Sidebar fold</td><td>Session tab, the line above the input, sidebar fold</td><td>The board, sidebar fold</td></tr>
+<tr><td>Answer a worker</td><td>Open the worker</td><td>In the Session tab's row</td><td>On the board's card</td></tr>
+<tr><td>Limits Arakun keeps</td><td>None</td><td>Workers at once, workers in all, the 5-hour hold</td><td>The same as B</td></tr>
+<tr><td>Stop everything</td><td>One by one</td><td>Stop all</td><td>Stop all</td></tr>
+<tr><td>Phone</td><td>No</td><td>A later part of the same plan</td><td>A later part of the same plan</td></tr>
+<tr><td>Cloud environments</td><td>No</td><td>A design of its own, after the sandbox part</td><td>The same as B</td></tr>
+<tr><td>Pull requests</td><td>2</td><td>9</td><td>About 9</td></tr>
+</table>
+
+<h2>3. B in every state</h2>
+<p class="lead">The Session tab's Swarm section, 340 px wide as the panel is. It borrows the Subagents list: the same mark, two lines and a time.</p>
+
+<div class="trio">
+<figure><span class="tag new">Start</span><div class="app" style="padding:14px;display:grid;place-items:center"><div class="setup" id="setup"></div></div>
+<figcaption><b>One row in the setup panel</b>Under Focus, before the first prompt and after it. On, the chip shows the helm. The palette and <span class="mono">arakun agent start --captain</span> do the same.</figcaption></figure>
+<figure><span class="tag new">Empty</span><div class="app"><div class="slim" id="stEmpty"></div></div>
+<figcaption><b>A captain with no worker yet</b>The section shows as soon as the switch is on, so the limit can be read before anything starts.</figcaption></figure>
+<figure><span class="tag new">Normal</span><div class="app"><div class="slim" id="stNormal"></div></div>
+<figcaption><b>Who needs you comes first</b>Then working, failed, queued, as the Subagents list orders them. Done ones fold into one line. A click opens the worker's session.</figcaption></figure>
+</div>
+
+<div class="trio">
+<figure><span class="tag new">The limit</span><div class="app"><div class="slim" id="stLimit"></div></div>
+<figcaption><b>Four at once, the rest wait</b>A start over the limit is queued, and the captain is told so. A queued worker shows a dashed mark and what it waits for.</figcaption></figure>
+<figure><span class="tag new">A lot</span><div class="app"><div class="slim" id="stLot"></div></div>
+<figcaption><b>Twenty-four workers</b>The open ones show, eighteen done fold into one line, and the list scrolls inside the panel. A long title is cut at the end.</figcaption></figure>
+<figure><span class="tag new">Failed, stopped</span><div class="app"><div class="slim" id="stFail"></div></div>
+<figcaption><b>Why it failed, in its row</b>After Stop all, the workers' turns are stopped and the queue is empty. Reports wait for your next message instead of waking the captain.</figcaption></figure>
+</div>
+
+<div class="pair">
+<figure><span class="tag new">A worker's session</span><div class="app" id="stWorker"></div>
+<figcaption><b>Where it belongs</b>A bar above the transcript names its captain and goes back to it. The worker is a session like any other: you can write to it.</figcaption></figure>
+<figure><span class="tag new">Narrow window</span><div class="app" id="stNarrow"></div>
+<figcaption><b>Without the panel</b>The line above the input carries the swarm: the one that needs you first, then who works, then a count that opens the Session tab.</figcaption></figure>
+</div>
+
+<h2>4. What moves</h2>
+<table class="t">
+<tr><th>When</th><th>What</th><th>With</th></tr>
+<tr><td>A worker starts</td><td>Its row comes in under the heading, and the counts change in place</td><td><span class="mono">motion::enter</span>, <span class="mono">FAST</span></td></tr>
+<tr><td>A worker finishes</td><td>Its row leaves into the "done" line</td><td><span class="mono">motion::Leaving</span></td></tr>
+<tr><td>A worker needs you</td><td>Its row moves to the top, and the request opens under it</td><td><span class="mono">motion::enter</span>, <span class="mono">BASE</span></td></tr>
+<tr><td>A worker works</td><td>The ring pulses, as every working mark does</td><td><span class="mono">motion.pulse</span></td></tr>
+<tr><td>The Swarm switch</td><td>The knob slides, and the helm comes into the chip</td><td><span class="mono">FAST</span></td></tr>
+<tr><td>Idle</td><td>Nothing moves. Reduce motion stops all of the above.</td><td></td></tr>
+</table>
+</main>
+
+<script type="module">
+const ic = (id, cls = "") => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const mk = (k) => k ? `<span class="mk"><i class="${k}"></i></span>` : `<span class="mk"></span>`;
+const row = (o) => `<div class="row ${o.cls || ""}">${mk(o.k)}<div class="tx"><span class="nm">${o.nm}</span>${o.l2 ? `<span class="l2">${o.l2}</span>` : ""}</div>${o.end || (o.tm ? `<span class="tm">${o.tm}</span>` : "")}${o.more || ""}</div>`;
+const ask = (cmd) => `<div class="ask"><div class="cmd mono">${cmd}</div><div class="acts"><span class="btn sm">Deny</span><span class="btn sm pri">Allow</span></div></div>`;
+const need = (what) => `<span class="amber">Needs you: ${what}</span>`;
+
+// The sidebar: a captain's row with its workers folded under it.
+const side = (cap) => `<div class="side">
+  <div class="proj">${ic("folder", "s")} storefront</div>
+  ${row({ cls: "on", k: "w", nm: "Move the API to v2 routes", l2: `Working · <span class="amber">1 needs you</span>`, end: `<span class="cnt">${cap ? ic("helm", "s") : ""} 6 ${ic("down", "s")}</span>` })}
+  ${row({ cls: "kid", k: "n", nm: "Billing routes", l2: need("run npm test") })}
+  ${row({ cls: "kid", k: "w", nm: "Auth routes", l2: "Editing routes/auth.ts" })}
+  ${row({ cls: "kid", k: "w", nm: "Client SDK", l2: "Reading sdk/client.ts" })}
+  ${row({ cls: "kid", k: "w", nm: "Contract tests", l2: "Running the suite" })}
+  <div class="fold">${ic("check", "s")} 2 more</div>
+  ${row({ nm: "Fix the flaky relay test", l2: "Done · 2h ago" })}
+  ${row({ nm: "Release notes for 0.51", l2: "Done · yesterday" })}
+</div>`;
+
+const said = `<div class="bubble">Move every route under /api/v1 to v2. Keep v1 answering until March, and open one pull request per area.</div>`;
+const chips = (cap, model = "Opus 5.6 High") => `<span class="chip"><span class="dot"></span>${model}<span class="sep"></span>${ic("code", "s")}Code${cap ? `<span class="sep"></span>${ic("helm", "s")}Swarm` : ""}<span class="sep"></span>${ic("lock", "s")}Ask first</span>`;
+const box = (cap, ph, model) => `<div class="box"><div class="ph">${ph}</div><div class="bar">${chips(cap, model)}<span class="grow"></span><span class="send">${ic("up")}</span></div></div>`;
+const shell = (t) => `<div class="tool"><span class="mono" style="color:var(--faint)">Bash</span><span class="t mono">${t}</span></div>`;
+
+document.querySelector("#today").innerHTML = `<div class="win">${side(false)}<div class="mid">${said}
+  <div class="reply">I'll split this into six parts and start a session for each.</div>
+  ${shell("arakun agent start --worktree --report --title 'Auth routes' --model claude/sonnet-5-6 …")}
+  ${shell("arakun agent start --worktree --report --title 'Billing routes' --model claude/sonnet-5-6 …")}
+  ${shell("arakun agent start --worktree --report --title 'Webhooks' …")}
+  ${shell("arakun agent start --worktree --report --title 'Client SDK' …")}
+  ${shell("arakun agent wait --any 7f3a 91c2 b0d4 2e7a")}
+  <span class="grow"></span>${box(false, "Send a message")}</div>
+  <div class="pan"><div class="sec">Pull request</div><div class="note">None yet</div><div class="sec">Subagents<span class="n">0</span></div><div class="note">None in this session</div></div></div>`;
+
+document.querySelector("#wayA").innerHTML = `<div class="win">${side(true)}<div class="mid">${said}
+  <div class="reply">I split this into six parts. Each gets a worker in its own environment.</div>
+  ${shell("arakun agent start --worktree --report --title 'Auth routes' --model claude/sonnet-5-6 …")}
+  ${shell("arakun agent start --worktree --report --title 'Billing routes' --model claude/sonnet-5-6 …")}
+  ${shell("arakun agent start --worktree --report --title 'Webhooks' …")}
+  ${shell("arakun agent start --worktree --report --title 'Client SDK' …")}
+  <span class="grow"></span>${box(true, "Message the captain")}</div>
+  <div class="pan"><div class="sec">Pull request</div><div class="note">None yet</div><div class="sec">Subagents<span class="n">0</span></div><div class="note">None in this session</div></div></div>`;
+
+const swarmHead = (n, btn = true) => `<div class="sec">Swarm<span class="n">${n}</span>${btn ? `<span class="btn sm quiet">Stop all</span>` : ""}</div>`;
+const W = {
+  bill: row({ cls: "wrap hov", k: "n", nm: "Billing routes", l2: need("run npm test"), tm: "2m 31s", more: ask("npm test -- routes/billing") }),
+  auth: row({ k: "w", nm: "Auth routes", l2: "Editing routes/auth.ts", tm: "6m 04s" }),
+  sdk: row({ k: "w", nm: "Client SDK", l2: "Reading sdk/client.ts", tm: "4m 12s" }),
+  tests: row({ k: "w", nm: "Contract tests", l2: "Running the suite", tm: "58s" }),
+  docs: row({ k: "q", nm: "Docs and changelog", l2: "Queued: starts when one finishes" }),
+  done: (n) => `<div class="fold" style="padding-left:8px">${ic("check", "s")} ${n} done ${ic("right", "s")}</div>`,
+  foot: `<div class="note">At most 4 at once, 24 in all</div>`,
+};
+
+document.querySelector("#wayB").innerHTML = `<div class="win">${side(true)}<div class="mid">${said}
+  <div class="reply">I split this into six parts. Four run now, and two start when a place is free.</div>
+  <div class="card"><div class="hd">${ic("helm")}<b>Started 6 workers</b><span class="sp"></span><span style="color:var(--faint)">each in its own environment</span></div>
+    <div class="li">${mk("w")}<span class="t">Auth routes</span><span class="m">${ic("branch", "s")} api-v2-auth</span></div>
+    <div class="li">${mk("n")}<span class="t">Billing routes</span><span class="m">${ic("branch", "s")} api-v2-billing</span></div>
+    <div class="li" style="padding-bottom:8px">${mk("")}<span class="t" style="color:var(--subtle)">and 4 more</span></div></div>
+  <div class="card"><div class="hd">${ic("check")}<b>Webhooks</b> reported<span class="sp"></span><span style="color:var(--faint)">7m</span></div><div class="bd">All 14 handlers answer on v2. v1 forwards to them. Pull request #412 is open.</div></div>
+  <span class="grow"></span>
+  <div class="work"><span class="w1">${mk("n")}<span class="t">Billing routes <span class="amber">needs you</span></span><span class="tm">2m</span></span><span class="w1 hov">${mk("w")}<span class="t">Auth routes</span><span class="tm">6m</span></span><span class="w1">${mk("w")}<span class="t">Client SDK</span><span class="tm">4m</span></span><span class="w1" style="white-space:nowrap">2 more</span></div>
+  ${box(true, "Message the captain")}</div>
+  <div class="pan">${swarmHead(`6 · <span class="amber">1 needs you</span> · 3 working`)}${W.bill}${W.auth}${W.sdk}${W.tests}${W.docs}${W.done(1)}${W.foot}</div></div>`;
+
+const bcard = (k, nm, l2, tools, extra = "") => `<div class="bcard"><div class="row" style="padding:0">${mk(k)}<div class="tx"><span class="nm">${nm}</span><span class="l2">${l2}</span></div></div><div class="tools">${tools}</div>${extra}</div>`;
+document.querySelector("#wayC").innerHTML = `<div class="board">
+  <div><div class="over">Captain</div><div class="bcard"><div class="row" style="padding:0"><span class="cap">${ic("helm")}</span><div class="tx"><span class="nm">Move the API to v2 routes</span><span class="l2">Opus 5.6 · 41% context</span></div></div><div class="l2" style="margin-top:8px;white-space:normal">Started 6 workers, 4 at once</div><div class="acts" style="justify-content:flex-start;margin-top:10px"><span class="btn sm">Stop all</span></div></div></div>
+  <div class="wire"></div>
+  <div><div class="over">Workers</div>
+    ${bcard("n", "Billing routes", need("run npm test"), `<span class="tl">Edit 12</span><span class="tl">Read 31</span><span class="tl">Bash 6</span>`)}
+    ${bcard("w", "Auth routes", "Editing routes/auth.ts", `<span class="tl run">Edit 9</span><span class="tl">Read 22</span><span class="tl">Grep 4</span>`)}
+    ${bcard("w", "Client SDK", "Reading sdk/client.ts", `<span class="tl run">Read 17</span><span class="tl">Grep 8</span>`)}
+    ${bcard("q", "Docs and changelog", "Queued: starts when one finishes", "")}
+  </div>
+  <div style="padding-left:16px"><div class="over">Needs you</div><div class="bcard"><div class="nm">Billing routes asks</div><div class="cmd mono" style="margin:8px 0">npm test -- routes/billing</div><div class="acts"><span class="btn sm">Deny</span><span class="btn sm pri">Allow</span></div></div>
+    <div class="over" style="margin-top:16px">Activity</div><div class="l2" style="white-space:normal">Webhooks reported: all 14 handlers answer on v2.</div><div class="l2" style="white-space:normal;margin-top:6px">Contract tests started.</div></div>
+</div>`;
+
+document.querySelector("#setup").innerHTML = `
+  <div class="r"><span class="lab">Focus</span><span class="seg"><span class="on">Code</span><span>Talk</span><span>Research</span><span>Write</span><span>Plan</span></span></div>
+  <div class="r hov"><span class="lab">Swarm</span><div class="tx"><span class="nm">Lead a swarm</span><span class="l2" style="white-space:normal">Splits the work and starts up to 4 workers</span></div><span class="sw on"></span></div>
+  <div class="r"><span class="lab">Permissions</span><span class="seg"><span class="on">Ask first</span><span>Accept edits</span><span>Plan</span></span></div>`;
+
+document.querySelector("#stEmpty").innerHTML = `${swarmHead("no workers yet", false)}<div class="empty"><span class="cap" style="color:var(--faint)">${ic("helm")}</span><b>No workers yet</b><span>The captain starts them as it splits the work. Up to 4 run at once.</span></div>`;
+document.querySelector("#stNormal").innerHTML = `${swarmHead(`6 · <span class="amber">1 needs you</span> · 3 working`)}${W.bill}${W.auth}${W.sdk}${W.tests}${W.docs}${W.done(1)}`;
+document.querySelector("#stLimit").innerHTML = `${swarmHead("9 · 4 working · 3 queued")}${W.auth}${W.sdk}${W.tests}${row({ k: "w", nm: "Webhooks", l2: "Editing hooks/stripe.ts", tm: "3m 40s" })}${W.docs}${row({ k: "q", nm: "Admin routes", l2: "Queued: second in line" })}${row({ k: "q", nm: "Rate limits", l2: "Queued: waits for the 5-hour limit to drop" })}${W.done(2)}`;
+document.querySelector("#stLot").innerHTML = `${swarmHead(`24 · <span class="amber">2 need you</span> · 4 working`)}${row({ cls: "wrap", k: "n", nm: "Billing routes", l2: need("run npm test"), tm: "2m 31s", more: ask("npm test -- routes/billing") })}${row({ k: "n", nm: "Move the legacy invoice exporter and its three cron jobs to the v2 scheduler", l2: need("edit .github/workflows/cron.yml"), tm: "41s" })}${W.auth}${W.sdk}${W.tests}${row({ k: "w", nm: "Webhooks", l2: "Editing hooks/stripe.ts", tm: "3m 40s" })}${W.done(18)}`;
+document.querySelector("#stFail").innerHTML = `${swarmHead("6 · stopped · 1 failed", false)}${row({ k: "f", nm: "Client SDK", l2: `<span class="red">Failed: the usage limit was reached</span>`, tm: "9m" })}${row({ nm: "Auth routes", l2: "Stopped by you", tm: "6m" })}${row({ nm: "Contract tests", l2: "Stopped by you", tm: "1m" })}${W.done(3)}<div class="note">2 reports wait for your next message</div>`;
+
+document.querySelector("#stWorker").innerHTML = `<div class="crumb">${ic("left", "s")}<span class="cap">${ic("helm")}</span><span>Worker of <b>Move the API to v2 routes</b></span><span class="grow"></span>${mk("w")}<span class="tm">Working · 6m 04s</span></div>
+  <div class="pad"><div class="bubble" style="max-width:100%;align-self:stretch;background:var(--hover);color:var(--muted)">From the captain: move routes/auth.ts and its tests to /api/v2. Keep v1 forwarding. Report the pull request.</div><div class="stub" style="margin-top:12px"><i style="width:88%"></i><i style="width:64%"></i><i style="width:76%"></i></div>${box(false, "Message this worker", "Sonnet 5.6")}</div>`;
+document.querySelector("#stNarrow").innerHTML = `<div class="pad" style="max-width:420px"><div class="stub"><i style="width:90%"></i><i style="width:70%"></i></div>
+  <div class="work" style="margin-top:0"><span class="w1">${mk("n")}<span class="t">Billing routes <span class="amber">needs you</span></span><span class="tm">2m</span></span><span class="w1">${mk("w")}<span class="t">Auth routes</span><span class="tm">6m</span></span><span class="w1" style="white-space:nowrap">4 more</span></div>
+  ${box(true, "Message the captain")}</div>`;
+
+for (const b of document.querySelectorAll(".mode button")) {
+  b.addEventListener("click", () => {
+    document.body.classList.toggle("light", b.dataset.mode === "light");
+    for (const o of document.querySelectorAll(".mode button")) o.setAttribute("aria-pressed", String(o === b));
+  });
+}
+</script>
+</html>

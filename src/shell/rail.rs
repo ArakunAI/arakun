@@ -72,7 +72,91 @@ pub(super) struct Rail {
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
     /// Eases the rail in and out as it shows and hides.
-    pub slide: ui::motion::Slide<bool>,
+    /// Keyed by whether it shows and whether it is narrowed to icons.
+    pub slide: ui::motion::Slide<(bool, bool)>,
+    pub motion: RailMotion,
+}
+
+/// How what the rail lists moves. Noted while drawing, which only borrows
+/// the shell.
+#[derive(Default)]
+pub(super) struct RailMotion {
+    /// The rail is being drawn, at its full width. The Sessions menu and the
+    /// flyout draw the same rows, and theirs stay still.
+    drawing: std::cell::Cell<bool>,
+    folds: std::cell::RefCell<ui::motion::Folds>,
+    rows: std::cell::RefCell<ui::motion::Rows<RailRow>>,
+}
+
+/// A row of the rail that moves, with what it takes to draw it again on its
+/// way out.
+#[derive(Clone)]
+pub(super) enum RailRow {
+    /// A project of the session tree, with its sessions.
+    Project(usize),
+    /// A session of the tree, Needs you or Chats, and whether it is open.
+    Session(Box<session_tree::Row>, bool),
+    /// The heading of Needs you and how many wait.
+    NeedsYou(usize),
+    /// Something else that waits, and its place among those.
+    Extra(usize, needs_extras::Extra),
+    /// The rule between two parts of a project's sessions.
+    Rule,
+    /// A project's finished sessions, folded under how many there are.
+    Done(usize),
+    /// Room under a list.
+    Space,
+    /// A heading of the Active list, with its count.
+    Group(active::Group, usize),
+    /// A session of the Active list: its project, environment and id, and
+    /// the state its row shows.
+    Active(usize, usize, SharedString, Status),
+    /// An environment, by its path.
+    Env(std::path::PathBuf),
+    /// An environment being made, by its row's number and its name.
+    PendingEnv(usize, String),
+}
+
+impl RailMotion {
+    /// Where the rail's fold `key` is, now that it is `open` or not.
+    pub fn fold(&self, key: impl Into<SharedString>, open: bool) -> FoldAt {
+        if self.drawing.get() {
+            self.folds.borrow_mut().track(key, open)
+        } else {
+            FoldAt::still(open)
+        }
+    }
+
+    /// What to draw for the rail's list `list` of `rows`, each by its own
+    /// key: the rows on their way out are among them.
+    pub fn rows(
+        &self,
+        list: impl Into<SharedString>,
+        rows: Vec<(SharedString, RailRow)>,
+    ) -> Vec<RowAt<RailRow>> {
+        if self.drawing.get() {
+            self.rows.borrow_mut().track(list, rows)
+        } else {
+            rows.into_iter().map(|(_, r)| RowAt::still(r)).collect()
+        }
+    }
+
+    /// Lets go of where everything was, while the rail is out of sight or
+    /// drawn another way: what changes then is not played later.
+    pub fn forget(&self) {
+        self.folds.borrow_mut().forget();
+        self.rows.borrow_mut().forget();
+    }
+
+    /// Runs `draw`, the drawing of the rail, with what it lists moving.
+    fn play<R>(&self, window: &Window, draw: impl FnOnce() -> R) -> R {
+        self.drawing.set(true);
+        let drawn = draw();
+        self.drawing.set(false);
+        self.folds.borrow_mut().drawn(window);
+        self.rows.borrow_mut().drawn(window);
+        drawn
+    }
 }
 
 impl Rail {
@@ -110,6 +194,7 @@ impl Rail {
             chats_tab: false,
             chats_fill: Default::default(),
             slide: Default::default(),
+            motion: Default::default(),
             tree_filter,
             _tree_filter: sub,
         }
@@ -535,6 +620,14 @@ impl Shell {
     /// The rail: its card, and beside it at the window's edge the strip of
     /// tiles when the layout has one. Ctrl+B hides the card and keeps the strip.
     pub(super) fn render_rail(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.rail_narrow() || self.arranging() {
+            self.rail.motion.forget();
+            return self.render_rail_parts(window, cx);
+        }
+        (self.rail.motion).play(window, || self.render_rail_parts(window, cx))
+    }
+
+    fn render_rail_parts(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.rail_strip() {
             return self.render_rail_card(window, cx).into_any_element();
         }
@@ -691,30 +784,7 @@ impl Shell {
                         }),
                     ),
                 )
-            })
-            .child(
-                div()
-                    .id("panel-toggle")
-                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-workspace-panel")))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(24.))
-                    .rounded(crate::ui::rad(8.))
-                    .cursor_pointer()
-                    .tooltip(ui::tip_text(t!("sidebar-workspace-panel")))
-                    .hover(|s| s.bg(theme::fill_selected()))
-                    .child(
-                        icon("layout-align-right", 14.).text_color(if self.panel_shown() {
-                            theme::content()
-                        } else {
-                            theme::text_subtle()
-                        }),
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
-                    })),
-            );
+            });
 
         let narrow = self.rail_narrow();
         let card = self.side_card();
@@ -1061,7 +1131,13 @@ impl Shell {
                     )
                     .when(!only_open, |d| self.project_drag(d, pi, cx)),
             );
-            if selected && show_envs {
+            let fold = if only_open {
+                FoldAt::still(selected)
+            } else {
+                let key = format!("envs-{}", project.path.display());
+                self.rail.motion.fold(key, selected)
+            };
+            if show_envs && fold.drawn() {
                 // The open project alone: its environments get a heading
                 // with the + on it. Otherwise they indent under the project.
                 let mut envs = div()
@@ -1073,15 +1149,35 @@ impl Shell {
                     envs = envs.child(self.render_env_heading(pi, cx));
                 }
                 let active_above = self.active_list_shown();
-                for ei in self.listed_envs(pi) {
-                    envs = envs.child(self.render_env_row(
-                        pi,
-                        ei,
-                        &project.environments[ei],
-                        show_changes,
-                        active_above,
-                        cx,
-                    ));
+                let mut rows: Vec<(SharedString, RailRow)> = (self.listed_envs(pi).into_iter())
+                    .map(|ei| {
+                        let path = project.environments[ei].path.clone();
+                        (path.display().to_string().into(), RailRow::Env(path))
+                    })
+                    .collect();
+                let pending = self.pending_envs.iter().filter(|p| p.repo == project.path);
+                rows.extend(pending.enumerate().map(|(i, p)| {
+                    let row = RailRow::PendingEnv(pi * 1000 + i, p.name.clone());
+                    (format!("pending-{}", p.name).into(), row)
+                }));
+                let list = format!("envs-{}", project.path.display());
+                for row in self.rail.motion.rows(list, rows) {
+                    // One that was deleted has nothing left to draw.
+                    let parts = match &row.row {
+                        RailRow::PendingEnv(id, name) => {
+                            Some(pending_env_row(*id, name.clone()).into_any_element())
+                        }
+                        RailRow::Env(path) => {
+                            let ei = project.environments.iter().position(|e| e.path == *path);
+                            ei.map(|ei| {
+                                let env = &project.environments[ei];
+                                self.render_env_row(pi, ei, env, show_changes, active_above, cx)
+                                    .into_any_element()
+                            })
+                        }
+                        _ => None,
+                    };
+                    envs = envs.child(row.draw(ENV_GAP, parts.into_iter().collect()));
                 }
                 let archived = self.archived_count(pi);
                 if archived > 0 {
@@ -1099,17 +1195,8 @@ impl Shell {
                         })),
                     );
                 }
-                if !self.pick_bar_under_active() {
+                if selected && !self.pick_bar_under_active() {
                     envs = envs.children(self.render_pick_bar(cx));
-                }
-                for (i, name) in self
-                    .pending_envs
-                    .iter()
-                    .filter(|p| p.repo == project.path)
-                    .map(|p| p.name.clone())
-                    .enumerate()
-                {
-                    envs = envs.child(pending_env_row(pi * 1000 + i, name));
                 }
                 if !only_open {
                     envs = envs.child(
@@ -1146,7 +1233,7 @@ impl Shell {
                             )),
                     );
                 }
-                projects = projects.child(envs);
+                projects = projects.children(fold.rows(4., vec![envs.into_any_element()]));
                 // The Active list already shows what runs elsewhere.
                 if only_open && !active_above {
                     projects = projects.children(self.render_elsewhere(cx));

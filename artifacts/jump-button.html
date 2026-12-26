@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The jump button</title>
+<meta name="description" content="A working mockup of the session view's jump button: it says what waits, points to it, and moves between its states.">
+<style>
+  :root { --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --hot: #ffb547; color-scheme: dark; }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #d9d9d9; --hot: #995c00; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 48px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 20px; color: var(--mute); max-width: 68ch; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; align-items: center; }
+  .seg { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .bar button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .bar button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  .bar > button { border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; }
+  .bar > button.go { background: var(--ink); color: var(--ground); border-color: transparent; font-weight: 500; }
+  button:focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+
+  /* Session view. Colors are design/tokens.json. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --pill: #1f1f1f; --accent: #ffb547; --on: #0b0b0b; --work: #86a6f2; --shadow: rgba(0,0,0,.5);
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2); --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    position: relative; background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px; font-size: 14px; overflow: hidden;
+  }
+  body.light .app { --i: 18,18,18; --sheet: #fff; --raised: #f9f9f9; --pill: #fff; --accent: #d47f00; --on: #121212; --work: #3b5fc0; --shadow: rgba(0,0,0,.16); --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); }
+  .view { position: relative; }
+  .scroll { height: 400px; overflow-y: auto; padding: 20px 24px; scrollbar-width: thin; }
+  .col { max-width: 680px; margin: 0 auto; }
+  .col p { margin: 0 0 14px; }
+  .me { width: fit-content; max-width: 85%; margin: 6px 0 16px auto; padding: 8px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--b1); }
+  .tool { margin: 0 0 10px; color: var(--subtle); }
+  .tool code { font: 12.5px "Geist Mono", ui-monospace, monospace; color: var(--muted); }
+  .perm { margin: 8px 0 14px; padding: 12px; display: grid; gap: 10px; border-radius: 12px; background: var(--raised); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+  .perm .cmd { padding: 8px; border-radius: 10px; background: var(--hover); font: 12.5px/20px "Geist Mono", ui-monospace, monospace; }
+  .perm .acts { display: flex; gap: 8px; }
+  .perm .acts span { padding: 4px 12px; border-radius: 8px; border: 1px solid var(--b2); font-size: 13px; font-weight: 500; }
+  .perm .acts span:last-child { margin-left: auto; background: var(--text); color: var(--sheet); border-color: transparent; }
+  .composer { margin: 0 auto 16px; width: calc(100% - 48px); max-width: 680px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--b1); background: var(--raised); color: var(--subtle); }
+
+  /* The button. Its width is set by script, so it can ease. */
+  .dock { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; pointer-events: none; }
+  .jump { position: relative; height: 32px; width: 32px; padding: 0; border-radius: 16px; border: 0; background: var(--pill); color: var(--text); font: 500 12.5px/32px Geist, system-ui, sans-serif; cursor: pointer; pointer-events: auto;
+    box-shadow: inset 0 0 0 1px var(--b2), 0 6px 18px var(--shadow); opacity: 1; }
+  .jump::before { content: ""; position: absolute; inset: 0; border-radius: 16px; background: var(--hover); opacity: 0; transition: opacity 120ms; }
+  .jump:hover::before { opacity: 1; }
+  .jump .tint { position: absolute; inset: 0; border-radius: 16px; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); opacity: 0; }
+  .jump .clip { position: absolute; inset: 0 31px 0 0; overflow: hidden; border-radius: 16px 0 0 16px; }
+  .jump .w { position: absolute; left: 13px; top: 0; white-space: nowrap; display: flex; align-items: center; gap: 7px; opacity: 0; }
+  .jump .w .ask { color: var(--muted); font-weight: 400; }
+  .jump .w b { font-weight: 500; color: var(--accent); }
+  body.light .jump .w b { color: #995c00; }
+  .dot { position: relative; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid var(--accent); animation: ring 1200ms infinite cubic-bezier(.165,.84,.44,1); }
+  @keyframes ring { from { transform: scale(1); opacity: .7; } to { transform: scale(2.4); opacity: 0; } }
+  .slot { position: absolute; right: 0; top: 0; width: 32px; height: 32px; display: grid; place-items: center; }
+  .slot > * { grid-area: 1/1; }
+  .disc { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); opacity: 0; }
+  .arc { width: 26px; height: 26px; opacity: 0; animation: spin 1100ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .port { width: 16px; height: 16px; overflow: hidden; }
+  .port svg { display: block; width: 16px; height: 16px; }
+  .halo { position: absolute; inset: 0; border-radius: 16px; border: 1px solid var(--accent); opacity: 0; pointer-events: none; }
+  .still .dot::after, .still .arc { animation: none; }
+  .still .dot::after { opacity: 0; }
+
+  .rows { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  figure { margin: 0; min-width: 0; }
+  figure .app { height: 92px; display: grid; place-items: center; }
+  figure .jump { pointer-events: none; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .scrollx { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  td:first-child { font-weight: 500; min-width: 150px; }
+  @media (max-width: 720px) { .rows { grid-template-columns: 1fr; } body { padding: 24px 14px 56px; } }
+</style>
+
+<main>
+<h1>The jump button</h1>
+<p class="lead">One button that says what waits, points to it and changes shape as that changes. Scroll the session, click the button, or play it through.</p>
+
+<div class="bar">
+  <button class="go" id="play">Play it through</button>
+  <div class="seg" id="kinds" role="group" aria-label="What waits">
+    <button data-k="plain">Nothing new</button><button data-k="new">New text</button><button data-k="ask">Needs you, below</button><button data-k="up">Needs you, above</button>
+  </div>
+  <button id="slow" aria-pressed="false">Slow motion</button>
+  <button id="calm" aria-pressed="false">Reduce motion</button>
+  <button id="mode" aria-pressed="false">Light</button>
+</div>
+
+<div class="app" id="app">
+  <div class="view">
+    <div class="scroll" id="scroll" tabindex="0" aria-label="Session"><div class="col" id="col"></div></div>
+    <div class="dock" id="dock"></div>
+  </div>
+  <div class="composer">Ask for a follow-up</div>
+</div>
+
+<h2>What it says</h2>
+<p class="lead">The arrow keeps its place at the right end. The words open to its left.</p>
+<div class="rows">
+  <figure><div class="app"><div data-still="plain"></div></div><figcaption><b>Nothing new</b>You scrolled up and nothing was added.</figcaption></figure>
+  <figure><div class="app"><div data-still="new" data-work="1"></div></div><figcaption><b>New below, agent still working</b>The blue arc turns while the agent works, and goes when it stops.</figcaption></figure>
+  <figure><div class="app"><div data-still="ask"></div></div><figcaption><b>Needs you, and for what</b>The request in a few words: run a command, edit a file, enter a secret.</figcaption></figure>
+  <figure><div class="app"><div data-still="up"></div></div><figcaption><b>Needs you, further up</b>The arrow turns to where the request is. Today nothing shows here.</figcaption></figure>
+</div>
+
+<h2>What moves</h2>
+<div class="scrollx"><table>
+  <tr><th>When</th><th>Motion</th><th>Length</th></tr>
+  <tr><td>It appears</td><td>Rises 8 px and fades in as a circle; the words open after</td><td>140 ms</td></tr>
+  <tr><td>The state changes</td><td>The same button grows or shrinks, the old words go before the new ones come, the color fades</td><td>220 ms</td></tr>
+  <tr><td>A request arrives</td><td>One amber ring leaves the button, once. After that only the small dot pulses</td><td>560 ms</td></tr>
+  <tr><td>Pointer over it</td><td>The arrow drops out and comes in again from the top, once</td><td>220 ms</td></tr>
+  <tr><td>Click</td><td>It closes to a circle and leaves while the session scrolls smoothly to its place</td><td>280 to 560 ms, by distance</td></tr>
+  <tr><td>Landing on a request</td><td>The card's border lights up once, so the eye finds it</td><td>1200 ms, most of it fading</td></tr>
+  <tr><td>Reduce motion</td><td>Everything changes at once, and nothing loops</td><td>0</td></tr>
+</table></div>
+
+<h2>What else changes</h2>
+<div class="scrollx"><table>
+  <tr><th></th><th>Today</th><th>Proposed</th></tr>
+  <tr><td>Click on Needs you</td><td>Goes to the end, which can be past the request</td><td>Goes to the request</td></tr>
+  <tr><td>Request above the view</td><td>No button at the end of the session</td><td>The button, with its arrow up</td></tr>
+  <tr><td>Narrow pane</td><td>"Needs you"</td><td>"Needs you"; what it asks is left out first</td></tr>
+  <tr><td>Long file name</td><td>Not shown</td><td>Cut with an ellipsis, 280 px at most</td></tr>
+  <tr><td>Size</td><td>28 px</td><td>32 px</td></tr>
+  <tr><td>Keyboard</td><td>Ctrl+End (⌘End) goes to the latest</td><td>The same; Tab and Enter still press the button</td></tr>
+</table></div>
+</main>
+
+<script type="module">
+const EASE = 'cubic-bezier(.165,.84,.44,1)';
+const $ = (s, el = document) => el.querySelector(s);
+const system = matchMedia('(prefers-reduced-motion: reduce)');
+let calm = system.matches, rate = 1;
+const ms = n => calm ? 0 : n * rate;
+
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M18 9S13.6 15 12 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></svg>';
+const HTML = `<span class="tint"></span><span class="halo"></span>
+  <span class="clip"><span class="w" data-w="new">New below</span>
+  <span class="w" data-w="ask"><i class="dot"></i><b>Needs you</b><span class="ask">Run a command</span></span></span>
+  <span class="slot"><span class="disc"></span><svg class="arc" viewBox="0 0 26 26" fill="none"><circle cx="13" cy="13" r="12" stroke="var(--work)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="20 80"/></svg><span class="port">${ARROW}</span></span>`;
+
+class Jump {
+  constructor(host) {
+    this.el = document.createElement('button');
+    this.el.className = 'jump'; this.el.innerHTML = HTML;
+    host.append(this.el);
+    this.shown = true; this.kind = 'plain'; this.up = false;
+    this.el.onpointerenter = () => this.nudge();
+  }
+  // Eases a property from where it is now, so a change halfway does not jump.
+  to(el, props, time, delay = 0) {
+    for (const [k, v] of Object.entries(props)) {
+      if (el.style[k] === v) continue;
+      const from = getComputedStyle(el)[k];
+      el.getAnimations().filter(a => a.id === k).forEach(a => a.cancel());
+      el.style[k] = v;
+      if (time) el.animate([{ [k]: from }, { [k]: v }], { duration: time, delay, fill: 'backwards', easing: EASE, id: k });
+    }
+  }
+  set(kind, { up = false, work = false } = {}) {
+    const ask = kind === 'ask', was = this.kind;
+    const word = $(`[data-w="${kind}"]`, this.el);
+    this.kind = kind; this.up = up;
+    this.to(this.el, { width: (word ? Math.ceil(word.offsetWidth) + 13 + 34 : 32) + 'px' }, ms(220));
+    for (const w of this.el.querySelectorAll('.w')) this.to(w, { opacity: w === word ? '1' : '0' }, ms(w === word ? 140 : 90), w === word ? ms(80) : 0);
+    this.to($('.tint', this.el), { opacity: ask ? '1' : '0' }, ms(220));
+    this.to($('.disc', this.el), { opacity: ask ? '1' : '0' }, ms(220));
+    this.to($('.arc', this.el), { opacity: work && !ask ? '1' : '0' }, ms(220));
+    this.to($('.port', this.el), { color: ask ? getComputedStyle(this.el).getPropertyValue('--on') : getComputedStyle(this.el).getPropertyValue('--text'), rotate: up ? '180deg' : '0deg' }, ms(220));
+    this.el.setAttribute('aria-label', ask ? 'Go to the request, Needs you: Run a command' : 'Jump to latest' + (kind === 'new' ? ', New below' : ''));
+    if (ask && was !== 'ask' && this.shown) this.halo();
+  }
+  halo() {
+    if (calm) return;
+    $('.halo', this.el).animate([{ inset: '0px', borderRadius: '16px', opacity: .8 }, { inset: '-10px', borderRadius: '26px', opacity: 0 }], { duration: ms(280) * 2, easing: EASE });
+  }
+  nudge() {
+    if (calm) return;
+    $('.port svg', this.el).animate([{ transform: 'translateY(0)' }, { transform: 'translateY(16px)', offset: .45 }, { transform: 'translateY(-16px)', offset: .451 }, { transform: 'translateY(0)' }], { duration: ms(220), easing: 'ease-out' });
+  }
+  show(on) {
+    if (on === this.shown) return;
+    this.shown = on;
+    this.el.style.pointerEvents = on ? '' : 'none';
+    this.el.tabIndex = on ? 0 : -1;
+    this.el.setAttribute('aria-hidden', String(!on));
+    this.to(this.el, { opacity: on ? '1' : '0', translate: on ? '0px 0px' : '0px 8px' }, ms(140));
+    if (on && this.kind === 'ask') this.halo();
+  }
+}
+
+// The stills.
+const stills = [...document.querySelectorAll('[data-still]')].map(h => {
+  const j = new Jump(h), up = h.dataset.still === 'up';
+  j.el.tabIndex = -1;
+  return () => { const c = calm; calm = true; j.set(up ? 'ask' : h.dataset.still, { up, work: !!h.dataset.work }); calm = c; };
+});
+
+// The working session.
+const col = $('#col'), scroll = $('#scroll'), app = $('#app');
+const jump = new Jump($('#dock'));
+const P = t => `<p>${t}</p>`, T = (v, c) => `<div class="tool">${v} <code>${c}</code></div>`;
+const START = `<div class="me">The export drops the last row. Can you find out why and fix it?</div>`
+  + P('I will read the exporter first, then the test that covers it.') + T('Read', 'src/export.rs') + T('Read', 'tests/export.rs')
+  + P('The writer flushes on every full block of 64 rows. The rows after the last full block stay in the buffer and are never written, so a file of 65 rows loses one.')
+  + P('The test uses 128 rows, two full blocks, which is why it passes. I will add one with 65 rows and see it fail before I change the writer.')
+  + T('Edited', 'tests/export.rs') + T('Ran', 'cargo test export') + P('It fails as expected: 64 rows in the file, 65 in the source.')
+  + T('Edited', 'src/export.rs') + P('The writer now flushes what is left when it closes. An empty buffer writes nothing, so a file that ends on a full block is the same as before.')
+  + T('Ran', 'cargo test export') + P('Both tests pass. The import side reads the short last block without a change.');
+const MORE = P('I also looked for other writers with the same shape. The report writer closes its buffer correctly.') + T('Read', 'src/report.rs') + T('Read', 'src/archive.rs');
+const CARD = `<div class="perm" id="card"><div>Claude Code wants to run a command</div><div class="cmd">cargo test --workspace</div><div class="acts"><span>Reject</span><span>Allow</span></div></div>`;
+
+let state = 'ask', moving = 0, seq = 0;
+function place() {
+  const end = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop < 4;
+  const card = $('#card');
+  if (card) {
+    const c = card.getBoundingClientRect(), v = scroll.getBoundingClientRect();
+    const below = c.bottom > v.bottom + 4, above = c.top < v.top - 4;
+    if (below || above) { jump.set('ask', { up: above }); jump.show(!moving); return; }
+  }
+  if (!end) jump.set(state === 'plain' ? 'plain' : 'new', { work: state === 'new' });
+  jump.show(!end && !moving);
+}
+function fill(k) {
+  state = k;
+  for (const b of $('#kinds').children) b.setAttribute('aria-pressed', String(b.dataset.k === k));
+  const top = scroll.scrollTop;
+  col.innerHTML = START + (k === 'plain' ? '' : k === 'up' ? CARD + MORE + MORE + MORE : MORE + (k === 'ask' ? CARD : ''));
+  scroll.scrollTop = top;
+}
+function ease(to, time) {
+  const id = ++moving, from = scroll.scrollTop, t0 = performance.now();
+  return new Promise(done => {
+    const step = now => {
+      if (id !== moving) return done();
+      const t = time ? Math.min(1, (now - t0) / time) : 1;
+      scroll.scrollTop = from + (to - from) * (t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+      if (t < 1) return requestAnimationFrame(step);
+      moving = 0; place(); done();
+    };
+    requestAnimationFrame(step);
+  });
+}
+async function go() {
+  const card = jump.kind === 'ask' && $('#card');
+  const max = scroll.scrollHeight - scroll.clientHeight;
+  const to = card ? Math.min(max, Math.max(0, card.offsetTop - scroll.offsetTop - (scroll.clientHeight - card.offsetHeight) / 2)) : max;
+  jump.nudge(); jump.set('plain', { up: jump.up }); jump.show(false);
+  await ease(to, ms(280 * (1 + Math.min(1, Math.abs(to - scroll.scrollTop) / (2.5 * scroll.clientHeight)))));
+  if (card && !calm) card.animate([{ boxShadow: '0 0 0 0 transparent' }, { boxShadow: '0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent)', offset: .3 }, { boxShadow: '0 0 0 3px transparent' }], { duration: ms(900), easing: 'ease-out' });
+}
+jump.el.onclick = () => { seq++; go(); };
+scroll.addEventListener('scroll', () => { if (!moving) place(); });
+for (const e of ['wheel', 'touchstart', 'keydown']) scroll.addEventListener(e, () => { seq++; moving = 0; }, { passive: true });
+
+function pick(k) { moving = 0; fill(k); scroll.scrollTop = k === 'up' ? scroll.scrollHeight : 120; place(); }
+$('#kinds').onclick = e => { const k = e.target.dataset.k; if (k) { seq++; pick(k); } };
+const wait = n => new Promise(r => setTimeout(r, n * rate));
+$('#play').onclick = async () => {
+  const me = ++seq, live = () => me === seq;
+  pick('plain'); jump.show(false); await wait(500); if (!live()) return;
+  place(); await wait(1200); if (!live()) return;
+  fill('new'); place(); await wait(1600); if (!live()) return;
+  fill('ask'); place(); await wait(2000); if (!live()) return;
+  await go(); await wait(1600); if (!live()) return;
+  pick('up'); await wait(1800); if (!live()) return;
+  await go();
+};
+const toggle = (id, fn) => { const b = $(id); b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', String(on)); fn(on); }; };
+const still = () => document.body.classList.toggle('still', calm);
+toggle('#slow', on => { rate = on ? 4 : 1; });
+toggle('#calm', on => { calm = on; still(); });
+toggle('#mode', on => { document.body.classList.toggle('light', on); stills.forEach(f => f()); place(); });
+$('#calm').setAttribute('aria-pressed', String(calm)); still();
+const ready = () => { stills.forEach(f => f()); pick('ask'); };
+document.fonts.ready.then(ready);
+</script>
+</html>

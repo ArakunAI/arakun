@@ -834,14 +834,13 @@ impl ThreadView {
     /// Brings the prompt of `turn` to the top.
     pub(super) fn outline_jump(&mut self, turn: usize, cx: &mut Context<Self>) {
         let row = self.rows.partition_point(|r| r.turn() < turn);
-        self.glide = None;
         self.outline.settle = None;
-        self.list.scroll_to(ListOffset {
-            item_ix: row,
-            offset_in_item: px(0.),
-        });
-        self.following = false;
-        cx.notify();
+        self.go(Goal::Row(row), cx);
+    }
+
+    /// Whether the list has measured `row` as it is now.
+    pub(super) fn outline_knows(&self, row: &ListRow) -> bool {
+        self.outline.measured.borrow().contains_key(row)
     }
 
     /// The button went down on the lane: a drag starts, or a click.

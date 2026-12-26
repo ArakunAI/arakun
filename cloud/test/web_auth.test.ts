@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
+import { b64url, sha256 } from "../src/util";
 import { as, call, freshIp, github, roomInWindow, signInRequest } from "./helpers";
 
 const ORIGIN = "https://teams.test";
@@ -288,5 +289,100 @@ describe("GET /auth/github/callback", () => {
     const token = /^__Host-arakun_session=([^;]+)/.exec(setCookies(res).find((c) => c.startsWith("__Host-arakun_session="))!)![1]!;
     expect((await call("POST", "/auth/logout", { Cookie: `__Host-arakun_session=${token}` })).status).toBe(403);
     expect((await call("GET", "/me", as(token))).status).toBe(200);
+  });
+});
+
+describe("the app's sign-in in the browser", () => {
+  const NONCE = "n".repeat(43);
+  const STATE = `app.49152.${NONCE}`;
+  const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+  const target = async (res: Response) => /http-equiv="refresh" content="0;url=([^"]*)"/.exec(await res.text())?.[1]?.replaceAll("&amp;", "&");
+
+  function trade(body: object, ip = freshIp()): Promise<Response> {
+    return SELF.fetch(`${ORIGIN}/auth/github`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+      body: JSON.stringify(body),
+    });
+  }
+
+  async function challenged(code: string): Promise<string> {
+    codeFor(1001, "octocat", code);
+    github.challenges.set(code, b64url(await sha256(VERIFIER)));
+    return code;
+  }
+
+  it("passes GitHub's code on to the app on this computer, and signs no browser in", async () => {
+    const code = codeFor(1001, "octocat");
+    const res = await callback(`code=${code}&state=${STATE}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(res.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(setCookies(res)).toEqual([]);
+    expect(await target(res)).toBe(`http://127.0.0.1:49152/callback?code=${code}&state=${STATE}`);
+    // The app trades it: nothing was asked of GitHub here.
+    expect(github.exchanges).toEqual([]);
+    expect(await sessionCount()).toBe(0);
+  });
+
+  it("tells the app of a refusal, in GitHub's error code only", async () => {
+    const denied = await callback(`error=access_denied&error_description=The+user+said+no&state=${STATE}`);
+    expect(await target(denied)).toBe(`http://127.0.0.1:49152/callback?error=access_denied&state=${STATE}`);
+    for (const query of ['error="><script>', "code=", `code=${"x".repeat(257)}`, ""]) {
+      const res = await callback(`${query}&state=${STATE}`);
+      expect(await target(res), query).toBe(`http://127.0.0.1:49152/callback?error=failed&state=${STATE}`);
+    }
+  });
+
+  it("escapes a code that is markup", async () => {
+    const res = await callback(`code=${encodeURIComponent('"><script>x</script>')}&state=${STATE}`);
+    const page = await res.text();
+    expect(page).not.toContain("<script>");
+  });
+
+  it("goes nowhere but a port of this computer the system gives out", async () => {
+    for (const state of [`app.80.${NONCE}`, `app.1023.${NONCE}`, `app.65536.${NONCE}`, `app.049152.${NONCE}`, `app.49152.short`, `app.49152@evil.test.${NONCE}`, `app..${NONCE}`]) {
+      const res = await callback(`code=${codeFor(1001, "octocat")}&state=${encodeURIComponent(state)}`);
+      expect(res.status, state).toBe(302);
+      expect(res.headers.get("Location"), state).toBe("/?sign_in=failed");
+    }
+  });
+
+  it("signs the app in with the code and its verifier, and revokes the token", async () => {
+    const code = await challenged("app-code");
+    const res = await trade({ code, code_verifier: VERIFIER, name: "studio", kind: "app" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ login: "octocat", session: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+    expect(JSON.parse(github.exchanges[0]!)).toEqual({
+      client_id: "Iv-test",
+      client_secret: "client-secret",
+      code,
+      redirect_uri: `${ORIGIN}/auth/github/callback`,
+      code_verifier: VERIFIER,
+    });
+    expect(github.users.has("gho_1001_octocat")).toBe(false);
+    expect(await env.DB.prepare("SELECT name, kind FROM sessions").first()).toEqual({ name: "studio", kind: "app" });
+  });
+
+  it("refuses a code with another sign-in's verifier, a used code and one GitHub cannot be asked about", async () => {
+    const code = await challenged("app-code");
+    expect((await trade({ code, code_verifier: "x".repeat(43) })).status).toBe(401);
+    expect((await trade({ code, code_verifier: VERIFIER })).status).toBe(200);
+    expect((await trade({ code, code_verifier: VERIFIER })).status).toBe(401);
+    for (const outage of ["throw", 503] as const) {
+      await challenged("later");
+      github.codeOutage = outage;
+      expect((await trade({ code: "later", code_verifier: VERIFIER })).status).toBe(502);
+    }
+    expect(await sessionCount()).toBe(1);
+  });
+
+  it("asks GitHub nothing for a code without a good verifier, or with a token beside it", async () => {
+    const code = await challenged("app-code");
+    for (const body of [{ code }, { code, code_verifier: "short" }, { code, code_verifier: "x".repeat(129) }, { code: "", code_verifier: VERIFIER }, { code, code_verifier: VERIFIER, access_token: "gho_1001_octocat" }]) {
+      expect((await trade(body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect(github.exchanges).toEqual([]);
   });
 });

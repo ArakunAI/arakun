@@ -67,6 +67,10 @@ fn fill_place(chats: bool) -> f32 {
 /// Height of a session row whose title fits on one line.
 const ROW_H: f32 = 30.;
 
+/// The gap between the tree's rows, as a step of `ui::sp`: the one its lists
+/// have, for the rows that move in them.
+const ROW_GAP: f32 = 1.;
+
 /// How strong the title and mark of a session with no tab open are drawn,
 /// over the faint gray: about a quarter of full text, so the sessions in
 /// use stand out. The theme has no gray that far back.
@@ -290,8 +294,12 @@ pub(super) fn row_label(title: &str, linear: Option<&str>, state: RowState) -> S
     }
 }
 
+/// The list of Needs you, as the rail's rows know it.
+const NEEDS_LIST: &str = "needs-you";
+
 /// One session in the tree.
-struct Row {
+#[derive(Clone)]
+pub(super) struct Row {
     pi: usize,
     ei: usize,
     /// Its place in its environment's list.
@@ -415,6 +423,25 @@ fn order_after_drag(grouped: bool, all: Sort, own: Option<Sort>) -> (Option<Sort
         Sort::Manual => (own, None),
         _ => (Some(Sort::Manual), None),
     }
+}
+
+/// The heading of Needs you, with how many wait.
+fn needs_heading(n: usize) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .h(px(28.))
+        .px(crate::ui::sp(8.))
+        .ty(Type::Caption)
+        .text_color(theme::text_subtle())
+        .child(div().flex_1().min_w_0().child(t!("session-needs-you")))
+        .child(
+            div()
+                .flex_none()
+                .ty(Type::Caption)
+                .text_color(theme::needs_you())
+                .child(n.to_string()),
+        )
 }
 
 /// The rule between the sessions with an open tab and the rest.
@@ -1197,7 +1224,6 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let layout = crate::tab_layout::current();
-        let open_id = self.active_session_id();
         let query = menu
             .then(|| self.rail.tree_filter.read(cx).text().trim().to_lowercase())
             .filter(|q| !q.is_empty());
@@ -1226,46 +1252,31 @@ impl Shell {
         if heading {
             list = list.child(self.render_tree_heading(cx));
         }
-        for TreeProject {
-            pi,
-            rows,
-            open,
-            urgent,
-        } in self.tree_listing(query.as_deref(), cx)
-        {
-            if let Some(pi) = pi {
-                list = list.child(self.render_tree_project(
-                    pi,
-                    rows.len(),
-                    open,
-                    urgent.filter(|_| !open),
-                    &layout,
-                    cx,
-                ));
+        let mut listed = self.tree_listing(query.as_deref(), cx);
+        if layout.group {
+            let projects = listed.iter().filter_map(|p| p.pi).map(|pi| {
+                let path = self.projects[pi].path.display();
+                (path.to_string().into(), RailRow::Project(pi))
+            });
+            for line in self.rail.motion.rows("tree", projects.collect()) {
+                // A project that went has nothing left to draw.
+                let parts = match line.row {
+                    RailRow::Project(pi) if !line.leaving => {
+                        let project = listed.iter_mut().find(|p| p.pi == Some(pi));
+                        let project =
+                            project.map(|p| (p.open, p.urgent, std::mem::take(&mut p.rows)));
+                        project.map_or_else(Vec::new, |(open, urgent, rows)| {
+                            self.render_tree_group(pi, open, urgent, rows, &layout, cx)
+                        })
+                    }
+                    _ => Vec::new(),
+                };
+                list = list.child(line.draw(ROW_GAP, parts));
             }
-            if open {
-                let (done, live): (Vec<Row>, Vec<Row>) =
-                    rows.into_iter().partition(|r| r.band == Band::Done);
-                let mut band = None;
-                for row in live {
-                    if band.is_some_and(|b| b != row.band) {
-                        list = list.child(tree_rule(layout.group));
-                    }
-                    band = Some(row.band);
-                    let selected = open_id.as_ref() == Some(&row.id);
-                    list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
-                }
-                if let (Some(pi), false) = (pi, done.is_empty()) {
-                    let shown = self.projects[pi].done_open;
-                    list = list.child(self.render_tree_done(pi, done.len(), shown, cx));
-                    if shown {
-                        for row in done {
-                            let selected = open_id.as_ref() == Some(&row.id);
-                            list = list
-                                .children(self.render_tree_row(row, selected, false, &layout, cx));
-                        }
-                    }
-                }
+        } else {
+            for project in listed {
+                let lines = self.tree_lines(project.rows, 0);
+                list = list.children(self.render_rail_rows("tree-flat", lines, None, &layout, cx));
             }
         }
         // Archived sessions are a click away, as in the projects list.
@@ -1296,50 +1307,174 @@ impl Shell {
             .into_any_element()
     }
 
+    /// The lines a list of sessions shows: the live ones with a rule between
+    /// their bands, then the line for the `done` finished ones.
+    fn tree_lines(&self, rows: Vec<Row>, done: usize) -> Vec<(SharedString, RailRow)> {
+        let open_id = self.active_session_id();
+        let mut lines = Vec::with_capacity(rows.len());
+        let mut band = None;
+        for row in rows {
+            if band.is_some_and(|b| b != row.band) {
+                lines.push((format!("rule-{:?}", row.band).into(), RailRow::Rule));
+            }
+            band = Some(row.band);
+            let selected = open_id.as_ref() == Some(&row.id);
+            let key = format!("session-{}", row.id).into();
+            lines.push((key, RailRow::Session(Box::new(row), selected)));
+        }
+        if done > 0 {
+            lines.push(("done".into(), RailRow::Done(done)));
+        }
+        lines
+    }
+
+    /// Project `pi` of the tree: its heading and, while it is open, its
+    /// sessions, the finished ones folded into one line.
+    fn render_tree_group(
+        &self,
+        pi: usize,
+        open: bool,
+        urgent: Option<RowState>,
+        rows: Vec<Row>,
+        layout: &TabLayout,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let path = self.projects[pi].path.display();
+        let fold = self.rail.motion.fold(format!("tree-{path}"), open);
+        let urgent = urgent.filter(|_| !open);
+        let head = self.render_tree_project(pi, rows.len(), (open, fold.t), urgent, layout, cx);
+        let mut out = vec![head.into_any_element()];
+        if fold.drawn() {
+            let (done, live): (Vec<Row>, Vec<Row>) =
+                rows.into_iter().partition(|r| r.band == Band::Done);
+            let lines = self.tree_lines(live, done.len());
+            let list = format!("tree-{path}");
+            let rows = self.render_rail_rows(&list, lines, Some((pi, done)), layout, cx);
+            out.extend(fold.rows(ROW_GAP, rows));
+        }
+        out
+    }
+
+    /// The rail's list `list` as it draws now, with the rows on their way
+    /// out. `done` is the project whose finished sessions fold under its Done
+    /// line, and those sessions.
+    fn render_rail_rows(
+        &self,
+        list: &str,
+        lines: Vec<(SharedString, RailRow)>,
+        mut done: Option<(usize, Vec<Row>)>,
+        layout: &TabLayout,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let needs = list == NEEDS_LIST;
+        let mut out = Vec::with_capacity(lines.len());
+        for line in self.rail.motion.rows(list.to_string(), lines) {
+            let parts = match &line.row {
+                RailRow::Session(row, selected) if line.leaving => self
+                    .render_gone_row(row, *selected, needs, layout, cx)
+                    .into_iter()
+                    .collect(),
+                RailRow::Session(row, selected) => {
+                    self.render_tree_row((**row).clone(), *selected, needs, layout, cx)
+                }
+                RailRow::Rule => vec![tree_rule(layout.group).into_any_element()],
+                RailRow::Done(n) if !line.leaving => match done.take() {
+                    Some((pi, rows)) => self.render_tree_done_group(pi, *n, rows, layout, cx),
+                    None => Vec::new(),
+                },
+                RailRow::NeedsYou(n) => vec![needs_heading(*n).into_any_element()],
+                RailRow::Extra(i, extra) => vec![self.render_needs_extra(*i, extra.clone(), cx)],
+                // With the gap above it, 8.
+                RailRow::Space => {
+                    let h = crate::ui::sp(8.) - crate::ui::sp(ROW_GAP);
+                    vec![div().h(h).into_any_element()]
+                }
+                _ => Vec::new(),
+            };
+            out.push(line.draw(ROW_GAP, parts));
+        }
+        out
+    }
+
+    /// A session's row on its way out, as it was drawn last. Nothing when
+    /// its environment went with it.
+    fn render_gone_row(
+        &self,
+        row: &Row,
+        selected: bool,
+        needs: bool,
+        layout: &TabLayout,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.projects.get(row.pi)?.environments.get(row.ei)?;
+        let id = SharedString::from(format!("gone-{}", row.id));
+        let row = self.render_tree_row_alone(row.clone(), selected, needs, None, layout, cx);
+        // Under a name of its own: the session may show elsewhere already.
+        Some(div().id(id).child(row).into_any_element())
+    }
+
+    /// Project `pi`'s "N done" line and, while it is open, those sessions.
+    fn render_tree_done_group(
+        &self,
+        pi: usize,
+        n: usize,
+        rows: Vec<Row>,
+        layout: &TabLayout,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let shown = self.projects[pi].done_open;
+        let list = format!("done-{}", self.projects[pi].path.display());
+        let fold = self.rail.motion.fold(list.clone(), shown);
+        let head = self.render_tree_done(pi, n, (shown, fold.t), cx);
+        let mut out = vec![head.into_any_element()];
+        if fold.drawn() {
+            let open_id = self.active_session_id();
+            let lines = rows.into_iter().map(|row| {
+                let selected = open_id.as_ref() == Some(&row.id);
+                let key = format!("session-{}", row.id).into();
+                (key, RailRow::Session(Box::new(row), selected))
+            });
+            let rows = self.render_rail_rows(&list, lines.collect(), None, layout, cx);
+            out.extend(fold.rows(ROW_GAP, rows));
+        }
+        out
+    }
+
     /// Needs you: the sessions of every project that wait on the user or
     /// failed, the worst first, with their count. Nothing while none does.
     pub(super) fn render_needs_you(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let rows = self.needs_rows(cx);
         let extras = self.needs_extras(cx);
-        if rows.is_empty() && extras.is_empty() {
+        let layout = crate::tab_layout::current();
+        let n = rows.len() + extras.len();
+        let mut lines = Vec::new();
+        if n > 0 {
+            lines.push(("heading".into(), RailRow::NeedsYou(n)));
+            let open_id = self.active_session_id();
+            lines.extend(rows.into_iter().map(|row| {
+                let selected = open_id.as_ref() == Some(&row.id);
+                let key = format!("session-{}", row.id).into();
+                (key, RailRow::Session(Box::new(row), selected))
+            }));
+            lines.extend(super::needs_extras::rail_rows(extras));
+            lines.push(("space".into(), RailRow::Space));
+        }
+        // Tracked while it is empty too, so the first row to come grows in.
+        let rows = self.render_rail_rows(NEEDS_LIST, lines, None, &layout, cx);
+        if rows.is_empty() {
             return None;
         }
-        let layout = crate::tab_layout::current();
-        let open_id = self.active_session_id();
-        let n = rows.len() + extras.len();
-        let mut list = div()
-            .id("needs-you")
-            .role(gpui::Role::Tree)
-            .aria_label(t!("session-needs-you-label", count = n))
-            .flex()
-            .flex_col()
-            .gap(crate::ui::sp(1.))
-            .pb(crate::ui::sp(8.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .h(px(28.))
-                    .px(crate::ui::sp(8.))
-                    .ty(Type::Caption)
-                    .text_color(theme::text_subtle())
-                    .child(div().flex_1().min_w_0().child(t!("session-needs-you")))
-                    .child(
-                        div()
-                            .flex_none()
-                            .ty(Type::Caption)
-                            .text_color(theme::needs_you())
-                            .child(n.to_string()),
-                    ),
-            );
-        for row in rows {
-            let selected = open_id.as_ref() == Some(&row.id);
-            list = list.children(self.render_tree_row(row, selected, true, &layout, cx));
-        }
-        for (i, extra) in extras.into_iter().enumerate() {
-            list = list.child(self.render_needs_extra(i, extra, cx));
-        }
-        Some(list.into_any_element())
+        Some(
+            div()
+                .id("needs-you")
+                .role(gpui::Role::Tree)
+                .aria_label(t!("session-needs-you-label", count = n))
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(1.))
+                .children(rows)
+                .into_any_element(),
+        )
     }
 
     /// The Chats space, while the Work and Chats tabs keep it out of the
@@ -1522,10 +1657,12 @@ impl Shell {
                     })),
             );
         }
-        for row in rows {
+        let lines = rows.into_iter().map(|row| {
             let selected = open_id.as_ref() == Some(&row.id);
-            list = list.children(self.render_tree_row(row, selected, false, &layout, cx));
-        }
+            let key = format!("session-{}", row.id).into();
+            (key, RailRow::Session(Box::new(row), selected))
+        });
+        list = list.children(self.render_rail_rows("chats", lines.collect(), None, &layout, cx));
         // Archived chats are a click away, as in the tree.
         let archived = chats
             .map(|pi| &self.projects[pi])
@@ -1624,7 +1761,7 @@ impl Shell {
         &self,
         pi: usize,
         count: usize,
-        open: bool,
+        (open, turn): (bool, f32),
         urgent: Option<RowState>,
         layout: &TabLayout,
         cx: &mut Context<Self>,
@@ -1660,17 +1797,7 @@ impl Shell {
             .ty(Type::Body)
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme::text())
-            .child(
-                icon(
-                    if open {
-                        "arrow-down01"
-                    } else {
-                        "arrow-right01"
-                    },
-                    12.,
-                )
-                .text_color(theme::text_faint()),
-            )
+            .child(ui::fold_arrow(turn, 12.).text_color(theme::text_faint()))
             .child(
                 div()
                     .flex()
@@ -1748,7 +1875,7 @@ impl Shell {
         &self,
         pi: usize,
         n: usize,
-        shown: bool,
+        (shown, turn): (bool, f32),
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let label = t!(
@@ -1790,17 +1917,7 @@ impl Shell {
                     .truncate()
                     .child(t!("session-tree-done", count = n)),
             )
-            .child(
-                icon(
-                    if shown {
-                        "arrow-down01"
-                    } else {
-                        "arrow-right01"
-                    },
-                    12.,
-                )
-                .flex_none(),
-            )
+            .child(ui::fold_arrow(turn, 12.))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(p) = this.projects.get_mut(pi) {
                     p.done_open = !p.done_open;
@@ -1825,28 +1942,38 @@ impl Shell {
         let family = (row.family)
             .then(|| self.family(&row.id))
             .flatten()
-            .map(|f| (f.clone(), self.family_open(&row.id)));
+            .map(|f| {
+                let key = format!("{}-family-{}", if needs { "needs" } else { "tree" }, row.id);
+                let fold = self.rail.motion.fold(key, self.family_open(&row.id));
+                (f.clone(), fold)
+            });
         let kids = match &family {
-            Some((_, true)) => self.kid_rows(&row.id, cx),
+            Some((_, fold)) if fold.drawn() => self.kid_rows(&row.id, cx),
             _ => Vec::new(),
         };
+        let fold = family.as_ref().map(|(_, fold)| fold.clone());
+        let family = family.map(|(f, fold)| (f, fold.t));
         let open_id = self.active_session_id();
         let mut out = vec![self.render_tree_row_alone(row, selected, needs, family, layout, cx)];
-        for kid in kids {
-            let selected = open_id.as_ref() == Some(&kid.id);
-            out.push(self.render_tree_row_alone(kid, selected, false, None, layout, cx));
+        if let Some(fold) = fold {
+            let mut under = Vec::new();
+            for kid in kids {
+                let selected = open_id.as_ref() == Some(&kid.id);
+                under.push(self.render_tree_row_alone(kid, selected, false, None, layout, cx));
+            }
+            out.extend(fold.rows(ROW_GAP, under));
         }
         out
     }
 
     /// One row of `render_tree_row`, without the sessions folded under it;
-    /// `family` is what folds under it and whether that shows.
+    /// `family` is what folds under it and how far that is open.
     fn render_tree_row_alone(
         &self,
         row: Row,
         selected: bool,
         needs: bool,
-        family: Option<(super::family::Family, bool)>,
+        family: Option<(super::family::Family, f32)>,
         layout: &TabLayout,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -2064,8 +2191,9 @@ impl Shell {
                             .text_color(state.word_color())
                             .child(text)
                     }))
-                    .children(family.as_ref().map(|(f, _)| {
-                        self.render_family_toggle(if needs { "needs" } else { "tree" }, &id, f, cx)
+                    .children(family.as_ref().map(|(f, turn)| {
+                        let prefix = if needs { "needs" } else { "tree" };
+                        self.render_family_toggle(prefix, &id, f, *turn, cx)
                     }))
                     // In the full text color so pinned rows stand out, not
                     // amber, which only means the session needs you. It stays

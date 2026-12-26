@@ -1263,7 +1263,8 @@ enum AgentCmd {
 
 /// Adds to `agent new`'s arguments the session the command runs in, from
 /// the agent's `ARAKUN_SESSION`, so the window keeps it as the new session's
-/// opener. It goes after the optional `worktree` and `after` slots, before `report` and `lean`.
+/// opener. It goes after the optional `worktree` and `after` slots, before `report`, `lean`
+/// and `captain`.
 fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
     let Some(opener) = opener.filter(|o| !o.trim().is_empty()) else {
         return;
@@ -1274,7 +1275,7 @@ fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
     args[OPENER_ARG] = opener.trim().to_string();
 }
 
-/// Where `agent new`'s arguments name the opener; `report` and `lean` follow it.
+/// Where `agent new`'s arguments name the opener; `report`, `lean` and `captain` follow it.
 const OPENER_ARG: usize = 10;
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
@@ -1289,7 +1290,7 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                 (String::new(), String::new(), String::new(), false);
             let (mut effort, mut mode, mut worktree, mut after) =
                 (String::new(), String::new(), false, String::new());
-            let (mut report, mut lean) = (false, false);
+            let (mut report, mut lean, mut captain) = (false, false, false);
             let mut i = 0;
             while let Some(flag) = rest.get(i) {
                 let slot = match flag.as_str() {
@@ -1311,6 +1312,11 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
                     }
                     "--lean" => {
                         lean = true;
+                        i += 1;
+                        continue;
+                    }
+                    "--captain" => {
+                        captain = true;
                         i += 1;
                         continue;
                     }
@@ -1358,6 +1364,10 @@ fn agent_args(rest: &[String]) -> Result<AgentCmd, Stop> {
             if lean {
                 args.resize(OPENER_ARG + 2, String::new());
                 args.push("lean".into());
+            }
+            if captain {
+                args.resize(OPENER_ARG + 3, String::new());
+                args.push("captain".into());
             }
             args
         }
@@ -1513,6 +1523,7 @@ const START_FLAGS: &[(&str, bool, [bool; 3])] = &[
     ("--after", true, [true, false, false]),
     ("--report", false, [true, false, false]),
     ("--lean", false, [true, false, false]),
+    ("--captain", false, [true, false, false]),
     ("--cwd", true, [false, true, true]),
     ("--title", true, [true, true, true]),
     ("--mode", true, [true, false, false]),
@@ -2865,6 +2876,10 @@ mod tests {
             panic!("--lean is a flag of agent new");
         };
         assert_eq!(args[8..], v(&["", "", "", "", "lean"]));
+        let Ok(AgentCmd::Send(args)) = agent_args(&v(&["new", "--captain", "ship", "it"])) else {
+            panic!("--captain is a flag of agent new");
+        };
+        assert_eq!(args[8..], v(&["", "", "", "", "", "captain"]));
         // Outside an Arakun session there is none to send.
         for none in [None, Some(String::new()), Some("  ".into())] {
             let mut args = v(&["new", "", "", "", "", "fix", "", ""]);

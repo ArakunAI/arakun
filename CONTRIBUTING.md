@@ -526,13 +526,15 @@ moves one way and Reduce motion reaches all of it.
   Keep a `motion::Leaving` in the view, pass what is open to `Leaving::track` on every
   render, and draw what it returns with `leave_at`, wrapped in `motion::inert` so the
   closing surface takes no clicks. A side card that opens and closes eases its width
-  with `motion::Slide`.
+  with `motion::Slide`, and a list that folds under its heading eases its height with
+  `motion::Folds`, its arrow drawn by `ui::fold_arrow`. Rows that come, go and change
+  places in a list go through `motion::Rows`.
 - **A fill follows the pick.** `motion::Glide` eases a fill's place and size to what is
   picked now: `ui::segmented_glide` with `segment_in` for a segmented control, or a
   `Glide` of your own for a list's highlight.
 - **Reduce motion is already handled.** gpui draws a one-shot animation at its end
-  when motion is reduced, `Leaving` and `Slide` snap, and `looping` draws a still
-  frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
+  when motion is reduced, `Leaving`, `Slide`, `Folds` and `Rows` snap, and
+  `looping` draws a still frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
   setting or a check of your own.
 - **Nothing redraws while idle.** A loop (a spinner, a shimmer, a pulse) goes through
   `motion::looping`, which redraws only its own view on the shared loop clock and only
@@ -542,10 +544,10 @@ moves one way and Reduce motion reaches all of it.
   `motion::redraw_on_tick`; keep `request_animation_frame` for what moves under the
   hand.
 - **Measure it.** `tools/bench/bench.py perf --only transitions` opens and closes a
-  dialog, slides the Workspace panel and switches tabs; `frames_over_budget` counts
-  the dropped frames. Put the `compare` table from before and after in the pull
-  request (see [Benchmarks](#benchmarks)). The `idle` scenario catches a loop that
-  never stops.
+  dialog, slides the Workspace panel, folds a project in the sidebar and switches
+  tabs; `frames_over_budget` counts the dropped frames. Put the `compare` table from
+  before and after in the pull request (see [Benchmarks](#benchmarks)). The `idle`
+  scenario catches a loop that never stops.
 
 ### Words in the interface
 
@@ -558,6 +560,9 @@ the README. Use these:
 | **space** | a plain folder kept like a project, without git, for work that is not code. **Chats** is the name of the built-in one, the only place "chat" is said | workspace, folder project |
 | **focus** | what a session is for: Code, Talk, Research, Write or Plan | mode, which is the agent's permission level |
 | **session** | one talk with an agent, and what is in it | chat, conversation (GitHub's own Conversation tab keeps its name) |
+| **swarm** | a captain and the workers it started, working on one goal | team, fleet, crew |
+| **captain** | the session that leads a swarm: it splits the goal and starts the workers | orchestrator, lead |
+| **worker** | a session a captain started | subagent, which is an agent's own helper inside one session |
 | **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |
 | **color scheme** | a set of colors in Customize | palette, which is the above |
 | **Workspace panel** | the panel on the right of a session | workspace on its own |
@@ -625,8 +630,12 @@ as the project's description says. Only proofread text ships, and a language shi
 - **One fix or feature per pull request.** Split unrelated cleanups into their own.
 - **Link the issue.** Every pull request has one: `Closes #<number>` when it does
   the whole job, `Refs #<number>` when it does part of it. Open the issue first if
-  there is none. For an issue opened in Linear, use the number of its synced GitHub
-  issue, so the link works for readers without Linear access.
+  there is none. The number is the GitHub issue's, also for an issue opened in Linear,
+  so the link works for readers without Linear access. Members of the ArakunAI
+  organization add a second line with the Linear identifier, `Closes ARAKUN-<n>` or
+  `Refs ARAKUN-<n>`: Linear shows the pull request on the issue only when the keyword
+  stands directly before its own identifier. See
+  [Linking a pull request](docs/agents/issue-tracker.md#linking-a-pull-request).
 - **Fill in the template:** what changed and why, the issue it fixes, and how you
   checked it (the commands you ran and what you tried by hand).
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/):

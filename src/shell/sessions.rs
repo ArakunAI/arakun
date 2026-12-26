@@ -533,10 +533,13 @@ impl Shell {
     ) {
         // Before its agent starts: `connect` resolves the launch off the
         // main thread, so the process is spawned after this.
-        let lean = self.session_mut(env_path, id).is_some_and(|s| s.lean);
+        let (lean, captain) = self
+            .session_mut(env_path, id)
+            .map_or((false, false), |s| (s.lean, s.captain));
         thread.update(cx, |t, _| {
             t.set_arakun_id(id);
             t.set_lean(lean);
+            t.set_captain(captain);
         });
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
         view.update(cx, |v, _| {

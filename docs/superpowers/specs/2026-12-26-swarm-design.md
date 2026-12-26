@@ -1,0 +1,463 @@
+# Swarm: a captain session and its workers
+
+Status: approach B of three approved on 2026-12-26, with "the captain decides the
+split alone". Mockups: `artifacts/swarm.html`, today beside the three approaches and B
+in every state, in dark and light. Plan: `docs/superpowers/plans/2026-12-26-swarm.md`.
+Decision record: `docs/adr/0012-a-captain-leads-through-the-arakun-agent-commands.md`.
+Design issue: ARAKUN-1553.
+
+## Why
+
+A goal too big for one session (a migration across many files, a feature with several
+parts, a question with several branches) goes faster with several agents at once, each
+in its own environment. Arakun already has the mechanics:
+
+- An agent runs `arakun agent start` from its shell. The new session remembers the
+  session that started it, its opener (`opened_by`). It can get a git worktree of its
+  own (`--worktree`), report back when a turn ends (`--report`) and wait for another
+  session (`--after`).
+- The sidebar folds those sessions under the opener's row. Their questions wait on the
+  opener for up to 3 minutes before they reach the person.
+
+It is not a feature a person can reach:
+
+- **Nothing tells an agent to lead.** It happens only for someone whose agent learned
+  the commands from a skill of their own.
+- **The session that leads shows none of it.** Its Session tab knows nothing of the
+  sessions it started, and a report from one of them reads as a message from the
+  person. The Chief tab draws them, but it is left out of releases (the `chief`
+  feature) and shows one private skill's role names.
+- **Nothing limits it.** An agent can start any number of sessions. Only `--after` is
+  held when Claude's 5-hour limit is nearly used.
+- **A start that waits has no name.** `--after` answers `queued  after=<id>  <dir>`, so
+  the agent that queued it can't wait for it, write to it or stop it.
+- **Only the window knows.** The opener is in the window's state. The phone and the
+  server know nothing of it, and a sandboxed agent's socket refuses `arakun agent`.
+
+## What it does not do
+
+- Ask the person to approve the split before workers start. The captain decides it
+  alone and the person steers by talking to it. A plan to approve can come on top.
+- Give the captain tools of its own in place of the shell commands (see the decision
+  record).
+- Change the Chief tab or release a board of every swarm (approach C). A board can come
+  later as a tab that is off until turned on.
+- Limit spend in tokens or money. The limits count workers.
+- Stop an agent that hides who it is. The opener comes from the agent's own
+  `ARAKUN_SESSION`, so the limits guard against a captain that runs away, not against
+  one that unsets the variable.
+- Keep a queue over a restart. Queued starts are lost when Arakun restarts, as
+  `--after`'s are today.
+- Start a swarm from the phone, or run one in a cloud environment or on a server. The
+  phone shows a swarm and answers its workers (part 9). Cloud environments get a
+  design of their own (see "Cloud environments").
+- Change `arakun agent` for a person at a terminal: a session they start has no opener
+  and belongs to no swarm.
+
+## Words
+
+Three new entries in `GLOSSARY.md`, and the same three rows in the table under "Words
+in the interface" in CONTRIBUTING.md:
+
+- **Swarm**: a **captain** and the **workers** it started, working on one goal.
+  _Avoid_: team (a team is people), fleet, crew.
+- **Captain**: the **session** that leads a **swarm**. It splits the goal, starts the
+  workers, answers what they ask where it can, and reports to the person. A session is
+  a captain when Swarm is on for it, or once it has started a session.
+  _Avoid_: orchestrator, lead, manager.
+- **Worker**: a **session** a **captain** started, or one a worker started. It runs in
+  an environment like any session, and the person can open it and write to it.
+  _Avoid_: subagent (an agent's own helper inside one session), child.
+
+"Opener" stays the code's word for the link (`opened_by`). The Chief tab keeps "Chief"
+and "Orchestrator" as it is; it is not in releases.
+
+## The design
+
+### Starting one
+
+- **The switch.** One row in the session's setup panel, under Focus: the label
+  "Swarm", "Lead a swarm" with the line "Splits the work and starts up to 4 workers",
+  and a switch. On, the chip shows the helm and "Swarm" between the focus and the
+  permissions. It can be turned on before the first prompt and in a running session,
+  and off again. The panel is the one from the session setup picker
+  (ARAKUN-1551), so this row is built on it.
+- **The action** `lead-swarm` does the same for the session on screen: the palette
+  shows it as "Lead a swarm", or "Stop leading the swarm" when it is on. No shortcut.
+- **The command line.** `arakun agent start --captain <goal>` starts a captain.
+- **Which sessions.** Any agent in the window. The row is left out for a server's
+  session. In a sandboxed project it is dimmed with "Not in a sandboxed project yet"
+  until part 8.
+- **Off.** The session stops being told to lead. Workers it already started stay its
+  workers, keep reporting, and still count toward the limits.
+
+The pick before the first prompt is kept for that one start. It is not a pick of the
+environment as the focus is: a worker started in the same environment must not become
+a captain by it.
+
+### What the captain is told
+
+Arakun adds a note to the agent's instructions: for Claude Code in the appended system
+prompt each time its process starts, for the others with the first prompt, and for a
+session that is turned into a captain later, hidden with its next prompt
+(`Thread::add_note`). The note is English, as every prompt text is. Its first wording,
+to be tuned with `bench` agent runs:
+
+> You lead a swarm in this session: you are its captain. Split the user's goal into
+> parts that can be worked on at the same time, hand each part to a worker, and keep
+> for yourself what is small or needs the whole picture.
+>
+> Start a worker with `arakun agent start --title "<what it does>" <its task>`. A
+> worker is a session of its own and knows nothing of this one: give it the goal, the
+> files, what done means and what to report. Add `--worktree` when it changes files, so
+> each worker has its own branch and folder; leave it out for reading and research.
+> `--agent` picks the worker's agent (claude, opencode or workers-ai; opencode without
+> it) and `--model` a smaller model for a simple part. The command prints the worker's
+> id.
+>
+> Arakun runs at most {at_once} of your workers at once and queues the rest. A queued
+> start prints a ticket that `arakun agent status`, `wait` and `stop` take like an id.
+>
+> Each worker's last message comes to you as a report when its turn ends, so do not
+> poll. While you wait, do your own part or end your turn.
+> `arakun agent send <id> <text>` gives a worker more to do, `arakun agent log <id>`
+> shows what it did, and `arakun agent stop <id>` stops it. `arakun agent pending`
+> lists what workers ask permission for: allow or deny what you can judge with
+> `arakun agent approve` and `deny`, and leave the rest, which reaches the user after
+> 3 minutes.
+>
+> When the workers are done, check their work yourself: read the diffs and run the
+> checks. Bring the branches together, or say which branch holds what. Then tell the
+> user what was done, by which worker, and what is left.
+
+Turning Swarm off sends one line the same way: "You no longer lead a swarm. Start no
+more workers."
+
+A Claude Code captain reads the start command with `--agent claude` in it: a start that
+names no agent runs OpenCode, which allows its own tool calls.
+
+### What a worker is told
+
+A session that reports to the one that started it gets a hidden note with its first
+prompt. One that does not report gets none, since the note says its last message is
+sent on:
+
+> You are a worker in a swarm. The session "{title}" ({id}) leads it and gave you the
+> task below. It does not see your work, only your last message, which is sent to it
+> when your turn ends. End with a report: what you did, what is left, and the branch
+> or pull request that holds it. Don't start sessions of your own unless the task says
+> so.
+
+A captain's workers report without `--report`: the flag stays for sessions that are
+not captains.
+
+### Limits
+
+They apply to every session that starts others, with the switch on or not, so a skill
+that starts sessions does not escape them. A swarm is counted from its first opener
+down: a worker's own workers count in the same swarm.
+
+| Limit | Default | Choices | Over it |
+| --- | --- | --- | --- |
+| Workers at once | 4 | 2, 4, 8, 16 | The start is queued |
+| Workers in a swarm | 24 | 12, 24, 48, 96 | The start is refused |
+
+Both are in Settings › General › Agents.
+
+- **A place is taken** by a worker that works or waits on an answer, and by one whose
+  environment is being made. It is free again when the worker's turn ends, fails or is
+  stopped, and when the worker is archived or deleted.
+- **A queued start** answers `queued  <ticket>  <why>`. The ticket is a short id that
+  `arakun agent status`, `wait` and `stop` take in place of a session id: `status`
+  says `queued`, `wait` goes on waiting once the session exists, `stop` takes the start
+  out of the queue. `--after` gets a ticket the same way. Starts leave the queue in the
+  order they came.
+- **A follow-up is not held.** `arakun agent send` to a worker that exists starts its
+  turn even when the places are taken.
+- **Workers in a swarm** counts the workers still listed. Archiving finished ones
+  makes room. The refusal tells the captain so, and that the person can raise the
+  limit.
+- **Claude's 5-hour limit.** A start of a Claude Code worker is held while the limit
+  is at 90% or more and goes on under 85%, as `--after` is today.
+
+### Permissions
+
+A worker is never less careful than its captain.
+
+- A worker with the captain's agent starts at the captain's permission level unless
+  the command names another.
+- While the captain asks before it acts, a level that never asks is refused for its
+  workers, and OpenCode and Workers AI workers ask too (today they allow their own
+  tool calls unless `--ask`).
+- A captain that never asks can start workers that never ask.
+- A worker with another agent than the captain starts at that agent's default level,
+  under the same rule.
+
+### The Session tab
+
+A **Swarm** section in the captain's Session tab, after Artifacts and before
+Subagents. It shows when Swarm is on or the session has a worker. It borrows the
+Subagents list: the same mark, two lines and a time (`subagent_list`).
+
+- **The heading** counts as the Subagents heading does: "6 · 1 needs you · 3 working",
+  parts at zero left out. **Stop all** sits at its end while anything works or is
+  queued.
+- **A row** is a worker: its state's mark, its title, and what it does now ("Editing
+  routes/auth.ts"), asks ("Needs you: run npm test") or said last. The time is how
+  long its turn has run. A worker's own workers sit under it, indented. A click opens
+  the worker's session.
+- **Order:** needs you, working, failed, queued, stopped. Done workers fold into one
+  line, "18 done", which opens them.
+- **A queued row** has a dashed mark and what it waits for: "Queued: starts when one
+  finishes", "Queued: second in line", "Queued: waits for the 5-hour limit to drop".
+  It is not a button.
+- **A worker that asks.** While its question waits on the captain (the 3 minutes),
+  the row reads "Waiting on the captain: run npm test" with the working mark. After
+  that it reads "Needs you: …" with the amber dot and moves to the top. Either way
+  the command shows under the row, in mono and redacted, with Deny and Allow. They
+  answer as `arakun agent deny` and `approve` do. A request that carries a plan or a
+  secret file, and a question with choices, shows "Open to answer" instead, which
+  opens the worker. "Always allow…" is only in the worker's session.
+- **The line at the foot:** "At most 4 at once, 24 in all". It opens the setting.
+- **The tab's count** adds the workers to the subagents.
+- The tab opens by itself when the first worker starts, as it does for the first
+  subagent.
+
+### The transcript
+
+- **A start.** A run of `arakun agent start` calls in one turn folds into one card:
+  the helm, "Started 6 workers", then a line per worker with its mark, title and
+  branch. The first three show, "and 3 more" opens the rest. A line opens its worker.
+  One start reads "Started a worker". A queued start's line reads "Queued". A start
+  that failed stays the shell call it is, with its error.
+- **A report.** A prompt that is a worker's report shows as a card, not as a message
+  from the person: "{title} reported" or "{title} failed", the time, and the first
+  lines of the message, which a click opens in full. The title opens the worker.
+  Reports that arrived together show as one card each. The outline and Find list a
+  report as "Report: {title}".
+
+### The line above the input
+
+Workers that work or ask show there with the subagents: the one that needs you
+first, three at most, then "N more", which opens the Session tab's Swarm section. A
+name opens that worker's session. With the panel closed or the window narrow, this
+line is how the swarm shows.
+
+### The sidebar
+
+- The fold is unchanged. The captain's row gets the helm at its end, before the count
+  and the chevron. With the fold turned off in Settings the helm still shows.
+- The row keeps its state's mark: the helm never takes its place.
+- "Show the 6 sessions it started" becomes "Show its 6 workers", and "Hide" likewise.
+
+### A worker's session
+
+A bar above the transcript: an arrow, the helm, "Worker of {captain's title}". It is
+one button that opens the captain's session. The worker is a session like any other:
+the person can write to it, stop it and archive it.
+
+### Stopping
+
+- **Stop all** stops the swarm: it takes every queued start out of the queue first
+  (those waiting for a place and those waiting `--after` a worker), then stops the turn
+  of every worker that works or waits on an answer, then the captain's own turn. A
+  worker whose agent has not connected yet is stopped as soon as it does. No
+  confirmation: nothing is lost, and every session can be written to again.
+- **Stop on the captain** (Esc, the Stop button) stops only the captain's turn, as
+  today.
+- **A stopped captain is not woken.** After either stop, reports from workers wait in
+  the captain's queue, which is paused as a stopped session's queue is today. The
+  Swarm section says "2 reports wait". They go on when the person resumes the queue
+  or sends the captain a message.
+- After Stop all the heading reads "6 · stopped · 1 failed", and a stopped row reads
+  "Stopped by you".
+
+### Questions from workers
+
+Unchanged: a question waits on its openers while they work, for 3 minutes at most,
+then goes up to the person on the captain's row, with the desktop notification. New
+is only that the Swarm section answers it.
+
+### States
+
+| State | What shows |
+| --- | --- |
+| Empty | Swarm on, no worker yet: the helm, "No workers yet", "The captain starts them as it splits the work. Up to 4 run at once." |
+| Starting | A worker whose environment is being made: the working mark and "Making its environment…" |
+| Normal | Six workers: one asks, three work, one is queued, one is done |
+| At the limit | Four work; three rows are queued, each with what it waits for |
+| A lot | 24 workers: the open ones, "18 done" in one line, the list scrolls inside the panel; a 90-character title is cut at its end |
+| Failed | The red dot and why: "Failed: the usage limit was reached" |
+| Stopped | "Stopped by you", and "2 reports wait" |
+| A start refused | The transcript shows the shell call and Arakun's reply; the captain reads it and decides |
+| The worker's agent needs a sign-in | Its row reads "Needs you: sign in to Claude Code" and opens the worker |
+| Offline | Nothing of the swarm needs the network; a worker whose agent can't reach its model fails as any session does |
+| Sandboxed project | The switch is dimmed with its reason until part 8 |
+| A server's session | No Swarm row and no section |
+| Narrow window, large text | The panel hides as today and the line above the input carries the swarm; titles are cut at the end, the time never is |
+| Light, dark, high contrast | Only `theme` tokens |
+
+### Keys
+
+No new shortcut. Everything is reached with Tab.
+
+| Where | Keys |
+| --- | --- |
+| The Swarm heading | Enter or Space folds the section, as every section |
+| A row | Enter opens the worker. Tab goes on to Deny and Allow when it asks |
+| Deny, Allow | Enter or Space. Enter on the row never allows |
+| Stop all | Enter or Space |
+| The worker's bar | Enter opens the captain |
+| The setup panel's Swarm row | Space or Enter flips the switch; the panel stays open |
+
+After a click on a row the worker's session has the focus. After Allow or Deny the
+focus stays on the row.
+
+### Screen readers
+
+- The Swarm heading is a button with its expanded state and the counts in its name.
+- The list is a list. A row is a button named by its title, its state's word and
+  what it says: "Billing routes, needs you: run npm test". A queued row is a list
+  item, not a button.
+- Deny and Allow are buttons named "Deny {title}" and "Allow {title}".
+- A worker that starts to need you, and a worker that fails, go to the announcer.
+- The setup row is a switch named "Lead a swarm" with its line as the description.
+- The helm on a row is named "Captain"; on the worker's bar the button is named
+  "Open the captain, {title}".
+
+### What moves
+
+All of it through `ui::motion`. Reduce motion snaps it, and nothing redraws while the
+swarm is idle.
+
+| When | What | With |
+| --- | --- | --- |
+| A worker starts | Its row comes in from above, and the counts change in place | `enter`, `FAST` |
+| A worker finishes | Its row leaves into the "done" line | `LeavingRows` (new), `FAST` |
+| A worker starts to need you | Its row slides to the top, and the request opens under it | the slide sidebar rows use after a drag; `enter`, `BASE` |
+| A worker works | The ring pulses, as every working mark | `ui::working_ring` |
+| The Swarm switch | The knob springs, and the helm comes into the chip as the chip's parts do | as every switch; the setup chip's own motion |
+| A card in the transcript | Comes in as tool rows do | as today |
+
+`LeavingRows` is the one new piece: `Leaving` for a set of rows by id, so a row that
+is gone from the data is drawn on its way out. No list has it today; the Subagents
+list can take it later.
+
+## Words in the interface
+
+New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
+
+| Key | Text |
+| --- | --- |
+| `menu-setup-swarm` | Swarm |
+| `menu-setup-swarm-lead` | Lead a swarm |
+| `menu-setup-swarm-line` | Splits the work and starts up to {count} workers |
+| `menu-setup-swarm-sandboxed` | Not in a sandboxed project yet |
+| `composer-setup-swarm` | Swarm |
+| `composer-captain-placeholder` | Message the captain |
+| `composer-worker-placeholder` | Message this worker |
+| `palette-lead-swarm` | Lead a swarm |
+| `palette-stop-leading-swarm` | Stop leading the swarm |
+| `swarm-title` | Swarm |
+| `swarm-empty-title` | No workers yet |
+| `swarm-empty-body` | The captain starts them as it splits the work. Up to {count} run at once. |
+| `swarm-stop-all` | Stop all |
+| `swarm-stopped` | stopped |
+| `swarm-row-stopped` | Stopped by you |
+| `swarm-row-starting` | Making its environment… |
+| `swarm-row-waits-captain` | Waiting on the captain: {what} |
+| `swarm-row-queued-next` | Queued: starts when one finishes |
+| `swarm-row-queued-place` | Queued: {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} in line |
+| `swarm-row-queued-limit` | Queued: waits for the 5-hour limit to drop |
+| `swarm-row-queued-after` | Queued: starts after {name} |
+| `swarm-open-to-answer` | Open to answer |
+| `swarm-deny` | Deny {name} |
+| `swarm-allow` | Allow {name} |
+| `swarm-done` | {count, plural, other {# done}} |
+| `swarm-reports-wait` | {count, plural, one {# report waits} other {# reports wait}} |
+| `swarm-limits` | At most {at_once} at once, {in_all} in all |
+| `swarm-captain` | Captain |
+| `swarm-worker-of` | Worker of {name} |
+| `swarm-open-captain` | Open the captain, {name} |
+| `swarm-started-one` | Started a worker |
+| `swarm-started` | Started {count} workers |
+| `swarm-started-more` | and {count} more |
+| `swarm-started-queued` | Queued |
+| `swarm-reported` | {name} reported |
+| `swarm-report-failed` | {name} failed |
+| `swarm-outline-report` | Report: {name} |
+| `settings-row-swarm-at-once-title` | Workers at once |
+| `settings-row-swarm-at-once-description` | How many workers of one swarm run at the same time. More starts wait. |
+| `settings-row-swarm-in-all-title` | Workers in a swarm |
+| `settings-row-swarm-in-all-description` | How many workers one captain can have. Archive finished ones to make room. |
+
+Reworded, same keys: `family-show` ("Show its {count} workers"), `family-hide`. The
+rows reuse `subagent_list`'s state words and its "Needs you: {what}".
+
+Replies of `arakun agent` and the two notes stay English, with their `// l10n:`
+comments.
+
+## The phone
+
+Part 9. The phone sees a swarm and answers its workers; it does not start one.
+
+- The inbox row of a session carries its opener (`wire::InboxSession`, mapped through
+  `phone_id` as session ids are) and whether it is a captain.
+- The session list folds workers under their captain's row: "6 workers · 1 needs
+  you". A worker that needs you keeps its own row with Deny and "Hold to allow", as
+  every session that asks.
+- The captain's session screen lists its workers with the cards the subagents use,
+  and a worker's screen names its captain.
+- `docs/privacy.md` needs no new line: it lists what the watch, the widgets and the
+  Live Activity get, and none of them shows this.
+
+## Cloud environments
+
+Not in this plan's parts. A swarm on a server needs things the server does not have:
+it sets no `ARAKUN_SESSION`, its store keeps no opener, `arakun agent start --server`
+refuses `--worktree`, `--report` and `--after`, and its sandboxed agents see only the
+app's socket. Part 8 solves the same question on this computer (which session is
+asking, and what may it start). The design that follows it is ARAKUN-1569.
+
+## Constraints
+
+- **Where code lives.** The rules are plain functions in `core/src/agent/swarm.rs`:
+  who is in a swarm, which places are taken, whether a start goes on, waits or is
+  refused, the report's text and its reader, the two notes. No gpui, plain inputs as
+  `family::Member` has. The window calls them; the server can later.
+- **Platforms.** Nothing differs between Linux, macOS and Windows, except part 8:
+  the sandbox is Seatbelt and bubblewrap, and Windows has none.
+- **Optional parts.** No cargo feature. A swarm is a property of sessions, as the
+  opener and the sidebar's fold are, and every build has those.
+- **The license line.** Nothing moves between `cloud/` and the rest.
+- **Storage.** `captain` on a session in `state.json`, next to `opened_by`, `reports`
+  and `lean`, left out when false. Two numbers in `settings.json`, read leniently so a
+  wrong type does not break the file. No new file, so nothing for `core/src/paths.rs`.
+- **Docs.** `docs/features.md` ("Sessions an agent starts" becomes the swarm's
+  section), `docs/cli.md` and `docs/actions.md` (generated), `docs/headless.md` (part
+  8), `docs/storage-and-env.md` (`ARAKUN_SESSION`), `GLOSSARY.md`, CONTRIBUTING.md
+  (the words table, and `LeavingRows` under "Motion").
+- **Privacy.** No new network call. See "The phone".
+
+## Decided against
+
+- **A. The switch and nothing else.** Two pull requests, but no limits, and the
+  session that leads still shows shell calls only.
+- **C. A Swarm tab.** One swarm in two places, the board and the captain's session.
+- **Captain plans, you approve** and **you build the crew**: both put the person in
+  the split, which is what the captain is for.
+- **The pick on the environment, as the focus.** Every worker started there would
+  become a captain.
+- **Creating a queued worker's session at once.** Its environment and setup script would
+  run before it has a place.
+- **Limits only for sessions with the switch on.** A skill that starts sessions would
+  escape them.
+
+## Open
+
+- The notes' wording, tuned with `bench` agent runs in part 2.
+- Part 8 starts with a short threat list (who is asking on the sandbox socket, where
+  a sandboxed captain may start a worker, what `--worktree`'s setup script runs
+  outside). Its answers may narrow what a sandboxed captain can do.
+- A queue that survives a restart, and starting a swarm from the phone: both wanted,
+  neither in these parts.

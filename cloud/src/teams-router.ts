@@ -250,7 +250,7 @@ async function route(
       case "GET /auth/github/callback":
         return await webAuthCallback(request, env);
       case "GET /auth/config":
-        return authConfig(env);
+        return authConfig(request, env);
       case "GET /sessions":
         return await listSessions(request, env);
       case "GET /me":

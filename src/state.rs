@@ -554,6 +554,9 @@ pub struct SessionState {
     /// Its Claude goes without the tools a worker rarely needs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lean: bool,
+    /// It leads a swarm.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub captain: bool,
     /// The line its sidebar row shows under the title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headline: Option<String>,
@@ -1376,6 +1379,7 @@ pub fn snapshot_with(
                                     opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
                                     reports: s.reports,
                                     lean: s.lean,
+                                    captain: s.captain,
                                     headline: s.headline.as_ref().map(|h| h.to_string()),
                                 })
                                 .collect(),
@@ -1599,6 +1603,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.opened_by = s.opened_by.map(Into::into);
                             session.reports = s.reports;
                             session.lean = s.lean;
+                            session.captain = s.captain;
                             session.headline = s.headline.map(Into::into);
                             session.status = Status::Idle;
                             session
@@ -2430,11 +2435,9 @@ mod tests {
     fn a_session_remembers_its_opener_after_a_restart() {
         let mut space = new_space(Path::new("/tmp/arakun-opener-test"));
         let env = &mut space.environments[0];
-        env.sessions.push(Session::new(
-            "chief".into(),
-            "Chief".into(),
-            AgentKind::Claude,
-        ));
+        let mut chief = Session::new("chief".into(), "Chief".into(), AgentKind::Claude);
+        chief.captain = true;
+        env.sessions.push(chief);
         let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
         worker.opened_by = Some("chief".into());
         (worker.reports, worker.lean) = (true, true);
@@ -2446,6 +2449,7 @@ mod tests {
         assert_eq!(sessions[1].opened_by.as_deref(), Some("chief"));
         assert!(sessions[1].reports && !sessions[0].reports);
         assert!(sessions[1].lean && !sessions[0].lean);
+        assert!(sessions[0].captain && !sessions[1].captain);
         // A session nobody opened writes nothing, as older files have.
         let old: SessionState =
             serde_json::from_str(r#"{"id":"s1","title":"T","agent":"claude","updated":1}"#)

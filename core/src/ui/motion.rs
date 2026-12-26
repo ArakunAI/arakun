@@ -19,6 +19,11 @@ use gpui::{
     Rgba, Styled, Window, px,
 };
 
+mod fold;
+mod rows;
+pub use fold::{FoldAt, Folds};
+pub use rows::{RowAt, Rows};
+
 /// Tooltips and small menus: there before the hand has stopped.
 pub const FAST: Duration = Duration::from_millis(140);
 /// Dialogs and the panels they open.
@@ -274,6 +279,9 @@ pub struct SlideAt {
     /// frame.
     pub content: f32,
     pub moving: bool,
+    /// It opens or closes. Otherwise a moving card goes from one width to
+    /// another.
+    pub whole: bool,
 }
 
 impl SlideAt {
@@ -332,6 +340,7 @@ impl<K: PartialEq> Slide<K> {
                 width: target,
                 content: target,
                 moving: false,
+                whole: false,
             };
         }
         let width = self.width_at(at);
@@ -339,6 +348,7 @@ impl<K: PartialEq> Slide<K> {
             width,
             content: if self.whole { self.full } else { width },
             moving: true,
+            whole: self.whole,
         }
     }
 }
@@ -1309,7 +1319,8 @@ mod tests {
             SlideAt {
                 width: 300.,
                 content: 300.,
-                moving: false
+                moving: false,
+                whole: false,
             }
         );
         // Closing keeps the content at its open width while it goes.
@@ -1321,6 +1332,20 @@ mod tests {
         assert!(mid.width < 300.);
         assert_eq!(mid.content, 300.);
         assert!(!s.step(false, 0., t + BASE, false).visible());
+    }
+
+    #[test]
+    fn a_card_going_between_two_widths_does_not_close() {
+        let start = Instant::now();
+        let mut s = Slide::default();
+        s.step("full", 264., start, false);
+        let at = s.step("icons", 52., start, false);
+        assert!(at.moving && !at.whole);
+        let mid = s.step("icons", 52., start + BASE / 4, false);
+        assert!(mid.width > 52. && mid.width < 264., "{mid:?}");
+        // Hidden from there, it closes.
+        let at = s.step("hidden", 0., start + BASE / 4, false);
+        assert!(at.moving && at.whole);
     }
 
     #[test]

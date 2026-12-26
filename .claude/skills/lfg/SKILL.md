@@ -66,11 +66,19 @@ rule for each.
    BODY
    ```
 
-   The body: Problem with `Closes #<GitHub number>` and the Linear identifier next to
-   it; Changes in what a person notices; under "Ran" only the commands you ran;
+   The body: Problem with `Closes #<GitHub number>` and, on the next line,
+   `Closes ARAKUN-<n>`; Changes in what a person notices; under "Ran" only the commands you ran;
    **Agent context** with the model and every skill that ran (`/lfg` and the mode
    skills); the collapsed "More context for AI agents" with decisions and follow-ups.
    Run it through `slop-check.sh --text -` before you send it.
+
+   Then check that Linear linked it ("Linking a pull request" in
+   `docs/agents/issue-tracker.md`): within a minute this prints the identifier. If not,
+   fix the line in the body.
+
+   ```sh
+   gh pr view --json comments --jq '.comments[].body | select(contains("linear-linkback"))'
+   ```
 
 8. **Make the checks pass.**
 

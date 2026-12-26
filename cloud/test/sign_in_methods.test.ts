@@ -156,6 +156,17 @@ describe("adding GitHub", () => {
     expect(again.account_id).toBe(em.account_id);
   });
 
+  it("links with the code of the app's sign-in in the browser, too", async () => {
+    const em = await signInByEmail("ada@example.com");
+    github.codes.set("link-code", githubToken(2002, "ada-gh"));
+    const verifier = "v".repeat(43);
+    const res = await post(em.session, "/me/sign-in/github", { code: "link-code", code_verifier: verifier });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(github.exchanges[0]!)).toMatchObject({ code: "link-code", code_verifier: verifier });
+    expect(await changes(em.account_id)).toEqual([{ action: "link", provider: "github", subject: "2002", session_id: em.session_id }]);
+    expect((await post(em.session, "/me/sign-in/github", { code: "link-code" })).status).toBe(400);
+  });
+
   it("never joins another account that GitHub signs in to", async () => {
     const gh = await signIn(1001, "octocat");
     const em = await signInByEmail("ada@example.com");

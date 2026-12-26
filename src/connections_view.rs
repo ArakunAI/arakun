@@ -581,7 +581,7 @@ impl Page {
                 };
                 match how {
                     // The shell runs both: a terminal, or the account's dialog.
-                    Some(SignIn::Terminal { .. } | SignIn::DeviceCode) => {
+                    Some(SignIn::Terminal { .. } | SignIn::Account) => {
                         wait(this, cx);
                         cx.emit(PageEvent::Account(id.clone(), AccountAction::SignIn));
                     }
