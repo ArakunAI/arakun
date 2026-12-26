@@ -524,7 +524,8 @@ pub struct ThreadView {
     /// The raccoon, shown by the shell perched on the composer under this session.
     mascot: Entity<Mascot>,
     /// How tall the pinned question and the line of live work drew, which
-    /// the raccoon sits on top of, and the height it was last told.
+    /// the raccoon sits on top of when a question is pinned, and the height
+    /// it was last told.
     above_input: Rc<Cell<f32>>,
     perched_on: f32,
     /// Where the turns the user has not seen start.
@@ -3761,7 +3762,13 @@ impl Render for ThreadView {
         if pinned.is_none() && live_work.is_none() {
             self.above_input.set(0.);
         }
-        let above = self.above_input.get();
+        // The live work row has no card to sit on and leaves room for the
+        // raccoon at its end: alone, it stays down on the input.
+        let above = if pinned.is_some() {
+            self.above_input.get()
+        } else {
+            0.
+        };
         if (above - self.perched_on).abs() >= 0.5 {
             self.perched_on = above;
             self.sync_mascot(cx);
