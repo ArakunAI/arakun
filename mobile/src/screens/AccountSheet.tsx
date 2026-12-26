@@ -12,7 +12,7 @@ import { pick, usePicked, type Computer } from "../account/picked";
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
-import { Glass, Group, Icon, Row, Sheet, Text, toast, useLiquidGlass } from "../ui";
+import { Glass, Group, Icon, Row, Sheet, Text, toast, useLiquidGlass, type PressState } from "../ui";
 import { askComputers, seen } from "./Computers";
 
 const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
@@ -113,10 +113,10 @@ export function AccountButton() {
         onPress={() => setOpen(true)}
         style={{ width: size, height: size }}
       >
-        {({ pressed }) => (
+        {({ pressed, hovered }: PressState) => (
           <Glass
             interactive
-            fill={pressed ? theme.color.fillHover : theme.color.raised}
+            fill={pressed ? theme.color.fillHover : hovered ? theme.color.fillSelected : theme.color.raised}
             style={[styles.button, { borderRadius: size / 2, borderColor: glass ? "transparent" : theme.color.borderSubtle }]}
           >
             {login ? <Text variant="bodyStrong">{login[0].toUpperCase()}</Text> : <Icon name="user" tone="textMuted" />}

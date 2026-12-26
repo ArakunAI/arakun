@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { useTheme, type Colors, type Theme } from "../theme";
 import { Glass, useLiquidGlass } from "./Glass";
 import { Icon, type IconName } from "./Icon";
+import type { PressState } from "./pointer";
 import { Text } from "./Text";
 
 /**
@@ -54,16 +55,17 @@ export function Button({ label, onPress, kind = "primary", small, icon, disabled
       disabled={disabled || busy}
       onPress={onPress}
       hitSlop={slop > 0 ? slop : undefined}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.base,
         {
           minHeight: height,
           paddingHorizontal: small ? theme.space.lg : theme.space.xl,
           borderRadius: theme.radius.md,
-          backgroundColor: pressed && kind === "ghost" ? theme.color.fillHover : fill,
+          backgroundColor: kind === "ghost" ? (pressed || hovered ? theme.color.fillHover : fill) : kind !== "primary" && hovered ? theme.color.fillSelected : fill,
           borderColor: edge ?? "transparent",
           gap: theme.space.md,
         },
+        kind === "primary" && hovered && styles.hovered,
         disabled && styles.disabled,
         pressed && kind !== "ghost" && styles.pressed,
       ]}
@@ -104,12 +106,12 @@ export function IconButton({ icon, label, onPress, disabled, primary }: IconButt
       onPress={onPress}
       hitSlop={(theme.size.touch - side) / 2}
       // The main action stays easy to find while it is off.
-      style={({ pressed }) => [{ width: side, height: side }, disabled && (primary ? styles.disabled : styles.faint), primary && pressed && styles.pressed]}
+      style={({ pressed, hovered }: PressState) => [{ width: side, height: side }, primary && hovered && styles.hovered, disabled && (primary ? styles.disabled : styles.faint), primary && pressed && styles.pressed]}
     >
-      {({ pressed }) => (
+      {({ pressed, hovered }: PressState) => (
         <Glass
           interactive
-          fill={primary ? theme.color.accent : pressed ? theme.color.fillSelected : theme.color.raised}
+          fill={primary ? theme.color.accent : pressed || hovered ? theme.color.fillSelected : theme.color.raised}
           tint={primary ? theme.color.accent : undefined}
           style={[
             styles.round,
@@ -158,10 +160,11 @@ export function Fab({ icon, label, onPress, onLongPress, disabled }: FabProps) {
       onLongPress={onLongPress}
       // Shorter than "Hold to allow": this hold opens a menu, it confirms nothing.
       delayLongPress={HOLD_MS}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         { width: side, height: side, borderRadius: theme.radius.xl },
         // Glass lifts itself off the content; the solid + needs the shadow.
         !glass && [styles.lifted, { shadowColor: theme.color.scrim }],
+        hovered && styles.hovered,
         pressed && !glass && styles.pressed,
         disabled && styles.fabOff,
       ]}
@@ -200,6 +203,7 @@ const styles = StyleSheet.create({
   face: { flex: 1, overflow: "hidden" },
   disabled: { opacity: 0.4 },
   faint: { opacity: 0.25 },
+  hovered: { opacity: 0.92 },
   pressed: { opacity: 0.85 },
   fabOff: { opacity: 0.35, shadowOpacity: 0, elevation: 0 },
   // The phone page's shadow: 0 8px 24px in the scrim color.

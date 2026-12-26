@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";
+import type { PressState } from "./pointer";
 import { Text } from "./Text";
 
 export interface ChipProps {
@@ -58,7 +59,7 @@ export function Chip({ name, label, detail, onPress, open }: ChipProps) {
       accessibilityState={{ expanded: !!open }}
       onPress={onPress}
       hitSlop={(theme.size.touch - side) / 2}
-      style={({ pressed }) => [styles.chip, box, { backgroundColor: pressed || open ? theme.color.fillSelected : theme.color.raised }]}
+      style={({ pressed, hovered }: PressState) => [styles.chip, box, { backgroundColor: pressed || hovered || open ? theme.color.fillSelected : theme.color.raised }]}
     >
       {inner}
     </Pressable>

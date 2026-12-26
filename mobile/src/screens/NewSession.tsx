@@ -34,6 +34,7 @@ function Form({ init }: { init: StartForm }) {
   const [open, setOpen] = useState<Open>(null);
   const box = useRef<ComponentRef<typeof View>>(null);
   const addShots = (more: Shot[]) => setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
+  const [writing, setWriting] = useState(false);
   const dropping = usePictures({ area: box, room: MOST_SHOTS - shots.length, add: addShots });
   useReplaceOnStarted();
   const close = () => setOpen(null);
@@ -130,8 +131,8 @@ function Form({ init }: { init: StartForm }) {
     const offered = ["modelId", "reasoningEffort"].map((k) => currentSetting(options, form.picked, k));
     return (
       <View style={{ gap: theme.space.lg }}>
-        <View ref={box} style={[styles.box, { backgroundColor: theme.color.raised, borderColor: dropping ? theme.color.accent : theme.color.border, borderRadius: theme.radius.xl }]}>
-          <FirstMessage bare agent={form.agent} value={form.text} onChange={setText} onStart={start} lines={2} />
+        <View ref={box} style={[styles.box, { backgroundColor: theme.color.raised, borderColor: dropping || (writing && Platform.OS === "web") ? theme.color.accent : theme.color.border, borderRadius: theme.radius.xl }]}>
+          <FirstMessage bare agent={form.agent} value={form.text} onChange={setText} onStart={start} onWriting={setWriting} lines={2} />
           {shots.length ? <ShotChips shots={shots} onRemove={(i) => setShots((had) => had.filter((_, j) => j !== i))} /> : null}
           <View style={[styles.head, styles.ends, { padding: theme.space.md }]}>
             <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={() => void pickShots(MOST_SHOTS - shots.length).then(addShots)} />

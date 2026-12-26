@@ -14,7 +14,7 @@ import { enterMeans, type KeyPress } from "../../lib/enter";
 import { agentName } from "../../lib/places";
 import type { Shot } from "../../lib/shots";
 import { textStyles, useTheme } from "../../theme";
-import { Button, IconButton, Text, useFinePointer } from "../../ui";
+import { Button, IconButton, Text, useFinePointer, type PressState } from "../../ui";
 import { useSide } from "../pane";
 import { MOST_SHOTS } from "./pickShots";
 import { Queue } from "./Queue";
@@ -193,7 +193,7 @@ export function Composer({
             padding: theme.space.sm,
             paddingLeft: side ? theme.space.sm : theme.space.lg,
             borderRadius: theme.radius.xl,
-            borderColor: dropping ? theme.color.accent : theme.color.border,
+            borderColor: dropping || (writing && Platform.OS === "web") ? theme.color.accent : theme.color.border,
             backgroundColor: theme.color.raised,
           },
         ]}
@@ -224,7 +224,8 @@ export function Composer({
           style={[
             textStyles.body,
             side ? { paddingHorizontal: theme.space.md } : styles.grow,
-            { color: theme.color.text, maxHeight: textStyles.body.lineHeight * MAX_LINES + theme.space.md * 2, paddingVertical: theme.space.md },
+            // The box around it shows the focus.
+            { outlineWidth: 0, color: theme.color.text, maxHeight: textStyles.body.lineHeight * MAX_LINES + theme.space.md * 2, paddingVertical: theme.space.md },
           ]}
         />
         {/* With room, the message has the whole width and the buttons a row under it. */}
@@ -321,10 +322,10 @@ function Completions({ completion: c, active, onPick, onDismiss }: CompletionsPr
               accessibilityState={{ selected: i === active }}
               accessibilityLabel={item.detail ? `${item.label}, ${item.detail}` : item.label}
               onPress={() => onPick(i)}
-              style={({ pressed }) => [
+              style={({ pressed, hovered }: PressState) => [
                 styles.item,
                 { minHeight: theme.size.touch, paddingHorizontal: theme.space.lg, gap: theme.space.md },
-                (pressed || i === active) && { backgroundColor: theme.color.fillHover },
+                (pressed || hovered || i === active) && { backgroundColor: theme.color.fillHover },
               ]}
             >
               <Text variant="code" numberOfLines={1}>

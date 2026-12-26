@@ -21,7 +21,7 @@ import { asksLine, connecting, connectingHint, listGroups } from "../lib/session
 import { openSession } from "../lib/start";
 import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
-import { Button, Empty, Failed, feel, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState } from "../ui";
+import { Button, Empty, Failed, feel, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState, type PressState } from "../ui";
 import { AccountButton, ComputerSwitcher } from "./AccountSheet";
 import { askComputers } from "./Computers";
 import { PlusButton } from "./PlusButton";
@@ -96,7 +96,7 @@ export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) 
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onOpen(s.id)}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.row,
         {
           gap: theme.space.xxs,
@@ -104,7 +104,7 @@ export function SessionRow({ s, muted, onOpen, where, mixed }: SessionRowProps) 
           paddingHorizontal: theme.space.lg,
           minHeight: theme.size.touch,
           borderRadius: theme.radius.lg,
-          backgroundColor: pressed ? theme.color.fillHover : theme.color.raised,
+          backgroundColor: pressed ? theme.color.fillHover : hovered ? theme.color.fillSelected : theme.color.raised,
           // What needs you is the one row outlined in amber.
           borderColor: status === "needs_input" ? theme.color[tokens.status.needsYou] : theme.color.borderSubtle,
         },
@@ -186,9 +186,9 @@ export function AskRow({ s, call, muted, onOpen, link }: { s: InboxSession; call
         accessibilityRole="button"
         accessibilityLabel={[title, muted ? "Muted" : "", who, what].filter(Boolean).join(", ")}
         onPress={() => onOpen(s.id)}
-        style={({ pressed }) => [
+        style={({ pressed, hovered }: PressState) => [
           { gap: theme.space.xs, paddingTop: theme.space.md, paddingBottom: theme.space.lg, paddingHorizontal: theme.space.lg, borderRadius: theme.radius.lg },
-          pressed && { backgroundColor: theme.color.fillHover },
+          (pressed || hovered) && { backgroundColor: theme.color.fillHover },
         ]}
       >
         <View style={[styles.line, { columnGap: theme.space.md }]}>

@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { clock, fmtElapsed } from "../../lib/format";
 import { textStyles, useTheme } from "../../theme";
 import { subagentOf, type Entry } from "../../lib/model";
-import { Icon, Markdown, Spinner, Text, type TableData } from "../../ui";
+import { Icon, Markdown, Spinner, Text, type TableData, type PressState } from "../../ui";
 import { SubagentCard, SubagentContext } from "./Subagents";
 
 /**
@@ -112,8 +112,9 @@ export function ChangesChip({ edits, label, bar, open: isOpen, ref }: ChangesChi
       accessibilityState={isOpen === undefined ? undefined : { expanded: isOpen }}
       onPress={open}
       hitSlop={bar ? (theme.size.touch - theme.size.toolbar) / 2 : theme.space.md}
-      style={[
+      style={({ hovered }: PressState) => [
         style,
+        !bar && hovered && styles.hovered,
         bar && [
           styles.bar,
           {
@@ -122,7 +123,7 @@ export function ChangesChip({ edits, label, bar, open: isOpen, ref }: ChangesChi
             paddingHorizontal: theme.space.lg,
             borderRadius: theme.radius.md,
             borderColor: theme.color.border,
-            backgroundColor: isOpen ? theme.color.fillSelected : theme.color.raised,
+            backgroundColor: isOpen || hovered ? theme.color.fillSelected : theme.color.raised,
           },
         ],
       ]}
@@ -186,7 +187,7 @@ function Fold({ k, folds, label, head, children, first = false }: { k: number; f
         accessibilityLabel={label}
         accessibilityState={{ expanded: open }}
         onPress={() => folds.onFold(k, !open)}
-        style={({ pressed }) => [styles.line, { minHeight: theme.size.toolbar, gap: theme.space.md }, pressed && { opacity: 0.7 }]}
+        style={({ pressed, hovered }: PressState) => [styles.line, { minHeight: theme.size.toolbar, gap: theme.space.md }, (pressed || hovered) && styles.hovered]}
       >
         {head}
       </Pressable>
@@ -462,6 +463,7 @@ export const EntryRow = memo(
 );
 
 const styles = StyleSheet.create({
+  hovered: { opacity: 0.7 },
   bar: { borderWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: "row", alignItems: "center" },
   top: { flexDirection: "row", alignItems: "flex-start" },

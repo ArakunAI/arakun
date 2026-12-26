@@ -9,7 +9,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "reac
 import { BLANK, CUT_SHORT, cutName, cutSends, loadCuts, storeCuts, type Cut } from "../../lib/drafts";
 import { HERE } from "../../lib/here";
 import { textStyles, useTheme } from "../../theme";
-import { Button, Group, Icon, IconButton, Row, Sheet, Text, toast } from "../../ui";
+import { Button, Group, Icon, IconButton, Row, Sheet, Text, toast, type PressState } from "../../ui";
 
 /** A rounded chip over the box. */
 function Chip({ label, go, onPress, children }: { label: string; go?: boolean; onPress: () => void; children?: React.ReactNode }) {
@@ -19,7 +19,7 @@ function Chip({ label, go, onPress, children }: { label: string; go?: boolean; o
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.chip,
         {
           gap: theme.space.xs,
@@ -27,7 +27,7 @@ function Chip({ label, go, onPress, children }: { label: string; go?: boolean; o
           paddingHorizontal: theme.space.lg,
           borderRadius: theme.radius.xl,
           borderColor: go ? theme.color.accent : theme.color.border,
-          backgroundColor: pressed ? theme.color.fillHover : theme.color.raised,
+          backgroundColor: pressed ? theme.color.fillHover : hovered ? theme.color.fillSelected : theme.color.raised,
         },
       ]}
     >

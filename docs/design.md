@@ -208,6 +208,12 @@ sidebar, with the screen next to it:
 - **No Back** on a screen the sidebar leads to. What a screen shows is at most 760 points
   wide, and a button is as wide as its words.
 
+In a browser, what the mouse is over is lit, the keyboard's focus has an amber ring
+(a message box shows it on its border), and a button with only an icon shows its name
+after a moment. Ctrl or ⌘+K goes to Search sessions, and ↓ from there into the list.
+The tab is named after the session, with how many need you: "(2) Fix the relay
+reconnect".
+
 The desktop keeps its sidebar.
 
 ![Navigation on each surface](design/navigation.svg)

@@ -9,7 +9,7 @@ import { FlatList, Pressable, StyleSheet, View, type NativeScrollEvent, type Nat
 import type { Entry, Session } from "../../lib/model";
 import { agentName } from "../../lib/places";
 import { useTheme } from "../../theme";
-import { Icon, Text } from "../../ui";
+import { Icon, Text, type PressState } from "../../ui";
 import { EntryRow, isStep, turnEdits, type Edits, type Folds } from "./Entry";
 
 /** This close to the end still counts as at the end. */
@@ -129,7 +129,7 @@ const List = forwardRef<TranscriptHandle, TranscriptProps>(function List({ sessi
           accessibilityRole="button"
           accessibilityLabel={`${unseen} new, go to the end`}
           onPress={scrollToEnd}
-          style={[
+          style={({ hovered }: PressState) => [
             styles.pill,
             {
               bottom: theme.space.md,
@@ -137,7 +137,7 @@ const List = forwardRef<TranscriptHandle, TranscriptProps>(function List({ sessi
               paddingHorizontal: theme.space.lg,
               minHeight: theme.size.toolbar,
               borderRadius: theme.radius.xl,
-              backgroundColor: theme.color.raised,
+              backgroundColor: hovered ? theme.color.fillSelected : theme.color.raised,
               borderColor: theme.color.border,
             },
           ]}
@@ -160,7 +160,7 @@ function Older({ from, loading, onLoad }: { from: number; loading: boolean; onLo
       accessibilityState={{ busy: loading }}
       disabled={loading}
       onPress={onLoad}
-      style={[styles.center, { minHeight: theme.size.touch }]}
+      style={({ hovered }: PressState) => [styles.center, { minHeight: theme.size.touch }, hovered && { opacity: 0.7 }]}
     >
       <Text variant="caption" tone="textFaint">
         {loading ? "Loading…" : `${from} earlier`}

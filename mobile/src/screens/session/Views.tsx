@@ -8,7 +8,7 @@ import { Image, Platform, Pressable, ScrollView, StyleSheet, View } from "react-
 import { api } from "../../lib/api";
 import type { ArtifactPage } from "../../lib/model";
 import { useTheme } from "../../theme";
-import { Icon, Loading, Overlay, Text, type TableData } from "../../ui";
+import { Icon, Loading, Overlay, Text, type TableData, type PressState } from "../../ui";
 import { drawing, drawingPage, type Drawing } from "./diagrams";
 import { HtmlFrame } from "./HtmlFrame";
 
@@ -180,7 +180,7 @@ function DiagramCard({ d, code, onOpen }: { d: Drawing; code: string; onOpen: (d
       accessibilityLabel={label}
       accessibilityState={pressed === undefined ? undefined : { selected: pressed }}
       onPress={onPress}
-      style={({ pressed: down }) => [
+      style={({ pressed: down, hovered }: PressState) => [
         styles.line,
         {
           gap: theme.space.sm,
@@ -188,7 +188,7 @@ function DiagramCard({ d, code, onOpen }: { d: Drawing; code: string; onOpen: (d
           paddingHorizontal: theme.space.lg,
           borderRadius: theme.radius.lg,
         },
-        (down || pressed) && { backgroundColor: theme.color.fillHover },
+        (down || hovered || pressed) && { backgroundColor: theme.color.fillHover },
       ]}
     >
       <Icon name={icon} size={14} tone="textMuted" />

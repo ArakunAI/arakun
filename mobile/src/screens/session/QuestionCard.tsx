@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 
 import { textStyles, useTheme } from "../../theme";
-import { Button, Card, Icon, Text } from "../../ui";
+import { Button, Card, Icon, Text, type PressState } from "../../ui";
 import { AskHead } from "./AskHead";
 import { useArmed } from "./armed";
 
@@ -32,7 +32,7 @@ function Choice({ label, on, multi, onPress }: { label: string; on: boolean; mul
       accessibilityLabel={label}
       accessibilityState={{ checked: on }}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.line,
         {
           gap: theme.space.md,
@@ -41,7 +41,7 @@ function Choice({ label, on, multi, onPress }: { label: string; on: boolean; mul
           borderRadius: theme.radius.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: on ? theme.color.accent : theme.color.border,
-          backgroundColor: on ? theme.color.fillSelected : pressed ? theme.color.fillHover : theme.color.raised,
+          backgroundColor: on ? theme.color.fillSelected : pressed ? theme.color.fillHover : hovered ? theme.color.fillSelected : theme.color.raised,
         },
       ]}
     >

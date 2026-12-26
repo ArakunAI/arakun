@@ -33,6 +33,8 @@ control a role and a name.
 | `Mascot` | `mood` (`idle`, `thinking`, `working`, `waiting`, `done`, `error`, `sleeping`), `size` (96), `symbols`, `decorative` | `<Mascot mood="working" size={64} />` |
 | `toast`, `Toaster` | `toast(text)`; `Toaster` once, in the root layout | `toast("Copied")` |
 | `useFinePointer` | none | `const fine = useFinePointer();`, whether a mouse or a trackpad points here: rows may be lower. Never on iOS and Android |
+| `PressState` | `pressed`, `hovered` | `style={({ pressed, hovered }: PressState) => …}` on a `Pressable`: what the mouse is over is lit, `fillSelected` on a raised part and `fillHover` on a flat one |
+| `usePageMarks` | none | Once, in the root layout. In a browser it colors the focus ring and shows the name of a button with only an icon after a moment |
 | `useReduceMotion` | none | `const still = useReduceMotion();` |
 | `feel` | `"success"`, `"error"`, `"light"` or `"soft"` | `feel("light")` when a message is sent: touch feedback on iOS and Android, nothing on the web. The table in docs/design.md "Touch feedback" says when each is felt |
 

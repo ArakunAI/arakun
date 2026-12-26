@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View 
 
 import type { ClientMessage, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
-import { Empty, IconButton, Loading, Text, useFinePointer } from "../../ui";
+import { Empty, IconButton, Loading, Text, useFinePointer, type PressState } from "../../ui";
 import { useSide } from "../pane";
 import { Counts } from "./Entry";
 import { DiffList, dirOf, turnLabel, useTurns, type Turn } from "./Sheets";
@@ -35,7 +35,7 @@ function FileRow({ f, on, onPress }: { f: File; on: boolean; onPress: () => void
       accessibilityLabel={[f.name, dirOf(f.path)].filter(Boolean).join(", ")}
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.line,
         {
           gap: theme.space.md,
@@ -92,7 +92,8 @@ export function ChangesPanel({ session: s, send, onClose, focus }: ChangesPanelP
       onKeyDown={(e) => {
         if (e.nativeEvent.key === "Escape") onClose();
       }}
-      style={[styles.panel, { borderLeftWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }]}
+      // It takes the focus so Escape works; the ring is for what a key would press.
+      style={[styles.panel, { outlineWidth: 0, borderLeftWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }]}
     >
       <View style={[styles.line, { gap: theme.space.md, paddingHorizontal: theme.space.xl, paddingVertical: theme.space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }]}>
         <View style={[styles.grow, { gap: theme.space.xxs }]}>

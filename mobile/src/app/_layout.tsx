@@ -15,10 +15,11 @@ import { usePush } from "../push/usePush";
 import { CannotConnect, Moved } from "../screens/Arrival";
 import { paneGutter, SideContext, useWide } from "../screens/pane";
 import { Sidebar } from "../screens/Sidebar";
+import { TabTitle } from "../screens/TabTitle";
 import { noteArrived } from "../screens/WideHome";
 import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
-import { Toaster } from "../ui";
+import { Toaster, usePageMarks } from "../ui";
 import { useKitFonts } from "../ui/fonts";
 import { useViewportFit } from "../ui/viewport";
 
@@ -45,6 +46,7 @@ function Routes() {
       colors: { ...base.colors, primary: c.accent, background: c.background, card: c.background, text: c.text, border: c.borderSubtle },
     };
   }, [theme.dark, theme.color]);
+  usePageMarks();
   usePush(link);
   useCrashReports(account.signedIn && !account.demo);
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
@@ -93,6 +95,7 @@ function Routes() {
   return (
     <ThemeProvider value={navigation}>
       <LinkContext.Provider value={link}>
+        {due ? <TabTitle /> : null}
         <StatusBar style={theme.dark ? "light" : "dark"} />
         {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
         <View style={[styles.frame, { backgroundColor: theme.color.background }]}>

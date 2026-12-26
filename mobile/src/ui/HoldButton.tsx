@@ -3,6 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, type GestureResponderEvent } f
 
 import { useTheme } from "../theme";
 import { feel } from "./haptics";
+import type { PressState } from "./pointer";
 import { Text } from "./Text";
 import { toast } from "./toast";
 
@@ -121,13 +122,13 @@ export function HoldButton({ onDone, verb = "allow", holdMs, disabled, subject }
         if (byKey(e)) second();
         else toast(`Hold to ${verb}`);
       }}
-      style={[
+      style={({ hovered }: PressState) => [
         styles.hold,
         {
           minHeight: theme.size.touch + theme.space.xs,
           paddingHorizontal: theme.space.xl,
           borderRadius: theme.radius.md,
-          backgroundColor: theme.color.raised,
+          backgroundColor: hovered ? theme.color.fillSelected : theme.color.raised,
           borderColor: theme.color.accentInk,
           borderWidth: theme.space.xxs * 0.75,
         },
