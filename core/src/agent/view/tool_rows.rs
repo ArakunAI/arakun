@@ -309,11 +309,13 @@ impl ThreadView {
             Entry::Thought { text } | Entry::Agent { text } => {
                 let thought = matches!(entry, Entry::Thought { .. });
                 let summary = markdown::summary(text);
-                let summary = if summary.is_empty() {
-                    "Thinking".to_string()
+                let unnamed = summary.is_empty();
+                let summary = if unnamed {
+                    t!("agent-view-thinking-row").to_string()
                 } else {
                     summary
                 };
+                let row_name = summary.clone();
                 let color = if thought {
                     theme::text_subtle()
                 } else {
@@ -328,8 +330,8 @@ impl ThreadView {
                     .ty(Type::Body)
                     .text_color(color)
                     .group_hover(group.clone(), |s| s.text_color(theme::text()))
-                    .child(if open && thought || streaming && summary == "Thinking" {
-                        "Thinking…".to_string()
+                    .child(if open && thought || streaming && unnamed {
+                        t!("agent-view-thinking").to_string()
                     } else {
                         summary
                     });
@@ -347,6 +349,9 @@ impl ThreadView {
                         } else {
                             label.into_any_element()
                         })
+                        .role(gpui::Role::Button)
+                        .aria_label(row_name)
+                        .aria_expanded(open)
                         .on_click(cx.listener(move |this, _, _, cx| this.toggle_open(ix, cx))),
                 );
                 if open || self.shutting(Fold::Row, ix, cx) {
@@ -709,6 +714,11 @@ impl ThreadView {
                                 s.bg(theme::fill_selected())
                                     .text_color(markdown::link_color())
                             })
+                            .role(gpui::Role::Button)
+                            .aria_label(t!(
+                                "agent-view-open-file-named",
+                                file = file.display().to_string()
+                            ))
                             .on_click(cx.listener(move |_, _, _, cx| {
                                 cx.stop_propagation();
                                 cx.emit(ThreadViewEvent::OpenFile(file.clone(), None));
@@ -782,7 +792,9 @@ impl ThreadView {
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::fill_selected()).text_color(theme::content()))
                         .child(icon("sidebar-right01", 12.).text_color(theme::text_subtle()))
-                        .child("Open")
+                        .child(t!("agent-view-arakun-cmd-open"))
+                        .role(gpui::Role::Button)
+                        .aria_label(t!("agent-view-tool-rows-open-subagent"))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.stop_propagation();
                             cx.emit(ThreadViewEvent::OpenSubagent(Some(id.clone())));

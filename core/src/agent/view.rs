@@ -1490,6 +1490,8 @@ impl ThreadView {
                     let line = place.line as usize;
                     row.cursor_pointer()
                         .hover(|s| s.bg(theme::fill_selected()))
+                        .role(gpui::Role::Button)
+                        .aria_label(t!("agent-view-open-file-named", file = place.path.clone()))
                         .on_click(cx.listener(move |_, _, _, cx| {
                             cx.emit(ThreadViewEvent::OpenFile(path.clone(), Some(line)))
                         }))
@@ -2335,7 +2337,7 @@ impl ThreadView {
         let working_label = t
             .trail()
             .map(|a| a.label(super::rpc::unix_now()))
-            .unwrap_or_else(|| "Thinking…".to_string());
+            .unwrap_or_else(|| t!("agent-view-thinking").to_string());
 
         let mut col = div()
             .group(SharedString::from(format!("turn-{ix}")))
@@ -2404,6 +2406,7 @@ impl ThreadView {
                 Some(ms) => t!("agent-view-worked-for", time = fmt_elapsed(ms)).to_string(),
                 None => t!("agent-view-worked").to_string(),
             };
+            let fold_name = label.clone();
             if !live && !work.is_empty() {
                 let turn_start = range.start;
                 let group: SharedString = format!("fold-{turn_start}").into();
@@ -2433,13 +2436,12 @@ impl ThreadView {
                             div()
                                 .ty(Type::Caption)
                                 .text_color(theme::text_subtle())
-                                .child(if n == 1 {
-                                    "1 file".to_string()
-                                } else {
-                                    format!("{n} files")
-                                }),
+                                .child(t!("agent-view-files-changed", count = n)),
                         )
                         .child(diff_counts(edits.added, edits.removed))
+                        .role(gpui::Role::Button)
+                        .aria_label(t!("agent-view-files-changed", count = n))
+                        .aria_expanded(changes_shown)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.toggle_changes(turn_start, cx);
@@ -2497,6 +2499,9 @@ impl ThreadView {
                                 .child(label),
                         )
                         .when_some(changes_chip, |d, chip| d.child(chip))
+                        .role(gpui::Role::Button)
+                        .aria_label(fold_name.clone())
+                        .aria_expanded(show_work)
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.toggle_fold(turn_start, cx)),
                         ),
@@ -2793,7 +2798,7 @@ impl ThreadView {
         let copy = full.to_string();
         div()
             .id(("user", ix))
-            .map(|d| crate::ui::article(d, "You", full.trim().to_string()))
+            .map(|d| crate::ui::article(d, t!("agent-view-you"), full.trim().to_string()))
             .group(group.clone())
             .flex()
             .flex_col()
@@ -2953,6 +2958,8 @@ impl ThreadView {
                                                         },
                                                     ),
                                                 )
+                                                .role(gpui::Role::Button)
+                                                .aria_label(t!("agent-view-pasted-copy"))
                                                 .on_click(move |_, window, cx| {
                                                     markdown::copy_with_feedback(&p, window, cx)
                                                 })
@@ -2979,6 +2986,13 @@ impl ThreadView {
                                         } else {
                                             t!("agent-view-show-more")
                                         })
+                                        .role(gpui::Role::Button)
+                                        .aria_label(if expanded {
+                                            t!("agent-view-show-less")
+                                        } else {
+                                            t!("agent-view-show-more")
+                                        })
+                                        .aria_expanded(expanded)
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_open(ix, cx)
                                         })),
@@ -3198,6 +3212,7 @@ impl ThreadView {
         let steps: Vec<&Entry> = phase.steps.iter().map(|&i| &*content[i]).collect();
         let (glyph, summary) = phase_summary(&steps);
         let failed = phase_failed(&steps);
+        let phase_name = summary.clone();
         let group: SharedString = format!("phase-{key}").into();
         col = col.child(
             div()
@@ -3240,6 +3255,9 @@ impl ThreadView {
                         .text_color(theme::text_faint())
                         .group_hover(group, |s| s.text_color(theme::text_muted())),
                 ))
+                .role(gpui::Role::Button)
+                .aria_label(phase_name)
+                .aria_expanded(open)
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_phase(key, open, cx))),
         );
         if !open && !self.shutting(Fold::Phase, key, cx) {
@@ -3618,7 +3636,7 @@ fn turn_footer(
         meta.push(fmt_elapsed(ms));
     }
     if let Some(n) = tokens {
-        meta.push(format!("{} tokens", super::thread::fmt_count(n)));
+        meta.push(t!("agent-view-tokens", count = super::thread::fmt_count(n)).to_string());
     }
     let meta: Vec<String> = meta.into_iter().filter(|m| !m.is_empty()).collect();
     div()

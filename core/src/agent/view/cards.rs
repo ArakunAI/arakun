@@ -20,10 +20,11 @@ impl ThreadView {
                 .map(|r| r.display().to_string())
                 .unwrap_or_else(|_| p.to_string())
         };
-        let mut rows: Vec<(&'static str, String)> = plan
+        // Each file, and whether the rewind deletes it rather than restores it.
+        let mut rows: Vec<(bool, String)> = plan
             .restore_paths()
-            .map(|p| ("Restore", rel(p)))
-            .chain(plan.delete_paths().map(|p| ("Delete", rel(p))))
+            .map(|p| (false, rel(p)))
+            .chain(plan.delete_paths().map(|p| (true, rel(p))))
             .collect();
         let hidden = rows.len().saturating_sub(SHOWN);
         rows.truncate(SHOWN);
@@ -82,7 +83,7 @@ impl ThreadView {
                         .font_family(theme::FONT_MONO)
                         .ty(Type::Mono)
                         .line_height(px(20.))
-                        .children(rows.into_iter().map(|(action, path)| {
+                        .children(rows.into_iter().map(|(delete, path)| {
                             div()
                                 .flex()
                                 .gap(crate::ui::sp(8.))
@@ -90,12 +91,16 @@ impl ThreadView {
                                     div()
                                         .w(px(56.))
                                         .flex_none()
-                                        .text_color(if action == "Delete" {
+                                        .text_color(if delete {
                                             theme::text_faint()
                                         } else {
                                             theme::text_subtle()
                                         })
-                                        .child(action),
+                                        .child(if delete {
+                                            t!("agent-view-tool-rows-delete")
+                                        } else {
+                                            t!("agent-view-cards-rewind-restore")
+                                        }),
                                 )
                                 .child(
                                     div()
@@ -273,6 +278,7 @@ impl ThreadView {
                 focused,
                 cx,
             ))
+            // a11y: a click anywhere on the card gives it the keyboard; its buttons are the controls.
             .on_click(cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus, cx);
                 cx.notify();
@@ -402,9 +408,9 @@ impl ThreadView {
                             .text_color(theme::text_subtle())
                             .child(
                                 if self.thread.read(cx).kind() == crate::agent::AgentKind::Droid {
-                                    "Spec"
+                                    t!("agent-view-cards-spec")
                                 } else {
-                                    "Plan"
+                                    t!("agent-view-cards-plan")
                                 },
                             ),
                     ),
@@ -427,6 +433,7 @@ impl ThreadView {
                     cx,
                 ),
             ))
+            // a11y: a click anywhere on the card gives it the keyboard; its buttons are the controls.
             .on_click(cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus, cx);
                 cx.notify();
@@ -538,6 +545,8 @@ impl ThreadView {
                                         // A click picks the option, so a secret in
                                         // it stays hidden.
                                         .child(crate::redact::chat_text(label).0.into_owned())
+                                        .role(gpui::Role::Button)
+                                        .aria_label(crate::redact::chat_text(label).0.into_owned())
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             this.toggle_pick(qi, oi, multi, cx)
                                         }))
@@ -594,7 +603,9 @@ impl ThreadView {
                                 d.cursor_pointer().hover(|s| s.bg(theme::mix(0.8)))
                             })
                             .when(!ready, |d| d.opacity(0.4))
-                            .child("Answer")
+                            .role(gpui::Role::Button)
+                            .aria_label(t!("agent-view-cards-ask-answer"))
+                            .child(t!("agent-view-cards-ask-answer"))
                             .when(ready, |d| {
                                 d.on_click(cx.listener(|this, _, _, cx| this.submit_answers(cx)))
                             }),
@@ -612,7 +623,9 @@ impl ThreadView {
                             .bg(theme::fill_selected())
                             .text_color(theme::text_muted())
                             .hover(|s| s.bg(theme::mix(0.18)))
-                            .child("Skip")
+                            .child(t!("agent-view-cards-ask-skip"))
+                            .role(gpui::Role::Button)
+                            .aria_label(t!("agent-view-cards-ask-skip"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 // A server's question keeps its answers until
                                 // the server says it is gone.
