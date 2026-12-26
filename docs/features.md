@@ -598,6 +598,12 @@ is deleted after 14 days, and an environment keeps at most 300; removing an
 environment deletes its checkpoints. `git for-each-ref refs/arakun/checkpoints` lists
 them.
 
+From its checkpoints Arakun writes the history of the environment: one line per turn
+that changed files or moved the branch, and one for what happened between turns, such
+as your own commit or edits. Each line holds the branch, its commit and the checkpoint
+before and after. The file is `.git/arakun/history/<environment>.jsonl`; it goes with
+the environment when that is removed.
+
 Turn them off with `"checkpoints": false` under `general` in `settings.json`.
 
 ## GitHub

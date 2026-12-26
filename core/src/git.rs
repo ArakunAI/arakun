@@ -552,6 +552,7 @@ pub fn remove_worktree(repo: &Path, path: &Path, delete_branch: Option<&str>) ->
     let _ = run(git(repo).args(["worktree", "prune"]), GIT_LOCAL);
     if let Some(environment) = environment {
         crate::vcs::checkpoint::forget(repo, &environment);
+        crate::vcs::history::forget(repo, &environment);
     }
     if let Some(branch) = delete_branch {
         run(git(repo).args(["branch", "-D", branch]), GIT_LOCAL)?;
