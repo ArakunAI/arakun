@@ -297,9 +297,10 @@ As built:
    where one conflicts; a branch by name and the refusals; the commands and the calls;
    the notes the window shows.
 
-Different from the plan: the window has no Swarm section yet, so the forecast's
-line and Land are in the Conflicts section, and Land shows there for a session that
-leads a swarm. The project check after a landing is offered as a button (and as a
+Different from the plan: the Session tab's Swarm section arrived on `main` while
+this part was built, so the forecast's line and Land are in the Conflicts section,
+and Land shows there for a session that leads a swarm. Moving them to the Swarm
+section is a follow-up. The project check after a landing is offered as a button (and as a
 line in the command's answer), not run on its own: `arakun vcs` has no window to
 ask for the command. A file in the list does not open a diff against the other
 side. The notes were not tuned with `bench` agent runs.
