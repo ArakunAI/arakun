@@ -8471,6 +8471,18 @@
   "@settings-row-island-full-screen-keywords": {
     "description": "Settings search: more words that find Hide the island in full screen, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-island-shrinks-title": "Shrink the island over maximized windows",
+  "@settings-row-island-shrinks-title": {
+    "description": "Settings › General › Dynamic Island: a switch, on Windows only."
+  },
+  "settings-row-island-shrinks-description": "It becomes a thin line, clear of tabs and buttons. Rest the pointer on it to bring it back.",
+  "@settings-row-island-shrinks-description": {
+    "description": "Settings › General › Dynamic Island: what the switch does."
+  },
+  "settings-row-island-shrinks-keywords": "maximize small thin line tabs title bar",
+  "@settings-row-island-shrinks-keywords": {
+    "description": "Settings search: more words that find Shrink the island over maximized windows, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-row-island-stays-title": "Keep the island after Arakun closes",
   "@settings-row-island-stays-title": {
     "description": "Settings › General › Dynamic Island: a switch, on Windows only."
@@ -23508,6 +23520,26 @@
   "@island-alert-failed": {
     "description": "Dynamic Island › card: a session failed. {model} is the model's or agent's name (\"Opus 5.5\"), or on Windows the session's (\"Fix the login\")."
   },
+  "island-finished-title": "{count, plural, one {# session finished} other {# sessions finished}}",
+  "@island-finished-title": {
+    "description": "Dynamic Island: the title of the card about several agent sessions that finished almost together."
+  },
+  "island-finished-in": "In {project}",
+  "@island-finished-in": {
+    "description": "Dynamic Island: under \"3 sessions finished\", the project they are all in."
+  },
+  "island-finished-in-two": "In {one} and {two}",
+  "@island-finished-in-two": {
+    "description": "Dynamic Island: under \"3 sessions finished\", the two projects they are in."
+  },
+  "island-finished-in-many": "{count, plural, one {In # project} other {In # projects}}",
+  "@island-finished-in-many": {
+    "description": "Dynamic Island: under \"5 sessions finished\", how many projects they are in when more than two."
+  },
+  "island-finished-ago": "{minutes, plural, =0 {now} other {# min}}",
+  "@island-finished-ago": {
+    "description": "Dynamic Island: at the end of a session's row on the card of several that finished, how long ago it did. Short."
+  },
   "island-agents": "{count, plural, one {# agent} other {# agents}}",
   "@island-agents": {
     "description": "Dynamic Island › list: its heading, how many sessions it knows of."
@@ -23532,6 +23564,42 @@
   "@island-button-approve": {
     "description": "Dynamic Island › card: a button that says yes to what an agent asks permission for. A verb."
   },
+  "island-button-open": "View in Arakun",
+  "@island-button-open": {
+    "description": "Dynamic Island › card (Windows): a button beside the answers that opens the session instead."
+  },
+  "island-button-reject": "Reject",
+  "@island-button-reject": {
+    "description": "Dynamic Island › card (Windows): a button that refuses what a session asks permission for."
+  },
+  "island-button-allow": "Allow",
+  "@island-button-allow": {
+    "description": "Dynamic Island › card (Windows): a button that lets a session do what it asks, this one time. A verb."
+  },
+  "island-ask-run": "Wants to run a command in {project}",
+  "@island-ask-run": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the command in a box below. {project} is the project's name."
+  },
+  "island-ask-read": "Wants to read a file in {project}",
+  "@island-ask-read": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-edit": "Wants to edit a file in {project}",
+  "@island-ask-edit": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-delete": "Wants to delete a file in {project}",
+  "@island-ask-delete": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the file in a box below. {project} is the project's name."
+  },
+  "island-ask-fetch": "Wants to open an address from {project}",
+  "@island-ask-fetch": {
+    "description": "Dynamic Island › card (Windows): under the session's name, with the address in a box below. {project} is the project's name."
+  },
+  "island-ask-question": "{session} asks",
+  "@island-ask-question": {
+    "description": "Dynamic Island › card (Windows): the title over a session's question and its choices. {session} is the session's name (\"Fix the login\")."
+  },
   "island-listening": "Listening",
   "@island-listening": {
     "description": "Dynamic Island › voice call: the microphone is on."
@@ -23555,6 +23623,10 @@
   "island-menu-open": "Open Arakun",
   "@island-menu-open": {
     "description": "Dynamic Island › right-click menu (Windows): brings Arakun's window to the front, or starts it."
+  },
+  "island-menu-inbox": "Latest notices",
+  "@island-menu-inbox": {
+    "description": "Dynamic Island › right-click menu (Windows): brings Arakun to the front with its Inbox open, which keeps every notice."
   },
   "island-menu-hide": "Hide until something needs you",
   "@island-menu-hide": {

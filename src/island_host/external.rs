@@ -159,6 +159,7 @@ impl Sessions {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
         })
     }
 
@@ -188,6 +189,7 @@ impl Sessions {
                 },
                 model: s.agent.clone(),
                 name: SharedString::default(),
+                project: s.project.clone(),
                 doing: s.about(&s.prompt),
                 elapsed: SharedString::default(),
                 cost: SharedString::default(),

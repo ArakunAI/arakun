@@ -340,6 +340,11 @@ impl Shell {
                             this.open_from_island(key, window, cx)
                         }
                         FromIsland::Front => crate::background::show(window),
+                        FromIsland::Inbox => {
+                            crate::background::show(window);
+                            let corner = gpui::point(px(0.), px(0.));
+                            this.open_view(crate::sidebar::View::Inbox, corner, window, cx);
+                        }
                         FromIsland::Settings => {
                             crate::background::show(window);
                             this.open_settings(window, cx);
@@ -347,6 +352,9 @@ impl Shell {
                         FromIsland::Show { show } => {
                             isl::set_show(show);
                             this.after_setting(crate::settings_registry::Id::Island, window, cx);
+                        }
+                        FromIsland::Answer { key, req, answer } => {
+                            this.answer_from_island(&key, &req, answer, cx)
                         }
                         // "Later" puts a message of the operator away for good.
                         FromIsland::Later { key } => {
@@ -581,6 +589,7 @@ impl Shell {
                 .unwrap_or_default()
                 .into(),
             brand: brand.to_string().into(),
+            ask: None,
         };
         self.announce(spoken(title, &brief(body)), cx);
         if !self.show_alert_full(alert, full, cx) {
@@ -640,12 +649,10 @@ impl Shell {
         };
         let now = model::unix_now();
         let mut rows = Vec::new();
-        for s in self
-            .projects
-            .iter()
-            .flat_map(|p| &p.environments)
-            .flat_map(|e| &e.sessions)
-        {
+        for (p, s) in self.projects.iter().flat_map(|p| {
+            let sessions = p.environments.iter().flat_map(|e| &e.sessions);
+            sessions.map(move |s| (p, s))
+        }) {
             if let Some(live) = &s.live {
                 link.seen
                     .insert(s.id.clone(), seen(s, live.thread.read(cx)));
@@ -679,6 +686,7 @@ impl Shell {
                     shown.doing
                 },
                 name,
+                project: p.name.clone(),
                 elapsed: shown.elapsed,
                 cost: shown.cost,
                 updated: s.updated,
@@ -704,6 +712,7 @@ impl Shell {
                 .map(|mut r| {
                     r.doing = crate::redact::text(&r.doing).into_owned().into();
                     r.name = crate::redact::text(&r.name).into_owned().into();
+                    r.project = crate::redact::text(&r.project).into_owned().into();
                     r
                 })
                 .collect(),
@@ -731,7 +740,11 @@ impl Shell {
     fn program_rows(&self, now: u64, cx: &App) -> Vec<isl::Row> {
         use crate::terminal::osc::State;
         let mut rows = Vec::new();
-        for env in self.projects.iter().flat_map(|p| &p.environments) {
+        let envs = self
+            .projects
+            .iter()
+            .flat_map(|p| p.environments.iter().map(move |e| (p, e)));
+        for (p, env) in envs {
             for tab in &env.terminals {
                 let Some((record, since)) = &tab.program else {
                     continue;
@@ -755,6 +768,7 @@ impl Shell {
                     status,
                     model: text(&record.app).unwrap_or_else(|| title.clone()),
                     name: SharedString::default(),
+                    project: p.name.clone(),
                     doing: text(&record.msg)
                         .or_else(|| text(&record.title))
                         .unwrap_or(title),
@@ -765,6 +779,49 @@ impl Shell {
             }
         }
         rows
+    }
+
+    /// An answer clicked on the island. It counts only for the request the
+    /// card showed: one answered elsewhere since, or a newer one, is left alone.
+    fn answer_from_island(
+        &mut self,
+        id: &SharedString,
+        req: &str,
+        answer: isl::Answer,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((title, thread)) = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .find(|s| s.id == *id)
+            .and_then(|s| Some((s.title.clone(), s.live.as_ref()?.thread.clone())))
+        else {
+            return;
+        };
+        let answered = thread.update(cx, |t, cx| {
+            let Some(way) = way_to_answer(t, req, answer) else {
+                return false;
+            };
+            match way {
+                Way::Option(option) => t.respond_permission(&option, cx),
+                Way::Words(words) => return t.answer_question(vec![words], cx),
+            }
+            true
+        });
+        if !answered {
+            // l10n: the log.
+            eprintln!("arakun: island: {id} no longer waits for {req}");
+            return;
+        }
+        cx.notify();
+        // The next one of several waited behind it, and says nothing of its own.
+        let t = thread.read(cx);
+        if t.pending_permission().is_some() || t.pending_question().is_some() {
+            let alert = self.session_alert(id, &thread, Kind::Input, &title, cx);
+            self.show_alert(alert, cx);
+        }
     }
 
     /// The card for a turn that ended, a question, or a failure.
@@ -802,7 +859,7 @@ impl Shell {
                 error_line(t, brief),
             ),
         };
-        isl::Alert {
+        let mut alert = isl::Alert {
             key: id.clone(),
             kind,
             title: head,
@@ -819,8 +876,180 @@ impl Shell {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
+        };
+        if notice == Kind::Input
+            && cfg!(windows)
+            && let Some(asked) = asked(t)
+        {
+            let project = self
+                .projects
+                .iter()
+                .find(|p| {
+                    p.environments
+                        .iter()
+                        .any(|e| e.sessions.iter().any(|s| s.id == *id))
+                })
+                .map(|p| p.name.to_string())
+                .unwrap_or_default();
+            alert.req = asked.req.into();
+            (alert.title, alert.subtitle, alert.ask) = match asked.what {
+                What::Permission(wants, what) => (
+                    model.into(),
+                    wants.says(&project),
+                    Some(isl::Ask::Permission(what.into())),
+                ),
+                What::Question(question, choices) => (
+                    t!("island-ask-question", session = &model),
+                    question.into(),
+                    Some(isl::Ask::Choices(
+                        choices.into_iter().map(SharedString::from).collect(),
+                    )),
+                ),
+            };
+        }
+        alert
+    }
+}
+
+/// How an answer from the island reaches the agent.
+enum Way {
+    /// A permission's option, by its id.
+    Option(String),
+    /// A question's choice, as the agent wrote it.
+    Words(String),
+}
+
+/// What `answer` means for what `t` waits on now. `None` when that isn't
+/// `req`, or doesn't take such an answer.
+fn way_to_answer(t: &Thread, req: &str, answer: isl::Answer) -> Option<Way> {
+    let asked = asked(t).filter(|a| a.req == req)?;
+    let allow = match (&asked.what, answer) {
+        (What::Permission(..), isl::Answer::Allow) => true,
+        (What::Permission(..), isl::Answer::Reject) => false,
+        (What::Question(_, choices), isl::Answer::Choice(i)) => {
+            return choices.get(i).cloned().map(Way::Words);
+        }
+        _ => return None,
+    };
+    // Once only: `asked` made sure there is such an option.
+    t.pending_permission()?
+        .options
+        .iter()
+        .find(|o| o.kind == if allow { "allow_once" } else { "reject_once" })
+        .map(|o| Way::Option(o.id.clone()))
+}
+
+/// A request the island's card can show whole and answer.
+#[derive(Debug, PartialEq)]
+struct Asked {
+    /// The tool call's id, which comes back with the answer.
+    req: String,
+    what: What,
+}
+
+#[derive(Debug, PartialEq)]
+enum What {
+    Permission(Wants, String),
+    Question(String, Vec<String>),
+}
+
+/// What a permission is for.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wants {
+    Run,
+    Read,
+    Edit,
+    Delete,
+    Fetch,
+}
+
+impl Wants {
+    fn says(self, project: &str) -> SharedString {
+        match self {
+            Wants::Run => t!("island-ask-run", project = project),
+            Wants::Read => t!("island-ask-read", project = project),
+            Wants::Edit => t!("island-ask-edit", project = project),
+            Wants::Delete => t!("island-ask-delete", project = project),
+            Wants::Fetch => t!("island-ask-fetch", project = project),
         }
     }
+}
+
+/// The longest command and question a card takes.
+const COMMAND_CHARS: usize = 150;
+const QUESTION_CHARS: usize = 400;
+
+/// What `t` waits on, when the card can show all of it: phones answer the same
+/// ones (`phone::notify::reply`), which leaves out plans, secret files,
+/// passwords and long questionnaires. Of a permission only a command, a file
+/// or an address, since a tool's title may leave its arguments out.
+fn asked(t: &Thread) -> Option<Asked> {
+    use crate::phone::notify;
+    let (permission, question) = (t.pending_permission(), t.pending_question());
+    notify::reply(permission, question)?;
+    if let Some(p) = permission {
+        let call = t.entries().iter().rev().find_map(|e| match &**e {
+            Entry::Tool(call) if call.id == p.tool_call_id => Some(call),
+            _ => None,
+        })?;
+        let (wants, what) = wanted(&call.kind, call.raw_input.as_ref(), &call.locations)?;
+        return plain_to_see(&what, COMMAND_CHARS).then(|| Asked {
+            req: p.tool_call_id.clone(),
+            what: What::Permission(wants, what),
+        });
+    }
+    let q = question?;
+    let only = q.questions.first()?;
+    let words = all_of(&only.question);
+    let shown = plain_to_see(&words, QUESTION_CHARS)
+        && only.options.iter().all(|o| plain_to_see(o, QUESTION_CHARS));
+    shown.then(|| Asked {
+        req: q.tool_call_id.clone(),
+        what: What::Question(words, only.options.clone()),
+    })
+}
+
+/// A question as the card says it: every line of it, one after the other.
+fn all_of(question: &str) -> String {
+    let words: Vec<_> = question.split_whitespace().collect();
+    words.join(" ").replace(['`', '*'], "")
+}
+
+/// What a tool call of this kind works on, in full.
+fn wanted(
+    kind: &str,
+    input: Option<&serde_json::Value>,
+    files: &[PathBuf],
+) -> Option<(Wants, String)> {
+    let text = |key: &str| Some(input?.get(key)?.as_str()?.to_string());
+    let file = || match files {
+        [only] => Some(only.display().to_string()),
+        _ => None,
+    };
+    Some(match kind {
+        // Out of its sandbox a command can do more than the card would say.
+        "execute" if input?.get("dangerouslyDisableSandbox") == Some(&true.into()) => return None,
+        "execute" => (Wants::Run, text("command")?),
+        "fetch" => (Wants::Fetch, text("url")?),
+        "read" => (Wants::Read, file()?),
+        "edit" => (Wants::Edit, file()?),
+        "delete" => (Wants::Delete, file()?),
+        _ => return None,
+    })
+}
+
+/// Whether the card shows `text` as it is: short, on one line, with nothing
+/// invisible or that turns the reading order around, and no secret in it.
+fn plain_to_see(text: &str, most: usize) -> bool {
+    let hidden = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+    };
+    !text.trim().is_empty()
+        && text.chars().count() <= most
+        && !text.contains(hidden)
+        && crate::secrets::scrub(text) == text
 }
 
 /// What the island calls a session on Windows; empty elsewhere, where it names
@@ -1050,6 +1279,47 @@ mod tests {
     }
 
     #[test]
+    fn only_what_shows_whole_is_answered_on_the_island() {
+        let input = serde_json::json!({"command": "npm test", "url": "https://a.dev"});
+        let file = [PathBuf::from("src/a.rs")];
+        let two = [PathBuf::from("a"), PathBuf::from("b")];
+        assert_eq!(
+            wanted("execute", Some(&input), &[]),
+            Some((Wants::Run, "npm test".into()))
+        );
+        assert_eq!(
+            wanted("edit", None, &file),
+            Some((Wants::Edit, "src/a.rs".into()))
+        );
+        // The title of any other tool may leave out what it is called with.
+        assert_eq!(wanted("other", Some(&input), &file), None);
+        assert_eq!(wanted("edit", None, &two), None);
+        assert_eq!(wanted("execute", None, &file), None);
+        let free = serde_json::json!({"command": "ls", "dangerouslyDisableSandbox": true});
+        assert_eq!(wanted("execute", Some(&free), &[]), None);
+
+        assert!(plain_to_see("npm run test -- --watch=false", COMMAND_CHARS));
+        assert!(!plain_to_see(&"a".repeat(151), COMMAND_CHARS));
+        assert!(!plain_to_see("ls\nrm -rf /", COMMAND_CHARS));
+        assert!(!plain_to_see("echo \u{202e}gnp.exe", COMMAND_CHARS));
+        assert!(!plain_to_see("ls\u{200b}", COMMAND_CHARS));
+        assert!(!plain_to_see(" ", COMMAND_CHARS));
+    }
+
+    #[test]
+    fn a_question_is_said_whole_or_not_answered_on_the_card() {
+        // Longer than a line of the list, which is cut.
+        let long = "Which of these should go first? ".repeat(6);
+        assert_eq!(all_of(&long), long.trim());
+        assert!(plain_to_see(&all_of(&long), QUESTION_CHARS));
+        assert_eq!(
+            all_of("Delete `shop`?\n\nIt has **no** backup."),
+            "Delete shop? It has no backup."
+        );
+        assert!(!plain_to_see(&all_of(&long.repeat(3)), QUESTION_CHARS));
+    }
+
+    #[test]
     fn last_reply_is_its_first_line() {
         let entries = [
             user(),
@@ -1078,6 +1348,7 @@ mod tests {
             status,
             model: "Opus 5.5".into(),
             name: SharedString::default(),
+            project: SharedString::default(),
             doing: "cargo test".into(),
             elapsed: "0:58".into(),
             cost: SharedString::default(),
@@ -1252,6 +1523,7 @@ mod tests {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
         };
         let (tx, rx) = crate::island_host::link::test_channel();
         let up = AtomicBool::new(false);

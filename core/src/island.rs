@@ -88,8 +88,9 @@ const WIN_W: f32 = if cfg!(target_os = "macos") {
 } else {
     560.
 };
-/// Tall enough for the call card with the tallest alert card under it.
-const WIN_H: f32 = if cfg!(target_os = "macos") {
+/// Tall enough for the call card with the tallest alert card under it, and on
+/// Windows for a card that is answered on the island.
+const WIN_H: f32 = if cfg!(any(target_os = "macos", windows)) {
     380.
 } else {
     300.
@@ -164,12 +165,31 @@ const TITLE_LINES: usize = 2;
 const BODY_SIZE: f32 = 12.5;
 const BODY_LH: f32 = 17.;
 const BODY_LINES: usize = 4;
+/// A question's lines: it takes an answer only when all of it shows.
+const QUESTION_LINES: usize = 8;
+/// The box with a permission's command on its card.
+const CODE_SIZE: f32 = 11.5;
+const CODE_PAD: f32 = 9.;
+const CODE_LINES: usize = 6;
+/// A question's choices on its card.
+const CHOICE_H: f32 = 32.;
+const CHOICE_GAP: f32 = 4.;
+/// The line the island is over a maximized window, and how long the pointer
+/// rests there before it comes back: passing by must not call it out.
+const LINE_W: f32 = 60.;
+const LINE_H: f32 = 5.;
+#[cfg(windows)]
+const REST_FOR: Duration = Duration::from_millis(250);
+/// From a card's text to what it asks about.
+const ASK_GAP: f32 = 12.;
 /// The fillets' radius where the card hangs from the island, at full join.
 const NECK_R: f32 = 12.;
 /// Long after a card's drip or melt has settled: where reduced motion draws it.
 const SETTLED: f32 = 10.;
 /// How long a card takes to melt back in; the next one drips after.
 const MELT_FOR: f32 = 0.9;
+/// How long a card takes to grow for one more session, in seconds.
+const GROW_FOR: f32 = 0.25;
 /// How long a confirmation card is up before a click on "Approve" counts.
 const ARM_AFTER: Duration = Duration::from_millis(1200);
 /// How long the island stays open after the pointer leaves it. It should
@@ -557,6 +577,8 @@ enum View {
     Menu(usize),
     /// Tucked into the top edge: nothing needs the user (`Show::Attention`).
     Hidden,
+    /// Over a maximized window: a line in the color of what is most urgent.
+    Line,
 }
 
 impl View {
@@ -610,6 +632,7 @@ impl View {
             View::Call => (440., 104.),
             View::Menu(n) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Hidden => (0., 0.),
+            View::Line => (LINE_W, LINE_H),
         }
     }
 }
@@ -661,6 +684,9 @@ pub struct Row {
     /// island names the model (Linux and macOS), and from an older app.
     #[serde(default, skip_serializing_if = "unnamed")]
     pub name: SharedString,
+    /// The project it is in, by its name. Empty when the sender doesn't say.
+    #[serde(default, skip_serializing_if = "unnamed")]
+    pub project: SharedString,
     pub doing: SharedString,
     pub elapsed: SharedString,
     pub cost: SharedString,
@@ -832,6 +858,14 @@ impl AlertKind {
         )
     }
 
+    /// It waits for the user, or failed: it goes before what only tells.
+    fn needs_you(self) -> bool {
+        matches!(
+            self,
+            AlertKind::Input | AlertKind::Confirm | AlertKind::Error
+        )
+    }
+
     /// The badge a notice shows in the raccoon's place.
     fn badge(self) -> Hsla {
         match self {
@@ -860,6 +894,30 @@ pub struct Alert {
     /// corner, or takes the badge's place when there is no picture.
     #[serde(default)]
     pub brand: SharedString,
+    /// What the app lets the card itself answer, for the request `req`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<Ask>,
+}
+
+/// A request short enough to answer on its card.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Ask {
+    /// A permission: the whole command, file or address it is for.
+    Permission(SharedString),
+    /// A question with these choices, of which it takes one.
+    Choices(Vec<SharedString>),
+}
+
+/// The answer to an [`Ask`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    /// This one time.
+    Allow,
+    Reject,
+    /// The choice at this place.
+    Choice(usize),
 }
 
 impl Alert {
@@ -868,13 +926,18 @@ impl Alert {
     pub fn buttons(&self) -> bool {
         self.kind.session() || !self.key.is_empty()
     }
+
+    /// Whether the card itself takes the answer. It stays until it has one.
+    fn answerable(&self) -> bool {
+        self.kind == AlertKind::Confirm || self.ask.is_some()
+    }
 }
 
 /// How long a card stays when left alone: its kind's time plus about a second
 /// for every 15 words past the first 12, up to `ALERT_MAX`. A confirmation
 /// waits for its answer.
 pub fn alert_for(alert: &Alert) -> Option<Duration> {
-    if alert.kind == AlertKind::Confirm {
+    if alert.answerable() {
         return None;
     }
     let base = if alert.buttons() {
@@ -890,53 +953,146 @@ pub fn alert_for(alert: &Alert) -> Option<Duration> {
 /// Alerts waiting their turn; the front one shows, for `alert_for` while not hovered.
 #[derive(Default)]
 pub struct Alerts {
-    queue: VecDeque<(u64, Alert)>,
+    /// Each with its number and when it came.
+    queue: VecDeque<(u64, Alert, Instant)>,
     next: u64,
     since: Option<Instant>,
+    /// Sessions that finished share one card, and what needs the user goes
+    /// before them (Windows).
+    gather: bool,
 }
 
 impl Alerts {
-    /// A newer alert about the same session replaces the one waiting.
-    pub fn push(&mut self, alert: Alert, now: Instant) {
+    /// A newer alert about the same session replaces the one waiting. `held`:
+    /// the pointer is on the card out, which then stays in front.
+    pub fn push(&mut self, alert: Alert, now: Instant, held: bool) {
         self.next += 1;
         let seq = self.next;
-        match self
+        let same = self
             .queue
             .iter()
-            .position(|(_, a)| !a.key.is_empty() && a.key == alert.key)
-        {
+            .position(|(_, a, _)| !a.key.is_empty() && a.key == alert.key);
+        if self.gather {
+            self.push_gathered(seq, alert, now, same, held);
+            return;
+        }
+        match same {
             Some(0) => {
-                self.queue[0] = (seq, alert);
+                self.queue[0] = (seq, alert, now);
                 self.since = Some(now);
             }
-            Some(i) => self.queue[i] = (seq, alert),
-            None => self.queue.push_back((seq, alert)),
+            Some(i) => self.queue[i] = (seq, alert, now),
+            None => self.queue.push_back((seq, alert, now)),
         }
         self.since.get_or_insert(now);
     }
 
-    /// The alert showing, and a number that changes whenever another one does.
-    pub fn front(&self) -> Option<(u64, &Alert)> {
-        self.queue.front().map(|(seq, a)| (*seq, a))
+    fn push_gathered(
+        &mut self,
+        seq: u64,
+        alert: Alert,
+        now: Instant,
+        same: Option<usize>,
+        held: bool,
+    ) {
+        if self.joins(&alert) {
+            // On the card that is out, the newest gets its time to be read.
+            if self.queue.front().is_some_and(|(_, a, _)| self.joins(a)) {
+                self.since = Some(now);
+            }
+            if let Some(i) = same.filter(|i| self.joins(&self.queue[*i].1)) {
+                self.queue[i] = (self.queue[i].0, alert, now);
+                return;
+            }
+        }
+        if let Some(i) = same {
+            self.queue.remove(i);
+            if i == 0 {
+                self.since = None;
+            }
+        }
+        let place = if alert.kind.needs_you() {
+            let told = self.queue.iter().position(|(_, a, _)| !a.kind.needs_you());
+            let first = usize::from(held && same != Some(0)).min(self.queue.len());
+            told.unwrap_or(self.queue.len()).max(first)
+        } else {
+            self.queue.len()
+        };
+        self.queue.insert(place, (seq, alert, now));
+        if place == 0 {
+            self.since = Some(now);
+        }
+        self.since.get_or_insert(now);
     }
 
+    /// Whether it shares its card with the others that finished.
+    fn joins(&self, alert: &Alert) -> bool {
+        self.gather && alert.kind == AlertKind::Finished && !alert.key.is_empty()
+    }
+
+    /// The alert showing, and a number that changes whenever another one does.
+    pub fn front(&self) -> Option<(u64, &Alert)> {
+        self.queue.front().map(|(seq, a, _)| (*seq, a))
+    }
+
+    /// The sessions on the front card, newest first, with when each came.
+    /// Empty when the card is about one thing.
+    fn together(&self) -> Vec<(&Alert, Instant)> {
+        if !self.queue.front().is_some_and(|(_, a, _)| self.joins(a)) {
+            return Vec::new();
+        }
+        let mut all: Vec<_> = self
+            .queue
+            .iter()
+            .filter(|(_, a, _)| self.joins(a))
+            .map(|(_, a, at)| (a, *at))
+            .collect();
+        if all.len() < 2 {
+            return Vec::new();
+        }
+        all.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+        all
+    }
+
+    /// The front card goes, with every session on it.
     pub fn dismiss(&mut self, now: Instant) {
-        self.queue.pop_front();
+        if self.together().is_empty() {
+            self.queue.pop_front();
+        } else {
+            let mut queue = std::mem::take(&mut self.queue);
+            queue.retain(|(_, a, _)| !self.joins(a));
+            self.queue = queue;
+        }
         self.since = (!self.queue.is_empty()).then_some(now);
     }
 
     pub fn retain(&mut self, now: Instant, keep: impl Fn(&Alert) -> bool) {
-        let front = self.front().map(|(seq, _)| seq);
-        self.queue.retain(|(_, a)| keep(a));
-        if self.front().map(|(seq, _)| seq) != front {
+        let front = self.front().map(|(seq, a)| (seq, self.joins(a)));
+        self.queue.retain(|(_, a, _)| keep(a));
+        let Some((seq, true)) = front else {
+            if self.front().map(|(seq, _)| seq) != front.map(|(seq, _)| seq) {
+                self.since = (!self.queue.is_empty()).then_some(now);
+            }
+            return;
+        };
+        // One of several sessions on the card went: the card stays for the rest.
+        if self.queue.front().is_some_and(|(_, a, _)| self.joins(a)) {
+            self.queue[0].0 = seq;
+        } else {
             self.since = (!self.queue.is_empty()).then_some(now);
         }
     }
 
+    /// How long the front card stays: a second more for each session on it.
+    fn stay(&self) -> Option<Duration> {
+        let (_, front) = self.front()?;
+        let more = self.together().len().saturating_sub(1) as u64;
+        Some((alert_for(front)? + Duration::from_secs(more)).min(ALERT_MAX))
+    }
+
     /// How long until the front alert times out, or `None` if no alert is timed.
     pub fn next_deadline(&self, now: Instant, hovered: bool) -> Option<Duration> {
-        let (_, front) = self.front()?;
-        let stay = alert_for(front)?;
+        let stay = self.stay()?;
         if hovered {
             return Some(Duration::from_millis(500));
         }
@@ -948,10 +1104,10 @@ impl Alerts {
 
     /// Times the front alert out; hovering holds it. Returns whether it went.
     pub fn tick(&mut self, now: Instant, hovered: bool) -> bool {
-        let Some((_, front)) = self.front() else {
+        if self.front().is_none() {
             return false;
-        };
-        let stay = alert_for(front);
+        }
+        let stay = self.stay();
         if stay.is_none() || hovered {
             self.since = Some(now);
             return false;
@@ -981,6 +1137,12 @@ pub enum IslandEvent {
         req: SharedString,
         approve: bool,
     },
+    /// A card's request answered on the card.
+    Reply {
+        key: SharedString,
+        req: SharedString,
+        answer: Answer,
+    },
     /// A click on the shape, off its buttons and rows.
     Pressed,
     /// A click on the small raccoon: starts or ends a call.
@@ -1002,6 +1164,8 @@ fn keep_place(place: Option<crate::settings::IslandPlace>) {
 pub enum MenuPick {
     /// The app in front, started if it isn't running.
     Open,
+    /// The app in front with its Inbox open, which keeps every notice.
+    Inbox,
     /// When the island shows from now on.
     Show(Show),
     /// Back to the top center of the main screen.
@@ -1018,7 +1182,7 @@ impl MenuPick {
             Show::Attention => Show::Always,
             _ => Show::Attention,
         };
-        let mut all = vec![MenuPick::Open, MenuPick::Show(other)];
+        let mut all = vec![MenuPick::Open, MenuPick::Inbox, MenuPick::Show(other)];
         if moved {
             all.push(MenuPick::Recenter);
         }
@@ -1029,6 +1193,7 @@ impl MenuPick {
     fn label(self) -> SharedString {
         match self {
             MenuPick::Open => crate::t!("island-menu-open"),
+            MenuPick::Inbox => crate::t!("island-menu-inbox"),
             MenuPick::Show(Show::Attention) => crate::t!("island-menu-hide"),
             MenuPick::Show(Show::Always) => crate::t!("island-menu-always"),
             MenuPick::Recenter => crate::t!("island-menu-recenter"),
@@ -1040,6 +1205,7 @@ impl MenuPick {
     fn icon(self) -> &'static str {
         match self {
             MenuPick::Open => "icons/app-window.svg",
+            MenuPick::Inbox => "icons/inbox.svg",
             MenuPick::Show(Show::Attention) => "icons/view-off.svg",
             MenuPick::Show(Show::Always) => "icons/view.svg",
             MenuPick::Recenter => "icons/arrow-up02.svg",
@@ -1156,11 +1322,76 @@ impl CardHover {
 struct Card {
     seq: u64,
     alert: Alert,
+    /// The sessions it lists, when several finished.
+    together: Vec<Finished>,
+    /// The height it had before it was about more or fewer sessions, and since when.
+    grew: Option<(f32, Instant)>,
     born: Instant,
     /// When it started to melt back in.
     gone: Option<Instant>,
     /// Measured on the first frame it is drawn.
     layout: Option<CardLayout>,
+}
+
+impl Card {
+    /// How high it is now, on its way to `h`.
+    fn height(&self, h: f32, still: bool) -> f32 {
+        match self.grew {
+            Some((from, at)) if !still => lerp(
+                from,
+                h,
+                smoothstep(0., GROW_FOR, at.elapsed().as_secs_f32()),
+            ),
+            _ => h,
+        }
+    }
+}
+
+/// A session on the card of several that finished.
+#[derive(Clone, PartialEq, Debug)]
+struct Finished {
+    key: SharedString,
+    name: SharedString,
+    /// The start of its last reply.
+    says: SharedString,
+    at: Instant,
+}
+
+/// The card of several sessions that finished: what it says, and its rows.
+/// `rows` is where their names and projects are.
+fn gathered(all: &[(&Alert, Instant)], rows: &[Row]) -> Option<(Alert, Vec<Finished>)> {
+    let first = all.first()?.0;
+    let row = |key: &SharedString| rows.iter().find(|r| r.key == *key);
+    let mut places: Vec<SharedString> = Vec::new();
+    for project in all.iter().filter_map(|(a, _)| Some(&row(&a.key)?.project)) {
+        if !project.is_empty() && !places.contains(project) {
+            places.push(project.clone());
+        }
+    }
+    let list = all
+        .iter()
+        .map(|(a, at)| Finished {
+            key: a.key.clone(),
+            name: match row(&a.key) {
+                Some(r) if !r.name.is_empty() => r.name.clone(),
+                Some(r) => r.model.clone(),
+                None => a.title.clone(),
+            },
+            says: a.subtitle.clone(),
+            at: *at,
+        })
+        .collect();
+    let alert = Alert {
+        title: crate::t!("island-finished-title", count = all.len()),
+        subtitle: match &places[..] {
+            [] => SharedString::default(),
+            [only] => crate::t!("island-finished-in", project = only.as_ref()),
+            [a, b] => crate::t!("island-finished-in-two", one = a.as_ref(), two = b.as_ref()),
+            more => crate::t!("island-finished-in-many", count = more.len()),
+        },
+        ..first.clone()
+    };
+    Some((alert, list))
 }
 
 /// The card's text as measured, and the size around it.
@@ -1169,6 +1400,10 @@ struct CardLayout {
     title: SharedString,
     body: SharedString,
     body_lines: usize,
+    /// The height of what the card asks about: the command, or the choices.
+    ask_h: f32,
+    /// Whether all of it shows. Nobody can allow what they can't read whole.
+    whole: bool,
     pill: bool,
     w: f32,
     h: f32,
@@ -1193,13 +1428,14 @@ impl CardLayout {
         }
     }
 
-    fn measure(alert: &Alert, window: &Window, cx: &App) -> CardLayout {
+    /// `listed`: how many sessions it lists under its text.
+    fn measure(alert: &Alert, listed: usize, window: &Window, cx: &App) -> CardLayout {
         let flat = |s: &str| SharedString::from(s.split_whitespace().collect::<Vec<_>>().join(" "));
         let (title, body) = (flat(&alert.title), flat(&alert.subtitle));
         let session = alert.kind.session();
-        // Only a confirmation keeps its buttons on the card; the others show
-        // theirs over it on hover, so they take no room.
-        let buttons = alert.kind == AlertKind::Confirm;
+        // Only a card that takes an answer keeps its buttons on it; the others
+        // show theirs over it on hover, so they take no room.
+        let buttons = alert.answerable();
         let bold = gpui::Font {
             weight: FontWeight::SEMIBOLD,
             ..theme::sans()
@@ -1229,6 +1465,8 @@ impl CardLayout {
                     title,
                     body,
                     body_lines: 1,
+                    ask_h: 0.,
+                    whole: true,
                     pill: true,
                     w: PILL_W,
                     h: PILL_H,
@@ -1237,7 +1475,10 @@ impl CardLayout {
         }
         let room = CARD_W - tx - 18.;
         let title_lines = lines(&title, bold, TITLE_SIZE, room, TITLE_LINES, window, cx);
-        let body_lines = lines(&body, plain, BODY_SIZE, room, BODY_LINES, window, cx);
+        let most = body_most(alert);
+        let body_lines = lines(&body, plain, BODY_SIZE, room, most + 1, window, cx);
+        let read = body_lines <= most;
+        let body_lines = body_lines.min(most);
         let text_h = title_lines as f32 * TITLE_LH
             + if body_lines > 0 {
                 3. + body_lines as f32 * BODY_LH
@@ -1250,13 +1491,33 @@ impl CardLayout {
             Self::face(alert)
         };
         let foot = if buttons { 12. + BUTTON_H + 14. } else { 14. };
+        let (ask_h, whole) = match &alert.ask {
+            Some(Ask::Permission(what)) => {
+                let mono = gpui::font(theme::FONT_MONO);
+                let room = CARD_W - 36. - 2. * CODE_PAD;
+                let n = lines(what, mono, CODE_SIZE, room, CODE_LINES + 1, window, cx);
+                (
+                    n.min(CODE_LINES) as f32 * BODY_LH + 2. * CODE_PAD,
+                    n <= CODE_LINES,
+                )
+            }
+            Some(Ask::Choices(_)) if !read => (0., false),
+            Some(Ask::Choices(all)) => (
+                all.len() as f32 * (CHOICE_H + CHOICE_GAP) - CHOICE_GAP,
+                true,
+            ),
+            None => (listed.min(MAX_ROWS) as f32 * ROW_H, true),
+        };
+        let gap = if ask_h > 0. { ASK_GAP } else { 0. };
         CardLayout {
             title,
             body,
             body_lines,
+            ask_h,
+            whole,
             pill: false,
             w: CARD_W,
-            h: 14. + face.max(text_h) + foot,
+            h: 14. + face.max(text_h) + gap + ask_h + foot,
         }
     }
 }
@@ -1534,6 +1795,10 @@ pub struct Island {
     peek: bool,
     /// The right-click menu is open. A card waits until it closes.
     menu: bool,
+    /// A window is maximized here and the island shrinks for it (Windows).
+    shrunk: bool,
+    /// The pointer rested on the line, so the island is back until it leaves.
+    rested: bool,
     /// An app is full screen here (Windows): the island and its cards wait.
     covered: bool,
     pinned: bool,
@@ -1664,7 +1929,10 @@ impl Island {
             phase: Phase::Sleeping,
             held: None,
             feed: Feed::default(),
-            alerts: Alerts::default(),
+            alerts: Alerts {
+                gather: cfg!(windows),
+                ..Alerts::default()
+            },
             base: Phase::Sleeping,
             card: None,
             melted: None,
@@ -1676,6 +1944,8 @@ impl Island {
             peek: true,
             menu: false,
             covered: false,
+            shrunk: false,
+            rested: false,
             pinned: false,
             view,
             prev: None,
@@ -1852,7 +2122,8 @@ impl Island {
     }
 
     pub fn alert(&mut self, alert: Alert, cx: &mut Context<Self>) {
-        self.alerts.push(alert, Instant::now());
+        let held = self.card_is_hot();
+        self.alerts.push(alert, Instant::now(), held);
         self.busy_at = Some(Instant::now());
         self.refresh(cx);
     }
@@ -1974,18 +2245,34 @@ impl Island {
             .alerts
             .front()
             .filter(|_| self.phase == Phase::Alert && !self.pinned && !self.menu && !self.covered)
-            .map(|(seq, a)| (seq, a.clone()));
+            .map(|(seq, a)| {
+                let (alert, together) = gathered(&self.alerts.together(), &self.feed.rows)
+                    .unwrap_or_else(|| (a.clone(), Vec::new()));
+                (seq, alert, together)
+            });
         match &mut self.card {
-            Some(card) => {
-                if card.gone.is_none() && want.as_ref().map(|w| w.0) != Some(card.seq) {
+            Some(card) if card.gone.is_some() => {}
+            Some(card) => match want {
+                // One more session finished, or one was seen.
+                Some((seq, alert, together)) if seq == card.seq => {
+                    if card.alert != alert || card.together != together {
+                        if let Some(l) = card.layout.take() {
+                            card.grew = Some((card.height(l.h, false), now));
+                        }
+                        card.alert = alert;
+                        card.together = together;
+                        cx.notify();
+                    }
+                }
+                _ => {
                     card.gone = Some(now);
                     self.melted = Some(now);
                     self.card_hover.reset();
                     cx.notify();
                 }
-            }
+            },
             None => {
-                if let Some((seq, alert)) = want {
+                if let Some((seq, alert, together)) = want {
                     let mood = match alert.kind {
                         AlertKind::Input | AlertKind::Confirm => Mood::Waiting,
                         AlertKind::Error => Mood::Error,
@@ -1999,6 +2286,8 @@ impl Island {
                     self.card = Some(Card {
                         seq,
                         alert,
+                        together,
+                        grew: None,
                         born: now,
                         gone: None,
                         layout: None,
@@ -2075,6 +2364,14 @@ impl Island {
         }
     }
 
+    /// A session's row on the card of several that finished: that one in
+    /// front, and the card stays for the others.
+    fn see_one(&mut self, key: SharedString, cx: &mut Context<Self>) {
+        self.alerts.retain(Instant::now(), |a| a.key != key);
+        self.open(key, false, cx);
+        self.refresh(cx);
+    }
+
     /// The card's "Later".
     pub fn later(&mut self, cx: &mut Context<Self>) {
         if let Some((_, a)) = self
@@ -2106,17 +2403,44 @@ impl Island {
         }
     }
 
+    /// An answer clicked on the card of a session's request. What lets the
+    /// agent go on counts only by `approvable`, like "Approve".
+    fn reply(&mut self, answer: Answer, cx: &mut Context<Self>) {
+        if answer != Answer::Reject && !self.approvable(Instant::now()) {
+            return;
+        }
+        if let Some((_, a)) = self.alerts.front().filter(|(_, a)| a.ask.is_some()) {
+            cx.emit(IslandEvent::Reply {
+                key: a.key.clone(),
+                req: a.req.clone(),
+                answer,
+            });
+            self.dismiss(cx);
+        }
+    }
+
     /// A click on "Approve" is the user's only when the card has been up a
     /// moment and the pointer came to it after it appeared, not one already there.
+    ///
+    /// Several permissions often come one after the other, each card under the
+    /// pointer that answered the last: there, moving it on the new card counts
+    /// as coming to it.
     fn approvable(&self, now: Instant) -> bool {
-        may_approve(self.armed, self.confirm_front(), now)
+        let front = self.confirm_front();
+        let mut armed = self.armed;
+        if let Some((seq, _, came)) = &mut armed
+            && self.alerts.front().is_some_and(|(_, a)| a.ask.is_some())
+        {
+            *came |= self.card_hover.is_hot(*seq);
+        }
+        may_approve(armed, front, now)
     }
 
     /// The confirmation card out, once it is.
     fn confirm_front(&self) -> Option<u64> {
         self.card
             .as_ref()
-            .filter(|c| c.alert.kind == AlertKind::Confirm && self.showing(c.seq))
+            .filter(|c| c.alert.answerable() && self.showing(c.seq))
             .map(|c| c.seq)
     }
 
@@ -2185,6 +2509,15 @@ impl Island {
         }
         if self.menu && self.card.is_none() {
             return View::Menu(self.menu_picks().len());
+        }
+        // What the user opened, a card, a call and a recording come before the line.
+        let busy_with = self.pinned
+            || self.card.is_some()
+            || self.call.is_some()
+            || self.recording.is_some()
+            || self.held.is_some();
+        if self.shrunk && !self.rested && !busy_with {
+            return View::Line;
         }
         let n = self.list_rows();
         match self.base {
@@ -2279,6 +2612,9 @@ impl Island {
             #[cfg(windows)]
             if on {
                 self.watch_leave(cx);
+                self.watch_rest(cx);
+            } else {
+                self.rested = false;
             }
             if !on {
                 self.set_menu(false, cx);
@@ -2291,6 +2627,26 @@ impl Island {
             }
             cx.notify();
         }
+    }
+
+    /// Brings a shrunk island back once the pointer has rested on it.
+    #[cfg(windows)]
+    fn watch_rest(&mut self, cx: &mut Context<Self>) {
+        if !self.shrunk {
+            return;
+        }
+        let ticket = self.leaving;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REST_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                // Another pass of the pointer waits for its own.
+                if this.hovered && this.leaving >= ticket && this.pointer_inside() {
+                    this.rested = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Asks where the pointer is until it left. Windows tells GPUI when the
@@ -2375,8 +2731,16 @@ impl Island {
 
     #[cfg(windows)]
     fn look_for_full_screen(&mut self, cx: &mut Context<Self>) {
+        let front = self.window.map_or(win::Front::Less, win::front);
         let covered =
-            crate::settings::island_hides_full_screen() && self.window.is_some_and(win::covered);
+            crate::settings::island_hides_full_screen() && front == win::Front::FullScreen;
+        let shrunk = crate::settings::island_shrinks() && front == win::Front::Maximized;
+        if self.shrunk != shrunk {
+            self.shrunk = shrunk;
+            // Shrunk under the pointer, it stays until the pointer goes.
+            self.rested = self.hovered;
+            cx.notify();
+        }
         if self.covered != covered {
             self.covered = covered;
             if covered {
@@ -2551,6 +2915,148 @@ impl Island {
             .into_any_element()
     }
 
+    /// What the card asks about: a permission's command, or a question's choices.
+    fn ask_box(
+        &self,
+        a: &Alert,
+        seq: u64,
+        layout: &CardLayout,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        let tint = |a: f32| hsla(0., 0., 1., a);
+        Some(match a.ask.as_ref()? {
+            Ask::Choices(_) if !layout.whole => return None,
+            Ask::Permission(what) => div()
+                .flex_none()
+                .h(px(layout.ask_h))
+                .p(px(CODE_PAD))
+                .rounded(px(ROW_RADIUS))
+                .bg(tint(0.07))
+                .font_family(theme::FONT_MONO)
+                .text_size(px(CODE_SIZE))
+                .line_height(px(BODY_LH))
+                .text_color(tint(0.86))
+                .line_clamp(CODE_LINES)
+                .text_ellipsis()
+                .child(what.clone())
+                .into_any_element(),
+            Ask::Choices(all) => div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(CHOICE_GAP))
+                .children(all.iter().enumerate().map(|(i, choice)| {
+                    div()
+                        .id(("choice", i))
+                        .role(gpui::Role::Button)
+                        .aria_label(choice.clone())
+                        .h(px(CHOICE_H))
+                        .px(px(12.))
+                        .flex()
+                        .items_center()
+                        .gap(px(11.))
+                        .rounded(px(ROW_RADIUS))
+                        .bg(tint(0.07))
+                        .hover(|s| s.bg(tint(0.15)))
+                        .text_size(px(BODY_SIZE))
+                        .text_color(gpui::white())
+                        .child(
+                            div()
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(MORE_SIZE))
+                                .text_color(tint(0.45))
+                                .child((i + 1).to_string()),
+                        )
+                        .child(div().min_w_0().truncate().child(choice.clone()))
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                if this.showing(seq) {
+                                    this.reply(Answer::Choice(i), cx);
+                                }
+                            }),
+                        )
+                }))
+                .into_any_element(),
+        })
+    }
+
+    /// The sessions of a card about several that finished, each one a way to it.
+    fn finished_rows(
+        &self,
+        all: &[Finished],
+        seq: u64,
+        cx: &mut Context<Self>,
+    ) -> gpui::AnyElement {
+        let dim = |a: f32| hsla(0., 0., 1., a);
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .mx(px(-(18. - ROW_INSET)))
+            .children(all.iter().take(MAX_ROWS).enumerate().map(|(i, f)| {
+                let key = f.key.clone();
+                let minutes = f.at.elapsed().as_secs() / 60;
+                div()
+                    .id(("finished", i))
+                    .role(gpui::Role::Button)
+                    .aria_label(f.name.clone())
+                    .h(px(ROW_H))
+                    .px(px(18.))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .rounded(px(ROW_RADIUS))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(dim(ROW_HOVER)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if this.showing(seq) && this.card_hover.is_hot(seq) {
+                                this.see_one(key.clone(), cx);
+                            }
+                        }),
+                    )
+                    .child(
+                        gpui::svg()
+                            .flex_none()
+                            .path("icons/tick02.svg")
+                            .size(px(13.))
+                            .text_color(Status::Working.color()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .max_w(px(190.))
+                            .truncate()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(gpui::white())
+                            .child(f.name.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(12.))
+                            .text_color(dim(0.5))
+                            .child(f.says.clone()),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(theme::FONT_MONO)
+                            .text_size(px(11.))
+                            .text_color(dim(0.4))
+                            .child(crate::t!("island-finished-ago", minutes = minutes)),
+                    )
+            }))
+            .into_any_element()
+    }
+
     /// What the card says: the raccoon or a badge, the title (up to two lines)
     /// and the text (up to four), and its buttons. Laid out at the card's full
     /// width, from its top down to its bottom as it is now (still growing or
@@ -2566,6 +3072,8 @@ impl Island {
         let a = &card.alert;
         let session = a.kind.session();
         let confirm = a.kind == AlertKind::Confirm;
+        let answerable = a.answerable();
+        let several = !card.together.is_empty();
         let seq = card.seq;
         // The action is a white pill with an arrow, the way out a quiet word
         // beside it: the eye lands on what the card is for.
@@ -2574,7 +3082,7 @@ impl Island {
                 .id("primary")
                 .h(px(BUTTON_H))
                 .pl(px(13.))
-                .pr(px(10.))
+                .pr(px(if a.ask.is_some() { 13. } else { 10. }))
                 .flex()
                 .items_center()
                 .gap(px(5.))
@@ -2585,16 +3093,19 @@ impl Island {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(gpui::black())
                 .child(label)
-                .child(
-                    gpui::svg()
-                        .path("icons/arrow-right01.svg")
-                        .size(px(13.))
-                        .text_color(gpui::black()),
-                )
+                // "Allow" leads nowhere.
+                .when(a.ask.is_none(), |d| {
+                    d.child(
+                        gpui::svg()
+                            .path("icons/arrow-right01.svg")
+                            .size(px(13.))
+                            .text_color(gpui::black()),
+                    )
+                })
         };
         let quiet = |label: SharedString| {
             div()
-                .id("quiet")
+                .id(label.clone())
                 .h(px(BUTTON_H))
                 .px(px(11.))
                 .flex()
@@ -2634,7 +3145,7 @@ impl Island {
             .text_size(px(BODY_SIZE))
             .line_height(px(BODY_LH))
             .text_color(hsla(0., 0., 1., 0.66))
-            .line_clamp(BODY_LINES)
+            .line_clamp(body_most(a))
             .text_ellipsis()
             .child(layout.body.clone());
         let text = div()
@@ -2647,28 +3158,40 @@ impl Island {
         // stretch at the bottom left.
         let indent = CardLayout::text_x(a) - if session { 18. } else { 14. };
         let hot = self.card_hover.is_hot(seq);
-        let buttons = (a.buttons() && (confirm || hot)).then(|| {
+        let buttons = (a.buttons() && (answerable || hot)).then(|| {
             div()
                 .flex()
                 .items_center()
                 .when(confirm, |d| d.pl(px(indent)))
                 .gap(px(4.))
-                .children(card_buttons(confirm).map(|(label, action)| {
-                    let pill = if action { primary(label) } else { quiet(label) };
-                    pill.on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            if this.showing(seq) {
-                                match (confirm, action) {
-                                    (true, approve) => this.answer(approve, cx),
-                                    (false, true) => this.see(cx),
-                                    (false, false) => this.later(cx),
-                                }
-                            }
+                .when(a.ask.is_some(), |d| d.justify_end())
+                .children(
+                    card_buttons(a, layout.whole)
+                        .into_iter()
+                        // Each of several has its row to open it.
+                        .filter(|(_, press)| !several || *press == Press::Later)
+                        .map(|(label, press)| {
+                            let pill = if press.is_action() {
+                                primary(label)
+                            } else {
+                                quiet(label)
+                            };
+                            pill.on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    if this.showing(seq) {
+                                        match press {
+                                            Press::Confirm(approve) => this.answer(approve, cx),
+                                            Press::Reply(answer) => this.reply(answer, cx),
+                                            Press::See | Press::Open => this.see(cx),
+                                            Press::Later => this.later(cx),
+                                        }
+                                    }
+                                }),
+                            )
                         }),
-                    )
-                }))
+                )
         });
         div()
             .absolute()
@@ -2701,7 +3224,7 @@ impl Island {
                 }
             }))
             // A click anywhere on a notice opens what it is about, like "View".
-            .when(a.buttons() && !confirm, |d| {
+            .when(a.buttons() && !answerable && !several, |d| {
                 d.cursor_pointer().on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -2724,8 +3247,15 @@ impl Island {
                     .child(face)
                     .child(text),
             )
+            .children(self.ask_box(a, seq, layout, cx))
+            .when(several, |d| {
+                d.child(self.finished_rows(&card.together, seq, cx))
+            })
             .map(|d| match buttons {
-                Some(row) if confirm => d.child(row),
+                Some(row) if answerable => d.child(row),
+                Some(row) if several => {
+                    d.child(div().absolute().top(px(14.)).right(px(14.)).child(row))
+                }
                 // Over the end of the text, which fades into the card's black.
                 Some(row) => d.child(
                     div()
@@ -3076,7 +3606,7 @@ impl Island {
             View::List(_) => self.list(t, cx),
             View::Call => self.call_card(t),
             View::Menu(_) => self.menu_rows(cx),
-            View::Hidden => div().into_any_element(),
+            View::Hidden | View::Line => div().into_any_element(),
         }
     }
 }
@@ -3454,21 +3984,66 @@ fn avatar(alert: &Alert) -> impl IntoElement {
         })
 }
 
-/// A card's buttons, left to right, and whether each is the action. The
-/// action stays on the right, where "Approve" has always been: swapping it
-/// with "Deny" would turn a habit into the wrong answer. On hover the row
-/// sits at the card's right edge, so "View" lands under the thumb too.
-fn card_buttons(confirm: bool) -> [(SharedString, bool); 2] {
-    if confirm {
-        [
-            (crate::t!("island-button-deny"), false),
-            (crate::t!("island-button-approve"), true),
-        ]
-    } else {
-        [
-            (crate::t!("island-button-later"), false),
-            (crate::t!("island-button-view"), true),
-        ]
+/// What a card's button does.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Press {
+    Later,
+    /// "View", what the card is for.
+    See,
+    /// The same, on a card that is for something else.
+    Open,
+    Confirm(bool),
+    Reply(Answer),
+}
+
+impl Press {
+    /// Whether it is what the card is for, which the eye should land on.
+    fn is_action(self) -> bool {
+        matches!(
+            self,
+            Press::See | Press::Confirm(true) | Press::Reply(Answer::Allow)
+        )
+    }
+}
+
+/// The most lines a card gives the text under its title.
+fn body_most(a: &Alert) -> usize {
+    match a.ask {
+        Some(Ask::Choices(_)) => QUESTION_LINES,
+        _ => BODY_LINES,
+    }
+}
+
+/// A card's buttons, left to right. The action stays on the right, where
+/// "Approve" has always been: swapping it with "Deny" would turn a habit into
+/// the wrong answer. On hover the row sits at the card's right edge, so "View"
+/// lands under the thumb too. `whole`: all of what it asks shows.
+fn card_buttons(a: &Alert, whole: bool) -> Vec<(SharedString, Press)> {
+    let open = || (crate::t!("island-button-open"), Press::Open);
+    let later = || (crate::t!("island-button-later"), Press::Later);
+    match &a.ask {
+        _ if a.kind == AlertKind::Confirm => vec![
+            (crate::t!("island-button-deny"), Press::Confirm(false)),
+            (crate::t!("island-button-approve"), Press::Confirm(true)),
+        ],
+        Some(Ask::Permission(_)) => {
+            let mut row = vec![
+                open(),
+                (
+                    crate::t!("island-button-reject"),
+                    Press::Reply(Answer::Reject),
+                ),
+            ];
+            if whole {
+                row.push((
+                    crate::t!("island-button-allow"),
+                    Press::Reply(Answer::Allow),
+                ));
+            }
+            row
+        }
+        Some(Ask::Choices(_)) => vec![later(), open()],
+        None => vec![later(), (crate::t!("island-button-view"), Press::See)],
     }
 }
 
@@ -3661,7 +4236,8 @@ impl Render for Island {
         if let Some(card) = &mut self.card
             && card.layout.is_none()
         {
-            card.layout = Some(CardLayout::measure(&card.alert, window, cx));
+            let listed = card.together.len();
+            card.layout = Some(CardLayout::measure(&card.alert, listed, window, cx));
         }
         if self
             .card
@@ -3683,7 +4259,8 @@ impl Render for Island {
                     at.elapsed().as_secs_f32()
                 }
             };
-            let g = card_geom(l.w, l.h, w, h, since(c.born), c.gone.map(since));
+            let lh = c.height(l.h, self.still);
+            let g = card_geom(l.w, lh, w, h, since(c.born), c.gone.map(since));
             Some((c, l, g))
         });
         let bounced = self
@@ -3697,12 +4274,12 @@ impl Render for Island {
             bottom: ih,
             r: bottom_radius(edge, w, ih),
         };
-        let shapes = card.map(|(_, l, g)| {
+        let shapes = card.map(|(c, l, g)| {
             let box_ = Rounded {
                 hw: g.w / 2.,
                 top: g.top,
                 bottom: g.top + g.h,
-                r: card_radius(l.h, g.w, g.h),
+                r: card_radius(c.height(l.h, self.still), g.w, g.h),
             };
             // The hairline shows only once the card hangs free.
             (box_, g, smoothstep(0., CARD_GAP, g.top - ih))
@@ -3763,13 +4340,14 @@ impl Render for Island {
             View::Compact(Phase::Working) | View::Busy(..) | View::List(_) => pulsing,
             _ => false,
         };
-        let card_moving = self
-            .card
-            .as_ref()
-            .is_some_and(|c| c.gone.is_some() || c.born.elapsed().as_secs_f32() < 1.5)
-            || self
-                .melted
-                .is_some_and(|at| at.elapsed().as_secs_f32() < 1.2);
+        let card_moving = self.card.as_ref().is_some_and(|c| {
+            c.gone.is_some()
+                || c.born.elapsed().as_secs_f32() < 1.5
+                || c.grew
+                    .is_some_and(|(_, at)| at.elapsed().as_secs_f32() < GROW_FOR)
+        }) || self
+            .melted
+            .is_some_and(|at| at.elapsed().as_secs_f32() < 1.2);
         if moving || card_moving || self.prev_alpha().is_some() {
             window.request_animation_frame();
         } else if animated {
@@ -3781,6 +4359,17 @@ impl Render for Island {
             self.last = None;
         }
 
+        // The line's color comes in as the island closes to it.
+        let line = (self.view == View::Line).then(|| {
+            let color = self
+                .feed
+                .rows
+                .iter()
+                .map(|r| r.status)
+                .min_by_key(|s| s.rank())
+                .map_or(hsla(0., 0., 1., 0.3), Status::color);
+            color.opacity(color.a * smoothstep(20., LINE_H, h))
+        });
         let weak = cx.weak_entity();
         let alpha = self.content_alpha();
         let layer = |view: View, a: f32, el: gpui::AnyElement| {
@@ -3817,7 +4406,7 @@ impl Render for Island {
         // The raccoon fades before the shape gets narrower than it.
         let face = div()
             .absolute()
-            .opacity(smoothstep(SMALL_W, EAR, w))
+            .opacity(smoothstep(SMALL_W, EAR, w) * smoothstep(LINE_H, 24., h))
             .left(px(x0 + FACE_X))
             // Beside the cutout while the island is compact; as it opens, down
             // to the head of what it shows under the cutout.
@@ -3876,6 +4465,18 @@ impl Render for Island {
                         if w >= 0.5 && ih >= 0.5 {
                             shape(b, edge, w, ih, bow, window);
                         }
+                        if let Some(color) = line {
+                            let half = w / 2. - SHOULDER / 4.;
+                            let mut fill = PathBuilder::fill();
+                            fill.move_to(b.at(WIN_W / 2. - half, 0.));
+                            fill.line_to(b.at(WIN_W / 2. + half, 0.));
+                            fill.line_to(b.at(WIN_W / 2. + half - 2., ih));
+                            fill.line_to(b.at(WIN_W / 2. - half + 2., ih));
+                            fill.close();
+                            if let Ok(path) = fill.build() {
+                                window.paint_path(path, color);
+                            }
+                        }
                         if let Some((c, g, edge)) = shapes {
                             card_shape(b, c, g.bulge, edge, window);
                             neck(b, island, c, NECK_R * g.join, 1.5 + g.bulge.abs(), window);
@@ -3921,8 +4522,8 @@ mod tests {
         ] {
             assert!(!MenuPick::all(show, false).contains(&MenuPick::Recenter));
             let picks = MenuPick::all(show, true);
-            assert_eq!(picks[1], MenuPick::Show(other));
-            assert_eq!(picks[4], MenuPick::Show(Show::Off));
+            assert_eq!(picks[2], MenuPick::Show(other));
+            assert_eq!(picks[5], MenuPick::Show(Show::Off));
             // It has to fit in the island's window.
             let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
             assert!(w <= WIN_W && h <= WIN_H);
@@ -3940,12 +4541,20 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_line_is_out_of_the_way() {
+        let (w, h) = View::Line.size(Edge::Flat);
+        let (rest, _) = View::Compact(Phase::Idle).size(Edge::Flat);
+        assert!(h < 8. && w < 2. * rest);
+    }
+
     fn row(key: &str, status: Status, updated: u64) -> Row {
         Row {
             key: key.to_string().into(),
             status,
             model: "GLM-5.3".into(),
             name: SharedString::default(),
+            project: SharedString::default(),
             doing: SharedString::default(),
             elapsed: SharedString::default(),
             cost: SharedString::default(),
@@ -3977,6 +4586,7 @@ mod tests {
             req: SharedString::default(),
             image: SharedString::default(),
             brand: SharedString::default(),
+            ask: None,
         }
     }
 
@@ -4117,10 +4727,10 @@ mod tests {
     fn alerts_queue_replace_and_time_out() {
         let t0 = Instant::now();
         let mut q = Alerts::default();
-        q.push(alert("a", AlertKind::Finished), t0);
-        q.push(alert("b", AlertKind::Input), t0);
+        q.push(alert("a", AlertKind::Finished), t0, false);
+        q.push(alert("b", AlertKind::Input), t0, false);
         // A newer alert of a waiting session takes its place in line.
-        q.push(alert("b", AlertKind::Error), t0);
+        q.push(alert("b", AlertKind::Error), t0, false);
         assert_eq!(q.queue.len(), 2);
         assert_eq!(q.queue[1].1.kind, AlertKind::Error);
         assert_eq!(q.front().unwrap().1.key.as_ref(), "a");
@@ -4137,11 +4747,100 @@ mod tests {
     }
 
     #[test]
+    fn sessions_that_finish_share_a_card() {
+        let t0 = Instant::now();
+        let later = |s| t0 + Duration::from_secs(s);
+        let mut q = Alerts {
+            gather: true,
+            ..Alerts::default()
+        };
+        q.push(alert("a", AlertKind::Finished), t0, false);
+        assert!(q.together().is_empty(), "one alone has its own card");
+        let (card, _) = q.front().unwrap();
+        q.push(alert("b", AlertKind::Finished), later(5), false);
+        q.push(alert("", AlertKind::Success), later(6), false);
+        let keys = |q: &Alerts| -> Vec<String> {
+            q.together()
+                .iter()
+                .map(|(a, _)| a.key.to_string())
+                .collect()
+        };
+        assert_eq!(keys(&q), ["b", "a"]);
+        assert_eq!(q.front().unwrap().0, card, "the same card, with one more");
+        // The second one starts its time over, and adds some.
+        assert!(!q.tick(later(17), false));
+        // One seen in Arakun leaves the card to the other.
+        q.retain(later(7), |a| a.key.as_ref() != "a");
+        assert_eq!(q.front().unwrap().0, card);
+        assert!(q.together().is_empty());
+        q.push(alert("c", AlertKind::Finished), later(8), false);
+        q.dismiss(later(9));
+        assert_eq!(q.front().unwrap().1.kind, AlertKind::Success);
+    }
+
+    #[test]
+    fn what_needs_the_user_goes_first_and_alone() {
+        let t0 = Instant::now();
+        let gathering = || Alerts {
+            gather: true,
+            ..Alerts::default()
+        };
+        let mut q = gathering();
+        q.push(alert("a", AlertKind::Finished), t0, false);
+        q.push(alert("b", AlertKind::Finished), t0, false);
+        q.push(alert("c", AlertKind::Input), t0, false);
+        q.push(alert("d", AlertKind::Error), t0, false);
+        assert_eq!(q.front().unwrap().1.key.as_ref(), "c");
+        assert!(q.together().is_empty());
+        q.dismiss(t0);
+        assert_eq!(q.front().unwrap().1.key.as_ref(), "d");
+        q.dismiss(t0);
+        assert_eq!(q.together().len(), 2);
+        // A card under the pointer isn't taken away from it.
+        q.push(alert("e", AlertKind::Input), t0, true);
+        assert_eq!(q.together().len(), 2);
+        q.dismiss(t0);
+        assert_eq!(q.front().unwrap().1.key.as_ref(), "e");
+        // A session that finished and then asks is no longer one that finished.
+        let mut q = gathering();
+        q.push(alert("a", AlertKind::Finished), t0, false);
+        q.push(alert("a", AlertKind::Input), t0, false);
+        assert_eq!(q.queue.len(), 1);
+        assert_eq!(q.front().unwrap().1.kind, AlertKind::Input);
+    }
+
+    #[test]
+    fn the_card_of_several_says_who_and_where() {
+        let now = Instant::now();
+        let mut rows = [
+            row("a", Status::Done, 1),
+            row("b", Status::Done, 1),
+            row("c", Status::Done, 1),
+        ];
+        rows[0].name = "Prices".into();
+        rows[0].project = "shop".into();
+        rows[1].project = "shop".into();
+        let (a, b) = (
+            alert("a", AlertKind::Finished),
+            alert("b", AlertKind::Finished),
+        );
+        assert!(gathered(&[], &rows).is_none());
+        let (card, list) = gathered(&[(&a, now), (&b, now)], &rows).unwrap();
+        assert_eq!(card.title.as_ref(), "2 sessions finished");
+        assert_eq!(card.subtitle.as_ref(), "In shop");
+        assert_eq!(list[0].name.as_ref(), "Prices");
+        assert_eq!(list[1].name, rows[1].model, "by its model without a name");
+        rows[1].project = "arakun".into();
+        let (card, _) = gathered(&[(&a, now), (&b, now)], &rows).unwrap();
+        assert_eq!(card.subtitle.as_ref(), "In shop and arakun");
+    }
+
+    #[test]
     fn retain_restarts_the_clock_for_a_new_front() {
         let t0 = Instant::now();
         let mut q = Alerts::default();
-        q.push(alert("a", AlertKind::Input), t0);
-        q.push(alert("b", AlertKind::Finished), t0);
+        q.push(alert("a", AlertKind::Input), t0, false);
+        q.push(alert("b", AlertKind::Finished), t0, false);
         q.retain(t0 + Duration::from_secs(10), |a| a.key.as_ref() != "a");
         assert!(!q.tick(t0 + Duration::from_secs(15), false));
         assert!(q.tick(t0 + Duration::from_secs(22), false));
@@ -4204,8 +4903,10 @@ mod tests {
                 req: "".into(),
                 image: "".into(),
                 brand: "".into(),
+                ask: None,
             },
             t0,
+            false,
         );
         let d = alerts
             .next_deadline(t0 + Duration::from_secs(1), false)
@@ -4224,23 +4925,29 @@ mod tests {
     }
 
     #[test]
-    fn approve_stays_right_of_reject() {
+    fn the_action_is_the_last_button() {
+        let last = |a: &Alert, whole| super::card_buttons(a, whole).pop().unwrap();
+        let mut a = alert("s1", AlertKind::Confirm);
+        assert_eq!(last(&a, true), ("Approve".into(), Press::Confirm(true)));
+        a.kind = AlertKind::Input;
+        assert_eq!(last(&a, true), ("View".into(), Press::See));
+        a.ask = Some(Ask::Permission("npm test".into()));
         assert_eq!(
-            super::card_buttons(true),
-            [("Deny".into(), false), ("Approve".into(), true)]
+            last(&a, true),
+            ("Allow".into(), Press::Reply(Answer::Allow))
         );
-        assert_eq!(
-            super::card_buttons(false),
-            [("Later".into(), false), ("View".into(), true)]
-        );
+        // What doesn't show whole can't be allowed here.
+        let row = super::card_buttons(&a, false);
+        assert!(row.iter().all(|(_, p)| *p != Press::Reply(Answer::Allow)));
+        assert_eq!(alert_for(&a), None);
     }
 
     #[test]
     fn a_confirmation_waits_for_its_answer() {
         let t0 = Instant::now();
         let mut q = Alerts::default();
-        q.push(alert("h1", AlertKind::Confirm), t0);
-        q.push(alert("a", AlertKind::Finished), t0);
+        q.push(alert("h1", AlertKind::Confirm), t0, false);
+        q.push(alert("a", AlertKind::Finished), t0, false);
         assert!(!q.tick(t0 + Duration::from_secs(3600), false));
         assert_eq!(q.front().unwrap().1.key.as_ref(), "h1");
         q.retain(t0, |a| a.kind != AlertKind::Confirm);
@@ -4290,7 +4997,7 @@ mod tests {
     fn a_short_notice_times_out_sooner() {
         let t0 = Instant::now();
         let mut q = Alerts::default();
-        q.push(alert("", AlertKind::Success), t0);
+        q.push(alert("", AlertKind::Success), t0, false);
         assert!(!q.tick(t0 + Duration::from_secs(4), false));
         assert!(q.tick(t0 + Duration::from_secs(5), false));
     }

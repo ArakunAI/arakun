@@ -355,11 +355,15 @@ Manager (Windows Credentials, Generic Credentials).
   the middle it snaps to it. At the bottom it sits over the taskbar and opens upwards. **Back to the top center**, in its menu and in Settings ›
   General, undoes that. While an app is full screen on its screen the island hides,
   and shows what came up meanwhile after (**Hide the island in full screen** turns
-  that off). Settings › General › **Island size** makes it 25% larger. Arakun starts
+  that off). With **Shrink the island over maximized windows** on, it is a thin line
+  there, in the color of what is most urgent, until the pointer rests on it.
+  Sessions that finish almost together share one card, with a row to open each; what
+  needs you comes before them, on its own card.
+  Settings › General › **Island size** makes it 25% larger. Arakun starts
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
   closes** leaves it up, for agents that run in other terminals. A right click on it
-  opens a menu: open Arakun, hide until something needs you (or always show), the
+  opens a menu: open Arakun, see the latest notices in its Inbox, hide until something needs you (or always show), the
   island's settings, and turn it off. The menu works with Arakun closed too, and the
   next start keeps what you picked. Its socket is `island.sock` in `%LOCALAPPDATA%\arakun`, next to
   `control.sock`, and `arakun island …` works as on Linux. It shows no headless agents,

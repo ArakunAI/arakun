@@ -517,6 +517,7 @@ mod tests {
             req: Default::default(),
             image: Default::default(),
             brand: Default::default(),
+            ask: None,
         };
         assert_eq!(Notice::from_alert(&alert, 1).body, "");
         let mut n = Notice::from_alert(&alert, 1);

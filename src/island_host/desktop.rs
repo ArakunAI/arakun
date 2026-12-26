@@ -105,6 +105,7 @@ fn card(msg: &Value, apps: &[String]) -> Option<Alert> {
         req: "".into(),
         image: image.into(),
         brand: Default::default(),
+        ask: None,
     })
 }
 

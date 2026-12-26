@@ -98,8 +98,16 @@ pub enum FromIsland {
     Later { key: SharedString },
     /// A row of the list.
     Row { key: SharedString },
+    /// An answer to the request `req` of a session, clicked on its card.
+    Answer {
+        key: SharedString,
+        req: SharedString,
+        answer: crate::island::Answer,
+    },
     /// "Open Arakun" in the island's menu.
     Front,
+    /// "Latest notices" in the island's menu.
+    Inbox,
     /// "Island settings" in the island's menu.
     Settings,
     /// When the island shows, picked in its menu.
@@ -150,6 +158,7 @@ pub fn from_args(args: &[String]) -> Option<ToIsland> {
                 req: SharedString::default(),
                 image: SharedString::default(),
                 brand: SharedString::default(),
+                ask: None,
             },
         }),
         // The Spanish words were the first ones and "open" came before "view";
@@ -246,6 +255,7 @@ mod tests {
                 status: Status::Waiting,
                 model: "Opus 5.5".into(),
                 name: "Fix the login".into(),
+                project: "shop".into(),
                 doing: "¿Aplico el parche?".into(),
                 elapsed: "3:07".into(),
                 cost: "$1.92".into(),
@@ -309,6 +319,7 @@ mod tests {
                 req: SharedString::default(),
                 image: SharedString::default(),
                 brand: SharedString::default(),
+                ask: None,
             },
         };
         assert_eq!(decode::<ToIsland>(&encode(&notice)).unwrap(), notice);

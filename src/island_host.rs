@@ -1040,6 +1040,15 @@ mod host {
                         let _ = app.out.send(FromIsland::Later { key: key.clone() });
                     }
                 }
+                IslandEvent::Reply { key, req, answer } => {
+                    if let Some(app) = &self.app {
+                        let _ = app.out.send(FromIsland::Answer {
+                            key: key.clone(),
+                            req: req.clone(),
+                            answer: *answer,
+                        });
+                    }
+                }
                 IslandEvent::Answer { key, req, approve } => match answer(key, req, *approve) {
                     Ok(done) => eprintln!("arakun: island: {done}"),
                     Err(e) => eprintln!("arakun: island: {e}"),
@@ -1071,11 +1080,16 @@ mod host {
         fn menu(&mut self, pick: MenuPick, cx: &mut Context<Self>) {
             match pick {
                 MenuPick::Open => self.show_in_app(FromIsland::Front),
-                MenuPick::Settings => {
+                MenuPick::Inbox | MenuPick::Settings => {
+                    let to = if pick == MenuPick::Inbox {
+                        FromIsland::Inbox
+                    } else {
+                        FromIsland::Settings
+                    };
                     if self.app.is_none() {
-                        self.on_connect = Some(FromIsland::Settings);
+                        self.on_connect = Some(to.clone());
                     }
-                    self.show_in_app(FromIsland::Settings);
+                    self.show_in_app(to);
                 }
                 // The island did it.
                 MenuPick::Recenter => {}
@@ -1172,6 +1186,7 @@ mod host {
                             req: SharedString::default(),
                             image: SharedString::default(),
                             brand: SharedString::default(),
+                            ask: None,
                         };
                         if let Err(e) = proto::request(&ToIsland::Alert { alert }) {
                             eprintln!("arakun: reunión: {e}");
@@ -1283,6 +1298,7 @@ mod host {
                                     req: SharedString::default(),
                                     image: SharedString::default(),
                                     brand: SharedString::default(),
+                                    ask: None,
                                 },
                                 cx,
                             );
