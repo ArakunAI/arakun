@@ -227,6 +227,141 @@ impl Shell {
         cx.notify();
     }
 
+    /// Opens the setup menu with the caret in its search field.
+    pub(super) fn open_setup_menu(
+        &mut self,
+        at: gpui::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_composer_menu(MenuTarget::Setup, at, cx);
+        let input = match &self.setup_search {
+            Some((input, _)) => input.clone(),
+            None => {
+                let input = cx.new(|cx| TextInput::new(t!("menu-setup-search"), cx));
+                let sub = cx.subscribe_in(&input, window, Self::on_setup_search);
+                self.setup_search = Some((input.clone(), sub));
+                input
+            }
+        };
+        self.clear_setup_search(cx);
+        window.focus(&input.focus_handle(cx), cx);
+    }
+
+    /// Empties the setup menu's search: the shown agent's models are back.
+    fn clear_setup_search(&mut self, cx: &mut Context<Self>) {
+        if let Some((input, _)) = &self.setup_search {
+            input.update(cx, |input, cx| input.clear(cx));
+        }
+        self.setup_query.clear();
+        self.setup_found = Default::default();
+        self.menu_cursor = None;
+        self.menu_scroll.scroll_to_item(0);
+    }
+
+    /// Once the setup menu is closed its search field gives the focus back.
+    /// A focused control that is no longer drawn leaves the window with none.
+    pub(super) fn release_setup_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = matches!(
+            self.menu.as_ref().map(|m| m.target),
+            Some(MenuTarget::Setup)
+        );
+        if !open
+            && let Some((input, _)) = &self.setup_search
+            && input.focus_handle(cx).is_focused(window)
+        {
+            self.focus_composer(window, cx);
+        }
+    }
+
+    fn on_setup_search(
+        &mut self,
+        input: &Entity<TextInput>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            InputEvent::Changed => {
+                self.setup_query = input.read(cx).text().trim().to_string();
+                self.search_setup(cx);
+                self.menu_paged = None;
+                // The first match is the one Enter picks.
+                self.menu_cursor = self.setup_found.rows().next().map(|_| 0);
+                self.menu_scroll.scroll_to_item(0);
+                if !self.setup_query.is_empty() {
+                    let said = if self.setup_found.total == 0 {
+                        t!(
+                            "menu-setup-no-match",
+                            query = &self.setup_query,
+                            count = self.setup_found.searched
+                        )
+                    } else {
+                        t!("menu-setup-matches", count = self.setup_found.total)
+                    };
+                    self.announce(said.to_string(), cx);
+                }
+                cx.notify();
+            }
+            // The shell takes these keys before the field does; where the
+            // field's own bindings win, they do the same.
+            InputEvent::Up => {
+                self.menu_key("up", window, cx);
+            }
+            InputEvent::Down => {
+                self.menu_key("down", window, cx);
+            }
+            InputEvent::Submit | InputEvent::SubmitAlt => {
+                self.menu_key("enter", window, cx);
+            }
+            InputEvent::Cancel => {
+                if !self.menu_key("escape", window, cx) {
+                    self.menu = None;
+                    cx.notify();
+                }
+            }
+            InputEvent::Complete => {}
+        }
+    }
+
+    /// Searches the models of every agent the menu offers, the composer's
+    /// agent first.
+    fn search_setup(&mut self, cx: &App) {
+        use crate::agent::model_search::{AgentModels, search};
+        let current = self.composer_agent();
+        let mut agents = self.menu_agents();
+        agents.sort_by_key(|agent| *agent != current);
+        let listed: Vec<AgentModels> = agents
+            .into_iter()
+            .map(|agent| AgentModels {
+                agent,
+                label: agent.label().to_string(),
+                models: self
+                    .agent_choices(agent, crate::agent::Setting::Model, cx)
+                    .map(|(_, options)| options),
+            })
+            .collect();
+        self.setup_found = search(&self.setup_query, &listed);
+    }
+
+    /// Whether the setup menu lists what its search found.
+    fn setup_searching(&self) -> bool {
+        !self.setup_query.is_empty()
+    }
+
+    /// Where row `i` of the search's results is among the list's children,
+    /// which have a heading before each agent's rows.
+    fn setup_found_item(&self, i: usize) -> usize {
+        let mut before = 0;
+        for (headings, group) in self.setup_found.groups.iter().enumerate() {
+            if i < before + group.hits.len() {
+                return i + headings + 1;
+            }
+            before += group.hits.len();
+        }
+        i
+    }
+
     /// The permissions chip: Claude's and OpenCode's mode; Droid's autonomy, after
     /// "Spec" when it plans first. True when the agent may act without asking at all.
     pub(super) fn permissions_label(&self, cx: &App) -> Option<(String, bool)> {
@@ -384,7 +519,21 @@ impl Shell {
             MenuTarget::Setup => {
                 let agent = self.menu_agent();
                 let current = self.composer_agent();
-                let mut keys = choices(agent, Setting::Model);
+                let mut keys = if self.setup_searching() {
+                    self.setup_found
+                        .rows()
+                        .map(|(agent, hit)| {
+                            MenuKey::Choice(
+                                agent,
+                                Setting::Model,
+                                hit.option.id.clone(),
+                                hit.option.disabled.is_none(),
+                            )
+                        })
+                        .collect()
+                } else {
+                    choices(agent, Setting::Model)
+                };
                 if self.effort_levels(agent, cx).is_some() {
                     keys.push(MenuKey::Effort(agent));
                 }
@@ -652,6 +801,22 @@ impl Shell {
             self.menu.as_ref().map(|m| m.target),
             Some(MenuTarget::Setup)
         );
+        let searching = setup && self.setup_searching();
+        // The search field has the focus: a space is typed, and with text
+        // in it these move its caret.
+        if (setup && key == "space")
+            || (searching && matches!(key, "left" | "right" | "home" | "end"))
+        {
+            return false;
+        }
+        if key == "escape" {
+            // Esc empties the search first, and closes the menu after.
+            if searching {
+                self.clear_setup_search(cx);
+                cx.notify();
+            }
+            return searching;
+        }
         let usable = |k: &MenuKey| !matches!(k, MenuKey::Choice(_, _, _, false));
         let step = |from: Option<usize>, down: bool| -> Option<usize> {
             let n = keys.len();
@@ -725,6 +890,11 @@ impl Shell {
                 Some(MenuKey::Choice(_, crate::agent::Setting::Model, ..))
             )
         {
+            let i = if searching {
+                self.setup_found_item(i)
+            } else {
+                i
+            };
             self.menu_scroll.scroll_to_item(i);
         }
         cx.notify();
@@ -1000,7 +1170,12 @@ impl Shell {
                 .and_then(|i| keys.get(i))
                 .is_some_and(|k| same_action(k, key))
         };
-        let models = self.choice_rows(shown, Setting::Model, false, 0, cx);
+        let searching = self.setup_searching();
+        let models = if searching {
+            self.found_rows(cx)
+        } else {
+            self.choice_rows(shown, Setting::Model, false, 0, cx)
+        };
         let n_models = models.len();
         let effort = self.effort_levels(shown, cx);
         let fast = self
@@ -1018,11 +1193,12 @@ impl Shell {
             .items_center()
             .justify_between()
             .pr(crate::ui::sp(8.))
-            .child(ui::menu_heading(&t!(
-                "menu-model-heading",
-                agent = shown.label()
-            )))
-            .when(shown != current, |d| {
+            .child(ui::menu_heading(&if searching {
+                t!("menu-setup-results")
+            } else {
+                t!("menu-model-heading", agent = shown.label())
+            }))
+            .when(shown != current && !searching, |d| {
                 d.child(
                     div()
                         .pt(crate::ui::sp(3.))
@@ -1038,7 +1214,15 @@ impl Shell {
                 .py(crate::ui::sp(6.))
                 .ty(Type::Caption)
                 .text_color(theme::text_subtle())
-                .child(t!("menu-model-empty", agent = shown.label()))
+                .child(if searching {
+                    t!(
+                        "menu-setup-no-match",
+                        query = &self.setup_query,
+                        count = self.setup_found.searched
+                    )
+                } else {
+                    t!("menu-model-empty", agent = shown.label())
+                })
         } else {
             // In a short window the list gives way first: it scrolls anyway.
             div().flex().flex_col().min_h(px(0.)).child(
@@ -1055,8 +1239,16 @@ impl Shell {
             )
         };
         let shown_ix = agents.iter().position(|a| *a == shown).unwrap_or(0);
-        // Paged to, the list comes in from the side its agent is on.
+        // Paged to, the list comes in from the side its agent is on. It
+        // fades once when it turns into results or back; a keystroke in a
+        // search moves nothing.
         let models = match self.menu_paged {
+            None => ui::motion::fade_in(
+                models,
+                ("setup-list", usize::from(searching)),
+                ui::motion::FAST,
+            )
+            .into_any_element(),
             Some(side) => ui::motion::enter_from_side(
                 models,
                 ("setup-models", shown_ix),
@@ -1065,8 +1257,36 @@ impl Shell {
                 ui::motion::FAST,
             )
             .into_any_element(),
-            None => models.into_any_element(),
         };
+        let search = self.setup_search.as_ref().map(|(input, _)| {
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(crate::ui::sp(8.))
+                .h(px(ui::INPUT_H))
+                .mb(crate::ui::sp(4.))
+                .px(crate::ui::sp(8.))
+                .rounded(ui::menu_row_radius())
+                .border_1()
+                .border_color(theme::border())
+                .bg(theme::background())
+                .ty(Type::Body)
+                .child(icon("search01", 14.).text_color(theme::text_subtle()))
+                .child(input.clone())
+                // With nothing typed there is no caret to move: the field
+                // would take ← and → for it, so they page the agents here.
+                .capture_action(cx.listener(|this, _: &crate::input::Left, window, cx| {
+                    if !this.setup_searching() && this.menu_key("left", window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+                .capture_action(cx.listener(|this, _: &crate::input::Right, window, cx| {
+                    if !this.setup_searching() && this.menu_key("right", window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+        });
 
         let effort_row = effort.map(|(now, options)| {
             self.render_effort_row(shown, &now, options, on(&MenuKey::Effort(shown)), cx)
@@ -1437,7 +1657,12 @@ impl Shell {
                         })
                         .tooltip(ui::tip_text(tip))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.menu_agent() != agent {
+                            // From a search it goes back to this agent's models.
+                            let searching = this.setup_searching();
+                            if searching {
+                                this.clear_setup_search(cx);
+                            }
+                            if searching || this.menu_agent() != agent {
                                 this.page_setup(agent);
                                 cx.notify();
                             }
@@ -1469,6 +1694,7 @@ impl Shell {
         ui::menu_panel("setup-menu", SETUP_MENU_W)
             .min_h_0()
             .overflow_y_scroll()
+            .children(search)
             .child(heading)
             .child(models)
             .child(ui::menu_divider())
@@ -1490,6 +1716,108 @@ impl Shell {
             .when_some(agent_strip, |d, strip| {
                 d.child(ui::menu_divider()).child(strip)
             })
+    }
+
+    /// What the search found as rows: each agent's name, then its models
+    /// with the typed letters in semibold. The row the keys are on says what
+    /// picking it does when it is another agent's.
+    fn found_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        use crate::agent::Setting;
+        let current = self.composer_agent();
+        let in_use = self
+            .agent_choices(current, Setting::Model, cx)
+            .map(|(id, _)| id);
+        let in_session = self.composer_in_session();
+        let strong = gpui::HighlightStyle {
+            font_weight: Some(gpui::FontWeight::SEMIBOLD),
+            color: Some(theme::content()),
+            ..Default::default()
+        };
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let mut i = 0;
+        for group in &self.setup_found.groups {
+            let agent = group.agent;
+            rows.push(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(crate::ui::sp(6.))
+                    .px(crate::ui::sp(8.))
+                    .pt(crate::ui::sp(6.))
+                    .pb(crate::ui::sp(2.))
+                    .ty(Type::Caption)
+                    .text_color(theme::text_subtle())
+                    .child(agent.icon(13.))
+                    .child(agent.label())
+                    .when(group.hits.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_color(theme::text_faint())
+                                .child(t!("menu-model-empty", agent = agent.label())),
+                        )
+                    })
+                    .into_any_element(),
+            );
+            for hit in &group.hits {
+                let o = &hit.option;
+                let enabled = o.disabled.is_none();
+                let key = MenuKey::Choice(agent, Setting::Model, o.id.clone(), enabled);
+                let focused = self.menu_focus(i);
+                let note = if let Some(why) = &o.disabled {
+                    Some(why.clone())
+                } else if focused && agent != current {
+                    Some(if in_session {
+                        t!("menu-setup-continues", agent = agent.label()).to_string()
+                    } else {
+                        t!("menu-setup-uses", agent = agent.label()).to_string()
+                    })
+                } else {
+                    o.detail.clone()
+                };
+                let marks: Vec<_> = hit.marks.iter().map(|r| (r.clone(), strong)).collect();
+                rows.push(
+                    ui::choice_row(
+                        ("found", i),
+                        format!("{} · {}", o.name, agent.label()),
+                        agent == current && in_use.as_deref() == Some(o.id.as_str()),
+                    )
+                    .flex_none()
+                    .when(focused, |d| d.bg(theme::fill_hover()))
+                    .when(!enabled, |d| d.opacity(0.45).cursor_default())
+                    .when_some(note.clone(), |d, text| d.aria_description(text))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(gpui::StyledText::new(o.name.clone()).with_highlights(marks)),
+                    )
+                    .when_some(note, |d, note| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .max_w(px(160.))
+                                .truncate()
+                                .ty(Type::Caption)
+                                .text_color(theme::text_subtle())
+                                .child(note),
+                        )
+                    })
+                    .when(enabled, |d| {
+                        // action: none, a setting, as Enter on the row does
+                        d.on_click(cx.listener(move |this, _, window, cx| {
+                            this.menu_run(key.clone(), window, cx)
+                        }))
+                    })
+                    .into_any_element(),
+                );
+                i += 1;
+            }
+        }
+        rows
     }
 
     /// The reasoning level as a slider with a stop per level, in the agent's

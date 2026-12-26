@@ -734,6 +734,11 @@ pub struct Shell {
     menu_paged: Option<ui::motion::Side>,
     /// The setup menu's fills, each on its way to what is picked.
     setup_glides: RefCell<menus::SetupGlides>,
+    /// The setup menu's search field, made when the menu first opens.
+    setup_search: Option<(Entity<TextInput>, Subscription)>,
+    /// What is typed in it, trimmed, and the models it finds.
+    setup_query: String,
+    setup_found: crate::agent::model_search::Results,
     /// The alert level (`limits::level`) each plan window last notified at.
     limit_alerts: std::collections::HashMap<String, u8>,
     /// The first limit check only notes the levels; later ones notify.
@@ -1289,6 +1294,9 @@ impl Shell {
             level_hover: None,
             menu_paged: None,
             setup_glides: RefCell::default(),
+            setup_search: None,
+            setup_query: String::new(),
+            setup_found: Default::default(),
             limit_alerts: std::collections::HashMap::new(),
             limits_seen: false,
             island: None,
@@ -5127,6 +5135,7 @@ impl Modal {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sync_inbox_seen();
+        self.release_setup_search(window, cx);
         self.sync_families();
         self.sync_widgets();
         self.prune_needs_dismissed(cx);
