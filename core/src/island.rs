@@ -1164,6 +1164,8 @@ fn keep_place(place: Option<crate::settings::IslandPlace>) {
 pub enum MenuPick {
     /// The app in front, started if it isn't running.
     Open,
+    /// The app in front with its Inbox open, which keeps every notice.
+    Inbox,
     /// When the island shows from now on.
     Show(Show),
     /// Back to the top center of the main screen.
@@ -1180,7 +1182,7 @@ impl MenuPick {
             Show::Attention => Show::Always,
             _ => Show::Attention,
         };
-        let mut all = vec![MenuPick::Open, MenuPick::Show(other)];
+        let mut all = vec![MenuPick::Open, MenuPick::Inbox, MenuPick::Show(other)];
         if moved {
             all.push(MenuPick::Recenter);
         }
@@ -1191,6 +1193,7 @@ impl MenuPick {
     fn label(self) -> SharedString {
         match self {
             MenuPick::Open => crate::t!("island-menu-open"),
+            MenuPick::Inbox => crate::t!("island-menu-inbox"),
             MenuPick::Show(Show::Attention) => crate::t!("island-menu-hide"),
             MenuPick::Show(Show::Always) => crate::t!("island-menu-always"),
             MenuPick::Recenter => crate::t!("island-menu-recenter"),
@@ -1202,6 +1205,7 @@ impl MenuPick {
     fn icon(self) -> &'static str {
         match self {
             MenuPick::Open => "icons/app-window.svg",
+            MenuPick::Inbox => "icons/inbox.svg",
             MenuPick::Show(Show::Attention) => "icons/view-off.svg",
             MenuPick::Show(Show::Always) => "icons/view.svg",
             MenuPick::Recenter => "icons/arrow-up02.svg",
@@ -4518,8 +4522,8 @@ mod tests {
         ] {
             assert!(!MenuPick::all(show, false).contains(&MenuPick::Recenter));
             let picks = MenuPick::all(show, true);
-            assert_eq!(picks[1], MenuPick::Show(other));
-            assert_eq!(picks[4], MenuPick::Show(Show::Off));
+            assert_eq!(picks[2], MenuPick::Show(other));
+            assert_eq!(picks[5], MenuPick::Show(Show::Off));
             // It has to fit in the island's window.
             let (w, h) = View::Menu(picks.len()).size(Edge::Flat);
             assert!(w <= WIN_W && h <= WIN_H);

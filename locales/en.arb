@@ -23612,6 +23612,10 @@
   "@island-menu-open": {
     "description": "Dynamic Island › right-click menu (Windows): brings Arakun's window to the front, or starts it."
   },
+  "island-menu-inbox": "Latest notices",
+  "@island-menu-inbox": {
+    "description": "Dynamic Island › right-click menu (Windows): brings Arakun to the front with its Inbox open, which keeps every notice."
+  },
   "island-menu-hide": "Hide until something needs you",
   "@island-menu-hide": {
     "description": "Dynamic Island › right-click menu (Windows): the island hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
