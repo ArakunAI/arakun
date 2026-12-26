@@ -185,7 +185,10 @@ The phone page, iOS and Android all use one model:
   (today, yesterday, this week, then its month). What needs you or works is a card
   that names its project and branch and shows the lines it added and removed; a
   finished session is one line with its project, branch and age. What ended more than
-  a week ago is behind "Show older". On iOS and Android,
+  a week ago is behind "Show older". A row of filters under the search stays in place:
+  the project, then All, Needs you, Working and Done with how many each lists. The app
+  keeps the picks for each computer. Needs you is never narrowed by project, and a
+  search looks through everything and says how many it found. On iOS and Android,
   pulling the list down asks the computer for it again. A session archived on the
   computer is left out, here and on the watch and the widgets: a button at the end of
   the list shows the archived ones, and a search finds them.
@@ -203,9 +206,9 @@ The phone page, iOS and Android all use one model:
 From 900 points wide (a browser on a laptop, a tablet held sideways) the list is a
 sidebar, with the screen next to it:
 
-- **The sidebar** has the computer's name, New session, the search, every session, and
-  Plan limits, Settings and the account at the bottom. Its groups are Needs you, Working
-  and Done. The list shows in one place only, never in the pane as well.
+- **The sidebar** has the computer's name, New session, the search, the project
+  filter, every session, and Plan limits, Settings and the account at the bottom. Its
+  groups are Needs you, Working and Done. The list shows in one place only, never in the pane as well.
 - **With no session open**, the pane is a new session's message box. On the way in, the
   first session that needs you opens instead.
 - **The changes** of a session open next to it from 1280 points, and stay open from one

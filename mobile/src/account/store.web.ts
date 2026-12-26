@@ -48,6 +48,28 @@ export const pickedComputerStore: SessionStore = {
   },
 };
 
+/** How each computer's session list is narrowed (src/lib/listPrefs.ts). */
+export const LIST_KEY = "arakun.list";
+
+export const listPrefsStore: SessionStore = {
+  async load() {
+    try {
+      return localStorage.getItem(LIST_KEY);
+    } catch {
+      return null;
+    }
+  },
+  async save(value) {
+    try {
+      if (value === null) localStorage.removeItem(LIST_KEY);
+      else localStorage.setItem(LIST_KEY, value);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+
 // The page's notices come through its service worker, with keys the browser keeps.
 export const pushKeysStore: SessionStore = {
   async load() {

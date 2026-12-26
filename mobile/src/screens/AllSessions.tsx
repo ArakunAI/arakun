@@ -16,13 +16,15 @@ import { holdLink, peekLink, poolVersion, releaseLink, subscribePool } from "../
 import { useAccountCall } from "../account/useAccountCall";
 import type { Link } from "../lib/link";
 import type { InboxSession, LinkState } from "../lib/model";
-import { connecting, shown, stateGroups, type StateGroup } from "../lib/sessions";
+import type { Show } from "../lib/listPrefs";
+import { connecting, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Empty, Failed, Loading, Text } from "../ui";
 import { askComputers, seen } from "./Computers";
 import { PageHead } from "./PageHead";
 import { SearchField } from "./SearchField";
+import { ListFilters } from "./ListFilters";
 import { DoneRow, GroupHead, RowGap, SessionRow } from "./SessionList";
 
 /** A computer of the account, with its link's state when one is up. */
@@ -96,6 +98,9 @@ export function AllSessions() {
   const { places, links } = usePlaces(list);
   const [query, setQuery] = useState("");
   const [allDone, setAllDone] = useState(false);
+  // Which computer, and which sessions of it: for this visit only.
+  const [scope, setScope] = useState("");
+  const [show, setShow] = useState<Show>("all");
 
   // Its computer becomes the one picked, so the session screen and Back find it.
   const open = (computer: Computer, id: string) => {
@@ -107,10 +112,14 @@ export function AllSessions() {
   };
 
   const searching = !!query.trim();
-  const { sections, older, notes } = useMemo(() => {
+  const { sections, older, notes, filters } = useMemo(() => {
     const { rows, notes } = allRows(places, query);
-    return { ...named(stateGroups(rows, (r) => r.s, { all: searching || allDone })), notes };
-  }, [places, query, searching, allDone]);
+    const filters = narrow(rows, (r) => ({ name: r.computer.name, s: r.s }), scope, show);
+    // A search looks through every computer, whatever the filters say.
+    const groups = stateGroups(searching ? rows : filters.rows, (r) => r.s, { all: searching || allDone });
+    return { ...named(groups), notes: filters.scope || show !== "all" ? [] : notes, filters };
+  }, [places, query, searching, allDone, scope, show]);
+  const narrowed = show !== "all" || filters.scope ? noneLine(show, show === "needs" ? "" : filters.scope) : "";
 
   let empty;
   if (answer.k === "loading") empty = <Loading what="Reading your computers" />;
@@ -118,12 +127,29 @@ export function AllSessions() {
   else if (answer.k === "blocked") empty = <Failed title="This account can't use the relay" why={answer.why} />;
   else if (!places.length) empty = <Empty title="No computers yet" hint="Sign in to Arakun on your computer. Signed in already? Turn on its Phone tab." icon="computer" />;
   else if (searching) empty = <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;
+  else if (narrowed)
+    empty = (
+      <Empty
+        icon="filter"
+        title={narrowed}
+        action={{
+          label: "Clear filters",
+          onPress: () => {
+            setScope("");
+            setShow("all");
+          },
+        }}
+      />
+    );
 
   const mutedOn = (r: Found) => (links.get(r.computer.label)?.getState().me?.muted ?? []).includes(r.s.id);
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
       <PageHead title="All computers" />
       {list?.length ? <SearchField value={query} onChange={setQuery} /> : null}
+      {!searching && (filters.counts.all || narrowed) ? (
+        <ListFilters title="Computers" every="All computers" scopes={filters.scopes} scope={filters.scope} onScope={setScope} states={{ show, counts: filters.counts, onShow: setShow }} />
+      ) : null}
       {/* Draws only the rows near the screen: several computers can hold hundreds. */}
       <SectionList
         sections={sections}

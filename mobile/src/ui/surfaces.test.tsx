@@ -173,6 +173,15 @@ describe("Row as a setting", () => {
 });
 
 describe("Chip", () => {
+  it("is a radio button when it is one of a row of choices, and says whether it is picked", async () => {
+    const onPress = jest.fn();
+    await render(<Chip name="Show" label="Working" detail="3" selected={false} onPress={onPress} />);
+    const chip = screen.getByRole("radio", { name: "Working · 3" });
+    expect(chip.props.accessibilityState).toEqual({ checked: false });
+    await fireEvent.press(chip);
+    expect(onPress).toHaveBeenCalled();
+  });
+
   it("is a button named by what it sets and its value, and says whether its choices show", async () => {
     const onPress = jest.fn();
     await render(<Chip name="Agent" label="Claude Code" detail="Sonnet" open onPress={onPress} />);

@@ -15,12 +15,14 @@ import { LinkContext, useLink } from "../lib/link";
 import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { agentName } from "../lib/places";
-import { asksLine, inboxGroups, shown } from "../lib/sessions";
+import { setListPrefs, useListPrefs } from "../lib/listPrefs";
+import { asksLine, inboxGroups, listed, narrow, needsYou, shown } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState, type PressState } from "../ui";
 import { ComputerSwitcher } from "./AccountSheet";
 import { moveFocus } from "./keys";
+import { ListFilters } from "./ListFilters";
 import { SIDEBAR_WIDTH } from "./pane";
 import { SearchField } from "./SearchField";
 import { Counts } from "./session/Entry";
@@ -210,8 +212,13 @@ export function Sidebar() {
   const open = /^\/s\/([^/]+)$/.exec(path)?.[1];
   const openId = open ? decodeURIComponent(open) : "";
 
+  const host = useLink((s) => s.host);
+  const project = useListPrefs(host).project;
+  const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), project), [inbox, project]);
   const { sections, older } = useMemo(() => {
-    const { needs, working, recent, older } = inboxGroups(shown(inbox, query));
+    // A search looks through every project. Without one, what needs you shows whatever project is picked: nothing here says a hidden one waits.
+    const rows = searching ? shown(inbox, query) : filters.scope ? listed(inbox).filter((s) => needsYou(s) || s.project === filters.scope) : filters.rows;
+    const { needs, working, recent, older } = inboxGroups(rows);
     return {
       // What a search finds always shows, however old.
       sections: [
@@ -221,7 +228,7 @@ export function Sidebar() {
       ].filter((g) => g.data.length),
       older: searching ? 0 : older.length,
     };
-  }, [inbox, query, searching, unfolded]);
+  }, [inbox, query, searching, unfolded, filters]);
 
   const onOpen = (id: string) => {
     if (link) openSession(link, id);
@@ -245,6 +252,7 @@ export function Sidebar() {
         <Computer />
         <Button label="New session" icon="add01" kind="outline" small={fine} disabled={!canStart} onPress={() => router.navigate("/new")} />
         <SearchField bar value={query} onChange={setQuery} onDown={() => moveFocus(rows.current, 1)} />
+        {searching ? null : <ListFilters bar title="Projects" every="All projects" scopes={filters.scopes} scope={filters.scope} onScope={(name) => setListPrefs(host, { project: name || undefined })} />}
       </View>
       <View
         ref={rows}

@@ -3,6 +3,7 @@ import { Text } from "react-native";
 
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
+import { resetListPrefs } from "../lib/listPrefs";
 import { heldLink, type HeldLink } from "./demo";
 import { SideContext } from "./pane";
 import { Sidebar } from "./Sidebar";
@@ -39,6 +40,8 @@ async function show(link: HeldLink, initialUrl = "/") {
 
 const headers = () => screen.getAllByRole("header").map((h) => h.props.children);
 
+beforeEach(resetListPrefs);
+
 describe("the sidebar", () => {
   it("groups what needs you, what works and what is done", async () => {
     await show(heldLink({ inbox, host: "mbp", connected: true }));
@@ -46,6 +49,18 @@ describe("the sidebar", () => {
     expect(screen.getByRole("button", { name: /^t-c, Needs you, Run: rm x/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^t-d, Failed · Claude Code · web/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^t-e, Done/ })).toBeTruthy();
+  });
+
+  it("narrows to a project, and still shows what needs you in another", async () => {
+    const rows = [row("a", "working"), row("b", "idle", { project: "api" }), row("c", "needs_input"), row("f", "idle", { settled: true })] as LinkState["inbox"];
+    await show(heldLink({ inbox: rows, host: "mbp", connected: true }));
+    // An archived session is in no list.
+    expect(screen.queryByRole("button", { name: /^t-f,/ })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Projects, All projects" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^api, 1/ }));
+    expect(screen.queryByRole("button", { name: /^t-a,/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^t-b,/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^t-c,/ })).toBeTruthy();
   });
 
   it("says where a session runs and what it changed", async () => {

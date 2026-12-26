@@ -4,8 +4,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { AccountClient } from "./client";
 import { AccountSession } from "./session";
+import { loadListPrefs } from "../lib/listPrefs";
 import { loadPicked } from "./picked";
-import { pickedComputerStore, secureSessionStore } from "./store";
+import { listPrefsStore, pickedComputerStore, secureSessionStore } from "./store";
 import { findWay, retryWay, type Way } from "./way";
 
 export interface Account {
@@ -33,7 +34,7 @@ export function useAccount(): Account {
 
 // The computer picked last is read with the session, so the first screen already knows both.
 const openDefault = async () => {
-  const [session] = await Promise.all([AccountSession.open(new AccountClient(), secureSessionStore), loadPicked(pickedComputerStore)]);
+  const [session] = await Promise.all([AccountSession.open(new AccountClient(), secureSessionStore), loadPicked(pickedComputerStore), loadListPrefs(listPrefsStore)]);
   return session;
 };
 
