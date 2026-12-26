@@ -83,10 +83,11 @@ Seen while every screen was open:
 
 - **All computers** draws every row at once, by computer only. It gets this list, with
   a computer chip.
-- **A session's header** cuts the agent off. The place gets the line; the agent is in
-  the settings sheet, with the model.
-- **Plan limits** marks Claude Code and Codex with the same letter. It uses the agents'
-  marks from `public/`.
+- **A session's header** cuts the agent off. The line under the title may take two
+  lines.
+- **Plan limits** marks Claude Code and Codex with the same letter. Each agent gets two
+  letters: "CC" and "Co". The marks in `public/` are files a browser loads; iOS and
+  Android have no drawing of them.
 - **New session** shows a bare "1h" under a project. It becomes "Last session 1h ago",
   and the list has a search box from eight projects on.
 - **From a session**, holding Back lists what needs you and what is pinned.

@@ -1,6 +1,7 @@
 // Plan limits: how much of each agent's plan the computer reads as used, a
 // card per agent and a bar per window, as the phone page's Usage screen
 // (phone/src/routes/usage.tsx) has them.
+import { agentMark } from "../lib/places";
 import { useContext, useEffect } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -44,7 +45,7 @@ function barColor(theme: Theme, pct: number): string {
   return tone === "full" ? theme.color.error : tone === "high" ? theme.color.attention : theme.color.textMuted;
 }
 
-/** The agent's initial: a computer newer than this app may send one it does not know. */
+/** Two letters for the agent: a computer newer than this app may send one it has no drawing for, and one letter made Claude Code and Codex the same. */
 function Mark({ a }: { a: AgentUsage }) {
   const theme = useTheme();
   return (
@@ -53,7 +54,7 @@ function Mark({ a }: { a: AgentUsage }) {
       style={[styles.mark, { width: theme.space.xl, height: theme.space.xl, borderRadius: theme.radius.sm, backgroundColor: theme.color.fillSelected }]}
     >
       <Text variant="caption" tone="textMuted">
-        {(a.name || a.agent).charAt(0).toUpperCase()}
+        {agentMark(a.name || a.agent)}
       </Text>
     </View>
   );

@@ -13,14 +13,16 @@ import { keepDraft, loadDraft } from "../../lib/drafts";
 import type { SessionStatus } from "../../lib/format";
 import { LinkContext, useLink, type Link } from "../../lib/link";
 import type { ClientMessage, Session } from "../../lib/model";
+import { useListPrefs } from "../../lib/listPrefs";
 import { setMuted, useCanMute, useMuted } from "../../lib/mute";
 import { offlineLine, offlineSince } from "../../lib/offline";
 import { agentName } from "../../lib/places";
+import { listed, needsYou } from "../../lib/sessions";
 import { sendShot, type Shot } from "../../lib/shots";
 import { openSession } from "../../lib/start";
 import { useOnScreen } from "../../push/onScreen";
 import { useTheme } from "../../theme";
-import { Empty, feel, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
+import { Empty, feel, Group, IconButton, Loading, OfflineBanner, Row, Sheet, Status, Text, toast, type SessionState } from "../../ui";
 import { usePaneGutter, useSide } from "../pane";
 import { Asks } from "./Asks";
 import { PANEL_WIDTH } from "./ChangesPanel";
@@ -183,6 +185,22 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const transcript = useRef<TranscriptHandle>(null);
   const send = useCallback((m: ClientMessage) => link.send(m), [link]);
   const completions = useCompletions(link, row?.place, connected);
+  // Where holding Back leads: the other sessions that need you, then the pinned ones.
+  const router = useRouter();
+  const host = useLink((st) => st.host);
+  const inbox = useLink((st) => st.inbox);
+  const pins = useListPrefs(host).pins;
+  const others = useMemo(() => {
+    const rest = listed(inbox).filter((r) => r.id !== s.id);
+    return [...rest.filter(needsYou), ...rest.filter((r) => !needsYou(r) && pins?.includes(r.id))];
+  }, [inbox, pins, s.id]);
+  const [jumping, setJumping] = useState(false);
+  const jump = (id: string) => {
+    setJumping(false);
+    openSession(link, id);
+    // In place of this one: Back still goes to the list.
+    router.replace({ pathname: "/s/[session]", params: { session: id } });
+  };
 
   const setDraft = (text: string) => {
     setDraftState(text);
@@ -345,7 +363,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
             },
           ]}
         >
-          {side ? null : <IconButton icon="arrow-left01" label="Back" onPress={back} />}
+          {side ? null : (
+            <IconButton icon="arrow-left01" label="Back" onPress={back} onLongPress={others.length ? () => setJumping(true) : undefined} holdLabel="Go to another session" />
+          )}
           <View style={[styles.grow, { gap: theme.space.xxs }]}>
             <Text variant="headline" accessibilityRole="header" numberOfLines={1}>
               {title || "New session"}
@@ -356,7 +376,8 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
                 <Status state={STATE[status] ?? "done"} />
               </View>
               {sub ? (
-                <Text variant="callout" tone="textFaint" numberOfLines={1} style={styles.grow}>
+                // Two lines: one cut the agent off after a long branch.
+                <Text variant="callout" tone="textFaint" numberOfLines={2} style={styles.grow}>
                   {sub}
                 </Text>
               ) : null}
@@ -395,6 +416,20 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
         </View>
       </KeyboardAvoidingView>
       {opens.beside}
+      <Sheet open={jumping} title="Go to" onClose={() => setJumping(false)}>
+        {jumping ? (
+          <Group>
+            {others.map((r) => (
+              <Row
+                key={r.id}
+                title={r.title || "Untitled session"}
+                detail={[needsYou(r) ? "Needs you" : "Pinned", r.project].filter(Boolean).join(" · ")}
+                onPress={() => jump(r.id)}
+              />
+            ))}
+          </Group>
+        ) : null}
+      </Sheet>
       <CutsSheets open={cuts} setOpen={setCuts} />
       {opens.layer}
     </SafeAreaView>

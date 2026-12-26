@@ -7,8 +7,9 @@ import { act, fireEvent, renderRouter, screen } from "expo-router/testing-librar
 import { Text } from "react-native";
 
 import { LinkContext } from "../../lib/link";
-import type { Session } from "../../lib/model";
+import type { LinkState, Session } from "../../lib/model";
 import { lastToast, LOADING_DELAY_MS } from "../../ui";
+import { resetListPrefs, setPinned } from "../../lib/listPrefs";
 import { heldLink, type HeldLink } from "../demo";
 import { GONE_AFTER_MS, SessionScreen } from "./SessionScreen";
 import { STOP_WINDOW } from "./StopRow";
@@ -41,6 +42,7 @@ const session = (over: Partial<Session> = {}): Session => ({
 
 const g = globalThis as { RELAY?: unknown };
 beforeEach(() => {
+  resetListPrefs();
   localStorage.clear();
   // As relay.js keeps a key as it is on the computer's own server.
   g.RELAY = { scoped: (key: string) => key };
@@ -146,6 +148,27 @@ describe("the session screen", () => {
     await show(link);
     await tick();
     expect(opens(link)).toEqual([]);
+  });
+
+  it("goes straight to a session that needs you, or a pinned one, when Back is held", async () => {
+    const inbox = [
+      { id: "a", title: "This one", status: "working" },
+      { id: "n", title: "Waits", status: "needs_input", project: "web" },
+      { id: "p", title: "Kept", status: "idle" },
+      { id: "x", title: "Other", status: "idle" },
+    ] as LinkState["inbox"];
+    setPinned("mbp", "p", true);
+    const link = heldLink({ session: session(), inbox, host: "mbp" });
+    const app = await show(link);
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back.props.accessibilityActions).toEqual([{ name: "longpress", label: "Go to another session" }]);
+    await fireEvent(back, "longPress");
+    expect(screen.getByRole("button", { name: "Kept, Pinned" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Other/ })).toBeNull();
+    await press("Waits, Needs you · web");
+    await tick();
+    expect(app.getPathname()).toBe("/s/n");
+    expect(opens(link).at(-1)).toEqual({ type: "open", session: "n" });
   });
 
   it("closes the session on the way out", async () => {

@@ -74,8 +74,10 @@ describe("plan limits", () => {
     expect(screen.getAllByTestId("usage-card")).toHaveLength(5);
     for (const name of ["Claude Code", "Codex", "OpenCode Go", "Devin", "Someday Agent", "Hourly"]) screen.getByText(name);
     expect(screen.getByText("32% · resets in 10m")).toBeTruthy();
-    // An agent this app has no mark for gets its initial.
-    expect(screen.getByTestId("mark-someday")).toHaveTextContent("S");
+    // Two letters each, so Claude Code and Codex differ; an agent this app does not know gets its own.
+    expect(screen.getByTestId("mark-someday")).toHaveTextContent("SA");
+    expect(screen.getByTestId("mark-claude")).toHaveTextContent("CC");
+    expect(screen.getByTestId("mark-codex")).toHaveTextContent("Co");
     // Near and at the limit the bar takes a status color, whatever the agent.
     expect(screen.getByTestId("fill-high")).toBeTruthy();
     expect(screen.getByTestId("fill-full")).toBeTruthy();

@@ -13,9 +13,11 @@ export interface SearchFieldProps {
   bar?: boolean;
   /** ↓ in the box: into the list under it. */
   onDown?: () => void;
+  /** What it searches, where that is not sessions: "Search projects". */
+  label?: string;
 }
 
-export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) {
+export function SearchField({ value, onChange, bar, onDown, label = "Search sessions" }: SearchFieldProps) {
   const theme = useTheme();
   const fine = useFinePointer();
   const box = useRef<TextInputInstance>(null);
@@ -39,9 +41,9 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
       <Icon name="search01" tone="textFaint" />
       <TextInput
         ref={box}
-        accessibilityLabel="Search sessions"
+        accessibilityLabel={label}
         role="searchbox"
-        placeholder="Search sessions"
+        placeholder={label}
         placeholderTextColor={theme.color.textFaint}
         value={value}
         onFocus={() => setWriting(true)}
@@ -59,7 +61,8 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
         clearButtonMode="while-editing"
         style={[bar ? textStyles.callout : textStyles.body, styles.grow, { outlineWidth: 0, color: theme.color.text }]}
       />
-      {bar ? <Shortcut box={box} shown={fine && !value} /> : null}
+      {/* The key goes to the sessions' box, which is the one always there. */}
+      {bar && label === "Search sessions" ? <Shortcut box={box} shown={fine && !value} /> : null}
     </View>
   );
 }

@@ -7,8 +7,10 @@ import { Text } from "react-native";
 
 import { LinkContext } from "../lib/link";
 import type { OptionsMessage, Place } from "../lib/model";
+import { agentMark, projectLine } from "../lib/places";
 import { heldLink, type HeldLink } from "./demo";
 import { NewSession } from "./NewSession";
+import { SEARCH_FROM } from "./PlusButton";
 import { SessionList } from "./SessionList";
 import { testAccount } from "./test-account";
 
@@ -178,6 +180,27 @@ describe("new session", () => {
 });
 
 describe("the + over the list", () => {
+  it("says what runs in a project, or when its last session was", () => {
+    const at = 1_765_900_000;
+    expect(projectLine({ working: 2, updated: at, places: [places[0]] }, at)).toBe("2 working");
+    expect(projectLine({ working: 0, updated: at - 3600, places: [places[0], places[0]] }, at)).toBe("Last session 1h ago · 2 branches");
+    expect(projectLine({ working: 0, updated: at - 5, places: [places[0]] }, at)).toBe("Last session just now");
+    expect(projectLine({ working: 0, updated: 0, places: [places[0]] }, at)).toBe("No sessions yet");
+    expect(agentMark("Claude Code")).toBe("CC");
+    expect(agentMark("Codex")).toBe("Co");
+  });
+
+  it("has a box to find a project in once there are many", async () => {
+    const many = Array.from({ length: SEARCH_FROM }, (_, i) => ({ path: `/w/p${i}`, project: `p${i}`, env: `p${i}`, agent: "claude" }));
+    await show(heldLink({ places: many }));
+    await press("New session");
+    await fireEvent.changeText(screen.getByLabelText("Search projects"), "p3");
+    expect(screen.getByRole("button", { name: /^p3,/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^p4,/ })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Search projects"), "nothing");
+    expect(screen.getByText("No projects match “nothing”")).toBeTruthy();
+  });
+
   it("asks which project, then starts there from the quick sheet", async () => {
     const link = heldLink({ places });
     await show(link);
