@@ -716,7 +716,7 @@ pub struct Shell {
     menu_cursor: Option<usize>,
     /// The reasoning level under the pointer, by its id: the meter shows it
     /// lit as a preview, and its name, until the pointer leaves.
-    effort_hover: Option<String>,
+
     /// The model list's scroll, kept on the row the keys are on.
     menu_scroll: ScrollHandle,
     /// The focus under the pointer in the setup menu: its line says what it
@@ -1273,7 +1273,6 @@ impl Shell {
             menu_agent: None,
             coach: composer::Coach::default(),
             menu_cursor: None,
-            effort_hover: None,
             menu_scroll: ScrollHandle::new(),
             focus_hover: None,
             level_hover: None,

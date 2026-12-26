@@ -72,7 +72,7 @@ src/shell/git_actions.rs 3
 src/shell/home.rs 9
 src/shell/home_work.rs 3
 src/shell/inbox.rs 1
-src/shell/menus.rs 8
+src/shell/menus.rs 5
 src/shell/new_dialog.rs 1
 src/shell/notes.rs 2
 src/shell/onboarding.rs 4

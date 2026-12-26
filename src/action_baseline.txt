@@ -93,7 +93,7 @@ src/shell/drag.rs 2
 src/shell/git_actions.rs 19
 src/shell/home.rs 6
 src/shell/inbox.rs 4
-src/shell/menus.rs 47
+src/shell/menus.rs 45
 src/shell/new_dialog.rs 3
 src/shell/next_step.rs 1
 src/shell/notes.rs 1

@@ -5,8 +5,8 @@ use crate::t;
 use crate::ui::Type;
 
 /// The setup menu: one column, wide enough for seven agents in its strip
-/// and for five permission levels side by side.
-const SETUP_MENU_W: f32 = 360.;
+/// and for five focuses with their icons side by side.
+const SETUP_MENU_W: f32 = 380.;
 /// Claude offers some twenty models; past this many rows the list scrolls.
 const SETUP_LIST_ROWS: usize = 7;
 /// The room inside a track of the menu: the menu less its own padding, the
@@ -42,6 +42,9 @@ enum Levels {
     Segments(usize),
     /// One row each, where the names are too many or too long for a track.
     Rows,
+    /// Stops on a slider, for levels that run from less to more; the picked
+    /// one is at this index, if any is.
+    Slider(Option<usize>),
 }
 
 impl Shell {
@@ -203,7 +206,6 @@ impl Shell {
         self.menu_agent = None;
         self.menu_scroll.scroll_to_item(0);
         self.menu_cursor = None;
-        self.effort_hover = None;
         self.focus_hover = None;
         self.level_hover = None;
         self.menu_paged = None;
@@ -416,7 +418,9 @@ impl Shell {
                 if agent == current {
                     for s in self.permission_sections(cx) {
                         match self.setup_levels(s, cx) {
-                            Some(Levels::Segments(_)) => keys.push(MenuKey::LevelRow(current, s)),
+                            Some(Levels::Segments(_) | Levels::Slider(_)) => {
+                                keys.push(MenuKey::LevelRow(current, s))
+                            }
                             Some(Levels::Rows) => keys.extend(choices(current, s)),
                             None => {}
                         }
@@ -547,6 +551,10 @@ impl Shell {
         let (now, options) = self.agent_choices(self.composer_agent(), s, cx)?;
         let names: Vec<String> = options.iter().map(|o| level_short(&o.name)).collect();
         let picked = options.iter().position(|o| o.id == now);
+        // Autonomy runs from asking first to never asking: a slider says so.
+        if s == crate::agent::Setting::Autonomy && options.len() > 1 {
+            return Some(Levels::Slider(picked));
+        }
         Some(levels_layout(&names, picked))
     }
 
@@ -991,7 +999,7 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        use super::composer::{focus_hint, focus_label};
+        use super::composer::{focus_hint, focus_icon, focus_label};
         use crate::agent::{Focus, Setting};
         let current = self.composer_agent();
         let shown = self.menu_agent();
@@ -1160,7 +1168,7 @@ impl Shell {
                         &fill,
                         i,
                         ("setup-focus", i),
-                        None,
+                        Some(focus_icon(focus)),
                         focus_label(focus),
                         focus == now,
                     )
@@ -1186,6 +1194,8 @@ impl Shell {
             );
             setup_section(
                 "setup-focus-meaning",
+                "sparkles",
+                false,
                 t!("menu-setup-focus"),
                 Some(focus_hint(self.focus_hover.unwrap_or(now))),
                 on(&MenuKey::FocusRow),
@@ -1205,7 +1215,69 @@ impl Shell {
             } else {
                 s.label().into()
             };
-            let Some(Levels::Segments(index)) = self.setup_levels(s, cx) else {
+            let never_asks = level_never_asks(current, s, &now);
+            let section_icon = if never_asks {
+                "shield-alert"
+            } else if s == Setting::Autonomy {
+                "gauge"
+            } else {
+                "square-lock02"
+            };
+            let layout = self.setup_levels(s, cx);
+            if let Some(Levels::Slider(picked)) = layout {
+                let said = picked.and_then(|i| options.get(i));
+                let meaning = said.map(|o| match o.disabled.as_ref().or(o.description.as_ref()) {
+                    Some(text) => format!("{} · {text}", o.name),
+                    None => o.name.clone(),
+                });
+                let key = MenuKey::LevelRow(current, s);
+                level_rows.push(
+                    setup_section(
+                        "setup-autonomy-meaning",
+                        section_icon,
+                        never_asks,
+                        label.clone(),
+                        meaning.map(SharedString::from),
+                        on(&key),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(2.))
+                            .child(self.level_slider(
+                                "setup-autonomy",
+                                current,
+                                s,
+                                label,
+                                &options,
+                                picked,
+                                never_asks,
+                                cx,
+                            ))
+                            // The stops by name, under where each one is.
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_between()
+                                    .px(crate::ui::sp(2.))
+                                    .ty(Type::Caption)
+                                    .children(options.iter().enumerate().map(|(i, o)| {
+                                        div()
+                                            .text_color(if Some(i) != picked {
+                                                theme::text_faint()
+                                            } else if never_asks {
+                                                theme::warn().into()
+                                            } else {
+                                                theme::text()
+                                            })
+                                            .child(level_short(&o.name))
+                                    })),
+                            ),
+                    )
+                    .into_any_element(),
+                );
+                continue;
+            }
+            let Some(Levels::Segments(index)) = layout else {
                 // Where the keyboard's order has this setting's first row.
                 let offset = keys
                     .iter()
@@ -1285,11 +1357,9 @@ impl Shell {
                     }));
             level_rows.push(
                 setup_section(
-                    if s == Setting::Autonomy {
-                        "setup-autonomy-meaning"
-                    } else {
-                        "setup-mode-meaning"
-                    },
+                    "setup-mode-meaning",
+                    section_icon,
+                    never_asks,
                     label,
                     meaning,
                     on(&MenuKey::LevelRow(current, s)),
@@ -1435,9 +1505,8 @@ impl Shell {
             })
     }
 
-    /// The reasoning level: Auto and Off as small buttons, then a bar per
-    /// level, lit up to the current one, and its name. The pointer previews a
-    /// level before the click: the bars light up to it and the label names it.
+    /// The reasoning level as a slider with a stop per level, in the agent's
+    /// order, and the level's name at its end.
     fn render_effort_row(
         &self,
         agent: AgentKind,
@@ -1447,128 +1516,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::agent::Setting;
-        let (zeros, levels): (Vec<_>, Vec<_>) =
-            options.into_iter().partition(|o| effort_is_zero(&o.id));
-        let lit = levels.iter().position(|o| o.id == now);
-        // A hover left over from another agent's levels matches nothing here.
-        let hovered = self
-            .effort_hover
-            .as_deref()
-            .and_then(|h| zeros.iter().chain(&levels).find(|o| o.id == h));
-        let shown = match hovered {
-            Some(o) => levels.iter().position(|l| l.id == o.id),
-            None => lit,
-        };
-        let label = match hovered {
-            Some(o) => Some(effort_short(&o.id, &o.name)),
-            None => lit.map(|i| effort_short(&levels[i].id, &levels[i].name)),
-        };
-        let previewing = hovered.is_some_and(|o| o.id != now);
-        let hover = |id: String| {
-            cx.listener(move |this: &mut Self, over: &bool, _, cx| {
-                if *over {
-                    this.effort_hover = Some(id.clone());
-                } else if this.effort_hover.as_deref() == Some(id.as_str()) {
-                    // The next bar's enter can come before this one's leave.
-                    this.effort_hover = None;
-                } else {
-                    return;
-                }
-                cx.notify();
-            })
-        };
-        let zero_buttons: Vec<_> = zeros
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let enabled = o.disabled.is_none();
-                let on = o.id == now;
-                div()
-                    .id(("model-effort-zero", i))
-                    .role(gpui::Role::MenuItemRadio)
-                    .aria_label(SharedString::from(o.name.clone()))
-                    .aria_toggled(crate::ui::toggled(on))
-                    .flex_none()
-                    .mr(crate::ui::sp(3.))
-                    .px(crate::ui::sp(6.))
-                    .py(crate::ui::sp(1.))
-                    .rounded(crate::ui::rad(ui::RADIUS_SM))
-                    .ty(Type::Label)
-                    .text_color(if on {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    })
-                    .when(on, |d| d.bg(theme::fill_selected()))
-                    .when(!enabled, |d| d.opacity(0.4))
-                    .when(enabled && !on, |d| {
-                        d.cursor_pointer()
-                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
-                    })
-                    .child(effort_short(&o.id, &o.name))
-                    // Only a dimmed level needs a tooltip, for its reason: the
-                    // label names the others on hover.
-                    .when_some(o.disabled.clone(), |d, why| {
-                        d.aria_description(why.clone()).tooltip(ui::tip_text(why))
-                    })
-                    .when(enabled, |d| {
-                        let key = MenuKey::Choice(agent, Setting::Effort, o.id.clone(), true);
-                        d.on_hover(hover(o.id.clone())).on_click(cx.listener(
-                            move |this, _, window, cx| this.menu_run(key.clone(), window, cx),
-                        ))
-                    })
-                    .into_any_element()
-            })
-            .collect();
-        let bars: Vec<_> = levels
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let enabled = o.disabled.is_none();
-                let on = shown.is_some_and(|l| i <= l);
-                // While previewing, the bars the pick would add are dimmer
-                // than the ones already lit.
-                let fill = if !on {
-                    theme::fill_selected()
-                } else if previewing && !lit.is_some_and(|l| i <= l) {
-                    theme::text_subtle()
-                } else {
-                    theme::active()
-                };
-                div()
-                    .id(("model-effort", i))
-                    .role(gpui::Role::MenuItemRadio)
-                    .aria_label(SharedString::from(o.name.clone()))
-                    .aria_toggled(crate::ui::toggled(o.id == now))
-                    .when_some(o.disabled.clone(), |d, why| d.aria_description(why))
-                    // No gap between bars: the whole row height and width
-                    // takes the pointer, so a level is easy to hit.
-                    .flex_1()
-                    .h_full()
-                    .px(crate::ui::sp(1.5))
-                    .flex()
-                    .items_center()
-                    .child(
-                        div()
-                            .w_full()
-                            .h(px(6.))
-                            .rounded_full()
-                            .bg(fill)
-                            .when(!enabled, |d| d.opacity(0.4)),
-                    )
-                    .when(enabled, |d| {
-                        let key = MenuKey::Choice(agent, Setting::Effort, o.id.clone(), true);
-                        d.cursor_pointer()
-                            .on_hover(hover(o.id.clone()))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.menu_run(key.clone(), window, cx)
-                            }))
-                    })
-                    .when_some(o.disabled.clone(), |d, why| d.tooltip(ui::tip_text(why)))
-                    .into_any_element()
-            })
-            .collect();
-        let has_bars = !bars.is_empty();
+        let picked = options.iter().position(|o| o.id == now);
+        let label = picked.map(|i| effort_short(&options[i].id, &options[i].name));
         div()
             .flex()
             .items_center()
@@ -1579,32 +1528,88 @@ impl Shell {
             .ty(Type::Body)
             .text_color(theme::text())
             .when(focused, |d| d.bg(theme::fill_hover()))
+            .child(icon("ai-idea", 13.).text_color(theme::text_subtle()))
             .child(div().flex_none().child(t!("menu-model-reasoning")))
+            .child(div().flex_1().child(self.level_slider(
+                "model-effort",
+                agent,
+                Setting::Effort,
+                t!("menu-model-reasoning"),
+                &options,
+                picked,
+                false,
+                cx,
+            )))
             .child(
                 div()
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .children(zero_buttons)
-                    .children(bars),
+                    .flex_none()
+                    .w(px(40.))
+                    .text_right()
+                    .ty(Type::Label)
+                    .text_color(theme::text_muted())
+                    .children(label),
             )
-            .when(has_bars, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .w(px(40.))
-                        .text_right()
-                        .ty(Type::Label)
-                        .text_color(if previewing {
-                            theme::text_subtle()
-                        } else {
-                            theme::text_muted()
-                        })
-                        .children(label),
-                )
-            })
             .into_any_element()
+    }
+
+    /// A slider with a stop per level of `agent`'s setting `s`: a click or a
+    /// drag picks the nearest level that can be picked. `name` and the level
+    /// are what screen readers call it; `warn` fills it in the warning color.
+    #[allow(clippy::too_many_arguments)]
+    fn level_slider(
+        &self,
+        id: &'static str,
+        agent: AgentKind,
+        s: crate::agent::Setting,
+        name: SharedString,
+        options: &[crate::agent::SettingOption],
+        picked: Option<usize>,
+        warn: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let last = options.len().saturating_sub(1).max(1) as f32;
+        let value = picked.map_or(0., |i| i as f32 / last);
+        let fill: gpui::Hsla = if warn {
+            theme::warn().into()
+        } else {
+            theme::active()
+        };
+        let track = div()
+            .size_full()
+            .flex()
+            .bg(theme::fill_selected())
+            .child(div().h_full().w(gpui::relative(value)).bg(fill));
+        let stops: Vec<(String, bool)> = options
+            .iter()
+            .map(|o| (o.id.clone(), o.disabled.is_none()))
+            .collect();
+        let shell = cx.weak_entity();
+        let said = match picked.and_then(|i| options.get(i)) {
+            Some(o) => format!("{name}: {}", o.name),
+            None => name.to_string(),
+        };
+        let slider = ui::slider(
+            id,
+            value,
+            track,
+            theme::background(),
+            move |v, window, cx| {
+                let i = (v * last).round() as usize;
+                // A stop that can't be picked, or the one in use: nothing to do.
+                let Some((id, true)) = stops.get(i).cloned() else {
+                    return;
+                };
+                if Some(i) == picked {
+                    return;
+                }
+                shell
+                    .update(cx, |this, cx| {
+                        this.menu_run(MenuKey::Choice(agent, s, id, true), window, cx)
+                    })
+                    .ok();
+            },
+        );
+        ui::labelled(slider, gpui::Role::Slider, said)
     }
 
     /// `agent`'s choices of a setting as radio rows; `offset` is where they
@@ -2289,11 +2294,6 @@ fn same_action(a: &MenuKey, b: &MenuKey) -> bool {
     }
 }
 
-/// Whether a reasoning level is the bottom of the meter, lighting no bars.
-fn effort_is_zero(id: &str) -> bool {
-    matches!(id, "default" | "auto" | "none" | "off")
-}
-
 /// Whether picking `agent`'s choice of `s` closes the menu. Only another
 /// agent's model does: it switches the agent or hands the session over. The
 /// rest stays open, since the next row (reasoning under the models, the
@@ -2342,10 +2342,12 @@ fn level_never_asks(agent: AgentKind, s: crate::agent::Setting, id: &str) -> boo
 }
 
 /// One section of the setup menu under the models: what it sets and what
-/// the pick means on one line, and the control under it. The meaning fades
+/// the pick means on one line after its icon, and the control under it. The meaning fades
 /// in when it changes, so a hover reads as a preview.
 fn setup_section(
     id: &'static str,
+    lead: &'static str,
+    warn: bool,
     label: SharedString,
     meaning: Option<SharedString>,
     focused: bool,
@@ -2365,6 +2367,11 @@ fn setup_section(
                 .gap(ui::sp(6.))
                 .px(ui::sp(4.))
                 .ty(Type::Caption)
+                .child(icon(lead, 12.).flex_none().text_color(if warn {
+                    theme::warn().into()
+                } else {
+                    theme::text_subtle()
+                }))
                 .child(
                     div()
                         .flex_none()
@@ -2577,15 +2584,5 @@ mod tests {
             &MenuKey::Fast(c, false)
         ));
         assert!(!same_action(&MenuKey::Effort(c), &MenuKey::Reset(c)));
-    }
-
-    #[test]
-    fn auto_and_off_light_no_bars() {
-        for id in ["default", "auto", "none", "off"] {
-            assert!(effort_is_zero(id), "{id}");
-        }
-        for id in ["minimal", "low", "high", "max"] {
-            assert!(!effort_is_zero(id), "{id}");
-        }
     }
 }

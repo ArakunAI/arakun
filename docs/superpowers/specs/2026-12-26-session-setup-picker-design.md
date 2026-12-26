@@ -221,6 +221,10 @@ What changed while building, where this differs from the sections above:
 - **Another agent's models showing:** the permissions stay, dimmed and out of reach,
   because they are the levels of the agent in use.
 - **The chip** folds in one step, from words to icons.
+- **Asked for after the first build:** Reasoning and Autonomy are sliders with a stop
+  per level (`ui::slider`), in place of the bars and of segments; Reasoning no longer
+  previews a level on hover. Every row has an icon and each focus shows its own, and
+  the panel is 380 px wide to hold them.
 
 ## Decided against
 
