@@ -674,6 +674,25 @@ git notes --ref=ai show HEAD         # the note itself
   Arakun writes no notes and reads the ones `git-ai` writes.
 - **Notes stay in the repository on your computer.** `git push` does not send them.
 
+### Conflict forecast
+
+Before anything is merged, Arakun can say which files of an environment would
+conflict with its base branch and with each other environment of the repository.
+Git merges the two in memory (`git merge-tree`); no file and no branch changes.
+Work that is not committed counts: the files of each environment are read from
+its newest checkpoint.
+
+```sh
+arakun vcs conflicts                 # this environment against its base and the others
+arakun vcs conflicts --env fix-login # another environment
+```
+
+- **The base** is the remote's default branch (`origin/main`), or the local branch of
+  that name without a remote.
+- **Another environment** is as current as its newest checkpoint: the end of its last
+  turn, or the last time its history was read.
+- **Git 2.38 or newer** is needed; with an older one the command says so.
+
 ## GitHub
 
 - **CI and checks.** GitHub Actions runs for each project, with jobs, annotations and

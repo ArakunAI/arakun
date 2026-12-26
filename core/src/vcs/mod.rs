@@ -7,6 +7,7 @@
 pub mod authorship;
 pub mod checkpoint;
 pub mod cli;
+pub mod forecast;
 pub mod history;
 pub mod note;
 pub mod restore;
