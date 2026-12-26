@@ -3,7 +3,7 @@
 core/src/agent/markdown.rs 4
 core/src/agent/view.rs 11
 core/src/agent/view/artifact_cards.rs 1
-core/src/agent/view/cards.rs 17
+core/src/agent/view/cards.rs 13
 core/src/agent/view/diffs.rs 1
 core/src/agent/view/find_bar.rs 3
 core/src/agent/view/footer.rs 17

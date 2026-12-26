@@ -604,6 +604,50 @@
   "@agent-view-cards-rewind-no-snapshot": {
     "description": "Chat › rewind card: files a rewind cannot put back, because Arakun kept no copy. {files} is their paths, separated by commas."
   },
+  "agent-view-cards-rewind-cancel": "Cancel",
+  "@agent-view-cards-rewind-cancel": {
+    "description": "Chat › rewind card: the button that closes the card and changes nothing."
+  },
+  "agent-view-cards-rewind-go": "Rewind",
+  "@agent-view-cards-rewind-go": {
+    "description": "Chat › rewind card: the button that goes back to before the prompt."
+  },
+  "agent-view-cards-rewind-running": "Rewinding…",
+  "@agent-view-cards-rewind-running": {
+    "description": "Chat › rewind card: on the Rewind button while the rewind runs."
+  },
+  "agent-view-cards-permission-run": "{agent} wants to run a command",
+  "@agent-view-cards-permission-run": {
+    "description": "Chat › permission card: the title when the agent asks to run a shell command, shown under it. {agent} is the agent's name, such as Claude Code."
+  },
+  "agent-view-cards-permission-edit": "{agent} wants to edit {file}",
+  "@agent-view-cards-permission-edit": {
+    "description": "Chat › permission card: the title when the agent asks to change a file. {agent} is the agent's name, such as Claude Code. {file} is the file's path."
+  },
+  "agent-view-cards-permission-write": "{agent} wants to write {file}",
+  "@agent-view-cards-permission-write": {
+    "description": "Chat › permission card: the title when the agent asks to create a file. {agent} is the agent's name, such as Claude Code. {file} is the file's path."
+  },
+  "agent-view-cards-permission-delete": "{agent} wants to delete {file}",
+  "@agent-view-cards-permission-delete": {
+    "description": "Chat › permission card: the title when the agent asks to delete a file. {agent} is the agent's name, such as Claude Code. {file} is the file's path."
+  },
+  "agent-view-cards-permission-read": "{agent} wants to read {file}",
+  "@agent-view-cards-permission-read": {
+    "description": "Chat › permission card: the title when the agent asks to read a file. {agent} is the agent's name, such as Claude Code. {file} is the file's path."
+  },
+  "agent-view-cards-permission-move": "{agent} wants to move a file",
+  "@agent-view-cards-permission-move": {
+    "description": "Chat › permission card: the title when the agent asks to move or rename a file, shown under it. {agent} is the agent's name, such as Claude Code."
+  },
+  "agent-view-cards-permission-fetch": "{agent} wants to open a page",
+  "@agent-view-cards-permission-fetch": {
+    "description": "Chat › permission card: the title when the agent asks to fetch a web address, shown under it. {agent} is the agent's name, such as Claude Code."
+  },
+  "agent-view-cards-permission-tool": "{agent} wants to use a tool",
+  "@agent-view-cards-permission-tool": {
+    "description": "Chat › permission card: the title when the agent asks to use any other tool, named under it. {agent} is the agent's name, such as Claude Code."
+  },
   "agent-view-cards-permission-keys": "Enter allow · Esc deny",
   "@agent-view-cards-permission-keys": {
     "description": "Chat › permission card: the keys that answer the agent's request, while the card has the keyboard. Keep Enter and Esc."

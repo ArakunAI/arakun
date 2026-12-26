@@ -130,8 +130,12 @@ thumb.
 - **The list on a phone**: a session that waits on a permission shows the request
   with Deny and "Hold to allow" in its row, so it is answered without opening the
   session. "Always allow…" is only in the session.
-- **Desktop**: the card has keyboard focus, so Enter allows and Esc denies. The card
-  shows "Enter allow · Esc deny".
+- **Desktop**: the card has keyboard focus, so Enter allows and Esc denies. The
+  title says who asks and what ("Claude Code wants to run a command"); the command,
+  the address or the diff shows once under it. The answers that reject come first,
+  then the ones that allow, ending with the one Enter picks, filled, with "Enter allow · Esc deny" between them. Each button
+  shows the digit that picks it, which is its place in the agent's list. The rewind
+  and plan cards use the same buttons, with Cancel and "Keep planning" on the left.
 
 ![The permission card on each surface](design/permission.svg)
 
