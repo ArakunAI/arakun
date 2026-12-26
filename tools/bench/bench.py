@@ -8,7 +8,7 @@
     tools/bench/bench.py tasks
 
 perf starts a test Arakun (`arakun dev start`) on a fixed scratch project with
-ZED_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
+GPUI_MEASUREMENTS=1, so GPUI logs how long each frame took to draw. It then plays
 scenarios through `arakun dev` (palette, sidebar, zoom, dialogs, the Workspace
 panel and tabs coming and going, a terminal flood, a long file scrolled,
 untracked files, the Artifacts tab, a fake agent's long transcript)
@@ -45,6 +45,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TASKS = Path(__file__).resolve().parent / "tasks"
+# Makes GPUI log each frame's draw time. The name was ZED_MEASUREMENTS until GPUI
+# moved to its own repository, and releases.sh still runs releases from before that.
+MEASURE = {"GPUI_MEASUREMENTS": "1", "ZED_MEASUREMENTS": "1"}
 FRAME = re.compile(rb"frame duration: ([0-9.]+)(ns|\xc2\xb5s|us|ms|s)\b")
 UNIT_MS = {b"ns": 1e-6, "µs".encode(): 1e-3, b"us": 1e-3, b"ms": 1.0, b"s": 1000.0}
 # One frame at 60 Hz: a frame slower than this is a dropped one.
@@ -596,7 +599,7 @@ def fake_agent(tmp):
 
 
 def perf_run(binary, only, workdir, agent, seed=None):
-    dev = Dev(binary, workdir, {"ZED_MEASUREMENTS": "1", "ARAKUN_CLAUDE_ACP": agent})
+    dev = Dev(binary, workdir, {**MEASURE, "ARAKUN_CLAUDE_ACP": agent})
     dev.run("stop", check=False)
     dev.find_root()
     found = {"wall": time.time()}
@@ -841,7 +844,7 @@ def check_task(task_dir, spec, work):
 
 def run_in_arakun(binary, model, prompt, work, timeout, out_dir):
     usage = out_dir / "usage.jsonl"
-    dev = Dev(binary, work, {"ZED_MEASUREMENTS": "1", "ARAKUN_USAGE_LOG": str(usage)})
+    dev = Dev(binary, work, {**MEASURE, "ARAKUN_USAGE_LOG": str(usage)})
     dev.start()
     t0 = time.monotonic()
     try:
