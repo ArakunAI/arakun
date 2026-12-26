@@ -21,6 +21,8 @@ pub struct GalleryView {
     switches: [bool; 2],
     radio: usize,
     segment: usize,
+    /// The gliding sample's fill, on its way to `segment`.
+    glide: ui::SegmentGlide<usize>,
     tab: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
@@ -104,6 +106,7 @@ impl GalleryView {
             switches: [true, false],
             radio: 1,
             segment: 0,
+            glide: ui::SegmentGlide::default(),
             tab: 0,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -212,7 +215,7 @@ fn panel(width: f32) -> gpui::Div {
 }
 
 impl Render for GalleryView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.chart.update(cx, set_demo);
         let r = theme::grays().ramp();
 
@@ -486,6 +489,25 @@ impl Render for GalleryView {
                         cx.notify();
                     },
                 )),
+            );
+        }
+        let fill = self.glide.fill(self.segment, self.segment, window);
+        let mut seg_glide = ui::segmented_glide(&fill);
+        for (i, label) in ["7 days", "30 days", "90 days"].into_iter().enumerate() {
+            seg_glide = seg_glide.child(
+                ui::segment_in(
+                    &fill,
+                    i,
+                    ("ds-seg-glide", i),
+                    None,
+                    label,
+                    self.segment == i,
+                )
+                // action: none, a sample that only changes this tab
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.segment = i;
+                    cx.notify();
+                })),
             );
         }
         let tabs = ui::tabs("ds-tabs", t!("gallery-specimen-tabs")).children(
@@ -916,7 +938,7 @@ impl Render for GalleryView {
                     .child(specimen(&t!("gallery-specimen-tabs"), tabs))
                     .child(specimen(
                         &t!("gallery-specimen-segmented"),
-                        row().child(seg),
+                        row().child(seg).child(seg_glide),
                     ))
                     .child(specimen(&t!("gallery-specimen-chips"), chips))
                     .child(specimen(&t!("gallery-specimen-switches"), switches))

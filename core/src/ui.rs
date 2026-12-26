@@ -8,6 +8,9 @@ use gpui::{
     size, svg,
 };
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use crate::theme;
 
 /// The color of tree guides: content at 14% mixed into the background, opaque
@@ -809,6 +812,32 @@ pub fn segment(
     label: impl Into<SharedString>,
     on: bool,
 ) -> gpui::Stateful<gpui::Div> {
+    segment_filled(id, leading, label, on, on)
+}
+
+/// A `segment` of a [`segmented_glide`] track: the track draws the fill, so it
+/// can glide from the last pick to this one.
+pub fn segment_in(
+    fill: &SegmentFill,
+    index: usize,
+    id: impl Into<ElementId>,
+    leading: Option<&str>,
+    label: impl Into<SharedString>,
+    on: bool,
+) -> gpui::Stateful<gpui::Div> {
+    segment_filled(id, leading, label, on, on && !fill.gliding())
+        .relative()
+        .child(fill.measure(index))
+}
+
+/// `filled`: the picked segment draws its own fill.
+fn segment_filled(
+    id: impl Into<ElementId>,
+    leading: Option<&str>,
+    label: impl Into<SharedString>,
+    on: bool,
+    filled: bool,
+) -> gpui::Stateful<gpui::Div> {
     let label = label.into();
     div()
         .id(id)
@@ -826,9 +855,8 @@ pub fn segment(
         .font_weight(gpui::FontWeight::MEDIUM)
         .cursor_pointer()
         .map(focusable)
-        .when(on, |d| {
-            d.bg(theme::fill_selected()).text_color(theme::content())
-        })
+        .when(on, |d| d.text_color(theme::content()))
+        .when(filled, |d| d.bg(theme::fill_selected()))
         .when(!on, |d| {
             d.text_color(theme::text_subtle())
                 .hover(|s| s.text_color(theme::content()))
@@ -861,6 +889,119 @@ pub fn segmented() -> gpui::Div {
         .border_1()
         .border_color(theme::border())
 }
+
+/// A segmented control whose fill glides to the new pick. The view keeps one
+/// per control and asks it for the fill on every render.
+pub struct SegmentGlide<K> {
+    glide: motion::Glide<K>,
+    drawn: Rc<RefCell<SegmentsDrawn>>,
+}
+
+/// Where the track and its segments were last drawn: left edges and widths.
+#[derive(Default)]
+struct SegmentsDrawn {
+    track: f32,
+    segments: Vec<(f32, f32)>,
+}
+
+impl<K> Default for SegmentGlide<K> {
+    fn default() -> Self {
+        Self {
+            glide: motion::Glide::default(),
+            drawn: Rc::default(),
+        }
+    }
+}
+
+impl<K: PartialEq> SegmentGlide<K> {
+    /// The fill for this frame. `key` is what is picked and `index` its
+    /// segment: a change of key glides, the same key drawn elsewhere does not.
+    pub fn fill(&mut self, key: K, index: usize, window: &Window) -> SegmentFill {
+        let picked = {
+            let drawn = self.drawn.borrow();
+            drawn
+                .segments
+                .get(index)
+                .filter(|(_, width)| *width > 0.)
+                .map(|(left, width)| (left - drawn.track, *width))
+        };
+        SegmentFill {
+            at: picked
+                .map(|(left, width)| self.glide.track(key, left, width, motion::BASE, window)),
+            drawn: self.drawn.clone(),
+        }
+    }
+}
+
+/// The fill of a gliding segmented control for one frame.
+pub struct SegmentFill {
+    at: Option<motion::GlideAt>,
+    drawn: Rc<RefCell<SegmentsDrawn>>,
+}
+
+impl SegmentFill {
+    /// Whether the track draws the fill. Before the segments were drawn once
+    /// nobody knows where they are, and the picked one draws its own.
+    pub fn gliding(&self) -> bool {
+        self.at.is_some()
+    }
+
+    /// Notes where segment `index` is drawn. A child of the segment, which is
+    /// `relative`; it draws nothing itself.
+    pub fn measure(&self, index: usize) -> impl IntoElement + use<> {
+        note_drawn(self.drawn.clone(), Some(index))
+    }
+}
+
+/// Notes where its parent is drawn, and draws once more when that changed.
+fn note_drawn(drawn: Rc<RefCell<SegmentsDrawn>>, index: Option<usize>) -> impl IntoElement {
+    canvas(
+        move |bounds, window, _| {
+            let now: (f32, f32) = (bounds.origin.x.into(), bounds.size.width.into());
+            let mut drawn = drawn.borrow_mut();
+            let was = match index {
+                None => (std::mem::replace(&mut drawn.track, now.0), now.1),
+                Some(i) => {
+                    if drawn.segments.len() <= i {
+                        drawn.segments.resize(i + 1, (0., 0.));
+                    }
+                    std::mem::replace(&mut drawn.segments[i], now)
+                }
+            };
+            if (was.0 - now.0).abs() > 0.5 || (was.1 - now.1).abs() > 0.5 {
+                // A refresh asked for while drawing is dropped.
+                window.on_next_frame(|window, _| window.refresh());
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// The track around `segment_in`s, with the fill where `fill` has it.
+pub fn segmented_glide(fill: &SegmentFill) -> gpui::Div {
+    segmented()
+        .relative()
+        .child(note_drawn(fill.drawn.clone(), None))
+        .when_some(fill.at, |d, at| {
+            d.child(
+                div()
+                    .absolute()
+                    .top(sp(SEGMENT_PAD))
+                    // The segments are measured from the track's outer edge,
+                    // and this is placed from inside its 1 px border.
+                    .left(px(at.pos - 1.))
+                    .w(px(at.len))
+                    .h(px(BUTTON_H - 2. * (SEGMENT_PAD + 1.)))
+                    .rounded(rad(RADIUS_SM))
+                    .bg(theme::fill_selected()),
+            )
+        })
+}
+
 // ---------------------------------------------------------------------------
 // Dialogs and menus.
 

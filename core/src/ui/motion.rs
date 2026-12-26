@@ -353,6 +353,119 @@ impl<K: PartialEq> Slide<K> {
     }
 }
 
+/// Eases a fill to a new place and size when what it marks changes: the fill
+/// of a segmented control, the highlight of a list. The view passes a key for
+/// what is marked and where that was last drawn, on every render. Only a
+/// change of key starts a move. A new place under the same key (a resize, a
+/// label that grew) is taken at once, or steers a move already under way.
+/// Snaps while motion is reduced.
+pub struct Glide<K> {
+    key: Option<K>,
+    from: (f32, f32),
+    to: (f32, f32),
+    since: Option<Instant>,
+    over: Duration,
+}
+
+impl<K> Default for Glide<K> {
+    fn default() -> Self {
+        Self {
+            key: None,
+            from: (0., 0.),
+            to: (0., 0.),
+            since: None,
+            over: BASE,
+        }
+    }
+}
+
+/// Where a [`Glide`] is this frame, along the axis it moves on.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct GlideAt {
+    /// The fill's near edge: its left in a row, its top in a list.
+    pub pos: f32,
+    /// Its width in a row, its height in a list.
+    pub len: f32,
+    pub moving: bool,
+}
+
+impl<K: PartialEq> Glide<K> {
+    /// Notes what is marked now and where it was drawn, and returns where
+    /// the fill is. `over` is how long a move takes: [`BASE`] for a segment,
+    /// [`FAST`] for a row under the keys. Redraws the view on the next frame
+    /// while it moves.
+    pub fn track(
+        &mut self,
+        key: K,
+        pos: f32,
+        len: f32,
+        over: Duration,
+        window: &Window,
+    ) -> GlideAt {
+        let at = self.step(key, pos, len, over, Instant::now(), reduced());
+        if at.moving {
+            window.request_animation_frame();
+        }
+        at
+    }
+
+    fn place_at(&self, at: Instant) -> (f32, f32) {
+        match self.since {
+            Some(since) => {
+                let t = at.saturating_duration_since(since).as_secs_f32() / self.over.as_secs_f32();
+                let t = ease_out(t.min(1.));
+                (
+                    self.from.0 + (self.to.0 - self.from.0) * t,
+                    self.from.1 + (self.to.1 - self.from.1) * t,
+                )
+            }
+            None => self.to,
+        }
+    }
+
+    fn step(
+        &mut self,
+        key: K,
+        pos: f32,
+        len: f32,
+        over: Duration,
+        at: Instant,
+        reduced: bool,
+    ) -> GlideAt {
+        let target = (pos, len);
+        let changed = self.key.as_ref().is_some_and(|k| *k != key);
+        if changed && !reduced {
+            self.from = self.place_at(at);
+            self.since = Some(at);
+            self.over = over;
+        } else if self.since.is_none() || reduced {
+            // The first frame, or the same mark drawn somewhere new: no motion.
+            self.from = target;
+            self.since = None;
+        }
+        self.key = Some(key);
+        self.to = target;
+        let done = self
+            .since
+            .is_none_or(|since| at.saturating_duration_since(since) >= self.over);
+        if done {
+            self.since = None;
+            self.from = target;
+            return GlideAt {
+                pos,
+                len,
+                moving: false,
+            };
+        }
+        let (pos, len) = self.place_at(at);
+        GlideAt {
+            pos,
+            len,
+            moving: true,
+        }
+    }
+}
+
 /// What the pointer does to a row or button.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Pointer {
@@ -1260,6 +1373,62 @@ mod tests {
         assert!((back.width - w).abs() < 1e-3);
         assert_eq!(back.content, 300.);
         assert!(back.moving);
+    }
+
+    #[test]
+    fn a_fill_glides_to_the_new_pick_and_lands() {
+        let start = Instant::now();
+        let mut g = Glide::default();
+        // The first frame takes its place at once.
+        let at = g.step("ask", 2., 60., BASE, start, false);
+        assert_eq!((at.pos, at.len, at.moving), (2., 60., false));
+        let at = g.step("plan", 150., 40., BASE, start, false);
+        assert_eq!((at.pos, at.len, at.moving), (2., 60., true));
+        let mid = g.step("plan", 150., 40., BASE, start + BASE / 2, false);
+        assert!(mid.pos > 76. && mid.pos < 150., "{mid:?}");
+        assert!(mid.len < 60. && mid.len > 40., "{mid:?}");
+        let end = g.step("plan", 150., 40., BASE, start + BASE, false);
+        assert_eq!((end.pos, end.len, end.moving), (150., 40., false));
+    }
+
+    #[test]
+    fn the_same_pick_drawn_elsewhere_does_not_glide() {
+        let start = Instant::now();
+        let mut g = Glide::default();
+        g.step(1, 2., 60., BASE, start, false);
+        let at = g.step(1, 12., 80., BASE, start, false);
+        assert_eq!((at.pos, at.len, at.moving), (12., 80., false));
+        // A new pick with motion reduced snaps.
+        let at = g.step(2, 100., 50., BASE, start, true);
+        assert_eq!((at.pos, at.len, at.moving), (100., 50., false));
+    }
+
+    #[test]
+    fn a_pick_that_moves_while_the_fill_glides_steers_it() {
+        let start = Instant::now();
+        let mut g = Glide::default();
+        g.step(1, 0., 30., BASE, start, false);
+        g.step(2, 100., 30., BASE, start, false);
+        // Its label opened, so it is wider and further along now.
+        let mid = g.step(2, 110., 70., BASE, start + BASE / 2, false);
+        assert!(mid.moving);
+        assert!(mid.pos < 110. && mid.len < 70., "{mid:?}");
+        let end = g.step(2, 110., 70., BASE, start + BASE, false);
+        assert_eq!((end.pos, end.len, end.moving), (110., 70., false));
+    }
+
+    #[test]
+    fn a_glide_turned_back_halfway_starts_from_where_it_is() {
+        let start = Instant::now();
+        let mut g = Glide::default();
+        g.step(1, 0., 30., FAST, start, false);
+        g.step(2, 100., 30., FAST, start, false);
+        let half = start + FAST / 2;
+        let pos = g.step(2, 100., 30., FAST, half, false).pos;
+        let back = g.step(1, 0., 30., FAST, half, false);
+        assert!((back.pos - pos).abs() < 1e-3);
+        assert!(back.moving);
+        assert_eq!(g.step(1, 0., 30., FAST, half + FAST, false).pos, 0.);
     }
 
     #[test]

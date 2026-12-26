@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One picker for model, focus and permissions</title>
+<meta name="description" content="Mockups of three ways to merge the composer's model, focus and permissions menus into one, with a model search across every agent.">
+<style>
+  :root { --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; color-scheme: dark; }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #dedede; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 76ch; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .mode button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .mode button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  :focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; align-items: start; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 1000px) { .pair, .trio { grid-template-columns: 1fr; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; margin-bottom: 8px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tag.new { color: #ffb547; }
+  body.light .tag.new { color: #995c00; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  td:first-child { white-space: nowrap; font-weight: 500; }
+  .wrap { overflow-x: auto; }
+  td code, p code { font: 12.5px "Geist Mono", ui-monospace, monospace; }
+
+  /* A slice of the app. Colors are design/tokens.json, dark then light. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --dialog: #1f1f1f; --on: #0b0b0b;
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --faint: rgba(var(--i),.42);
+    --b0: rgba(var(--i),.08); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2);
+    --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    --accent: #ffb547; --attention: #d29922; --shadow: rgba(0,0,0,.45);
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+    background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 12px 10px 10px; font: 13px/1.4 Geist, system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  body.light .app {
+    --i: 18,18,18; --sheet: #ffffff; --raised: #f9f9f9; --dialog: #ffffff; --on: #ffffff;
+    --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); --faint: rgba(var(--i),.5);
+    --accent: #d47f00; --attention: #9a6700; --shadow: rgba(0,0,0,.14);
+  }
+  .app.narrow { max-width: 390px; }
+  .menus { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: 100%; }
+  svg.ic { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  svg.s { width: 12px; height: 12px; }
+
+  .cmp { align-self: stretch; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--b2); border-radius: 16px; }
+  .txt { padding: 12px; font-size: 14.5px; line-height: 22px; min-height: 46px; color: var(--subtle); }
+  .bar { display: flex; align-items: center; gap: 4px; padding: 0 8px 8px; }
+  .chips { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; }
+  .chip { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 7px; border-radius: 8px; font: inherit; font-size: 12px; color: var(--muted); white-space: nowrap; border: 0; background: none; }
+  button.chip { cursor: pointer; }
+  .chip.open { background: var(--sel); }
+  .chip .dim { color: var(--subtle); }
+  .chip .car { color: var(--faint); }
+  .chip .sep { width: 1px; height: 12px; background: var(--b2); margin: 0 3px; }
+  .chip .part { display: flex; align-items: center; gap: 5px; color: var(--subtle); }
+  .chip .warn, .warn { color: var(--attention); }
+  .dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .ib { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--sel); color: var(--subtle); }
+  .send { background: var(--sel); color: var(--faint); }
+  .side { flex: none; padding: 0 6px; font-size: 12px; color: var(--subtle); white-space: nowrap; }
+
+  .menu { width: 360px; max-width: 100%; padding: 4px; border-radius: 12px; background: var(--dialog); border: 1px solid var(--b1); box-shadow: 0 12px 32px var(--shadow); }
+  .mh { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px 4px; font-size: 11px; color: var(--subtle); }
+  .mh .dot { width: 8px; height: 8px; margin-right: 6px; display: inline-block; }
+  .mr { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--muted); min-width: 0; width: 100%; border: 0; background: none; text-align: left; }
+  button.mr, button.sg, button.bar1, button.tab { cursor: pointer; }
+  .mr.sel { background: var(--sel); color: var(--text); }
+  .mr.tall { padding-top: 5px; padding-bottom: 5px; align-items: flex-start; }
+  .mr .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mr .nm b { font-weight: 600; color: var(--text); }
+  .mr .nm.mono { font: 12px "Geist Mono", ui-monospace, monospace; }
+  .mr .end { margin-left: auto; flex: none; font-size: 11px; color: var(--subtle); }
+  .mr .sub { display: block; font-size: 12px; color: var(--subtle); white-space: normal; }
+  .mr .ck { width: 14px; flex: none; color: var(--text); display: grid; place-items: center; }
+  .mr.quiet { color: var(--subtle); font-size: 12px; min-height: 44px; }
+  .dv { height: 1px; background: var(--b0); margin: 4px 0; }
+  .list { max-height: 216px; overflow-y: auto; }
+  .list.fixed { height: 216px; }
+  .srch { display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 0 2px; padding: 0 8px; border-radius: 8px; background: var(--hover); color: var(--subtle); }
+  .srch input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; font: inherit; font-size: 13px; color: var(--text); }
+  .srch input::placeholder { color: var(--subtle); }
+  .srch .q { flex: 1; color: var(--text); }
+  .srch .ph { flex: 1; }
+  .caret { display: inline-block; width: 1.5px; height: 14px; margin-left: 1px; vertical-align: -2px; background: var(--text); }
+  .key { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--b1); font: 11px/1 "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+  .lb { flex: none; width: 70px; font-size: 12px; color: var(--subtle); }
+  .bars { flex: 1; display: flex; gap: 3px; align-items: center; }
+  .bar1 { flex: 1; height: 18px; padding: 6px 0; border: 0; background: none; }
+  .bar1 i { display: block; height: 6px; border-radius: 3px; background: var(--sel); }
+  .bar1.on i { background: var(--text); }
+  .seg { flex: 1; min-width: 0; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--hover); }
+  .sg { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 7px; border-radius: 6px; border: 0; background: none; font: inherit; font-size: 12px; color: var(--subtle); white-space: nowrap; }
+  .sg.on { background: var(--sel); color: var(--text); }
+  .sg.on.warn { color: var(--attention); }
+  .sg.off { opacity: .45; }
+  .why { padding: 2px 8px 6px 86px; font-size: 12px; color: var(--subtle); }
+  .sw { flex: none; width: 26px; height: 15px; border-radius: 8px; background: var(--sel); position: relative; }
+  .sw::after { content: ""; position: absolute; left: 2px; top: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--subtle); }
+  .strip { display: flex; gap: 2px; padding: 0 2px; }
+  .tab { flex: 1; display: grid; place-items: center; height: 30px; border-radius: 8px; border: 0; background: none; color: var(--subtle); }
+  .tab.on { background: var(--sel); }
+  .ft { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 8px 4px; font-size: 11px; color: var(--subtle); }
+  /* The live panel moves. Durations are ui::motion's: FAST 140, BASE 220. */
+  .live { --ease: cubic-bezier(.2,.8,.2,1); }
+  .live .menu { transform-origin: 40px 100%; transition: opacity 140ms, transform 140ms var(--ease), visibility 0s; }
+  .live .menu.closed { opacity: 0; transform: translateY(6px) scale(.98); visibility: hidden; pointer-events: none; transition: opacity 140ms, transform 140ms, visibility 0s 140ms; }
+  .live .chip { overflow: hidden; transition: background 90ms; }
+  .live .chip:hover { background: var(--hover); }
+  .live .chip.open { background: var(--sel); }
+  .live .srch .key { transition: opacity 140ms; }
+  .live .list { position: relative; scroll-behavior: smooth; }
+  .live .list .mr { position: relative; transition: color 140ms; }
+  .live .list .mr.sel { background: none; }
+  .live .list button.mr:hover { color: var(--text); }
+  .live .hl { position: absolute; left: 0; right: 0; top: 0; height: 30px; border-radius: 8px; background: var(--sel); opacity: 0; pointer-events: none; transition: transform 140ms var(--ease), opacity 140ms; }
+  .live .swn { opacity: 0; transition: opacity 140ms; }
+  .live .mr.sel .swn { opacity: 1; }
+  .live .bar1 i { transition: background 140ms; }
+  .live .bar1:hover i { background: var(--b2); }
+  .live .bar1.on:hover i { background: var(--text); }
+  .live .seg, .live .strip { position: relative; }
+  .live .sg, .live .tab { position: relative; background: none !important; transition: color 140ms; }
+  .live .sg:hover { color: var(--text); }
+  .live .sg.on.warn:hover { color: var(--attention); }
+  .live .sg { gap: 0; }
+  .live .sg .lbl { max-width: 0; margin-left: 0; opacity: 0; overflow: hidden; transition: max-width 220ms var(--ease), margin-left 220ms var(--ease), opacity 140ms; }
+  .live .sg.on .lbl { max-width: 70px; margin-left: 5px; opacity: 1; }
+  .live .thumb { position: absolute; left: 0; top: 2px; height: 24px; border-radius: 6px; background: var(--sel); pointer-events: none; transition: transform 220ms var(--ease), width 220ms var(--ease); }
+  .live .strip .thumb { top: 0; height: 30px; border-radius: 8px; }
+  .live .why { transition: color 140ms; }
+  .live .nt, .live .nt * { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .live, .live * { transition: none !important; scroll-behavior: auto !important; } }
+  .chip .part.m { color: inherit; }
+  .kind { font: 11px "Geist Mono", ui-monospace, monospace; color: var(--faint); }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.5-3 8-7.5 9.5-4.500-1.500-7.500-5-7.500-9.500V6z"/><path d="M12 8.500v4M12 15.600v.2"/></symbol>
+  <symbol id="i-flash" viewBox="0 0 24 24"><path d="M13 3L5 13.500h6L10 21l8-10.500h-6z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.500 7L3.500 12l5 5M15.500 7l5 5-5 5"/></symbol>
+  <symbol id="i-talk" viewBox="0 0 24 24"><path d="M4 6.500A2.500 2.500 0 016.500 4h11A2.500 2.500 0 0120 6.500v7a2.500 2.500 0 01-2.500 2.500H11l-4.500 4v-4A2.500 2.500 0 014 13.500z"/></symbol>
+  <symbol id="i-research" viewBox="0 0 24 24"><path d="M12 6.500C10 5 7 4.500 4 5v13.500c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500V20"/></symbol>
+  <symbol id="i-write" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9.500l6 5.500 6-5.500"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M5.500 12h.2M12 12h.2M18.500 12h.2"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13.500M13 6.500l5.500 5.500-5.500 5.500"/></symbol>
+</svg>
+
+<main>
+  <div class="top">
+    <div>
+      <div class="eyebrow">Design · A approved 2026-12-26</div>
+      <h1>One picker for model, focus and permissions</h1>
+      <p class="lead">The composer has three chips with three menus. These are three ways to make them one, each with a model search across every agent. Model names here are made up.</p>
+    </div>
+    <div class="mode" role="group" aria-label="Color mode">
+      <button type="button" data-mode="dark" aria-pressed="true">Dark</button>
+      <button type="button" data-mode="light" aria-pressed="false">Light</button>
+    </div>
+  </div>
+
+  <h2>Today</h2>
+  <p class="lead">Three chips, three menus of three widths. To find a model of another agent you click through the agents at the bottom of the first menu, one at a time.</p>
+  <div id="today"></div>
+
+  <h2>A · One chip, one panel <span class="tag new">recommended</span></h2>
+  <p class="lead">One chip reads all three values and opens one panel. The search field has the focus when it opens. Try it: type <b>son</b>, <b>open</b> or <b>qwen</b>, move with ↑ ↓ and ← →, pick a model, a focus and a permission level, and click the chip to close and open it.</p>
+  <div class="pair" id="a-live"></div>
+  <div class="trio" id="a-states"></div>
+  <div class="trio" id="a-more"></div>
+
+  <h2>B · Three chips, one panel</h2>
+  <p class="lead">The bar keeps its three chips. Each opens the same panel, with its own part opened up: from the permissions chip, the levels show with what each means.</p>
+  <div class="pair" id="b"></div>
+
+  <h2>C · A palette</h2>
+  <p class="lead">One chip opens a list to type in. The search matches everything at once: models, reasoning levels, focuses and permission levels.</p>
+  <div class="pair" id="c"></div>
+
+  <h2>Side by side</h2>
+  <div class="wrap"><table>
+    <tr><th></th><th>A · One chip, one panel</th><th>B · Three chips, one panel</th><th>C · A palette</th></tr>
+    <tr><td>Clicks to change permissions</td><td>2</td><td>2</td><td>2, or type and Enter</td></tr>
+    <tr><td>What each level means</td><td>The picked or pointed-at level only</td><td>All of them, from the permissions chip</td><td>All of them, as rows</td></tr>
+    <tr><td>Reasoning and Fast</td><td>Bars and a switch, as today</td><td>Bars and a switch, as today</td><td>Rows; the bars go</td></tr>
+    <tr><td>The bar in a narrow pane</td><td>One chip folds to three icons</td><td>Three chips fold, as today</td><td>One chip folds to three icons</td></tr>
+    <tr><td>Without typing</td><td>Browse the models, as today</td><td>Browse the models, as today</td><td>Three rows, then a second list</td></tr>
+    <tr><td>Size</td><td>About 3 pull requests</td><td>About 3, with more states to keep</td><td>About 3</td></tr>
+  </table></div>
+
+  <h2>What moves in A</h2>
+  <p class="lead">The live panel above moves as the app would. Every motion goes through <code>ui::motion</code>, so Reduce motion snaps all of it, and nothing moves while idle.</p>
+  <div class="wrap"><table>
+    <tr><th>What</th><th>How</th><th>With</th></tr>
+    <tr><td>The panel</td><td>Opens out of the chip and fades back into it. While leaving it takes no clicks.</td><td>the menu layer's enter and <code>Leaving</code>, <code>FAST</code></td></tr>
+    <tr><td>The chip</td><td>The part that changed (model, focus icon, lock) rises in over the old one, the amber fades in, and the chip's width eases to fit.</td><td><code>BASE</code>, <code>ease_out</code>; <code>Slide</code> for the width</td></tr>
+    <tr><td>Focus and permissions</td><td>The fill slides from the old pick to the new one. In the focus row the name opens beside its icon as the old one closes.</td><td><code>BASE</code>, <code>ease_out</code></td></tr>
+    <tr><td>The line under a row</td><td>Fades to the new meaning. The warning under Bypass fades to amber.</td><td><code>FAST</code></td></tr>
+    <tr><td>Reasoning</td><td>The bars fade lit or unlit; pointing at a level previews it, as today.</td><td><code>FAST</code></td></tr>
+    <tr><td>Fast</td><td>The knob springs, as every switch does.</td><td><code>SNAP</code></td></tr>
+    <tr><td>The selected row</td><td>The highlight glides between rows with ↑ ↓, and the list scrolls after it with an eased scroll.</td><td><code>FAST</code></td></tr>
+    <tr><td>The list</td><td>Fades once when it turns from an agent's models into results or back. A keystroke inside a search moves nothing. Paging the agents brings the list in from the side you went to, and the fill in the agents row slides.</td><td><code>FAST</code>, <code>enter_from_side</code></td></tr>
+    <tr><td>The panel's height</td><td>Eases when another agent has more or fewer rows (Droid has two permission rows, Workers AI none).</td><td><code>Slide</code>, <code>BASE</code></td></tr>
+    <tr><td>Hover</td><td>Rows, segments and the chip fade their fill in and out.</td><td><code>ui::hover_fill</code></td></tr>
+  </table></div>
+
+  <h2>The same in all three</h2>
+  <div class="wrap"><table>
+    <tr><th>Part</th><th>How it behaves</th></tr>
+    <tr><td>Search</td><td>Matches the model's name and its agent's name across every agent this environment can start. Results are grouped by agent, the composer's agent first. The panel keeps its height while you type; the list scrolls.</td></tr>
+    <tr><td>Another agent's model</td><td>Picking it moves the composer to that agent. In a running session the row says "Continues with Codex", as the menu does today.</td></tr>
+    <tr><td>An agent that has not run</td><td>Has no model list yet. A search that names it says "Grok Build's models show here after its first session."</td></tr>
+    <tr><td>A server's environment</td><td>Only the agents that server can start, with the models it reports. The list fills in as the server answers.</td></tr>
+    <tr><td>Focus</td><td>Pickable until the first prompt; after it, the row shows the session's focus and is dimmed.</td></tr>
+    <tr><td>Keys</td><td>↑ ↓ move through the results, Enter picks, Esc clears the search and then closes. Tab leaves the search for reasoning, focus and permissions, where ← → step. Shift+Tab in the composer still steps the permissions without opening anything.</td></tr>
+    <tr><td>Screen readers</td><td>The chip is one button named "Model, focus and permissions: Opus 5.6 High, Code, Ask first". The results are a list box; the focus stays in the search field and the selected row is announced.</td></tr>
+    <tr><td>Motion</td><td>Opens out of the chip and fades back into it, as the menus do today. Nothing moves while idle. A has more: see "What moves in A".</td></tr>
+    <tr><td>Not in scope</td><td>The phone and web composers, and the focus menu of the GitHub view.</td></tr>
+  </table></div>
+</main>
+
+<script type="module">
+const ic = (n, c = "") => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const AGENTS = [
+  { id: "claude", name: "Claude Code", color: "#d97757", models: [["Default", "Opus 5.6"], ["Fable 5.2"], ["Opus 5.6"], ["Sonnet 5.6"], ["Haiku 5.5"]] },
+  { id: "codex", name: "Codex", color: "#8e8e8e", models: [["GPT-5.2 Codex"], ["GPT-5.2"], ["GPT-5.2 mini"]] },
+  { id: "opencode", name: "OpenCode", color: "#5b8def", mono: 1, models: [["anthropic/claude-sonnet-5-6"], ["google/gemini-3-pro"], ["openrouter/qwen3-coder"], ["ollama/devstral"]] },
+  { id: "droid", name: "Droid", color: "#e5884d", models: [["Sonnet 5.6", "1.2×"], ["GPT-5.2 Codex", "1×"], ["GLM 5", "0.25×"]] },
+  { id: "grok", name: "Grok Build", color: "#b58cf0", models: null },
+];
+const FOCUS = [["Code", "code", "Change and run code"], ["Talk", "talk", "Ask and talk things through"], ["Research", "research", "Find sources and cite them"], ["Write", "write", "Draft and revise documents"], ["Plan", "plan", "Weigh options, write the steps"]];
+const PERMS = [["Ask first", "Asks before each edit and command"], ["Accept edits", "Edits files without asking, asks before commands"], ["Plan", "Reads and plans, changes nothing"], ["Bypass", "Never asks. Only in a sandbox you trust"]];
+const EFFORT = ["Low", "Medium", "High", "Max"];
+const dot = (a) => `<span class="dot" style="background:${a.color}"></span>`;
+const agentOf = (id) => AGENTS.find((a) => a.id === id);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const mark = (s, q) => {
+  const at = q ? s.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  return at < 0 ? esc(s) : `${esc(s.slice(0, at))}<b>${esc(s.slice(at, at + q.length))}</b>${esc(s.slice(at + q.length))}`;
+};
+const base = { agent: "claude", model: "Opus 5.6", effort: 2, focus: 0, perm: 0, q: "", live: false, session: false };
+
+// A row of the model list. In the live panel it is a button.
+function modelRow(a, [name, note], s, cursor) {
+  const on = a.id === s.agent && name === s.model;
+  const sw = a.id !== s.agent ? (s.session ? `Continues with ${a.name}` : `Uses ${a.name}`) : "";
+  const end = note || (s.live && sw ? `<span class="swn">${sw}</span>` : cursor ? sw : "");
+  const tag = s.live ? "button" : "div";
+  return `<${tag} class="mr ${cursor ? "sel" : ""}" ${s.live ? `type="button" role="option" aria-selected="${on}" data-pick="${a.id}|${esc(name)}"` : ""}>
+    <span class="ck">${on ? ic("check", "s") : ""}</span><span class="nm ${a.mono ? "mono" : ""}">${mark(name, s.q)}</span>${end ? `<span class="end">${end}</span>` : ""}</${tag}>`;
+}
+function results(s) {
+  const q = s.q.trim().toLowerCase();
+  if (!q) {
+    const a = agentOf(s.shown || s.agent);
+    const head = `<div class="mh"><span>${a.name} models</span>${a.id !== s.agent ? "<span>Picking one switches agent</span>" : s.today ? "" : `<span style="display:flex;gap:12px"><span>Set as default</span><span>Reset</span></span>`}</div>`;
+    if (!a.models) return head + `<div class="mr quiet">${a.name}'s models show here after its first session.</div>`;
+    return head + a.models.map((m) => modelRow(a, m, s, false)).join("");
+  }
+  const order = [agentOf(s.agent), ...AGENTS.filter((a) => a.id !== s.agent)];
+  let first = true, out = "", n = 0;
+  for (const a of order) {
+    const byAgent = a.name.toLowerCase().includes(q);
+    if (!a.models) { if (byAgent) out += `<div class="mh"><span>${dot(a)}${a.name}</span></div><div class="mr quiet">${a.name}'s models show here after its first session.</div>`; continue; }
+    const hits = a.models.filter((m) => byAgent || m[0].toLowerCase().includes(q));
+    if (!hits.length) continue;
+    n += hits.length;
+    out += `<div class="mh"><span>${dot(a)}${a.name}</span></div>` + hits.map((m) => { const r = modelRow(a, m, s, first); first = false; return r; }).join("");
+  }
+  return out || `<div class="mr quiet">No model matches "${esc(s.q)}". The search covers ${AGENTS.filter((a) => a.models).length} agents.</div>`;
+}
+const search = (s, ph = "Search the models of every agent") => `<div class="srch">${ic("search")}${s.live
+  ? `<input type="text" aria-label="${ph}" placeholder="${ph}" value="${esc(s.q)}" autocomplete="off" spellcheck="false">`
+  : s.q ? `<span class="q">${esc(s.q)}<span class="caret"></span></span>` : `<span class="ph"><span class="caret"></span>${ph}</span>`}${s.live ? `<span class="key" style="opacity:0">Esc</span>` : s.q ? `<span class="key">Esc</span>` : ""}</div>`;
+function reasoning(s) {
+  const b = s.live ? "button" : "div";
+  return `<div class="mr"><span class="lb">Reasoning</span><span class="bars" ${s.live ? `role="radiogroup" aria-label="Reasoning"` : ""}>${EFFORT.map((e, i) =>
+    `<${b} class="bar1 ${i <= s.effort ? "on" : ""}" ${s.live ? `type="button" role="radio" aria-checked="${i === s.effort}" aria-label="${e}" data-effort="${i}"` : ""}><i></i></${b}>`).join("")}</span>
+    <span class="end" data-efl style="width:48px;text-align:right">${EFFORT[s.effort]}</span><span class="end" style="display:flex;gap:6px;align-items:center">${ic("flash", "s")}Fast<span class="sw"></span></span></div>`;
+}
+function focusRow(s) {
+  const b = s.live ? "button" : "div";
+  return `<div class="mr"><span class="lb">Focus</span><span class="seg" ${s.live ? `role="radiogroup" aria-label="Focus"` : ""}>${s.live ? `<i class="thumb"></i>` : ""}${FOCUS.map(([name, icon], i) =>
+    `<${b} class="sg ${i === s.focus ? "on" : s.session ? "off" : ""}" title="${name}" ${s.live ? `type="button" role="radio" aria-checked="${i === s.focus}" aria-label="${name}" data-focus="${i}"` : ""}>${ic(icon, "s")}${s.live ? `<span class="lbl">${name}</span>` : i === s.focus ? name : ""}</${b}>`).join("")}</span></div>
+    <div class="why" data-why="focus">${s.session ? "Set when the session started" : FOCUS[s.focus][2]}</div>`;
+}
+function permRow(s) {
+  const b = s.live ? "button" : "div";
+  return `<div class="mr"><span class="lb">Permissions</span><span class="seg" ${s.live ? `role="radiogroup" aria-label="Permissions"` : ""}>${s.live ? `<i class="thumb"></i>` : ""}${PERMS.map(([name], i) =>
+    `<${b} class="sg ${i === s.perm ? "on" : ""} ${i === 3 ? "warn" : ""}" ${s.live ? `type="button" role="radio" aria-checked="${i === s.perm}" data-perm="${i}"` : ""}>${name}</${b}>`).join("")}</span></div>
+    <div class="why ${s.perm === 3 ? "warn" : ""}" data-why="perm">${PERMS[s.perm][1]}</div>`;
+}
+function strip(s) {
+  const b = s.live ? "button" : "div";
+  return `<div class="strip" ${s.live ? `role="tablist" aria-label="Agents"` : ""}>${s.live ? `<i class="thumb"></i>` : ""}${AGENTS.map((a) =>
+    `<${b} class="tab ${a.id === (s.shown || s.agent) ? "on" : ""}" title="${a.name}" ${s.live ? `type="button" role="tab" aria-selected="${a.id === (s.shown || s.agent)}" aria-label="${a.name}" data-shown="${a.id}"` : ""}>${dot(a)}</${b}>`).join("")}<div class="tab">${ic("more")}</div></div>`;
+}
+const panelA = (s) => `<div class="menu">${search(s)}<div class="list fixed" ${s.live ? `role="listbox" aria-label="Models"` : ""}>${results(s)}</div>
+  <div class="dv"></div>${reasoning(s)}<div class="dv"></div>${focusRow(s)}${permRow(s)}<div class="dv"></div>${strip(s)}</div>`;
+
+// The chips. fold: 0 words, 1 icons for focus and permissions, 2 icons only.
+const permIcon = (s) => `<span class="${s.perm === 3 ? "warn" : ""}" style="display:flex">${ic(s.perm === 3 ? "alert" : "lock", "s")}</span>`;
+const modelPart = (s, fold) => `<span class="part m" data-k="m">${dot(agentOf(s.agent))}${fold === 2 ? "" : `<span>${s.model}</span>`}</span>${fold === 2 ? "" : `<span class="dim" data-k="e">${EFFORT[s.effort]}</span>`}`;
+const chipOne = (s, fold = 0, open = false) => `<${s.live ? `button type="button" aria-expanded="${open}" aria-label="Model, focus and permissions: ${s.model} ${EFFORT[s.effort]}, ${FOCUS[s.focus][0]}, ${PERMS[s.perm][0]}"` : "div"} class="chip ${open ? "open" : ""}">
+  ${modelPart(s, fold)}<span class="sep"></span><span class="part" data-k="f">${ic(FOCUS[s.focus][1], "s")}${fold ? "" : FOCUS[s.focus][0]}</span>
+  <span class="sep"></span><span class="part ${s.perm === 3 ? "warn" : ""}" data-k="p">${permIcon(s)}${fold ? "" : PERMS[s.perm][0]}</span><span class="car">${ic("down", "s")}</span></${s.live ? "button" : "div"}>`;
+const chipsThree = (s, open = "") => `<div class="chip ${open === "model" ? "open" : ""}">${modelPart(s, 0)}<span class="car">${ic("down", "s")}</span></div>
+  <div class="chip ${open === "focus" ? "open" : ""}"><span class="part">${ic(FOCUS[s.focus][1], "s")}${FOCUS[s.focus][0]}</span><span class="car">${ic("down", "s")}</span></div>
+  <div class="chip ${open === "perm" ? "open" : ""}"><span class="part ${s.perm === 3 ? "warn" : ""}">${permIcon(s)}${PERMS[s.perm][0]}</span><span class="car">${ic("down", "s")}</span></div>`;
+const cmp = (chips, { text = "Ask Claude Code, or type / for commands", side = "" } = {}) => `<div class="cmp"><div class="txt">${text}</div>
+  <div class="bar"><div class="ib">${ic("add")}</div><div class="chips">${chips}</div>${side ? `<div class="side">${side}</div>` : ""}<div class="ib send">${ic("up")}</div></div></div>`;
+const app = (inner, cls = "") => `<div class="app ${cls}">${inner}</div>`;
+const fig = (tag, html, title, text) => `<figure><span class="tag ${tag === "Today" ? "" : "new"}">${tag}</span>${html}<figcaption><b>${title}</b>${text}</figcaption></figure>`;
+const $ = (id) => document.getElementById(id);
+
+// Today: three menus.
+const t = { ...base, today: true };
+const todayModel = `<div class="menu" style="width:340px"><div class="list">${results(t)}</div><div class="dv"></div>${reasoning(t)}<div class="dv"></div>${strip(t)}</div>`;
+const todayFocus = `<div class="menu" style="width:300px"><div class="mh"><span>This session is for</span></div>${FOCUS.map(([n, i, h], k) =>
+  `<div class="mr"><span class="ck">${k === 0 ? ic("check", "s") : ""}</span>${ic(i, "s")}<span class="nm">${n}</span><span class="end">${h}</span></div>`).join("")}</div>`;
+const permList = (s) => PERMS.map(([n, h], k) => `<div class="mr tall ${k === s.perm ? "sel" : ""}"><span class="ck" style="padding-top:3px">${k === s.perm ? ic("check", "s") : ""}</span><span><span class="nm">${n === "Bypass" ? "Bypass permissions" : n}</span><span class="sub">${h}</span></span></div>`).join("");
+const todayPerm = `<div class="menu" style="width:320px"><div class="mh"><span>Mode</span></div>${permList({ perm: -1 }).replace('<span class="ck" style="padding-top:3px"></span>', `<span class="ck" style="padding-top:3px">${ic("check", "s")}</span>`)}</div>`;
+$("today").innerHTML = `<figure style="margin-top:20px"><span class="tag">Today</span>${app(`<div class="menus">${todayModel}${todayFocus}${todayPerm}</div>${cmp(chipsThree(t), { side: "/ commands  @ files" })}`)}
+  <figcaption><b>Three menus</b>All three are shown open here to compare; in the app one opens at a time, over its chip.</figcaption></figure>`;
+
+// A, live. The panel is drawn once and then changed in place, so what changes can move.
+const live = { ...base, live: true, cur: null };
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const ms = (n) => (RM ? 0 : n);
+const EASE = "cubic-bezier(.2,.8,.2,1)";
+const root = $("a-live");
+root.innerHTML = fig("Proposed · try it", app(panelA(live) + cmp(chipOne(live, 0, true), { side: "/ commands  @ files" }), "live"),
+  "The panel, open", "Empty, it is today's list for the composer's agent, with the agents at the bottom. Typing searches every agent and groups what it finds. Under the list, reasoning, focus and permissions are one row each, and the line under a row says what the pick means. Set as default and Reset sit in the list's heading.")
+  + `<figure><table style="margin:0">
+    <tr><th>You do</th><th>It does</th></tr>
+    <tr><td>Click the chip</td><td>The panel closes back into the chip, and opens out of it; the caret is in the search.</td></tr>
+    <tr><td>Type</td><td>Models of every agent that match, the composer's agent first. The first row is selected.</td></tr>
+    <tr><td>↑ ↓</td><td>The highlight glides from row to row, and the list scrolls after it.</td></tr>
+    <tr><td>Enter</td><td>Picks the selected model. Another agent's model moves the composer to that agent, and the row says so before you pick.</td></tr>
+    <tr><td>← →</td><td>With nothing typed, pages through the agents: the list comes in from the side you went to.</td></tr>
+    <tr><td>Click a focus or a level</td><td>The fill slides to it, the line under it fades to the new meaning, and the chip follows. The panel stays open, so you can set all three in one visit.</td></tr>
+    <tr><td>Esc</td><td>Clears the search; again, closes.</td></tr>
+  </table></figure>`;
+const q = (sel) => root.querySelector(sel);
+const list = q(".list"), input = q("input"), menu = q(".menu");
+const groups = { focus: q('[aria-label="Focus"]'), perm: q('[aria-label="Permissions"]'), agents: q(".strip") };
+const shown = () => live.shown || live.agent;
+
+// Moves a group's fill under `el`. The widths are the ones the row ends at.
+function thumbTo(group, el, w = el.offsetWidth, l = el.offsetLeft) {
+  const th = group.querySelector(".thumb");
+  th.style.width = `${w}px`;
+  th.style.transform = `translateX(${l}px)`;
+}
+function pickIn(group, attr, value) {
+  const items = [...group.querySelectorAll(`[${attr}]`)];
+  const old = items.find((e) => e.classList.contains("on"));
+  const next = items.find((e) => e.getAttribute(attr) === String(value));
+  const set = (el) => items.forEach((e) => {
+    e.classList.toggle("on", e === el);
+    e.setAttribute(e.hasAttribute("aria-selected") ? "aria-selected" : "aria-checked", String(e === el));
+  });
+  if (old === next) return;
+  // Lay the row out as it will end, measure, go back, then let it move.
+  group.classList.add("nt"); set(next);
+  const w = next.offsetWidth, l = next.offsetLeft;
+  set(old); void group.offsetWidth; group.classList.remove("nt"); set(next);
+  thumbTo(group, next, w, l);
+}
+function settle() {
+  for (const g of Object.values(groups)) {
+    g.classList.add("nt"); thumbTo(g, g.querySelector(".on")); void g.offsetWidth; g.classList.remove("nt");
+  }
+}
+function placeHl(glide = true) {
+  const rows = [...list.querySelectorAll("[data-pick]")], hl = list.querySelector(".hl");
+  rows.forEach((r, i) => r.classList.toggle("sel", i === live.cur));
+  const row = rows[live.cur];
+  if (!row) { hl.style.opacity = 0; return; }
+  const fresh = hl.style.opacity !== "1";
+  if (fresh || !glide) hl.style.transition = "opacity 140ms";
+  hl.style.transform = `translateY(${row.offsetTop}px)`;
+  hl.style.opacity = 1;
+  void hl.offsetWidth; hl.style.transition = "";
+  const top = row.offsetTop - 28, bottom = row.offsetTop + row.offsetHeight + 2;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+}
+// dir: undefined is a keystroke (nothing moves), 0 fades, -1 and 1 come in from a side.
+function drawList(dir) {
+  list.innerHTML = `<i class="hl"></i>` + results({ ...live, shown: shown() });
+  live.cur = live.q.trim() && list.querySelector("[data-pick]") ? 0 : null;
+  list.scrollTop = 0;
+  placeHl(false);
+  q(".srch .key").style.opacity = live.q ? 1 : 0;
+  if (dir !== undefined) list.animate([{ opacity: 0, transform: `translateX(${dir * 14}px)` }, { opacity: 1, transform: "none" }], { duration: ms(140), easing: EASE });
+}
+function drawChip() {
+  const chip = q("button.chip"), w0 = chip.offsetWidth;
+  const before = Object.fromEntries([...chip.querySelectorAll("[data-k]")].map((e) => [e.dataset.k, e.innerHTML + e.className]));
+  const tmp = document.createElement("div");
+  tmp.innerHTML = chipOne(live, 0, true);
+  chip.innerHTML = tmp.firstElementChild.innerHTML;
+  chip.setAttribute("aria-label", tmp.firstElementChild.getAttribute("aria-label"));
+  const w1 = chip.offsetWidth;
+  if (w0 !== w1) chip.animate([{ width: `${w0}px` }, { width: `${w1}px` }], { duration: ms(220), easing: EASE });
+  for (const e of chip.querySelectorAll("[data-k]")) {
+    if (before[e.dataset.k] !== e.innerHTML + e.className) e.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], { duration: ms(220), easing: EASE });
+  }
+}
+function say(which, text, warn = false) {
+  const el = q(`[data-why="${which}"]`);
+  if (el.textContent === text) return;
+  el.textContent = text;
+  el.classList.toggle("warn", warn);
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms(140) });
+}
+function showAgent(id) {
+  const at = (x) => AGENTS.findIndex((a) => a.id === x);
+  const dir = Math.sign(at(id) - at(shown()));
+  if (!dir) return;
+  live.shown = id;
+  pickIn(groups.agents, "data-shown", id);
+  drawList(dir);
+}
+function toggle(open) {
+  menu.classList.toggle("closed", !open);
+  const chip = q("button.chip");
+  chip.classList.toggle("open", open);
+  chip.setAttribute("aria-expanded", String(open));
+  if (open) input.focus({ preventScroll: true });
+}
+// Pointing at a level or a focus shows what it means before the click.
+for (const [g, attr, which, text] of [[groups.perm, "perm", "perm", (i) => PERMS[i][1]], [groups.focus, "focus", "focus", (i) => FOCUS[i][2]]]) {
+  g.addEventListener("mouseover", (e) => { const el = e.target.closest(`[data-${attr}]`); if (el) say(which, text(+el.dataset[attr]), which === "perm" && +el.dataset[attr] === 3); });
+  g.addEventListener("mouseleave", () => say(which, text(live[attr]), which === "perm" && live.perm === 3));
+}
+drawList();
+settle();
+addEventListener("resize", settle);
+
+input.addEventListener("input", () => {
+  const was = !!live.q.trim();
+  live.q = input.value;
+  // The list only fades when it changes kind: between an agent's models and the results.
+  drawList(was === !!live.q.trim() ? undefined : 0);
+});
+input.addEventListener("keydown", (e) => {
+  const rows = list.querySelectorAll("[data-pick]");
+  if ((e.key === "ArrowDown" || e.key === "ArrowUp") && rows.length) {
+    e.preventDefault();
+    const n = rows.length, down = e.key === "ArrowDown";
+    live.cur = live.cur === null ? (down ? 0 : n - 1) : (live.cur + (down ? 1 : n - 1)) % n;
+    placeHl();
+  } else if (e.key === "Enter") {
+    rows[live.cur]?.click();
+  } else if (e.key === "Escape") {
+    if (live.q) { live.q = input.value = ""; drawList(0); } else toggle(false);
+  } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !live.q) {
+    e.preventDefault();
+    const at = AGENTS.findIndex((a) => a.id === shown()), n = AGENTS.length;
+    showAgent(AGENTS[(at + (e.key === "ArrowRight" ? 1 : n - 1)) % n].id);
+  }
+});
+root.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-pick],[data-effort],[data-focus],[data-perm],[data-shown],button.chip");
+  if (!el) return;
+  const d = el.dataset;
+  if (el.matches("button.chip")) return toggle(menu.classList.contains("closed"));
+  if (d.pick) {
+    [live.agent, live.model] = d.pick.split("|");
+    live.shown = null; live.q = input.value = "";
+    pickIn(groups.agents, "data-shown", live.agent);
+    drawList(0);
+    input.focus({ preventScroll: true });
+  }
+  if (d.effort) {
+    live.effort = +d.effort;
+    root.querySelectorAll("[data-effort]").forEach((b, i) => { b.classList.toggle("on", i <= live.effort); b.setAttribute("aria-checked", String(i === live.effort)); });
+    q("[data-efl]").textContent = EFFORT[live.effort];
+  }
+  if (d.focus) { live.focus = +d.focus; pickIn(groups.focus, "data-focus", d.focus); say("focus", FOCUS[live.focus][2]); }
+  if (d.perm) { live.perm = +d.perm; pickIn(groups.perm, "data-perm", d.perm); say("perm", PERMS[live.perm][1], live.perm === 3); }
+  if (d.shown) return showAgent(d.shown);
+  drawChip();
+});
+
+// A, its states.
+const st = (o) => ({ ...base, ...o });
+$("a-states").innerHTML =
+  fig("Proposed", app(panelA(st({ q: "son" })) + cmp(chipOne(st({}), 0, true))),
+    "Searching", "\"son\" finds Sonnet under three agents. The typed letters are marked; a row of another agent says what picking it does.") +
+  fig("Proposed", app(panelA(st({ q: "codex", session: true, focus: 0 })) + cmp(chipOne(st({}), 0, true), { text: "Queue a follow-up" })),
+    "In a running session", "An agent's name finds all its models. Picking one hands the session over, so the row reads \"Continues with Codex\". The focus was set at the start and is dimmed.") +
+  fig("Proposed", app(panelA(st({ perm: 3 })) + cmp(chipOne(st({ perm: 3 }), 0, true))),
+    "A level that never asks", "Bypass is amber in the panel and on the chip, with its warning under the row. That is the one thing the chip must always show.");
+$("a-more").innerHTML =
+  fig("Proposed", app(panelA(st({ q: "mistral" })) + cmp(chipOne(st({}), 0, true))),
+    "No match", "Says how many agents were searched. The panel keeps its height, so nothing jumps while typing.") +
+  fig("Proposed", app(panelA(st({ q: "grok" })) + cmp(chipOne(st({}), 0, true))),
+    "An agent that has not run", "Its models are not known yet. The agent is still one click away at the bottom.") +
+  fig("Proposed", app(cmp(chipOne(st({}), 1), { text: "Add the missing test", side: `<span class="warn">62% context</span>` }) + `<div style="height:8px"></div>` + cmp(chipOne(st({ perm: 3 }), 2), { text: "Add the missing test", side: `<span class="warn">62% context</span>` }), "narrow"),
+    "A narrow pane", "First the words of focus and permissions go, then the model's. The three icons stay, and the amber one still warns.");
+
+// B.
+const panelB = (s) => `<div class="menu">${search(s)}<div class="list" style="max-height:86px">${results(s)}</div>
+  <div class="dv"></div>${reasoning(s)}<div class="dv"></div>${focusRow(s)}<div class="dv"></div><div class="mh"><span>Permissions</span><span>Shift+Tab steps</span></div>${permList(s)}</div>`;
+$("b").innerHTML =
+  fig("Proposed", app(panelB(st({ perm: 1 })) + cmp(chipsThree(st({ perm: 1 }), "perm"), { side: "/ commands" })),
+    "Opened from the permissions chip", "The levels are full rows with what each means; the model list is short and the focus a row. From the model chip the model list is the long part instead.") +
+  fig("Proposed", app(cmp(chipsThree(st({})), { side: "/ commands  @ files" })),
+    "The bar", "Unchanged: three chips, three targets. What you gain is one panel and the search; what stays is the bar's folding in narrow panes.");
+
+// C.
+const pal = (rows, s, foot) => `<div class="menu">${search(s, "Model, reasoning, focus or permissions")}<div class="list">${rows}</div><div class="dv"></div><div class="ft">${foot}</div></div>`;
+const prow = (left, kind, sel, extra = "") => `<div class="mr ${sel ? "sel" : ""}">${left}<span class="end">${extra}<span class="kind">${kind}</span></span></div>`;
+const c0 = { ...base };
+const rest = prow(`${dot(agentOf("claude"))}<span class="nm">Opus 5.6</span>`, "model", true) + prow(`${ic("flash", "s")}<span class="nm">High</span>`, "reasoning") +
+  prow(`${ic("code", "s")}<span class="nm">Code</span>`, "focus") + prow(`${ic("lock", "s")}<span class="nm">Ask first</span>`, "permissions");
+const typed = { ...base, q: "plan" };
+const hits = prow(`${ic("plan", "s")}<span class="nm"><b>Plan</b></span>`, "focus", true, "Weigh options, write the steps &nbsp;") +
+  prow(`${ic("lock", "s")}<span class="nm"><b>Plan</b></span>`, "permissions", false, "Reads and plans, changes nothing &nbsp;");
+$("c").innerHTML =
+  fig("Proposed", app(pal(rest, c0, "<span>↑↓ move</span><span>Enter change</span><span>Esc close</span>") + cmp(chipOne(c0, 0, true))),
+    "Empty", "The three values and the reasoning level, one row each. Enter on a row lists its choices.") +
+  fig("Proposed", app(pal(hits, typed, "<span>↑↓ move</span><span>Enter pick</span><span>Esc clear</span>") + cmp(chipOne(c0, 0, true))),
+    "Typing \"plan\"", "One word can mean two things: Plan is a focus and a permission level. The kind at the end tells them apart, but it is easy to pick the wrong one.");
+
+for (const b of document.querySelectorAll(".mode button")) {
+  b.addEventListener("click", () => {
+    document.body.classList.toggle("light", b.dataset.mode === "light");
+    for (const o of document.querySelectorAll(".mode button")) o.setAttribute("aria-pressed", String(o === b));
+  });
+}
+</script>
+</html>
