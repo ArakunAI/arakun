@@ -452,6 +452,12 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     query(
       "SELECT h.label, date(h.day * 86400, 'unixepoch') AS day, h.host FROM cloud_hosts h JOIN cloud_machines c ON c.label = h.label WHERE c.account_id = ?1 ORDER BY h.label, h.day, h.host",
     ),
+    query(
+      "SELECT revision, generation, length(sealed) AS size, updated_at FROM keychains WHERE account_id = ?1",
+    ),
+    query(
+      "SELECT id, name, envelope IS NOT NULL AS approved, created_at FROM keychain_devices WHERE account_id = ?1 ORDER BY created_at, id",
+    ),
   ]);
   const base = shareOrigin(env);
   const rows = (i: number) => rowsOf<Record<string, unknown>>(results[i]);
@@ -497,6 +503,13 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
       repositories: rows(24),
       deliveries: rows(25),
     },
+    // That there is a keychain, and its devices. The secrets stay out: they are
+    // sealed with a key the server does not have.
+    keychain: rows(28)[0] ?? null,
+    keychain_devices: rows(29).map((r) => ({
+      ...r,
+      approved: r["approved"] === 1,
+    })),
     // What the operator changed on the account and when; the operator's name stays out.
     operator_changes: rows(26).map((r) => ({
       ...r,

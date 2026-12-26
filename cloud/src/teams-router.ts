@@ -26,6 +26,7 @@ import {
   signIn,
 } from "./auth";
 import { openReplicas } from "./d1_replicas";
+import { keychain } from "./keychain";
 import { linear } from "./linear";
 import { signInMethods } from "./sign_in_methods";
 import { machines } from "./machines";
@@ -63,6 +64,7 @@ const API = new Set([
   "linear",
   "widgets",
   "artifacts",
+  "keychain",
 ]);
 
 export async function teamsFetch(
@@ -222,6 +224,8 @@ async function route(
     if (sent) return sent;
     const widget = await widgets(request, env, url, ctx);
     if (widget) return widget;
+    const sealed = await keychain(request, env, url);
+    if (sealed) return sealed;
     const machine = await machines(request, env, url, ctx);
     if (machine) return machine;
     const notice = await notices(request, env, url);
