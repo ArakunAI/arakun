@@ -29,7 +29,8 @@ they need there, not in this chat. With no issue yet, open one first (AGENTS.md
 
 2. **No new pull request.** Don't open one to give the branch a home: the pushed
    branch and the issue comment are enough. If the user asks for one anyway, use
-   `Refs #<n>` (not `Closes`, since it is not done) and say in the body what is left.
+   `Refs #<n>` and `Refs ARAKUN-<n>` (not `Closes`, since it is not done) and say in the
+   body what is left.
 
 3. **Comment on the issue** (Linear `save_comment`, or `gh issue comment`):
 
