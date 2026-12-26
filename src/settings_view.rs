@@ -1888,6 +1888,7 @@ impl SettingsDialog {
                             (Id::Recaps, self.switch_row(Id::Recaps, cx)),
                             (Id::SwarmAtOnce, self.swarm_limit_row(Id::SwarmAtOnce, cx)),
                             (Id::SwarmInAll, self.swarm_limit_row(Id::SwarmInAll, cx)),
+                            (Id::Checkpoints, self.switch_row(Id::Checkpoints, cx)),
                         ],
                     ),
                     Self::card(&q, self.update_rows(cx)),

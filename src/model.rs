@@ -45,6 +45,10 @@ pub enum TabKind {
         path: String,
         untracked: bool,
     },
+    /// What one entry of the environment's history changed, as a diff.
+    EntryDiff {
+        n: u64,
+    },
     /// The project's scratch notes.
     Notes,
     /// The phone page: on/off, link and QR code (`phone_view`).

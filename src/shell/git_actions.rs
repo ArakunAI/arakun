@@ -824,6 +824,7 @@ impl Shell {
             .children(error)
             .children(self.render_commands(cx))
             .child(body)
+            .children(self.render_history(cx))
             .child(footer)
             .into_any_element()
     }
@@ -1703,7 +1704,7 @@ impl Dir {
 
 /// Where `key` moves in a list of `len` rows from row `at`, if it moves.
 /// With no row yet, Down starts at the top and Up at the bottom.
-fn step(len: usize, at: Option<usize>, key: &str) -> Option<usize> {
+pub(super) fn step(len: usize, at: Option<usize>, key: &str) -> Option<usize> {
     let last = len.checked_sub(1)?;
     match (key, at) {
         ("down", Some(r)) => Some((r + 1).min(last)),

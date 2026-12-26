@@ -147,15 +147,21 @@ issue.
 
 `feat(app): show an environment's history and undo from it` · ARAKUN-1579
 
-1. **`design-ui`:** the section, its rows, empty and loading states, the undo
-   confirmation, a shared entry. Mockup in `artifacts/`.
-2. **`src/shell/history.rs`** (new) and the Changes panel: rows from
-   `Call::History`, a row's diff from `Call::EntryDiff` in the diff view, actions
-   `history-undo` and `history-restore` through `run_action`.
-3. **Motion** with the rows, from `ui::motion`: enter, leave, the list's scroll.
-4. **Settings › Version control:** the checkpoints switch.
-5. **Check:** the interface lints, `tools/bench/bench.py perf --only transitions`,
-   screenshots dark and light, `design-review`.
+As built (mockup: `artifacts/version-control-screens.html`, approved):
+
+1. **`git_call::Call`** gains `History`, `EntryDiff`, `Undo` and `Restore`, with
+   `HistoryPage` and `PutBack` as answers, so a server's environment answers as a
+   local one does.
+2. **`src/shell/history.rs`** (new): the section under the files of the Changes tab,
+   folded at first. Rows, the open row's actions, the note after an undo, "Show
+   older", and the keys. It is read again when the files or the branch move.
+3. **`TabKind::EntryDiff`**: the tab that shows what one entry changed.
+4. **Actions** `history-undo` and `history-restore` (`--entry`), run through
+   `run_action`.
+5. **Settings › General:** the Checkpoints switch. The Version control page with the
+   per-project settings comes with part 7.
+6. **Motion:** the open row's actions enter with `motion::enter`, the note with
+   `motion::rise`.
 
 ## Part 6: Authorship
 

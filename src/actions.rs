@@ -179,6 +179,14 @@ const fn optional(name: &'static str, kind: ArgKind) -> Arg {
     }
 }
 
+/// An entry of an environment's history, by its number (`arakun vcs log`).
+const HISTORY_ENTRY: &[Arg] = &[arg(
+    "entry",
+    ArgKind::Number {
+        min: 1,
+        max: u32::MAX,
+    },
+)];
 const ONE_TO_NINE: &[Arg] = &[arg("n", ArgKind::Number { min: 1, max: 9 })];
 const PULL: &[Arg] = &[arg("pull", ArgKind::Pull)];
 const RUN: &[Arg] = &[arg("run", ArgKind::Run)];
@@ -361,6 +369,12 @@ pub static ACTIONS: &[Def] = &[
         .takes(&[arg("command", ArgKind::Text)]),
     plain("open-file", Text::Key("action-open-file"), Env)
         .takes(&[arg("path", ArgKind::Path), optional("line", ArgKind::Line)])
+        .needs_project(),
+    plain("history-undo", Text::Key("action-history-undo"), Env)
+        .takes(HISTORY_ENTRY)
+        .needs_project(),
+    plain("history-restore", Text::Key("action-history-restore"), Env)
+        .takes(HISTORY_ENTRY)
         .needs_project(),
     plain("open-url", Text::Key("action-open-url"), Window).takes(&[arg("url", ArgKind::Url)]),
     // Views
@@ -626,6 +640,10 @@ pub enum Act {
     NewTerminal,
     NewBrowser,
     RunInTerminal(String),
+    /// Takes an entry of the environment's history back.
+    HistoryUndo(u32),
+    /// Puts the files back as they were after an entry of the history.
+    HistoryRestore(u32),
     OpenFile {
         path: PathBuf,
         line: Option<u32>,
@@ -741,6 +759,8 @@ impl Act {
             Act::NewTerminal => "new-terminal",
             Act::NewBrowser => "new-browser",
             Act::RunInTerminal(_) => "run-in-terminal",
+            Act::HistoryUndo(_) => "history-undo",
+            Act::HistoryRestore(_) => "history-restore",
             Act::OpenFile { .. } => "open-file",
             Act::OpenUrl(_) => "open-url",
             Act::OpenView(_) => "open-view",
@@ -1277,6 +1297,8 @@ mod tests {
             Act::NewTerminal,
             Act::NewBrowser,
             Act::RunInTerminal("ls".into()),
+            Act::HistoryUndo(1),
+            Act::HistoryRestore(1),
             Act::OpenFile {
                 path: "/p/a".into(),
                 line: None,
@@ -1384,6 +1406,8 @@ mod tests {
                 | Act::NewTerminal
                 | Act::NewBrowser
                 | Act::RunInTerminal(_)
+                | Act::HistoryUndo(_)
+                | Act::HistoryRestore(_)
                 | Act::OpenFile { .. }
                 | Act::OpenUrl(_)
                 | Act::OpenView(_)

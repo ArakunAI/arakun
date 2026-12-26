@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Version control screens</title>
+<meta name="description" content="Mockups of the history in the Changes panel, authorship beside the lines, the conflict forecast with sync and land, and the settings. Approved.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 13px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 48px 0 4px; }
+  p.lead { font-size: 15px; color: var(--mute); max-width: 70ch; margin: 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 32px 28px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { margin-top: 10px; color: var(--mute); } figcaption b { display: block; color: var(--ink); }
+  .win { background: var(--sheet); border: 1px solid var(--border); border-radius: 14px; padding: 20px; color: var(--text); }
+  .hd { display: flex; gap: 14px; align-items: center; } .ic { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
+  .nm { font-size: 20px; } .st { margin-left: 8px; } .dot { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--faint); margin-right: 6px; } .dot.ok { background: #3fb950; }
+  .h { font-size: 14px; font-weight: 600; margin: 20px 0 8px; } .h span { font-weight: 400; font-size: 12px; color: var(--subtle); margin-left: 8px; }
+  .card { border: 1px solid var(--b-subtle); border-radius: 12px; padding: 4px 14px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 10px 0; } .row + .row, .row + .cmd, .cmd + .cmd { border-top: 1px solid var(--b-subtle); }
+  .grow { flex: 1; min-width: 0; } .t { font-weight: 500; } .soft .t { color: var(--subtle); font-weight: 400; } .s { font-size: 12px; color: var(--subtle); } .pad { padding-bottom: 10px; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 4px 11px; font-weight: 500; white-space: nowrap; } .btn.ghost { border-color: transparent; padding: 4px 7px; } .btn.main { background: var(--text); color: var(--bg); } .btn.off { opacity: .4; }
+  .field { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--sunk); } .field i { font-style: normal; color: var(--subtle); margin-right: 6px; } .ph2 { color: var(--faint); }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--b-strong); position: relative; } .sw::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 9px; background: var(--text); top: 2px; left: 2px; } .sw.on { background: var(--accent); } .sw.on::after { left: 14px; background: var(--on-accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px; } .chips span { font: 12px/1 "Geist Mono", ui-monospace, monospace; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; } .chips .add { color: var(--subtle); border-style: dashed; }
+  .tabs { display: flex; gap: 4px; background: var(--raised); border-radius: 8px; padding: 3px; } .tabs span { padding: 4px 11px; border-radius: 6px; color: var(--subtle); } .tabs .on { background: var(--b-subtle); color: var(--text); }
+  .cmd { display: flex; gap: 10px; padding: 9px 0; } .cmd code { font: 12px/1.4 "Geist Mono", ui-monospace, monospace; } .mk { width: 14px; font-weight: 700; } .mk.ok { color: var(--add); } .mk.bad { color: var(--error); } .mk.un { color: var(--accent-ink); }
+  .phone { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 30px; padding: 26px 18px; font-size: 15px; } .phone .s { font-size: 13px; } .phone .btn { padding: 9px 14px; } .phone .big { font-size: 26px; font-weight: 600; } .phone .row { padding: 13px 0; } .chev { color: var(--faint); }
+  ul { color: var(--mute); max-width: 74ch; padding-left: 18px; } ul b { color: var(--ink); }
+
+  .list { padding: 0; } .hrow { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--b-subtle); } .hrow:first-child { border-top: 0; } .hrow.on { background: var(--hover); }
+  .lg { width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font-size: 10px; font-weight: 700; flex: none; border: 1px solid var(--border); } .lg.c { background: #d97757; color: #fff; border: 0; } .lg.x { background: #10a37f; color: #fff; border: 0; } .lg.u { border-radius: 9px; }
+  .tag { font-size: 11px; color: var(--subtle); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; } .warn { color: var(--accent-ink); } .err { color: var(--error); }
+  .acts { display: flex; gap: 6px; padding: 0 12px 10px 40px; background: var(--hover); }
+  .code { font: 12px/1.7 "Geist Mono", ui-monospace, monospace; background: var(--sunk); border-radius: 10px; padding: 8px 0; overflow: hidden; } .ln { display: flex; } .ln .g { width: 26px; display: grid; place-items: center; flex: none; } .ln .n { width: 30px; text-align: right; color: var(--faint); padding-right: 10px; flex: none; } .ln .bar { width: 3px; border-radius: 2px; height: 16px; } .bar.c { background: #d97757; } .bar.x { background: #10a37f; } .bar.u { background: var(--b-strong); } .ln.add { background: color-mix(in srgb, var(--add) 12%, transparent); } .ln.del { background: color-mix(in srgb, var(--del) 12%, transparent); }
+  .pop { background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: 0 8px 24px var(--scrim); }
+  .side .hrow { border: 0; border-radius: 8px; padding: 6px 10px; } .note { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--raised); }
+</style>
+<main>
+<h1>Version control screens</h1>
+<p class="lead">Where the history, authorship and the conflict forecast show in the window: parts 5, 8 and 10 of the plan. Mockups with made-up data, approved.</p>
+
+<h2>1. History in the Changes panel</h2>
+<p class="lead">A section under the changed files, closed at first. One row per entry, newest first. A click opens the row: its diff shows where a file’s diff shows today, and the two actions appear.</p>
+<div class="grid">
+<figure style="width:380px"><div class="win" style="padding:14px 0">
+  <div class="h" style="margin:0 14px 8px">Changes <span>3 files</span></div>
+  <div class="s" style="padding:0 14px 12px">src/login.rs · src/session.rs · README.md</div>
+  <div class="h" style="margin:8px 14px">History <span>18 entries</span></div>
+  <div class="list">
+    <div class="hrow on"><i class="lg c">C</i><div class="grow"><div class="t">Turn 4 · 3 files, 1 commit</div><div class="s">Claude · “make login retry” · 2m ago</div></div></div>
+    <div class="acts"><span class="btn">Undo</span><span class="btn ghost">Restore files to here</span></div>
+    <div class="hrow"><i class="lg u">R</i><div class="grow"><div class="t">You edited 1 file</div><div class="s">between turns · 9m ago</div></div></div>
+    <div class="hrow"><i class="lg x">X</i><div class="grow"><div class="t">Turn 2 · 7 files</div><div class="s">Codex · “add the session store” · 31m ago</div></div><span class="tag">shared</span></div>
+    <div class="hrow"><i class="lg u">R</i><div class="grow"><div class="t">You moved the branch back to 4e1a9c02</div><div class="s">git · 40m ago</div></div></div>
+    <div class="hrow"><i class="lg">↺</i><div class="grow"><div class="t">Undo of turn 1</div><div class="s">2 files · 1h ago</div></div></div>
+    <div class="hrow"><div class="grow s" style="padding-left:28px">Show older</div></div>
+  </div></div>
+  <figcaption><b>Normal, one row open</b>Rows are buttons; Enter opens, U undoes the open row. “shared” marks a turn that ran beside another in this environment.</figcaption></figure>
+
+<figure style="width:380px"><div class="win" style="padding:14px 0">
+  <div class="h" style="margin:0 14px 8px">History</div>
+  <div class="s" style="padding:0 14px 14px">Nothing yet. Each turn, commit and edit in this environment shows here, and you can take any of them back.</div>
+  <div class="h" style="margin:14px 14px 8px">History <span>after Undo</span></div>
+  <div class="note" style="margin:0 14px 10px"><div class="t">Turn 4 undone</div><div class="s">3 files put back, branch back to 9c41d7e0. The commit is still on origin.</div><div style="margin-top:8px"><span class="btn">Undo this</span></div></div>
+  <div class="h" style="margin:14px 14px 8px">History <span>refused</span></div>
+  <div class="note" style="margin:0 14px 10px"><div class="t err">Entry 12 moved the branch after this one</div><div class="s">Undo entry 12 first, or restore single files from this entry.</div></div>
+  <div class="h" style="margin:14px 14px 8px">History <span>a turn is running</span></div>
+  <div class="s" style="padding:0 14px 6px">Undo waits until Claude’s turn ends.</div>
+  </div>
+  <figcaption><b>Empty, done, refused, waiting</b>Undo asks nothing first: the result names what went back and offers to undo it. A warning line says when a remote has the commits. With checkpoints off the section says so and links to Settings.</figcaption></figure>
+</div>
+
+<h2>2. Authorship beside the lines</h2>
+<p class="lead">A 3-pixel bar between the line numbers and the code, in the agent’s color; neutral for you; none where it is not recorded. Off until you turn on “Authorship” in the file view’s menu (Shift+A), so plain reading stays as it is.</p>
+<div class="grid">
+<figure style="width:520px"><div class="win">
+  <div class="row" style="padding-top:0"><div class="grow t">src/login.rs</div><span class="s">Claude 61% · you 27% · not recorded 12%</span></div>
+  <div class="code">
+    <div class="ln"><span class="n">41</span><span class="g"></span>fn retry(req: &amp;Request) -&gt; Result&lt;Reply&gt; {</div>
+    <div class="ln"><span class="n">42</span><span class="g"><i class="bar c"></i></span>    let mut wait = Duration::from_millis(200);</div>
+    <div class="ln"><span class="n">43</span><span class="g"><i class="bar c"></i></span>    for attempt in 0..MAX_TRIES {</div>
+    <div class="ln"><span class="n">44</span><span class="g"><i class="bar u"></i></span>        // five tries: the relay drops the first</div>
+    <div class="ln"><span class="n">45</span><span class="g"><i class="bar c"></i></span>        match send(req) {</div>
+    <div class="ln"><span class="n">46</span><span class="g"><i class="bar x"></i></span>            Err(e) if e.is_timeout() =&gt; sleep(wait),</div>
+  </div>
+  <div class="pop" style="width:300px;margin:-34px 0 0 70px;position:relative">
+    <div class="row" style="padding:0"><i class="lg c">C</i><div class="grow"><div class="t">Claude · Fable 5.2</div><div class="s">“make login retry” · turn 4 · 2m ago</div></div></div>
+    <div class="s" style="margin-top:6px">Lines 42–43, 45 · commit 9c41d7e0</div>
+    <div style="margin-top:8px"><span class="btn">Open session</span></div></div>
+  </div>
+  <figcaption><b>File view</b>Hover or focus on a bar shows the card; Enter opens the session at that turn when it still exists, else the button is not there. The summary line counts the file’s lines.</figcaption></figure>
+
+<figure style="width:420px"><div class="win">
+  <div class="row" style="padding-top:0"><div class="grow t">Diff · src/login.rs</div></div>
+  <div class="code">
+    <div class="ln del"><span class="n">44</span><span class="g"></span>-        match send(req)? {</div>
+    <div class="ln add"><span class="n">44</span><span class="g"><i class="bar u"></i></span>+        // five tries: the relay drops the first</div>
+    <div class="ln add"><span class="n">45</span><span class="g"><i class="bar c"></i></span>+        match send(req) {</div>
+    <div class="ln add"><span class="n">46</span><span class="g"></span>+            Err(e) if e.is_timeout() =&gt; sleep(wait),</div>
+  </div>
+  <div class="s" style="margin-top:8px">Line 46 is not committed yet: its writer shows after the commit.</div></div>
+  <figcaption><b>Diff</b>Bars on added lines only. A commit’s row in History and the pull request panel get the same one-line summary.</figcaption></figure>
+</div>
+
+<h2>3. Conflicts, sync and land</h2>
+<p class="lead">The forecast runs when a turn ends and when the base moves. A mark on the environment’s row says how many files would conflict; it opens the list.</p>
+<div class="grid">
+<figure style="width:300px"><div class="win side" style="padding:10px">
+  <div class="hrow"><div class="grow"><div class="t">main</div></div></div>
+  <div class="hrow on"><div class="grow"><div class="t">fix-login</div><div class="s">feat/login-retry</div></div><span class="tag warn">2 conflicts</span></div>
+  <div class="hrow"><div class="grow"><div class="t">session-store</div><div class="s">feat/session-store</div></div><span class="tag">behind its base</span></div>
+  <div class="hrow"><div class="grow"><div class="t">docs-pass</div><div class="s">docs/readme</div></div></div>
+  </div>
+  <figcaption><b>Sidebar</b>The mark’s name for a screen reader: “fix-login would conflict in 2 files”. No mark when clean.</figcaption></figure>
+
+<figure style="width:400px"><div class="pop">
+  <div class="t">fix-login would conflict</div>
+  <div class="row"><div class="grow"><div class="t">with session-store</div><div class="s">src/session.rs · src/login.rs</div></div></div>
+  <div class="row"><div class="grow"><div class="t">with origin/main</div><div class="s">no conflicts · 4 commits behind</div></div><span class="btn">Sync</span></div>
+  <div class="s pad">Nothing is merged until you sync or land. Work that is not committed counts.</div></div>
+  <figcaption><b>The list</b>A file opens its diff against the other side. Sync brings the branch onto its base: clean, it runs and shows in History as one entry; not clean, it asks first and then tells a session here which files conflict.</figcaption></figure>
+
+<figure style="width:400px"><div class="win">
+  <div class="h" style="margin-top:0">Swarm <span>3 workers</span></div>
+  <div class="card">
+   <div class="row"><div class="grow"><div class="t">docs-pass</div><div class="s">done · lands clean</div></div></div>
+   <div class="row"><div class="grow"><div class="t">session-store</div><div class="s">done · lands clean</div></div></div>
+   <div class="row"><div class="grow"><div class="t">fix-login</div><div class="s warn">conflicts with session-store in 2 files</div></div></div>
+  </div>
+  <div style="margin-top:12px"><span class="btn main">Land 2 clean workers</span></div>
+  <div class="note" style="margin-top:12px"><div class="t">Landed docs-pass and session-store</div><div class="s">Check passed. fix-login is left: it conflicts in 2 files.</div><div style="margin-top:8px"><span class="btn">Undo</span></div></div></div>
+  <figcaption><b>Swarm section</b>Land merges the clean ones one at a time, runs the project check, and reports. A red check does not take the landing back; Undo does.</figcaption></figure>
+</div>
+
+<h2>4. Settings › Version control</h2>
+<div class="grid">
+<figure style="width:460px"><div class="win"><div class="card">
+  <div class="row"><div class="grow"><div class="t">Checkpoints</div><div class="s">Keep this project’s files at each turn, to undo and rewind.</div></div><i class="sw on"></i></div>
+  <div class="row"><div class="grow"><div class="t">Keep for</div><div class="s">Older checkpoints are deleted. Named ones stay.</div></div><span class="field">14 days</span></div>
+  <div class="row"><div class="grow"><div class="t">Share authorship with the repository</div><div class="s">Push and fetch who wrote each line with the branch. Off: it stays on this computer.</div></div><i class="sw"></i></div>
+</div></div><figcaption><b>Per project</b>The global switch in settings.json stays the default for new projects.</figcaption></figure>
+</div>
+
+<h2>States and behavior</h2>
+<ul>
+<li><b>A lot:</b> History shows 30 rows and “Show older” loads 30 more; a 90-character prompt is cut with an ellipsis, the full text is the tooltip.</li>
+<li><b>Loading:</b> the section header shows at once with its count; rows fill in. No spinner.</li>
+<li><b>Server and cloud environments:</b> the same section, answered by the server (part 11). While it is unreachable the section says “The history is on <i>name</i>, which is not connected.”</li>
+<li><b>Narrow panel:</b> the second line of a row wraps to two lines; actions stay on one line and scroll with the row.</li>
+<li><b>Keyboard:</b> rows are in the panel’s tab order; arrows move, Enter opens, U undoes, R restores. Focus returns to the row after a result note closes.</li>
+<li><b>Motion:</b> the open row’s actions and the result note enter and leave with the panel’s existing reveal; nothing moves while idle.</li>
+<li><b>Color:</b> authorship bars use each agent’s logo color from the registry and a neutral for you; the hover card names the writer, so color is never the only sign.</li>
+<li><b>Decided against:</b> a confirm dialog before Undo (an undo is itself undoable); avatars on every line (too loud); a separate History tab (it belongs with the changes it explains).</li>
+</ul>
+</main>

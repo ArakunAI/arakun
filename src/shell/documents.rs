@@ -100,6 +100,7 @@ impl Shell {
                 let name = path.rsplit('/').next().unwrap_or(path);
                 (format!("{name} (diff)").into(), format!("d:{path}"))
             }
+            TabKind::EntryDiff { n } => (t!("history-diff-tab", entry = *n), format!("h:{n}")),
             _ => return None,
         };
         self.find_env(env_path)?;
@@ -107,6 +108,7 @@ impl Shell {
         let existing = strip.find_in(env_path, |t| match &t.kind {
             TabKind::File { path } => key == format!("f:{}", path.display()),
             TabKind::Diff { path, .. } => key == format!("d:{path}"),
+            TabKind::EntryDiff { n } => key == format!("h:{n}"),
             _ => false,
         });
         let index = match existing {
@@ -243,11 +245,28 @@ impl Shell {
                                 .map(|l| SharedString::from(l.replace('\t', "    ")));
                             Ok((path.clone(), lines.collect()))
                         }
+                        TabKind::EntryDiff { n } => {
+                            let limit = (!large).then_some(explorer::MAX_VIEW_BYTES);
+                            let d = match at.entry_diff(*n, limit) {
+                                Ok(DiffText::Text(d)) => d,
+                                Ok(DiffText::TooLarge(size)) => {
+                                    return Document::TooLarge(too_large(size));
+                                }
+                                Err(e) => return Document::Failed(e.to_string().into()),
+                            };
+                            let lines = d
+                                .lines()
+                                .map(|l| SharedString::from(l.replace('\t', "    ")));
+                            // Many files: no one language to color it by.
+                            Ok((String::new(), lines.collect()))
+                        }
                         _ => Ok((String::new(), Vec::new())),
                     };
                     match result {
                         Ok((path, lines)) => {
-                            lines_document(&path, lines, matches!(&k, TabKind::Diff { .. }))
+                            let is_diff =
+                                matches!(&k, TabKind::Diff { .. } | TabKind::EntryDiff { .. });
+                            lines_document(&path, lines, is_diff)
                         }
                         Err(e) => Document::Failed(e.into()),
                     }
@@ -374,6 +393,7 @@ pub(super) fn same_doc(a: &TabKind, b: &TabKind) -> bool {
     match (a, b) {
         (TabKind::File { path: x }, TabKind::File { path: y }) => x == y,
         (TabKind::Diff { path: x, .. }, TabKind::Diff { path: y, .. }) => x == y,
+        (TabKind::EntryDiff { n: x }, TabKind::EntryDiff { n: y }) => x == y,
         _ => false,
     }
 }
@@ -617,6 +637,7 @@ impl Shell {
                 false,
             ),
             TabKind::Diff { path, .. } => (path.clone().into(), true),
+            TabKind::EntryDiff { n } => (t!("history-diff-tab", entry = *n), true),
             _ => (SharedString::default(), false),
         };
         let header = div()

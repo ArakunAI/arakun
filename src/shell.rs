@@ -51,6 +51,7 @@ pub use github::open_terminal_link;
 mod doop;
 mod headless;
 mod headline;
+mod history;
 mod home;
 mod home_work;
 mod housekeep;
@@ -1025,6 +1026,7 @@ impl Shell {
             &layout,
             cx.focus_handle(),
             cx.focus_handle().tab_index(0).tab_stop(true),
+            cx.focus_handle().tab_index(0).tab_stop(true),
         );
         let notes_input = cx.new(|cx| TextInput::new(t!("notes-placeholder"), cx));
         let notes_input_sub = cx.subscribe(&notes_input, |this, input, ev: &InputEvent, cx| {
@@ -1811,12 +1813,22 @@ impl Shell {
                 if this.git_reads.end(&path, git_actions::GitRead::Status) {
                     this.refresh_status(&path, cx);
                 }
+                // The history follows the files and the branch: read it again
+                // when either moved, or when another environment came on screen.
+                let mut moved = this.panel.history.as_ref().is_none_or(|s| s.env != path);
                 if let Ok(sync) = sync
                     && let Some(env) = this.find_env_mut(&path)
                     && env.sync != sync
                 {
                     env.sync = sync;
+                    moved = true;
                     cx.notify();
+                }
+                moved |= changes
+                    .as_ref()
+                    .is_ok_and(|now| this.find_env(&path).is_some_and(|env| env.changes != *now));
+                if moved && this.has_projects() && this.env().path == path {
+                    this.refresh_history(cx);
                 }
                 this.maybe_lookup_pr(&path, cx);
                 let Ok(changes) = changes else { return };
@@ -4761,7 +4773,7 @@ impl Shell {
                 Some(b) => b.view.clone().into_any_element(),
                 None => panel_empty(&t!("shell-opening-page")).into_any_element(),
             },
-            Some(TabKind::File { .. }) | Some(TabKind::Diff { .. }) => {
+            Some(TabKind::File { .. } | TabKind::Diff { .. } | TabKind::EntryDiff { .. }) => {
                 self.render_document(&self.strip.tabs[index], window, cx)
             }
             Some(TabKind::Notes) => self.render_notes(cx).into_any_element(),

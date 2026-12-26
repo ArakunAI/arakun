@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::git::{self, Change, PrCommit};
+use crate::vcs::history::{self, Entry};
+use crate::vcs::restore::{self, Refused};
 
 /// One thing to do or read with git in a folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,6 +71,94 @@ pub enum Call {
         all: bool,
         max_diff: usize,
     },
+    /// The history of the folder's environment, newest first: a
+    /// [`HistoryPage`] with `limit` entries at most.
+    History {
+        limit: usize,
+    },
+    /// What history entry `n` changed, as one diff: a [`DiffText`].
+    EntryDiff {
+        n: u64,
+        #[serde(default)]
+        limit: Option<u64>,
+    },
+    /// Takes history entry `n` back: a [`PutBack`].
+    Undo {
+        n: u64,
+    },
+    /// Puts the files back as they were after history entry `n`: a [`PutBack`].
+    Restore {
+        n: u64,
+    },
+}
+
+/// What the History section of the Changes panel shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistoryPage {
+    pub entries: Vec<Entry>,
+    /// Turns open in the environment now: undo waits for them.
+    pub turns_open: usize,
+    /// Checkpoints are turned off where the folder is: nothing new is kept.
+    pub off: bool,
+}
+
+/// How an undo or a restore from the window ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PutBack {
+    /// Set when nothing was put back.
+    pub refused: Option<Refused>,
+    /// The history entry the undo or restore made.
+    pub entry: Option<u64>,
+    /// Files written or deleted.
+    pub files: usize,
+    /// Files a later entry changed too, left alone.
+    pub skipped: usize,
+    /// The commit the branch went back to, when it moved.
+    pub head: Option<String>,
+    /// A remote branch still has the commits the branch left.
+    pub pushed: bool,
+}
+
+impl PutBack {
+    fn of(done: Result<restore::Done, Refused>) -> PutBack {
+        match done {
+            Err(refused) => PutBack {
+                refused: Some(refused),
+                ..PutBack::default()
+            },
+            Ok(done) => {
+                let moved = done
+                    .entry
+                    .as_ref()
+                    .filter(|e| e.after.head != e.before.head)
+                    .and_then(|e| e.after.head.clone());
+                PutBack {
+                    refused: None,
+                    entry: done.entry.as_ref().map(|e| e.n),
+                    files: done.plan.write.len() + done.plan.delete.len(),
+                    skipped: done.skipped.len(),
+                    head: moved,
+                    pushed: done.pushed,
+                }
+            }
+        }
+    }
+}
+
+/// The diff of history entry `n`, or its size once it is past `limit`.
+fn entry_diff(dir: &Path, n: u64, limit: Option<u64>) -> Result<DiffText> {
+    let entry = history::entry(dir, n).ok_or_else(|| anyhow::anyhow!("no history entry {n}"))?;
+    let (Some(before), Some(after)) = (entry.before.checkpoint, entry.after.checkpoint) else {
+        bail!("{}", Refused::NoCheckpoint);
+    };
+    let text = git::read(
+        dir,
+        &["diff", "--no-ext-diff", "--no-textconv", &before, &after],
+    )?;
+    Ok(match limit {
+        Some(limit) if text.len() as u64 > limit => DiffText::TooLarge(text.len() as u64),
+        _ => DiffText::Text(text),
+    })
 }
 
 /// The changes in a folder and where its branch stands.
@@ -181,6 +271,22 @@ impl Call {
                 max_diff,
             } => json!(pr_source(dir, &remote, &base, &branch, max_diff)),
             Call::CommitSource { all, max_diff } => json!(commit_source(dir, all, max_diff)?),
+            Call::History { limit } => {
+                let off = !crate::settings::checkpoints();
+                if !off {
+                    // A commit made in a terminal just now shows too.
+                    history::catch_up(dir);
+                }
+                json!(HistoryPage {
+                    entries: history::read(dir, limit.min(500)),
+                    turns_open: crate::vcs::checkpoint::top_of(dir)
+                        .map_or(0, |top| history::turns_open(&top)),
+                    off,
+                })
+            }
+            Call::EntryDiff { n, limit } => json!(entry_diff(dir, n, limit)?),
+            Call::Undo { n } => json!(PutBack::of(restore::undo(dir, n, None))),
+            Call::Restore { n } => json!(PutBack::of(restore::restore(dir, n, &[], None))),
         })
     }
 
@@ -344,6 +450,10 @@ mod tests {
                 message: "fix: it".into(),
                 all: false,
             },
+            Call::History { limit: 30 },
+            Call::EntryDiff { n: 4, limit: None },
+            Call::Undo { n: 4 },
+            Call::Restore { n: 4 },
             Call::PrCreate(NewPr {
                 remote: "origin".into(),
                 branch: "fix".into(),
@@ -465,5 +575,39 @@ mod tests {
             reply(5, Err(slow.into())),
             json!({ "type": "git", "ref": 5, "error": "git status took too long", "timed_out": true })
         );
+    }
+    #[test]
+    fn the_history_is_read_and_an_entry_undone_through_calls() {
+        use crate::vcs::checkpoint::tests::Repo;
+        use crate::vcs::checkpoint::{Kind, Meta, take};
+        let repo = Repo::new("call-history");
+        let start = take(&repo.0, &Meta::turn(Kind::TurnStart, Some("s".into()), 1)).unwrap();
+        repo.write("kept.txt", "changed\n");
+        let end = take(&repo.0, &Meta::turn(Kind::TurnEnd, Some("s".into()), 1)).unwrap();
+        history::record_turn(&repo.0, &start, &end, history::Who::default(), false).unwrap();
+        let page = Call::History { limit: 30 }.run(&repo.0).unwrap();
+        let page: HistoryPage = serde_json::from_value(page).unwrap();
+        assert_eq!((page.entries.len(), page.turns_open), (1, 0));
+        let n = page.entries[0].n;
+        let diff = Call::EntryDiff { n, limit: None }.run(&repo.0).unwrap();
+        let DiffText::Text(diff) = serde_json::from_value(diff).unwrap() else {
+            panic!("too large");
+        };
+        assert!(diff.contains("+changed"), "{diff}");
+        let small = Call::EntryDiff { n, limit: Some(4) }.run(&repo.0).unwrap();
+        assert!(matches!(
+            serde_json::from_value(small).unwrap(),
+            DiffText::TooLarge(_)
+        ));
+        let back: PutBack = serde_json::from_value(Call::Undo { n }.run(&repo.0).unwrap()).unwrap();
+        assert_eq!((back.refused, back.files, back.head), (None, 1, None));
+        assert_eq!(
+            std::fs::read_to_string(repo.0.join("kept.txt")).unwrap(),
+            "a\nb\n"
+        );
+        let none: PutBack =
+            serde_json::from_value(Call::Undo { n: 99 }.run(&repo.0).unwrap()).unwrap();
+        assert_eq!(none.refused, Some(Refused::NoEntry(99)));
+        assert!(Call::EntryDiff { n: 99, limit: None }.run(&repo.0).is_err());
     }
 }

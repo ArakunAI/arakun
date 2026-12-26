@@ -261,6 +261,7 @@ pub enum Id {
     Memory,
     AgentNotes,
     Recaps,
+    Checkpoints,
     AutoUpdate,
     Nightly,
     Version,
@@ -675,6 +676,19 @@ pub static ALL: &[Entry] = &[
         card: Text::Key("settings-card-general-agents"),
         keywords: Text::Key("settings-row-swarm-in-all-keywords"),
         switch: None,
+    },
+    Entry {
+        id: Id::Checkpoints,
+        key: "set-checkpoints",
+        label: Text::Key("settings-row-checkpoints-title"),
+        hint: Text::Key("settings-row-checkpoints-description"),
+        section: S::General,
+        card: Text::Key("settings-card-general-agents"),
+        keywords: Text::Key("settings-row-checkpoints-keywords"),
+        switch: sw(
+            crate::settings::checkpoints,
+            crate::settings::set_checkpoints,
+        ),
     },
     Entry {
         id: Id::AutoUpdate,

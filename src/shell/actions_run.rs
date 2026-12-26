@@ -244,6 +244,11 @@ impl Shell {
                 window,
                 cx,
             ),
+            Act::HistoryUndo(n) | Act::HistoryRestore(n) => {
+                let env_path = self.env().path.clone();
+                let undo = matches!(act, Act::HistoryUndo(_));
+                self.history_put_back(&env_path, u64::from(n), undo, cx);
+            }
             Act::OpenFile { path, line } => {
                 let env_path = self.env().path.clone();
                 let id = self.open_doc_in(&env_path, TabKind::File { path }, true, cx);
@@ -388,6 +393,7 @@ impl Shell {
     fn act_detail(&self, act: &Act) -> Option<String> {
         Some(match act {
             Act::Pinned(n) | Act::ProjectSessions(n) | Act::SelectTab(n) => n.to_string(),
+            Act::HistoryUndo(n) | Act::HistoryRestore(n) => n.to_string(),
             Act::SelectProject { path } => path.display().to_string(),
             Act::SelectEnv { env } => self.env_label(env),
             Act::OpenSession { id, .. } => id.to_string(),
