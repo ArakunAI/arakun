@@ -243,8 +243,10 @@ export async function open(env: Env, label: string, provider: Provider, sealed: 
 /// it would be empty, and model-env then removes its file. Credentials that do
 /// not open are left out and logged; the agent then says it is not signed in.
 /// `closed`: the keys the Worker can add on the way out are placeholders.
-export async function modelVars(env: Env, label: string, stored: Stored, closed = false): Promise<Record<string, string>> {
-  const lines: string[] = [];
+/// `keychain`: the variables of its keychain (cloud_keychain.ts), which go
+/// before a key set here.
+export async function modelVars(env: Env, label: string, stored: Stored, closed = false, keychain: Record<string, string> = {}): Promise<Record<string, string>> {
+  const lines = Object.entries(keychain).map(([name, value]) => `${name}=${value}`);
   let file = "";
   for (const provider of PROVIDERS) {
     const entry = stored[provider];
@@ -255,7 +257,7 @@ export async function modelVars(env: Env, label: string, stored: Stored, closed 
       continue;
     }
     const outside = closed && isOutside(provider) ? OUTSIDE[provider] : null;
-    for (const [name, value] of Object.entries(model.env)) lines.push(`${name}=${name === outside?.name ? outside.stand : value}`);
+    for (const [name, value] of Object.entries(model.env)) if (!(name in keychain)) lines.push(`${name}=${name === outside?.name ? outside.stand : value}`);
     if (model.file) file = model.file;
   }
   return { ...(lines.length > 0 ? { [MODEL_VAR]: lines.join("\n") } : {}), ...(file ? { [VERTEX_VAR]: file } : {}) };

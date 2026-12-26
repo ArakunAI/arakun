@@ -88,6 +88,8 @@ cloud/
                         and the operator's side of them
   src/cloud_model.ts    the owner's model credentials for a cloud machine, sealed
                         with AES-GCM under CLOUD_MODEL_KEY
+  src/cloud_keychain.ts the secrets of the owner's keychain on a cloud machine: the
+                        placeholders its agents get, and the values put in on the way out
   src/cloud_meter.ts    awake time of cloud machines: the monthly allowance, the
                         task cap and the operator's switches
   src/cloud_disk.ts     how long a sleeping cloud machine keeps its disk, and the
@@ -1340,6 +1342,20 @@ production), 10 a minute per account; a stop is never refused.
     Bedrock's and Vertex's credentials sign requests inside the machine, so they do go
     in, as every key does while the network is open. An agent can read those in its own
     environment.
+  - _A secret of the owner's keychain_ (`src/cloud_keychain.ts`, `docs/adr/0014`),
+    given by one of their devices to `PUT /cloud/machines/<label>/keychain`: any key
+    or token that goes in a header, with the hosts it may be sent to. The agent gets a
+    placeholder in the secret's variable, and `ARAKUN_KEYCHAIN` lists what there is and
+    where each works. The Worker puts the value in for HTTPS requests to those hosts,
+    in any header and in `Authorization: Basic`. Elsewhere the placeholder goes out as
+    it is. The first time, the object makes a key pair: the private half is a file on
+    the machine's disk that only root reads, and the object keeps the values sealed to
+    the public half. So a machine stays unlocked through sleep and wake with no device
+    near, and takes a new value asleep. A new, forked or restored machine, or one that
+    starts from the image, does not have the file and is locked: its placeholders get a
+    `401` that says so until a device unlocks it. `DELETE` takes every secret back at
+    once. It needs the closed network: with an older server on the disk `PUT` answers
+    `409` with the reason `update`. A secret here goes before a key set for `model`.
     Other agents (Droid, Cursor, Devin, Antigravity, OpenCode) are not in the image:
     the server does not install their CLIs, and each comes from its maker's installer.
 - **Network** (`src/cloud_egress.ts`, `docs/adr/0006`). A machine reaches the web
@@ -1703,6 +1719,9 @@ curl -fsS -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<l
 curl -fsS -X PUT -H "Authorization: Bearer <session>" -H "Content-Type: application/json" \
   -d '{"api_key":"<key>"}' "https://<host>/cloud/machines/<label>/model/anthropic"
 curl -fsS -X DELETE -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/model/anthropic"
+# the keychain secrets it has, never a value; take them all back
+curl -fsS -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/keychain"
+curl -fsS -X DELETE -H "Authorization: Bearer <session>" "https://<host>/cloud/machines/<label>/keychain"
 # this month's awake time and limits
 curl -fsS -H "Authorization: Bearer <session>" "https://<host>/cloud/usage"
 # the operator: every machine, and stopping one now

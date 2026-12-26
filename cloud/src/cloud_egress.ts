@@ -5,7 +5,8 @@
 // passes them on to any host and keeps the names of the hosts for KEPT_DAYS.
 // github.com and api.github.com go to cloud_github.ts instead. A request to
 // Anthropic's or OpenAI's API that carries the machine's placeholder gets the
-// owner's key here (cloud_model.ts). The owner may allow only the hosts of a
+// owner's key here (cloud_model.ts), and one with a placeholder of its keychain
+// the secret, at the secret's hosts (cloud_keychain.ts). The owner may allow only the hosts of a
 // list (cloud_hosts.ts).
 //
 // TLS ends here with a certificate Cloudflare makes for each start. The
@@ -17,6 +18,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { HOLD } from "./cloud_copy";
 import { allows, listOf, notAllowed } from "./cloud_hosts";
+import { fill, headersToFill, isLocked } from "./cloud_keychain";
 import { noKey, wantsKey, withKey } from "./cloud_model";
 import { SERVER_VERSION } from "./machine_versions";
 import { guardClass, report } from "./telemetry";
@@ -87,6 +89,12 @@ export class CloudEgress extends WorkerEntrypoint<Env, EgressProps> {
         const key = await machine.modelKey(provider);
         if (!key) return noKey(provider);
         request = withKey(request, provider, key);
+      }
+      const headers = own ? null : headersToFill(request);
+      if (headers) {
+        const values = await machine.keychainValues(host);
+        if (!values) return isLocked();
+        request = fill(request, headers, values);
       }
       if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") return await bridge(request, send);
       return await send(request);

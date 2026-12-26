@@ -88,8 +88,10 @@ could read it.
 2. On the first unlock the object makes a key pair for the environment. The private half
    goes into the container, in a file only root reads; the object keeps the public half
    and never stores the private one.
-3. The object stores the secrets sealed to that public key. While the environment is awake
-   it reads the private half from the container and holds it in memory.
+3. The object stores the values sealed to that public key, and the names, variables and
+   hosts as they are: a wake needs those before there is a disk to read. While the
+   environment is awake it reads the private half from the container and holds the values
+   in memory.
 
 What follows from that:
 
