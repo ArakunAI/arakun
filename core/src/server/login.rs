@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use super::local::{self, Request};
 use super::printable;
-use crate::cloud;
+use crate::cloud::{self, GitHubProof};
 use crate::secret::Secret;
 
 /// The file the sign-in is kept in, in the server's folder.
@@ -213,7 +213,8 @@ fn device_flow(base: &str) -> Result<SignIn, String> {
     };
     // The service takes a name of at most 100 characters.
     let name: String = crate::phone::host_name().chars().take(100).collect();
-    let signed = cloud::sign_in(base, token.expose(), &name, "server").map_err(failed)?;
+    let signed =
+        cloud::sign_in(base, &GitHubProof::Token(token), &name, "server").map_err(failed)?;
     Ok(SignIn {
         base: base.to_string(),
         session: signed.session,

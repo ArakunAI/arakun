@@ -1,8 +1,9 @@
 //! The account's sign-in methods, in Settings (Account): GitHub and an
 //! address, each with a way to remove it while another is left, and a way to
-//! add the one that is missing. GitHub is added with its device flow, an
-//! address with a code mailed to it. The server never joins two accounts: a
-//! method that signs in to another account is refused, in its words.
+//! add the one that is missing. GitHub is added in the browser, or with its
+//! device flow where that can't work, and an address with a code mailed to it.
+//! The server never joins two accounts: a method that signs in to another
+//! account is refused, in its words.
 
 use std::time::Instant;
 
@@ -13,8 +14,8 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, div, px,
 };
 
-use super::{Teams, email_error, fixture, poll_again};
-use crate::cloud::{self, Poll, SignInMethod};
+use super::{Ended, GitHubWay, Teams, browser, email_error, fixture, poll_again};
+use crate::cloud::{self, GitHubProof, Poll, SignInMethod};
 use crate::input::{InputEvent, TextInput};
 use crate::t;
 use crate::theme;
@@ -35,8 +36,10 @@ enum Listed {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Adding {
     None,
-    /// Asking GitHub for a code.
+    /// Asking the server how to add GitHub, or GitHub for a code.
     GitHubStarting,
+    /// GitHub's page is open in the browser; waiting for it to come back.
+    GitHubBrowser,
     /// Waiting for `user_code` to be entered at `uri`.
     GitHubWaiting {
         user_code: SharedString,
@@ -326,7 +329,7 @@ impl MethodsView {
         }));
     }
 
-    fn add_github(&mut self, cx: &mut Context<Self>) {
+    fn add_github(&mut self, way: GitHubWay, cx: &mut Context<Self>) {
         let Some((base, session)) = self.session(cx) else {
             return;
         };
@@ -334,7 +337,7 @@ impl MethodsView {
         self.error = None;
         cx.notify();
         self._task = Some(cx.spawn(async move |this, cx| {
-            let got = github_flow(&this, base, session, cx).await;
+            let got = github_flow(&this, way, base, session, cx).await;
             let _ = this.update(cx, |this, cx| {
                 this.adding = Adding::None;
                 match got {
@@ -424,7 +427,11 @@ impl MethodsView {
             "github" => {
                 let (hint, label): (SharedString, SharedString) = match &self.adding {
                     Adding::GitHubStarting => (
-                        t!("teams-methods-github-asking"),
+                        t!("teams-methods-github-opening"),
+                        t!("teams-methods-adding"),
+                    ),
+                    Adding::GitHubBrowser => (
+                        t!("teams-methods-github-browser"),
                         t!("teams-methods-adding"),
                     ),
                     Adding::GitHubWaiting { user_code, uri } => (
@@ -444,9 +451,9 @@ impl MethodsView {
                         t!("teams-methods-github-add"),
                     ),
                 };
-                let waiting = matches!(self.adding, Adding::GitHubWaiting { .. });
-                let control = if waiting {
-                    ui::button(
+                let in_browser = matches!(self.adding, Adding::GitHubBrowser);
+                let control = if in_browser || matches!(self.adding, Adding::GitHubWaiting { .. }) {
+                    let stop = ui::button(
                         "signin-method-github-stop",
                         t!("teams-methods-cancel"),
                         ButtonKind::Ghost,
@@ -456,16 +463,36 @@ impl MethodsView {
                         this._task = None;
                         this.adding = Adding::None;
                         cx.notify();
-                    }))
+                    }));
+                    div()
+                        .flex()
+                        .gap(ui::sp(8.))
+                        .when(in_browser, |d| {
+                            d.child(
+                                ui::button(
+                                    "signin-method-github-code",
+                                    t!("teams-signin-use-code"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                // action: none, a step of adding GitHub here.
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| this.add_github(GitHubWay::Code, cx),
+                                )),
+                            )
+                        })
+                        .child(stop)
+                        .into_any_element()
                 } else {
                     ui::button("signin-method-github-add", label, ButtonKind::Outline, free)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if free {
-                                this.add_github(cx);
+                                this.add_github(GitHubWay::Browser, cx);
                             }
                         }))
+                        .into_any_element()
                 };
-                crate::settings_view::row("GitHub", hint, control.into_any_element())
+                crate::settings_view::row("GitHub", hint, control)
             }
             _ => match &self.adding {
                 Adding::Address | Adding::Mailing => {
@@ -579,15 +606,71 @@ impl MethodsView {
     }
 }
 
-/// GitHub's device flow, then the server links the GitHub user. The token
-/// lives only in here and is dropped once the server has it.
+/// GitHub's sign-in in the browser or its device flow, then the server links
+/// the GitHub user. What GitHub gave lives only in here and is dropped once the
+/// server has it.
 async fn github_flow(
     this: &WeakEntity<MethodsView>,
+    way: GitHubWay,
     base: String,
     session: String,
     cx: &mut AsyncApp,
 ) -> Result<Result<Vec<SignInMethod>, cloud::Error>, String> {
-    let asked = base.clone();
+    let in_browser = match way {
+        GitHubWay::Browser => browser_flow(this, &base, cx).await?,
+        GitHubWay::Code => None,
+    };
+    let proof = match in_browser {
+        Some(proof) => proof,
+        None => device_flow(this, &base, cx).await?,
+    };
+    this.update(cx, |this, cx| {
+        this.adding = Adding::GitHubFinishing;
+        cx.notify();
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(cx
+        .background_spawn(async move { cloud::link_github(&base, &session, &proof) })
+        .await)
+}
+
+/// `None` when the browser can't come back here: the device flow is the way.
+async fn browser_flow(
+    this: &WeakEntity<MethodsView>,
+    base: &str,
+    cx: &mut AsyncApp,
+) -> Result<Option<GitHubProof>, String> {
+    let asked = base.to_string();
+    let attempt = cx
+        .background_spawn(async move { browser::Attempt::new(&asked) })
+        .await
+        .map_err(|e| format!("Sign-in: {e}"))?;
+    let Some(attempt) = attempt else {
+        return Ok(None);
+    };
+    this.update(cx, |this, cx| {
+        this.adding = Adding::GitHubBrowser;
+        cx.open_url(&attempt.url);
+        cx.notify();
+    })
+    .map_err(|e| e.to_string())?;
+    let back = attempt.wait(cx).await;
+    cx.update(|cx| cx.activate(true));
+    back.map(Some).map_err(|e| match e {
+        Ended::Expired => super::expired(),
+        Ended::Unanswered => super::unanswered(),
+        Ended::Denied => t!("teams-methods-github-denied").to_string(),
+        Ended::Failed(e) => e,
+    })
+}
+
+/// The device flow, up to GitHub's token.
+async fn device_flow(
+    this: &WeakEntity<MethodsView>,
+    base: &str,
+    cx: &mut AsyncApp,
+) -> Result<GitHubProof, String> {
+    let asked = base.to_string();
     let client_id: String = cx
         .background_spawn(async move { cloud::github_client_id(&asked) })
         .await
@@ -611,7 +694,7 @@ async fn github_flow(
 
     let mut interval = code.interval;
     let mut dropped = 0;
-    let token = loop {
+    loop {
         cx.background_executor().timer(interval).await;
         if Instant::now() >= deadline {
             return Err(super::expired());
@@ -634,24 +717,12 @@ async fn github_flow(
         };
         match answer {
             Poll::Wait(pace) => interval = pace,
-            Poll::Token(token) => break token,
+            Poll::Token(token) => return Ok(GitHubProof::Token(token)),
             Poll::Expired => return Err(super::expired()),
             Poll::Denied => return Err(t!("teams-methods-github-denied").to_string()),
             Poll::Failed(e) => return Err(format!("GitHub: {e}")),
         }
-    };
-    this.update(cx, |this, cx| {
-        this.adding = Adding::GitHubFinishing;
-        cx.notify();
-    })
-    .map_err(|e| e.to_string())?;
-    Ok(cx
-        .background_spawn(async move {
-            let got = cloud::link_github(&base, &session, token.expose());
-            drop(token);
-            got
-        })
-        .await)
+    }
 }
 
 impl Render for MethodsView {

@@ -8,16 +8,12 @@
 //! sign-in. The code it brings is useless without the verifier, which never
 //! leaves this process.
 
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::Digest as _;
 
+use crate::loopback::{self, Back, Loopback, Pages};
 use crate::secret::Secret;
 use crate::t;
 
@@ -244,15 +240,8 @@ fn said(v: &Value, status: u16) -> String {
 }
 
 fn random(bytes: usize) -> Result<String, Error> {
-    let mut buf = vec![0u8; bytes];
-    getrandom::fill(&mut buf).map_err(|e| {
-        Error::Failed(t!("doop-oauth-no-random", error = e.to_string()).to_string())
-    })?;
-    Ok(B64.encode(buf))
-}
-
-fn challenge(verifier: &str) -> String {
-    B64.encode(sha2::Sha256::digest(verifier.as_bytes()))
+    loopback::random(bytes)
+        .map_err(|e| Error::Failed(t!("doop-oauth-no-random", error = e).to_string()))
 }
 
 /// The address the browser opens.
@@ -272,7 +261,7 @@ fn authorize_url(
         ("response_type", "code"),
         ("client_id", client_id),
         ("redirect_uri", redirect),
-        ("code_challenge", &challenge(verifier)),
+        ("code_challenge", &loopback::challenge(verifier)),
         ("code_challenge_method", "S256"),
         ("state", state),
         ("scope", &scopes.join(" ")),
@@ -286,129 +275,25 @@ fn authorize_url(
     format!("{}{sep}{query}", meta.authorize)
 }
 
-/// `%41` → `A`, `+` → a space: a query value as the browser sent it.
-fn decode(s: &str) -> String {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = bytes
-            .get(i + 1..i + 3)
-            .and_then(|h| std::str::from_utf8(h).ok())
-            .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match (bytes[i], hex) {
-            (b'%', Some(b)) => {
-                out.push(b);
-                i += 3;
-            }
-            (b'+', _) => {
-                out.push(b' ');
-                i += 1;
-            }
-            (b, _) => {
-                out.push(b);
-                i += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// What a request to the listener means for the sign-in.
-#[derive(Debug, PartialEq)]
-enum Callback {
-    Code(String),
-    /// The instance or the user said no.
-    Refused(String),
-    /// Not the callback (a favicon), or not from this sign-in: keep waiting.
-    Other,
-}
-
-/// Reads `GET /callback?code=…&state=… HTTP/1.1`. A callback with another
-/// state did not come from the page this sign-in opened.
-fn callback(request_line: &str, state: &str) -> Callback {
-    let mut parts = request_line.split_whitespace();
-    let (Some("GET"), Some(target)) = (parts.next(), parts.next()) else {
-        return Callback::Other;
-    };
-    let Some(query) = target.strip_prefix("/callback?") else {
-        return Callback::Other;
-    };
-    let value = |name: &str| {
-        query
-            .split('&')
-            .filter_map(|p| p.split_once('='))
-            .find(|(k, _)| *k == name)
-            .map(|(_, v)| decode(v))
-    };
-    if value("state").as_deref() != Some(state) {
-        return Callback::Other;
-    }
-    match (value("code"), value("error")) {
-        (Some(code), _) if !code.is_empty() => Callback::Code(code),
-        (_, Some(e)) => Callback::Refused(value("error_description").unwrap_or(e)),
-        _ => Callback::Other,
-    }
-}
-
-fn respond(mut stream: &TcpStream, status: &str, line: &str) {
-    // A translation is text, not markup.
-    let line = line
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;");
-    let page = format!(
-        // l10n: the page's markup; its words are `line`
-        "<!doctype html><meta charset=\"utf-8\"><title>Arakun</title>\
-         <body style=\"font:16px system-ui;background:#0b0b0b;color:#fff;display:grid;place-items:center;height:100vh;margin:0\">\
-         <p>{line}</p></body>"
-    );
-    let _ = write!(
-        stream,
-        // l10n: an HTTP response
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
-        page.len()
-    );
-}
-
 /// Waits for the browser to come back with the code.
-fn wait_for_code(
-    listener: &TcpListener,
-    state: &str,
-    canceled: &dyn Fn() -> bool,
-) -> Result<String, Error> {
-    listener
-        .set_nonblocking(true)
-        .map_err(|e| Error::Failed(e.to_string()))?;
+fn wait_for_code(browser: &Loopback, canceled: &dyn Fn() -> bool) -> Result<String, Error> {
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
         if canceled() {
             return Err(Error::Failed(t!("doop-sign-in-canceled").to_string()));
         }
-        let Ok((stream, _)) = listener.accept() else {
-            std::thread::sleep(Duration::from_millis(150));
-            continue;
-        };
-        let _ = stream.set_nonblocking(false);
-        let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-        let mut line = String::new();
-        // The first line holds everything; a longer one is not the callback.
-        let _ = BufReader::new(&stream).take(16 * 1024).read_line(&mut line);
-        match callback(&line, state) {
-            Callback::Code(code) => {
-                respond(&stream, "200 OK", &t!("doop-oauth-page-signed-in"));
-                return Ok(code);
-            }
-            Callback::Refused(why) => {
-                respond(&stream, "200 OK", &t!("doop-oauth-page-not-approved"));
+        match browser.poll() {
+            Some(Back::Code(code)) => return Ok(code),
+            Some(Back::Refused { error, description }) => {
                 return Err(Error::Failed(
-                    t!("doop-oauth-not-approved", why = why).to_string(),
+                    t!(
+                        "doop-oauth-not-approved",
+                        why = description.unwrap_or(error)
+                    )
+                    .to_string(),
                 ));
             }
-            Callback::Other => {
-                // l10n: an HTTP status
-                respond(&stream, "404 Not Found", &t!("doop-oauth-page-nothing"))
-            }
+            None => std::thread::sleep(loopback::POLL),
         }
     }
     Err(Error::Failed(t!("doop-oauth-timed-out").to_string()))
@@ -489,14 +374,15 @@ pub fn sign_in(
     let register = meta.register.as_deref().ok_or_else(|| {
         Error::Failed(t!("doop-oauth-no-register", host = host_label(host)).to_string())
     })?;
-    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| {
+    let state = random(16)?;
+    let pages = Pages {
+        done: t!("doop-oauth-page-signed-in"),
+        refused: t!("doop-oauth-page-not-approved"),
+    };
+    let browser = Loopback::open(|_| state.clone(), pages).map_err(|e| {
         Error::Failed(t!("doop-oauth-listen-failed", error = e.to_string()).to_string())
     })?;
-    let port = listener
-        .local_addr()
-        .map_err(|e| Error::Failed(e.to_string()))?
-        .port();
-    let redirect = format!("http://127.0.0.1:{port}/callback");
+    let redirect = format!("http://127.0.0.1:{}/callback", browser.port());
     let (status, client) = post_json(
         register,
         &json!({
@@ -523,12 +409,11 @@ pub fn sign_in(
         return Err(Error::Failed(t!("doop-sign-in-canceled").to_string()));
     }
     let verifier = random(32)?;
-    let state = random(16)?;
     open(&authorize_url(
         &meta, host, client_id, &redirect, &verifier, &state,
     ));
-    let code = wait_for_code(&listener, &state, canceled)?;
-    drop(listener);
+    let code = wait_for_code(&browser, canceled)?;
+    drop(browser);
     let resource = mcp_url(host);
     let mut fields = vec![
         ("grant_type", "authorization_code"),
@@ -692,10 +577,6 @@ mod tests {
     fn the_browser_gets_a_pkce_request_for_this_instance() {
         // The verifier and challenge of RFC 7636, appendix B.
         let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-        assert_eq!(
-            challenge(verifier),
-            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
-        );
         let url = authorize_url(
             &meta(),
             "https://doop.arakun.dev",
@@ -724,58 +605,13 @@ mod tests {
     }
 
     #[test]
-    fn only_this_sign_ins_callback_counts() {
-        assert_eq!(
-            callback("GET /callback?code=a%2Fb+c&state=s1 HTTP/1.1\r\n", "s1"),
-            Callback::Code("a/b c".into())
-        );
-        assert_eq!(
-            callback(
-                "GET /callback?state=s1&error=access_denied&error_description=No+thanks HTTP/1.1",
-                "s1"
-            ),
-            Callback::Refused("No thanks".into())
-        );
-        assert_eq!(
-            callback("GET /callback?code=abc&state=other HTTP/1.1", "s1"),
-            Callback::Other
-        );
-        assert_eq!(
-            callback("GET /callback?code=abc HTTP/1.1", "s1"),
-            Callback::Other
-        );
-        assert_eq!(callback("GET /favicon.ico HTTP/1.1", "s1"), Callback::Other);
-        assert_eq!(
-            callback("POST /callback?code=abc&state=s1 HTTP/1.1", "s1"),
-            Callback::Other
-        );
-        assert_eq!(callback("", "s1"), Callback::Other);
-    }
-
-    #[test]
-    fn the_listener_hands_over_the_code() {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let browser = std::thread::spawn(move || {
-            use std::io::Read as _;
-            let mut noise = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            noise
-                .write_all(b"GET /favicon.ico HTTP/1.1\r\n\r\n")
-                .unwrap();
-            let mut page = String::new();
-            let _ = noise.read_to_string(&mut page);
-            assert!(page.starts_with("HTTP/1.1 404"));
-            let mut back = TcpStream::connect(("127.0.0.1", port)).unwrap();
-            back.write_all(b"GET /callback?code=c0de&state=s1 HTTP/1.1\r\nHost: x\r\n\r\n")
-                .unwrap();
-            let mut page = String::new();
-            let _ = back.read_to_string(&mut page);
-            page
-        });
-        let code = wait_for_code(&listener, "s1", &|| false);
-        assert_eq!(code, Ok("c0de".into()));
-        assert!(browser.join().unwrap().contains("Signed in to Doop"));
-        let canceled = wait_for_code(&listener, "s1", &|| true);
+    fn a_canceled_sign_in_stops_waiting() {
+        let pages = Pages {
+            done: "in".into(),
+            refused: "no".into(),
+        };
+        let browser = Loopback::open(|_| "s1".into(), pages).unwrap();
+        let canceled = wait_for_code(&browser, &|| true);
         assert!(matches!(canceled, Err(Error::Failed(m)) if m.contains("canceled")));
     }
 

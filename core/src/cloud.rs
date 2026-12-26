@@ -1,5 +1,6 @@
-//! The account client: GitHub's device flow, then the Arakun service
-//! (`cloud/`) that turns a GitHub token into a session. The app and
+//! The account client: GitHub's sign-in in the browser or its device flow,
+//! then the Arakun service (`cloud/`) that turns what GitHub gave into a
+//! session. The app and
 //! `arakun-server` both sign in through it. Every call blocks, so callers run
 //! them off any UI thread.
 
@@ -25,7 +26,7 @@ const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 /// The service keeps the account's primary address, so it can reach people
 /// about their account.
-const SCOPE: &str = "user:email";
+pub const SCOPE: &str = "user:email";
 
 /// The server to talk to: [`URL_ENV`] when set, else [`DEFAULT_URL`].
 pub fn base_url() -> Result<String, String> {
@@ -183,6 +184,36 @@ pub struct DeviceCode {
     pub expires_in: Duration,
 }
 
+/// What GitHub gave a sign-in, which the service checks and trades for a
+/// session, or links to an account. Good once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GitHubProof {
+    /// The device flow's token.
+    Token(Secret),
+    /// The code a sign-in in the browser came back with, and the verifier of
+    /// the PKCE challenge it was asked for with.
+    Code { code: Secret, verifier: Secret },
+}
+
+impl GitHubProof {
+    fn body(&self) -> serde_json::Value {
+        match self {
+            Self::Token(token) => serde_json::json!({ "access_token": token }),
+            Self::Code { code, verifier } => {
+                serde_json::json!({ "code": code, "code_verifier": verifier })
+            }
+        }
+    }
+}
+
+/// What a sign-in in the browser asks GitHub with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserSignIn {
+    pub client_id: String,
+    /// The address GitHub sends the browser back to, on the server.
+    pub callback: String,
+}
+
 /// What `POST /auth/github` answers. Its `expires_at` is left out: the server
 /// extends a session that is used, and a 401 says when one has ended.
 /// The session opens the account, so it is a [`Secret`].
@@ -310,16 +341,37 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// `GET /auth/config`: the OAuth App the server checks tokens against, for the
-/// device flow to ask GitHub with.
-pub fn client_id(base: &str) -> Result<String, Error> {
-    #[derive(Deserialize)]
-    struct Config {
-        github_client_id: Option<String>,
-    }
+/// What `GET /auth/config` answers.
+#[derive(Deserialize)]
+struct Config {
+    github_client_id: Option<String>,
+    /// Missing from a server older than the sign-in in the browser.
+    #[serde(default)]
+    github_callback: Option<String>,
+}
+
+fn config(base: &str) -> Result<Config, Error> {
     let (status, body) = send(base, "GET", "/auth/config", None, None, SMALL_LIMIT)?;
-    let config: Config = json(status, &body)?;
-    config
+    json(status, &body)
+}
+
+/// How to sign in at the server in the browser; `None` when it can't, and the
+/// device flow is the way.
+pub fn browser_sign_in(base: &str) -> Result<Option<BrowserSignIn>, Error> {
+    let config = config(base)?;
+    let given = |v: Option<String>| v.filter(|v| !v.is_empty());
+    Ok(given(config.github_client_id)
+        .zip(given(config.github_callback))
+        .map(|(client_id, callback)| BrowserSignIn {
+            client_id,
+            callback,
+        }))
+}
+
+/// The OAuth App the server checks tokens against, for the device flow to ask
+/// GitHub with.
+pub fn client_id(base: &str) -> Result<String, Error> {
+    config(base)?
         .github_client_id
         .filter(|id| !id.is_empty())
         .ok_or_else(|| Error::Refused(crate::t!("cloud-sign-in-not-set-up").to_string()))
@@ -414,14 +466,16 @@ fn forget_expired(extra: &mut HashMap<String, (Duration, Instant)>, now: Instant
     extra.retain(|_, (_, dead)| *dead > now);
 }
 
-/// Trades the GitHub token for a session. The server asks GitHub who the
-/// token belongs to and does not keep it. `name` and `kind` say what the
-/// session is on, for the list of signed-in devices.
-pub fn sign_in(base: &str, github_token: &str, name: &str, kind: &str) -> Result<SignedIn, Error> {
-    let body = serde_json::json!({ "access_token": github_token, "name": name, "kind": kind });
+/// Trades what GitHub gave for a session. The server asks GitHub who it
+/// belongs to and does not keep it. `name` and `kind` say what the session is
+/// on, for the list of signed-in devices.
+pub fn sign_in(base: &str, proof: &GitHubProof, name: &str, kind: &str) -> Result<SignedIn, Error> {
+    let mut body = proof.body();
+    body["name"] = name.into();
+    body["kind"] = kind.into();
     let (status, body) = send(base, "POST", "/auth/github", None, Some(body), SMALL_LIMIT)?;
     match json(status, &body) {
-        // No session yet, so a 401 is about the GitHub token, not a stale sign-in.
+        // No session yet, so a 401 is about the proof, not a stale sign-in.
         Err(Error::SignedOut) => Err(Error::Refused(
             crate::t!("cloud-github-not-accepted").to_string(),
         )),
@@ -527,15 +581,14 @@ pub fn sign_in_methods(base: &str, session: &str) -> Result<Vec<SignInMethod>, E
 pub fn link_github(
     base: &str,
     session: &str,
-    github_token: &str,
+    proof: &GitHubProof,
 ) -> Result<Vec<SignInMethod>, Error> {
-    let body = serde_json::json!({ "access_token": github_token });
     methods_answer(send(
         base,
         "POST",
         "/me/sign-in/github",
         Some(session),
-        Some(body),
+        Some(proof.body()),
         SMALL_LIMIT,
     )?)
 }
@@ -2251,7 +2304,7 @@ mod tests {
             r#"{"session": "tok", "session_id": "0123", "expires_at": 1800000000,
                 "github_id": 2, "login": "b", "flags": ["teams"], "plan": "free"}"#,
         );
-        let signed = sign_in(&base, "gho_x", "studio", "app").unwrap();
+        let signed = sign_in(&base, &token(), "studio", "app").unwrap();
         assert_eq!(
             signed,
             SignedIn {
@@ -2865,7 +2918,7 @@ mod tests {
     #[test]
     fn a_token_github_did_not_accept_is_not_a_stale_session() {
         let (base, _rx) = serve(401, r#"{"error": "invalid token"}"#);
-        let refused = sign_in(&base, "gho_x", "studio", "app");
+        let refused = sign_in(&base, &token(), "studio", "app");
         assert_eq!(
             refused,
             Err(Error::Refused(
@@ -2887,13 +2940,71 @@ mod tests {
         assert!(matches!(client_id(&base), Err(Error::Refused(_))));
     }
 
+    fn token() -> GitHubProof {
+        GitHubProof::Token("gho_x".into())
+    }
+
+    #[test]
+    fn a_server_says_whether_it_can_sign_in_in_the_browser() {
+        let (base, _rx) = serve(
+            200,
+            r#"{"github_client_id": "Ov23abc", "github_callback": "https://a.example/auth/github/callback"}"#,
+        );
+        assert_eq!(
+            browser_sign_in(&base),
+            Ok(Some(BrowserSignIn {
+                client_id: "Ov23abc".into(),
+                callback: "https://a.example/auth/github/callback".into(),
+            }))
+        );
+        // An older server, and one without the client secret.
+        for body in [
+            r#"{"github_client_id": "Ov23abc"}"#,
+            r#"{"github_client_id": "Ov23abc", "github_callback": null}"#,
+        ] {
+            let (base, _rx) = serve(200, body);
+            assert_eq!(browser_sign_in(&base), Ok(None), "{body}");
+        }
+    }
+
+    #[test]
+    fn a_code_from_the_browser_goes_with_its_verifier() {
+        let proof = GitHubProof::Code {
+            code: "c0de".into(),
+            verifier: "ver1fier".into(),
+        };
+        let sent = |rx: Receiver<String>| -> serde_json::Value {
+            let request = rx.recv().unwrap();
+            serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        let (base, rx) = serve(
+            200,
+            r#"{"session": "s", "session_id": "i", "github_id": 1, "login": "octocat"}"#,
+        );
+        assert_eq!(
+            sign_in(&base, &proof, "studio", "app").unwrap().login,
+            "octocat"
+        );
+        assert_eq!(
+            sent(rx),
+            serde_json::json!({"code": "c0de", "code_verifier": "ver1fier", "name": "studio", "kind": "app"})
+        );
+        let (base, rx) = serve(200, r#"{"methods": []}"#);
+        assert_eq!(link_github(&base, "s", &proof), Ok(vec![]));
+        assert_eq!(
+            sent(rx),
+            serde_json::json!({"code": "c0de", "code_verifier": "ver1fier"})
+        );
+        assert!(!format!("{proof:?}").contains("c0de"));
+    }
+
     #[test]
     fn a_session_never_goes_over_plain_http_to_another_host() {
         // Refused before any request: nothing listens there.
         for call in [
             me("http://arakun.example", "s").map(|_| ()),
             logout("http://arakun.example", "s"),
-            sign_in("http://arakun.example", "gho_x", "n", "app").map(|_| ()),
+            sign_in("http://arakun.example", &token(), "n", "app").map(|_| ()),
         ] {
             assert!(matches!(call, Err(Error::Refused(_))), "{call:?}");
         }

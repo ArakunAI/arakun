@@ -84,6 +84,7 @@ mod linear;
 mod linear_view;
 mod loadable;
 mod look;
+mod loopback;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod mallinfo;
 mod memory;
