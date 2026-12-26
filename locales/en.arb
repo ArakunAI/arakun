@@ -3475,6 +3475,18 @@
   "@computers-cloud-sign-in-finish": {
     "description": "Computers tab › Cloud: under a cloud environment once its setup is done and a sign-in terminal opened. $agent is Claude or Codex."
   },
+  "computers-cloud-sign-in-done": "Setup is done. {agent} is signed in.",
+  "@computers-cloud-sign-in-done": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and one agent is signed in there. $agent is Claude or Codex."
+  },
+  "computers-cloud-sign-in-both": "Setup is done. {first} and {second} are signed in.",
+  "@computers-cloud-sign-in-both": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and both agents are signed in there. $first and $second are the product names Claude and Codex."
+  },
+  "computers-cloud-sign-in-key": "Setup is done. {agent} uses the API key from your keychain.",
+  "@computers-cloud-sign-in-key": {
+    "description": "Computers tab › Cloud: under a cloud environment once its setup is done and the keychain gave it an API key for an agent. $agent is Claude or Codex."
+  },
   "computers-cloud-sign-in-skipped": "Setup is done. No agent is signed in. A session there will offer the sign-in.",
   "@computers-cloud-sign-in-skipped": {
     "description": "Computers tab › Cloud: under a cloud environment once its setup is done and the person skipped the sign-in."

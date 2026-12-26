@@ -33,6 +33,20 @@ pub fn all() -> Vec<AgentConnection> {
         .collect()
 }
 
+/// Which of the agents a cloud environment's setup signs in have a sign-in on
+/// this computer, by id. Reads files; keep it off the main thread.
+pub fn signed_in() -> Vec<&'static str> {
+    signed_in_of([AgentKind::Claude, AgentKind::Codex].map(AgentConnection::new))
+}
+
+fn signed_in_of(agents: impl IntoIterator<Item = AgentConnection>) -> Vec<&'static str> {
+    agents
+        .into_iter()
+        .filter(|a| a.signed_in() == Ok(true))
+        .map(|a| a.kind.id())
+        .collect()
+}
+
 /// Where an agent's sign-in is looked for.
 #[derive(Clone, Debug)]
 enum Place {
@@ -559,6 +573,17 @@ mod tests {
             at(AgentKind::Codex, &h, &moved).check(),
             Status::NeedsSignIn
         );
+    }
+
+    #[test]
+    fn the_agents_signed_in_are_named_by_id() {
+        let h = home("signed-in");
+        let agents = || [AgentKind::Claude, AgentKind::Codex].map(|k| at(k, &h, &[]));
+        assert!(signed_in_of(agents()).is_empty());
+        write(&h, ".codex/auth.json", r#"{"auth_mode": "chatgpt"}"#);
+        assert_eq!(signed_in_of(agents()), ["codex"]);
+        write(&h, ".claude.json", r#"{"oauthAccount": {}}"#);
+        assert_eq!(signed_in_of(agents()), ["claude", "codex"]);
     }
 
     #[test]

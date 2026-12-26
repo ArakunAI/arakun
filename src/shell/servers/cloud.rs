@@ -25,6 +25,11 @@ use std::time::{Duration, Instant};
 /// stop is not in the list yet.
 const STARTING_POLL: Duration = Duration::from_secs(10);
 
+/// How often a server is asked whether the agent with an open sign-in
+/// terminal is signed in, and for how long after the terminal opened.
+const SIGN_IN_POLL: Duration = Duration::from_secs(5);
+const SIGN_IN_WAIT: Duration = Duration::from_secs(10 * 60);
+
 /// How long a wake or a stop whose call gave up without an answer is waited
 /// for before its error shows. The service keeps at it after the app stops
 /// waiting: a wake restores the disk and updates the server first.
@@ -49,6 +54,8 @@ pub(in crate::shell) struct Cloud {
     pub(super) given: BTreeMap<String, Given>,
     _task: Option<Task<()>>,
     _poll: Option<Task<()>>,
+    /// Asks the servers with an open sign-in terminal how it went.
+    _signing_in: Option<Task<()>>,
 }
 
 /// A wake or a stop whose call is over, waited for in the list. Its card
@@ -211,13 +218,23 @@ fn sign_in_skipped(row: &mut CloudRow, label: &str) {
 }
 
 /// A sign-in terminal opened for `agent`: the setup ends, saying to finish
-/// there. The app cannot see the sign-in itself; a session asks again if it
-/// was not finished.
+/// there until the server says the agent is signed in.
 fn sign_in_opened(row: &mut CloudRow, label: &str, agent: SignInAgent) {
     if let Some(setup) = setup_of(row, label) {
-        setup.signed_in.retain(|a| *a != agent);
-        setup.signed_in.push(agent);
+        setup.opened.retain(|a| *a != agent);
+        setup.opened.push(agent);
     }
+}
+
+/// Whether a sign-in terminal opened on `label` waits for its agent, on a
+/// server that says which ones are signed in.
+fn signing_in(row: &CloudRow, label: &str, signed_in: Option<&[SignInAgent]>) -> bool {
+    let opened = row
+        .setups
+        .iter()
+        .filter(|s| s.label.as_deref() == Some(label))
+        .flat_map(|s| &s.opened);
+    signed_in.is_some_and(|there| opened.into_iter().any(|a| !there.contains(a)))
 }
 
 /// Where the sign-in terminal of the server `server` opens: the folder the
@@ -876,8 +893,44 @@ impl Shell {
             .is_some();
         if opened && let Some(link) = &mut self.servers {
             sign_in_opened(&mut link.cloud.row, label, agent);
+            self.servers_cloud_signing_in(cx);
         }
         self.sync_servers_view(cx);
+    }
+
+    /// Asks each server with an open sign-in terminal which agents are signed
+    /// in, until it says that one is or [`SIGN_IN_WAIT`] is over.
+    fn servers_cloud_signing_in(&mut self, cx: &mut Context<Self>) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        let until = Instant::now() + SIGN_IN_WAIT;
+        link.cloud._signing_in = Some(cx.spawn(async move |this, cx| {
+            while Instant::now() < until {
+                cx.background_executor().timer(SIGN_IN_POLL).await;
+                let waits = this.update(cx, |this, _| {
+                    let Some(link) = &this.servers else {
+                        return false;
+                    };
+                    let mut waits = false;
+                    for s in &link.saved {
+                        let (Some(label), Some(conn)) = (s.label(), link.conns.get(&s.id)) else {
+                            continue;
+                        };
+                        if signing_in(&link.cloud.row, label, conn.signed_in.as_deref()) {
+                            waits = true;
+                            if conn.reach == Reach::Connected {
+                                conn.client.send(&json!({ "type": "usage" }));
+                            }
+                        }
+                    }
+                    waits
+                });
+                if !waits.unwrap_or(false) {
+                    return;
+                }
+            }
+        }));
     }
 
     /// Does what a card on an environment's page asked for, then asks the
@@ -1400,6 +1453,25 @@ mod tests {
     }
 
     #[test]
+    fn a_server_is_asked_until_the_agent_with_a_terminal_is_signed_in() {
+        use SignInAgent::*;
+        let mut row = CloudRow {
+            setups: vec![Setup {
+                label: Some(LABEL.into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(!signing_in(&row, LABEL, Some(&[])));
+        sign_in_opened(&mut row, LABEL, Codex);
+        assert!(signing_in(&row, LABEL, Some(&[Claude])));
+        assert!(!signing_in(&row, LABEL, Some(&[Claude, Codex])));
+        assert!(!signing_in(&row, "aaaaaaaaaaaaaaaa", Some(&[])));
+        // An older server never says.
+        assert!(!signing_in(&row, LABEL, None));
+    }
+
+    #[test]
     fn the_sign_in_opens_in_the_environments_folder_and_ends_its_setup() {
         // The folder the machine adds for sessions, as a place of the server.
         assert_eq!(
@@ -1419,7 +1491,7 @@ mod tests {
         // Claude again: the last one opened comes last, once.
         sign_in_opened(&mut row, LABEL, SignInAgent::Claude);
         assert_eq!(
-            row.setups[0].signed_in,
+            row.setups[0].opened,
             [SignInAgent::Codex, SignInAgent::Claude]
         );
         assert!(!row.setups[0].skipped);
@@ -1431,9 +1503,9 @@ mod tests {
         };
         sign_in_skipped(&mut row, LABEL);
         assert!(row.setups[0].skipped);
-        assert!(row.setups[0].signed_in.is_empty());
+        assert!(row.setups[0].opened.is_empty());
         // Another environment's choice leaves it be.
         sign_in_opened(&mut row, "aaaaaaaaaaaaaaaa", SignInAgent::Codex);
-        assert!(row.setups[0].signed_in.is_empty());
+        assert!(row.setups[0].opened.is_empty());
     }
 }

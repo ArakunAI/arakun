@@ -72,6 +72,9 @@ struct Conn {
     seen: Option<u64>,
     /// Its agents and their limits, from its last `usage` message.
     agents: Vec<crate::servers_view::AgentRow>,
+    /// The agents with a sign-in there, as its `usage` says. `None` from one
+    /// that does not say.
+    signed_in: Option<Vec<crate::servers_view::SignInAgent>>,
     /// The idle time it was last told, and when, on this connection.
     idle_told: Option<(u64, std::time::Instant)>,
     /// It is from before it took idle time: none is sent to it.
@@ -94,6 +97,7 @@ impl Conn {
             since: None,
             seen: None,
             agents: Vec::new(),
+            signed_in: None,
             idle_told: None,
             no_idle: false,
             files: false,
@@ -1380,6 +1384,7 @@ impl Shell {
                     since: conn.since,
                     seen,
                     agents: conn.agents.clone(),
+                    signed_in: conn.signed_in.clone(),
                     sign_ins: s.sign_ins,
                     holds_sign_ins: s.holds_sign_ins,
                     cloud: s
@@ -3738,6 +3743,7 @@ impl Shell {
                 if kind == "usage" {
                     if let Some(conn) = link.conns.get_mut(id) {
                         conn.agents = crate::servers_view::agents_of(&msg);
+                        conn.signed_in = crate::servers_view::signed_in_of(&msg);
                         conn.files = msg["files"] == true;
                     }
                     self.sync_servers_view(cx);

@@ -200,6 +200,8 @@ pub struct Daemon {
     flush: Option<Task<()>>,
     last_inbox: String,
     last_usage: String,
+    /// The agents with a sign-in here, by id, as last read for a `usage`.
+    agents_signed_in: Option<Vec<&'static str>>,
     /// Folders a device's clone is going into, until it is done.
     cloning: Clones,
     /// What git says of each place, read to the side ([`PlaceMeta`]): a
@@ -1319,6 +1321,7 @@ impl Daemon {
             flush: None,
             last_inbox: String::new(),
             last_usage: String::new(),
+            agents_signed_in: None,
             cloning: Clones::default(),
             uploads: phone::Uploads::default(),
             meta: HashMap::new(),
@@ -3982,16 +3985,21 @@ impl Daemon {
         self.account
             .update(cx, |a, cx| a.refresh_if_stale(Duration::from_secs(60), cx));
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
+            let signed_in = cx
+                .background_executor()
                 .spawn(async {
                     agent::plan::refresh();
                     // How Claude Code is signed in on this machine: a
                     // key or an endpoint has no plan limits to show.
                     agent::claude_auth::access();
                     wire::OtherPlans::refresh();
+                    crate::connection::agents::signed_in()
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| this.usage_changed(cx));
+            let _ = this.update(cx, |this, cx| {
+                this.agents_signed_in = Some(signed_in);
+                this.usage_changed(cx);
+            });
         })
         .detach();
         let usage = self.usage(cx);
@@ -4759,6 +4767,11 @@ impl Daemon {
         // It saves any file a prompt carries (`file` on an upload): a desktop
         // sends a server without this its images only.
         usage["files"] = true.into();
+        // Left out until it is read: a desktop does not wait for a sign-in on
+        // a server that never says it.
+        if let Some(agents) = &self.agents_signed_in {
+            usage["signed_in"] = json!(agents);
+        }
         usage.to_string()
     }
 
