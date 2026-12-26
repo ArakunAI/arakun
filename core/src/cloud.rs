@@ -813,6 +813,38 @@ pub struct CloudMachine {
     /// False from a service that does not say.
     #[serde(default)]
     pub installing: bool,
+    /// Whether it has its secrets of the account's keychain. `None` from a
+    /// service without keychains.
+    #[serde(default)]
+    pub keychain: Option<Lock>,
+}
+
+/// Whether a cloud environment has its secrets of the account's keychain.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Lock {
+    Locked,
+    Unlocked,
+    /// Its server is too old to keep a secret from an agent. The next start
+    /// updates it.
+    #[serde(other)]
+    Update,
+}
+
+/// The secrets a cloud environment has, without their values.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct CloudKeychain {
+    pub state: Lock,
+    pub secrets: Vec<CloudSecret>,
+    /// Unix seconds of the last change, by the service's clock.
+    pub at: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub struct CloudSecret {
+    pub name: String,
+    pub variable: String,
+    pub hosts: Vec<String>,
 }
 
 /// Where a cloud environment's start failed: `step` is "start", before the
@@ -1342,6 +1374,51 @@ pub fn set_cloud_hosts(
     let path = machine_path(label, "allowed-hosts")?;
     let body = serde_json::json!({ "hosts": hosts });
     let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), LIST_LIMIT)?;
+    json(status, &answer)
+}
+
+pub fn cloud_keychain(
+    base: &str,
+    session: &str,
+    label: &str,
+) -> Result<Option<CloudKeychain>, Error> {
+    get_if_there(base, session, &machine_path(label, "keychain")?)
+}
+
+/// Gives a cloud environment these secrets, in place of those it had. The
+/// first ones need it awake.
+pub fn give_cloud_keychain(
+    base: &str,
+    session: &str,
+    label: &str,
+    secrets: &[&crate::keychain::Entry],
+) -> Result<CloudKeychain, Error> {
+    #[derive(Deserialize)]
+    struct Wire {
+        keychain: CloudKeychain,
+    }
+    let path = machine_path(label, "keychain")?;
+    let secrets: Vec<_> = secrets
+        .iter()
+        .map(|s| {
+            serde_json::json!({
+                "name": s.name,
+                "variable": s.variable,
+                "hosts": s.hosts,
+                "value": s.value.expose(),
+            })
+        })
+        .collect();
+    let body = serde_json::json!({ "secrets": secrets });
+    let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), LIST_LIMIT)?;
+    json::<Wire>(status, &answer).map(|w| w.keychain)
+}
+
+/// Takes every secret back from a cloud environment, also from the sessions
+/// that run there.
+pub fn lock_cloud_keychain(base: &str, session: &str, label: &str) -> Result<CloudKeychain, Error> {
+    let path = machine_path(label, "keychain")?;
+    let (status, answer) = send(base, "DELETE", &path, Some(session), None, LIST_LIMIT)?;
     json(status, &answer)
 }
 
@@ -2731,6 +2808,50 @@ mod tests {
     }
 
     #[test]
+    fn a_cloud_environment_is_given_its_secrets_with_their_values() {
+        let answer = r#"{"keychain": {"state": "unlocked", "secrets": [{"name": "Key a", "variable": "STRIPE_API_KEY", "hosts": ["api.example.com"]}], "at": 7}, "applied": true}"#;
+        let (base, rx) = serve(200, answer);
+        let mut c = crate::keychain::Contents::default();
+        let draft = crate::keychain::Draft {
+            id: "a".into(),
+            name: "Key a".into(),
+            variable: "STRIPE_API_KEY".into(),
+            hosts: vec!["api.example.com".into()],
+            value: Some("value-a".into()),
+            cloud: crate::keychain::Cloud::Every,
+            computers: true,
+            was: None,
+        };
+        c.apply(&crate::keychain::Change::Save(draft), 1).unwrap();
+        let label = "abcdefghijklmnop";
+        let got = give_cloud_keychain(&base, "s", label, &c.for_cloud(label)).unwrap();
+        assert_eq!(got.state, Lock::Unlocked);
+        assert_eq!(got.at, Some(7));
+        let sent = rx.recv().unwrap();
+        assert!(sent.starts_with("PUT /cloud/machines/abcdefghijklmnop/keychain "));
+        let body: serde_json::Value =
+            serde_json::from_str(sent.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(
+            body,
+            serde_json::json!({"secrets": [{
+                "name": "Key a",
+                "variable": "STRIPE_API_KEY",
+                "hosts": ["api.example.com"],
+                "value": "value-a",
+            }]})
+        );
+        // Asleep and never unlocked: the service says what to do.
+        let (base, _rx) = serve(
+            409,
+            r#"{"error": "wake the cloud environment first", "reason": "asleep"}"#,
+        );
+        assert_eq!(
+            give_cloud_keychain(&base, "s", label, &[]),
+            Err(Error::Refused("wake the cloud environment first".into()))
+        );
+    }
+
+    #[test]
     fn making_a_cloud_machine_past_the_plans_count_says_why() {
         let said = "This account has 3 cloud environments, the most it may have. Remove one to make another.";
         let (base, _rx) = serve(
@@ -2778,6 +2899,11 @@ mod tests {
         assert_eq!(old.update_error, None);
         assert!(!old.installing);
         assert!(machine(r#", "installing": true"#).installing);
+        assert_eq!(old.keychain, None);
+        let lock = |word: &str| machine(&format!(r#", "keychain": "{word}""#)).keychain;
+        assert_eq!(lock("locked"), Some(Lock::Locked));
+        assert_eq!(lock("unlocked"), Some(Lock::Unlocked));
+        assert_eq!(lock("update"), Some(Lock::Update));
         let none = machine(r#", "start_failed": null, "update_error": null"#);
         assert_eq!(none.start_failed, None);
         let failed = machine(

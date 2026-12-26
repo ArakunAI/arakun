@@ -9,6 +9,7 @@
 //! session shows the steps of its setup until this app is connected to it,
 //! then asks to sign an agent in there, in a terminal, or to skip it.
 
+use super::unlock::Given;
 use super::*;
 use crate::cloud::{self, CloudAct};
 use crate::keychain_store::Environment;
@@ -37,13 +38,15 @@ const ANSWERED_WAIT: Duration = Duration::from_secs(30);
 pub(in crate::shell) struct Cloud {
     /// The service and session it was asked with; an answer for another one
     /// is dropped.
-    asked: Option<(String, String)>,
-    row: CloudRow,
+    pub(super) asked: Option<(String, String)>,
+    pub(super) row: CloudRow,
     /// Wakes and stops whose call is over but which the list does not show
     /// yet.
     pending: Vec<Pending>,
     /// A setup still has a step under way, as last drawn.
     setting_up: bool,
+    /// What this app gave each environment from the keychain.
+    pub(super) given: BTreeMap<String, Given>,
     _task: Option<Task<()>>,
     _poll: Option<Task<()>>,
 }
@@ -268,7 +271,10 @@ fn read_more(
         return labels
             .iter()
             .map(|l| {
-                let more = known.get(l).cloned().unwrap_or_else(|| fixture_more(l));
+                let more = CloudMore {
+                    keychain: Some(crate::keychain_store::pretend_environment(l)),
+                    ..known.get(l).cloned().unwrap_or_else(|| fixture_more(l))
+                };
                 (l.clone(), more)
             })
             .collect();
@@ -281,12 +287,13 @@ fn read_more(
                     label,
                     scope.spawn(move || cloud::cloud_checkpoints(base, token, label)),
                     scope.spawn(move || cloud::cloud_hosts(base, token, label)),
+                    scope.spawn(move || cloud::cloud_keychain(base, token, label)),
                 )
             })
             .collect();
         asked
             .into_iter()
-            .map(|(label, checkpoints, hosts)| {
+            .map(|(label, checkpoints, hosts, keychain)| {
                 let known = known.get(label).cloned().unwrap_or_default();
                 let more = CloudMore {
                     checkpoints: match checkpoints.join() {
@@ -296,6 +303,10 @@ fn read_more(
                     hosts: match hosts.join() {
                         Ok(Ok(hosts)) => hosts,
                         _ => known.hosts,
+                    },
+                    keychain: match keychain.join() {
+                        Ok(Ok(keychain)) => keychain,
+                        _ => known.keychain,
                     },
                 };
                 (label.clone(), more)
@@ -356,6 +367,7 @@ fn fixture_more(label: &str) -> CloudMore {
         hosts: Some(cloud::CloudHosts {
             hosts: awake.then(|| vec!["api.stripe.com".into(), "*.example.com".into()]),
         }),
+        keychain: None,
     }
 }
 
@@ -436,6 +448,10 @@ fn fixture() -> CloudState {
         ]
         .into_iter()
         .chain(made)
+        .map(|m| cloud::CloudMachine {
+            keychain: Some(crate::keychain_store::pretend_environment(&m.label).state),
+            ..m
+        })
         .collect(),
         usage: Some(cloud::CloudUsage {
             allowance_ms: 20 * 3_600_000,
@@ -462,6 +478,7 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
         update_error: None,
         start_failed: None,
         installing: false,
+        keychain: Some(cloud::Lock::Locked),
     }
 }
 
@@ -515,6 +532,7 @@ impl Shell {
         if cloud.asked != session {
             cloud.row = CloudRow::default();
             cloud.pending.clear();
+            cloud.given.clear();
         }
         cloud.asked = session.clone();
         cloud._poll = None;
@@ -583,6 +601,7 @@ impl Shell {
         let again = starting(&cloud.row.state) || !cloud.pending.is_empty();
         // Drawn first: that is where the setups learn where they stand.
         self.sync_servers_view(cx);
+        self.servers_keys_read(cx);
         let Some(cloud) = self.servers.as_mut().map(|l| &mut l.cloud) else {
             return;
         };
@@ -600,6 +619,32 @@ impl Shell {
         }
         if woke {
             self.servers_list_machines(window, cx);
+        }
+    }
+
+    /// This app is connected to the server `id` again. One in the cloud may
+    /// have started from an empty disk, without its secrets: it is looked at
+    /// also while the Computers tab was never opened.
+    pub(in crate::shell) fn servers_cloud_back(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(link) = &self.servers else {
+            return;
+        };
+        let Some(label) = link
+            .saved
+            .iter()
+            .find(|s| s.id == id)
+            .and_then(|s| s.label())
+        else {
+            return;
+        };
+        let known = labels(&link.cloud.row.state);
+        if link.cloud.asked.is_none() || known.iter().any(|l| l == label) {
+            self.servers_ask_cloud(window, cx);
         }
     }
 
@@ -631,6 +676,10 @@ impl Shell {
             if !link.cloud.row.taken(&CloudCall::RunLimit(label.clone())) {
                 self.servers_cloud_run_limit(base, token, label.clone(), *minutes, window, cx);
             }
+            return;
+        }
+        if let ServersEvent::CloudKeychain { label, act } = ev {
+            self.servers_keychain(label.clone(), act.clone(), cx);
             return;
         }
         if let ServersEvent::CloudDo { label, what } = ev {
@@ -753,7 +802,7 @@ impl Shell {
                 if link.cloud.asked != asked {
                     return;
                 }
-                let Cloud { row, pending, .. } = &mut link.cloud;
+                let row = &mut link.cloud.row;
                 if done == Err(cloud::Error::SignedOut) {
                     row.calls.retain(|c| *c != call);
                     this.teams.update(cx, |t, cx| t.session_ended(cx));
@@ -762,6 +811,23 @@ impl Shell {
                 if done.is_ok() {
                     count_cloud_call(&call);
                 }
+                match (&call, &done) {
+                    (CloudCall::Make, Ok(Some(label))) => {
+                        this.servers_keychain_made(label.clone(), cx)
+                    }
+                    (
+                        CloudCall::Act {
+                            label,
+                            act: CloudAct::Remove,
+                        },
+                        Ok(_),
+                    ) => this.servers_keychain_removed(label.clone(), cx),
+                    _ => {}
+                }
+                let Some(link) = &mut this.servers else {
+                    return;
+                };
+                let Cloud { row, pending, .. } = &mut link.cloud;
                 if call == CloudCall::Make {
                     made(row, done);
                 } else {
@@ -981,6 +1047,15 @@ fn count_cloud_call(call: &CloudCall) {
 }
 
 #[cfg(test)]
+pub(super) fn machine_for_tests(running: bool) -> cloud::CloudMachine {
+    cloud::CloudMachine {
+        running,
+        stopped: None,
+        ..fixture_machine(Some(120), true)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1002,6 +1077,7 @@ mod tests {
             update_error: None,
             start_failed: None,
             installing: false,
+            keychain: None,
         }
     }
 

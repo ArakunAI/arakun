@@ -67,6 +67,9 @@ pub struct Entry {
     pub hosts: Vec<String>,
     pub value: Secret,
     pub cloud: Cloud,
+    /// The cloud environments it was taken back from while it is for every.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub except: Vec<String>,
     /// Agents on the person's computers may ask for it.
     #[serde(default = "yes")]
     pub computers: bool,
@@ -78,6 +81,12 @@ pub struct Entry {
 
 fn yes() -> bool {
     true
+}
+
+impl Entry {
+    fn takes_back(&self, label: &str) -> bool {
+        self.except.iter().any(|l| l == label)
+    }
 }
 
 /// Which cloud environments get a secret.
@@ -132,7 +141,19 @@ pub enum Change {
     Delete(String),
     /// This cloud environment gets its secrets without asking from now on.
     Trust(String),
+    /// It asks first again.
+    Distrust(String),
+    /// It is gone from the account.
     Forget(String),
+    /// The cloud environment `label` does not get this secret any more.
+    TakeBack {
+        id: String,
+        label: String,
+    },
+    GiveBack {
+        id: String,
+        label: String,
+    },
 }
 
 /// Why a secret cannot be saved.
@@ -207,9 +228,30 @@ impl Contents {
                 }
                 Ok(false)
             }
+            Change::Distrust(label) => {
+                self.environments.retain(|l| l != label);
+                Ok(false)
+            }
+            Change::TakeBack { id, label } => {
+                if let Some(s) = self.secrets.iter_mut().find(|s| s.id == *id) {
+                    match &mut s.cloud {
+                        Cloud::Only(labels) => labels.retain(|l| l != label),
+                        Cloud::Every if !s.except.contains(label) => s.except.push(label.clone()),
+                        Cloud::Every => {}
+                    }
+                }
+                Ok(false)
+            }
+            Change::GiveBack { id, label } => {
+                if let Some(s) = self.secrets.iter_mut().find(|s| s.id == *id) {
+                    s.except.retain(|l| l != label);
+                }
+                Ok(false)
+            }
             Change::Forget(label) => {
                 self.environments.retain(|l| l != label);
                 for s in &mut self.secrets {
+                    s.except.retain(|l| l != label);
                     if let Cloud::Only(labels) = &mut s.cloud {
                         labels.retain(|l| l != label);
                     }
@@ -234,6 +276,10 @@ impl Contents {
             hosts: check_hosts(&d.hosts)?,
             value: check_value(&value)?,
             cloud: d.cloud.clone(),
+            except: match (&d.cloud, had) {
+                (Cloud::Every, Some(had)) => had.except.clone(),
+                _ => Vec::new(),
+            },
             computers: d.computers,
             changed: now,
             more: had.map(|h| h.more.clone()).unwrap_or_default(),
@@ -270,7 +316,10 @@ impl Contents {
     pub fn for_cloud(&self, label: &str) -> Vec<&Entry> {
         let mut out: Vec<&Entry> = Vec::new();
         let chosen = |s: &&Entry| s.cloud != Cloud::Every;
-        let covered = || self.secrets.iter().filter(|s| s.cloud.covers(label));
+        let covered = || {
+            let given = |s: &&Entry| s.cloud.covers(label) && !s.takes_back(label);
+            self.secrets.iter().filter(given)
+        };
         for s in covered()
             .filter(chosen)
             .chain(covered().filter(|s| !chosen(s)))
@@ -280,6 +329,21 @@ impl Contents {
             }
         }
         out
+    }
+
+    /// The secrets for every cloud environment that `label` does not get.
+    pub fn taken_back(&self, label: &str) -> Vec<&Entry> {
+        let back = |s: &&Entry| s.takes_back(label);
+        self.secrets.iter().filter(back).collect()
+    }
+
+    /// Whether `label` is listed, or named by a secret.
+    pub fn mentions(&self, label: &str) -> bool {
+        self.trusts(label)
+            || self
+                .secrets
+                .iter()
+                .any(|s| s.takes_back(label) || (s.cloud != Cloud::Every && s.cloud.covers(label)))
     }
 
     pub fn trusts(&self, label: &str) -> bool {
@@ -644,5 +708,59 @@ pub(super) mod tests {
             .remove("computers");
         let read = Contents::parse(json.to_string().as_bytes()).unwrap();
         assert!(read.secrets[0].computers);
+    }
+
+    #[test]
+    fn a_secret_taken_back_from_one_environment_stays_in_the_others() {
+        let mut c = Contents::default();
+        save(&mut c, draft("a", "STRIPE_API_KEY")).unwrap();
+        let mut only = draft("b", "NPM_TOKEN");
+        only.cloud = Cloud::Only(vec!["one".into(), "two".into()]);
+        save(&mut c, only).unwrap();
+        let gets = |c: &Contents, label: &str| -> Vec<String> {
+            c.for_cloud(label).iter().map(|s| s.id.clone()).collect()
+        };
+        for id in ["a", "b"] {
+            let (id, label) = (id.to_string(), "one".to_string());
+            // Twice is the same as once.
+            for _ in 0..2 {
+                let change = Change::TakeBack {
+                    id: id.clone(),
+                    label: label.clone(),
+                };
+                c.apply(&change, 11).unwrap();
+            }
+        }
+        assert!(gets(&c, "one").is_empty());
+        assert_eq!(gets(&c, "two"), ["b", "a"]);
+        let back: Vec<_> = c.taken_back("one").iter().map(|s| s.id.clone()).collect();
+        assert_eq!(back, ["a"]);
+
+        // An edit keeps it back, and so does a save and a read.
+        save(&mut c, draft("a", "STRIPE_API_KEY")).unwrap();
+        let mut c = Contents::parse(&serde_json::to_vec(&c).unwrap()).unwrap();
+        assert!(gets(&c, "one").is_empty());
+        let give = Change::GiveBack {
+            id: "a".into(),
+            label: "one".into(),
+        };
+        c.apply(&give, 12).unwrap();
+        assert_eq!(gets(&c, "one"), ["a"]);
+    }
+
+    #[test]
+    fn an_environment_that_is_locked_again_keeps_its_choice_of_secrets() {
+        let mut c = Contents::default();
+        let mut only = draft("b", "NPM_TOKEN");
+        only.cloud = Cloud::Only(vec!["one".into()]);
+        save(&mut c, only).unwrap();
+        c.apply(&Change::Trust("one".into()), 11).unwrap();
+        c.apply(&Change::Distrust("one".into()), 12).unwrap();
+        assert!(!c.trusts("one"));
+        assert!(c.mentions("one"));
+        assert_eq!(c.for_cloud("one").len(), 1);
+        c.apply(&Change::Forget("one".into()), 13).unwrap();
+        assert!(!c.mentions("one"));
+        assert!(c.for_cloud("one").is_empty());
     }
 }

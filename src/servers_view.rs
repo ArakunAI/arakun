@@ -42,6 +42,13 @@ pub enum ServersEvent {
     CloudRunLimit { label: String, minutes: Option<u32> },
     /// Preview, a checkpoint or the allowed hosts of a cloud environment.
     CloudDo { label: String, what: CloudDo },
+    /// What the Keychain card of a cloud environment asks for.
+    CloudKeychain {
+        label: String,
+        act: crate::keychain::Act,
+    },
+    /// Open Settings › Keychain, at the form for a new secret with `add`.
+    OpenKeychain { add: bool },
     /// Make a cloud environment with the files of a checkpoint of the one
     /// with this label.
     CloudFork { label: String, checkpoint: String },
@@ -315,6 +322,43 @@ impl CloudDo {
 pub struct CloudMore {
     pub checkpoints: Option<crate::cloud::CloudCheckpoints>,
     pub hosts: Option<crate::cloud::CloudHosts>,
+    pub keychain: Option<crate::cloud::CloudKeychain>,
+}
+
+/// The Keychain card of a cloud environment.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Keys {
+    pub state: KeysState,
+    /// It has secrets now, whoever gave them.
+    pub unlocked: bool,
+    pub rows: Vec<KeyRow>,
+    /// A call is under way.
+    pub busy: bool,
+    /// The keychain shown is the last copy, which cannot be changed now.
+    pub offline: bool,
+    pub failed: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeysState {
+    Unlocked,
+    /// One of the person's, which gets its secrets once it runs.
+    Locked,
+    /// Not made or unlocked by the person before: it asks.
+    New,
+    /// This computer cannot open the keychain.
+    Shut,
+    /// Its server is too old.
+    Update,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyRow {
+    /// The secret's id, on a computer that can open the keychain.
+    pub id: Option<String>,
+    pub name: String,
+    pub hosts: String,
+    pub taken_back: bool,
 }
 
 /// Why the last thing a card asked for failed.
@@ -337,6 +381,7 @@ pub struct CloudRow {
     pub setups: Vec<Setup>,
     /// The rest of each environment, by its label.
     pub more: BTreeMap<String, CloudMore>,
+    pub keys: BTreeMap<String, Keys>,
     pub failed: Option<CloudFailed>,
 }
 
@@ -350,11 +395,15 @@ pub enum SetupStep {
     Install,
     /// This app connects to that server.
     Connect,
+    /// This app gives it its secrets. It runs beside the others, which do
+    /// not wait for it.
+    Keychain,
     /// The person signs an agent in there, in a terminal, or skips it.
     SignIn,
 }
 
 impl SetupStep {
+    /// The steps that follow one another.
     pub const ALL: [SetupStep; 4] = [
         SetupStep::Start,
         SetupStep::Install,
@@ -367,6 +416,7 @@ impl SetupStep {
             SetupStep::Start => t!("computers-cloud-step-start"),
             SetupStep::Install => t!("computers-cloud-step-install"),
             SetupStep::Connect => t!("computers-cloud-step-connect"),
+            SetupStep::Keychain => t!("computers-cloud-step-keychain"),
             SetupStep::SignIn => t!("computers-cloud-step-sign-in"),
         }
     }
@@ -376,7 +426,7 @@ impl SetupStep {
     /// limit is 2 minutes (`UPDATE_SECONDS` in the cloud Worker).
     pub fn usual(self) -> Duration {
         match self {
-            SetupStep::Start | SetupStep::Connect => Duration::from_secs(60),
+            SetupStep::Start | SetupStep::Connect | SetupStep::Keychain => Duration::from_secs(60),
             SetupStep::Install => Duration::from_secs(150),
             // It waits on the person, who takes the time they need.
             SetupStep::SignIn => Duration::MAX,
@@ -631,6 +681,33 @@ pub struct StepLine {
     pub elapsed: Option<Duration>,
     /// It runs past its usual time.
     pub slow: bool,
+    /// What it did, under it.
+    pub note: Option<String>,
+}
+
+/// The line of the keychain in a setup card, for an environment that gets
+/// its secrets by itself.
+pub fn keychain_line(steps: &[StepState; 4], keys: Option<&Keys>) -> Option<StepLine> {
+    let keys = keys.filter(|k| matches!(k.state, KeysState::Unlocked | KeysState::Locked))?;
+    let names: Vec<&str> = keys
+        .rows
+        .iter()
+        .filter(|r| !r.taken_back)
+        .map(|r| r.name.as_str())
+        .collect();
+    let state = match (keys.state, &keys.failed) {
+        (KeysState::Unlocked, _) => StepState::Done,
+        (_, Some(why)) => StepState::Failed(why.clone()),
+        _ if keys.busy || steps[2] == StepState::Done => StepState::Running,
+        _ => StepState::Waiting,
+    };
+    Some(StepLine {
+        step: SetupStep::Keychain,
+        note: (state == StepState::Done && !names.is_empty()).then(|| names.join(", ")),
+        state,
+        elapsed: None,
+        slow: false,
+    })
 }
 
 /// The lines of a setup card at `now`.
@@ -648,6 +725,7 @@ pub fn setup_lines(setup: &Setup, steps: &[StepState; 4], now: Instant) -> Vec<S
                 state: state.clone(),
                 elapsed,
                 slow: elapsed.is_some_and(|e| e > step.usual()),
+                note: None,
             }
         })
         .collect()
@@ -2265,7 +2343,14 @@ impl ServersView {
     fn setup_steps_view(&self, setup: &Setup, cx: &mut Context<Self>) -> AnyElement {
         let seen = setup_seen(&self.state, setup);
         let steps = setup_steps(setup, seen);
-        let lines = setup_lines(setup, &steps, Instant::now());
+        let mut lines = setup_lines(setup, &steps, Instant::now());
+        let keys = setup
+            .label
+            .as_ref()
+            .and_then(|l| self.state.cloud.keys.get(l));
+        if let Some(line) = keychain_line(&steps, keys) {
+            lines.insert(3, line);
+        }
         let caption = |t: String, color| ui::text(Type::Caption, color, t);
         let rows = lines.into_iter().map(|line| {
             let (mark, color): (AnyElement, gpui::Hsla) = match &line.state {
@@ -2321,7 +2406,7 @@ impl ServersView {
                     match &line.state {
                         StepState::Failed(why) => Some(crate::redact::text(why).into_owned()),
                         _ if line.slow => Some(t!("computers-cloud-slow").to_string()),
-                        _ => None,
+                        _ => line.note,
                     },
                     |d, why| {
                         d.child(
@@ -2401,6 +2486,19 @@ impl ServersView {
                     .into_any_element()
             })
         });
+        let key =
+            (buttons.is_some() && seen.machine.is_some_and(|m| m.keychain.is_some())).then(|| {
+                ui::button(
+                    "computers-cloud-use-key",
+                    t!("computers-cloud-use-key"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                // action: none, it opens a page of Settings.
+                .on_click(
+                    cx.listener(|_, _, _, cx| cx.emit(ServersEvent::OpenKeychain { add: true })),
+                )
+            });
         let skip = asking.then(|| {
             let label = label.clone();
             ui::button(
@@ -2435,6 +2533,7 @@ impl ServersView {
                         .flex_wrap()
                         .gap(ui::sp(6.))
                         .children(buttons.into_iter().flatten())
+                        .children(key)
                         .children(skip),
                 )
             })
@@ -2733,8 +2832,8 @@ impl ServersView {
             .into_any_element()
     }
 
-    /// The cards of a cloud environment's page: a preview of a web server
-    /// there, its checkpoints and the hosts it may reach. A card the service
+    /// The cards of a cloud environment's page: its secrets, a preview of a web
+    /// server there, its checkpoints and the hosts it may reach. A card the service
     /// has nothing for is left out.
     fn cloud_cards(&self, server: &ServerRow, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let cloud = &self.state.cloud;
@@ -2747,10 +2846,13 @@ impl ServersView {
         else {
             return Vec::new();
         };
-        let Some(more) = cloud.more.get(&m.label) else {
-            return Vec::new();
-        };
         let mut cards = Vec::new();
+        if let Some(keys) = cloud.keys.get(&m.label) {
+            cards.push(self.keychain_card(m, keys, cx));
+        }
+        let Some(more) = cloud.more.get(&m.label) else {
+            return cards;
+        };
         // The service learned previews before checkpoints, and does not say
         // by itself that it has them.
         if let Some(list) = &more.checkpoints {
@@ -3212,13 +3314,226 @@ impl ServersView {
         )
     }
 
+    /// The secrets agents there can use, and Unlock where it asks first.
+    fn keychain_card(
+        &self,
+        m: &crate::cloud::CloudMachine,
+        keys: &Keys,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::keychain::Act;
+        let ready = !keys.busy && !self.state.cloud.busy_on(&m.label);
+        let can = ready && !keys.offline;
+        let act = |id: gpui::ElementId, name: SharedString, kind, ready: bool, act: Act| {
+            let label = m.label.clone();
+            ui::button(id, name, kind, ready)
+                // action: none, it acts on the environment of this page.
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    if ready {
+                        let (label, act) = (label.clone(), act.clone());
+                        cx.emit(ServersEvent::CloudKeychain { label, act });
+                    }
+                }))
+        };
+        let open = |cx: &Context<Self>| {
+            ui::button(
+                "computers-cloud-keychain-open",
+                t!("computers-cloud-keychain-open"),
+                ButtonKind::Outline,
+                true,
+            )
+            // action: none, it opens a page of Settings.
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ServersEvent::OpenKeychain { add: false })))
+        };
+        let caption =
+            |t: SharedString| ui::text(Type::Caption, theme::text_subtle(), t).into_any_element();
+        let mut parts: Vec<AnyElement> = Vec::new();
+        if keys.state == KeysState::New {
+            parts.push(
+                ui::text(
+                    Type::Label,
+                    theme::text(),
+                    t!("computers-cloud-keychain-new"),
+                )
+                .into_any_element(),
+            );
+        }
+        for (i, row) in keys.rows.iter().enumerate() {
+            let name = crate::redact::text(&row.name).into_owned();
+            let (word, what) = if row.taken_back {
+                (
+                    t!("computers-cloud-keychain-give-back"),
+                    Act::GiveBack as fn(_) -> _,
+                )
+            } else {
+                (
+                    t!("computers-cloud-keychain-take-back"),
+                    Act::TakeBack as fn(_) -> _,
+                )
+            };
+            let color = if row.taken_back {
+                theme::text_faint()
+            } else {
+                theme::text()
+            };
+            parts.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .child(ui::text(Type::Label, color, name.clone()).truncate())
+                            .child(
+                                ui::text(Type::Caption, theme::text_subtle(), row.hosts.clone())
+                                    .truncate(),
+                            ),
+                    )
+                    .children(row.id.clone().map(|id| {
+                        act(
+                            ("computers-cloud-keychain-row", i).into(),
+                            word,
+                            ButtonKind::Ghost,
+                            can,
+                            what(id),
+                        )
+                        .aria_label(if row.taken_back {
+                            t!("computers-cloud-keychain-give-back-name", name = name)
+                        } else {
+                            t!("computers-cloud-keychain-take-back-name", name = name)
+                        })
+                    }))
+                    .into_any_element(),
+            );
+        }
+        let mut buttons: Vec<AnyElement> = Vec::new();
+        match keys.state {
+            KeysState::Unlocked => {
+                parts.push(caption(if keys.rows.is_empty() {
+                    t!("computers-cloud-keychain-empty")
+                } else {
+                    t!("computers-cloud-keychain-unlocked-note")
+                }));
+                buttons.push(open(cx).into_any_element());
+            }
+            KeysState::Locked if keys.busy => {}
+            KeysState::Locked => {
+                parts.push(caption(t!("computers-cloud-keychain-waits")));
+                if keys.failed.is_some() {
+                    buttons.push(
+                        act(
+                            "computers-cloud-keychain-again".into(),
+                            t!("computers-cloud-try-again"),
+                            ButtonKind::Outline,
+                            can,
+                            Act::Give,
+                        )
+                        .into_any_element(),
+                    );
+                }
+            }
+            KeysState::New => {
+                parts.push(caption(t!("computers-cloud-keychain-new-note")));
+                buttons.push(
+                    act(
+                        "computers-cloud-keychain-unlock".into(),
+                        t!("computers-cloud-keychain-unlock"),
+                        ButtonKind::Outline,
+                        can,
+                        Act::Unlock,
+                    )
+                    .into_any_element(),
+                );
+            }
+            KeysState::Shut => {
+                parts.push(caption(t!("computers-cloud-keychain-shut")));
+                buttons.push(open(cx).into_any_element());
+            }
+            KeysState::Update => parts.push(caption(t!("computers-cloud-keychain-update"))),
+        }
+        if keys.unlocked {
+            buttons.push(
+                act(
+                    "computers-cloud-keychain-lock".into(),
+                    t!("computers-cloud-keychain-lock"),
+                    ButtonKind::Ghost,
+                    ready,
+                    Act::Lock,
+                )
+                .tooltip(ui::tip_text(t!("computers-cloud-keychain-lock-tip")))
+                .into_any_element(),
+            );
+        }
+        if keys.busy {
+            parts.push(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(6.))
+                    .child(ui::spinner(12., theme::working()))
+                    .child(caption(t!("computers-cloud-keychain-working")))
+                    .into_any_element(),
+            );
+        }
+        if let Some(why) = &keys.failed {
+            parts.push(
+                ui::text(
+                    Type::Caption,
+                    theme::error().into(),
+                    crate::redact::text(why).into_owned(),
+                )
+                .into_any_element(),
+            );
+        }
+        if !buttons.is_empty() {
+            parts.push(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(ui::sp(6.))
+                    .children(buttons)
+                    .into_any_element(),
+            );
+        }
+        let tag = if keys.unlocked {
+            ui::tag(t!("computers-cloud-keychain-tag-unlocked"), Tone::Success)
+        } else {
+            ui::tag(t!("computers-cloud-keychain-tag-locked"), Tone::Neutral)
+        };
+        Self::tagged_card(
+            &t!("computers-cloud-keychain-title"),
+            Some(tag.into_any_element()),
+            div()
+                .flex()
+                .flex_col()
+                .gap(ui::sp(8.))
+                .py(ui::sp(8.))
+                .children(parts),
+        )
+    }
+
     /// A card under a heading, in the detail's side column.
     fn side_card(title: &str, body: impl IntoElement) -> AnyElement {
+        Self::tagged_card(title, None, body)
+    }
+
+    fn tagged_card(title: &str, tag: Option<AnyElement>, body: impl IntoElement) -> AnyElement {
         div()
             .flex()
             .flex_col()
             .gap(ui::sp(8.))
-            .child(ui::heading(title.to_string()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(ui::sp(8.))
+                    .child(ui::heading(title.to_string()))
+                    .children(tag),
+            )
             .child(
                 div()
                     .flex()
@@ -4469,6 +4784,7 @@ mod tests {
             update_error: None,
             start_failed: None,
             installing: false,
+            keychain: None,
         }
     }
 
@@ -5397,6 +5713,46 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_keychain_shows_in_a_setup_and_holds_nothing_up() {
+        let row = |name: &str, taken_back| KeyRow {
+            id: Some(name.into()),
+            name: name.into(),
+            hosts: "api.example.com".into(),
+            taken_back,
+        };
+        let keys = |state| Keys {
+            state,
+            unlocked: state == KeysState::Unlocked,
+            rows: vec![row("Anthropic API key", false), row("Sentry", true)],
+            busy: false,
+            offline: false,
+            failed: None,
+        };
+        let state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        let steps = setup_steps(&made(), setup_seen(&state, &made()));
+        let line = |k: &Keys| keychain_line(&steps, Some(k)).map(|l| (l.state, l.note));
+        assert_eq!(
+            line(&keys(KeysState::Unlocked)),
+            Some((StepState::Done, Some("Anthropic API key".into())))
+        );
+        let locked = keys(KeysState::Locked);
+        assert_eq!(line(&locked), Some((StepState::Running, None)));
+        let failed = Keys {
+            failed: Some("no".into()),
+            ..locked.clone()
+        };
+        assert_eq!(line(&failed), Some((StepState::Failed("no".into()), None)));
+        // The sign-in asks all the same.
+        assert_eq!(steps[3], StepState::Asking);
+        // It waits for the server, and is left out where a person has to act.
+        let early = setup_steps(&made(), SetupSeen::default());
+        let waits = keychain_line(&early, Some(&locked)).unwrap();
+        assert_eq!(waits.state, StepState::Waiting);
+        assert_eq!(line(&keys(KeysState::New)), None);
+        assert_eq!(keychain_line(&steps, None), None);
     }
 
     #[test]

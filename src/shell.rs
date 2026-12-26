@@ -1002,6 +1002,8 @@ impl Shell {
         });
         let teams = cx.new(crate::arakun_teams::Teams::new);
         let keychain = cx.new(|cx| crate::keychain_store::KeychainStore::new(teams.clone(), cx));
+        cx.observe(&keychain, |this, _, cx| this.servers_keys_changed(cx))
+            .detach();
         let teams_view = cx.new(|cx| crate::arakun_teams::view::TeamsView::new(teams.clone(), cx));
         let teams_hub = teams_view.read(cx).hub();
         let teams_subs = [
@@ -2863,6 +2865,21 @@ impl Shell {
         } else {
             crate::settings_view::start_on_tabs();
             self.open_settings(window, cx);
+        }
+    }
+
+    /// Opens Settings on Keychain, with the form for a new secret when `add`.
+    pub(super) fn open_keychain_settings(
+        &mut self,
+        add: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(&self.modal, Some((Modal::Settings(_), _))) {
+            self.open_settings(window, cx);
+        }
+        if let Some((Modal::Settings(dialog), _)) = &self.modal {
+            dialog.update(cx, |d, cx| d.show_keychain(add, window, cx));
         }
     }
 

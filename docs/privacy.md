@@ -293,7 +293,8 @@ until you delete the keychain or your account. Your device keeps its own keys in
 keyring, and the last encrypted copy in a file.
 
 A cloud environment is different, because its requests are sent while your devices are
-off. When you unlock one, your device gives it the secrets you chose for it. Arakun's
+off. When you make one in Arakun, or unlock it, your device gives it the secrets you
+chose for it. Arakun's
 cloud can read those until you take them back or remove the environment. It keeps the
 values encrypted under a key of its own, and their names, variables and hosts as they
 are. It puts a value in a request on its way to one of the secret's hosts. The agents

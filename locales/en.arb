@@ -3447,6 +3447,10 @@
   "@computers-cloud-step-connect": {
     "description": "Computers tab › Cloud: the third step of making a cloud environment, while the app connects to it."
   },
+  "computers-cloud-step-keychain": "Unlock your keychain",
+  "@computers-cloud-step-keychain": {
+    "description": "Computers tab › Cloud: a step of making a cloud environment, while the app gives it the secrets of the person's keychain. Their names show under it."
+  },
   "computers-cloud-step-sign-in": "Sign in an agent",
   "@computers-cloud-step-sign-in": {
     "description": "Computers tab › Cloud: the last step of making a cloud environment, where the person signs Claude Code or Codex in there, or skips it."
@@ -3462,6 +3466,10 @@
   "computers-cloud-sign-in-skip": "Skip",
   "@computers-cloud-sign-in-skip": {
     "description": "Computers tab › Cloud: the button that ends the setup of a cloud environment without signing an agent in."
+  },
+  "computers-cloud-use-key": "Use an API key",
+  "@computers-cloud-use-key": {
+    "description": "Computers tab › Cloud: the button beside Sign in to Claude that opens Settings › Keychain, to save an API key the agents use instead."
   },
   "computers-cloud-sign-in-finish": "Setup is done. Finish signing in to {agent} in the terminal.",
   "@computers-cloud-sign-in-finish": {
@@ -3682,6 +3690,82 @@
   "computers-cloud-host-remove": "Remove {host}",
   "@computers-cloud-host-remove": {
     "description": "Computers tab › a cloud environment's page › Network: what the button beside a host is called. $host is a host, such as example.com."
+  },
+  "computers-cloud-keychain-title": "Keychain",
+  "@computers-cloud-keychain-title": {
+    "description": "Computers tab › a cloud environment's page: the heading of the card with the secrets of the person's keychain it has."
+  },
+  "computers-cloud-keychain-tag-unlocked": "unlocked",
+  "@computers-cloud-keychain-tag-unlocked": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the tag beside the heading when agents there can use the secrets."
+  },
+  "computers-cloud-keychain-tag-locked": "locked",
+  "@computers-cloud-keychain-tag-locked": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the tag beside the heading when agents there cannot use the secrets."
+  },
+  "computers-cloud-keychain-unlocked-note": "Stays unlocked while it sleeps.",
+  "@computers-cloud-keychain-unlocked-note": {
+    "description": "Computers tab › a cloud environment's page › Keychain: under the list of secrets. It is the cloud environment."
+  },
+  "computers-cloud-keychain-empty": "None of your secrets are for this environment.",
+  "@computers-cloud-keychain-empty": {
+    "description": "Computers tab › a cloud environment's page › Keychain: when it is unlocked but no secret is chosen for it."
+  },
+  "computers-cloud-keychain-open": "Open keychain",
+  "@computers-cloud-keychain-open": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the button that opens Settings › Keychain."
+  },
+  "computers-cloud-keychain-take-back": "Take back",
+  "@computers-cloud-keychain-take-back": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the button beside a secret that takes it away from this environment only."
+  },
+  "computers-cloud-keychain-take-back-name": "Take back {name}",
+  "@computers-cloud-keychain-take-back-name": {
+    "description": "Computers tab › a cloud environment's page › Keychain: what Take back beside a secret is called for screen readers. $name is the secret's name."
+  },
+  "computers-cloud-keychain-give-back": "Give back",
+  "@computers-cloud-keychain-give-back": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the button beside a secret that was taken back, which gives it to this environment again."
+  },
+  "computers-cloud-keychain-give-back-name": "Give back {name}",
+  "@computers-cloud-keychain-give-back-name": {
+    "description": "Computers tab › a cloud environment's page › Keychain: what Give back beside a secret is called for screen readers. $name is the secret's name."
+  },
+  "computers-cloud-keychain-lock": "Lock",
+  "@computers-cloud-keychain-lock": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the button that takes every secret back from it."
+  },
+  "computers-cloud-keychain-lock-tip": "Takes every secret back. You unlock it again here",
+  "@computers-cloud-keychain-lock-tip": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the tooltip of Lock."
+  },
+  "computers-cloud-keychain-waits": "Unlocks by itself once it runs.",
+  "@computers-cloud-keychain-waits": {
+    "description": "Computers tab › a cloud environment's page › Keychain: when it is locked, and gets its secrets as soon as it is awake."
+  },
+  "computers-cloud-keychain-new": "New to your keychain",
+  "@computers-cloud-keychain-new": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the title when the person did not make or unlock this environment before."
+  },
+  "computers-cloud-keychain-new-note": "Agents here cannot use your secrets until you unlock it. Unlock it only if you made it.",
+  "@computers-cloud-keychain-new-note": {
+    "description": "Computers tab › a cloud environment's page › Keychain: under New to your keychain."
+  },
+  "computers-cloud-keychain-unlock": "Unlock",
+  "@computers-cloud-keychain-unlock": {
+    "description": "Computers tab › a cloud environment's page › Keychain: the button that gives it the person's secrets."
+  },
+  "computers-cloud-keychain-shut": "This computer cannot open your keychain.",
+  "@computers-cloud-keychain-shut": {
+    "description": "Computers tab › a cloud environment's page › Keychain: when this computer is not approved for the keychain. The button Open keychain is under it."
+  },
+  "computers-cloud-keychain-update": "Its server is too old to keep a secret from an agent. Stop it, then wake it to update.",
+  "@computers-cloud-keychain-update": {
+    "description": "Computers tab › a cloud environment's page › Keychain: when the environment has to update before it can be unlocked. Stop and Wake are buttons on the page."
+  },
+  "computers-cloud-keychain-working": "Changing its secrets…",
+  "@computers-cloud-keychain-working": {
+    "description": "Computers tab › a cloud environment's page › Keychain: while the environment is given its secrets or they are taken back."
   },
   "onboarding-step-welcome": "Welcome",
   "@onboarding-step-welcome": {
@@ -21743,6 +21827,14 @@
   "keychain-works-every": "every cloud environment",
   "@keychain-works-every": {
     "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line."
+  },
+  "keychain-works-except": "every cloud environment except {names}",
+  "@keychain-works-except": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line. $names are the cloud environments it was taken back from."
+  },
+  "keychain-works-except-and-computers": "every cloud environment except {names}, and your computers",
+  "@keychain-works-except-and-computers": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line. $names are the cloud environments it was taken back from."
   },
   "keychain-works-some-and-computers": "{names} and your computers",
   "@keychain-works-some-and-computers": {
