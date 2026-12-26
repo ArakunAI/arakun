@@ -86,17 +86,17 @@ impl RunsView {
         .px(crate::ui::sp(6.))
         .aria_label(t!("runs-fix-other-agent"))
         .aria_expanded(open)
-        .tooltip(ui::tip_text(t!("runs-fix-other-agent")))
         // While the menu is open, a press here is outside it and closes it; a
         // click as well would open it again.
         .when(!open, |d| {
             // action: none, opens this view's agent menu.
-            d.on_click(cx.listener(|this, _, _, cx| {
-                this.fix_menu = true;
-                // An agent installed since the last look shows up.
-                this.find_agents(cx);
-                cx.notify();
-            }))
+            d.tooltip(ui::tip_text(t!("runs-fix-other-agent")))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.fix_menu = true;
+                    // An agent installed since the last look shows up.
+                    this.find_agents(cx);
+                    cx.notify();
+                }))
         });
         div()
             .relative()

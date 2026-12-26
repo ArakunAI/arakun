@@ -913,19 +913,22 @@ fn pr_chip(
         .into_any_element()
 }
 
+/// Long branch names are cut, so the footer's buttons stay whole.
 fn legend(color: Hsla, name: String) -> gpui::Div {
     div()
         .flex()
+        .min_w_0()
         .items_center()
         .gap(crate::ui::sp(6.))
         .child(
             div()
+                .flex_none()
                 .w(px(12.))
                 .h(px(2.))
                 .rounded(crate::ui::rad(4.))
                 .bg(color),
         )
-        .child(name)
+        .child(div().min_w_0().truncate().child(name))
 }
 
 fn lane_x(lane: Lane) -> f32 {
