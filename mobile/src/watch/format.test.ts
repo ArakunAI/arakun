@@ -175,6 +175,11 @@ describe("what the watch app gets on top of the list", () => {
     expect(widgetSnapshot(live({ places }), "studio", AT)).toEqual(snapshotFixture);
   });
 
+  it("leaves an archived session out, as the phone's list does", () => {
+    const state = live({ inbox: [...inbox, { id: "old", status: "error", updated: AT, settled: true }] });
+    expect(widgetSnapshot(state, "studio", AT).sessions.map((s) => s.id)).not.toContain("old");
+  });
+
   it("still reads as the snapshot an older watch knows, with fields added", () => {
     const { call: _call, ...first } = snapshotFixture.sessions[0];
     expect({ ...snapshotFixture, sessions: [first, ...snapshotFixture.sessions.slice(1)] }).toEqual(snapshotOldFixture);

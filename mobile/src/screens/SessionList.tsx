@@ -50,7 +50,8 @@ export function rowLine(s: InboxSession, now?: number): string {
     case "error":
       return [agent, when].filter(Boolean).join(" · ");
     default:
-      return ["Done", when].filter(Boolean).join(" · ");
+      // Only a search, or the archived ones unfolded, lists an archived session.
+      return [s.settled ? "Archived" : "Done", when].filter(Boolean).join(" · ");
   }
 }
 
@@ -315,6 +316,8 @@ function Nothing({ query }: { query: string }) {
   const inbox = useLink((s) => s.inbox);
   if (!useHeard()) return <Reaching />;
   if (!inbox.length) return <Empty title="No sessions yet" hint="Start one with +, or on the computer." />;
+  // Every one is archived: the button under this unfolds them.
+  if (!query.trim()) return <Empty title="No open sessions" hint="Start one with +, or on the computer." />;
   // What found nothing, with no button: the search box is the way out.
   return <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;
 }
@@ -393,18 +396,21 @@ export function SessionList() {
   const wakeRefused = useLink((s) => s.wakeRefused);
   const muted = useMuted();
   const [query, setQuery] = useState("");
+  const [unfolded, setUnfolded] = useState(false);
   const since = offlineSince(link, connected);
   const offline = connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since);
   const { refreshing, refresh } = useRefresh(link, inbox);
 
-  const sections = useMemo<Section[]>(() => {
-    const { needs, projects, loose } = listGroups(inbox, query);
-    return [
+  const { sections, archived } = useMemo(() => {
+    const { needs, projects, loose, archived } = listGroups(inbox, query);
+    const sections: Section[] = [
       { name: "Needs you", needs: true, mixed: true, data: needs },
       ...projects.map((p) => ({ name: p.name || "No project", data: p.rows })),
       { name: "Other", data: loose },
+      { name: "Archived", mixed: true, data: unfolded ? archived : [] },
     ].filter((g) => g.data.length);
-  }, [inbox, query]);
+    return { sections, archived: archived.length };
+  }, [inbox, query, unfolded]);
 
   // Through the link first, so the session screen finds it open.
   const open = (id: string) => {
@@ -439,6 +445,10 @@ export function SessionList() {
         }}
         ItemSeparatorComponent={() => <View style={{ height: theme.space.sm }} />}
         ListEmptyComponent={<Nothing query={query} />}
+        ListFooterComponent={
+          archived ? <Button label={unfolded ? "Hide archived" : `Show ${archived} archived`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined
+        }
+        ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.lg }}
         // A heading that stayed at the top would lie over the rows: it has no ground of its own.
         stickySectionHeadersEnabled={false}
         keyboardShouldPersistTaps="handled"

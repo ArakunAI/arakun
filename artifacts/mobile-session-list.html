@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone app: a session list for 300 sessions</title>
+<meta name="description" content="Mockups of the phone app's session list reworked for hundreds of sessions, next to how it is now, and the other changes found while looking at every screen.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  h2 span { color: var(--mute); font-weight: 500; margin-right: 8px; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 70ch; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  nav a { color: var(--ink); text-decoration: none; font-size: 13px; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; }
+  nav a:hover { background: var(--panel); }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 28px 24px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; width: 281px; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; padding: 4px 7px; border-radius: 5px; margin-bottom: 6px; border: 1px solid var(--line); color: var(--mute); }
+  .tag.new { border-color: var(--accent); color: var(--accent-ink); }
+  table { border-collapse: collapse; margin-top: 16px; font-size: 14px; max-width: 760px; width: 100%; }
+  th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--mute); font-size: 12px; }
+  ul.out { margin: 14px 0 0; padding-left: 18px; color: var(--mute); max-width: 72ch; }
+  ul.out li { margin: 4px 0; }
+  ul.out b { color: var(--ink); font-weight: 600; }
+
+  /* A phone: 390 by 800 points, drawn at 72%. */
+  .ph { width: 281px; height: 576px; border-radius: 30px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 8px 28px rgba(0,0,0,.18); background: var(--bg); }
+  .ph.short { height: 252px; }
+  .scr { position: relative; width: 390px; height: 800px; transform: scale(.72); transform-origin: 0 0; background: var(--bg); color: var(--text); overflow: hidden; font-size: 15px; line-height: 21px; }
+  .ph.short .scr { height: 350px; }
+  .top { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
+  .big { font-size: 34px; line-height: 44px; font-weight: 600; letter-spacing: -.02em; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+  .big svg { margin-top: 6px; }
+  .round { width: 44px; height: 44px; border-radius: 50%; background: var(--raised); border: 1px solid var(--b-subtle); display: grid; place-items: center; flex: none; }
+  .round.s { width: 40px; height: 40px; }
+  .search { margin: 0 16px; height: 44px; border-radius: 12px; background: var(--raised); border: 1px solid var(--b-subtle); display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--faint); }
+  .list { padding: 0 16px; }
+  .grp { margin: 20px 2px 6px; font: 500 11px/15px "Geist Mono", ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .grp.needs { color: var(--accent-ink); }
+  .card { background: var(--raised); border: 1px solid var(--b-subtle); border-radius: 12px; padding: 8px 12px; margin-top: 6px; }
+  .card.needs { border-color: var(--accent); }
+  .l1 { display: flex; align-items: flex-start; gap: 8px; }
+  .slot { width: 8px; height: 21px; display: grid; place-items: center; flex: none; }
+  .mark { width: 8px; height: 8px; border-radius: 50%; }
+  .mark.n { background: var(--accent); } .mark.f { background: var(--error); }
+  .mark.w { border: 1.5px solid var(--link); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .t { font-weight: 500; flex: 1; min-width: 0; }
+  .l2 { font-size: 13px; line-height: 18px; color: var(--subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .l2.in { padding-left: 16px; }
+  .bad { font-size: 13px; color: var(--error); }
+  .diff { font: 500 12px/21px "Geist Mono", ui-monospace, monospace; white-space: nowrap; }
+  .diff i { font-style: normal; color: var(--add); } .diff u { text-decoration: none; color: var(--del); margin-left: 5px; }
+  .fab { position: absolute; right: 16px; bottom: 24px; width: 56px; height: 56px; border-radius: 16px; background: var(--accent); display: grid; place-items: center; box-shadow: 0 8px 24px var(--scrim); }
+  .pull { display: flex; justify-content: center; align-items: center; gap: 8px; height: 46px; color: var(--subtle); font-size: 13px; }
+  .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--b-strong); border-top-color: var(--link); animation: turn .9s linear infinite; }
+  @keyframes turn { to { transform: rotate(360deg); } }
+
+  
+  .cmd { margin-top: 6px; background: var(--sunk); border: 1px solid var(--b-subtle); border-radius: 8px; padding: 7px 10px; font: 13px/18px "Geist Mono", ui-monospace, monospace; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .who { font-size: 13px; line-height: 18px; color: var(--subtle); margin: 4px 0 0 16px; }
+  .ask { margin-left: 16px; }
+  .btns { display: flex; gap: 8px; margin: 10px 0 4px 16px; }
+  .btn { height: 44px; border-radius: 10px; border: 1px solid var(--border); display: grid; place-items: center; font-weight: 500; padding: 0 16px; }
+  .btn.hold { flex: 1; border: 1.5px solid var(--accent); }
+  /* The filter row under the search: which sessions, of which project. */
+  .chips { display: flex; gap: 6px; padding: 10px 16px 2px; overflow: hidden; white-space: nowrap; }
+  .chip { height: 32px; padding: 0 12px; border-radius: 16px; border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex: none; }
+  .chip.on { background: var(--text); color: var(--bg); border-color: var(--text); font-weight: 500; }
+  .chip small { font: 500 11px/1 "Geist Mono", ui-monospace, monospace; opacity: .6; }
+  /* A finished session: one flat row, no card, so a screen holds twice as many. */
+  .flat { display: flex; gap: 10px; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid var(--b-subtle); }
+  .flat .t { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .flat .w { font-size: 12px; color: var(--faint); flex: none; }
+  .flat .p { font-size: 12px; color: var(--subtle); flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .more { margin: 12px 0; height: 44px; border-radius: 12px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--muted); font-size: 14px; }
+  .lnk { display: flex; justify-content: space-between; padding: 14px 2px; color: var(--subtle); font-size: 14px; }
+  .pin { color: var(--accent-ink); font-size: 11px; margin-right: 2px; }
+  .arch { font: 500 10px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; color: var(--faint); flex: none; }
+  .dim { position: absolute; inset: 0; background: var(--scrim); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--sheet); border-radius: 22px 22px 0 0; padding: 10px 16px 28px; border-top: 1px solid var(--b-subtle); }
+  .grab { width: 36px; height: 4px; border-radius: 2px; background: var(--b-strong); margin: 0 auto 14px; }
+  .sheet h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; }
+  .sheet .sub { font-size: 13px; color: var(--subtle); margin-bottom: 12px; }
+  .rows { background: var(--raised); border: 1px solid var(--b-subtle); border-radius: 12px; }
+  .rw { display: flex; justify-content: space-between; align-items: center; padding: 13px 14px; border-bottom: 1px solid var(--b-subtle); }
+  .rw:last-child { border-bottom: 0; }
+  .rw span { color: var(--subtle); font-size: 13px; }
+  .hi mark { background: none; color: var(--accent-ink); }
+  .count { padding: 10px 18px 0; font-size: 13px; color: var(--subtle); }
+</style>
+<main>
+<div class="eyebrow">Phone app · design, approved on 2026-12-26</div>
+<h1>A session list that still works with 300 sessions</h1>
+<p class="lead">The list was looked at in the app itself at phone width with 300 made-up sessions. It is about 30 screens long, and four things make a session hard to find in it. Below is the list as it is, then the proposed one.</p>
+<table>
+<tr><th>What is wrong now</th><th>What changes</th></tr>
+<tr><td>Archived sessions are listed. The computer marks them; the phone ignores the mark.</td><td>They leave the list, the watch and the widgets. Search still finds them, and one line at the end unfolds them.</td></tr>
+<tr><td>Everything is under its project, so the second project starts after every session of the first, and the heading scrolls away.</td><td>One order by state and time, as the wide sidebar has: Needs you, Pinned, Working, Done by day. A project is a filter.</td></tr>
+<tr><td>A finished session is as big as one that needs you, and they all read the same.</td><td>Finished sessions are flat one-line rows with project and age. A week shows, the rest unfolds.</td></tr>
+<tr><td>Nothing keeps the session you are busy with in place: it moves as others change.</td><td>Pin it. Pinned sessions stay at the top on this phone.</td></tr>
+</table>
+<h2><span>1</span>The list</h2>
+<div class="grid"><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="list"><div class="card"><div class="l1"><span class="slot"></span><span class="t">Speed up push keys rotation</span><span class="diff"><i>+24</i><u>−36</u></span></div><div class="l2 in">Done · 8d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Port live activity colors</span><span class="diff"><i>+44</i><u>−38</u></span></div><div class="l2 in">Done · 8d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Debug the relay reconnect</span><span class="diff"><i>+64</i><u>−40</u></span></div><div class="l2 in">Done · 9d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Rework push keys rotation</span><span class="diff"><i>+84</i><u>−42</u></span></div><div class="l2 in">Done · 9d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Fix live activity colors</span><span class="diff"><i>+104</i><u>−44</u></span></div><div class="l2 in">Done · 10d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Speed up the relay reconnect</span><span class="diff"><i>+124</i><u>−46</u></span></div><div class="l2 in">Done · 10d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Port push keys rotation</span><span class="diff"><i>+144</i><u>−48</u></span></div><div class="l2 in">Done · 11d ago · main</div></div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Debug live activity colors</span><span class="diff"><i>+164</i><u>−50</u></span></div><div class="l2 in">Done · 11d ago · main</div></div></div><div class=fab>＋</div></div></div><figcaption><span class="tag old">now</span><b>Now, 300 sessions, somewhere in the middle</b>About 30 screens of cards that all read "Done · 9d ago · main". The project heading scrolled away long ago, archived sessions are in there too, and typing is the only way to narrow it.</figcaption></figure><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="chips"><span class="chip">All projects ▾</span><span class="chip on">All <small>41</small></span><span class="chip">Needs you <small>2</small></span><span class="chip">Working <small>3</small></span><span class="chip">Done <small>36</small></span></div><div class="list"><div class="grp needs">Needs you · 2</div><div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="who">Claude Code asks permission · arakun · env/brave-otter</div><div class="ask"><div class="cmd">cargo test --locked relay</div></div><div class="btns"><span class="btn">Deny</span><span class="btn hold">Hold to allow</span></div></div><div class="card"><div class="l1"><span class="slot"><span class="mark f"></span></span><span class="t">Pairing code expiry</span><span class="bad">Failed</span></div><div class="l2 in">Codex · 4m ago · arakun · feat/pair-expiry</div></div><div class="grp">Pinned</div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Phone app session list</span><span class="diff"><i>+212</i><u>−40</u></span></div><div class="l2 in">Done · 2h ago · arakun · env/tender-mink</div></div><div class="grp">Working · 3</div><div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span><span class="diff"><i>+24</i><u>−6</u></span></div><div class="l2 in">Claude Code · arakun · env/quiet-heron</div></div><div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Deploy the relay worker</span></div><div class="l2 in">Droid · relay · main</div></div></div><div class=fab>＋</div></div></div><figcaption><span class="tag new">proposed</span><b>The top of the list</b>Archived sessions are gone (41 left of 300). What needs you, what you pinned and what is working stay as cards. The row of filters is new and stays put while the list scrolls.</figcaption></figure><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="chips"><span class="chip">All projects ▾</span><span class="chip on">All <small>41</small></span><span class="chip">Needs you <small>2</small></span><span class="chip">Working <small>3</small></span><span class="chip">Done <small>36</small></span></div><div class="list"><div class="grp">Done · today</div><div class="flat"><span class="t">Fix the relay reconnect and everything that depends on it</span><span class="p">arakun</span><span class="w">10m</span></div><div class="flat"><span class="t">Speed up push keys rotation</span><span class="p">relay</span><span class="w">3h</span></div><div class="flat"><span class="t">Windows ISO build</span><span class="p">iso</span><span class="w">5h</span></div><div class="grp">Yesterday</div><div class="flat"><span class="t">Port live activity colors</span><span class="p">arakun</span><span class="w">1d</span></div><div class="flat"><span class="t">Debug the relay reconnect</span><span class="p">relay</span><span class="w">1d</span></div><div class="flat"><span class="t">Rework widget snapshot</span><span class="p">arakun</span><span class="w">1d</span></div><div class="flat"><span class="t">Document release notes</span><span class="p">docs</span><span class="w">1d</span></div><div class="grp">This week</div><div class="flat"><span class="t">Fix live activity colors</span><span class="p">arakun</span><span class="w">3d</span></div><div class="flat"><span class="t">Design composer tray</span><span class="p">arakun</span><span class="w">4d</span></div><div class="flat"><span class="t">Test watch bridge</span><span class="p">site</span><span class="w">5d</span></div><div class="flat"><span class="t">Port canvas export</span><span class="p">lienzo</span><span class="w">6d</span></div><div class="more">Show 25 older</div><div class="lnk"><span>Show 259 archived</span></div></div><div class=fab>＋</div></div></div><figcaption><span class="tag new">proposed</span><b>Further down: what is done</b>One flat line each, with the project and the age on the right, under the day it ended. A screen holds about 13 instead of 6. A week shows; the rest unfolds. Archived ones unfold from one line at the end.</figcaption></figure></div>
+<h2><span>2</span>Narrowing it</h2>
+<div class="grid"><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="chips"><span class="chip on">arakun ▾</span><span class="chip on">All <small>41</small></span><span class="chip">Needs you <small>2</small></span><span class="chip">Working <small>3</small></span><span class="chip">Done <small>36</small></span></div><div class="list"><div class="grp needs">Needs you · 2</div><div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the relay reconnect</span></div><div class="l2 in">Run: cargo test --locked relay · env/brave-otter</div></div><div class="card"><div class="l1"><span class="slot"><span class="mark f"></span></span><span class="t">Pairing code expiry</span><span class="bad">Failed</span></div><div class="l2 in">Codex · 4m ago · feat/pair-expiry</div></div><div class="grp">Working · 1</div><div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Phone tab empty state</span><span class="diff"><i>+24</i><u>−6</u></span></div><div class="l2 in">Claude Code · env/quiet-heron</div></div><div class="grp">Done · today</div><div class="flat"><span class="t">Fix the relay reconnect and everything…</span><span class="p">main</span><span class="w">10m</span></div><div class="flat"><span class="t">Port live activity colors</span><span class="p">env/calm-lynx</span><span class="w">1d</span></div><div class="flat"><span class="t">Rework widget snapshot</span><span class="p">main</span><span class="w">1d</span></div><div class="flat"><span class="t">Fix live activity colors</span><span class="p">env/quiet-heron</span><span class="w">3d</span></div><div class="flat"><span class="t">Design composer tray</span><span class="p">main</span><span class="w">4d</span></div></div><div class=fab>＋</div></div></div><figcaption><span class="tag new">proposed</span><b>One project picked</b>The first chip opens the projects, each with its count. The list then holds that project only and a row ends with its branch. The pick is kept until you change it.</figcaption></figure><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="chips"><span class="chip">All projects ▾</span><span class="chip on">All <small>41</small></span><span class="chip">Needs you <small>2</small></span><span class="chip">Working <small>3</small></span><span class="chip">Done <small>36</small></span></div><div class="dim"></div><div class="sheet"><div class="grab"></div><h3>Projects</h3><div class="sub">Which sessions the list shows</div><div class="rows"><div class="rw"><b style="font-weight:400">All projects</b><span>41 sessions</span></div><div class="rw"><b style="font-weight:600">arakun ✓</b><span>17 · 2 need you</span></div><div class="rw"><b style="font-weight:400">relay</b><span>9 · 1 working</span></div><div class="rw"><b style="font-weight:400">iso</b><span>5</span></div><div class="rw"><b style="font-weight:400">site</b><span>4</span></div><div class="rw"><b style="font-weight:400">lienzo</b><span>3</span></div><div class="rw"><b style="font-weight:400">docs</b><span>3</span></div></div></div></div></div><figcaption><span class="tag new">proposed</span><b>The project sheet</b>The freshest project first. A project that needs you says so, so the filter never hides a waiting session without telling.</figcaption></figure><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search" style="color:var(--text);border-color:var(--accent)">relay</div><div class="count">7 sessions match “relay”</div><div class="list hi"><div class="card needs"><div class="l1"><span class="slot"><span class="mark n"></span></span><span class="t">Fix the <mark>relay</mark> reconnect</span></div><div class="l2 in">Run: cargo test --locked relay · arakun</div></div><div class="card"><div class="l1"><span class="slot"><span class="mark w"></span></span><span class="t">Deploy the <mark>relay</mark> worker</span></div><div class="l2 in">Droid · relay · main</div></div><div class="flat"><span class="t">Debug the <mark>relay</mark> reconnect</span><span class="p">relay</span><span class="w">1d</span></div><div class="flat"><span class="t">Speed up the <mark>relay</mark> reconnect</span><span class=arch>Archived</span><span class="p">arakun</span><span class="w">10d</span></div><div class="flat"><span class="t">Rework the <mark>relay</mark> reconnect</span><span class=arch>Archived</span><span class="p"><mark>relay</mark></span><span class="w">12d</span></div><div class="flat"><span class="t">Push keys rotation</span><span class=arch>Archived</span><span class="p"><mark>relay</mark>/keys</span><span class="w">19d</span></div></div><div class=fab>＋</div></div></div><figcaption><span class="tag new">proposed</span><b>Searching</b>Search looks through everything, the archived ones too, and marks them. It also matches the branch and the pull request now, and says how many it found.</figcaption></figure><figure><div class="ph"><div class="scr"><div class="top"><div class="big">studio</div><div class="round"></div></div><div class="search">Search sessions</div><div class="chips"><span class="chip">All projects ▾</span><span class="chip on">All <small>41</small></span><span class="chip">Needs you <small>2</small></span><span class="chip">Working <small>3</small></span><span class="chip">Done <small>36</small></span></div><div class="list"><div class="grp">Pinned</div><div class="card"><div class="l1"><span class="slot"></span><span class="t">Phone app session list</span><span class="diff"><i>+212</i><u>−40</u></span></div><div class="l2 in">Done · 2h ago · arakun</div></div></div><div class="dim"></div><div class="sheet"><div class="grab"></div><h3>Phone app session list</h3><div class="sub">arakun · env/tender-mink · Done 2h ago</div><div class="rows"><div class="rw"><b style="font-weight:400">Pin to the top</b></div><div class="rw"><b style="font-weight:400">Mute notifications</b></div><div class="rw"><b style="font-weight:400">Archive</b><span>Leaves the list, here and on the computer</span></div></div></div></div></div><figcaption><span class="tag new">proposed</span><b>Press and hold a row</b>Pin keeps a session at the top of this phone whatever its state. Archive is the computer's own Archive, so the list is cleaned up from the phone too; a toast offers Undo.</figcaption></figure></div>
+<h2><span>3</span>States</h2>
+<table>
+<tr><th>State</th><th>What the person sees</th></tr>
+<tr><td>No sessions, loading, cannot reach</td><td>As today</td></tr>
+<tr><td>Everything archived</td><td>"No open sessions", with "Show 259 archived" under it</td></tr>
+<tr><td>A filter with nothing in it</td><td>"No working sessions in arakun", and a button that clears the filter</td></tr>
+<tr><td>A filter hides a session that needs you</td><td>The Needs you chip keeps its count for all projects, in amber</td></tr>
+<tr><td>A 90-character title</td><td>Two lines in a card, one line cut at the end in a flat row</td></tr>
+<tr><td>An older computer (no archived mark)</td><td>Everything lists, by state and day; no Archive in the row's sheet</td></tr>
+<tr><td>Offline</td><td>The list as last heard; Pin works, Archive is off</td></tr>
+<tr><td>Large text</td><td>A flat row wraps the project and age under the title</td></tr>
+<tr><td>Screen reader</td><td>The filters are a set of radio buttons; a row's sheet is also in its actions menu</td></tr>
+</table>
+<h2><span>4</span>The rest of the app</h2>
+<p class="lead">Every other screen was opened too. Last week's stack already covers most of it, so this is short: what was seen and is still wrong.</p>
+<ul class="out">
+<li><b>All computers</b> draws every row of every computer at once and groups by computer only. It gets the same list: state and day, filters, flat rows, a computer chip.</li>
+<li><b>The wide sidebar</b> lists archived sessions too. It gets the same rule, Pinned, and the project filter.</li>
+<li><b>A session's header</b> cuts the agent off ("arakun · env/quiet-heron · Claud…"). The place gets the line; the agent moves into the settings button's sheet, where the model already is.</li>
+<li><b>Plan limits</b> marks Claude Code and Codex with the same letter C. The agents' own marks are in the app already and are used here.</li>
+<li><b>New session</b> lists projects with a bare "1h" under one. It becomes "Last session 1h ago", and the list gets a search box from eight projects on.</li>
+<li><b>From a session</b>, Back is the only way to another one. Holding Back shows the sessions that need you and the pinned ones, to go straight there.</li>
+</ul>
+<h2><span>5</span>Decided against</h2>
+<ul class="out">
+<li><b>Folding each project</b> (three rows and "Show 34 more" per project). Less change, but the order by time is still lost and eight headings still fill two screens.</li>
+<li><b>Only hiding the archived ones.</b> The smallest fix, and it is part of this. It does not help someone who archives nothing.</li>
+<li><b>Tabs for the states.</b> docs/design.md says one list; the chips filter that one list.</li>
+<li><b>Swipe to archive.</b> A stray swipe would remove a session; it is behind a hold and has Undo.</li>
+</ul>
+</main>
+</html>

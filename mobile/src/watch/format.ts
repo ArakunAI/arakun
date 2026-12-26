@@ -5,7 +5,7 @@
 
 import type { SessionStatus } from "../lib/format";
 import type { Entry, LinkState, Place } from "../lib/model";
-import { asksLine, needsYou } from "../lib/sessions";
+import { asksLine, listed, needsYou } from "../lib/sessions";
 
 /** The format's version. A side that gets another one asks for an update. */
 export const WATCH_V = 1;
@@ -98,7 +98,8 @@ export function snapshot(state: LinkState | null, computer: string | null, at: n
 /** The list alone, which the phone's own widgets draw (src/widgets): no places, no computers. */
 export function widgetSnapshot(state: LinkState | null, computer: string | null, at: number): WatchSnapshot {
   if (!state || computer === null) return { v: WATCH_V, at, computer: null, online: false, sessions: [] };
-  const rows = state.inbox
+  // An archived session is in no list of the phone, so in none here.
+  const rows = listed(state.inbox)
     .slice()
     .sort(byRank)
     .slice(0, MAX_ROWS)
