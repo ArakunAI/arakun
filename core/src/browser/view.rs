@@ -1840,7 +1840,7 @@ impl Render for BrowserView {
                 if pane.supports_action(Action::CustomAction) {
                     pane.push_custom_action(CustomAction {
                         id: OPEN_IN_BROWSER,
-                        description: t!("browser-open-system").to_string().into(),
+                        description: t!("browser-open-system").to_string(),
                     });
                 }
                 let Some(tab) = a11y_tree else {
