@@ -84,6 +84,36 @@ pub(super) struct RailMotion {
     /// flyout draw the same rows, and theirs stay still.
     drawing: std::cell::Cell<bool>,
     folds: std::cell::RefCell<ui::motion::Folds>,
+    rows: std::cell::RefCell<ui::motion::Rows<RailRow>>,
+}
+
+/// A row of the rail that moves, with what it takes to draw it again on its
+/// way out.
+#[derive(Clone)]
+pub(super) enum RailRow {
+    /// A project of the session tree, with its sessions.
+    Project(usize),
+    /// A session of the tree, Needs you or Chats, and whether it is open.
+    Session(Box<session_tree::Row>, bool),
+    /// The heading of Needs you and how many wait.
+    NeedsYou(usize),
+    /// Something else that waits, and its place among those.
+    Extra(usize, needs_extras::Extra),
+    /// The rule between two parts of a project's sessions.
+    Rule,
+    /// A project's finished sessions, folded under how many there are.
+    Done(usize),
+    /// Room under a list.
+    Space,
+    /// A heading of the Active list, with its count.
+    Group(active::Group, usize),
+    /// A session of the Active list: its project, environment and id, and
+    /// the state its row shows.
+    Active(usize, usize, SharedString, Status),
+    /// An environment, by its path.
+    Env(std::path::PathBuf),
+    /// An environment being made, by its row's number and its name.
+    PendingEnv(usize, String),
 }
 
 impl RailMotion {
@@ -96,10 +126,25 @@ impl RailMotion {
         }
     }
 
+    /// What to draw for the rail's list `list` of `rows`, each by its own
+    /// key: the rows on their way out are among them.
+    pub fn rows(
+        &self,
+        list: impl Into<SharedString>,
+        rows: Vec<(SharedString, RailRow)>,
+    ) -> Vec<RowAt<RailRow>> {
+        if self.drawing.get() {
+            self.rows.borrow_mut().track(list, rows)
+        } else {
+            rows.into_iter().map(|(_, r)| RowAt::still(r)).collect()
+        }
+    }
+
     /// Lets go of where everything was, while the rail is out of sight or
     /// drawn another way: what changes then is not played later.
     pub fn forget(&self) {
         self.folds.borrow_mut().forget();
+        self.rows.borrow_mut().forget();
     }
 
     /// Runs `draw`, the drawing of the rail, with what it lists moving.
@@ -108,6 +153,7 @@ impl RailMotion {
         let drawn = draw();
         self.drawing.set(false);
         self.folds.borrow_mut().drawn(window);
+        self.rows.borrow_mut().drawn(window);
         drawn
     }
 }
@@ -1102,15 +1148,35 @@ impl Shell {
                     envs = envs.child(self.render_env_heading(pi, cx));
                 }
                 let active_above = self.active_list_shown();
-                for ei in self.listed_envs(pi) {
-                    envs = envs.child(self.render_env_row(
-                        pi,
-                        ei,
-                        &project.environments[ei],
-                        show_changes,
-                        active_above,
-                        cx,
-                    ));
+                let mut rows: Vec<(SharedString, RailRow)> = (self.listed_envs(pi).into_iter())
+                    .map(|ei| {
+                        let path = project.environments[ei].path.clone();
+                        (path.display().to_string().into(), RailRow::Env(path))
+                    })
+                    .collect();
+                let pending = self.pending_envs.iter().filter(|p| p.repo == project.path);
+                rows.extend(pending.enumerate().map(|(i, p)| {
+                    let row = RailRow::PendingEnv(pi * 1000 + i, p.name.clone());
+                    (format!("pending-{}", p.name).into(), row)
+                }));
+                let list = format!("envs-{}", project.path.display());
+                for row in self.rail.motion.rows(list, rows) {
+                    // One that was deleted has nothing left to draw.
+                    let parts = match &row.row {
+                        RailRow::PendingEnv(id, name) => {
+                            Some(pending_env_row(*id, name.clone()).into_any_element())
+                        }
+                        RailRow::Env(path) => {
+                            let ei = project.environments.iter().position(|e| e.path == *path);
+                            ei.map(|ei| {
+                                let env = &project.environments[ei];
+                                self.render_env_row(pi, ei, env, show_changes, active_above, cx)
+                                    .into_any_element()
+                            })
+                        }
+                        _ => None,
+                    };
+                    envs = envs.child(row.draw(ENV_GAP, parts.into_iter().collect()));
                 }
                 let archived = self.archived_count(pi);
                 if archived > 0 {
@@ -1130,15 +1196,6 @@ impl Shell {
                 }
                 if selected && !self.pick_bar_under_active() {
                     envs = envs.children(self.render_pick_bar(cx));
-                }
-                for (i, name) in self
-                    .pending_envs
-                    .iter()
-                    .filter(|p| p.repo == project.path)
-                    .map(|p| p.name.clone())
-                    .enumerate()
-                {
-                    envs = envs.child(pending_env_row(pi * 1000 + i, name));
                 }
                 if !only_open {
                     envs = envs.child(
