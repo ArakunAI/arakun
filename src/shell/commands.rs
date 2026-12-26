@@ -1184,6 +1184,7 @@ fn act_from(
         "focus-next-pane" => Act::FocusNextPane,
         "swap-panes" => Act::SwapPanes,
         "keep-diff" => Act::KeepDiff,
+        "toggle-authorship" => Act::ToggleAuthorship,
         "toggle-dock" => Act::ToggleDock,
         "new-terminal" => Act::NewTerminal,
         "new-browser" => Act::NewBrowser,

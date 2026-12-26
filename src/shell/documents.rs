@@ -281,6 +281,8 @@ impl Shell {
                     if tab.markdown.is_some() {
                         tab.markdown = parse_markdown(tab);
                     }
+                    // The lines moved: ask again who wrote them.
+                    this.load_authorship(load.0, cx);
                     cx.notify();
                 }
             });
@@ -662,6 +664,62 @@ impl Shell {
                     .child(subtitle.clone()),
             )
             .child(div().flex_1())
+            .when_some(
+                // The parts are of the whole file, which a diff does not show.
+                tab.authorship
+                    .as_ref()
+                    .filter(|lines| !is_diff && !lines.is_empty()),
+                |d, lines| d.child(div().truncate().child(authorship::summary(lines))),
+            )
+            .when(
+                authorship::blamed(tab).is_some()
+                    && tab.markdown.is_none()
+                    && matches!(tab.doc, Some(Document::Lines(_))),
+                |d| {
+                    let on = tab.authorship.is_some();
+                    let label = if on {
+                        t!("authorship-hide")
+                    } else {
+                        t!("authorship-show")
+                    };
+                    d.child(
+                        div()
+                            .id("doc-authorship")
+                            .map(|d| ui::labelled(d, gpui::Role::Button, label.clone()))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(px(ui::ICON_BUTTON))
+                            .rounded(crate::ui::rad(ui::RADIUS))
+                            .cursor_pointer()
+                            .group("doc-authorship")
+                            .when(on, |b| b.bg(theme::fill_selected()))
+                            .hover(|s| s.bg(theme::fill_selected()))
+                            .child(ui::hover_icon(
+                                "user",
+                                15.,
+                                if on {
+                                    theme::content()
+                                } else {
+                                    theme::text_subtle()
+                                },
+                                theme::content(),
+                                "doc-authorship",
+                            ))
+                            .tooltip(ui::tip_text(label))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let _ = this.run_action(
+                                    Act::ToggleAuthorship,
+                                    Caller::Person,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            })),
+                    )
+                },
+            )
             .when(
                 is_markdown(tab) && matches!(tab.doc, Some(Document::Lines(_))),
                 |d| {
@@ -868,6 +926,8 @@ impl Shell {
                     (1..=doc.lines.len()).map(Some).collect()
                 });
                 let review_path = subtitle.to_string();
+                let authors = tab.authorship.clone();
+                let author_env = tab.env.clone();
                 let target = tab.target_line.filter(|_| !is_diff);
                 let commented = self.commented_lines(&review_path, cx);
                 let drafting = self
@@ -984,6 +1044,13 @@ impl Shell {
                                                 })
                                             }),
                                     )
+                                    .when_some(authors.as_ref(), |d, authors| {
+                                        // In a diff only an added line is in the file as it is now.
+                                        let line = number
+                                            .filter(|_| !is_diff || doc.lines[ix].starts_with('+'))
+                                            .and_then(|n| authors.get(n.checked_sub(1)?));
+                                        d.child(authorship::bar(line, ix, author_env.clone(), cx))
+                                    })
                                     .child(content)
                                     .into_any_element()
                             })

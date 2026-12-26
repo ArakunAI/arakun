@@ -234,6 +234,7 @@ impl Shell {
             Act::FocusNextPane => self.focus_next_pane(1, window, cx),
             Act::SwapPanes => self.swap_panes(cx),
             Act::KeepDiff => self.pin_preview(cx),
+            Act::ToggleAuthorship => self.toggle_authorship_in_front(cx)?,
             Act::ToggleDock => self.toggle_dock(window, cx),
             Act::NewTerminal => self.new_terminal(window, cx),
             Act::NewBrowser => self.open_browser_tab(String::new(), window, cx),

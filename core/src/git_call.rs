@@ -82,6 +82,12 @@ pub enum Call {
         #[serde(default)]
         limit: Option<u64>,
     },
+    /// Who wrote each line of the file at `path` as it is now: the
+    /// [`crate::vcs::authorship::Line`]s without their text, or none for a
+    /// file git does not follow.
+    Blame {
+        path: String,
+    },
     /// Takes history entry `n` back: a [`PutBack`].
     Undo {
         n: u64,
@@ -285,6 +291,13 @@ impl Call {
                 })
             }
             Call::EntryDiff { n, limit } => json!(entry_diff(dir, n, limit)?),
+            Call::Blame { path } => {
+                let mut lines = crate::vcs::authorship::blame_file(dir, &path).unwrap_or_default();
+                for line in &mut lines {
+                    line.text.clear();
+                }
+                json!(lines)
+            }
             Call::Undo { n } => json!(PutBack::of(restore::undo(dir, n, None))),
             Call::Restore { n } => json!(PutBack::of(restore::restore(dir, n, &[], None))),
         })
@@ -452,6 +465,9 @@ mod tests {
             },
             Call::History { limit: 30 },
             Call::EntryDiff { n: 4, limit: None },
+            Call::Blame {
+                path: "src/a.rs".into(),
+            },
             Call::Undo { n: 4 },
             Call::Restore { n: 4 },
             Call::PrCreate(NewPr {
@@ -599,6 +615,13 @@ mod tests {
             serde_json::from_value(small).unwrap(),
             DiffText::TooLarge(_)
         ));
+        let blame = Call::Blame {
+            path: "kept.txt".into(),
+        };
+        let lines: Vec<crate::vcs::authorship::Line> =
+            serde_json::from_value(blame.run(&repo.0).unwrap()).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].text.is_empty());
         let back: PutBack = serde_json::from_value(Call::Undo { n }.run(&repo.0).unwrap()).unwrap();
         assert_eq!((back.refused, back.files, back.head), (None, 1, None));
         assert_eq!(

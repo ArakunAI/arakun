@@ -92,6 +92,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `focus-next-pane` | Moves the focus to the next pane | — | plain | `Ctrl+Alt+Right` / `Ctrl+Alt+Down` |
 | `swap-panes` | Swap the focused pane with the next one | — | plain | `Ctrl+Alt+Shift+Arrows` |
 | `keep-diff` | Keep the diff open when the next file's opens | — | plain | `Enter` in the Changes tab |
+| `toggle-authorship` | Shows or hides who wrote each line of the file or diff in front | — | plain | — |
 | `toggle-dock` | Shows or hides the terminals under the main area | — | plain | `Ctrl+J` / `` Ctrl+` `` |
 | `new-terminal` | A terminal in the visible environment | — | plain | `Ctrl+Shift+T` / `` Ctrl+Shift+` `` |
 | `new-browser` | A browser tab beside your work | — | plain | `Ctrl+Shift+B` |

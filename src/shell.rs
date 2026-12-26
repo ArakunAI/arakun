@@ -48,6 +48,7 @@ mod family;
 mod git_actions;
 mod github;
 pub use github::open_terminal_link;
+mod authorship;
 mod doop;
 mod headless;
 mod headline;
@@ -3395,6 +3396,7 @@ impl Shell {
                 check: p.check.clone(),
                 base: p.base.clone(),
                 sandbox: p.sandbox,
+                share_authorship: !p.is_remote() && !p.is_space() && crate::vcs::share::on(&p.path),
                 pass_env: p.pass_env.join(" "),
                 secrets: p.secrets.clone(),
                 remote: p.is_remote(),

@@ -100,6 +100,10 @@ impl GitAt {
         self.call(Call::EntryDiff { n, limit })
     }
 
+    pub fn blame(&self, path: &str) -> Result<Vec<crate::vcs::authorship::Line>> {
+        self.call(Call::Blame { path: path.into() })
+    }
+
     pub fn undo(&self, n: u64) -> Result<PutBack> {
         self.call(Call::Undo { n })
     }
@@ -429,6 +433,7 @@ fn reads(call: &Value) -> bool {
         "fetch",
         "history",
         "entry_diff",
+        "blame",
     ];
     call["op"].as_str().is_some_and(|op| reads.contains(&op))
 }

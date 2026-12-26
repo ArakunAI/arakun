@@ -220,6 +220,9 @@ pub struct Tab {
     /// Pinned to the title bar, which then shows it whatever else it hides
     /// (`tab_layout::BarShows::Pinned`).
     pub pinned: bool,
+    /// Who wrote each line of a file or diff tab, while the tab shows that
+    /// (`toggle-authorship`): empty until git answers.
+    pub authorship: Option<std::rc::Rc<Vec<crate::vcs::authorship::Line>>>,
 }
 
 impl Tab {
@@ -244,6 +247,7 @@ impl Tab {
             large: false,
             loads: 0,
             pinned: false,
+            authorship: None,
         }
     }
 

@@ -10,6 +10,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use super::checkpoint;
 use super::history::{self, Entry, Kind};
 use super::note::{self, Author, Note};
@@ -406,6 +408,22 @@ impl Work<'_> {
     /// The note of `commit` from the checkpoints, and the added lines nobody
     /// could be named for.
     fn by_checkpoints(&self, commit: &str, how: Made) -> Option<(Note, Unnamed)> {
+        let last = match how {
+            Made::Fresh => wrote(self.entry),
+            Made::Copied => Wrote::Unknown,
+        };
+        let chain = chain(self.dir, self.entry, &self.all);
+        self.named(commit, &chain, last)
+    }
+
+    /// [`Self::by_checkpoints`] over `chain`, where `last` wrote what the
+    /// chain does not have.
+    fn named(
+        &self,
+        commit: &str,
+        chain: &[(String, Wrote)],
+        last: Wrote,
+    ) -> Option<(Note, Unnamed)> {
         let dir = self.dir;
         let parents = git(dir, &["rev-list", "--parents", "-n1", commit])?;
         let mut parents = parents.split_whitespace().skip(1);
@@ -436,7 +454,6 @@ impl Work<'_> {
         if files.is_empty() || files.len() > MAX_FILES {
             return None;
         }
-        let chain = chain(dir, self.entry, &self.all);
         let mut revs = String::new();
         let mut next = commit;
         for (cp, _) in chain.iter().rev() {
@@ -454,10 +471,6 @@ impl Work<'_> {
         ));
         std::fs::write(&file, revs).ok()?;
         let mut who: HashMap<&str, &Wrote> = chain.iter().map(|(c, w)| (c.as_str(), w)).collect();
-        let last = match how {
-            Made::Fresh => wrote(self.entry),
-            Made::Copied => Wrote::Unknown,
-        };
         who.insert(commit, &last);
         let mut note = Note {
             base: parent.unwrap_or_default().to_string(),
@@ -687,8 +700,52 @@ pub fn record(dir: &Path, entry: &Entry) -> usize {
     wrote
 }
 
+/// Who wrote the lines of the environment at `dir` that are not committed
+/// yet, as a note on its files as they are now: the same blame over the
+/// checkpoints, with the newest checkpoint in the place of the commit.
+pub fn uncommitted(dir: &Path) -> Option<Note> {
+    if !crate::settings::checkpoints() {
+        return None;
+    }
+    let seen = checkpoint::Meta {
+        kind: checkpoint::Kind::Seen,
+        session: None,
+        turn: None,
+        name: None,
+    };
+    let now = checkpoint::take(dir, &seen)?;
+    // An entry that starts at the files as they are: its chain ends there.
+    let state = history::State::of(&now);
+    let entry = Entry {
+        n: 0,
+        at: 0,
+        kind: Kind::Edit,
+        who: history::Who::default(),
+        before: state.clone(),
+        after: state,
+        commits: Vec::new(),
+        files: 0,
+        shared: false,
+        name: None,
+        undoes: None,
+    };
+    let work = Work {
+        dir,
+        entry: &entry,
+        all: checkpoint::list(dir),
+        reflog: Vec::new(),
+        since: 0,
+        person: person(dir),
+    };
+    let chain = chain(dir, &entry, &work.all);
+    let ((newest, last), before) = chain.split_last()?;
+    let (note, _) = work.named(newest, before, last.clone())?;
+    Some(note)
+}
+
 /// Who wrote a line, as `arakun vcs blame` says it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Writer {
     Agent(note::AgentId),
     Person(String),
@@ -697,11 +754,14 @@ pub enum Writer {
     NotCommitted,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Line {
     pub n: u32,
+    #[serde(default)]
     pub commit: Option<String>,
     pub writer: Writer,
+    /// Left out where the reader has the file's lines already.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
 }
 
@@ -714,13 +774,34 @@ pub fn blame_file(dir: &Path, path: &str) -> Option<Vec<Line>> {
     commits.sort();
     commits.dedup();
     let notes = notes(dir, &commits);
+    let fresh = lines
+        .iter()
+        .any(|l| l.commit.bytes().all(|b| b == b'0'))
+        .then(|| uncommitted(dir))
+        .flatten();
+    let named = |note: &Note, path: &str, line: u32| match note
+        .key_at(path, line)
+        .and_then(|key| note.author(key))
+    {
+        Some(Author::Agent(agent)) => Some(Writer::Agent(agent)),
+        Some(Author::Person(who)) => Some(Writer::Person(who)),
+        None => None,
+    };
+    // Blame names an uncommitted file by the path it was asked for.
+    let top_path = git(dir, &["ls-files", "--full-name", "--", path])
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .unwrap_or_else(|| path.to_string());
     Some(
         lines
             .into_iter()
             .map(|l| {
                 let committed = l.commit.bytes().any(|b| b != b'0');
                 let writer = if !committed {
-                    Writer::NotCommitted
+                    fresh
+                        .as_ref()
+                        .and_then(|note| named(note, &top_path, l.line))
+                        .unwrap_or(Writer::NotCommitted)
                 } else {
                     let author = notes.get(&l.commit).and_then(|note| {
                         note.key_at(&l.path, l.was).and_then(|key| note.author(key))
@@ -946,6 +1027,23 @@ mod tests {
         assert_eq!(writers(&repo, "f.txt"), ["-", "s1"]);
         append(&repo, "f.txt", "later\n");
         assert_eq!(writers(&repo, "f.txt"), ["-", "s1", "new"]);
+    }
+
+    #[test]
+    fn lines_not_committed_yet_have_their_writers_too() {
+        let repo = Repo::new("author-fresh");
+        repo.write("f.txt", "base\n");
+        commit(&repo, "base");
+        turn(&repo, "s1", || append(&repo, "f.txt", "agent one\n"));
+        append(&repo, "f.txt", "person\n");
+        catch_up(&repo.0);
+        turn(&repo, "s2", || append(&repo, "f.txt", "agent two\n"));
+        assert_eq!(writers(&repo, "f.txt"), ["-", "s1", "person", "s2"]);
+        // A line typed after the last checkpoint has no writer yet.
+        append(&repo, "f.txt", "just now\n");
+        assert_eq!(writers(&repo, "f.txt")[4], "new");
+        // Nothing was noted on a commit for it.
+        assert!(note_of(&repo, "HEAD").is_none());
     }
 
     #[test]

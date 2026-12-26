@@ -664,6 +664,12 @@ arakun vcs stats main..HEAD          # the same for the commits of a branch
 git notes --ref=ai show HEAD         # the note itself
 ```
 
+- **In the window:** the button with a person in the header of a file tab, or of a
+  changed file's diff, shows a bar beside each line: the accent color for an agent, gray for a
+  person, none where no writer is recorded. Hover a bar for the agent, its model and
+  the commit; click it to open that agent's session. A file's header also gives each
+  writer's part of the lines. The `toggle-authorship` action does the same for the
+  tab in front. A file git does not follow yet shows no bars.
 - **The note** is in the [Git AI Standard 3.0.0](https://github.com/git-ai-project/git-ai/blob/main/specs/git_ai_standard_v3.0.0.md)
   format, so `git-ai` reads it. It names the agent, its model, the id of the session
   and your git name and email. It holds no message of yours and none of the agent's.
@@ -680,8 +686,8 @@ git notes --ref=ai show HEAD         # the note itself
 - **With `git-ai` in the repository** (its `.git/ai` folder, and `git-ai` installed)
   Arakun writes no notes and reads the ones `git-ai` writes.
 - **Notes stay in the repository on your computer** unless the repository shares
-  them: `arakun vcs share on` sets `arakun.shareAuthorship` in the repository's git
-  config. Then a push from Arakun sends `refs/notes/ai` to the same remote, and a
+  them: **Settings › Project › Share authorship**, or `arakun vcs share on`, sets
+  `arakun.shareAuthorship` in the repository's git config. Then a push from Arakun sends `refs/notes/ai` to the same remote, and a
   fetch or pull from Arakun brings the remote's notes in. Where both sides noted one
   commit, the note that was here stays. `git push` typed in a terminal sends no notes.
 

@@ -349,6 +349,12 @@ pub static ACTIONS: &[Def] = &[
     ),
     plain("swap-panes", Text::Key("keymap-swap-pane"), OnScreen),
     plain("keep-diff", Text::Key("keymap-changes-keep"), OnScreen).needs_project(),
+    plain(
+        "toggle-authorship",
+        Text::Key("action-toggle-authorship"),
+        OnScreen,
+    )
+    .needs_project(),
     // Terminals, browsers and files
     plain(
         "toggle-dock",
@@ -636,6 +642,8 @@ pub enum Act {
     FocusNextPane,
     SwapPanes,
     KeepDiff,
+    /// Shows or hides who wrote each line of the file or diff tab in front.
+    ToggleAuthorship,
     ToggleDock,
     NewTerminal,
     NewBrowser,
@@ -755,6 +763,7 @@ impl Act {
             Act::FocusNextPane => "focus-next-pane",
             Act::SwapPanes => "swap-panes",
             Act::KeepDiff => "keep-diff",
+            Act::ToggleAuthorship => "toggle-authorship",
             Act::ToggleDock => "toggle-dock",
             Act::NewTerminal => "new-terminal",
             Act::NewBrowser => "new-browser",
@@ -1293,6 +1302,7 @@ mod tests {
             Act::FocusNextPane,
             Act::SwapPanes,
             Act::KeepDiff,
+            Act::ToggleAuthorship,
             Act::ToggleDock,
             Act::NewTerminal,
             Act::NewBrowser,
@@ -1402,6 +1412,7 @@ mod tests {
                 | Act::FocusNextPane
                 | Act::SwapPanes
                 | Act::KeepDiff
+                | Act::ToggleAuthorship
                 | Act::ToggleDock
                 | Act::NewTerminal
                 | Act::NewBrowser
