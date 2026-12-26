@@ -385,7 +385,9 @@ impl ThreadView {
                     col = col.children(self.tool_images(ix, tool, cx));
                 }
                 if let Some(p) = asking {
-                    col = col.child(self.permission_card(p, Some(tool), cwd, window, cx));
+                    col = col.child(
+                        self.waiting_card(self.permission_card(p, Some(tool), cwd, window, cx), cx),
+                    );
                 } else if open || self.shutting(Fold::Row, ix, cx) {
                     let details = match &tool.secret {
                         Some(file) if !self.revealed.contains(&tool.id) => {

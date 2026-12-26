@@ -398,7 +398,51 @@
   },
   "agent-view-jump-needs-you": "Needs you",
   "@agent-view-jump-needs-you": {
-    "description": "Session view: on the jump button when the session waits for an answer to a permission or secret request further down. The same words as the session status."
+    "description": "Session view: on the jump button when the session waits for an answer to a permission or secret request out of view. What it asks follows it. The same words as the session status."
+  },
+  "agent-view-jump-request": "Go to the request",
+  "@agent-view-jump-request": {
+    "description": "Session view: the name of the jump button while the session waits for an answer, for screen readers and its tooltip. A click scrolls to the permission or secret card."
+  },
+  "agent-view-jump-ask-run": "Run a command",
+  "@agent-view-jump-ask-run": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to run a shell command."
+  },
+  "agent-view-jump-ask-edit": "Edit {file}",
+  "@agent-view-jump-ask-edit": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to change."
+  },
+  "agent-view-jump-ask-write": "Write {file}",
+  "@agent-view-jump-ask-write": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to create."
+  },
+  "agent-view-jump-ask-delete": "Delete {file}",
+  "@agent-view-jump-ask-delete": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to delete."
+  },
+  "agent-view-jump-ask-read": "Read {file}",
+  "@agent-view-jump-ask-read": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. {file} is the name of the file it wants to read."
+  },
+  "agent-view-jump-ask-move": "Move a file",
+  "@agent-view-jump-ask-move": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to move or rename a file."
+  },
+  "agent-view-jump-ask-fetch": "Open a page",
+  "@agent-view-jump-ask-fetch": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to fetch a web address."
+  },
+  "agent-view-jump-ask-tool": "Use a tool",
+  "@agent-view-jump-ask-tool": {
+    "description": "Session view: on the jump button after \"Needs you\": what the agent asks to do. It wants to use any other tool."
+  },
+  "agent-view-jump-ask-plan": "Approve the plan",
+  "@agent-view-jump-ask-plan": {
+    "description": "Session view: on the jump button after \"Needs you\": the agent wrote a plan and waits for it to be approved."
+  },
+  "agent-view-jump-ask-secret": "Enter a secret",
+  "@agent-view-jump-ask-secret": {
+    "description": "Session view: on the jump button after \"Needs you\": the agent asked for a secret, such as a token, that the person types into a card."
   },
   "agent-view-show-secret": "Show the secret",
   "@agent-view-show-secret": {

@@ -357,6 +357,22 @@ impl ThreadView {
             .children(order[first_allow..].iter().map(|&i| button(i)))
     }
 
+    /// What the session waits on, in a few words for the jump button.
+    pub(super) fn asks_for(&self, cx: &App) -> SharedString {
+        let t = self.thread.read(cx);
+        let Some(p) = t.pending_permission() else {
+            return t!("agent-view-jump-ask-secret");
+        };
+        if p.plan.is_some() {
+            return t!("agent-view-jump-ask-plan");
+        }
+        let tool = t.entries().iter().find_map(|e| match &**e {
+            Entry::Tool(tool) if tool.id == p.tool_call_id => Some(tool),
+            _ => None,
+        });
+        wants_short(wants(tool, t.shown_cwd()))
+    }
+
     /// Spec mode's exit request: the plan, then Approve / Keep planning.
     pub(super) fn plan_permission_card(
         &self,
@@ -1134,11 +1150,22 @@ fn option_order(options: &[PermissionOption]) -> Vec<usize> {
     order
 }
 
-/// Who asks and what, in words: "Claude Code wants to run a command". The
-/// command itself shows under it, once.
-fn permission_title(agent: &str, tool: Option<&ToolCall>, cwd: &Path) -> String {
+/// What a request is for.
+#[derive(Debug, PartialEq)]
+enum Wants {
+    Run,
+    Write(String),
+    Edit(String),
+    Delete(String),
+    Read(String),
+    Move,
+    Fetch,
+    Tool,
+}
+
+fn wants(tool: Option<&ToolCall>, cwd: &Path) -> Wants {
     let Some(t) = tool else {
-        return t!("agent-view-cards-permission-tool", agent = agent).to_string();
+        return Wants::Tool;
     };
     let file = || {
         let l = tool_label(t, cwd, false, true);
@@ -1148,36 +1175,66 @@ fn permission_title(agent: &str, tool: Option<&ToolCall>, cwd: &Path) -> String 
         matches!(c, ToolContent::Diff { old_text, .. } if old_text.as_deref().is_none_or(str::is_empty))
     });
     match (t.kind.as_str(), file()) {
-        ("execute", _) => t!("agent-view-cards-permission-run", agent = agent),
-        ("edit", Some(file)) if creating => {
-            t!(
-                "agent-view-cards-permission-write",
-                agent = agent,
-                file = file
-            )
-        }
-        ("edit", Some(file)) => t!(
+        ("execute", _) => Wants::Run,
+        ("edit", Some(file)) if creating => Wants::Write(file),
+        ("edit", Some(file)) => Wants::Edit(file),
+        ("delete", Some(file)) => Wants::Delete(file),
+        ("read", Some(file)) => Wants::Read(file),
+        ("move", _) => Wants::Move,
+        ("fetch", _) => Wants::Fetch,
+        _ => Wants::Tool,
+    }
+}
+
+/// Who asks and what, in words: "Claude Code wants to run a command". The
+/// command itself shows under it, once.
+fn permission_title(agent: &str, tool: Option<&ToolCall>, cwd: &Path) -> String {
+    match wants(tool, cwd) {
+        Wants::Run => t!("agent-view-cards-permission-run", agent = agent),
+        Wants::Write(file) => t!(
+            "agent-view-cards-permission-write",
+            agent = agent,
+            file = file
+        ),
+        Wants::Edit(file) => t!(
             "agent-view-cards-permission-edit",
             agent = agent,
             file = file
         ),
-        ("delete", Some(file)) => {
-            t!(
-                "agent-view-cards-permission-delete",
-                agent = agent,
-                file = file
-            )
-        }
-        ("read", Some(file)) => t!(
+        Wants::Delete(file) => t!(
+            "agent-view-cards-permission-delete",
+            agent = agent,
+            file = file
+        ),
+        Wants::Read(file) => t!(
             "agent-view-cards-permission-read",
             agent = agent,
             file = file
         ),
-        ("move", _) => t!("agent-view-cards-permission-move", agent = agent),
-        ("fetch", _) => t!("agent-view-cards-permission-fetch", agent = agent),
-        _ => t!("agent-view-cards-permission-tool", agent = agent),
+        Wants::Move => t!("agent-view-cards-permission-move", agent = agent),
+        Wants::Fetch => t!("agent-view-cards-permission-fetch", agent = agent),
+        Wants::Tool => t!("agent-view-cards-permission-tool", agent = agent),
     }
     .to_string()
+}
+
+/// The same in a few words, for the jump button: "Run a command", "Edit
+/// view.rs". The card has the file's whole path.
+fn wants_short(wants: Wants) -> SharedString {
+    let name = |file: String| {
+        let name = Path::new(&file).file_name().map(|n| n.to_string_lossy());
+        name.map_or(file.clone(), |n| n.into_owned())
+    };
+    match wants {
+        Wants::Run => t!("agent-view-jump-ask-run"),
+        Wants::Write(file) => t!("agent-view-jump-ask-write", file = name(file)),
+        Wants::Edit(file) => t!("agent-view-jump-ask-edit", file = name(file)),
+        Wants::Delete(file) => t!("agent-view-jump-ask-delete", file = name(file)),
+        Wants::Read(file) => t!("agent-view-jump-ask-read", file = name(file)),
+        Wants::Move => t!("agent-view-jump-ask-move"),
+        Wants::Fetch => t!("agent-view-jump-ask-fetch"),
+        Wants::Tool => t!("agent-view-jump-ask-tool"),
+    }
 }
 
 /// What is asked for, to show in mono under the title: the command, the
