@@ -12,7 +12,8 @@
 //! plays once, a GIF loop count of n repeats n times after the first play, so it reaches
 //! the last frame n + 1 times, 0 loops forever).
 
-use std::sync::{Arc, OnceLock};
+use std::sync::mpsc::{Receiver, sync_channel};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::paint2::bitmap::{self, Decoded};
 
@@ -26,14 +27,95 @@ pub enum Loops {
 
 /// An animated image: its frames' durations in milliseconds and full-canvas pictures. The
 /// first is decoded at once and the rest when a later one is asked for: a page shows its
-/// first picture without waiting for them, and a still one never holds them.
+/// first picture without waiting for them, and a still one never holds them. A small
+/// animation then keeps them all; a large one decodes them again on every loop, just ahead
+/// of the page, as they take gigabytes together.
 pub struct AnimImage {
     pub durations_ms: Vec<f64>,
     pub loops: Loops,
     first: Decoded,
-    bytes: Vec<u8>,
-    /// every frame, the first included
+    bytes: Arc<[u8]>,
+    /// its frames fit in `KEEP`
+    small: bool,
+    /// every frame of a small one, the first included
     all: OnceLock<Vec<Decoded>>,
+    /// a large one's frames as they are decoded
+    stream: Mutex<Option<Stream>>,
+}
+
+/// The most bytes of pixels an animation keeps decoded.
+const KEEP: usize = 16 << 20;
+
+/// What a large animation's thread sends.
+enum Step {
+    Frame(usize, image::Frame),
+    /// The loop is over after this many whole frames; the next one starts.
+    End(usize),
+}
+
+/// A large animation's frames in order, loop after loop, decoded on a thread that stays two
+/// ahead and ends when this is dropped.
+struct Stream {
+    steps: Receiver<Step>,
+    /// how many frames decode: fewer than the headers say in a damaged file
+    whole: usize,
+    shown: Option<(usize, Decoded)>,
+}
+
+impl Stream {
+    fn start(bytes: Arc<[u8]>, whole: usize) -> Option<Stream> {
+        // one waits here and one in the thread's hands
+        let (tx, steps) = sync_channel(1);
+        let run = move || {
+            loop {
+                let mut n = 0;
+                for f in frames(&bytes).into_iter().flat_map(|(f, _)| f) {
+                    let Ok(f) = f else { break };
+                    if tx.send(Step::Frame(n, f)).is_err() {
+                        return;
+                    }
+                    n += 1;
+                }
+                if tx.send(Step::End(n)).is_err() || n == 0 {
+                    return;
+                }
+            }
+        };
+        std::thread::Builder::new()
+            .name("lienzo-anim".into())
+            .spawn(run)
+            .ok()?;
+        Some(Stream {
+            steps,
+            whole,
+            shown: None,
+        })
+    }
+
+    /// Frame `i`, or the last whole one of a damaged file; None: the first.
+    fn frame(&mut self, i: usize) -> Option<Decoded> {
+        let mut last: Option<(usize, image::Frame)> = None;
+        loop {
+            let i = i.min(self.whole.saturating_sub(1));
+            if i == 0 {
+                return None;
+            }
+            if let Some((k, d)) = &self.shown
+                && *k == i
+            {
+                return Some(d.clone());
+            }
+            if let Some((k, f)) = last.take_if(|(k, _)| *k == i) {
+                self.shown = Some((k, picture(f)));
+                continue;
+            }
+            match self.steps.recv() {
+                Ok(Step::Frame(k, f)) => last = Some((k, f)),
+                Ok(Step::End(n)) => self.whole = self.whole.min(n),
+                Err(_) => return self.shown.as_ref().map(|(_, d)| d.clone()),
+            }
+        }
+    }
 }
 
 /// BeginFrameArgs::DefaultInterval, in microseconds.
@@ -211,16 +293,19 @@ fn picture(f: image::Frame) -> Decoded {
 pub fn decode(bytes: &[u8]) -> Option<AnimImage> {
     let (mut frames, loops) = frames(bytes)?;
     let first = picture(frames.next()?.ok()?);
-    let durations_ms = delays(bytes)?
+    let durations_ms: Vec<f64> = delays(bytes)?
         .into_iter()
         .map(|ms| if ms <= 10. { 100. } else { ms })
         .collect();
+    let small = first.bitmap.px.len() * 4 * durations_ms.len() <= KEEP;
     Some(AnimImage {
         durations_ms,
         loops,
         first,
-        bytes: bytes.to_vec(),
+        bytes: bytes.into(),
+        small,
         all: OnceLock::new(),
+        stream: Mutex::new(None),
     })
 }
 
@@ -288,6 +373,14 @@ impl AnimImage {
         let i = self.frame_at(t_ms);
         if i == 0 {
             return self.first.clone();
+        }
+        if !self.small {
+            let mut stream = self.stream.lock().unwrap_or_else(|e| e.into_inner());
+            if stream.is_none() {
+                *stream = Stream::start(self.bytes.clone(), self.durations_ms.len());
+            }
+            let shown = stream.as_mut().and_then(|s| s.frame(i));
+            return shown.unwrap_or_else(|| self.first.clone());
         }
         let all = self.all.get_or_init(|| {
             frames(&self.bytes)
@@ -358,8 +451,10 @@ mod tests {
             durations_ms: d.to_vec(),
             loops,
             first: bitmap::from_rgba(1, 1, &[0, 0, 0, 255], true),
-            bytes: Vec::new(),
+            bytes: Arc::new([]),
+            small: true,
             all: OnceLock::new(),
+            stream: Mutex::new(None),
         }
     }
 
@@ -514,6 +609,36 @@ mod tests {
     }
 
     #[test]
+    fn a_large_animation_shows_the_same_frames_and_keeps_none() {
+        let files = [
+            gif(3, Some(0)),
+            wrap(true, &[(100, 0), (100, 0), (100, 0)]),
+            wrap(false, &[(1, 10), (1, 10), (1, 10)]),
+        ];
+        for file in &files {
+            let kept = decode(file).unwrap();
+            assert!(kept.small);
+            let large = AnimImage {
+                small: false,
+                ..decode(file).unwrap()
+            };
+            // forward, over the end of the loop, a skipped frame, back, and the same again
+            for t in [0., 110., 210., 310., 410., 610., 910., 120., 120., 0., 220.] {
+                assert_eq!(large.at(t).bitmap.px, kept.at(t).bitmap.px, "{t}");
+            }
+            assert!(large.all.get().is_none());
+            // dropping it ends its thread: nothing takes the frames any more
+            let bytes = Arc::downgrade(&large.bytes);
+            drop(large);
+            let since = std::time::Instant::now();
+            while bytes.strong_count() > 0 {
+                assert!(since.elapsed().as_secs() < 10, "the thread goes on");
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        }
+    }
+
+    #[test]
     fn a_file_cut_short_stays_on_its_last_whole_frame() {
         let files = [
             gif(3, Some(0)),
@@ -522,22 +647,33 @@ mod tests {
         ];
         for (k, file) in files.iter().enumerate() {
             for n in 0..file.len() {
-                let Some(a) = decode(&file[..n]) else {
+                if decode(&file[..n]).is_none() {
                     continue;
-                };
+                }
                 let whole: Vec<Decoded> = frames(&file[..n])
                     .unwrap()
                     .0
                     .map_while(Result::ok)
                     .map(picture)
                     .collect();
-                let mut t = 0.;
-                for (i, d) in a.durations_ms.iter().enumerate() {
-                    let want = &whole[i.min(whole.len() - 1)];
-                    assert_eq!(a.at(t + 1.).bitmap.px, want.bitmap.px, "{k} {n} {i}");
-                    t += d;
+                // kept whole, then decoded as it plays
+                for small in [true, false] {
+                    let a = AnimImage {
+                        small,
+                        ..decode(&file[..n]).unwrap()
+                    };
+                    let mut t = 0.;
+                    for (i, d) in a.durations_ms.iter().enumerate() {
+                        let want = &whole[i.min(whole.len() - 1)];
+                        assert_eq!(
+                            a.at(t + 1.).bitmap.px,
+                            want.bitmap.px,
+                            "{k} {n} {i} {small}"
+                        );
+                        t += d;
+                    }
+                    a.at(1e6);
                 }
-                a.at(1e6);
             }
         }
     }
