@@ -118,7 +118,7 @@ export interface SubagentTranscript {
 
 export type ServerMessage =
   | { type: "pong" }
-  | { type: "inbox"; host: string; sessions: InboxSession[]; places?: Place[] }
+  | { type: "inbox"; host: string; sessions: InboxSession[]; places?: Place[]; watch_several?: boolean }
   | { type: "usage"; agents: unknown[] }
   | ({ type: "session"; id: string; from: number; count: number; entries: Entry[] } & Partial<Omit<Session, "id" | "from" | "count" | "entries">>)
   | { type: "entries"; id: string; from: number; count: number; entries: Entry[]; older?: boolean }
@@ -171,6 +171,8 @@ export interface LinkState {
   host: string;
   inbox: InboxSession[];
   places: Place[];
+  /** Whether the computer archives and restores a session when this device asks (`archive_sessions`). */
+  archives: boolean;
   session: Session | null;
   /** Both agents' plan limits. */
   usage: UsageMessage | null;
@@ -234,6 +236,7 @@ export function emptyLink(): LinkState {
     host: "",
     inbox: [],
     places: [],
+    archives: false,
     session: null,
     usage: null,
     pushKey: "",
@@ -328,7 +331,8 @@ function forOpen(s: LinkState, msg: { id: string }): s is LinkState & { session:
 export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now()): LinkState {
   switch (msg.type) {
     case "inbox":
-      return { ...s, host: msg.host, inbox: msg.sessions, places: msg.places || [] };
+      // Only a server says `watch_several`, and only a server archives for a device: the app on a computer answers that it is done there.
+      return { ...s, host: msg.host, inbox: msg.sessions, places: msg.places || [], archives: msg.watch_several === true };
     case "usage":
       return { ...s, usage: msg };
     case "session": {

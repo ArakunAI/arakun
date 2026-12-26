@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, StyleSheet } from "react-native";
+
+import type { ToastAction } from "../lib/toast";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { currentToast, subscribeToast } from "../lib/toast";
 import { useTheme } from "../theme";
+import { Button } from "./Button";
 import { Glass, useLiquidGlass } from "./Glass";
 import { useReduceMotion } from "./motion";
 import { Text } from "./Text";
@@ -14,6 +17,8 @@ import { Text } from "./Text";
 export { lastToast, toast } from "../lib/toast";
 
 const SHOW_MS = 2200;
+// With something to press, long enough to read it and reach it.
+const ACTION_MS = 6000;
 
 /** Where toasts show; once, in the root layout. */
 export function Toaster() {
@@ -21,19 +26,21 @@ export function Toaster() {
   const still = useReduceMotion();
   const insets = useSafeAreaInsets();
   const [said, setSaid] = useState("");
+  const [action, setAction] = useState<ToastAction | undefined>();
   const [shown, setShown] = useState(false);
   const [fade] = useState(() => new Animated.Value(0));
   const glass = useLiquidGlass();
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const off = subscribeToast(() => {
-      const { text } = currentToast();
+      const { text, action } = currentToast();
+      setAction(action);
       // A screen reader hears it even where no live region reaches.
       AccessibilityInfo.announceForAccessibility(text);
       setSaid(text);
       setShown(true);
       clearTimeout(timer);
-      timer = setTimeout(() => setShown(false), SHOW_MS);
+      timer = setTimeout(() => setShown(false), action ? ACTION_MS : SHOW_MS);
     });
     return () => {
       off();
@@ -48,7 +55,8 @@ export function Toaster() {
   if (!said) return null;
   return (
     <Animated.View
-      pointerEvents="none"
+      // Only its button takes a touch, and only while it shows.
+      pointerEvents={action && shown ? "box-none" : "none"}
       accessibilityLiveRegion="polite"
       style={[
         styles.toast,
@@ -60,16 +68,28 @@ export function Toaster() {
           borderRadius: theme.radius.xl,
           paddingVertical: theme.space.md,
           paddingHorizontal: theme.space.lg,
+          gap: theme.space.md,
         },
       ]}
     >
       {glass ? <Glass fill={theme.color.raised} style={[StyleSheet.absoluteFill, { borderRadius: theme.radius.xl }, styles.clip]} /> : null}
       <Text variant="callout">{said}</Text>
+      {action ? (
+        <Button
+          label={action.label}
+          kind="ghost"
+          small
+          onPress={() => {
+            setShown(false);
+            action.onPress();
+          }}
+        />
+      ) : null}
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  toast: { position: "absolute", alignSelf: "center", borderWidth: StyleSheet.hairlineWidth },
+  toast: { position: "absolute", alignSelf: "center", flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth },
   clip: { overflow: "hidden" },
 });

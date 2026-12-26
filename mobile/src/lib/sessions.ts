@@ -146,20 +146,23 @@ export interface StateGroup<T> {
  * The list as every screen shows it: what needs you (a failed run too), what
  * works, then what is done under the day it ended. `rows` come newest first,
  * and `of` gives a row's session. Finished sessions older than a week are
- * only counted, in `older`, unless `all`.
+ * only counted, in `older`, unless `all`. A session in `pins` that does not
+ * need you is under Pinned instead, however old.
  */
-export function stateGroups<T>(rows: T[], of: (row: T) => InboxSession, { all = false, now = Date.now() / 1000 } = {}) {
+export function stateGroups<T>(rows: T[], of: (row: T) => InboxSession, { all = false, now = Date.now() / 1000, pins = [] as string[] } = {}) {
   const needs = rows.filter((r) => needsYou(of(r)));
-  const working = rows.filter((r) => of(r).status === "working");
+  const pinned = rows.filter((r) => !needsYou(of(r)) && pins.includes(of(r).id));
+  const working = rows.filter((r) => of(r).status === "working" && !pinned.includes(r));
   const groups: StateGroup<T>[] = [
     { name: "Needs you", count: needs.length, needs: true, data: needs },
+    { name: "Pinned", data: pinned },
     { name: "Working", count: working.length, data: working },
   ].filter((g) => g.data.length);
   const since = dayStart(now, SHOWN_DAYS - 1);
   let older = 0;
   for (const r of rows) {
     const s = of(r);
-    if (needsYou(s) || s.status === "working") continue;
+    if (needsYou(s) || s.status === "working" || pinned.includes(r)) continue;
     if (!all && (s.updated ?? 0) < since) {
       older++;
       continue;

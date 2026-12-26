@@ -134,6 +134,7 @@ export default function Gallery() {
       <Section title="Buttons">
         <View style={wrap}>
           <Button label="New session" icon="add01" onPress={() => toast("New session")} />
+          <Button label="Archive" kind="outline" onPress={() => toast("Archived", { label: "Undo", onPress: () => toast("Restored") })} />
           <Button label="Try again" kind="outline" onPress={() => toast("Try again")} />
           <Button label="Cancel" kind="ghost" onPress={() => toast("Cancel")} />
           <Button label="Remove" kind="danger" onPress={() => toast("Remove")} />

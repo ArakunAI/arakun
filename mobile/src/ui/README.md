@@ -31,7 +31,7 @@ control a role and a name.
 | `Icon` | `name`, `size` (16), `tone`, `label` | `<Icon name="search01" />` |
 | `Markdown` | `src`, `onPic`, `renderPic`, `onTable`, `onDiagram`, `onLink` | `<Markdown src={message.text} onTable={openTable} />` |
 | `Mascot` | `mood` (`idle`, `thinking`, `working`, `waiting`, `done`, `error`, `sleeping`), `size` (96), `symbols`, `decorative` | `<Mascot mood="working" size={64} />` |
-| `toast`, `Toaster` | `toast(text)`; `Toaster` once, in the root layout | `toast("Copied")` |
+| `toast`, `Toaster` | `toast(text, action)`, where `action` is `{ label, onPress }`; `Toaster` once, in the root layout | `toast("Copied")`, `toast("Archived", { label: "Undo", onPress: restore })` |
 | `useFinePointer` | none | `const fine = useFinePointer();`, whether a mouse or a trackpad points here: rows may be lower. Never on iOS and Android |
 | `PressState` | `pressed`, `hovered` | `style={({ pressed, hovered }: PressState) => …}` on a `Pressable`: what the mouse is over is lit, `fillSelected` on a raised part and `fillHover` on a flat one |
 | `usePageMarks` | none | Once, in the root layout. In a browser it colors the focus ring and shows the name of a button with only an icon after a moment |

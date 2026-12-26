@@ -24,6 +24,7 @@ import { ComputerSwitcher } from "./AccountSheet";
 import { moveFocus } from "./keys";
 import { ListFilters } from "./ListFilters";
 import { SIDEBAR_WIDTH } from "./pane";
+import { RowSheet } from "./RowSheet";
 import { SearchField } from "./SearchField";
 import { Counts } from "./session/Entry";
 import { changeWords, placeLine, useHeard } from "./SessionList";
@@ -45,7 +46,7 @@ const PLACES: { to: "/usage" | "/settings"; label: string; icon: IconName }[] = 
 const askMe = (c: AccountClient, t: SessionToken) => c.me(t);
 
 /** One line of the sidebar: lit while it is the screen in the pane, where a press on it does nothing. */
-function Item({ label, on, onPress, children }: { label: string; on: boolean; onPress: () => void; children: ReactNode }) {
+function Item({ label, on, onPress, onHold, children }: { label: string; on: boolean; onPress: () => void; onHold?: () => void; children: ReactNode }) {
   const theme = useTheme();
   const fine = useFinePointer();
   return (
@@ -54,6 +55,9 @@ function Item({ label, on, onPress, children }: { label: string; on: boolean; on
       accessibilityLabel={label}
       accessibilityState={{ selected: on }}
       onPress={on ? undefined : onPress}
+      onLongPress={onHold}
+      accessibilityActions={onHold ? [{ name: "longpress", label: "More" }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && onHold?.()}
       style={({ pressed, hovered }: PressState) => [
         styles.item,
         {
@@ -147,7 +151,7 @@ function lineOf(s: InboxSession): string {
   return [s.settled ? "Archived" : "", agoText(s.updated ?? 0), place].filter(Boolean).join(" · ");
 }
 
-function Session({ s, on, muted, onOpen }: { s: InboxSession; on: boolean; muted: boolean; onOpen: (id: string) => void }) {
+function Session({ s, on, muted, onOpen, onHold }: { s: InboxSession; on: boolean; muted: boolean; onOpen: (id: string) => void; onHold: (s: InboxSession) => void }) {
   const theme = useTheme();
   const title = s.title || "Untitled session";
   const line = lineOf(s);
@@ -155,7 +159,7 @@ function Session({ s, on, muted, onOpen }: { s: InboxSession; on: boolean; muted
   // "Failed" is in the line already.
   const label = [title, state === "failed" ? "" : WORD[state], line, muted ? "Muted" : "", changeWords(s)].filter(Boolean).join(", ");
   return (
-    <Item label={label} on={on} onPress={() => onOpen(s.id)}>
+    <Item label={label} on={on} onPress={() => onOpen(s.id)} onHold={() => onHold(s)}>
       <View style={styles.mark}>
         <StatusMark state={state} />
       </View>
@@ -213,22 +217,26 @@ export function Sidebar() {
   const openId = open ? decodeURIComponent(open) : "";
 
   const host = useLink((s) => s.host);
-  const project = useListPrefs(host).project;
+  const { project, pins = NO_PINS } = useListPrefs(host);
+  const [holding, setHolding] = useState<InboxSession | null>(null);
   const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), project), [inbox, project]);
   const { sections, older } = useMemo(() => {
     // A search looks through every project. Without one, what needs you shows whatever project is picked: nothing here says a hidden one waits.
     const rows = searching ? shown(inbox, query) : filters.scope ? listed(inbox).filter((s) => needsYou(s) || s.project === filters.scope) : filters.rows;
-    const { needs, working, recent, older } = inboxGroups(rows);
+    // A pinned session that does not need you is under Pinned, however old.
+    const pinned = rows.filter((s) => !needsYou(s) && pins.includes(s.id));
+    const { needs, working, recent, older } = inboxGroups(rows.filter((s) => !pinned.includes(s)));
     return {
       // What a search finds always shows, however old.
       sections: [
         { name: "Needs you", data: needs },
+        { name: "Pinned", data: pinned },
         { name: "Working", data: working },
         { name: "Done", data: searching || unfolded ? [...recent, ...older] : recent },
       ].filter((g) => g.data.length),
       older: searching ? 0 : older.length,
     };
-  }, [inbox, query, searching, unfolded, filters]);
+  }, [inbox, query, searching, unfolded, filters, pins]);
 
   const onOpen = (id: string) => {
     if (link) openSession(link, id);
@@ -277,7 +285,7 @@ export function Sidebar() {
               </Text>
             );
           }}
-          renderItem={({ item }) => <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} />}
+          renderItem={({ item }) => <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} onHold={setHolding} />}
           ListEmptyComponent={searching ? quiet(`No sessions match “${query.trim()}”`) : older ? undefined : heard ? quiet("No sessions yet") : <Loading what="Reading sessions" />}
           ListFooterComponent={
             older ? <Button label={unfolded ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined
@@ -285,6 +293,7 @@ export function Sidebar() {
           ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.xs }}
         />
       </View>
+      <RowSheet s={holding} link={link} onClose={() => setHolding(null)} />
       <View style={{ paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md, gap: theme.space.xxs, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }}>
         {PLACES.map((p) => (
           <Item key={p.to} label={p.label} on={path === p.to} onPress={() => router.navigate(p.to)}>
@@ -299,6 +308,8 @@ export function Sidebar() {
     </SafeAreaView>
   );
 }
+
+const NO_PINS: string[] = [];
 
 const styles = StyleSheet.create({
   bar: { flexShrink: 0 },
