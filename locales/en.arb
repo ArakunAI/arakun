@@ -388,6 +388,18 @@
   "@agent-view-waiting-commands": {
     "description": "Chat › working turn's header: while more than one command the agent ran is still running."
   },
+  "agent-view-jump-latest": "Jump to latest",
+  "@agent-view-jump-latest": {
+    "description": "Session view: the name of the round button over the transcript that scrolls to the end, for screen readers and its tooltip."
+  },
+  "agent-view-jump-new": "New below",
+  "@agent-view-jump-new": {
+    "description": "Session view: on the jump button when the agent wrote more since the person scrolled up."
+  },
+  "agent-view-jump-needs-you": "Needs you",
+  "@agent-view-jump-needs-you": {
+    "description": "Session view: on the jump button when the session waits for an answer to a permission or secret request further down. The same words as the session status."
+  },
   "agent-view-show-secret": "Show the secret",
   "@agent-view-show-secret": {
     "description": "Chat: the screen reader name and tooltip of a message part hidden because it holds a secret; a click shows it."
@@ -7810,6 +7822,34 @@
   "keymap-workspace-session-tab": "Switch the Workspace panel to its Session tab and back",
   "@keymap-workspace-session-tab": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-session-page": "Scroll the session by a page",
+  "@keymap-session-page": {
+    "description": "Shortcuts list: Page Up and Page Down in a session."
+  },
+  "keymap-session-page-up": "Scroll the session up",
+  "@keymap-session-page-up": {
+    "description": "Action list: scrolls the session in front up by most of a screen."
+  },
+  "keymap-session-page-down": "Scroll the session down",
+  "@keymap-session-page-down": {
+    "description": "Action list: scrolls the session in front down by most of a screen."
+  },
+  "keymap-session-prompts": "Go to the prompt before or after",
+  "@keymap-session-prompts": {
+    "description": "Shortcuts list: Shift+Page Up and Shift+Page Down in a session. A prompt is a message the person sent."
+  },
+  "keymap-prev-prompt": "Go to the prompt before",
+  "@keymap-prev-prompt": {
+    "description": "Action list: scrolls the session to the prompt before the one on screen."
+  },
+  "keymap-next-prompt": "Go to the prompt after",
+  "@keymap-next-prompt": {
+    "description": "Action list: scrolls the session to the prompt after the one on screen."
+  },
+  "keymap-jump-to-latest": "Jump to latest",
+  "@keymap-jump-to-latest": {
+    "description": "Action list and shortcuts list: scrolls the session to its end and follows new output again."
   },
   "keymap-search-session": "Search the session, or the Marketplace",
   "@keymap-search-session": {

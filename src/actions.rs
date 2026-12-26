@@ -232,6 +232,23 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("keymap-search-session"),
         OnScreen,
     ),
+    plain(
+        "session-page-up",
+        Text::Key("keymap-session-page-up"),
+        OnScreen,
+    ),
+    plain(
+        "session-page-down",
+        Text::Key("keymap-session-page-down"),
+        OnScreen,
+    ),
+    plain("prev-prompt", Text::Key("keymap-prev-prompt"), OnScreen),
+    plain("next-prompt", Text::Key("keymap-next-prompt"), OnScreen),
+    plain(
+        "jump-to-latest",
+        Text::Key("keymap-jump-to-latest"),
+        OnScreen,
+    ),
     plain("pinned", Text::Key("keymap-open-pin"), Window).takes(ONE_TO_NINE),
     plain("settings", Text::Key("palette-cmd-settings-blurb"), Window).raising(),
     plain("open-setting", Text::Key("action-open-setting"), Window)
@@ -544,6 +561,11 @@ pub enum Act {
     TogglePanel,
     ToggleSubagents,
     SearchSession,
+    SessionPageUp,
+    SessionPageDown,
+    PrevPrompt,
+    NextPrompt,
+    JumpToLatest,
     /// Pin 1 to 9.
     Pinned(u8),
     Settings,
@@ -671,6 +693,11 @@ impl Act {
             Act::TogglePanel => "toggle-panel",
             Act::ToggleSubagents => "toggle-subagents",
             Act::SearchSession => "search-session",
+            Act::SessionPageUp => "session-page-up",
+            Act::SessionPageDown => "session-page-down",
+            Act::PrevPrompt => "prev-prompt",
+            Act::NextPrompt => "next-prompt",
+            Act::JumpToLatest => "jump-to-latest",
             Act::Pinned(_) => "pinned",
             Act::Settings => "settings",
             Act::OpenSetting(_) => "open-setting",
@@ -1190,6 +1217,11 @@ mod tests {
             Act::TogglePanel,
             Act::ToggleSubagents,
             Act::SearchSession,
+            Act::SessionPageUp,
+            Act::SessionPageDown,
+            Act::PrevPrompt,
+            Act::NextPrompt,
+            Act::JumpToLatest,
             Act::Pinned(1),
             Act::Settings,
             Act::OpenSetting(SettingId::Language),
@@ -1297,6 +1329,11 @@ mod tests {
                 | Act::TogglePanel
                 | Act::ToggleSubagents
                 | Act::SearchSession
+                | Act::SessionPageUp
+                | Act::SessionPageDown
+                | Act::PrevPrompt
+                | Act::NextPrompt
+                | Act::JumpToLatest
                 | Act::Pinned(_)
                 | Act::Settings
                 | Act::OpenSetting(_)

@@ -12,7 +12,7 @@
 
 use super::*;
 use crate::ui::motion;
-use gpui::{AnimationExt as _, Svg};
+use gpui::{Animation, AnimationExt as _, Svg};
 
 /// One turn of the spinner's arc.
 const SPIN: Duration = Duration::from_millis(1000);
@@ -328,7 +328,158 @@ pub(super) struct Glide {
     from: f32,
 }
 
+/// The transcript easing a set distance, after a page key or on its way to
+/// the end.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Travel {
+    start: Instant,
+    /// Pixels to scroll in all, down when positive, and how many are done.
+    total: f32,
+    done: f32,
+    /// It ends at the end of the session, and follows it again.
+    pub(super) to_end: bool,
+}
+
+/// How far a travel has come `t` (0 to 1) into it, in pixels.
+pub(super) fn travel_at(total: f32, t: f32) -> f32 {
+    total * motion::ease_out(t.clamp(0., 1.))
+}
+
+/// What the jump button says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Pill {
+    Plain,
+    New,
+    NeedsYou,
+}
+
+/// How far the jump button rises as it comes in, and drops as it leaves.
+const PILL_RISE: f32 = 8.;
+/// How far the transcript slides into place after a jump to a prompt.
+const LAND: f32 = 12.;
+/// A jump to the end eases over no more than this many screens; the rest it skips.
+const TRAVEL_SCREENS: f32 = 1.5;
+
 impl ThreadView {
+    /// Eases the transcript `by` pixels, down when positive. A second key
+    /// while it moves adds to what is left.
+    pub(super) fn travel(&mut self, by: f32, to_end: bool, cx: &mut Context<Self>) {
+        self.glide = None;
+        if cx.reduce_motion() {
+            self.list.scroll_by(px(by));
+            if to_end {
+                self.jump_to_bottom(cx);
+            }
+            cx.notify();
+            return;
+        }
+        let left = self.travel.map_or(0., |t| t.total - t.done);
+        self.travel = Some(Travel {
+            start: Instant::now(),
+            total: left + by,
+            done: 0.,
+            to_end,
+        });
+        cx.notify();
+    }
+
+    /// Eases to the end of the session and follows it again. From far away
+    /// it skips ahead first, so the way there is short and draws few rows.
+    pub fn glide_to_latest(&mut self, cx: &mut Context<Self>) {
+        let at = f32::from(-self.list.scroll_px_offset_for_scrollbar().y);
+        let end = f32::from(self.list.max_offset_for_scrollbar().y);
+        let screen = f32::from(self.list.viewport_bounds().size.height);
+        let reach = screen * TRAVEL_SCREENS;
+        let far = end - at;
+        if cx.reduce_motion() || far <= 0. || screen <= 0. {
+            self.jump_to_bottom(cx);
+            return;
+        }
+        self.travel = None;
+        if far > reach {
+            self.list.scroll_by(px(far - reach));
+        }
+        self.following = false;
+        self.new_below = false;
+        self.travel(far.min(reach), true, cx);
+    }
+
+    /// One frame of a travel.
+    pub(super) fn step_travel(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let Some(mut tr) = self.travel else {
+            return;
+        };
+        let t = Instant::now()
+            .saturating_duration_since(tr.start)
+            .as_secs_f32()
+            / motion::SLOW.as_secs_f32();
+        let want = travel_at(tr.total, t);
+        self.list.scroll_by(px(want - tr.done));
+        tr.done = want;
+        if t >= 1. {
+            self.travel = None;
+            if tr.to_end {
+                self.jump_to_bottom(cx);
+            }
+            return;
+        }
+        self.travel = Some(tr);
+        motion::redraw_on_tick(window);
+    }
+
+    /// The transcript, sliding into place after a jump to a prompt.
+    pub(super) fn landing(&self, el: Div) -> AnyElement {
+        let Some((n, from)) = self.landed else {
+            return el.into_any_element();
+        };
+        el.with_animation(
+            ("transcript-landing", n),
+            Animation::new(motion::FAST),
+            move |el, t| {
+                let (opacity, offset) = motion::enter_at(t, from, LAND);
+                el.opacity(opacity).top(px(offset))
+            },
+        )
+        .into_any_element()
+    }
+
+    /// The jump button at the foot of the transcript: it rises in, and
+    /// drops and fades when the view is back at the end.
+    pub(super) fn jump_pill_layer(
+        &mut self,
+        shown: bool,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Option<AnyElement> {
+        let now = shown.then(|| self.pill_kind(cx));
+        let leaving = self.pill_leaving.track(now.as_ref(), window);
+        let layer = || {
+            div()
+                .absolute()
+                .bottom(px(8.))
+                .left_0()
+                .right_0()
+                .flex()
+                .justify_center()
+        };
+        if let Some(kind) = now {
+            // A change of words comes in again, so "Needs you" is not missed.
+            let pill = layer().child(self.jump_pill(kind, window, cx));
+            return Some(
+                motion::rise(pill, ("jump-pill", kind as usize), PILL_RISE, motion::FAST)
+                    .into_any_element(),
+            );
+        }
+        let (kind, t) = leaving?;
+        let (opacity, offset) = motion::leave_at(t, motion::From::Below, PILL_RISE);
+        Some(motion::inert(
+            layer()
+                .opacity(opacity)
+                .mb(px(-offset))
+                .child(self.jump_pill(kind, window, cx)),
+        ))
+    }
+
     /// `el` making its entrance if entry `ix` just arrived: it fades in and
     /// rises into place. It moves by offset, so the list's measure holds.
     pub(super) fn arrive(&mut self, ix: usize, el: AnyElement, cx: &App) -> AnyElement {
@@ -471,6 +622,15 @@ impl ThreadView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_travel_moves_off_fast_and_lands_on_its_distance() {
+        assert_eq!(travel_at(-600., 0.), 0.);
+        assert_eq!(travel_at(-600., 1.), -600.);
+        assert_eq!(travel_at(600., 2.), 600.);
+        // Most of the way is done in the first half.
+        assert!(travel_at(600., 0.5) > 450.);
+    }
 
     #[test]
     fn the_ring_swells_and_fades_then_rests() {

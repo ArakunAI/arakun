@@ -832,7 +832,7 @@ impl ThreadView {
     }
 
     /// Brings the prompt of `turn` to the top.
-    fn outline_jump(&mut self, turn: usize, cx: &mut Context<Self>) {
+    pub(super) fn outline_jump(&mut self, turn: usize, cx: &mut Context<Self>) {
         let row = self.rows.partition_point(|r| r.turn() < turn);
         self.glide = None;
         self.outline.settle = None;

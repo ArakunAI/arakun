@@ -495,6 +495,12 @@ pub struct ThreadView {
     focus: FocusHandle,
     restore_focus: Option<FocusHandle>,
     following: bool,
+    /// The agent wrote more while the view was scrolled away from the end.
+    new_below: bool,
+    travel: Option<anim::Travel>,
+    pill_leaving: crate::ui::motion::Leaving<anim::Pill>,
+    /// The last jump to a prompt, counted, and the side the view came from.
+    landed: Option<(usize, crate::ui::motion::From)>,
     /// The window is in front. Loops hold still behind other windows, so
     /// they draw no frames there.
     active: bool,
@@ -589,9 +595,11 @@ impl ThreadView {
             let _ = weak.update(cx, |this, cx| {
                 // The user scrolls: the glide gives way, and stops holding the end.
                 this.glide = None;
+                this.travel = None;
                 this.outline_stir(cx);
                 if this.following != following {
                     this.following = following;
+                    this.new_below &= !following;
                     cx.notify();
                 }
             });
@@ -643,6 +651,10 @@ impl ThreadView {
             focus: cx.focus_handle(),
             restore_focus: None,
             following: true,
+            new_below: false,
+            travel: None,
+            pill_leaving: Default::default(),
+            landed: None,
             active: window.is_window_active(),
             entrances: Arrivals::new(seen),
             glide: None,
@@ -696,7 +708,111 @@ impl ThreadView {
         self.list.scroll_to_end();
         self.list.set_follow_mode(FollowMode::Tail);
         self.following = true;
+        self.new_below = false;
         cx.notify();
+    }
+
+    /// Scrolls most of a screen up or down; a little stays, to keep the place.
+    pub fn scroll_page(&mut self, down: bool, cx: &mut Context<Self>) {
+        let page = f32::from(self.list.viewport_bounds().size.height) * 0.85;
+        if !down {
+            self.list.pause_following_tail();
+            self.following = false;
+        }
+        self.travel(if down { page } else { -page }, false, cx);
+    }
+
+    /// Puts the prompt before or after the one on screen at the top of the
+    /// view. After the last one it goes to the end and follows again.
+    pub fn go_to_prompt(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let top = self.list.logical_scroll_top();
+        let Some(row) = self
+            .rows
+            .get(top.item_ix.min(self.rows.len().saturating_sub(1)))
+        else {
+            return;
+        };
+        let turn = row.turn();
+        let at_start = top.offset_in_item <= px(1.)
+            && self.rows.partition_point(|r| r.turn() < turn) == top.item_ix;
+        match prompt_step(turn, at_start, self.turns.len(), forward) {
+            Some(turn) => {
+                self.travel = None;
+                let from = if forward {
+                    crate::ui::motion::From::Below
+                } else {
+                    crate::ui::motion::From::Above
+                };
+                self.landed = Some((self.landed.map_or(0, |(n, _)| n + 1), from));
+                self.outline_jump(turn, cx);
+            }
+            None => self.glide_to_latest(cx),
+        }
+    }
+
+    /// The button that goes to the end, shown while scrolled away. It says
+    /// what waits there: a request the session needs answered, or new output.
+    fn pill_kind(&self, cx: &App) -> anim::Pill {
+        let t = self.thread.read(cx);
+        if t.pending_permission().is_some() || t.pending_secret().is_some() {
+            anim::Pill::NeedsYou
+        } else if self.new_below {
+            anim::Pill::New
+        } else {
+            anim::Pill::Plain
+        }
+    }
+
+    fn jump_pill(&self, kind: anim::Pill, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let needs_you = kind == anim::Pill::NeedsYou;
+        let words = match kind {
+            anim::Pill::NeedsYou => Some(t!("agent-view-jump-needs-you")),
+            anim::Pill::New => Some(t!("agent-view-jump-new")),
+            anim::Pill::Plain => None,
+        };
+        // The ring the live header shows while the session waits; still in a
+        // window that is not in front.
+        let beacon = if window.is_window_active() {
+            Beacon::Waiting
+        } else {
+            Beacon::Still
+        };
+        let name = t!("agent-view-jump-latest");
+        let tip = format!("{name} ({})", crate::platform::shortcut_label("Ctrl+End"));
+        crate::ui::labelled(div().id("jump-to-bottom"), gpui::Role::Button, name)
+            .when_some(words.clone(), |d, w| d.aria_value(w))
+            .h(px(28.))
+            .min_w(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(crate::ui::sp(6.))
+            .when(words.is_some(), |d| d.px(crate::ui::sp(12.)))
+            .rounded_full()
+            .border_1()
+            .border_color(if needs_you {
+                amber().opacity(0.6)
+            } else {
+                theme::border_strong()
+            })
+            .bg(theme::raised())
+            .shadow_md()
+            .cursor_pointer()
+            .map(crate::ui::focusable)
+            .hover(|s| s.bg(theme::fill_hover()))
+            .tooltip(crate::ui::tip_text(tip))
+            .when(needs_you, |d| d.child(anim::beacon(beacon, amber())))
+            .when_some(words, |d, w| {
+                d.child(
+                    div()
+                        .ty(Type::Label)
+                        .text_color(if needs_you { amber() } else { theme::content() })
+                        .child(w),
+                )
+            })
+            .child(icon("arrow-down01", 16.).text_color(theme::content()))
+            // action: none, the shell's `jump-to-latest` calls the same function; core cannot reach the executor.
+            .on_click(cx.listener(|this, _, _, cx| this.glide_to_latest(cx)))
     }
 
     fn is_live(&self, turn: usize, t: &Thread) -> bool {
@@ -823,6 +939,7 @@ impl ThreadView {
         if self.entrances.entries_now(len, at_work, Instant::now()) {
             self.start_glide(cx);
         }
+        self.new_below |= !self.following;
         keep_docs_of(&mut self.markdown, self.thread.read(cx).entries(), from);
         self.sync_turns(from, cx);
     }
@@ -3579,6 +3696,7 @@ impl Render for ThreadView {
         self.rendered = true;
         self.flush_pending(window, cx);
         self.step_glide(window);
+        self.step_travel(window, cx);
         let spacing = crate::ui::space_scale();
         if spacing != self.spacing {
             self.spacing = spacing;
@@ -3587,7 +3705,11 @@ impl Render for ThreadView {
         self.refresh_search(cx);
         self.sync_unread(window, cx);
         let search_bar = self.render_search_bar(cx);
-        let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
+        // On its way to the end the button has done its work, and leaves.
+        let scrolled_away = !self.following
+            && self.list.is_scrolled_to_end() == Some(false)
+            && !self.travel.is_some_and(|t| t.to_end);
+        let jump_pill = self.jump_pill_layer(scrolled_away, window, cx);
         let queue = self.render_queue(cx);
         let pinned = self.pinned_question(window, cx);
         let live_work = self.render_live_work(cx);
@@ -3670,49 +3792,35 @@ impl Render for ThreadView {
                             .left_0()
                             .right(outline_room)
                             .child(
-                                list(self.list.clone(), cx.processor(Self::render_item))
-                                    .size_full(),
+                                self.landing(
+                                    div().relative().size_full().child(
+                                        list(self.list.clone(), cx.processor(Self::render_item))
+                                            .size_full(),
+                                    ),
+                                ),
                             ),
                     )
                     .children(outline)
                     .when_some(search_bar, |d, bar| d.child(bar))
-                    .when(scrolled_away, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .bottom(px(8.))
-                                .left_0()
-                                .right_0()
-                                .flex()
-                                .justify_center()
-                                .child(
-                                    div()
-                                        .id("jump-to-bottom")
-                                        .size(px(24.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(crate::ui::rad(8.))
-                                        .border_1()
-                                        .border_color(theme::border_strong())
-                                        .bg(theme::fill_selected())
-                                        .shadow_md()
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme::fill_hover()))
-                                        .child(
-                                            icon("arrow-down01", 16.).text_color(theme::content()),
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| this.jump_to_bottom(cx)),
-                                        ),
-                                ),
-                        )
-                    }),
+                    .children(jump_pill),
             )
             .when_some(above_input, |d, a| d.child(a))
             .when_some(queue, |d, q| d.child(q))
             .when_some(menu, |d, m| d.child(m))
             .when_some(note, |d, n| d.child(n))
+    }
+}
+
+/// The turn whose prompt the view goes to from `turn`, the one at its top.
+/// Back from the middle of a turn goes to that turn's own prompt first. None
+/// is past the last prompt: the end of the session.
+fn prompt_step(turn: usize, at_start: bool, turns: usize, forward: bool) -> Option<usize> {
+    if forward {
+        Some(turn + 1).filter(|&t| t < turns)
+    } else if at_start {
+        Some(turn.saturating_sub(1))
+    } else {
+        Some(turn)
     }
 }
 
@@ -3793,6 +3901,17 @@ fn folded_prompt(text: &str, expanded: bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shift_page_keys_step_through_the_prompts() {
+        // Back from the middle of the third turn goes to its own prompt first.
+        assert_eq!(prompt_step(2, false, 4, false), Some(2));
+        assert_eq!(prompt_step(2, true, 4, false), Some(1));
+        assert_eq!(prompt_step(0, true, 4, false), Some(0));
+        assert_eq!(prompt_step(2, true, 4, true), Some(3));
+        // After the last prompt comes the end of the session.
+        assert_eq!(prompt_step(3, false, 4, true), None);
+    }
 
     #[test]
     fn a_sent_image_keeps_its_shape_and_is_never_enlarged() {

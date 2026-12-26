@@ -20,6 +20,9 @@ Most shortcuts run an action of the window; [actions.md](actions.md) lists every
 | `Ctrl+Alt+B` | Hide or show the Workspace panel |
 | `Ctrl+Alt+S` | Switch the Workspace panel to its Session tab and back |
 | `Ctrl+F` | Search the session, or the Marketplace |
+| `PgUp` / `PgDn` | Scroll the session by a page |
+| `Shift+PgUp` / `Shift+PgDn` | Go to the prompt before or after |
+| `Ctrl+End` | Jump to latest |
 | `Ctrl+Alt+1` … `Ctrl+Alt+9` | Open pin 1–9, from anywhere |
 | `Ctrl+,` | Settings |
 
