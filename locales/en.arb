@@ -29275,6 +29275,134 @@
   "@settings-row-share-authorship-keywords": {
     "description": "Settings search: extra words that find the Share authorship switch. Not shown."
   },
+  "conflicts-title": "Conflicts",
+  "@conflicts-title": {
+    "description": "Changes panel › Conflicts: the section's heading. It lists what this environment's files would conflict with if merged now."
+  },
+  "conflicts-files": "{count, plural, one {# file would conflict} other {# files would conflict}}",
+  "@conflicts-files": {
+    "description": "Changes panel › Conflicts: beside the heading, how many files would conflict."
+  },
+  "conflicts-behind": "{count, plural, one {# commit behind} other {# commits behind}}",
+  "@conflicts-behind": {
+    "description": "Changes panel › Conflicts: how many commits the base branch has that this environment's branch lacks."
+  },
+  "conflicts-with": "with {name}",
+  "@conflicts-with": {
+    "description": "Changes panel › Conflicts: a row's title: the base branch (origin/main) or another environment this one was compared with."
+  },
+  "conflicts-none": "no conflicts",
+  "@conflicts-none": {
+    "description": "Changes panel › Conflicts: under a row's title, when merging with that side would be clean."
+  },
+  "conflicts-hint": "Nothing is merged until you sync or land. Work that is not committed counts.",
+  "@conflicts-hint": {
+    "description": "Changes panel › Conflicts: the line under the rows."
+  },
+  "conflicts-sync": "Sync",
+  "@conflicts-sync": {
+    "description": "Changes panel › Conflicts: the button on the base branch's row. Sync brings this environment's branch onto its base branch."
+  },
+  "conflicts-sync-tip": "Bring this branch onto {base}",
+  "@conflicts-sync-tip": {
+    "description": "Changes panel › Conflicts: the Sync button's tooltip. {base} is a branch such as origin/main."
+  },
+  "conflicts-land": "Land",
+  "@conflicts-land": {
+    "description": "Changes panel › Conflicts: the button on another environment's row, for a session that leads a swarm. Land merges that environment's branch into this one."
+  },
+  "conflicts-land-tip": "Merge {branch} into this branch",
+  "@conflicts-land-tip": {
+    "description": "Changes panel › Conflicts: the Land button's tooltip."
+  },
+  "conflicts-start": "Start and resolve",
+  "@conflicts-start": {
+    "description": "Changes panel › Conflicts: a note's button after a sync that would conflict: starts the sync all the same and leaves the conflict in the files."
+  },
+  "conflicts-run-check": "Run check",
+  "@conflicts-run-check": {
+    "description": "Changes panel › Conflicts: a note's button after a landing: runs the project's check command in a terminal."
+  },
+  "conflicts-note-synced": "Synced onto {base}",
+  "@conflicts-note-synced": {
+    "description": "Changes panel › Conflicts: a note's title after a sync. {base} is a branch such as origin/main."
+  },
+  "conflicts-note-up-to-date": "Already on {base}",
+  "@conflicts-note-up-to-date": {
+    "description": "Changes panel › Conflicts: a note's title when a sync had nothing to do."
+  },
+  "conflicts-note-would": "A sync onto {base} would conflict",
+  "@conflicts-note-would": {
+    "description": "Changes panel › Conflicts: a note's title; nothing was changed. The files follow under it."
+  },
+  "conflicts-note-started": "The sync stopped on conflicts",
+  "@conflicts-note-started": {
+    "description": "Changes panel › Conflicts: a note's title; the conflicts are in the files now, which follow under it."
+  },
+  "conflicts-note-kept": "The changes that were not committed conflict in: {files}. As they were, they are checkpoint {checkpoint}.",
+  "@conflicts-note-kept": {
+    "description": "Changes panel › Conflicts: a note's text after a sync that went through, when putting the uncommitted changes back conflicted."
+  },
+  "conflicts-note-asked": "A session here was asked to resolve them.",
+  "@conflicts-note-asked": {
+    "description": "Changes panel › Conflicts: added to a note when a session of the environment got the conflict to resolve."
+  },
+  "conflicts-note-resolve": "Resolve them in the files, or undo.",
+  "@conflicts-note-resolve": {
+    "description": "Changes panel › Conflicts: added to a note when the environment has no session to resolve the conflict."
+  },
+  "conflicts-note-landed": "Landed {names}",
+  "@conflicts-note-landed": {
+    "description": "Changes panel › Conflicts: a note's title after a landing. {names} are environments or branches."
+  },
+  "conflicts-note-land-stopped": "Landing {name} stopped on conflicts",
+  "@conflicts-note-land-stopped": {
+    "description": "Changes panel › Conflicts: a note's title; the conflicts are in the files now, which follow under it."
+  },
+  "conflicts-note-nothing": "Nothing to land",
+  "@conflicts-note-nothing": {
+    "description": "Changes panel › Conflicts: a note's title when this branch has the other's commits already."
+  },
+  "conflicts-note-failed-sync": "Could not sync",
+  "@conflicts-note-failed-sync": {
+    "description": "Changes panel › Conflicts: a note's title; the reason follows under it."
+  },
+  "conflicts-note-failed-land": "Could not land",
+  "@conflicts-note-failed-land": {
+    "description": "Changes panel › Conflicts: a note's title; the reason follows under it."
+  },
+  "conflicts-uncommitted": "Not landed, as it is not committed there: changes in {names}",
+  "@conflicts-uncommitted": {
+    "description": "Changes panel › Conflicts: a note's line after a landing, naming environments with uncommitted changes."
+  },
+  "sidebar-conflicts": "{count, plural, one {# conflict} other {# conflicts}}",
+  "@sidebar-conflicts": {
+    "description": "Sidebar › an environment's row: the mark that says how many files would conflict with another environment or the base branch. Keep it short."
+  },
+  "sidebar-conflicts-name": "{name} would conflict in {count, plural, one {# file} other {# files}}",
+  "@sidebar-conflicts-name": {
+    "description": "Sidebar › an environment's row: the conflicts mark's tooltip and its name for screen readers."
+  },
+  "sidebar-behind": "behind its base",
+  "@sidebar-behind": {
+    "description": "Sidebar › an environment's row: the mark that says the base branch has commits this branch lacks. Keep it short."
+  },
+  "sidebar-behind-name": "{name} is {count, plural, one {# commit} other {# commits}} behind its base",
+  "@sidebar-behind-name": {
+    "description": "Sidebar › an environment's row: the behind mark's tooltip and its name for screen readers."
+  },
+  "action-sync-base": "Brings the environment's branch onto its base branch; changes nothing when that would conflict.",
+  "@action-sync-base": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-sync-base-start": "Brings the environment's branch onto its base branch and leaves a conflict in the files to resolve.",
+  "@action-sync-base-start": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-land-branch": "Merges another environment's branch, or a branch by name, into the environment's branch.",
+  "@action-land-branch": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
   "settings-row-checkpoints-title": "Checkpoints",
   "@settings-row-checkpoints-title": {
     "description": "Settings › General › Agents: the switch that keeps the files of an environment at each turn."

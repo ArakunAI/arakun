@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use super::client::Sender;
 use crate::git;
 use crate::git_call::{
-    Call, CommitSource, DiffText, HistoryPage, NewPr, PrSource, PutBack, Status,
+    Call, CommitSource, Conflicts, DiffText, HistoryPage, Landing, NewPr, PrSource, PutBack, Status,
 };
 use crate::t;
 
@@ -102,6 +102,18 @@ impl GitAt {
 
     pub fn blame(&self, path: &str) -> Result<Vec<crate::vcs::authorship::Line>> {
         self.call(Call::Blame { path: path.into() })
+    }
+
+    pub fn conflicts(&self) -> Result<Conflicts> {
+        self.call(Call::Conflicts)
+    }
+
+    pub fn sync(&self, onto: Option<String>, merge: bool, start: bool) -> Result<Landing> {
+        self.call(Call::Sync { onto, merge, start })
+    }
+
+    pub fn land(&self, names: Vec<String>) -> Result<Landing> {
+        self.call(Call::Land { names })
     }
 
     pub fn undo(&self, n: u64) -> Result<PutBack> {
@@ -434,6 +446,7 @@ fn reads(call: &Value) -> bool {
         "history",
         "entry_diff",
         "blame",
+        "conflicts",
     ];
     call["op"].as_str().is_some_and(|op| reads.contains(&op))
 }

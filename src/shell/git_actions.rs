@@ -824,6 +824,7 @@ impl Shell {
             .children(error)
             .children(self.render_commands(cx))
             .child(body)
+            .children(self.render_conflicts(cx))
             .children(self.render_history(cx))
             .child(footer)
             .into_any_element()

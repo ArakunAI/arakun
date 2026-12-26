@@ -250,6 +250,15 @@ impl Shell {
                 let undo = matches!(act, Act::HistoryUndo(_));
                 self.history_put_back(&env_path, u64::from(n), undo, cx);
             }
+            Act::SyncBase | Act::SyncBaseStart => {
+                let env_path = self.env().path.clone();
+                let start = matches!(act, Act::SyncBaseStart);
+                self.sync_base(&env_path, start, window, cx);
+            }
+            Act::LandBranch(name) => {
+                let env_path = self.env().path.clone();
+                self.land_branch(&env_path, name, window, cx);
+            }
             Act::OpenFile { path, line } => {
                 let env_path = self.env().path.clone();
                 let id = self.open_doc_in(&env_path, TabKind::File { path }, true, cx);
@@ -399,7 +408,7 @@ impl Shell {
             Act::SelectEnv { env } => self.env_label(env),
             Act::OpenSession { id, .. } => id.to_string(),
             Act::SignIn(kind) => kind.label().to_string(),
-            Act::RunInTerminal(command) => command.clone(),
+            Act::RunInTerminal(command) | Act::LandBranch(command) => command.clone(),
             Act::OpenFile { path, line } => match line {
                 Some(l) => format!("{}:{l}", path.display()),
                 None => path.display().to_string(),

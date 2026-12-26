@@ -135,6 +135,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The turn's files are in a checkpoint now: what would they conflict with?
+        self.forecast_env(env_path, cx);
         let Some(due) = self.check_for_turn(env_path, thread, stop_reason, cx) else {
             self.offer_check(env_path, thread, stop_reason, cx);
             return;

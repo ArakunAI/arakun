@@ -709,6 +709,41 @@ arakun vcs conflicts --env fix-login # another environment
 - **Another environment** is as current as its newest checkpoint: the end of its last
   turn, or the last time its history was read.
 - **Git 2.38 or newer** is needed; with an older one the command says so.
+- **In the window** the forecast is read when a turn ends and when a branch or its
+  base moves, at most once in 30 seconds for an environment. An environment's row in
+  the sidebar says "2 conflicts" or "behind its base"; a click opens the **Conflicts**
+  section of the Changes tab, which lists each side with the files.
+
+### Sync and land
+
+Both change the branch only when asked, and each is one entry of the history, so
+`arakun vcs undo` or **Undo this** takes it back.
+
+```sh
+arakun vcs sync                      # this branch onto its base branch: a rebase
+arakun vcs sync --merge              # the same as a merge commit
+arakun vcs sync --start              # also when it conflicts: resolve it in the files
+arakun vcs land docs-pass fix-login  # merge these environments' branches into this one
+```
+
+- **Sync** brings an environment's branch onto its base as git has it now; it does not
+  fetch. Changes that are not committed are set aside and put back, without git's
+  stash list. A sync that would conflict changes nothing and names the files. With
+  `--start`, or **Start and resolve** in the window, the conflict is left in the files
+  and a session of the environment is asked to resolve it. Before `--start`, commit
+  what is not committed.
+- **Land** merges other environments' branches into this one, a merge commit each,
+  those without conflicts first. It stops at the first conflict and leaves that merge
+  in the files. Only what an environment has committed is landed. It takes a branch's
+  name too. Commit your own changes first.
+- **In the window:** **Sync** is on the base's row of the Conflicts section while the
+  base is ahead. **Land** is on another environment's row when the session in front
+  leads a swarm; after a landing the note offers **Run check** when the project has
+  a check command. The actions are `sync-base`, `sync-base-start` and `land-branch`.
+- **Other environments' branches never move**: a rebase here updates no other branch,
+  also when git is set to (`rebase.updateRefs`).
+- **Undo while a conflict is open** stops the rebase or merge and puts the branch and
+  the files back.
 
 ## GitHub
 

@@ -86,7 +86,8 @@ _Avoid_: snapshot, backup, save point
 
 **History** (of an environment):
 What happened to an **environment**'s files and branches, newest first: turns, commits
-and other moves made with git, edits between turns, restores and undos.
+and other moves made with git, edits between turns, restores, undos, syncs and
+landings.
 _Avoid_: operation log, timeline, reflog
 
 **Undo** (of a history entry):
@@ -97,6 +98,21 @@ itself, so it can be undone.
 Which **session** wrote a line of a commit, with which agent and model, or that a
 person wrote it between **turns**. A line nobody saw being written is "not recorded".
 _Avoid_: attribution, provenance, AI blame
+
+**Conflict forecast**:
+The files of an **environment** that would conflict if it were merged now with its
+base branch or with another environment. Nothing is merged to find out.
+_Avoid_: conflict check, merge preview, dry run
+
+**Sync** (of an environment):
+Bring an **environment**'s branch onto its base branch as git has it now, by a rebase
+or a merge. One **history** entry.
+_Avoid_: update, refresh, pull
+
+**Land** (an environment's branch):
+Merge another **environment**'s branch into this one, as a captain does with its
+workers' branches. One **history** entry.
+_Avoid_: collect, integrate, merge in
 
 **Fork** (of a cloud environment):
 A new **cloud environment** made from a **checkpoint** of another. A session can be

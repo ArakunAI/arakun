@@ -49,6 +49,7 @@ mod git_actions;
 mod github;
 pub use github::open_terminal_link;
 mod authorship;
+mod conflicts;
 mod doop;
 mod headless;
 mod headline;
@@ -1817,12 +1818,14 @@ impl Shell {
                 // The history follows the files and the branch: read it again
                 // when either moved, or when another environment came on screen.
                 let mut moved = this.panel.history.as_ref().is_none_or(|s| s.env != path);
+                let mut branch_moved = false;
                 if let Ok(sync) = sync
                     && let Some(env) = this.find_env_mut(&path)
                     && env.sync != sync
                 {
                     env.sync = sync;
                     moved = true;
+                    branch_moved = true;
                     cx.notify();
                 }
                 moved |= changes
@@ -1830,6 +1833,11 @@ impl Shell {
                     .is_ok_and(|now| this.find_env(&path).is_some_and(|env| env.changes != *now));
                 if moved && this.has_projects() && this.env().path == path {
                     this.refresh_history(cx);
+                }
+                // A branch or a base that moved, or an environment not looked
+                // at yet: what it would conflict with may have changed.
+                if branch_moved || !this.panel.conflicts.contains_key(&path) {
+                    this.forecast_env(&path, cx);
                 }
                 this.maybe_lookup_pr(&path, cx);
                 let Ok(changes) = changes else { return };

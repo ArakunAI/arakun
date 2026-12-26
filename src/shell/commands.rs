@@ -1199,6 +1199,9 @@ fn act_from(
             "entry",
             given("entry").unwrap_or_default(),
         )?),
+        "sync-base" => Act::SyncBase,
+        "sync-base-start" => Act::SyncBaseStart,
+        "land-branch" => Act::LandBranch(text("branch")),
         "open-file" => Act::OpenFile {
             path: cwd.join(text("path")),
             line,
