@@ -63,6 +63,8 @@ pub(super) struct SwarmList {
     rows: RefCell<motion::Rows<Line>>,
     /// Each row's keyboard focus, which Deny and Allow hand back to it.
     focus: RefCell<HashMap<String, gpui::FocusHandle>>,
+    /// Stop all on its way out, once nothing is left to stop.
+    stop_all: RefCell<motion::Leaving<()>>,
 }
 
 impl SwarmList {
@@ -128,6 +130,7 @@ fn worker_of(s: &Session, held: bool, now: u64, cx: &App) -> (swarm::Worker, Opt
         doing: step.or_else(headline),
         last_at: None,
         said: error.or_else(headline),
+        stopped: s.stopped.clone(),
     };
     (worker, ask)
 }
@@ -205,6 +208,21 @@ impl Shell {
         })
     }
 
+    /// What the queue of session `captain` holds back: whether the person
+    /// stopped it, so that nothing goes to its agent until they write to it,
+    /// and how many reports of its workers wait there for that.
+    fn swarm_held(&self, captain: &str, cx: &App) -> (bool, usize) {
+        let all = self.all_sessions();
+        let Some((_, _, s)) = all.iter().find(|(_, _, s)| s.id.as_ref() == captain) else {
+            return (false, 0);
+        };
+        match s.live.as_ref().map(|l| l.thread.read(cx)) {
+            Some(t) if t.on_hold() || t.queue_paused() => (true, swarm::reports_in(t.queued())),
+            Some(_) => (false, 0),
+            None => (s.held, 0),
+        }
+    }
+
     /// How many rows the Swarm section of session `captain` has, for the
     /// tab's count.
     pub(super) fn swarm_count(&self, captain: &str) -> usize {
@@ -254,14 +272,43 @@ impl Shell {
         &self,
         captain: &SharedString,
         now: u64,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(listing) = self.swarm_listing(captain, now, cx) else {
             return Vec::new();
         };
-        let tally = subagent_list::tally(&listing.lines);
-        let count = (tally.total > 0).then(|| subagent_list::tally_words(tally).into());
-        let mut out = vec![self.fold_title(SessionSection::Swarm, t!("swarm-title"), count, cx)];
+        let (stopped, reports) = self.swarm_held(captain, cx);
+        let count =
+            (!listing.lines.is_empty()).then(|| swarm::heading(&listing.lines, stopped).into());
+        let title = self.fold_title(SessionSection::Swarm, t!("swarm-title"), count, cx);
+        // Stop all, while a worker works, asks or waits to start.
+        let can_stop =
+            (listing.lines.iter()).any(|l| l.standing.is_live() || l.standing == Standing::Queued);
+        let leaving = {
+            let mut stop_all = self.subagents.swarm.stop_all.borrow_mut();
+            stop_all.track(can_stop.then_some(&()), window)
+        };
+        let stop_all = match (can_stop, leaving) {
+            (true, _) => {
+                let button = self.swarm_stop_all(cx);
+                Some(motion::fade_in(button, "swarm-stop-all-in", motion::FAST).into_any_element())
+            }
+            (false, Some(((), t))) => {
+                let (opacity, _) = motion::leave_at(t, motion::From::Above, 0.);
+                Some(motion::inert(self.swarm_stop_all(cx).opacity(opacity)))
+            }
+            (false, None) => None,
+        };
+        let mut out = vec![match stop_all {
+            Some(stop_all) => div()
+                .flex()
+                .items_end()
+                .child(div().flex_1().min_w_0().child(title))
+                .child(stop_all)
+                .into_any_element(),
+            None => title,
+        }];
         if !self.section_open(SessionSection::Swarm) {
             return out;
         }
@@ -339,8 +386,46 @@ impl Shell {
                 .into_any_element()
             }));
         }
+        if reports > 0 {
+            out.push(
+                div()
+                    .px(crate::ui::sp(8.))
+                    .py(crate::ui::sp(4.))
+                    .child(ui::text(
+                        Type::Caption,
+                        theme::text_subtle(),
+                        t!("swarm-reports-wait", count = reports),
+                    ))
+                    .into_any_element(),
+            );
+        }
         out.push(self.swarm_limits_line(limits, cx));
         out
+    }
+
+    /// Stop all, at the end of the Swarm heading.
+    fn swarm_stop_all(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let label = t!("swarm-stop-all");
+        ui::focusable(ui::labelled(
+            div().id("swarm-stop-all"),
+            gpui::Role::Button,
+            label.clone(),
+        ))
+        .flex_none()
+        .px(crate::ui::sp(6.))
+        .py(crate::ui::sp(2.))
+        .rounded(crate::ui::rad(6.))
+        .cursor_pointer()
+        .ty(Type::Caption)
+        .text_color(theme::text_subtle())
+        .hover(|d| d.bg(theme::fill_hover()).text_color(theme::text()))
+        .tooltip(ui::tip_text(t!("swarm-stop-all-tip")))
+        .child(label)
+        .on_click(cx.listener(|this, _, window, cx| {
+            // The heading under it folds the section on a click.
+            cx.stop_propagation();
+            let _ = this.run_action(Act::StopSwarm, Caller::Person, None, window, cx);
+        }))
     }
 
     /// One row of the Swarm section: a worker, which opens its session and

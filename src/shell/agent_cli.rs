@@ -84,6 +84,8 @@ struct Making {
     title: SharedString,
     /// Unix seconds it began.
     since: u64,
+    /// Stop all stopped its swarm meanwhile: it starts no session.
+    stopped: bool,
 }
 
 /// What became of a start that left the queue.
@@ -183,8 +185,67 @@ impl Queue {
             opener: opener_of(req).to_string().into(),
             title: title_of(req),
             since: model::unix_now(),
+            stopped: false,
         });
         key
+    }
+
+    /// The environment of the start `key` names is there, or could not be
+    /// made: it holds its place no more. Whether Stop all stopped its swarm
+    /// meanwhile.
+    fn made(&mut self, key: &str) -> bool {
+        let at = self.making.iter().position(|m| m.key.as_ref() == key);
+        at.is_some_and(|at| self.making.remove(at).stopped)
+    }
+
+    /// Takes the start `ticket` names out of the queue: it never starts, and
+    /// whoever waits for it hears so. Whether it was there.
+    fn stop(&mut self, ticket: &str) -> bool {
+        let Some(at) = (self.chains.iter()).position(|c| c.ticket.as_ref() == ticket) else {
+            return false;
+        };
+        let chain = self.chains.remove(at);
+        // l10n: a reply to `arakun agent`, printed in the terminal.
+        let stopped = Left::Failed("stopped before it started".into());
+        self.left.insert(chain.ticket, stopped);
+        true
+    }
+
+    /// What Stop all does to the swarm session `captain` leads
+    /// (`swarm::stop_plan`); `None` when no session has that id.
+    pub(super) fn stop_plan(
+        &self,
+        members: &[swarm::Member],
+        captain: &str,
+    ) -> Option<swarm::StopPlan> {
+        let root = members.iter().position(|m| m.id == captain)?;
+        let waiting: Vec<swarm::Waiting> = (self.chains.iter())
+            .map(|c| swarm::Waiting {
+                ticket: &c.ticket,
+                root: c.root.as_deref(),
+                after: match &c.why {
+                    Wait::After(id) => Some(id.as_ref()),
+                    _ => None,
+                },
+            })
+            .collect();
+        Some(swarm::stop_plan(members, root, &waiting))
+    }
+
+    /// The queue's part of `plan`, which comes before any turn is stopped:
+    /// the queued starts leave the queue, and the starts of `captain`'s
+    /// swarm whose environment is being made start no session.
+    pub(super) fn stop_starts(&mut self, plan: &swarm::StopPlan, captain: &str) {
+        for ticket in &plan.drop {
+            self.stop(ticket);
+        }
+        for making in self
+            .making
+            .iter_mut()
+            .filter(|m| m.root.as_ref() == captain)
+        {
+            making.stopped = true;
+        }
     }
 
     /// The starts that are no session yet and that a session `in_swarm`
@@ -404,16 +465,16 @@ impl Shell {
                 }
             }
             "stop" => {
-                let thread = self
-                    .session_mut(&env_path, &id)
-                    .and_then(|s| s.live.as_ref().map(|l| l.thread.clone()));
-                match thread {
-                    Some(t) if cli_status(t.read(cx)) == Status::Working => {
-                        t.update(cx, |t, cx| t.cancel(cx));
-                        Reply::ok(format!("stopping {id}"))
-                    }
+                // The session whose agent ran the command. A person at a
+                // terminal has none.
+                let by = self.find_session(arg(2)).ok().and_then(|(path, by)| {
+                    let by = self.session_mut(&path, &by)?;
+                    Some(swarm::StoppedBy::Session(by.title.to_string()))
+                });
+                match self.stop_session(&env_path, &id, by.unwrap_or(swarm::StoppedBy::You), cx) {
+                    true => Reply::ok(format!("stopping {id}")),
                     // l10n: a reply to `arakun agent`, printed in the terminal.
-                    _ => Reply::ok(format!("{id} is not working")),
+                    false => Reply::ok(format!("{id} is not working")),
                 }
             }
             other => Reply::err(format!(
@@ -426,18 +487,9 @@ impl Shell {
     /// `arakun agent <sub> <ticket>` for a start that is no session yet and
     /// waits for `why`: `status` says so, and `stop` takes it out of the queue.
     fn queued_command(&mut self, sub: &str, ticket: &str, why: &str) -> Reply {
-        let at = self
-            .start_queue
-            .chains
-            .iter()
-            .position(|c| c.ticket.as_ref() == ticket);
-        match (sub, at) {
-            ("status", _) => Reply::ok(format!("{}\n{why}", control::QUEUED)),
-            ("stop", Some(at)) => {
-                let chain = self.start_queue.chains.remove(at);
-                // l10n: a reply to `arakun agent`, printed in the terminal.
-                let stopped = Left::Failed("stopped before it started".into());
-                self.start_queue.left.insert(chain.ticket, stopped);
+        match sub {
+            "status" => Reply::ok(format!("{}\n{why}", control::QUEUED)),
+            "stop" if self.start_queue.stop(ticket) => {
                 // l10n: a reply to `arakun agent`, printed in the terminal.
                 Reply::ok(format!("took {ticket} out of the queue"))
             }
@@ -933,7 +985,7 @@ impl Shell {
 
     /// Every session as a swarm counts it. One whose prompt waits for its
     /// agent to connect, or that left work running in the background, works.
-    fn swarm_members(&self, cx: &App) -> Vec<swarm::Member<'_>> {
+    pub(super) fn swarm_members(&self, cx: &App) -> Vec<swarm::Member<'_>> {
         self.projects
             .iter()
             .flat_map(|p| &p.environments)
@@ -1133,14 +1185,20 @@ impl Shell {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.pending_envs
                     .retain(|p| !(p.repo == key && p.name == shown));
-                this.start_queue
-                    .making
-                    .retain(|m| Some(&m.key) != making.as_ref());
+                let stopped = (making.as_ref()).is_some_and(|key| this.start_queue.made(key));
                 let reply = match made {
                     Ok((path, branch)) => {
                         this.worktree_created(&key, path.clone(), branch, window, cx);
                         let mut deferred = false;
-                        this.agent_new(&req, Stage::Made(path), &mut deferred, window, cx)
+                        match stopped {
+                            // The environment stays: git made it meanwhile.
+                            // l10n: CLI output stays English.
+                            true => Reply::err("stopped before it started"),
+                            false => {
+                                let made = Stage::Made(path);
+                                this.agent_new(&req, made, &mut deferred, window, cx)
+                            }
+                        }
                     }
                     Err(e) => {
                         cx.notify();
@@ -1480,6 +1538,12 @@ impl Shell {
             return;
         };
         let text = report_text(id, &title, end);
+        // An opener the person stopped holds the report (`Thread::hold`), and
+        // only its thread has the queue for it: its agent comes back first,
+        // as it would to read the report.
+        if self.session_mut(&path, &opener).is_some_and(|s| s.held) {
+            self.ensure_live(&path, &opener, window, cx);
+        }
         // Reports that come while the opener works reach it together: each
         // turn it takes reads its whole conversation again.
         let live = self
@@ -1493,7 +1557,7 @@ impl Shell {
     }
 
     /// The session `id` names, by its id or the start of one, in any environment.
-    fn find_session(&self, id: &str) -> Result<(PathBuf, SharedString), String> {
+    pub(super) fn find_session(&self, id: &str) -> Result<(PathBuf, SharedString), String> {
         if id.is_empty() {
             // l10n: a reply to `arakun agent`, printed in the terminal.
             return Err("say which session (`arakun agent ls` lists them)".into());
@@ -2116,6 +2180,40 @@ mod tests {
         assert_eq!(queue.next_placed(&free, TWO), Some(3));
         queue.chains.remove(3);
         assert_eq!(queue.next_placed(&free, TWO), None);
+    }
+
+    #[test]
+    fn stop_all_takes_the_swarms_starts_out_before_any_turn_is_stopped() {
+        let mut queue = Queue::default();
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(after("w1"), Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("other".into()), asked_by("other"));
+        // A person asked for it: the stop of `w1` would start it all the same.
+        queue.push(after("w1"), None, start());
+        let made = queue.make("c".into(), &asked_by("c"));
+        let theirs = queue.make("other".into(), &asked_by("other"));
+        let members = [
+            member("c", None, Status::Working),
+            member("w1", Some("c"), Status::NeedsInput),
+            member("w2", Some("c"), Status::Idle),
+            member("other", None, Status::Idle),
+        ];
+        let plan = queue.stop_plan(&members, "c").unwrap();
+        queue.stop_starts(&plan, "c");
+        assert_eq!(plan.stop, ["w1", "c"]);
+        // The other swarm's start is the only one left in line.
+        assert_eq!(queue.chains.len(), 1);
+        assert_eq!(queue.chains[0].ticket.as_ref(), "q3");
+        let never = Ticketed::Failed("stopped before it started".into());
+        for ticket in ["q1", "q2", "q4"] {
+            assert_eq!(queue.named(ticket), Some(never.clone()));
+        }
+        // A start whose environment is being made starts no session.
+        assert!(queue.made(&made));
+        assert!(!queue.made(&theirs));
+        assert!(queue.making.is_empty());
+        // A session that is gone leads no swarm to stop.
+        assert!(queue.stop_plan(&members, "nobody").is_none());
     }
 
     #[test]

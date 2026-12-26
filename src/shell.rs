@@ -463,6 +463,9 @@ pub struct Shell {
     /// The starts `arakun agent start` asked for that wait: for the session
     /// `--after` names, for Claude's 5-hour limit, or for a place in a swarm.
     start_queue: agent_cli::Queue,
+    /// Who stopped a session whose turn has not ended yet, by its id: its
+    /// row in the Swarm section says so once it has (`Session::stopped`).
+    stops: std::collections::HashMap<SharedString, crate::agent::swarm::StoppedBy>,
     /// Environments made for a named branch, still being made (`linear_env`).
     linear_envs: linear_env::InFlight<linear_env::Waiter>,
     /// Where the environment menu was opened from below (the composer); `None`
@@ -1154,6 +1157,7 @@ impl Shell {
             openings: Vec::new(),
             called_off: Vec::new(),
             start_queue: Default::default(),
+            stops: Default::default(),
             linear_envs: Default::default(),
             env_menu_at: None,
             tab_scroll: ScrollHandle::new(),

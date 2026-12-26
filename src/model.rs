@@ -332,6 +332,13 @@ pub struct Session {
     /// Why its last turn failed, in a line. Its agent is let go with the
     /// error, and the Swarm section of its captain still says why.
     pub failed: Option<SharedString>,
+    /// Who stopped its last turn, until it works again: what its row in the
+    /// Swarm section of its captain says.
+    pub stopped: Option<crate::agent::swarm::StoppedBy>,
+    /// The person stopped it with nothing queued and has not written to it
+    /// since: reports wait in its queue, paused (`Thread::hold`). Kept here
+    /// so it holds once its agent is let go, and after a restart.
+    pub held: bool,
     /// Where it sits under its opener, worked out on each draw
     /// (`Shell::sync_families`); `None` while it has none in the list or
     /// the sidebar lists such sessions like the rest.
@@ -392,6 +399,8 @@ impl Session {
             lean: false,
             captain: false,
             failed: None,
+            stopped: None,
+            held: false,
             nest: None,
             headline: None,
             headline_job: None,

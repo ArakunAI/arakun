@@ -269,18 +269,23 @@ the person can write to it, stop it and archive it.
 ### Stopping
 
 - **Stop all** stops the swarm: it takes every queued start out of the queue first
-  (those waiting for a place and those waiting `--after` a worker), then stops the turn
-  of every worker that works or waits on an answer, then the captain's own turn. A
-  worker whose agent has not connected yet is stopped as soon as it does. No
+  (those waiting for a place and those waiting `--after` the captain or a worker), then
+  stops the turn of every worker that works or waits on an answer, then the captain's
+  own turn. A start taken out answers `error  stopped before it started`. A worker
+  whose agent has not connected yet keeps its prompt in its queue, paused, and a start
+  whose environment is still being made is not started; the environment stays. No
   confirmation: nothing is lost, and every session can be written to again.
 - **Stop on the captain** (Esc, the Stop button) stops only the captain's turn, as
   today.
-- **A stopped captain is not woken.** After either stop, reports from workers wait in
-  the captain's queue, which is paused as a stopped session's queue is today. The
-  Swarm section says "2 reports wait". They go on when the person resumes the queue
-  or sends the captain a message.
+- **A stopped session is not woken.** After a stop, reports from the sessions it
+  started wait in its queue, which is paused as a stopped session's queue is today.
+  This holds for every session with workers, not only a captain, and across a restart.
+  The Swarm section says "2 reports wait". They go on when the person resumes the queue
+  or sends the session a message. A message another agent sends with
+  `arakun agent send` still starts a turn.
 - After Stop all the heading reads "6 · stopped · 1 failed", and a stopped row reads
-  "Stopped by you".
+  "Stopped by you". A worker that another session stopped with `arakun agent stop`
+  reads "Stopped by {that session's title}".
 
 ### Questions from workers
 
@@ -373,8 +378,11 @@ New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
 | `swarm-empty-title` | No workers yet |
 | `swarm-empty-body` | The captain starts them as it splits the work. Up to {count} run at once. |
 | `swarm-stop-all` | Stop all |
+| `swarm-stop-all-tip` | Stop the workers, the queued starts and the captain |
 | `swarm-stopped` | stopped |
+| `swarm-count-failed` | {count, plural, one {# failed} other {# failed}} |
 | `swarm-row-stopped` | Stopped by you |
+| `swarm-row-stopped-by` | Stopped by {name} |
 | `swarm-row-starting` | Making its environment… |
 | `swarm-row-waits-captain` | Waiting on the captain: {what} |
 | `swarm-row-waiting` | {count, plural, one {Waiting on # worker} other {Waiting on # workers}} |

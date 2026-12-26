@@ -175,6 +175,8 @@ fn says(f: &Fact, standing: Standing, waiting_on: usize, kind: Kind, now: u64) -
         },
         Standing::Failed | Standing::Done => or_task(&f.said),
         Standing::Queued => f.queued.clone().unwrap_or_default(),
+        // A worker's line says who stopped it.
+        Standing::Stopped if kind == Kind::Workers => or_task(&f.said),
         Standing::Stopped => task(),
     }
 }

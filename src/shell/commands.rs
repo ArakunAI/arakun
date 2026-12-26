@@ -1177,6 +1177,7 @@ fn act_from(
         "move-tab-right" => Act::MoveTabRight,
         "pin-tab" => Act::PinTab,
         "lead-swarm" => Act::LeadSwarm,
+        "stop-swarm" => Act::StopSwarm,
         "split-right" => Act::SplitRight,
         "split-down" => Act::SplitDown,
         "focus-prev-pane" => Act::FocusPrevPane,

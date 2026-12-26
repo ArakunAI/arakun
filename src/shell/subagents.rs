@@ -584,7 +584,11 @@ impl Shell {
     }
 
     /// The Session tab's body.
-    pub(super) fn render_subagents(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_subagents(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         let session = self.active_session_id();
         let thread = self.active_thread(cx);
         // The tick stops while the tab is out of sight, and reopening the
@@ -691,7 +695,7 @@ impl Shell {
                     .section_open(SessionSection::Issue)
                     .then(|| self.render_issue_section(&sid, cx));
                 let artifacts = self.render_artifacts_section(thread, cx);
-                let swarm = self.render_swarm_section(&sid, now, cx);
+                let swarm = self.render_swarm_section(&sid, now, window, cx);
                 let card = pr.as_ref().map(|p| (p.repo.clone(), p.number));
                 let next = self.render_next_step(card.as_ref().map(|(r, n)| (r.as_str(), *n)), cx);
                 let pr_body = self

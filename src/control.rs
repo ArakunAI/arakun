@@ -768,6 +768,15 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                         );
                     }
                 }
+                // The window says who stopped a session: the agent whose
+                // shell ran this, when one did.
+                if args[0] == "stop"
+                    && let Some(by) = std::env::var(crate::agent::SESSION_VAR)
+                        .ok()
+                        .filter(|by| !by.trim().is_empty())
+                {
+                    args.push(by.trim().to_string());
+                }
                 request("agent", args)
             }
             Ok(AgentCmd::Wait { ids, any, timeout }) => {
