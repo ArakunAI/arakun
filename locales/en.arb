@@ -452,6 +452,54 @@
   "@agent-view-prompt-rewind": {
     "description": "Session view: the button under a prompt that takes the session and its files back to before that prompt was sent. Also its tooltip."
   },
+  "agent-view-open-file-named": "Open {file}",
+  "@agent-view-open-file-named": {
+    "description": "Session view: the name screen readers hear for a file path that opens the file on a click. {file} is the path."
+  },
+  "agent-view-files-changed": "{count, plural, one {# file} other {# files}}",
+  "@agent-view-files-changed": {
+    "description": "Session view › a finished turn: how many files the turn changed, on the chip that shows the changes."
+  },
+  "agent-view-tokens": "{count} tokens",
+  "@agent-view-tokens": {
+    "description": "Session view › under a reply: how many tokens the turn used. {count} is already written short, such as 63.5k."
+  },
+  "agent-view-you": "You",
+  "@agent-view-you": {
+    "description": "Session view: who wrote a prompt, for screen readers."
+  },
+  "agent-view-thinking": "Thinking…",
+  "@agent-view-thinking": {
+    "description": "Session view: shown while the agent thinks and has not said what about."
+  },
+  "agent-view-thinking-row": "Thinking",
+  "@agent-view-thinking-row": {
+    "description": "Session view › the agent's work: a thought that has no summary yet."
+  },
+  "agent-view-pasted-copy": "Copy the pasted text",
+  "@agent-view-pasted-copy": {
+    "description": "Session view › a prompt: the name screen readers hear for the chip that copies a long pasted text."
+  },
+  "agent-view-cards-ask-answer": "Answer",
+  "@agent-view-cards-ask-answer": {
+    "description": "Session view › question card: the button that sends the answers."
+  },
+  "agent-view-cards-ask-skip": "Skip",
+  "@agent-view-cards-ask-skip": {
+    "description": "Session view › question card: the button that sends no answer."
+  },
+  "agent-view-cards-spec": "Spec",
+  "@agent-view-cards-spec": {
+    "description": "Session view › plan card: its title for Droid, which calls a plan a spec."
+  },
+  "agent-view-cards-plan": "Plan",
+  "@agent-view-cards-plan": {
+    "description": "Session view › plan card: its title."
+  },
+  "agent-view-tool-rows-open-subagent": "Open the subagent",
+  "@agent-view-tool-rows-open-subagent": {
+    "description": "Session view › an Agent call's row: the name screen readers hear for the button that opens the subagent's transcript."
+  },
   "agent-view-show-more": "Show more",
   "@agent-view-show-more": {
     "description": "Chat › your message: unfolds a long message to show all of it."
@@ -643,6 +691,10 @@
   "agent-view-cards-rewind-no-snapshot": "Can't be restored (no snapshot): {files}",
   "@agent-view-cards-rewind-no-snapshot": {
     "description": "Chat › rewind card: files a rewind cannot put back, because Arakun kept no copy. {files} is their paths, separated by commas."
+  },
+  "agent-view-cards-rewind-restore": "Restore",
+  "@agent-view-cards-rewind-restore": {
+    "description": "Chat › rewind card: before a file the rewind puts back as it was. Kept short: it sits in a narrow column."
   },
   "agent-view-cards-rewind-cancel": "Cancel",
   "@agent-view-cards-rewind-cancel": {

@@ -47,6 +47,11 @@ impl ThreadView {
                         .min_w_0()
                         .when(exists, |d| {
                             d.cursor_pointer()
+                                .role(gpui::Role::Button)
+                                .aria_label(t!(
+                                    "agent-view-open-file-named",
+                                    file = path.display().to_string()
+                                ))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     let entries = this.thread.read(cx).entries();
                                     let (old, new) =
