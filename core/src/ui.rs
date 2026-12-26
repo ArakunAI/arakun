@@ -385,6 +385,12 @@ pub fn focusable(d: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
         })
 }
 
+/// For a `focusable` control that is hidden until its row is under the
+/// pointer: reached with Tab it shows too, with the focus ring.
+pub fn shown_on_focus(d: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+    d.focus_visible(|s| s.opacity(1.).shadow(focus_ring()))
+}
+
 fn focus_ring() -> Vec<gpui::BoxShadow> {
     vec![gpui::BoxShadow {
         color: theme::focus_ring(),

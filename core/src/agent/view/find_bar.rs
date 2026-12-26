@@ -66,7 +66,10 @@ impl ThreadView {
         for (ix, e) in thread.read(cx).entries().iter().enumerate() {
             let n = match &**e {
                 Entry::User { text, .. } => {
-                    search::find_all(&crate::agent::attach::split_pastes(text).0, query).len()
+                    // Counted in the text as it is drawn, or the n-th hit
+                    // would not be the one the prompt paints.
+                    let typed = crate::agent::attach::split_pastes(text).0;
+                    search::find_all(&super::prompt_text(&typed).0, query).len()
                 }
                 Entry::Agent { text } | Entry::Thought { text } => {
                     let doc = self.markdown_for(ix, text);

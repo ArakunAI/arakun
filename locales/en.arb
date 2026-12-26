@@ -444,6 +444,14 @@
   "@agent-view-show-less": {
     "description": "Chat › your message: folds a long message back up."
   },
+  "agent-view-prompt-copy": "Copy",
+  "@agent-view-prompt-copy": {
+    "description": "Session view: the button under a prompt that copies its text. Also its tooltip."
+  },
+  "agent-view-prompt-rewind": "Rewind to before this prompt",
+  "@agent-view-prompt-rewind": {
+    "description": "Session view: the button under a prompt that takes the session and its files back to before that prompt was sent. Also its tooltip."
+  },
   "agent-view-show-more": "Show more",
   "@agent-view-show-more": {
     "description": "Chat › your message: unfolds a long message to show all of it."
