@@ -2,6 +2,7 @@
 //! questions, secrets and rewinds.
 
 use super::*;
+use crate::agent::PermissionOption;
 use crate::ui::Type;
 
 impl ThreadView {
@@ -34,33 +35,6 @@ impl ThreadView {
             t!("agent-view-cards-rewind-files").to_string()
         };
         let busy = plan.loading || plan.running;
-        let button = |id: &'static str, label: &'static str, primary: bool| {
-            div()
-                .id(id)
-                .flex()
-                .items_center()
-                .h(px(24.))
-                .px(crate::ui::sp(8.))
-                .rounded(crate::ui::rad(8.))
-                .ty(Type::Label)
-                .map(|d| {
-                    if primary {
-                        d.bg(theme::content()).text_color(theme::background())
-                    } else {
-                        d.bg(theme::fill_selected()).text_color(theme::text_muted())
-                    }
-                })
-                .map(|d| {
-                    if busy && primary {
-                        d.opacity(0.5)
-                    } else if primary {
-                        d.cursor_pointer().hover(|s| s.bg(theme::mix(0.8)))
-                    } else {
-                        d.cursor_pointer().hover(|s| s.bg(theme::mix(0.18)))
-                    }
-                })
-                .child(label)
-        };
         div()
             .id("rewind")
             .mx(px(16.))
@@ -152,31 +126,39 @@ impl ThreadView {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
+                    .when(!plan.running, |d| {
+                        d.child(
+                            crate::ui::button(
+                                "rewind-cancel",
+                                t!("agent-view-cards-rewind-cancel"),
+                                crate::ui::ButtonKind::Outline,
+                                true,
+                            )
+                            // action: none, answers this session's rewind card.
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.thread.update(cx, |t, cx| t.cancel_rewind(cx))
+                            })),
+                        )
+                    })
+                    .child(div().flex_1())
                     .child(
-                        button(
+                        crate::ui::button(
                             "rewind-go",
                             if plan.running {
-                                "Rewinding…"
+                                t!("agent-view-cards-rewind-running")
                             } else {
-                                "Rewind"
+                                t!("agent-view-cards-rewind-go")
                             },
-                            true,
+                            crate::ui::ButtonKind::Primary,
+                            !busy,
                         )
                         .when(!busy, |d| {
+                            // action: none, answers this session's rewind card.
                             d.on_click(cx.listener(|this, _, _, cx| {
                                 this.thread.update(cx, |t, cx| t.confirm_rewind(cx))
                             }))
                         }),
-                    )
-                    .when(!plan.running, |d| {
-                        d.child(
-                            button("rewind-cancel", "Cancel", false).on_click(cx.listener(
-                                |this, _, _, cx| {
-                                    this.thread.update(cx, |t, cx| t.cancel_rewind(cx))
-                                },
-                            )),
-                        )
-                    }),
+                    ),
             )
             .into_any_element()
     }
@@ -193,16 +175,26 @@ impl ThreadView {
         if let Some(plan) = &p.plan {
             return self.plan_permission_card(p, plan, focused, cx);
         }
-        let question = match tool {
-            Some(t) => {
-                let l = tool_label(t, cwd, false, true);
-                if l.action.is_empty() {
-                    format!("Allow {}?", l.target)
-                } else {
-                    format!("Allow {} {}?", l.action.to_lowercase(), l.target)
-                }
-            }
-            None => format!("Allow {}?", p.title.replace('`', "")),
+        let agent = self.thread.read(cx).kind().label();
+        let question = permission_title(agent, tool, cwd);
+        let mono = |id: &'static str, text: &str| {
+            Self::reveal_handle(cx)
+                .text(
+                    div()
+                        .id(id)
+                        .max_h(px(128.))
+                        .overflow_hidden()
+                        .px(crate::ui::sp(8.))
+                        .py(crate::ui::sp(8.))
+                        .rounded(crate::ui::rad(12.))
+                        .bg(theme::fill_hover())
+                        .font_family(theme::FONT_MONO)
+                        .ty(Type::Mono)
+                        .line_height(px(20.))
+                        .text_color(theme::text_muted()),
+                    text,
+                )
+                .into_any_element()
         };
         let preview: Option<AnyElement> = tool
             .and_then(|t| {
@@ -222,34 +214,8 @@ impl ThreadView {
                 })
             })
             .or_else(|| {
-                let t = tool?;
-                let cmd = t.raw_input.as_ref()?.get("command")?.as_str()?.to_string();
-                Some(
-                    Self::reveal_handle(cx)
-                        .text(
-                            div()
-                                .id("permission-command")
-                                .max_h(px(128.))
-                                .overflow_hidden()
-                                .px(crate::ui::sp(8.))
-                                .py(crate::ui::sp(8.))
-                                .rounded(crate::ui::rad(12.))
-                                .bg(theme::fill_hover())
-                                .font_family(theme::FONT_MONO)
-                                .ty(Type::Mono)
-                                .line_height(px(20.))
-                                .text_color(theme::text_muted()),
-                            &cmd,
-                        )
-                        .into_any_element(),
-                )
+                permission_asks(tool, &p.title).map(|what| mono("permission-command", &what))
             });
-        let first_allow = p
-            .options
-            .iter()
-            .position(|o| o.kind == "allow_once")
-            .or_else(|| p.options.iter().position(|o| o.is_allow()));
-
         div()
             .id("permission")
             .mt(px(6.))
@@ -300,70 +266,89 @@ impl ThreadView {
                         ),
                 )
             })
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(crate::ui::sp(6.))
-                    .children(p.options.iter().enumerate().map(|(i, o)| {
-                        let primary = Some(i) == first_allow;
-                        let id = o.id.clone();
-                        div()
-                            .id(("perm-opt", i))
-                            .flex()
-                            .items_center()
-                            .gap(crate::ui::sp(6.))
-                            .h(px(24.))
-                            .px(crate::ui::sp(8.))
-                            .rounded(crate::ui::rad(8.))
-                            .ty(Type::Label)
-                            .cursor_pointer()
-                            .map(|d| {
-                                if primary {
-                                    d.bg(theme::content())
-                                        .text_color(theme::background())
-                                        .hover(|s| s.bg(theme::mix(0.8)))
-                                } else {
-                                    d.bg(theme::fill_selected())
-                                        .text_color(theme::text_muted())
-                                        .hover(|s| s.bg(theme::mix(0.18)))
-                                }
-                            })
-                            .child(o.name.clone())
-                            .when(i < 9, |d| {
-                                d.child(
-                                    div()
-                                        .font_family(theme::FONT_MONO)
-                                        .ty(Type::Caption)
-                                        .opacity(0.5)
-                                        .child(format!("{}", i + 1)),
-                                )
-                            })
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let id = id.clone();
-                                this.thread
-                                    .update(cx, |t, cx| t.respond_permission(&id, cx));
-                                this.after_permission(window, cx);
-                            }))
-                    }))
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .ty(Type::Caption)
-                            .text_color(theme::text_faint())
-                            .child(if focused {
-                                t!("agent-view-cards-permission-keys")
-                            } else {
-                                t!("agent-view-cards-click-for-keyboard")
-                            }),
-                    ),
-            )
+            .child(self.permission_options(
+                p,
+                "perm-opt",
+                t!("agent-view-cards-permission-keys"),
+                focused,
+                cx,
+            ))
             .on_click(cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
             .into_any_element()
+    }
+
+    /// The answers to a request: the ones that reject on the left, the ones
+    /// that allow on the right, ending with the one Enter picks. Each keeps
+    /// the digit of its place in the agent's list, so 1 answers what it did.
+    fn permission_options(
+        &self,
+        p: &PermissionRequest,
+        id: &'static str,
+        keys: SharedString,
+        focused: bool,
+        cx: &Context<Self>,
+    ) -> Div {
+        let order = option_order(&p.options);
+        let primary = order.last().copied().filter(|&i| p.options[i].is_allow());
+        let first_allow = order
+            .iter()
+            .position(|&i| p.options[i].is_allow())
+            .unwrap_or(order.len());
+        let button = |i: usize| {
+            let o = &p.options[i];
+            let is_primary = Some(i) == primary;
+            let opt = o.id.clone();
+            crate::ui::button(
+                (id, i),
+                o.name.clone(),
+                if is_primary {
+                    crate::ui::ButtonKind::Primary
+                } else {
+                    crate::ui::ButtonKind::Outline
+                },
+                true,
+            )
+            .when(i < 9, |d| {
+                d.child(
+                    div()
+                        .font_family(theme::FONT_MONO)
+                        .ty(Type::Caption)
+                        .opacity(0.6)
+                        .child(format!("{}", i + 1)),
+                )
+            })
+            // action: none, answers this session's permission request.
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let opt = opt.clone();
+                this.thread
+                    .update(cx, |t, cx| t.respond_permission(&opt, cx));
+                this.after_permission(window, cx);
+            }))
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(crate::ui::sp(6.))
+            .children(order[..first_allow].iter().map(|&i| button(i)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .px(crate::ui::sp(6.))
+                    .ty(Type::Caption)
+                    .text_color(theme::text_subtle())
+                    .child(if focused {
+                        keys
+                    } else {
+                        t!("agent-view-cards-click-for-keyboard")
+                    }),
+            )
+            .children(order[first_allow..].iter().map(|&i| button(i)))
     }
 
     /// Spec mode's exit request: the plan, then Approve / Keep planning.
@@ -375,13 +360,6 @@ impl ThreadView {
         cx: &Context<Self>,
     ) -> AnyElement {
         let blocks = self.plan_blocks(&plan.plan);
-        let primary_id = p
-            .options
-            .iter()
-            .find(|o| o.kind == "allow_once")
-            .or_else(|| p.options.iter().find(|o| o.is_allow()))
-            .map(|o| o.id.clone())
-            .unwrap_or_default();
         let title = if plan.title.trim().is_empty() {
             t!("agent-view-cards-plan-ready").to_string()
         } else {
@@ -440,68 +418,15 @@ impl ThreadView {
                     .py(crate::ui::sp(4.))
                     .child(self.surface_of(PLAN_SURFACE, &blocks, MdStyle::reply(), cx)),
             )
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .items_center()
-                    .gap(crate::ui::sp(6.))
-                    .px(crate::ui::sp(12.))
-                    .py(crate::ui::sp(8.))
-                    .children(p.options.iter().enumerate().map(|(i, o)| {
-                        // The one Enter picks (see `Thread::allow_permission`).
-                        let primary = o.id == primary_id;
-                        let id = o.id.clone();
-                        div()
-                            .id(("plan-opt", i))
-                            .flex()
-                            .items_center()
-                            .gap(crate::ui::sp(6.))
-                            .h(px(24.))
-                            .px(crate::ui::sp(8.))
-                            .rounded(crate::ui::rad(8.))
-                            .ty(Type::Label)
-                            .cursor_pointer()
-                            .map(|d| {
-                                if primary {
-                                    d.bg(theme::content())
-                                        .text_color(theme::background())
-                                        .hover(|s| s.bg(theme::mix(0.8)))
-                                } else {
-                                    d.bg(theme::fill_selected())
-                                        .text_color(theme::text_muted())
-                                        .hover(|s| s.bg(theme::mix(0.18)))
-                                }
-                            })
-                            .child(o.name.clone())
-                            .when(i < 9, |d| {
-                                d.child(
-                                    div()
-                                        .font_family(theme::FONT_MONO)
-                                        .ty(Type::Caption)
-                                        .opacity(0.5)
-                                        .child(format!("{}", i + 1)),
-                                )
-                            })
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                let id = id.clone();
-                                this.thread
-                                    .update(cx, |t, cx| t.respond_permission(&id, cx));
-                                this.after_permission(window, cx);
-                            }))
-                    }))
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .ty(Type::Caption)
-                            .text_color(theme::text_faint())
-                            .child(if focused {
-                                t!("agent-view-cards-plan-keys")
-                            } else {
-                                t!("agent-view-cards-click-for-keyboard")
-                            }),
-                    ),
-            )
+            .child(div().px(crate::ui::sp(12.)).py(crate::ui::sp(8.)).child(
+                self.permission_options(
+                    p,
+                    "plan-opt",
+                    t!("agent-view-cards-plan-keys"),
+                    focused,
+                    cx,
+                ),
+            ))
             .on_click(cx.listener(|this, _, window, cx| {
                 window.focus(&this.focus, cx);
                 cx.notify();
@@ -1155,4 +1080,154 @@ pub(super) fn masked_field(
             ))
             .on_click(on_toggle),
         )
+}
+
+/// The order a card shows its options in: rejecting ones, then allowing
+/// ones, with the one Enter picks last. The values index `options`.
+fn option_order(options: &[PermissionOption]) -> Vec<usize> {
+    let enter = options
+        .iter()
+        .position(|o| o.kind == "allow_once")
+        .or_else(|| options.iter().position(|o| o.is_allow()));
+    let mut order: Vec<usize> = (0..options.len())
+        .filter(|&i| !options[i].is_allow())
+        .collect();
+    order.extend((0..options.len()).filter(|&i| options[i].is_allow() && Some(i) != enter));
+    order.extend(enter);
+    order
+}
+
+/// Who asks and what, in words: "Claude Code wants to run a command". The
+/// command itself shows under it, once.
+fn permission_title(agent: &str, tool: Option<&ToolCall>, cwd: &Path) -> String {
+    let Some(t) = tool else {
+        return t!("agent-view-cards-permission-tool", agent = agent).to_string();
+    };
+    let file = || {
+        let l = tool_label(t, cwd, false, true);
+        l.file.then_some(l.target)
+    };
+    let creating = t.content.iter().any(|c| {
+        matches!(c, ToolContent::Diff { old_text, .. } if old_text.as_deref().is_none_or(str::is_empty))
+    });
+    match (t.kind.as_str(), file()) {
+        ("execute", _) => t!("agent-view-cards-permission-run", agent = agent),
+        ("edit", Some(file)) if creating => {
+            t!(
+                "agent-view-cards-permission-write",
+                agent = agent,
+                file = file
+            )
+        }
+        ("edit", Some(file)) => t!(
+            "agent-view-cards-permission-edit",
+            agent = agent,
+            file = file
+        ),
+        ("delete", Some(file)) => {
+            t!(
+                "agent-view-cards-permission-delete",
+                agent = agent,
+                file = file
+            )
+        }
+        ("read", Some(file)) => t!(
+            "agent-view-cards-permission-read",
+            agent = agent,
+            file = file
+        ),
+        ("move", _) => t!("agent-view-cards-permission-move", agent = agent),
+        ("fetch", _) => t!("agent-view-cards-permission-fetch", agent = agent),
+        _ => t!("agent-view-cards-permission-tool", agent = agent),
+    }
+    .to_string()
+}
+
+/// What is asked for, to show in mono under the title: the command, the
+/// address, or the tool's own words. None when the title names the file.
+fn permission_asks(tool: Option<&ToolCall>, title: &str) -> Option<String> {
+    let own = |title: &str| {
+        let title = title.replace('`', "");
+        (!title.trim().is_empty()).then_some(title)
+    };
+    let Some(t) = tool else {
+        return own(title);
+    };
+    let input = |key: &str| Some(t.raw_input.as_ref()?.get(key)?.as_str()?.to_string());
+    let named = !t.locations.is_empty();
+    match t.kind.as_str() {
+        "execute" => input("command").or_else(|| own(&t.title)),
+        "fetch" => input("url").or_else(|| own(&t.title)),
+        "edit" | "delete" | "read" if named => None,
+        _ => own(&t.title),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn option(kind: &str) -> PermissionOption {
+        PermissionOption {
+            id: kind.to_string(),
+            name: kind.to_string(),
+            kind: kind.to_string(),
+        }
+    }
+
+    fn tool(kind: &str, title: &str) -> ToolCall {
+        serde_json::from_value(serde_json::json!({
+            "id": "t", "title": title, "kind": kind, "status": "pending",
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn deny_comes_first_and_the_one_enter_picks_last() {
+        let options = [
+            option("allow_once"),
+            option("allow_always"),
+            option("reject_once"),
+        ];
+        assert_eq!(option_order(&options), [2, 1, 0]);
+        // Without an option that allows once, the first that allows is last.
+        let options = [option("reject_once"), option("allow_always")];
+        assert_eq!(option_order(&options), [0, 1]);
+        assert_eq!(option_order(&[option("reject_once")]), [0]);
+    }
+
+    #[test]
+    fn the_title_names_who_asks_and_what_without_the_command() {
+        let cwd = Path::new("/p");
+        let mut run = tool("execute", "npm publish");
+        run.raw_input = Some(serde_json::json!({"command": "npm publish"}));
+        assert_eq!(
+            permission_title("Claude Code", Some(&run), cwd),
+            "Claude Code wants to run a command"
+        );
+        assert_eq!(
+            permission_asks(Some(&run), "npm publish").as_deref(),
+            Some("npm publish")
+        );
+        let mut edit = tool("edit", "Edit src/a.ts");
+        edit.locations = vec!["/p/src/a.ts".into()];
+        assert_eq!(
+            permission_title("Codex", Some(&edit), cwd),
+            "Codex wants to edit src/a.ts"
+        );
+        // The title names the file, so nothing repeats it.
+        assert_eq!(permission_asks(Some(&edit), "Edit src/a.ts"), None);
+    }
+
+    #[test]
+    fn a_tool_never_announced_shows_what_the_agent_called_it() {
+        assert_eq!(
+            permission_title("Claude Code", None, Path::new("/p")),
+            "Claude Code wants to use a tool"
+        );
+        assert_eq!(
+            permission_asks(None, "`mcp__db__drop`").as_deref(),
+            Some("mcp__db__drop")
+        );
+    }
 }
