@@ -38,6 +38,7 @@ pub enum Section {
     Branches,
     Privacy,
     Account,
+    Keychain,
     Connections,
     GitHub,
     Linear,
@@ -63,6 +64,7 @@ impl Section {
         Section::Branches,
         Section::Privacy,
         Section::Account,
+        Section::Keychain,
         Section::Connections,
         Section::GitHub,
         Section::Linear,
@@ -114,6 +116,7 @@ impl Section {
             Section::Branches => Text::Key("settings-section-branches"),
             Section::Privacy => Text::Key("settings-section-privacy"),
             Section::Account => Text::Key("settings-section-account"),
+            Section::Keychain => Text::Key("settings-section-keychain"),
             Section::Connections => Text::Key("settings-section-connections"),
             // l10n: the products' names stay as they are.
             Section::GitHub => Plain("GitHub"),
@@ -142,6 +145,7 @@ impl Section {
             Section::Branches => "git-branch",
             Section::Privacy => "shield-alert",
             Section::Account => "user",
+            Section::Keychain => "square-lock02",
             Section::Connections => "link01",
             Section::GitHub => "github",
             Section::Linear => "linear",
@@ -167,6 +171,7 @@ impl Section {
             Section::Branches => t!("settings-section-branches-description"),
             Section::Privacy => t!("settings-section-privacy-description"),
             Section::Account => t!("settings-section-account-description"),
+            Section::Keychain => t!("settings-section-keychain-description"),
             Section::Connections => t!("settings-section-connections-description"),
             Section::GitHub => t!("settings-section-github-description"),
             Section::Linear => t!("settings-section-linear-description"),
@@ -191,6 +196,7 @@ impl Section {
     pub fn keywords(self) -> Option<Text> {
         Some(match self {
             Section::Account => Text::Key("settings-section-account-keywords"),
+            Section::Keychain => Text::Key("settings-section-keychain-keywords"),
             Section::Connections => Text::Key("settings-section-connections-keywords"),
             Section::GitHub => Text::Key("settings-section-github-keywords"),
             Section::Linear => Text::Key("settings-section-linear-keywords"),

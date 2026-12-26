@@ -17,6 +17,8 @@
 mod contents;
 mod crypto;
 mod home;
+mod known;
+pub mod pretend;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -26,6 +28,7 @@ use serde::{Deserialize, Serialize};
 pub use contents::{Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Refused};
 pub use crypto::{RecoveryCode, new_id};
 pub use home::{Computer, Mine};
+pub use known::{ANTHROPIC, Known, OPENAI, known, plan_sign_in};
 
 use crate::cloud;
 use crate::secret::Secret;
@@ -89,6 +92,42 @@ pub trait Home {
     /// The last answer, still sealed, for when the server cannot be reached.
     fn cached(&self) -> Option<Answer>;
     fn cache(&self, answer: &Answer);
+}
+
+impl<T: Service + ?Sized> Service for Box<T> {
+    fn read(&self) -> Result<Answer, cloud::Error> {
+        (**self).read()
+    }
+    fn save(&self, save: &Save) -> Result<bool, cloud::Error> {
+        (**self).save(save)
+    }
+    fn delete(&self) -> Result<(), cloud::Error> {
+        (**self).delete()
+    }
+    fn join(&self, sig_pub: &str, enc_pub: &str, name: &str) -> Result<(), cloud::Error> {
+        (**self).join(sig_pub, enc_pub, name)
+    }
+    fn withdraw(&self, id: &str) -> Result<(), cloud::Error> {
+        (**self).withdraw(id)
+    }
+}
+
+impl<T: Home + ?Sized> Home for Box<T> {
+    fn load(&self) -> Result<Option<Local>, String> {
+        (**self).load()
+    }
+    fn keep(&self, local: &Local) -> Result<(), String> {
+        (**self).keep(local)
+    }
+    fn forget(&self) {
+        (**self).forget()
+    }
+    fn cached(&self) -> Option<Answer> {
+        (**self).cached()
+    }
+    fn cache(&self, answer: &Answer) {
+        (**self).cache(answer)
+    }
 }
 
 /// What a device keeps in its keyring.
@@ -230,6 +269,16 @@ pub struct Keychain<S, H> {
     account: u64,
     service: S,
     home: H,
+}
+
+/// A keychain over any server and keyring, for an app that also runs on
+/// [`pretend`] ones.
+pub type AnyKeychain = Keychain<Box<dyn Service + Send>, Box<dyn Home + Send>>;
+
+impl<S: Service + Send + 'static, H: Home + Send + 'static> Keychain<S, H> {
+    pub fn boxed(self) -> AnyKeychain {
+        Keychain::new(self.account, Box::new(self.service), Box::new(self.home))
+    }
 }
 
 /// An opened keychain, with what is needed to save it again.
@@ -704,134 +753,11 @@ fn listed(answer: &Answer, me: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::rc::Rc;
+    use std::sync::Arc;
 
     use super::contents::tests::draft;
+    use super::pretend::{ACCOUNT, Drawer, Line, Server};
     use super::*;
-
-    const ACCOUNT: u64 = 42;
-
-    /// The Worker's side, as `cloud/src/keychain.ts` does it.
-    #[derive(Default)]
-    struct Server {
-        kept: Option<Sealed>,
-        devices: Vec<Row>,
-        down: bool,
-        /// Runs before the next save: another device that is faster.
-        first: Option<Box<dyn FnOnce()>>,
-    }
-
-    #[derive(Clone, Default)]
-    struct Line(Rc<RefCell<Server>>);
-
-    impl Service for Line {
-        fn read(&self) -> Result<Answer, cloud::Error> {
-            let s = self.0.borrow();
-            if s.down {
-                return Err(cloud::Error::Unreachable("down".into()));
-            }
-            Ok(Answer {
-                account_id: ACCOUNT,
-                keychain: s.kept.clone(),
-                devices: s.devices.clone(),
-            })
-        }
-
-        fn save(&self, save: &Save) -> Result<bool, cloud::Error> {
-            let first = self.0.borrow_mut().first.take();
-            if let Some(first) = first {
-                first();
-            }
-            let s = &mut *self.0.borrow_mut();
-            let (revision, generation) = match &s.kept {
-                Some(k) => (k.revision, k.generation),
-                None => (0, 0),
-            };
-            let renewed = save.generation == generation + 1;
-            assert_eq!(renewed, save.recovery.is_some());
-            if save.revision != revision + 1 || !(renewed || save.generation == generation) {
-                return Ok(false);
-            }
-            let had = s.kept.take().map(|k| k.recovery);
-            s.kept = Some(Sealed {
-                revision: save.revision,
-                generation: save.generation,
-                sealed: save.sealed.clone(),
-                recovery: save.recovery.clone().or(had).unwrap(),
-            });
-            if renewed {
-                s.devices
-                    .retain(|d| d.envelope.is_none() || save.envelopes.contains_key(&d.id));
-            }
-            for d in &mut s.devices {
-                if (renewed || d.envelope.is_none())
-                    && let Some(e) = save.envelopes.get(&d.id)
-                {
-                    d.envelope = Some(e.clone());
-                }
-            }
-            Ok(true)
-        }
-
-        fn delete(&self) -> Result<(), cloud::Error> {
-            *self.0.borrow_mut() = Server::default();
-            Ok(())
-        }
-
-        fn join(&self, sig_pub: &str, enc_pub: &str, name: &str) -> Result<(), cloud::Error> {
-            use base64::Engine as _;
-            use sha2::Digest as _;
-            let raw = |t: &str| {
-                base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(t)
-                    .unwrap()
-            };
-            let digest = sha2::Sha256::digest([raw(sig_pub), raw(enc_pub)].concat());
-            let id = crypto::hex(&digest[..16]);
-            let s = &mut *self.0.borrow_mut();
-            if !s.devices.iter().any(|d| d.id == id) {
-                s.devices.push(Row {
-                    id,
-                    sig_pub: sig_pub.into(),
-                    enc_pub: enc_pub.into(),
-                    name: name.into(),
-                    envelope: None,
-                });
-            }
-            Ok(())
-        }
-
-        fn withdraw(&self, id: &str) -> Result<(), cloud::Error> {
-            let gone = |d: &Row| d.id == id && d.envelope.is_none();
-            self.0.borrow_mut().devices.retain(|d| !gone(d));
-            Ok(())
-        }
-    }
-
-    #[derive(Clone, Default)]
-    struct Drawer(Rc<RefCell<(Option<Local>, Option<Answer>)>>);
-
-    impl Home for Drawer {
-        fn load(&self) -> Result<Option<Local>, String> {
-            // Through JSON, as the keyring keeps it.
-            let text = serde_json::to_string(&self.0.borrow().0).unwrap();
-            Ok(serde_json::from_str(&text).unwrap())
-        }
-        fn keep(&self, local: &Local) -> Result<(), String> {
-            self.0.borrow_mut().0 = Some(local.clone());
-            Ok(())
-        }
-        fn forget(&self) {
-            *self.0.borrow_mut() = Default::default();
-        }
-        fn cached(&self) -> Option<Answer> {
-            self.0.borrow().1.clone()
-        }
-        fn cache(&self, answer: &Answer) {
-            self.0.borrow_mut().1 = Some(answer.clone());
-        }
-    }
 
     type Test = Keychain<Line, Drawer>;
 
@@ -934,19 +860,19 @@ mod tests {
         let fake = Line::default();
         let thief = device(&fake);
         thief.make("Mac").unwrap();
-        thief.service.0.borrow_mut().devices.push(Row {
+        thief.service.0.lock().unwrap().devices.push(Row {
             envelope: None,
-            ..line.0.borrow().devices[1].clone()
+            ..line.0.lock().unwrap().devices[1].clone()
         });
         thief.approve(&open(&thief).waiting[0].id).unwrap();
-        let theirs = fake.0.take();
-        let ours = line.0.replace(theirs);
+        let theirs = std::mem::take(&mut *fake.0.lock().unwrap());
+        let ours = std::mem::replace(&mut *line.0.lock().unwrap(), theirs);
         assert_ne!(numbers(&phone), honest);
         assert_eq!(phone.numbers_match(&honest), Err(Problem::Busy));
         // Compared against the real one, the fake's envelope stays shut.
-        let lie = line.0.replace(ours);
+        let lie = std::mem::replace(&mut *line.0.lock().unwrap(), ours);
         phone.numbers_match(&honest).unwrap();
-        *line.0.borrow_mut() = lie;
+        *line.0.lock().unwrap() = lie;
         assert!(matches!(outside(&phone), Outside::Waiting { .. }));
     }
 
@@ -958,7 +884,7 @@ mod tests {
         phone.ask_to_join("Phone").unwrap();
         let id = open(&mac).waiting[0].id.clone();
         let thief = Device::generate();
-        line.0.borrow_mut().devices[1].enc_pub = thief.public().enc_pub.clone();
+        line.0.lock().unwrap().devices[1].enc_pub = thief.public().enc_pub.clone();
         assert_eq!(mac.approve(&id), Err(Problem::Unreadable));
         mac.decline(&id).unwrap();
         assert_eq!(mac.approve(&id), Err(Problem::NotAsking));
@@ -970,7 +896,7 @@ mod tests {
         let (mac, phone) = (device(&line), device(&line));
         mac.make("Mac").unwrap();
         let_in(&mac, &phone, "Phone");
-        let faster = Rc::new(phone);
+        let faster = Arc::new(phone);
         let saves = faster.clone();
         // `change` holds the lock, which the other device would not share.
         let quick = move || {
@@ -981,7 +907,7 @@ mod tests {
                 .unwrap();
             assert!(saves.put(opened, &[]).unwrap());
         };
-        line.0.borrow_mut().first = Some(Box::new(quick));
+        line.0.lock().unwrap().first = Some(Box::new(quick));
         add(&mac, "mine");
         assert_eq!(names(&mac), ["theirs", "mine"]);
         assert_eq!(names(&faster), ["theirs", "mine"]);
@@ -999,7 +925,7 @@ mod tests {
         add(&mac, "after");
         assert_eq!(outside(&lost), Outside::Removed);
         // Even with the new sealed copy, its key opens nothing.
-        let kept = line.0.borrow().kept.clone().unwrap();
+        let kept = line.0.lock().unwrap().kept.clone().unwrap();
         let pin = lost.local().unwrap().unwrap().pin.unwrap();
         let of = Of {
             account: ACCOUNT,
@@ -1008,7 +934,11 @@ mod tests {
         };
         assert!(crypto::open(of, kept.revision, &pin.key().unwrap(), &kept.sealed).is_err());
         assert_eq!(new.recover(&old_code, "New"), Err(Problem::WrongCode));
-        assert_eq!(line.0.borrow().devices.len(), 1, "no request was left");
+        assert_eq!(
+            line.0.lock().unwrap().devices.len(),
+            1,
+            "no request was left"
+        );
         new.recover(&code, "New").unwrap();
         assert_eq!(names(&new), ["after"]);
         assert_eq!(names(&mac), ["after"]);
@@ -1032,16 +962,19 @@ mod tests {
         let line = Line::default();
         let mac = device(&line);
         mac.make("Mac").unwrap();
-        let before = line.0.borrow().kept.clone();
+        let before = line.0.lock().unwrap().kept.clone();
         add(&mac, "a");
-        let devices = line.0.borrow().devices.clone();
-        let after = line.0.replace(Server {
-            kept: before,
-            devices,
-            ..Server::default()
-        });
+        let devices = line.0.lock().unwrap().devices.clone();
+        let after = std::mem::replace(
+            &mut *line.0.lock().unwrap(),
+            Server {
+                kept: before,
+                devices,
+                ..Server::default()
+            },
+        );
         assert_eq!(mac.state().unwrap_err(), Problem::Older);
-        *line.0.borrow_mut() = after;
+        *line.0.lock().unwrap() = after;
         open(&mac);
 
         // The server deletes it and has a device of its own make another, for
@@ -1082,7 +1015,7 @@ mod tests {
         mac.make("Mac").unwrap();
         add(&mac, "a");
         assert!(!open(&mac).offline);
-        line.0.borrow_mut().down = true;
+        line.0.lock().unwrap().down = true;
         let last = open(&mac);
         assert!(last.offline);
         assert_eq!(last.contents.secrets.len(), 1);
@@ -1098,7 +1031,7 @@ mod tests {
         let line = Line::default();
         let mac = device(&line);
         mac.make("Mac").unwrap();
-        mac.home.0.borrow_mut().0.as_mut().unwrap().pin = None;
+        mac.home.0.lock().unwrap().0.as_mut().unwrap().pin = None;
         open(&mac);
         assert!(mac.local().unwrap().unwrap().pin.is_some());
     }

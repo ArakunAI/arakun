@@ -2,9 +2,9 @@
 use arakun_core::{
     accept, account, agent, artifact, assets, browser, caret, cli, clone_source, cloud, connection,
     durable, env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight, housekeep,
-    image_viewer, input, island, l10n, logos, mascot, password_manager, paths, phone, platform,
-    poll, private_socket, redact, schedule, secret, secret_store, secrets, server, settings,
-    signals, terminal, theme, ui, vcs, widget, zoom,
+    image_viewer, input, island, keychain, l10n, logos, mascot, password_manager, paths, phone,
+    platform, poll, private_socket, redact, schedule, secret, secret_store, secrets, server,
+    settings, signals, terminal, theme, ui, vcs, widget, zoom,
 };
 // Interface text in the reader's language (core/src/l10n.rs).
 use arakun_core::t;
@@ -76,6 +76,7 @@ mod idle;
 mod install_source;
 mod island_host;
 mod issue_link;
+mod keychain_store;
 mod keymap;
 #[cfg(test)]
 mod l10n_lint;

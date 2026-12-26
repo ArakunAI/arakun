@@ -578,6 +578,7 @@ the README. Use these:
 | **item** | one MCP server, plugin, skill or widget, the four kinds the Marketplace holds | extension, tool (a tool is what an MCP server gives an agent) |
 | **Set for** | who gets an item: everyone in the project, or just you | scope, on its own |
 | **place** | where your agents run: this computer, a Computer, Cloud | target, host |
+| **keychain** | the secrets an account keeps for its agents, in Settings › Keychain | vault. The system's own store is the keyring, except on a Mac and an iPhone, where it is "the Keychain on macOS" or "iOS". |
 | **Tabs** | Arakun's own optional tabs, turned on in Settings › Tabs | extensions |
 
 Stored names stay as they are (`palettes.json`, `extensions.json`, `arakun notices`,

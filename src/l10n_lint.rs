@@ -28,6 +28,10 @@ const EXEMPT: &[&str] = &[
     "src/words_lint.rs",
     // What a session's focus tells the agent; the interface's names are in en.arb.
     "core/src/agent/focus.rs",
+    // Names a key starts with in the keychain, which devices in more than one
+    // language share, and the made-up keychain of a test Arakun.
+    "core/src/keychain/known.rs",
+    "src/keychain_store/fixture.rs",
     // The command line, which stays English.
     "core/src/cli.rs",
     "src/control.rs",

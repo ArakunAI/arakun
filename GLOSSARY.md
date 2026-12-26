@@ -120,6 +120,21 @@ A new **cloud environment** made from a **checkpoint** of another. A session can
 forked too; that is a new session, not a new cloud environment.
 _Avoid_: clone, duplicate
 
+**Keychain**:
+The secrets an account keeps for its agents, encrypted so that only its **approved
+devices** and its **recovery code** open it. The system's own store is the keyring.
+_Avoid_: vault, wallet, password manager
+
+**Approved device**:
+A computer or phone that can open the **keychain**. Another approved device let it in
+after a person compared the numbers on both, or the **recovery code** did.
+_Avoid_: trusted device, linked device
+
+**Recovery code**:
+The code that opens the **keychain** when every **approved device** is lost. It is shown
+once.
+_Avoid_: master password, backup key
+
 **Action**:
 One thing a person can do in the window, such as splitting the tab area or closing a
 tab, declared once with a stable name. A shortcut, the palette, a button or

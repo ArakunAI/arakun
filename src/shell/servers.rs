@@ -1200,6 +1200,19 @@ impl Shell {
         self.servers_connect_with(false, window, cx)
     }
 
+    /// Asks for the account's cloud environments before the Computers tab was
+    /// opened, for Settings › Keychain to name them. A server without
+    /// encryption still waits for the tab.
+    pub(super) fn servers_name_cloud(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.teams.read(cx).session().is_none() {
+            return;
+        }
+        if self.servers.is_none() {
+            self.servers_connect_with(true, window, cx);
+        }
+        self.servers_ask_cloud(window, cx);
+    }
+
     /// With `startup`, only the servers whose link is encrypted.
     fn servers_connect_with(&mut self, startup: bool, window: &mut Window, cx: &mut Context<Self>) {
         let session = self.servers_dial_session(cx);

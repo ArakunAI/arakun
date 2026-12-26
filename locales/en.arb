@@ -7759,6 +7759,10 @@
   "@settings-secrets-remove": {
     "description": "Settings › Project › Saved secrets: the button that removes a saved secret."
   },
+  "settings-secrets-move": "Move to keychain",
+  "@settings-secrets-move": {
+    "description": "Settings › Project › Saved secrets: the button that moves a secret from this project to the account's keychain, for every project and cloud environment."
+  },
   "settings-secrets-from-manager": "From the password manager: {reference}",
   "@settings-secrets-from-manager": {
     "description": "Settings › Project › Saved secrets: under a secret's name, where its value is read from. $reference is a password manager reference, such as op://vault/item/field."
@@ -8510,6 +8514,18 @@
   "settings-section-account-keywords": "github sign in sign out login logout teams pilot device code",
   "@settings-section-account-keywords": {
     "description": "Settings search: words that find the Account section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-section-keychain": "Keychain",
+  "@settings-section-keychain": {
+    "description": "Settings: the name of a section in the list on the left, and the heading of its page. It holds secrets such as API keys."
+  },
+  "settings-section-keychain-description": "Secrets your agents can use, on your computers and in cloud environments.",
+  "@settings-section-keychain-description": {
+    "description": "Settings › Keychain: the line under the heading of the section."
+  },
+  "settings-section-keychain-keywords": "secret secrets api key token password credentials vault recovery code approved devices encrypted cloud environment",
+  "@settings-section-keychain-keywords": {
+    "description": "Settings search: words that find the Keychain section as a whole. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "settings-section-connections": "Connections",
   "@settings-section-connections": {
@@ -21703,6 +21719,454 @@
   "keychain-itself": "Remove this device from another approved device.",
   "@keychain-itself": {
     "description": "Settings › Keychain: an error when a person tries to remove the device they are on."
+  },
+  "keychain-search": "Search secrets",
+  "@keychain-search": {
+    "description": "Settings › Keychain: the placeholder of the search field, shown from ten secrets on."
+  },
+  "keychain-name-example": "Stripe test key",
+  "@keychain-name-example": {
+    "description": "Settings › Keychain › Add a secret: an example in the empty Name field. Stripe is a company."
+  },
+  "keychain-value-placeholder": "Paste the key or token",
+  "@keychain-value-placeholder": {
+    "description": "Settings › Keychain › Add a secret: the placeholder of the Value field."
+  },
+  "keychain-code-placeholder": "Eight groups of four",
+  "@keychain-code-placeholder": {
+    "description": "Settings › Keychain › Use the recovery code: the placeholder of the field. The code is eight groups of four letters and digits."
+  },
+  "keychain-works-every-and-computers": "every cloud environment and your computers",
+  "@keychain-works-every-and-computers": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line."
+  },
+  "keychain-works-every": "every cloud environment",
+  "@keychain-works-every": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line."
+  },
+  "keychain-works-some-and-computers": "{names} and your computers",
+  "@keychain-works-some-and-computers": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. {names} is one or more cloud environments' names with commas."
+  },
+  "keychain-works-computers": "your computers only",
+  "@keychain-works-computers": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot. Lower case: it does not start the line."
+  },
+  "keychain-works-nowhere": "nowhere",
+  "@keychain-works-nowhere": {
+    "description": "Settings › Keychain: where a secret works, after its hosts and a dot, when every place is off."
+  },
+  "keychain-works-unknown": "a cloud environment",
+  "@keychain-works-unknown": {
+    "description": "Settings › Keychain: fills in for the name of a cloud environment that is not on the account's list now."
+  },
+  "keychain-secret-hint": "{hosts} · {place}",
+  "@keychain-secret-hint": {
+    "description": "Settings › Keychain: the line under a secret's name. {hosts} are names such as api.stripe.com, {place} says where it works."
+  },
+  "keychain-reading": "Reading your keychain",
+  "@keychain-reading": {
+    "description": "Settings › Keychain: next to a spinner while it is read from the account."
+  },
+  "keychain-read-failed": "Could not read your keychain",
+  "@keychain-read-failed": {
+    "description": "Settings › Keychain: the title of an error. The reason is on the line under it."
+  },
+  "keychain-try-again": "Try again",
+  "@keychain-try-again": {
+    "description": "Settings › Keychain: the button that reads the keychain once more after an error."
+  },
+  "keychain-signed-out": "Sign in to use a keychain",
+  "@keychain-signed-out": {
+    "description": "Settings › Keychain: the title when nobody is signed in to an Arakun account."
+  },
+  "keychain-signed-out-hint": "The keychain belongs to your Arakun account. A project's saved secrets work without one.",
+  "@keychain-signed-out-hint": {
+    "description": "Settings › Keychain: under the title when nobody is signed in. Saved secrets is a card in Settings › Project."
+  },
+  "keychain-sign-in": "Sign in",
+  "@keychain-sign-in": {
+    "description": "Settings › Keychain: the button that opens the Arakun account's sign-in."
+  },
+  "keychain-none": "No keychain yet",
+  "@keychain-none": {
+    "description": "Settings › Keychain: the title when the account has none."
+  },
+  "keychain-none-hint": "Save an API key once. Your agents can use it on your computers and in cloud environments.",
+  "@keychain-none-hint": {
+    "description": "Settings › Keychain: what a keychain is for, when the account has none."
+  },
+  "keychain-none-sealed": "It is encrypted on this computer before it leaves.",
+  "@keychain-none-sealed": {
+    "description": "Settings › Keychain: a second line when the account has no keychain. It is the keychain."
+  },
+  "keychain-deleted": "Another device deleted your keychain. You can make a new one.",
+  "@keychain-deleted": {
+    "description": "Settings › Keychain: when the account had a keychain that this computer used and another device deleted it."
+  },
+  "keychain-make": "Make a keychain",
+  "@keychain-make": {
+    "description": "Settings › Keychain: the button that makes the account's keychain."
+  },
+  "keychain-making": "Making it…",
+  "@keychain-making": {
+    "description": "Settings › Keychain: the same button while the keychain is made."
+  },
+  "keychain-outside": "This computer cannot open your keychain",
+  "@keychain-outside": {
+    "description": "Settings › Keychain: the title on a computer that is not an approved device."
+  },
+  "keychain-outside-new": "Your account has a keychain. Ask a device that can open it, or use the recovery code.",
+  "@keychain-outside-new": {
+    "description": "Settings › Keychain: under the title on a computer that never joined the keychain."
+  },
+  "keychain-outside-removed": "Another device removed this one. Ask to join again, or use the recovery code.",
+  "@keychain-outside-removed": {
+    "description": "Settings › Keychain: under the title on a computer that was removed from the keychain's devices."
+  },
+  "keychain-outside-replaced": "Your keychain was deleted and made again. Ask a device that can open the new one, or use its recovery code.",
+  "@keychain-outside-replaced": {
+    "description": "Settings › Keychain: under the title on a computer that had opened an earlier keychain."
+  },
+  "keychain-outside-unknown": "Your keychain has a new key from a device this computer does not know. Ask to join again, or use the recovery code.",
+  "@keychain-outside-unknown": {
+    "description": "Settings › Keychain: under the title on a computer that missed several changes to the approved devices."
+  },
+  "keychain-ask": "Ask to join",
+  "@keychain-ask": {
+    "description": "Settings › Keychain: the button with which this computer asks the approved devices to let it in."
+  },
+  "keychain-use-code": "Use the recovery code",
+  "@keychain-use-code": {
+    "description": "Settings › Keychain: the button, and the title of the page it opens, to open the keychain with the recovery code."
+  },
+  "keychain-waiting-title": "Approve this computer",
+  "@keychain-waiting-title": {
+    "description": "Settings › Keychain: the title on a computer that asked to join, above six numbers."
+  },
+  "keychain-waiting": "On a device that can open your keychain, go to Settings › Keychain. Check that it shows these numbers.",
+  "@keychain-waiting": {
+    "description": "Settings › Keychain: under the title on a computer that asked to join. Settings › Keychain is the page's place in the app."
+  },
+  "keychain-waiting-differ": "Say that they match on both devices. If they differ, someone may be trying to read your keychain.",
+  "@keychain-waiting-differ": {
+    "description": "Settings › Keychain: a second line above the six numbers on a computer that asked to join."
+  },
+  "keychain-waiting-matched": "Now approve this computer on the other device. The keychain then opens here by itself.",
+  "@keychain-waiting-matched": {
+    "description": "Settings › Keychain: on a computer that asked to join, after the person said that the numbers match."
+  },
+  "keychain-match": "They match",
+  "@keychain-match": {
+    "description": "Settings › Keychain: the button that says that both devices show the same six numbers. On the approved device it also lets the other one in."
+  },
+  "keychain-lost": "No approved device and no code",
+  "@keychain-lost": {
+    "description": "Settings › Keychain: the title of a row on a computer that cannot open the keychain, for a person who lost every way in."
+  },
+  "keychain-lost-hint": "Then nobody can open it, Arakun included. Delete it to make a new one.",
+  "@keychain-lost-hint": {
+    "description": "Settings › Keychain: the hint of the row for a person who lost every way in."
+  },
+  "keychain-offline": "No connection",
+  "@keychain-offline": {
+    "description": "Settings › Keychain: the title of a row at the top while the account's server cannot be reached."
+  },
+  "keychain-offline-hint": "This is the last copy on this computer. You can change it once the connection is back.",
+  "@keychain-offline-hint": {
+    "description": "Settings › Keychain: under No connection."
+  },
+  "keychain-asking": "Asks to join",
+  "@keychain-asking": {
+    "description": "Settings › Keychain: the caption above the devices that wait to be let in."
+  },
+  "keychain-asks": "Compare the numbers on both devices before you let it in.",
+  "@keychain-asks": {
+    "description": "Settings › Keychain: under the name of a device that asks to join."
+  },
+  "keychain-compare": "Compare",
+  "@keychain-compare": {
+    "description": "Settings › Keychain: the button that shows the six numbers of a device that asks to join."
+  },
+  "keychain-compare-title": "Let {name} in?",
+  "@keychain-compare-title": {
+    "description": "Settings › Keychain › Compare: the title. {name} is a device's name."
+  },
+  "keychain-compare-hint": "Check that {name} shows the same numbers. It can then read every secret in your keychain.",
+  "@keychain-compare-hint": {
+    "description": "Settings › Keychain › Compare: under the title. {name} is a device's name."
+  },
+  "keychain-compare-differ": "If they differ, decline. Someone may be trying to read your keychain.",
+  "@keychain-compare-differ": {
+    "description": "Settings › Keychain › Compare: a second line above the six numbers. Decline is a button."
+  },
+  "keychain-decline": "Decline",
+  "@keychain-decline": {
+    "description": "Settings › Keychain › Compare: the button that turns down a device that asks to join."
+  },
+  "keychain-secrets": "Secrets",
+  "@keychain-secrets": {
+    "description": "Settings › Keychain: the caption above the list of secrets."
+  },
+  "keychain-empty": "No secrets yet",
+  "@keychain-empty": {
+    "description": "Settings › Keychain: the row when the keychain has no secret."
+  },
+  "keychain-empty-hint": "Add an API key or a token your agents need.",
+  "@keychain-empty-hint": {
+    "description": "Settings › Keychain: under No secrets yet."
+  },
+  "keychain-no-match": "No secret matches “{query}”",
+  "@keychain-no-match": {
+    "description": "Settings › Keychain: the row when a search finds nothing. {query} is what the person typed."
+  },
+  "keychain-edit": "Edit",
+  "@keychain-edit": {
+    "description": "Settings › Keychain: the button that opens a secret to change it."
+  },
+  "keychain-edit-named": "Edit {name}",
+  "@keychain-edit-named": {
+    "description": "Settings › Keychain: the Edit button as a screen reader says it. {name} is the secret's name."
+  },
+  "keychain-add": "Add a secret",
+  "@keychain-add": {
+    "description": "Settings › Keychain: the button that opens the form for a new secret."
+  },
+  "keychain-devices": "Approved devices",
+  "@keychain-devices": {
+    "description": "Settings › Keychain: the caption above the devices that can open the keychain."
+  },
+  "keychain-this-device": "This computer",
+  "@keychain-this-device": {
+    "description": "Settings › Keychain: under the name of the device the person is on."
+  },
+  "keychain-approved": "Approved {date}",
+  "@keychain-approved": {
+    "description": "Settings › Keychain: under a device's name. {date} is a short date such as Dec 12."
+  },
+  "keychain-remove": "Remove",
+  "@keychain-remove": {
+    "description": "Settings › Keychain: the button that removes an approved device, on its row and again to confirm."
+  },
+  "keychain-remove-named": "Remove {name}",
+  "@keychain-remove-named": {
+    "description": "Settings › Keychain: the Remove button as a screen reader says it. {name} is a device's name."
+  },
+  "keychain-remove-title": "Remove {name}?",
+  "@keychain-remove-title": {
+    "description": "Settings › Keychain › Remove: the title. {name} is a device's name."
+  },
+  "keychain-remove-hint": "It can no longer open your keychain. It could read your secrets until now, so replace the ones that matter at their services.",
+  "@keychain-remove-hint": {
+    "description": "Settings › Keychain › Remove: what happens to the device."
+  },
+  "keychain-remove-code": "You also get a new recovery code. The old one stops working.",
+  "@keychain-remove-code": {
+    "description": "Settings › Keychain › Remove: a second line."
+  },
+  "keychain-recovery": "Recovery",
+  "@keychain-recovery": {
+    "description": "Settings › Keychain: the caption above the rows for the recovery code and for deleting the keychain."
+  },
+  "keychain-code": "Recovery code",
+  "@keychain-code": {
+    "description": "Settings › Keychain: the title of a row."
+  },
+  "keychain-code-hint": "The only way back if you lose every device.",
+  "@keychain-code-hint": {
+    "description": "Settings › Keychain: under Recovery code."
+  },
+  "keychain-code-made": "Made {date}. The only way back if you lose every device.",
+  "@keychain-code-made": {
+    "description": "Settings › Keychain: under Recovery code. {date} is a short date such as Dec 12."
+  },
+  "keychain-new-code": "Make a new code",
+  "@keychain-new-code": {
+    "description": "Settings › Keychain: the button that makes a new recovery code, on its row and again to confirm."
+  },
+  "keychain-new-code-title": "Make a new recovery code?",
+  "@keychain-new-code-title": {
+    "description": "Settings › Keychain › Make a new code: the title."
+  },
+  "keychain-new-code-hint": "The old code stops working. Your devices keep theirs: nothing changes for them.",
+  "@keychain-new-code-hint": {
+    "description": "Settings › Keychain › Make a new code: what happens."
+  },
+  "keychain-code-title": "Save your recovery code",
+  "@keychain-code-title": {
+    "description": "Settings › Keychain: the title of the page that shows a new recovery code once."
+  },
+  "keychain-code-why": "If you lose every approved device, only this code opens your keychain. Arakun cannot reset it, and shows it only now.",
+  "@keychain-code-why": {
+    "description": "Settings › Keychain: above the new recovery code."
+  },
+  "keychain-code-removed": "{name} can no longer open your keychain. This code replaces the old one.",
+  "@keychain-code-removed": {
+    "description": "Settings › Keychain: above the new recovery code after a device was removed. {name} is that device's name."
+  },
+  "keychain-code-copy": "Copy",
+  "@keychain-code-copy": {
+    "description": "Settings › Keychain: the button that copies the recovery code."
+  },
+  "keychain-code-copied": "Copied. Paste it somewhere safe, such as a password manager.",
+  "@keychain-code-copied": {
+    "description": "Settings › Keychain: the note after the recovery code was copied."
+  },
+  "keychain-code-save": "Save as a file…",
+  "@keychain-code-save": {
+    "description": "Settings › Keychain: the button that saves the recovery code in a file. It opens a dialog to choose where."
+  },
+  "keychain-code-file": "The recovery code of your Arakun keychain. It opens the keychain when every approved device is lost.",
+  "@keychain-code-file": {
+    "description": "The first line of the file the recovery code is saved in."
+  },
+  "keychain-code-not-saved": "Could not save the file: {error}",
+  "@keychain-code-not-saved": {
+    "description": "Settings › Keychain: an error when the recovery code could not be written to a file. {error} is the system's message."
+  },
+  "keychain-code-tick": "I wrote it down",
+  "@keychain-code-tick": {
+    "description": "Settings › Keychain: a check box under the recovery code. Done works once it is on."
+  },
+  "keychain-code-done": "Done",
+  "@keychain-code-done": {
+    "description": "Settings › Keychain: the button that leaves the page with the recovery code."
+  },
+  "keychain-recover-hint": "Type or paste the newest code. This computer then becomes an approved device.",
+  "@keychain-recover-hint": {
+    "description": "Settings › Keychain › Use the recovery code: above the field."
+  },
+  "keychain-recover": "Open the keychain",
+  "@keychain-recover": {
+    "description": "Settings › Keychain › Use the recovery code: the button that opens it with the code typed."
+  },
+  "keychain-form-add": "Add a secret",
+  "@keychain-form-add": {
+    "description": "Settings › Keychain › Add a secret: the title of the form."
+  },
+  "keychain-form-edit": "Edit {name}",
+  "@keychain-form-edit": {
+    "description": "Settings › Keychain › Edit: the title of the form. {name} is the secret's name."
+  },
+  "keychain-form-move": "Move {name} to your keychain",
+  "@keychain-form-move": {
+    "description": "Settings › Project › Move to keychain: the title of the form. {name} is the project secret's name."
+  },
+  "keychain-name": "Name",
+  "@keychain-name": {
+    "description": "Settings › Keychain › Add a secret: the label of a field."
+  },
+  "keychain-value": "Value",
+  "@keychain-value": {
+    "description": "Settings › Keychain › Add a secret: the label of the field for the key or token."
+  },
+  "keychain-value-hint": "Known keys, such as Anthropic's and Stripe's, fill in the rest.",
+  "@keychain-value-hint": {
+    "description": "Settings › Keychain › Add a secret: under the Value field."
+  },
+  "keychain-value-keep": "Leave it empty to keep the value it has. Arakun never shows it again.",
+  "@keychain-value-keep": {
+    "description": "Settings › Keychain › Edit: under the Value field."
+  },
+  "keychain-move-unread": "Could not read its value on this computer. Paste it here.",
+  "@keychain-move-unread": {
+    "description": "Settings › Keychain, moving a project's saved secret here: an error when its value is not in this computer's keyring."
+  },
+  "keychain-hosts": "Works at these hosts",
+  "@keychain-hosts": {
+    "description": "Settings › Keychain › Add a secret: the label of the field for the names of servers the secret may be sent to."
+  },
+  "keychain-hosts-hint": "Cloud environments send it nowhere else. Separate hosts with a comma. *.example.com covers every name under it.",
+  "@keychain-hosts-hint": {
+    "description": "Settings › Keychain › Add a secret: under the field for hosts. Keep *.example.com."
+  },
+  "keychain-variable-label": "Variable",
+  "@keychain-variable-label": {
+    "description": "Settings › Keychain › Add a secret: the label of the field for the environment variable's name."
+  },
+  "keychain-variable-hint": "Agents in cloud environments find it in this environment variable.",
+  "@keychain-variable-hint": {
+    "description": "Settings › Keychain › Add a secret: under the Variable field."
+  },
+  "keychain-places": "Where it works",
+  "@keychain-places": {
+    "description": "Settings › Keychain › Add a secret: the caption above the switches."
+  },
+  "keychain-place-computers": "Your computers",
+  "@keychain-place-computers": {
+    "description": "Settings › Keychain › Add a secret: a switch."
+  },
+  "keychain-place-computers-hint": "Agents ask once in each project. Commands there can read it.",
+  "@keychain-place-computers-hint": {
+    "description": "Settings › Keychain › Add a secret: under the switch Your computers. It is the secret."
+  },
+  "keychain-place-every": "Every cloud environment",
+  "@keychain-place-every": {
+    "description": "Settings › Keychain › Add a secret: a switch."
+  },
+  "keychain-place-every-hint": "Also the ones you make later. Agents there cannot read it.",
+  "@keychain-place-every-hint": {
+    "description": "Settings › Keychain › Add a secret: under the switch Every cloud environment. It is the secret."
+  },
+  "keychain-place-cloud": "Cloud environment",
+  "@keychain-place-cloud": {
+    "description": "Settings › Keychain › Add a secret: under a switch named after one cloud environment."
+  },
+  "keychain-few-permissions": "An agent can do anything this key allows at these hosts. Use one with few permissions.",
+  "@keychain-few-permissions": {
+    "description": "Settings › Keychain › Add a secret: above the buttons."
+  },
+  "keychain-save": "Save",
+  "@keychain-save": {
+    "description": "Settings › Keychain: the button that saves a secret."
+  },
+  "keychain-saving": "Saving…",
+  "@keychain-saving": {
+    "description": "Settings › Keychain: the same button while the secret is saved."
+  },
+  "keychain-cancel": "Cancel",
+  "@keychain-cancel": {
+    "description": "Settings › Keychain: the button that leaves a page without a change."
+  },
+  "keychain-clash": "Another device changed {name} at the same time. What you saved replaced it.",
+  "@keychain-clash": {
+    "description": "Settings › Keychain: the note after a save that wrote over another device's change. {name} is the secret's name."
+  },
+  "keychain-delete-secret": "Delete…",
+  "@keychain-delete-secret": {
+    "description": "Settings › Keychain › Edit: the button that deletes the secret. It asks first."
+  },
+  "keychain-delete-secret-title": "Delete {name}?",
+  "@keychain-delete-secret-title": {
+    "description": "Settings › Keychain: the question before a secret is deleted. {name} is its name."
+  },
+  "keychain-delete-secret-hint": "Agents can no longer use it, on any device. The key itself keeps working at its service.",
+  "@keychain-delete-secret-hint": {
+    "description": "Settings › Keychain: what deleting a secret does. The service is the one that issued the key, such as Stripe."
+  },
+  "keychain-delete-secret-yes": "Delete",
+  "@keychain-delete-secret-yes": {
+    "description": "Settings › Keychain: the button that deletes the secret after the question."
+  },
+  "keychain-delete": "Delete keychain",
+  "@keychain-delete": {
+    "description": "Settings › Keychain: the title of a row, and the button that deletes the keychain after a question."
+  },
+  "keychain-delete-open": "Delete…",
+  "@keychain-delete-open": {
+    "description": "Settings › Keychain: the button on the Delete keychain row. It asks first."
+  },
+  "keychain-delete-hint": "Every secret, for all your devices.",
+  "@keychain-delete-hint": {
+    "description": "Settings › Keychain: under the title Delete keychain."
+  },
+  "keychain-delete-title": "Delete your keychain?",
+  "@keychain-delete-title": {
+    "description": "Settings › Keychain: the question before the whole keychain is deleted."
+  },
+  "keychain-delete-all-hint": "Its secrets go from Arakun and from all your devices. Nobody can bring them back.",
+  "@keychain-delete-all-hint": {
+    "description": "Settings › Keychain: what deleting the keychain does."
   },
   "cloud-url-env-not-https": "{name} must start with https:// (http:// only for localhost).",
   "@cloud-url-env-not-https": {
