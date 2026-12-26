@@ -202,6 +202,30 @@ interface; in code it is the setup menu.
   `docs/design.md` "Composer" gains the chip and the panel; `docs/shortcuts.md` is
   regenerated if a key in `src/keymap.rs` changes (none is planned).
 
+## As built
+
+What changed while building, where this differs from the sections above:
+
+- **Focus and permissions** put their label and the pick's meaning on one line over
+  the track, not beside it: Claude Code has five levels, and they need the width.
+- **Level names** drop a trailing "permissions" or "mode" ("Bypass permissions" is
+  "Bypass"), since the row's label says it. Levels are a row each when their names
+  are estimated wider than the track, not by the four-level and 14-character rule.
+- **Focus** segments show names without icons, so all five fit. After the first
+  prompt the row is left out instead of dimmed.
+- **Fast and Reset** keep their row under Reasoning, and Set as default its own, as
+  in the menu before.
+- **The list** is as tall as the shown agent's models, up to seven rows, so the menu
+  changes height when the agents are paged. It does not ease: the height and the
+  chip's width snap. The chip's changed part still rises in.
+- **Another agent's models showing:** the permissions stay, dimmed and out of reach,
+  because they are the levels of the agent in use.
+- **The chip** folds in one step, from words to icons.
+- **Asked for after the first build:** Reasoning and Autonomy are sliders with a stop
+  per level (`ui::slider`), in place of the bars and of segments; Reasoning no longer
+  previews a level on hover. Every row has an icon and each focus shows its own, and
+  the panel is 380 px wide to hold them.
+
 ## Decided against
 
 - **B, three chips and one panel:** keeps three targets and the bar's folding, and is

@@ -2047,17 +2047,9 @@
   "@composer-stop": {
     "description": "Composer: the name and tooltip of the button that stops the agent's turn, shown while the agent works. Keep (Esc): it is the key."
   },
-  "composer-model-name": "Agent, model and reasoning: {value}",
-  "@composer-model-name": {
-    "description": "Composer: the screen reader name of the chip that picks the agent, its model and its reasoning effort. {value} is what is picked now, such as Opus 5.5 High."
-  },
-  "composer-focus-name": "Focus: {value}",
-  "@composer-focus-name": {
-    "description": "Composer: the screen reader name of the chip that picks what a new session is for. {value} is the focus picked now, such as Research."
-  },
-  "composer-permissions-name": "Permissions: {value}",
-  "@composer-permissions-name": {
-    "description": "Composer: the screen reader name of the permissions chip. {value} is the level picked now, such as Ask first."
+  "composer-setup-name": "Model, focus and permissions: {value}",
+  "@composer-setup-name": {
+    "description": "Composer: the screen reader name of the chip that opens the menu for the agent, its model, what the session is for and its permissions. {value} is what is picked now, such as Opus 5.5 High, Research, Accept edits."
   },
   "composer-prompt-deleted": "Deleted !{name}",
   "@composer-prompt-deleted": {
@@ -2295,17 +2287,13 @@
   "@composer-context-tip": {
     "description": "Composer: the tooltip of the context gauge, which opens where the context goes."
   },
-  "composer-model-tip": "Agent, model and reasoning",
-  "@composer-model-tip": {
-    "description": "Composer: the tooltip of the chip that picks the agent, its model and its reasoning effort."
+  "composer-setup-tip": "Model, focus and permissions · Shift+Tab to switch permissions",
+  "@composer-setup-tip": {
+    "description": "Composer: the tooltip of the chip that opens the menu for the agent, its model, what the session is for and its permissions. Keep Shift+Tab: it is the key."
   },
   "composer-seat-tip": "The Claude seat this session runs on, for its whole life",
   "@composer-seat-tip": {
     "description": "Composer: the tooltip of the seat chip: the Claude account the session uses until it ends."
-  },
-  "composer-permissions-tip": "Permissions · Shift+Tab to switch",
-  "@composer-permissions-tip": {
-    "description": "Composer: the tooltip of the permissions chip. Keep Shift+Tab: it is the key."
   },
   "composer-coach-title": "Where this session's context goes",
   "@composer-coach-title": {
@@ -16475,9 +16463,13 @@
   "@menu-rail-usage-open": {
     "description": "Sidebar › usage card menu: opens the Usage tab."
   },
-  "menu-focus-heading": "This session is for",
-  "@menu-focus-heading": {
-    "description": "Composer › focus menu: heading over what a new session can be for (code, talk, research, writing, planning)."
+  "menu-setup-focus": "Focus",
+  "@menu-setup-focus": {
+    "description": "Composer › setup menu: label of the row that picks what a new session is for (code, talk, research, writing, planning). What the picked one asks of the agent follows it on the same line."
+  },
+  "menu-setup-permissions": "Permissions",
+  "@menu-setup-permissions": {
+    "description": "Composer › setup menu: label of the row that picks what the agent may do without asking. What the picked level means follows it on the same line."
   },
   "focus-code": "Code",
   "@focus-code": {
@@ -16518,10 +16510,6 @@
   "focus-plan-hint": "Weigh options, write the steps",
   "@focus-plan-hint": {
     "description": "Composer › focus menu: what the Plan focus asks of the agent."
-  },
-  "composer-focus-tip": "What this session is for. The agent is told, and it can be picked until the first prompt.",
-  "@composer-focus-tip": {
-    "description": "Composer › focus chip: tooltip."
   },
   "menu-tree-sort-heading": "Order sessions by",
   "@menu-tree-sort-heading": {

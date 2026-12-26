@@ -4,10 +4,48 @@ use super::*;
 use crate::t;
 use crate::ui::Type;
 
-/// The model menu: one column, wide enough for seven agents in its strip.
-const MODEL_MENU_W: f32 = 340.;
-/// Claude offers some twenty models; past this the list scrolls.
-const MODEL_LIST_MAX_H: f32 = 280.;
+/// The setup menu: one column, wide enough for seven agents in its strip
+/// and for five focuses with their icons side by side.
+const SETUP_MENU_W: f32 = 380.;
+/// Claude offers some twenty models; past this many rows the list scrolls.
+const SETUP_LIST_ROWS: usize = 7;
+/// The room inside a track of the menu: the menu less its own padding, the
+/// section's and the track's.
+const SETUP_TRACK_W: f32 = SETUP_MENU_W - 28.;
+/// About how wide a letter of a segment's label is, to know whether a row of
+/// levels fits before it is drawn.
+const SEGMENT_LETTER_W: f32 = 6.5;
+
+/// The fills of the setup menu's segmented rows and of its strip of agents.
+#[derive(Default)]
+pub(super) struct SetupGlides {
+    focus: ui::SegmentGlide<crate::agent::Focus>,
+    mode: ui::SegmentGlide<String>,
+    autonomy: ui::SegmentGlide<String>,
+    agents: ui::SegmentGlide<AgentKind>,
+}
+
+impl SetupGlides {
+    fn level(&mut self, s: crate::agent::Setting) -> &mut ui::SegmentGlide<String> {
+        match s {
+            crate::agent::Setting::Autonomy => &mut self.autonomy,
+            _ => &mut self.mode,
+        }
+    }
+}
+
+/// How a setting's levels show in the setup menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Levels {
+    /// Side by side in one track; the picked one is at this index, which is
+    /// past the end when none is picked.
+    Segments(usize),
+    /// One row each, where the names are too many or too long for a track.
+    Rows,
+    /// Stops on a slider, for levels that run from less to more; the picked
+    /// one is at this index, if any is.
+    Slider(Option<usize>),
+}
 
 impl Shell {
     /// The environment menu, opened from `at` (see `env_menu_at`). `leaving`
@@ -168,12 +206,15 @@ impl Shell {
         self.menu_agent = None;
         self.menu_scroll.scroll_to_item(0);
         self.menu_cursor = None;
-        self.effort_hover = None;
+        self.focus_hover = None;
+        self.level_hover = None;
+        self.menu_paged = None;
+        // The fills start where the picks are, not where they were when the
+        // menu last closed.
+        *self.setup_glides.borrow_mut() = SetupGlides::default();
         // A server's environment: its models come from the server, which is
         // asked again each time, and the menu fills in as it answers.
-        if matches!(target, MenuTarget::ModelMenu)
-            && self.has_projects()
-            && self.env().remote.is_some()
+        if matches!(target, MenuTarget::Setup) && self.has_projects() && self.env().remote.is_some()
         {
             let session = match self.strip.tabs.get(self.composer_tab()).map(|t| &t.kind) {
                 Some(TabKind::Session { id, .. }) => Some(id.to_string()),
@@ -240,7 +281,7 @@ impl Shell {
 
     // ---- what the composer and rail menus can do, for clicks and keys ---------
 
-    /// The agent whose models the model menu shows.
+    /// The agent whose models the setup menu shows.
     fn menu_agent(&self) -> AgentKind {
         self.menu_agent.unwrap_or_else(|| self.composer_agent())
     }
@@ -340,8 +381,9 @@ impl Shell {
                 .unwrap_or_default()
         };
         match menu.target {
-            MenuTarget::ModelMenu => {
+            MenuTarget::Setup => {
                 let agent = self.menu_agent();
+                let current = self.composer_agent();
                 let mut keys = choices(agent, Setting::Model);
                 if self.effort_levels(agent, cx).is_some() {
                     keys.push(MenuKey::Effort(agent));
@@ -352,22 +394,27 @@ impl Shell {
                 keys.push(MenuKey::Reset(agent));
                 keys.extend(self.default_key(agent, cx));
                 // Enter can move to the agent even before it has models.
-                if agent != self.composer_agent() {
+                if agent != current {
                     keys.push(MenuKey::Agent(agent));
+                }
+                if self.setup_focus().is_some() {
+                    keys.push(MenuKey::FocusRow);
+                }
+                // The levels are the composer's agent's: while another
+                // agent's models show they are out of reach.
+                if agent == current {
+                    for s in self.permission_sections(cx) {
+                        match self.setup_levels(s, cx) {
+                            Some(Levels::Segments(_) | Levels::Slider(_)) => {
+                                keys.push(MenuKey::LevelRow(current, s))
+                            }
+                            Some(Levels::Rows) => keys.extend(choices(current, s)),
+                            None => {}
+                        }
+                    }
                 }
                 keys
             }
-            MenuTarget::PermissionMenu => {
-                let agent = self.composer_agent();
-                self.permission_sections(cx)
-                    .into_iter()
-                    .flat_map(|s| choices(agent, s))
-                    .collect()
-            }
-            MenuTarget::FocusMenu => crate::agent::Focus::ALL
-                .into_iter()
-                .map(MenuKey::Focus)
-                .collect(),
             MenuTarget::RailUsage => AgentKind::WITH_PLAN
                 .into_iter()
                 .map(MenuKey::Rail)
@@ -449,14 +496,97 @@ impl Shell {
                 self.drop_pick();
                 self.show_settled = !self.show_settled;
             }
+            // The menu stays open: the fill glides to the pick, and the
+            // model and the permissions are one row away.
             MenuKey::Focus(focus) => {
-                self.menu = None;
                 if self.has_projects() {
                     self.env_mut().focus = Some(focus);
                     self.save(cx);
                 }
             }
+            MenuKey::FocusRow => self.step_focus(true, cx),
+            MenuKey::LevelRow(agent, s) => self.step_level(agent, s, true, window, cx),
         }
+    }
+
+    /// What the next session here is for, while it can still be picked: not
+    /// in a session, and not on a server, whose sessions have no focus yet.
+    fn setup_focus(&self) -> Option<crate::agent::Focus> {
+        (self.has_projects()
+            && !self.composer_in_session()
+            && self.env().remote.is_none()
+            && !self.project().is_remote())
+        .then(|| self.project().next_focus(self.env()))
+    }
+
+    /// The next (or previous) focus, without wrapping.
+    fn step_focus(&mut self, up: bool, cx: &mut Context<Self>) {
+        use crate::agent::Focus;
+        let Some(now) = self.setup_focus() else {
+            return;
+        };
+        let at = Focus::ALL.iter().position(|f| *f == now).unwrap_or(0);
+        let next = if up { at + 1 } else { at.wrapping_sub(1) };
+        if let Some(focus) = Focus::ALL.get(next) {
+            self.env_mut().focus = Some(*focus);
+            self.save(cx);
+        }
+    }
+
+    /// How the composer's agent's levels of `s` show: `None` without any.
+    fn setup_levels(&self, s: crate::agent::Setting, cx: &App) -> Option<Levels> {
+        let (now, options) = self.agent_choices(self.composer_agent(), s, cx)?;
+        let names: Vec<String> = options.iter().map(|o| level_short(&o.name)).collect();
+        let picked = options.iter().position(|o| o.id == now);
+        // Autonomy runs from asking first to never asking: a slider says so.
+        if s == crate::agent::Setting::Autonomy && options.len() > 1 {
+            return Some(Levels::Slider(picked));
+        }
+        Some(levels_layout(&names, picked))
+    }
+
+    /// The next (or previous) level of `agent`'s setting `s`, without wrapping.
+    fn step_level(
+        &mut self,
+        agent: AgentKind,
+        s: crate::agent::Setting,
+        up: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((current, options)) = self.agent_choices(agent, s, cx) else {
+            return;
+        };
+        let usable: Vec<&str> = options
+            .iter()
+            .filter(|o| o.disabled.is_none())
+            .map(|o| o.id.as_str())
+            .collect();
+        let at = usable.iter().position(|id| *id == current);
+        let next = match (at, up) {
+            (None, _) => usable.first(),
+            (Some(i), true) => usable.get(i + 1),
+            (Some(i), false) => i.checked_sub(1).and_then(|i| usable.get(i)),
+        };
+        if let Some(id) = next.map(|id| id.to_string()) {
+            self.pick_setting(agent, s, &id, window, cx);
+        }
+    }
+
+    /// Shows `agent`'s models in the setup menu; the list comes in from the
+    /// side the agent is on.
+    fn page_setup(&mut self, agent: AgentKind) {
+        let agents = self.strip_agents();
+        let at = |a: AgentKind| agents.iter().position(|x| *x == a);
+        let side = if at(agent) < at(self.menu_agent()) {
+            ui::motion::Side::Left
+        } else {
+            ui::motion::Side::Right
+        };
+        self.menu_agent = Some(agent);
+        self.menu_paged = Some(side);
+        self.menu_cursor = None;
+        self.menu_scroll.scroll_to_item(0);
     }
 
     /// What the model menu's default button does: sets what is shown, or
@@ -518,9 +648,9 @@ impl Shell {
         if keys.is_empty() {
             return false;
         }
-        let model_menu = matches!(
+        let setup = matches!(
             self.menu.as_ref().map(|m| m.target),
-            Some(MenuTarget::ModelMenu)
+            Some(MenuTarget::Setup)
         );
         let usable = |k: &MenuKey| !matches!(k, MenuKey::Choice(_, _, _, false));
         let step = |from: Option<usize>, down: bool| -> Option<usize> {
@@ -547,11 +677,15 @@ impl Shell {
             }
             "home" => self.menu_cursor = step(None, true),
             "end" => self.menu_cursor = step(None, false),
-            "left" | "right" if model_menu => {
+            "left" | "right" if setup => {
                 let right = key == "right";
                 match self.menu_cursor.and_then(|i| keys.get(i)) {
                     Some(MenuKey::Effort(agent)) => {
                         self.step_effort(*agent, right, window, cx);
+                    }
+                    Some(MenuKey::FocusRow) => self.step_focus(right, cx),
+                    Some(MenuKey::LevelRow(agent, s)) => {
+                        self.step_level(*agent, *s, right, window, cx);
                     }
                     // Anywhere else they page through the agents.
                     _ => {
@@ -561,15 +695,18 @@ impl Shell {
                             .iter()
                             .position(|a| *a == self.menu_agent())
                             .unwrap_or(0);
-                        self.menu_agent = Some(
-                            agents[if right {
-                                (at + 1) % n
-                            } else {
-                                (at + n - 1) % n
-                            }],
-                        );
-                        self.menu_cursor = None;
-                        self.menu_scroll.scroll_to_item(0);
+                        let next = agents[if right {
+                            (at + 1) % n
+                        } else {
+                            (at + n - 1) % n
+                        }];
+                        self.page_setup(next);
+                        // Wrapping around, it still comes from the key's side.
+                        self.menu_paged = Some(if right {
+                            ui::motion::Side::Right
+                        } else {
+                            ui::motion::Side::Left
+                        });
                     }
                 }
             }
@@ -581,9 +718,12 @@ impl Shell {
             }
             _ => return false,
         }
-        if model_menu
+        if setup
             && let Some(i) = self.menu_cursor
-            && matches!(keys.get(i), Some(MenuKey::Choice(..)))
+            && matches!(
+                keys.get(i),
+                Some(MenuKey::Choice(_, crate::agent::Setting::Model, ..))
+            )
         {
             self.menu_scroll.scroll_to_item(i);
         }
@@ -597,9 +737,6 @@ impl Shell {
                 .agent_choices(*agent, *s, cx)
                 .is_some_and(|(c, _)| c == *id),
             MenuKey::TreeSort(sort) => self.tree_menu_sort() == Some(*sort),
-            MenuKey::Focus(focus) => {
-                self.has_projects() && self.project().next_focus(self.env()) == *focus
-            }
             _ => false,
         }
     }
@@ -674,38 +811,6 @@ impl Shell {
     /// what it lists, and which projects the order goes to. Settings has the
     /// order and the grouping too, and the end of the tree shows the archived
     /// sessions as well. On Select projects the list of projects opens beside it.
-    /// The focus chip's menu: what the next session here is for.
-    pub(super) fn render_focus_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        use super::composer::{focus_hint, focus_icon, focus_label};
-        use crate::agent::Focus;
-        let current = self
-            .has_projects()
-            .then(|| self.project().next_focus(self.env()));
-        ui::menu_panel("focus-menu", 300.)
-            .child(ui::menu_heading(&t!("menu-focus-heading")))
-            .children(Focus::ALL.into_iter().enumerate().map(|(i, focus)| {
-                ui::choice_row(
-                    ("focus-choice", i),
-                    focus_label(focus),
-                    current == Some(focus),
-                )
-                .child(icon(focus_icon(focus), 13.).text_color(theme::text_subtle()))
-                .child(div().flex_1().child(focus_label(focus)))
-                .child(
-                    div()
-                        .flex_none()
-                        .ty(Type::Caption)
-                        .text_color(theme::text_subtle())
-                        .child(focus_hint(focus)),
-                )
-                .when(self.menu_focus(i), |d| d.bg(theme::fill_hover()))
-                // action: none, picks for the open composer, as Enter on the row does
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.menu_run(MenuKey::Focus(focus), window, cx)
-                }))
-            }))
-    }
-
     pub(super) fn render_tree_sort_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::tab_layout::Sort;
         let layout = crate::tab_layout::current();
@@ -871,27 +976,37 @@ impl Shell {
             )
     }
 
-    /// One column: the shown agent's models, its reasoning level and fast
-    /// mode, and the agents in a strip at the bottom. The menu opens upward,
-    /// so the strip sits by the chip and stays put while the height follows
-    /// the agent. Picking another agent's model moves the composer to it.
-    pub(super) fn render_model_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::agent::Setting;
+    /// One panel for what the next prompt runs with: the shown agent's
+    /// models, its reasoning level and fast mode, what the session is for,
+    /// what the agent may do without asking, and the agents in a strip at
+    /// the bottom. The menu opens upward, so the strip sits by the chip.
+    /// Picking another agent's model moves the composer to it.
+    pub(super) fn render_setup_menu(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        use super::composer::{focus_hint, focus_icon, focus_label};
+        use crate::agent::{Focus, Setting};
         let current = self.composer_agent();
         let shown = self.menu_agent();
         let agents = self.strip_agents();
         let more = self.more_agents();
         let in_session = self.composer_in_session();
+        let keys = self.menu_keys(cx);
+        // Whether the keyboard is on the row that does `key`.
+        let on = |key: &MenuKey| {
+            self.menu_cursor
+                .and_then(|i| keys.get(i))
+                .is_some_and(|k| same_action(k, key))
+        };
         let models = self.choice_rows(shown, Setting::Model, false, 0, cx);
         let n_models = models.len();
         let effort = self.effort_levels(shown, cx);
-        let fast_ix = n_models + usize::from(effort.is_some());
         let fast = self
             .agent_choices(shown, Setting::Fast, cx)
             .map(|(c, _)| c == "on");
-        let reset_ix = fast_ix + usize::from(fast.is_some());
         let default = self.default_key(shown, cx);
-        let switch_ix = reset_ix + 1 + usize::from(default.is_some());
         let switch_label = if in_session {
             t!("menu-model-continue", agent = shown.label())
         } else {
@@ -924,23 +1039,37 @@ impl Shell {
                 .ty(Type::Caption)
                 .text_color(theme::text_subtle())
                 .child(t!("menu-model-empty", agent = shown.label()))
-                .into_any_element()
         } else {
-            div()
-                .id("model-list")
-                .flex()
-                .flex_col()
-                .gap(crate::ui::sp(1.))
-                .max_h(px(MODEL_LIST_MAX_H))
-                .min_h(px(0.))
-                .overflow_y_scroll()
-                .track_scroll(&self.menu_scroll)
-                .children(models)
-                .into_any_element()
+            // In a short window the list gives way first: it scrolls anyway.
+            div().flex().flex_col().min_h(px(0.)).child(
+                div()
+                    .id("model-list")
+                    .flex()
+                    .flex_col()
+                    .gap(crate::ui::sp(1.))
+                    .max_h(px(SETUP_LIST_ROWS as f32 * (ui::MENU_ROW_H + 1.)))
+                    .min_h(px(0.))
+                    .overflow_y_scroll()
+                    .track_scroll(&self.menu_scroll)
+                    .children(models),
+            )
+        };
+        let shown_ix = agents.iter().position(|a| *a == shown).unwrap_or(0);
+        // Paged to, the list comes in from the side its agent is on.
+        let models = match self.menu_paged {
+            Some(side) => ui::motion::enter_from_side(
+                models,
+                ("setup-models", shown_ix),
+                side,
+                12.,
+                ui::motion::FAST,
+            )
+            .into_any_element(),
+            None => models.into_any_element(),
         };
 
         let effort_row = effort.map(|(now, options)| {
-            self.render_effort_row(shown, &now, options, self.menu_focus(n_models), cx)
+            self.render_effort_row(shown, &now, options, on(&MenuKey::Effort(shown)), cx)
         });
 
         // Fast mode and reset share a row: both are small and rarely used.
@@ -948,13 +1077,13 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(4.))
-            .when_some(fast, |d, on| {
+            .when_some(fast, |d, fast_on| {
                 d.child(
                     div()
                         .id("model-fast")
                         .role(gpui::Role::Switch)
                         .aria_label(Setting::Fast.label())
-                        .aria_toggled(crate::ui::toggled(on))
+                        .aria_toggled(crate::ui::toggled(fast_on))
                         .flex()
                         .items_center()
                         .gap(crate::ui::sp(8.))
@@ -966,17 +1095,19 @@ impl Shell {
                         .ty(Type::Body)
                         .text_color(theme::text())
                         .hover(|d| d.bg(theme::fill_hover()))
-                        .when(self.menu_focus(fast_ix), |d| d.bg(theme::fill_hover()))
-                        .child(icon("flash", 13.).text_color(if on {
+                        .when(on(&MenuKey::Fast(shown, fast_on)), |d| {
+                            d.bg(theme::fill_hover())
+                        })
+                        .child(icon("flash", 13.).text_color(if fast_on {
                             theme::text()
                         } else {
                             theme::text_subtle()
                         }))
                         .child(Setting::Fast.label())
-                        .child(ui::switch(on))
+                        .child(ui::switch(fast_on))
                         .tooltip(ui::tip_text(t!("menu-model-fast-tip")))
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.menu_run(MenuKey::Fast(shown, on), window, cx)
+                            this.menu_run(MenuKey::Fast(shown, fast_on), window, cx)
                         })),
                 )
             })
@@ -984,7 +1115,7 @@ impl Shell {
             .child(
                 ui::menu_item("model-reset", "undo", t!("menu-model-reset"), false, true)
                     .ty(Type::Label)
-                    .when(self.menu_focus(reset_ix), |d| d.bg(theme::fill_hover()))
+                    .when(on(&MenuKey::Reset(shown)), |d| d.bg(theme::fill_hover()))
                     .tooltip(ui::tip_text(t!("menu-model-reset-tip")))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.menu_run(MenuKey::Reset(shown), window, cx)
@@ -1003,7 +1134,7 @@ impl Shell {
                 ),
             };
             ui::menu_item("model-default", "pin", label, false, true)
-                .when(self.menu_focus(reset_ix + 1), |d| d.bg(theme::fill_hover()))
+                .when(on(&key), |d| d.bg(theme::fill_hover()))
                 .tooltip(ui::tip_text(tip))
                 // action: none, a setting, as Enter on the row does
                 .on_click(
@@ -1011,13 +1142,257 @@ impl Shell {
                 )
         });
 
+        let focus_row = self.setup_focus().map(|now| {
+            let index = Focus::ALL.iter().position(|f| *f == now).unwrap_or(0);
+            let fill = self
+                .setup_glides
+                .borrow_mut()
+                .focus
+                .fill(now, index, window);
+            let track = ui::segmented_glide(&fill).w_full().children(
+                Focus::ALL.into_iter().enumerate().map(|(i, focus)| {
+                    ui::segment_in(
+                        &fill,
+                        i,
+                        ("setup-focus", i),
+                        Some(focus_icon(focus)),
+                        focus_label(focus),
+                        focus == now,
+                    )
+                    .flex_1()
+                    .justify_center()
+                    .aria_description(focus_hint(focus))
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        if *over {
+                            this.focus_hover = Some(focus);
+                        } else if this.focus_hover == Some(focus) {
+                            // The next segment's enter can come before this one's leave.
+                            this.focus_hover = None;
+                        } else {
+                            return;
+                        }
+                        cx.notify();
+                    }))
+                    // action: none, picks for the open composer, as the arrow keys on the row do
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.menu_run(MenuKey::Focus(focus), window, cx)
+                    }))
+                }),
+            );
+            setup_section(
+                "setup-focus-meaning",
+                "sparkles",
+                false,
+                t!("menu-setup-focus"),
+                Some(focus_hint(self.focus_hover.unwrap_or(now))),
+                on(&MenuKey::FocusRow),
+                track,
+            )
+        });
+
+        let sections = self.permission_sections(cx);
+        let one_section = sections.len() == 1;
+        let mut level_rows: Vec<AnyElement> = Vec::new();
+        for s in sections {
+            let Some((now, options)) = self.agent_choices(current, s, cx) else {
+                continue;
+            };
+            let label: SharedString = if one_section {
+                t!("menu-setup-permissions")
+            } else {
+                s.label().into()
+            };
+            let never_asks = level_never_asks(current, s, &now);
+            let section_icon = if never_asks {
+                "shield-alert"
+            } else if s == Setting::Autonomy {
+                "gauge"
+            } else {
+                "square-lock02"
+            };
+            let layout = self.setup_levels(s, cx);
+            if let Some(Levels::Slider(picked)) = layout {
+                let said = picked.and_then(|i| options.get(i));
+                let meaning = said.map(|o| match o.disabled.as_ref().or(o.description.as_ref()) {
+                    Some(text) => format!("{} · {text}", o.name),
+                    None => o.name.clone(),
+                });
+                let key = MenuKey::LevelRow(current, s);
+                level_rows.push(
+                    setup_section(
+                        "setup-autonomy-meaning",
+                        section_icon,
+                        never_asks,
+                        label.clone(),
+                        meaning.map(SharedString::from),
+                        on(&key),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(crate::ui::sp(2.))
+                            .child(self.level_slider(
+                                "setup-autonomy",
+                                current,
+                                s,
+                                label,
+                                &options,
+                                picked,
+                                never_asks,
+                                cx,
+                            ))
+                            // The stops by name, under where each one is.
+                            .child(
+                                div()
+                                    .flex()
+                                    .justify_between()
+                                    .px(crate::ui::sp(2.))
+                                    .ty(Type::Caption)
+                                    .children(options.iter().enumerate().map(|(i, o)| {
+                                        div()
+                                            .text_color(if Some(i) != picked {
+                                                theme::text_faint()
+                                            } else if never_asks {
+                                                theme::warn().into()
+                                            } else {
+                                                theme::text()
+                                            })
+                                            .child(level_short(&o.name))
+                                    })),
+                            ),
+                    )
+                    .into_any_element(),
+                );
+                continue;
+            }
+            let Some(Levels::Segments(index)) = layout else {
+                // Where the keyboard's order has this setting's first row.
+                let offset = keys
+                    .iter()
+                    .position(|k| matches!(k, MenuKey::Choice(_, ks, ..) if *ks == s))
+                    .unwrap_or(usize::MAX - options.len());
+                level_rows.push(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(crate::ui::sp(1.))
+                        .child(ui::menu_heading(&label))
+                        .children(self.choice_rows(current, s, true, offset, cx))
+                        .into_any_element(),
+                );
+                continue;
+            };
+            let said = self
+                .level_hover
+                .as_ref()
+                .filter(|(hs, _)| *hs == s)
+                .and_then(|(_, id)| options.iter().find(|o| o.id == *id))
+                .or(options.get(index));
+            let meaning = said
+                .and_then(|o| o.disabled.clone().or(o.description.clone()))
+                .map(SharedString::from);
+            let fill = self
+                .setup_glides
+                .borrow_mut()
+                .level(s)
+                .fill(now.clone(), index, window);
+            let track =
+                ui::segmented_glide(&fill)
+                    .w_full()
+                    .children(options.iter().enumerate().map(|(i, o)| {
+                        let enabled = o.disabled.is_none();
+                        let key = MenuKey::Choice(current, s, o.id.clone(), enabled);
+                        let id = o.id.clone();
+                        ui::segment_in(
+                            &fill,
+                            i,
+                            ("setup-level", s as usize * 100 + i),
+                            None,
+                            level_short(&o.name),
+                            o.id == now,
+                        )
+                        .flex_1()
+                        .justify_center()
+                        .when(level_never_asks(current, s, &o.id), |d| {
+                            d.text_color(theme::warn())
+                        })
+                        .when(!enabled, |d| d.opacity(0.45).cursor_default())
+                        // gpui has no disabled state to give screen readers; the
+                        // reason says the level is out of reach.
+                        .when_some(o.disabled.clone().or(o.description.clone()), |d, text| {
+                            d.aria_description(text)
+                        })
+                        .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                            let here = this
+                                .level_hover
+                                .as_ref()
+                                .is_some_and(|(hs, hid)| *hs == s && *hid == id);
+                            if *over && !here {
+                                this.level_hover = Some((s, id.clone()));
+                            } else if !*over && here {
+                                this.level_hover = None;
+                            } else {
+                                return;
+                            }
+                            cx.notify();
+                        }))
+                        .when(enabled, |d| {
+                            // action: none, a setting, as the arrow keys on the row do
+                            d.on_click(cx.listener(move |this, _, window, cx| {
+                                this.menu_run(key.clone(), window, cx)
+                            }))
+                        })
+                    }));
+            level_rows.push(
+                setup_section(
+                    "setup-mode-meaning",
+                    section_icon,
+                    never_asks,
+                    label,
+                    meaning,
+                    on(&MenuKey::LevelRow(current, s)),
+                    track,
+                )
+                .into_any_element(),
+            );
+        }
+        // The levels are the composer's agent's. While another agent's
+        // models show they stay where they are, dimmed and out of reach.
+        let levels = (!level_rows.is_empty()).then(|| {
+            let rows = div().flex().flex_col().children(level_rows);
+            if shown == current {
+                rows.into_any_element()
+            } else {
+                ui::motion::inert(rows.opacity(0.45))
+            }
+        });
+
         let agent_strip = (agents.len() > 1 || more).then(|| {
+            let fill = self
+                .setup_glides
+                .borrow_mut()
+                .agents
+                .fill(shown, shown_ix, window);
             div()
+                .relative()
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(2.))
                 .px(crate::ui::sp(2.))
-                .children(agents.into_iter().map(|agent| {
+                .child(fill.measure_track())
+                // The fill glides to the agent whose models show.
+                .when_some(fill.at(), |d, at| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(px(at.pos))
+                            .w(px(at.len))
+                            .h(px(ui::MENU_ROW_H))
+                            .rounded(ui::menu_row_radius())
+                            .bg(theme::fill_selected()),
+                    )
+                })
+                .children(agents.into_iter().enumerate().map(|(i, agent)| {
                     let mut tip = match self.agent_value_label(agent, Setting::Model, cx) {
                         Some(m) => format!("{} · {m}", agent.label()),
                         None => agent.label().to_string(),
@@ -1041,8 +1416,13 @@ impl Shell {
                         .h(px(ui::MENU_ROW_H))
                         .rounded(ui::menu_row_radius())
                         .cursor_pointer()
-                        .hover(|d| d.bg(theme::fill_hover()))
-                        .when(agent == shown, |d| d.bg(theme::fill_selected()))
+                        .when(agent != shown, |d| d.hover(|d| d.bg(theme::fill_hover())))
+                        // Before the strip was drawn once nobody knows where
+                        // the fill goes, and the tab draws its own.
+                        .when(agent == shown && !fill.gliding(), |d| {
+                            d.bg(theme::fill_selected())
+                        })
+                        .child(fill.measure(i))
                         .child(agent.icon(16.))
                         // The agent the composer uses now: a dot under its icon.
                         .when(agent == current, |d| {
@@ -1058,9 +1438,7 @@ impl Shell {
                         .tooltip(ui::tip_text(tip))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if this.menu_agent() != agent {
-                                this.menu_agent = Some(agent);
-                                this.menu_cursor = None;
-                                this.menu_scroll.scroll_to_item(0);
+                                this.page_setup(agent);
                                 cx.notify();
                             }
                         }))
@@ -1086,7 +1464,11 @@ impl Shell {
                 })
         });
 
-        ui::menu_panel("model-menu", MODEL_MENU_W)
+        let below = focus_row.is_some() || levels.is_some();
+        // In a window too short for it the menu scrolls.
+        ui::menu_panel("setup-menu", SETUP_MENU_W)
+            .min_h_0()
+            .overflow_y_scroll()
             .child(heading)
             .child(models)
             .child(ui::menu_divider())
@@ -1096,20 +1478,22 @@ impl Shell {
             .when(shown != current, |d| {
                 d.child(
                     ui::menu_item("model-switch", "arrow-right01", switch_label, false, true)
-                        .when(self.menu_focus(switch_ix), |d| d.bg(theme::fill_hover()))
+                        .when(on(&MenuKey::Agent(shown)), |d| d.bg(theme::fill_hover()))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.menu_run(MenuKey::Agent(shown), window, cx)
                         })),
                 )
             })
+            .when(below, |d| d.child(ui::menu_divider()))
+            .children(focus_row)
+            .children(levels)
             .when_some(agent_strip, |d, strip| {
                 d.child(ui::menu_divider()).child(strip)
             })
     }
 
-    /// The reasoning level: Auto and Off as small buttons, then a bar per
-    /// level, lit up to the current one, and its name. The pointer previews a
-    /// level before the click: the bars light up to it and the label names it.
+    /// The reasoning level as a slider with a stop per level, in the agent's
+    /// order, and the level's name at its end.
     fn render_effort_row(
         &self,
         agent: AgentKind,
@@ -1119,128 +1503,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::agent::Setting;
-        let (zeros, levels): (Vec<_>, Vec<_>) =
-            options.into_iter().partition(|o| effort_is_zero(&o.id));
-        let lit = levels.iter().position(|o| o.id == now);
-        // A hover left over from another agent's levels matches nothing here.
-        let hovered = self
-            .effort_hover
-            .as_deref()
-            .and_then(|h| zeros.iter().chain(&levels).find(|o| o.id == h));
-        let shown = match hovered {
-            Some(o) => levels.iter().position(|l| l.id == o.id),
-            None => lit,
-        };
-        let label = match hovered {
-            Some(o) => Some(effort_short(&o.id, &o.name)),
-            None => lit.map(|i| effort_short(&levels[i].id, &levels[i].name)),
-        };
-        let previewing = hovered.is_some_and(|o| o.id != now);
-        let hover = |id: String| {
-            cx.listener(move |this: &mut Self, over: &bool, _, cx| {
-                if *over {
-                    this.effort_hover = Some(id.clone());
-                } else if this.effort_hover.as_deref() == Some(id.as_str()) {
-                    // The next bar's enter can come before this one's leave.
-                    this.effort_hover = None;
-                } else {
-                    return;
-                }
-                cx.notify();
-            })
-        };
-        let zero_buttons: Vec<_> = zeros
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let enabled = o.disabled.is_none();
-                let on = o.id == now;
-                div()
-                    .id(("model-effort-zero", i))
-                    .role(gpui::Role::MenuItemRadio)
-                    .aria_label(SharedString::from(o.name.clone()))
-                    .aria_toggled(crate::ui::toggled(on))
-                    .flex_none()
-                    .mr(crate::ui::sp(3.))
-                    .px(crate::ui::sp(6.))
-                    .py(crate::ui::sp(1.))
-                    .rounded(crate::ui::rad(ui::RADIUS_SM))
-                    .ty(Type::Label)
-                    .text_color(if on {
-                        theme::text()
-                    } else {
-                        theme::text_subtle()
-                    })
-                    .when(on, |d| d.bg(theme::fill_selected()))
-                    .when(!enabled, |d| d.opacity(0.4))
-                    .when(enabled && !on, |d| {
-                        d.cursor_pointer()
-                            .hover(|s| s.bg(theme::fill_hover()).text_color(theme::text()))
-                    })
-                    .child(effort_short(&o.id, &o.name))
-                    // Only a dimmed level needs a tooltip, for its reason: the
-                    // label names the others on hover.
-                    .when_some(o.disabled.clone(), |d, why| {
-                        d.aria_description(why.clone()).tooltip(ui::tip_text(why))
-                    })
-                    .when(enabled, |d| {
-                        let key = MenuKey::Choice(agent, Setting::Effort, o.id.clone(), true);
-                        d.on_hover(hover(o.id.clone())).on_click(cx.listener(
-                            move |this, _, window, cx| this.menu_run(key.clone(), window, cx),
-                        ))
-                    })
-                    .into_any_element()
-            })
-            .collect();
-        let bars: Vec<_> = levels
-            .iter()
-            .enumerate()
-            .map(|(i, o)| {
-                let enabled = o.disabled.is_none();
-                let on = shown.is_some_and(|l| i <= l);
-                // While previewing, the bars the pick would add are dimmer
-                // than the ones already lit.
-                let fill = if !on {
-                    theme::fill_selected()
-                } else if previewing && !lit.is_some_and(|l| i <= l) {
-                    theme::text_subtle()
-                } else {
-                    theme::active()
-                };
-                div()
-                    .id(("model-effort", i))
-                    .role(gpui::Role::MenuItemRadio)
-                    .aria_label(SharedString::from(o.name.clone()))
-                    .aria_toggled(crate::ui::toggled(o.id == now))
-                    .when_some(o.disabled.clone(), |d, why| d.aria_description(why))
-                    // No gap between bars: the whole row height and width
-                    // takes the pointer, so a level is easy to hit.
-                    .flex_1()
-                    .h_full()
-                    .px(crate::ui::sp(1.5))
-                    .flex()
-                    .items_center()
-                    .child(
-                        div()
-                            .w_full()
-                            .h(px(6.))
-                            .rounded_full()
-                            .bg(fill)
-                            .when(!enabled, |d| d.opacity(0.4)),
-                    )
-                    .when(enabled, |d| {
-                        let key = MenuKey::Choice(agent, Setting::Effort, o.id.clone(), true);
-                        d.cursor_pointer()
-                            .on_hover(hover(o.id.clone()))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.menu_run(key.clone(), window, cx)
-                            }))
-                    })
-                    .when_some(o.disabled.clone(), |d, why| d.tooltip(ui::tip_text(why)))
-                    .into_any_element()
-            })
-            .collect();
-        let has_bars = !bars.is_empty();
+        let picked = options.iter().position(|o| o.id == now);
+        let label = picked.map(|i| effort_short(&options[i].id, &options[i].name));
         div()
             .flex()
             .items_center()
@@ -1251,56 +1515,88 @@ impl Shell {
             .ty(Type::Body)
             .text_color(theme::text())
             .when(focused, |d| d.bg(theme::fill_hover()))
+            .child(icon("ai-idea", 13.).text_color(theme::text_subtle()))
             .child(div().flex_none().child(t!("menu-model-reasoning")))
+            .child(div().flex_1().child(self.level_slider(
+                "model-effort",
+                agent,
+                Setting::Effort,
+                t!("menu-model-reasoning"),
+                &options,
+                picked,
+                false,
+                cx,
+            )))
             .child(
                 div()
-                    .flex_1()
-                    .h_full()
-                    .flex()
-                    .items_center()
-                    .children(zero_buttons)
-                    .children(bars),
+                    .flex_none()
+                    .w(px(40.))
+                    .text_right()
+                    .ty(Type::Label)
+                    .text_color(theme::text_muted())
+                    .children(label),
             )
-            .when(has_bars, |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .w(px(40.))
-                        .text_right()
-                        .ty(Type::Label)
-                        .text_color(if previewing {
-                            theme::text_subtle()
-                        } else {
-                            theme::text_muted()
-                        })
-                        .children(label),
-                )
-            })
             .into_any_element()
     }
 
-    /// Who decides what the agent may do: Claude's modes, or Droid's mode and
-    /// autonomy, each choice with what it means.
-    pub(super) fn render_permission_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let sections = self.permission_sections(cx);
-        let agent = self.composer_agent();
-        let last = sections.len().saturating_sub(1);
-        let mut offset = 0;
-        let mut panel = ui::menu_panel("permission-menu", 320.);
-        for (i, s) in sections.into_iter().enumerate() {
-            let rows = self.choice_rows(agent, s, true, offset, cx);
-            offset += rows.len();
-            panel = panel.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(crate::ui::sp(1.))
-                    .child(ui::menu_heading(s.label()))
-                    .children(rows)
-                    .when(i < last, |d| d.child(ui::menu_divider())),
-            );
-        }
-        panel
+    /// A slider with a stop per level of `agent`'s setting `s`: a click or a
+    /// drag picks the nearest level that can be picked. `name` and the level
+    /// are what screen readers call it; `warn` fills it in the warning color.
+    #[allow(clippy::too_many_arguments)]
+    fn level_slider(
+        &self,
+        id: &'static str,
+        agent: AgentKind,
+        s: crate::agent::Setting,
+        name: SharedString,
+        options: &[crate::agent::SettingOption],
+        picked: Option<usize>,
+        warn: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let last = options.len().saturating_sub(1).max(1) as f32;
+        let value = picked.map_or(0., |i| i as f32 / last);
+        let fill: gpui::Hsla = if warn {
+            theme::warn().into()
+        } else {
+            theme::active()
+        };
+        let track = div()
+            .size_full()
+            .flex()
+            .bg(theme::fill_selected())
+            .child(div().h_full().w(gpui::relative(value)).bg(fill));
+        let stops: Vec<(String, bool)> = options
+            .iter()
+            .map(|o| (o.id.clone(), o.disabled.is_none()))
+            .collect();
+        let shell = cx.weak_entity();
+        let said = match picked.and_then(|i| options.get(i)) {
+            Some(o) => format!("{name}: {}", o.name),
+            None => name.to_string(),
+        };
+        let slider = ui::slider(
+            id,
+            value,
+            track,
+            theme::background(),
+            move |v, window, cx| {
+                let i = (v * last).round() as usize;
+                // A stop that can't be picked, or the one in use: nothing to do.
+                let Some((id, true)) = stops.get(i).cloned() else {
+                    return;
+                };
+                if Some(i) == picked {
+                    return;
+                }
+                shell
+                    .update(cx, |this, cx| {
+                        this.menu_run(MenuKey::Choice(agent, s, id, true), window, cx)
+                    })
+                    .ok();
+            },
+        );
+        ui::labelled(slider, gpui::Role::Slider, said)
     }
 
     /// `agent`'s choices of a setting as radio rows; `offset` is where they
@@ -1407,13 +1703,11 @@ impl Shell {
         m: &ContextMenu,
         viewport_h: f32,
         leaving: Option<f32>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> (gpui::Point<Pixels>, bool, AnyElement) {
         let above = match m.target {
-            MenuTarget::ModelMenu
-            | MenuTarget::PermissionMenu
-            | MenuTarget::FocusMenu
-            | MenuTarget::RailUsage => true,
+            MenuTarget::Setup | MenuTarget::RailUsage => true,
             // Help can be anywhere in the rail; low down it opens upward.
             // So can Running, which the status bar opens too.
             MenuTarget::Help | MenuTarget::Running | MenuTarget::MoreViews => {
@@ -1431,7 +1725,7 @@ impl Shell {
             .flex()
             .flex_col()
             .max_h(px(room.max(120.)))
-            .child(self.render_context_menu(m, cx));
+            .child(self.render_context_menu(m, window, cx));
         let from = if above {
             ui::motion::From::Below
         } else {
@@ -1456,6 +1750,7 @@ impl Shell {
     pub(super) fn render_context_menu(
         &self,
         menu: &ContextMenu,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         // Grows with its items' labels, which a translation can make longer.
@@ -1699,11 +1994,7 @@ impl Shell {
                         );
                 }
             }
-            MenuTarget::ModelMenu => return self.render_model_menu(cx).into_any_element(),
-            MenuTarget::PermissionMenu => {
-                return self.render_permission_menu(cx).into_any_element();
-            }
-            MenuTarget::FocusMenu => return self.render_focus_menu(cx).into_any_element(),
+            MenuTarget::Setup => return self.render_setup_menu(window, cx).into_any_element(),
             MenuTarget::RailUsage => return self.render_rail_usage_menu(cx).into_any_element(),
             MenuTarget::Session(i) => return self.render_session_menu(i, cx),
             MenuTarget::Tab(i) => return self.render_tab_menu(i, cx),
@@ -1990,22 +2281,109 @@ fn same_action(a: &MenuKey, b: &MenuKey) -> bool {
     }
 }
 
-/// Whether a reasoning level is the bottom of the meter, lighting no bars.
-fn effort_is_zero(id: &str) -> bool {
-    matches!(id, "default" | "auto" | "none" | "off")
+/// Whether picking `agent`'s choice of `s` closes the menu. Only another
+/// agent's model does: it switches the agent or hands the session over. The
+/// rest stays open, since the next row (reasoning under the models, the
+/// focus, the permissions) is often the next pick.
+fn closes_on_pick(s: crate::agent::Setting, agent: AgentKind, composer_agent: AgentKind) -> bool {
+    s == crate::agent::Setting::Model && agent != composer_agent
 }
 
-/// Whether picking `agent`'s choice of `s` closes the menu. Reasoning stays
-/// open to compare levels, and so does a model of the agent in use: the
-/// reasoning row sits below the models and may change with them, so it comes
-/// next. Another agent's model switches the agent or hands the session over.
-fn closes_on_pick(s: crate::agent::Setting, agent: AgentKind, composer_agent: AgentKind) -> bool {
-    use crate::agent::Setting;
-    match s {
-        Setting::Effort => false,
-        Setting::Model => agent != composer_agent,
-        _ => true,
+/// A level's name as short as a segment can hold: "Bypass permissions" and
+/// "Plan mode" say their second word in the row's label already.
+fn level_short(name: &str) -> String {
+    let lower = name.to_lowercase();
+    for tail in [" permissions", " mode"] {
+        if lower.ends_with(tail) && name.len() > tail.len() {
+            return name[..name.len() - tail.len()].to_string();
+        }
     }
+    name.to_string()
+}
+
+/// Whether levels with these names fit side by side in the setup menu.
+/// `picked` is the one in use.
+fn levels_layout(names: &[String], picked: Option<usize>) -> Levels {
+    let (pad, gap): (f32, f32) = (ui::sp(8.).into(), ui::sp(2.).into());
+    let letters: usize = names.iter().map(|n| n.chars().count()).sum();
+    let n = names.len() as f32;
+    let needs = letters as f32 * SEGMENT_LETTER_W + n * 2. * pad + (n - 1.).max(0.) * gap;
+    if names.len() > 1 && needs <= SETUP_TRACK_W {
+        Levels::Segments(picked.unwrap_or(usize::MAX))
+    } else {
+        Levels::Rows
+    }
+}
+
+/// Whether `agent` never asks at level `id` of `s`: the level shows in the
+/// warning color, as the chip does.
+fn level_never_asks(agent: AgentKind, s: crate::agent::Setting, id: &str) -> bool {
+    use crate::agent::Setting;
+    match (agent, s) {
+        (AgentKind::Claude, Setting::Mode) => id == "bypassPermissions",
+        (AgentKind::Codex, Setting::Mode) => id == "agent-full-access",
+        (AgentKind::Devin, Setting::Mode) => id == "bypass",
+        (AgentKind::Droid, Setting::Autonomy) => id == "high",
+        _ => false,
+    }
+}
+
+/// One section of the setup menu under the models: what it sets and what
+/// the pick means on one line after its icon, and the control under it. The meaning fades
+/// in when it changes, so a hover reads as a preview.
+fn setup_section(
+    id: &'static str,
+    lead: &'static str,
+    warn: bool,
+    label: SharedString,
+    meaning: Option<SharedString>,
+    focused: bool,
+    control: impl IntoElement,
+) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(ui::sp(4.))
+        .p(ui::sp(4.))
+        .rounded(ui::menu_row_radius())
+        .when(focused, |d| d.bg(theme::fill_hover()))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(ui::sp(6.))
+                .px(ui::sp(4.))
+                .ty(Type::Caption)
+                .child(icon(lead, 12.).flex_none().text_color(if warn {
+                    theme::warn().into()
+                } else {
+                    theme::text_subtle()
+                }))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(theme::text_muted())
+                        .child(label),
+                )
+                .when_some(meaning, |d, meaning| {
+                    let said = {
+                        use std::hash::{Hash as _, Hasher as _};
+                        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                        meaning.hash(&mut hasher);
+                        hasher.finish() as usize
+                    };
+                    d.child(ui::motion::fade_in(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(theme::text_subtle())
+                            .child(meaning),
+                        (id, said),
+                        ui::motion::FAST,
+                    ))
+                }),
+        )
+        .child(control)
 }
 
 /// Where the Help menu's Documentation row goes.
@@ -2120,13 +2498,55 @@ mod tests {
     }
 
     #[test]
-    fn model_menu_stays_open_for_the_same_agent() {
+    fn only_another_agents_model_closes_the_setup_menu() {
         let (claude, codex) = (AgentKind::Claude, AgentKind::Codex);
         assert!(!closes_on_pick(Setting::Model, claude, claude));
         assert!(closes_on_pick(Setting::Model, codex, claude));
-        assert!(!closes_on_pick(Setting::Effort, claude, claude));
-        assert!(!closes_on_pick(Setting::Effort, codex, claude));
-        assert!(closes_on_pick(Setting::Mode, claude, claude));
+        for s in [
+            Setting::Effort,
+            Setting::Mode,
+            Setting::Autonomy,
+            Setting::Fast,
+        ] {
+            assert!(!closes_on_pick(s, claude, claude), "{s:?}");
+            assert!(!closes_on_pick(s, codex, claude), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn a_level_drops_the_word_its_row_says_already() {
+        assert_eq!(level_short("Bypass permissions"), "Bypass");
+        assert_eq!(level_short("Plan mode"), "Plan");
+        assert_eq!(level_short("Accept edits"), "Accept edits");
+        // Nothing but the word: it stays.
+        assert_eq!(level_short("Mode"), "Mode");
+    }
+
+    #[test]
+    fn levels_sit_side_by_side_while_they_fit() {
+        let names = |all: &[&str]| all.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let claude = names(&["Manual", "Accept edits", "Plan", "Auto", "Bypass"]);
+        assert_eq!(levels_layout(&claude, Some(1)), Levels::Segments(1));
+        // Too long for one track: a row each.
+        let long = names(&[
+            "Ask before every edit",
+            "Edit without asking",
+            "Run commands without asking",
+        ]);
+        assert_eq!(levels_layout(&long, Some(0)), Levels::Rows);
+        // One level is no choice.
+        assert_eq!(levels_layout(&claude[..1], Some(0)), Levels::Rows);
+        // Nothing picked: the track shows, with no segment filled.
+        assert_eq!(levels_layout(&claude, None), Levels::Segments(usize::MAX));
+    }
+
+    #[test]
+    fn only_the_levels_that_never_ask_warn() {
+        let (claude, droid) = (AgentKind::Claude, AgentKind::Droid);
+        assert!(level_never_asks(claude, Setting::Mode, "bypassPermissions"));
+        assert!(!level_never_asks(claude, Setting::Mode, "acceptEdits"));
+        assert!(level_never_asks(droid, Setting::Autonomy, "high"));
+        assert!(!level_never_asks(droid, Setting::Mode, "high"));
     }
 
     #[test]
@@ -2151,15 +2571,5 @@ mod tests {
             &MenuKey::Fast(c, false)
         ));
         assert!(!same_action(&MenuKey::Effort(c), &MenuKey::Reset(c)));
-    }
-
-    #[test]
-    fn auto_and_off_light_no_bars() {
-        for id in ["default", "auto", "none", "off"] {
-            assert!(effort_is_zero(id), "{id}");
-        }
-        for id in ["minimal", "low", "high", "max"] {
-            assert!(!effort_is_zero(id), "{id}");
-        }
     }
 }

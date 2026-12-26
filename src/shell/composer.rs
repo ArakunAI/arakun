@@ -203,9 +203,8 @@ pub(super) enum ComposerEvent {
     /// Escape with nothing selected.
     Escape,
     CyclePermissions,
-    ModelMenu(gpui::Point<Pixels>),
-    PermissionMenu(gpui::Point<Pixels>),
-    FocusMenu(gpui::Point<Pixels>),
+    /// The chip in the bar: open the model, focus and permissions.
+    SetupMenu(gpui::Point<Pixels>),
     /// The context in the bar: open where this session's context goes.
     ContextDialog,
     AttachFiles,
@@ -1084,11 +1083,7 @@ impl Shell {
                 self.cycle_permissions(cx);
                 cx.notify();
             }
-            ComposerEvent::ModelMenu(at) => self.open_composer_menu(MenuTarget::ModelMenu, *at, cx),
-            ComposerEvent::PermissionMenu(at) => {
-                self.open_composer_menu(MenuTarget::PermissionMenu, *at, cx)
-            }
-            ComposerEvent::FocusMenu(at) => self.open_composer_menu(MenuTarget::FocusMenu, *at, cx),
+            ComposerEvent::SetupMenu(at) => self.open_composer_menu(MenuTarget::Setup, *at, cx),
             ComposerEvent::ContextDialog => self.open_context_coach(window, cx),
             ComposerEvent::AttachFiles => self.attach_files(window, cx),
             ComposerEvent::DropSession(d) => self.drop_session_on_composer(d, window, cx),

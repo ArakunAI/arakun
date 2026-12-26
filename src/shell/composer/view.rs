@@ -21,6 +21,9 @@ const LIST_TRAVEL: f32 = 6.;
 /// it is drawn: drawn, it may already be cut short.
 const NOTE_LETTER_W: f32 = 6.5;
 
+/// The setup chip says three things; past this its reasoning level is cut.
+const SETUP_CHIP_MAX_W: f32 = 420.;
+
 /// How wide the bar and its parts were last drawn. What the bar shows next
 /// depends on them (`bar::fit`), since a label's width is only known drawn.
 #[derive(Default)]
@@ -953,13 +956,129 @@ impl Composer {
         .into_any_element()
     }
 
-    /// The agent, model and reasoning chip, the seat and the permissions
-    /// chip. With `words` they say what is picked; without, where the bar is
-    /// short of room, they are their icons, each with its tooltip and name.
-    fn render_chips(&self, words: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    /// One chip for what the next prompt runs with: the agent, its model and
+    /// reasoning, what the session is for and its permissions. It opens the
+    /// setup menu. A part that changed rises in, so a pick made in the menu
+    /// or with Shift+Tab shows where it landed.
+    fn render_setup_chip(&self, words: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let f = &self.frame;
         let agent = f.agent;
-        let fast = f.fast;
+        let model = f
+            .model_label
+            .clone()
+            .unwrap_or_else(|| agent.label().into());
+        let mut said = vec![match &f.effort_label {
+            Some(effort) => format!("{model} {effort}"),
+            None => model.clone(),
+        }];
+        said.extend(f.focus.map(|(focus, _)| focus_label(focus).to_string()));
+        said.extend(f.permissions.iter().map(|(level, _)| level.clone()));
+        let part = |id: &'static str, value: u64, el: gpui::Div| {
+            ui::motion::enter(
+                el.flex().items_center().gap(crate::ui::sp(4.)),
+                (id, value as usize),
+                ui::motion::From::Below,
+                3.,
+                ui::motion::FAST,
+            )
+        };
+        ui::labelled(
+            div().id("composer-setup"),
+            Role::Button,
+            t!("composer-setup-name", value = said.join(", ")),
+        )
+        .map(ui::focusable)
+        .flex()
+        .min_w_0()
+        .max_w(px(SETUP_CHIP_MAX_W))
+        .items_center()
+        .gap(crate::ui::sp(8.))
+        .h(px(ui::CONTROL_H))
+        .px(crate::ui::sp(8.))
+        .rounded(crate::ui::rad(ui::RADIUS))
+        .ty(Type::Caption)
+        .text_color(theme::text_muted())
+        .cursor_pointer()
+        .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
+        .child(part(
+            "composer-setup-model",
+            signature((agent.label(), &model, &f.effort_label, f.fast)),
+            div()
+                .min_w_0()
+                .child(agent.icon(14.))
+                .when(f.fast, |d| {
+                    d.child(icon("flash", 12.).text_color(theme::text_subtle()))
+                })
+                .when(words, |d| {
+                    d.child(div().flex_none().child(model.clone())).when_some(
+                        f.effort_label.clone(),
+                        |d, effort| {
+                            d.child(
+                                div()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_color(theme::text_subtle())
+                                    .child(effort),
+                            )
+                        },
+                    )
+                }),
+        ))
+        .when_some(f.focus, |d, (focus, _)| {
+            let label = focus_label(focus);
+            d.child(part(
+                "composer-setup-focus",
+                signature(&label),
+                div()
+                    .flex_none()
+                    .child(icon(focus_icon(focus), 12.).text_color(theme::text_subtle()))
+                    .when(words, |d| d.child(label)),
+            ))
+        })
+        .when_some(f.permissions.clone(), |d, (level, risky)| {
+            d.child(part(
+                "composer-setup-permissions",
+                signature(&level),
+                div()
+                    .flex_none()
+                    .child(
+                        icon(
+                            if risky {
+                                "shield-alert"
+                            } else {
+                                "square-lock02"
+                            },
+                            12.,
+                        )
+                        .text_color(if risky {
+                            theme::warn().into()
+                        } else {
+                            theme::text_subtle()
+                        }),
+                    )
+                    .when(words, |d| d.child(level)),
+            ))
+        })
+        .child(
+            icon("arrow-down01", 11.)
+                .flex_none()
+                .text_color(theme::text_faint()),
+        )
+        .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
+            "composer-setup-tip"
+        ))))
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        // action: none, opens the chip's own menu where the click was
+        .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
+            cx.emit(ComposerEvent::SetupMenu(ev.position()))
+        }))
+    }
+
+    /// The setup chip and the seat. With `words` they say what is picked;
+    /// without, where the bar is short of room, they are their icons, and
+    /// the chip's tooltip and name say the rest.
+    fn render_chips(&self, words: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let f = &self.frame;
         let row = div()
             .relative()
             .flex()
@@ -969,42 +1088,7 @@ impl Composer {
             .min_h(px(ui::BUTTON_H))
             .items_center()
             .gap(crate::ui::sp(4.))
-            .child(
-                // One chip for the agent, its model and reasoning.
-                bar_chip(
-                    "composer-model",
-                    Some(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(crate::ui::sp(3.))
-                            .child(agent.icon(14.))
-                            .when(fast, |d| {
-                                d.child(icon("flash", 12.).text_color(theme::text_subtle()))
-                            })
-                            .into_any_element(),
-                    ),
-                    f.model_label
-                        .clone()
-                        .unwrap_or_else(|| agent.label().into()),
-                    f.effort_label.clone(),
-                    true,
-                    words,
-                )
-                .map(|d| {
-                    let value = match (&f.model_label, &f.effort_label) {
-                        (Some(model), Some(effort)) => format!("{model} {effort}"),
-                        (Some(model), None) => model.clone(),
-                        (None, _) => agent.label().to_string(),
-                    };
-                    chip_labelled(d, t!("composer-model-name", value = value))
-                })
-                .tooltip(ui::tip_text(t!("composer-model-tip")))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
-                    cx.emit(ComposerEvent::ModelMenu(ev.position()))
-                })),
-            )
+            .child(self.render_setup_chip(words, cx))
             .when_some(f.seat.clone(), |d, seat| {
                 d.child(
                     div()
@@ -1019,70 +1103,6 @@ impl Composer {
                         .child(icon("user", 11.).text_color(theme::text_faint()))
                         .when(words, |d| d.child(seat))
                         .tooltip(ui::tip_text(t!("composer-seat-tip"))),
-                )
-            })
-            .when_some(f.focus, |d, (focus, pick)| {
-                let chip = bar_chip(
-                    "composer-focus",
-                    Some(
-                        icon(focus_icon(focus), 12.)
-                            .text_color(theme::text_subtle())
-                            .into_any_element(),
-                    ),
-                    focus_label(focus).to_string(),
-                    None,
-                    pick,
-                    words,
-                )
-                .tooltip(ui::tip_text(t!("composer-focus-tip")));
-                let label = focus_label(focus);
-                d.child(if pick {
-                    chip_labelled(chip, t!("composer-focus-name", value = &*label))
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        // action: none, opens the chip's own menu where the click was
-                        .on_click(cx.listener(|_, ev: &gpui::ClickEvent, _, cx| {
-                            cx.emit(ComposerEvent::FocusMenu(ev.position()))
-                        }))
-                } else {
-                    chip
-                })
-            })
-            .when_some(f.permissions.clone(), |d, (label, risky)| {
-                let name = t!("composer-permissions-name", value = &*label);
-                d.child(
-                    bar_chip(
-                        "composer-permissions",
-                        Some(
-                            icon(
-                                if risky {
-                                    "shield-alert"
-                                } else {
-                                    "square-lock02"
-                                },
-                                12.,
-                            )
-                            .text_color(if risky {
-                                theme::warn().into()
-                            } else {
-                                theme::text_subtle()
-                            })
-                            .into_any_element(),
-                        ),
-                        label,
-                        None,
-                        true,
-                        words,
-                    )
-                    .map(|d| chip_labelled(d, name))
-                    .tooltip(ui::tip_text(crate::platform::shortcut_label(&t!(
-                        "composer-permissions-tip"
-                    ))))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(
-                        |_, ev: &gpui::ClickEvent, _, cx| {
-                            cx.emit(ComposerEvent::PermissionMenu(ev.position()))
-                        },
-                    )),
                 )
             })
             // Each width is kept while the other is drawn.
@@ -1239,61 +1259,4 @@ pub(super) fn list_panel(
                 .child(title)
                 .children(count),
         )
-}
-
-/// A chip of the bar: flat text that lights up on hover, with an optional dim
-/// second part ("Opus 5.5 High") and a caret when it opens a menu. Without
-/// `words` it is its icon and the caret.
-fn bar_chip(
-    id: &'static str,
-    leading: Option<AnyElement>,
-    label: String,
-    dim: Option<String>,
-    enabled: bool,
-    words: bool,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex()
-        .min_w_0()
-        .max_w(px(260.))
-        .items_center()
-        .gap(crate::ui::sp(4.))
-        .h(px(ui::CONTROL_H))
-        .px(crate::ui::sp(8.))
-        .rounded(crate::ui::rad(ui::RADIUS))
-        .ty(Type::Caption)
-        .text_color(theme::text_muted())
-        .when(enabled, |d| {
-            d.cursor_pointer()
-                .hover(|s| s.bg(theme::selection_hover()).text_color(theme::content()))
-        })
-        .when_some(leading, |d, l| {
-            d.child(div().flex_none().flex().items_center().child(l))
-        })
-        .when(words, |d| {
-            d.child(div().flex_none().child(label))
-                .when_some(dim, |d, dim| {
-                    d.child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .text_color(theme::text_subtle())
-                            .child(dim),
-                    )
-                })
-        })
-        .when(enabled, |d| {
-            d.child(
-                icon("arrow-down01", 11.)
-                    .flex_none()
-                    .text_color(theme::text_faint()),
-            )
-        })
-}
-
-/// A chip of the bar as a button with a name that Tab reaches. The name is
-/// what it sets and its value, since a chip's own text is not read out.
-fn chip_labelled(chip: gpui::Stateful<gpui::Div>, name: SharedString) -> gpui::Stateful<gpui::Div> {
-    ui::labelled(chip, Role::Button, name).map(ui::focusable)
 }
