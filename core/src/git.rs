@@ -47,7 +47,9 @@ fn guarded(dir: &Path, hooks: bool) -> (Command, bool) {
     cmd.current_dir(dir)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_TERMINAL_PROMPT", "0")
-        .env("LC_ALL", "C");
+        .env("LC_ALL", "C")
+        // An amend or a rebase Arakun runs takes the authorship note along.
+        .env(crate::vcs::note::REWRITE_VAR, crate::vcs::note::REF);
     // No lower_priority here: its pre_exec makes the spawn a full fork() of arakun,
     // which holds the process's memory map while it copies it, and git runs every
     // few seconds. A fork of a 1.7 GB arakun stalled the window for up to seconds.

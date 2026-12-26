@@ -267,6 +267,16 @@ pushed and never leave that computer. They are deleted after 14 days, or right a
 with `git update-ref -d <ref>`; `"checkpoints": false` under `general` in
 `settings.json` stops new ones.
 
+## Authorship
+
+For a commit made in an environment, Arakun writes a git note under `refs/notes/ai`
+in the repository that says who wrote each added line
+([Authorship](features.md#authorship)). The note holds line numbers, the agent's
+name, its model, the id of the session and your git name and email as your commits
+have them. It holds no messages. Notes are not pushed: they stay in the repository
+on the computer the agent runs on. `git update-ref -d refs/notes/ai` deletes them
+all; `"checkpoints": false` stops new ones.
+
 ## Cloud environments
 
 <!--
