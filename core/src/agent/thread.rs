@@ -28,7 +28,7 @@ use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
 use crate::t;
-use crate::vcs::checkpoint;
+use crate::vcs::{checkpoint, history};
 
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
@@ -102,13 +102,55 @@ impl FailedAt {
     }
 }
 
-/// The working files of the checkout at `cwd` for a turn's start or end: kept
-/// as a checkpoint with `meta`, or only written when checkpoints are off.
-fn turn_files(cwd: &Path, meta: Option<checkpoint::Meta>) -> Option<Snapshot> {
-    match meta {
-        Some(meta) => checkpoint::take(cwd, &meta).map(|c| c.files),
-        None => shell_diff::snapshot(cwd),
+/// The working files of a checkout when a turn started.
+#[derive(Clone)]
+struct TurnFiles {
+    files: Snapshot,
+    /// None when checkpoints are off: the files are then written and not kept.
+    checkpoint: Option<checkpoint::Checkpoint>,
+    /// The turn as the history counts open ones; it closes when this is dropped.
+    open: Option<Arc<history::OpenTurn>>,
+}
+
+/// The working files of the checkout at `cwd` as a turn starts: kept as a
+/// checkpoint with `meta`, or only written when checkpoints are off. What
+/// changed since the last history entry is recorded first, as not this turn's.
+fn turn_start(cwd: &Path, meta: Option<checkpoint::Meta>) -> Option<TurnFiles> {
+    let Some(meta) = meta else {
+        return shell_diff::snapshot(cwd).map(|files| TurnFiles {
+            files,
+            checkpoint: None,
+            open: None,
+        });
+    };
+    let cp = checkpoint::take(cwd, &meta)?;
+    let top = checkpoint::top_of(cwd)?;
+    // With another turn open, what changed is likely that turn's work.
+    if history::turns_open(&top) == 0 {
+        history::record_outside(&top, &cp);
     }
+    Some(TurnFiles {
+        files: cp.files.clone(),
+        checkpoint: Some(cp),
+        open: Some(Arc::new(history::open_turn(&top))),
+    })
+}
+
+/// The working files as the turn that began at `start` ends, with the turn
+/// recorded in the environment's history.
+fn turn_end(
+    cwd: &Path,
+    start: &TurnFiles,
+    meta: Option<checkpoint::Meta>,
+    who: history::Who,
+) -> Option<Snapshot> {
+    let (Some(meta), Some(before)) = (meta, &start.checkpoint) else {
+        return shell_diff::snapshot(cwd);
+    };
+    let after = checkpoint::take(cwd, &meta)?;
+    let shared = start.open.as_ref().is_some_and(|turn| turn.shared());
+    history::record_turn(cwd, before, &after, who, shared);
+    Some(after.files)
 }
 
 /// The code in a process's exit status as Rust prints it: `exit status: 1` on
@@ -1174,7 +1216,7 @@ pub struct Thread {
     /// The pull request the session opened, which arakun offers to watch, until answered.
     watch_offer: Option<String>,
     /// The checkout when the running turn started.
-    turn_tree: Option<Shared<Task<Option<Snapshot>>>>,
+    turn_tree: Option<Shared<Task<Option<TurnFiles>>>>,
     /// Working out what the last settled turn's shell commands changed.
     shell_pending: Option<Shared<Task<()>>>,
     /// The first entry whose streamed text grew since the window was last told,
@@ -3520,7 +3562,7 @@ impl Thread {
             let cwd = self.cwd.clone();
             let meta = self.checkpoint_meta(checkpoint::Kind::TurnStart);
             self.turn_tree = Some(
-                cx.background_spawn(crate::guard::task(async move { turn_files(&cwd, meta) }))
+                cx.background_spawn(crate::guard::task(async move { turn_start(&cwd, meta) }))
                     .shared(),
             );
         }
@@ -3986,13 +4028,19 @@ impl Thread {
             .iter()
             .any(|e| matches!(&**e, Entry::Tool(t) if t.kind == "execute"));
         let meta = self.checkpoint_meta(checkpoint::Kind::TurnEnd);
+        let who = history::Who {
+            session: self.arakun_id.clone(),
+            turn: meta.as_ref().and_then(|m| m.turn),
+            agent: Some(self.kind().id().to_string()),
+            model: self.models().map(|(current, _)| current),
+        };
         let cwd = self.cwd.clone();
         if !ran_shell {
             // Nothing to show: the edit tools reported their own diffs.
             if meta.is_some() {
                 cx.background_spawn(crate::guard::task(async move {
-                    if start.await.is_some() {
-                        turn_files(&cwd, meta);
+                    if let Some(before) = start.await {
+                        turn_end(&cwd, &before, meta, who);
                     }
                 }))
                 .detach();
@@ -4005,8 +4053,8 @@ impl Thread {
             };
             let changes = cx
                 .background_spawn(crate::guard::task(async move {
-                    turn_files(&cwd, meta)
-                        .map(|after| shell_diff::changes(&before, &after))
+                    turn_end(&cwd, &before, meta, who)
+                        .map(|after| shell_diff::changes(&before.files, &after))
                         .unwrap_or_default()
                 }))
                 .await;

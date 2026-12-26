@@ -56,6 +56,8 @@ pub enum Kind {
     /// A person or an agent asked for it, with a name.
     Named,
     BeforeRestore,
+    /// Arakun looked with no turn open, to record what happened meanwhile.
+    Seen,
 }
 
 impl Kind {
@@ -65,6 +67,7 @@ impl Kind {
             Kind::TurnEnd => "turn-end",
             Kind::Named => "named",
             Kind::BeforeRestore => "before-restore",
+            Kind::Seen => "seen",
         }
     }
 
@@ -74,6 +77,7 @@ impl Kind {
             Kind::TurnEnd,
             Kind::Named,
             Kind::BeforeRestore,
+            Kind::Seen,
         ]
         .into_iter()
         .find(|k| k.as_str() == s)
@@ -109,6 +113,8 @@ pub struct Checkpoint {
     pub commit: String,
     /// The commit HEAD was at; None in a repository without commits.
     pub head: Option<String>,
+    /// The branch HEAD was on; None when detached.
+    pub branch: Option<String>,
     pub files: Files,
 }
 
@@ -198,11 +204,8 @@ fn stage(top: &Path, index: &Path, big: &[String]) -> Option<()> {
     Some(())
 }
 
-/// The files of the checkout at `dir` as they are now, tracked and untracked
-/// but not ignored, without touching its index. Nothing keeps the tree: git's
-/// cleanup frees it unless a checkpoint is made of it ([`take`]).
-pub fn files(dir: &Path) -> Option<Files> {
-    static N: AtomicU64 = AtomicU64::new(0);
+/// The top folder of the checkout `dir` is in.
+pub fn top_of(dir: &Path) -> Option<PathBuf> {
     // From `dir` rather than --show-toplevel, which resolves symlinks: paths
     // have to match the ones the agent's edit tools report.
     let cdup = line(git(dir, None, &["rev-parse", "--show-cdup"], None)?);
@@ -212,6 +215,15 @@ pub fn files(dir: &Path) -> Option<Files> {
             top.pop();
         }
     }
+    Some(top)
+}
+
+/// The files of the checkout at `dir` as they are now, tracked and untracked
+/// but not ignored, without touching its index. Nothing keeps the tree: git's
+/// cleanup frees it unless a checkpoint is made of it ([`take`]).
+pub fn files(dir: &Path) -> Option<Files> {
+    static N: AtomicU64 = AtomicU64::new(0);
+    let top = top_of(dir)?;
     let index = PathBuf::from(line(git(
         &top,
         None,
@@ -343,6 +355,7 @@ pub fn take(dir: &Path, meta: &Meta) -> Option<Checkpoint> {
     let top = files.top.clone();
     let environment = environment_of(&top)?;
     let head = git(&top, None, &["rev-parse", "--verify", "-q", "HEAD"], None).map(line);
+    let branch = git(&top, None, &["symbolic-ref", "-q", "--short", "HEAD"], None).map(line);
     let all = numbered(&top, &environment);
     if let Some((n, commit)) = all.last()
         && meta.kind != Kind::Named
@@ -352,10 +365,10 @@ pub fn take(dir: &Path, meta: &Meta) -> Option<Checkpoint> {
             n: *n,
             commit: commit.clone(),
             head,
+            branch,
             files,
         });
     }
-    let branch = git(&top, None, &["symbolic-ref", "-q", "--short", "HEAD"], None).map(line);
     let text = message(meta, branch.as_deref(), &files.big);
     let mut args = vec!["commit-tree", "--no-gpg-sign", &files.tree];
     if let Some(head) = &head {
@@ -391,6 +404,7 @@ pub fn take(dir: &Path, meta: &Meta) -> Option<Checkpoint> {
         n,
         commit,
         head,
+        branch,
         files,
     })
 }
@@ -403,6 +417,29 @@ fn same(top: &Path, commit: &str, tree: &str, head: Option<&str>) -> bool {
     let out = line(out);
     let (its_tree, its_parent) = out.split_once(' ').unwrap_or((&out, ""));
     its_tree == tree && its_parent == head.unwrap_or("")
+}
+
+/// The files the checkpoint `commit` left out for their size.
+pub fn left_out(dir: &Path, commit: &str) -> Vec<String> {
+    git(
+        dir,
+        None,
+        &[
+            "show",
+            "-s",
+            "--format=%(trailers:key=Arakun-Left-Out,valueonly)",
+            commit,
+        ],
+        None,
+    )
+    .map(|out| {
+        String::from_utf8_lossy(&out)
+            .lines()
+            .filter(|l| !l.is_empty())
+            .map(str::to_string)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// The checkpoints of the environment at `dir`, oldest first.
@@ -605,6 +642,7 @@ pub(crate) mod tests {
 
         let cp = take(&repo.0, &turn(Kind::TurnStart)).unwrap();
         assert_eq!((cp.n, cp.head.as_deref()), (1, Some(head.as_str())));
+        assert_eq!(cp.branch.as_deref(), Some("main"));
         assert_eq!(repo.git(&["rev-parse", &format!("{}^", cp.commit)]), head);
         assert_eq!(
             repo.git(&["ls-tree", "-r", "--name-only", &cp.commit]),
@@ -686,6 +724,7 @@ pub(crate) mod tests {
         .unwrap();
         let cp = take(&repo.0, &turn(Kind::TurnStart)).unwrap();
         assert_eq!(cp.files.big, ["data.db"]);
+        assert_eq!(left_out(&repo.0, &cp.commit), ["data.db"]);
         assert!(
             !repo
                 .git(&["ls-tree", "--name-only", &cp.commit])
