@@ -165,9 +165,14 @@ session and a stand-in agent that works, asks and stops) and at
 - **Screen readers.** The card is announced with its title and what it asks. The pill
   is a button named "Jump to latest", with "Needs you" or "New below" as its value. A
   fold says "expanded" or "collapsed".
-- **Motion.** The pill's words come in with `motion::enter` and leave with
-  `motion::Leaving`. The Tasks fold opens with the fold the trail uses. Nothing loops
-  that does not loop today.
+- **Motion.** The pill rises in with `motion::rise` and leaves with
+  `motion::Leaving`; it comes in again when its words change, so "Needs you" is not
+  missed, and beside those words the waiting ring of the live header beats. The page
+  keys and the jump to the latest ease over `SLOW`; from far away the jump skips
+  ahead and eases the last screen and a half. After a jump to a prompt the transcript
+  slides a few pixels into place from the side it came from. A wheel or a drag ends
+  any of these at once. The Tasks fold opens with the fold the trail uses. The ring
+  is the only loop, shown only while the session waits and the window is in front.
 - **Platforms.** `Ctrl` reads `⌘` on macOS through `platform::shortcut_label`. A Mac
   laptop has Page Up, Page Down and End on `Fn` with the arrows.
 

@@ -148,7 +148,7 @@ impl Shell {
                     Act::SessionPageDown => v.scroll_page(true, cx),
                     Act::PrevPrompt => v.go_to_prompt(false, cx),
                     Act::NextPrompt => v.go_to_prompt(true, cx),
-                    _ => v.jump_to_bottom(cx),
+                    _ => v.glide_to_latest(cx),
                 });
             }
             Act::Pinned(n) => {

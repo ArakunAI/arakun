@@ -497,6 +497,10 @@ pub struct ThreadView {
     following: bool,
     /// The agent wrote more while the view was scrolled away from the end.
     new_below: bool,
+    travel: Option<anim::Travel>,
+    pill_leaving: crate::ui::motion::Leaving<anim::Pill>,
+    /// The last jump to a prompt, counted, and the side the view came from.
+    landed: Option<(usize, crate::ui::motion::From)>,
     /// The window is in front. Loops hold still behind other windows, so
     /// they draw no frames there.
     active: bool,
@@ -591,6 +595,7 @@ impl ThreadView {
             let _ = weak.update(cx, |this, cx| {
                 // The user scrolls: the glide gives way, and stops holding the end.
                 this.glide = None;
+                this.travel = None;
                 this.outline_stir(cx);
                 if this.following != following {
                     this.following = following;
@@ -647,6 +652,9 @@ impl ThreadView {
             restore_focus: None,
             following: true,
             new_below: false,
+            travel: None,
+            pill_leaving: Default::default(),
+            landed: None,
             active: window.is_window_active(),
             entrances: Arrivals::new(seen),
             glide: None,
@@ -706,13 +714,12 @@ impl ThreadView {
 
     /// Scrolls most of a screen up or down; a little stays, to keep the place.
     pub fn scroll_page(&mut self, down: bool, cx: &mut Context<Self>) {
-        let page = self.list.viewport_bounds().size.height * 0.85;
-        self.glide = None;
-        self.list.scroll_by(if down { page } else { -page });
+        let page = f32::from(self.list.viewport_bounds().size.height) * 0.85;
         if !down {
+            self.list.pause_following_tail();
             self.following = false;
         }
-        cx.notify();
+        self.travel(if down { page } else { -page }, false, cx);
     }
 
     /// Puts the prompt before or after the one on screen at the top of the
@@ -729,20 +736,46 @@ impl ThreadView {
         let at_start = top.offset_in_item <= px(1.)
             && self.rows.partition_point(|r| r.turn() < turn) == top.item_ix;
         match prompt_step(turn, at_start, self.turns.len(), forward) {
-            Some(turn) => self.outline_jump(turn, cx),
-            None => self.jump_to_bottom(cx),
+            Some(turn) => {
+                self.travel = None;
+                let from = if forward {
+                    crate::ui::motion::From::Below
+                } else {
+                    crate::ui::motion::From::Above
+                };
+                self.landed = Some((self.landed.map_or(0, |(n, _)| n + 1), from));
+                self.outline_jump(turn, cx);
+            }
+            None => self.glide_to_latest(cx),
         }
     }
 
     /// The button that goes to the end, shown while scrolled away. It says
     /// what waits there: a request the session needs answered, or new output.
-    fn jump_pill(&self, cx: &Context<Self>) -> impl IntoElement {
+    fn pill_kind(&self, cx: &App) -> anim::Pill {
         let t = self.thread.read(cx);
-        let needs_you = t.pending_permission().is_some() || t.pending_secret().is_some();
-        let words = if needs_you {
-            Some(t!("agent-view-jump-needs-you"))
+        if t.pending_permission().is_some() || t.pending_secret().is_some() {
+            anim::Pill::NeedsYou
+        } else if self.new_below {
+            anim::Pill::New
         } else {
-            self.new_below.then(|| t!("agent-view-jump-new"))
+            anim::Pill::Plain
+        }
+    }
+
+    fn jump_pill(&self, kind: anim::Pill, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+        let needs_you = kind == anim::Pill::NeedsYou;
+        let words = match kind {
+            anim::Pill::NeedsYou => Some(t!("agent-view-jump-needs-you")),
+            anim::Pill::New => Some(t!("agent-view-jump-new")),
+            anim::Pill::Plain => None,
+        };
+        // The ring the live header shows while the session waits; still in a
+        // window that is not in front.
+        let beacon = if window.is_window_active() {
+            Beacon::Waiting
+        } else {
+            Beacon::Still
         };
         let name = t!("agent-view-jump-latest");
         let tip = format!("{name} ({})", crate::platform::shortcut_label("Ctrl+End"));
@@ -768,9 +801,7 @@ impl ThreadView {
             .map(crate::ui::focusable)
             .hover(|s| s.bg(theme::fill_hover()))
             .tooltip(crate::ui::tip_text(tip))
-            .when(needs_you, |d| {
-                d.child(div().size(px(6.)).rounded_full().bg(amber()))
-            })
+            .when(needs_you, |d| d.child(anim::beacon(beacon, amber())))
             .when_some(words, |d, w| {
                 d.child(
                     div()
@@ -781,7 +812,7 @@ impl ThreadView {
             })
             .child(icon("arrow-down01", 16.).text_color(theme::content()))
             // action: none, the shell's `jump-to-latest` calls the same function; core cannot reach the executor.
-            .on_click(cx.listener(|this, _, _, cx| this.jump_to_bottom(cx)))
+            .on_click(cx.listener(|this, _, _, cx| this.glide_to_latest(cx)))
     }
 
     fn is_live(&self, turn: usize, t: &Thread) -> bool {
@@ -3665,6 +3696,7 @@ impl Render for ThreadView {
         self.rendered = true;
         self.flush_pending(window, cx);
         self.step_glide(window);
+        self.step_travel(window, cx);
         let spacing = crate::ui::space_scale();
         if spacing != self.spacing {
             self.spacing = spacing;
@@ -3673,7 +3705,11 @@ impl Render for ThreadView {
         self.refresh_search(cx);
         self.sync_unread(window, cx);
         let search_bar = self.render_search_bar(cx);
-        let scrolled_away = !self.following && self.list.is_scrolled_to_end() == Some(false);
+        // On its way to the end the button has done its work, and leaves.
+        let scrolled_away = !self.following
+            && self.list.is_scrolled_to_end() == Some(false)
+            && !self.travel.is_some_and(|t| t.to_end);
+        let jump_pill = self.jump_pill_layer(scrolled_away, window, cx);
         let queue = self.render_queue(cx);
         let pinned = self.pinned_question(window, cx);
         let live_work = self.render_live_work(cx);
@@ -3756,24 +3792,17 @@ impl Render for ThreadView {
                             .left_0()
                             .right(outline_room)
                             .child(
-                                list(self.list.clone(), cx.processor(Self::render_item))
-                                    .size_full(),
+                                self.landing(
+                                    div().relative().size_full().child(
+                                        list(self.list.clone(), cx.processor(Self::render_item))
+                                            .size_full(),
+                                    ),
+                                ),
                             ),
                     )
                     .children(outline)
                     .when_some(search_bar, |d, bar| d.child(bar))
-                    .when(scrolled_away, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .bottom(px(8.))
-                                .left_0()
-                                .right_0()
-                                .flex()
-                                .justify_center()
-                                .child(self.jump_pill(cx)),
-                        )
-                    }),
+                    .children(jump_pill),
             )
             .when_some(above_input, |d, a| d.child(a))
             .when_some(queue, |d, q| d.child(q))
