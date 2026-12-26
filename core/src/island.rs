@@ -3405,10 +3405,12 @@ fn avatar(alert: &Alert) -> impl IntoElement {
         move |b, _, window, _| {
             let c = b.center();
             let p = |x: f32, y: f32| point(c.x + px(x), c.y + px(y));
-            let opts = StrokeOptions::default()
-                .with_line_width(1.8)
-                .with_line_cap(LineCap::Round)
-                .with_line_join(LineJoin::Round);
+            let opts = StrokeOptions {
+                line_width: 1.8,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Default::default()
+            };
             let mut line = PathBuilder::fill().with_style(PathStyle::Stroke(opts));
             if kind == AlertKind::Success {
                 line.move_to(p(-3., 0.3));
@@ -3513,10 +3515,12 @@ fn badge(kind: AlertKind) -> impl IntoElement {
                 move |b, _, window, _| {
                     let c = b.center();
                     let p = |x: f32, y: f32| point(c.x + px(x), c.y + px(y));
-                    let opts = StrokeOptions::default()
-                        .with_line_width(2.2)
-                        .with_line_cap(LineCap::Round)
-                        .with_line_join(LineJoin::Round);
+                    let opts = StrokeOptions {
+                        line_width: 2.2,
+                        line_cap: LineCap::Round,
+                        line_join: LineJoin::Round,
+                        ..Default::default()
+                    };
                     let mut line = PathBuilder::fill().with_style(PathStyle::Stroke(opts));
                     let dot = match kind {
                         AlertKind::Success => {

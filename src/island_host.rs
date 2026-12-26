@@ -387,7 +387,7 @@ mod host {
                         .timer(Duration::from_millis(25))
                         .await;
                 }
-                cx.update(|cx| open(cx, rx));
+                open(cx, rx).await;
             })
             .detach();
         });
@@ -400,32 +400,35 @@ mod host {
     /// The island's window, and the host that feeds it. On Linux it goes on
     /// the landscape screen, on macOS `island::adopt` places it, and on Windows
     /// it goes at the top center of the main display.
-    fn open(cx: &mut App, rx: mpsc::UnboundedReceiver<Msg>) {
-        let mut options = island::window_options(false);
-        #[cfg(not(windows))]
-        {
-            options.display_id = island::landscape_display(cx);
-        }
-        #[cfg(windows)]
-        super::windows::place(cx, &mut options);
-        for d in cx.displays() {
-            let b = d.bounds();
-            eprintln!(
-                "arakun: screen {:?} {}x{} at {},{}",
-                d.id(),
-                b.size.width.as_f32(),
-                b.size.height.as_f32(),
-                b.origin.x.as_f32(),
-                b.origin.y.as_f32()
-            );
-        }
-        eprintln!("arakun: island on {:?}", options.display_id);
-        let opened = cx
-            .open_window(options, |window, cx| {
+    async fn open(cx: &mut gpui::AsyncApp, rx: mpsc::UnboundedReceiver<Msg>) {
+        let opening = cx.update(|cx| {
+            let mut options = island::window_options(false);
+            #[cfg(not(windows))]
+            {
+                options.display_id = island::landscape_display(cx);
+            }
+            #[cfg(windows)]
+            super::windows::place(cx, &mut options);
+            for d in cx.displays() {
+                let b = d.bounds();
+                eprintln!(
+                    "arakun: screen {:?} {}x{} at {},{}",
+                    d.id(),
+                    b.size.width.as_f32(),
+                    b.size.height.as_f32(),
+                    b.origin.x.as_f32(),
+                    b.origin.y.as_f32()
+                );
+            }
+            eprintln!("arakun: island on {:?}", options.display_id);
+            cx.open_window(options, |window, cx| {
                 island::adopt(window);
                 cx.new(Island::new)
             })
-            .and_then(|handle| {
+        });
+        let opened = opening.await;
+        cx.update(|cx| {
+            let opened = opened.and_then(|handle| {
                 handle.update(cx, |_, window, cx| {
                     #[cfg(target_os = "linux")]
                     keep_size(window, cx);
@@ -434,25 +437,26 @@ mod host {
                     cx.entity()
                 })
             });
-        let view = match opened {
-            Ok(view) => view,
-            Err(e) => {
-                eprintln!("arakun: no island: {e}");
-                EXIT.store(1, Ordering::Relaxed);
-                cx.quit();
-                return;
-            }
-        };
-        let host = cx.new(|cx| Host::new(view, rx, cx));
-        cx.set_global(Keep(host));
-        // The compositor took the layer away (its output went): start over.
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                EXIT.store(1, Ordering::Relaxed);
-                cx.quit();
-            }
-        })
-        .detach();
+            let view = match opened {
+                Ok(view) => view,
+                Err(e) => {
+                    eprintln!("arakun: no island: {e}");
+                    EXIT.store(1, Ordering::Relaxed);
+                    cx.quit();
+                    return;
+                }
+            };
+            let host = cx.new(|cx| Host::new(view, rx, cx));
+            cx.set_global(Keep(host));
+            // The compositor took the layer away (its output went): start over.
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    EXIT.store(1, Ordering::Relaxed);
+                    cx.quit();
+                }
+            })
+            .detach();
+        });
     }
 
     /// Hyprland can configure the layer with the whole output when it opens

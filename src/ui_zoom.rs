@@ -18,12 +18,13 @@ use futures::channel::oneshot;
 use gpui::{
     A11yCallbacks, Action, ActivityGuard, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor,
     Bounds, Capslock, ClipboardItem, ClipboardReadError, CursorStyle, Decorations,
-    DispatchEventResult, ExternalDragPayload, FileDropEvent, ForegroundExecutor, GpuSpecs, Keymap,
-    Menu, MenuItem, Modifiers, OwnedMenu, PathPromptOptions, Pixels, Platform, PlatformAtlas,
-    PlatformDisplay, PlatformGestures, PlatformInput, PlatformInputHandler, PlatformKeyboardLayout,
-    PlatformKeyboardMapper, PlatformTextSystem, PlatformWindow, Point, PromptButton, PromptLevel,
-    RequestFrameOptions, ResizeEdge, Scene, ScreenCaptureSource, ScrollDelta, Size,
-    SystemNotification, SystemNotificationResponse, SystemWindowTab, Task, TextInputConfiguration,
+    DispatchEventResult, ExternalDragPayload, FileDropEvent, ForegroundExecutor, GpuSpecs,
+    KeyDownEvent, KeybindingKeystroke, Keymap, Menu, MenuItem, Modifiers, NativeViewId, OwnedMenu,
+    PathPromptOptions, Pixels, Platform, PlatformAtlas, PlatformDisplay, PlatformGestures,
+    PlatformInput, PlatformInputHandler, PlatformKeyboardLayout, PlatformKeyboardMapper,
+    PlatformTextSystem, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
+    ResizeEdge, Scene, ScreenCaptureSource, ScrollDelta, Size, SystemNotification,
+    SystemNotificationResponse, SystemWindowTab, Task, TextInputConfiguration,
     TextInputStateChange, ThermalState, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
     WindowButtonLayout, WindowControlArea, WindowControls, WindowDecorations, WindowInsets,
     WindowParams, WindowVisibility, point, size,
@@ -256,6 +257,12 @@ impl Platform for ZoomPlatform {
     fn button_layout(&self) -> Option<WindowButtonLayout> {
         self.0.button_layout()
     }
+    fn text_scale_factor(&self) -> f32 {
+        self.0.text_scale_factor()
+    }
+    fn on_text_scale_factor_change(&self, callback: Box<dyn FnMut()>) {
+        self.0.on_text_scale_factor_change(callback)
+    }
     fn open_url(&self, url: &str) {
         self.0.open_url(url)
     }
@@ -360,7 +367,7 @@ impl Platform for ZoomPlatform {
     fn show_system_notification(&self, notification: SystemNotification) {
         self.0.show_system_notification(notification)
     }
-    fn dismiss_system_notification(&self, tag: &str) {
+    fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
         self.0.dismiss_system_notification(tag)
     }
     fn on_system_notification_response(
@@ -371,6 +378,9 @@ impl Platform for ZoomPlatform {
     }
     fn compositor_name(&self) -> &'static str {
         self.0.compositor_name()
+    }
+    fn debug_state(&self) -> serde_json::Value {
+        self.0.debug_state()
     }
     fn app_path(&self) -> Result<PathBuf> {
         self.0.app_path()
@@ -506,6 +516,10 @@ impl PlatformWindow for ZoomWindow {
     fn set_traffic_light_position(&self, position: Point<Pixels>) {
         self.inner.set_traffic_light_position(position)
     }
+    #[cfg(target_os = "macos")]
+    fn set_native_titlebar_visibility(&self, visible: bool) {
+        self.inner.set_native_titlebar_visibility(visible)
+    }
 
     // Screen-space geometry and everything else pass straight through.
     fn bounds(&self) -> Bounds<Pixels> {
@@ -601,6 +615,9 @@ impl PlatformWindow for ZoomWindow {
     fn is_fullscreen(&self) -> bool {
         self.inner.is_fullscreen()
     }
+    fn debug_state(&self) -> serde_json::Value {
+        self.inner.debug_state()
+    }
     fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
         self.inner.frame_waker()
     }
@@ -630,6 +647,32 @@ impl PlatformWindow for ZoomWindow {
     }
     fn on_close(&self, callback: Box<dyn FnOnce()>) {
         self.inner.on_close(callback)
+    }
+    unsafe fn attach_native_view(
+        &self,
+        id: NativeViewId,
+        view: std::ptr::NonNull<std::ffi::c_void>,
+    ) -> Option<Box<dyn std::any::Any>> {
+        // SAFETY: the caller's promise about `view` is passed on unchanged.
+        unsafe { self.inner.attach_native_view(id, view) }
+    }
+    fn set_focused_native_view(&self, id: Option<NativeViewId>) {
+        self.inner.set_focused_native_view(id)
+    }
+    fn on_hit_test_native_view(
+        &self,
+        mut callback: Box<dyn FnMut(Point<Pixels>) -> Option<NativeViewId>>,
+    ) {
+        self.inner
+            .on_hit_test_native_view(Box::new(move |position| {
+                callback(scale_point(position, 1. / factor()))
+            }))
+    }
+    fn on_native_view_focused(&self, callback: Box<dyn FnMut(NativeViewId)>) {
+        self.inner.on_native_view_focused(callback)
+    }
+    fn on_key_down_before_native_view(&self, callback: Box<dyn FnMut(KeyDownEvent) -> bool>) {
+        self.inner.on_key_down_before_native_view(callback)
     }
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_appearance_changed(callback)
@@ -663,6 +706,12 @@ impl PlatformWindow for ZoomWindow {
     }
     fn set_document_path(&self, path: Option<&Path>) {
         self.inner.set_document_path(path)
+    }
+    fn can_preview_files(&self) -> bool {
+        self.inner.can_preview_files()
+    }
+    fn preview_file(&self, path: &Path, dismiss_keystrokes: Vec<KeybindingKeystroke>) {
+        self.inner.preview_file(path, dismiss_keystrokes)
     }
     fn toggle_simple_fullscreen(&self) {
         self.inner.toggle_simple_fullscreen()

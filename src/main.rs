@@ -328,80 +328,90 @@ fn main() {
                 }
             },
         };
-        let shell = cx
-            .open_window(
-                WindowOptions {
-                    window_bounds: Some(bounds),
-                    display_id,
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("Arakun".into()),
-                        appears_transparent: true,
-                        traffic_light_position: Some(point(
-                            px(ui::TRAFFIC_LIGHTS.0),
-                            px(ui::TRAFFIC_LIGHTS.1),
-                        )),
-                    }),
-                    window_decorations: Some(WindowDecorations::Client),
-                    window_background: WindowBackgroundAppearance::Opaque,
-                    window_min_size: Some(size(px(800.), px(520.))),
-                    app_id: Some("arakun".into()),
-                    // Opened active, the test arakun of `arakun dev` would take
-                    // the typing of the person at this desktop.
-                    focus: !(cfg!(windows) && dev::size().is_some()),
-                    // `dev::hide` orders it in, once nobody can see it.
-                    show: !dev::hidden(),
-                    ..Default::default()
-                },
-                |window, cx| cx.new(|cx| shell::Shell::new(window, cx)),
-            )
+        let opening = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(bounds),
+                display_id,
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Arakun".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(
+                        px(ui::TRAFFIC_LIGHTS.0),
+                        px(ui::TRAFFIC_LIGHTS.1),
+                    )),
+                }),
+                window_decorations: Some(WindowDecorations::Client),
+                window_background: WindowBackgroundAppearance::Opaque,
+                window_min_size: Some(size(px(800.), px(520.))),
+                app_id: Some("arakun".into()),
+                // Opened active, the test arakun of `arakun dev` would take
+                // the typing of the person at this desktop.
+                focus: !(cfg!(windows) && dev::size().is_some()),
+                // `dev::hide` orders it in, once nobody can see it.
+                show: !dev::hidden(),
+                ..Default::default()
+            },
+            |window, cx| cx.new(|cx| shell::Shell::new(window, cx)),
+        );
+        // gpui opens the window after this closure returns; the rest waits for it.
+        cx.spawn(async move |cx| {
             // Fails without a usable GPU driver; say so instead of panicking.
-            .unwrap_or_else(|e| window_error::exit(&format!("{e:#}")));
-        let _ = shell.update(cx, |shell, window, cx| {
-            ui::motion::note_renderer(window);
-            #[cfg(windows)]
-            if dev::size().is_some() {
-                dev::send_to_back(window);
-            }
-            #[cfg(target_os = "macos")]
-            if let Some(size) = dev::size().filter(|_| dev::hidden()) {
-                dev::hide(window, size);
-            }
-            // The setup asks about reports itself; the dialog is for everyone else.
-            shell.onboard_if_new(window, cx);
-            shell.ask_telemetry(window, cx);
-            shell.ask_after_crash(cx);
-            shell.sync_island(window, cx);
-            shell.start_survey_card(window, cx);
-            shell.prepare_browser(cx);
-            #[cfg(feature = "team")]
-            shell.sync_team(window, cx);
-            // After the first frame, so warming the syntax colors doesn't
-            // compete with it, and off the UI thread, so no render waits on it.
-            window.on_next_frame(|_, cx| {
-                cx.background_executor()
-                    .spawn(async { highlight::warm() })
-                    .detach();
+            let shell = opening
+                .await
+                .unwrap_or_else(|e| window_error::exit(&format!("{e:#}")));
+            cx.update(|cx| opened(shell, started, cx));
+        })
+        .detach();
+    });
+}
+
+/// What the start does once the window is there.
+fn opened(shell: gpui::WindowHandle<shell::Shell>, started: std::time::Instant, cx: &mut App) {
+    let _ = shell.update(cx, |shell, window, cx| {
+        ui::motion::note_renderer(window);
+        #[cfg(windows)]
+        if dev::size().is_some() {
+            dev::send_to_back(window);
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(size) = dev::size().filter(|_| dev::hidden()) {
+            dev::hide(window, size);
+        }
+        // The setup asks about reports itself; the dialog is for everyone else.
+        shell.onboard_if_new(window, cx);
+        shell.ask_telemetry(window, cx);
+        shell.ask_after_crash(cx);
+        shell.sync_island(window, cx);
+        shell.start_survey_card(window, cx);
+        shell.prepare_browser(cx);
+        #[cfg(feature = "team")]
+        shell.sync_team(window, cx);
+        // After the first frame, so warming the syntax colors doesn't
+        // compete with it, and off the UI thread, so no render waits on it.
+        window.on_next_frame(|_, cx| {
+            cx.background_executor()
+                .spawn(async { highlight::warm() })
+                .detach();
+        });
+    });
+    // A click on one of Arakun's notifications shows what it was about, as
+    // "View" on the island does. Outside a bundle they come from osascript.
+    #[cfg(target_os = "macos")]
+    if platform::in_app_bundle() {
+        cx.on_system_notification_response(move |response, cx| {
+            cx.activate(true);
+            let _ = shell.update(cx, |shell, window, cx| {
+                shell.open_from_island(response.tag, window, cx)
             });
         });
-        // A click on one of Arakun's notifications shows what it was about, as
-        // "View" on the island does. Outside a bundle they come from osascript.
-        #[cfg(target_os = "macos")]
-        if platform::in_app_bundle() {
-            cx.on_system_notification_response(move |response, cx| {
-                cx.activate(true);
-                let _ = shell.update(cx, |shell, window, cx| {
-                    shell.open_from_island(response.tag, window, cx)
-                });
-            });
-        }
-        // The test arakun of `arakun dev` shares the user's desktop on macOS and
-        // Windows: taking the focus would send their typing into it. Its input
-        // comes through the control socket instead.
-        if !(cfg!(any(target_os = "macos", windows)) && dev::size().is_some()) {
-            cx.activate(true);
-        }
-        if env_flag::on("ARAKUN_TIMING") {
-            eprintln!("arakun: window opened in {:?}", started.elapsed());
-        }
-    });
+    }
+    // The test arakun of `arakun dev` shares the user's desktop on macOS and
+    // Windows: taking the focus would send their typing into it. Its input
+    // comes through the control socket instead.
+    if !(cfg!(any(target_os = "macos", windows)) && dev::size().is_some()) {
+        cx.activate(true);
+    }
+    if env_flag::on("ARAKUN_TIMING") {
+        eprintln!("arakun: window opened in {:?}", started.elapsed());
+    }
 }

@@ -295,22 +295,22 @@ mod demo {
                         .timer(Duration::from_millis(25))
                         .await;
                 }
-                cx.update(|cx| {
+                let opening = cx.update(|cx| {
                     let mut options = crate::island::window_options(true);
                     options.display_id = screen.and_then(|n| cx.displays().get(n).map(|d| d.id()));
                     #[cfg(windows)]
                     if let Some(at) = crate::island::top_center(cx, options.display_id) {
                         options.window_bounds = Some(gpui::WindowBounds::Windowed(at));
                     }
-                    let opened = cx.open_window(options, |window, cx| {
+                    cx.open_window(options, move |window, cx| {
                         crate::island::adopt(window);
                         cx.new(|cx| Demo::new(phase, pinned, tour, cx))
-                    });
-                    if let Err(e) = opened {
-                        eprintln!("island_demo: {e}");
-                        cx.quit();
-                    }
+                    })
                 });
+                if let Err(e) = opening.await {
+                    eprintln!("island_demo: {e}");
+                    cx.update(|cx| cx.quit());
+                }
             })
             .detach();
         });

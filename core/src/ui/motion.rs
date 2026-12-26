@@ -510,14 +510,6 @@ pub fn inert(el: impl IntoElement) -> AnyElement {
 
 struct Inert(AnyElement);
 
-impl IntoElement for Inert {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Inert {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -839,14 +831,6 @@ fn phase(secs: f64, period: Duration) -> f32 {
 /// Laid out with its view, so only a loop actually on screen keeps the clock
 /// going.
 struct Looping(AnyElement);
-
-impl IntoElement for Looping {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
 
 impl Element for Looping {
     type RequestLayoutState = ();
