@@ -7,6 +7,7 @@
 //! frame, and a terminal that is not being painted costs nothing at all.
 
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -21,7 +22,7 @@ use alacritty_terminal::sync::FairMutex;
 use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{ClipboardType, Config, Term, TermMode};
 use alacritty_terminal::tty;
-use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle, Processor};
+use alacritty_terminal::vte::ansi::{CursorShape, CursorStyle, Processor, Rgb};
 use futures::StreamExt as _;
 use futures::channel::mpsc;
 use gpui::{
@@ -92,9 +93,19 @@ struct Shared {
     program_pending: AtomicBool,
     program: Mutex<Program>,
     window_size: Mutex<WindowSize>,
+    /// Replies that wait for a color, with those asked for after it. Never
+    /// take the terminal lock while holding this one.
+    replies: Mutex<VecDeque<Reply>>,
     sender: OnceLock<EventLoopSender>,
     /// Set instead of `sender` for a terminal on a server.
     remote: OnceLock<RemoteSink>,
+}
+
+/// An answer to a program that asked the terminal something.
+enum Reply {
+    /// The color at this index, which only the grid knows, and how to say it.
+    Color(usize, Arc<dyn Fn(Rgb) -> String + Send + Sync>),
+    Bytes(Cow<'static, [u8]>),
 }
 
 /// What the programs in a terminal said about themselves, for the UI to read.
@@ -149,7 +160,7 @@ impl Shared {
                     // CSI c: the reply is fixed and says only that the protocol
                     // is understood, so a `cat` of a file that holds the query
                     // types nothing that could run.
-                    self.write(Cow::Borrowed(osc::STATUS_REPLY));
+                    self.reply(Cow::Borrowed(osc::STATUS_REPLY));
                     false
                 }
                 Osc::Status(report) => program.records.apply(report),
@@ -165,6 +176,34 @@ impl Shared {
             };
         }
         changed
+    }
+
+    /// Answers a program, after the replies that still wait for a color.
+    /// Programs count on the order: `gh` asks for the background and then for
+    /// the cursor, and stops listening when the cursor comes first. The color
+    /// would then land in its next prompt as if it was typed.
+    fn reply(&self, bytes: Cow<'static, [u8]>) {
+        let mut replies = self.replies.lock().unwrap();
+        if replies.is_empty() {
+            self.write(bytes);
+        } else {
+            replies.push_back(Reply::Bytes(bytes));
+        }
+    }
+
+    /// Sends the replies that waited, now that `term` can tell its colors.
+    fn answer<T>(&self, term: &Term<T>) {
+        // Locked until all are written, so a newer reply cannot pass them.
+        let mut replies = self.replies.lock().unwrap();
+        for reply in replies.drain(..) {
+            self.write(match reply {
+                Reply::Bytes(bytes) => bytes,
+                Reply::Color(index, format) => {
+                    let rgb = term.colors()[index].unwrap_or_else(|| colors::default_rgb(index));
+                    Cow::Owned(format(rgb).into_bytes())
+                }
+            });
+        }
     }
 
     fn write(&self, bytes: Cow<'static, [u8]>) {
@@ -184,6 +223,8 @@ enum Inbound {
     Alac(AlacEvent),
     /// [`Shared::program`] has news.
     Program,
+    /// [`Shared::replies`] wait for a color.
+    Replies,
 }
 
 /// Runs on alacritty's reader thread, while it holds the terminal lock.
@@ -208,10 +249,18 @@ impl EventListener for Listener {
                     self.send(AlacEvent::Wakeup);
                 }
             }
-            AlacEvent::PtyWrite(text) => self.shared.write(Cow::Owned(text.into_bytes())),
+            AlacEvent::PtyWrite(text) => self.shared.reply(Cow::Owned(text.into_bytes())),
             AlacEvent::TextAreaSizeRequest(format) => {
                 let size = *self.shared.window_size.lock().unwrap();
-                self.shared.write(Cow::Owned(format(size).into_bytes()));
+                self.shared.reply(Cow::Owned(format(size).into_bytes()));
+            }
+            AlacEvent::ColorRequest(index, format) => {
+                // The colors are behind the terminal lock, held right now.
+                let mut replies = self.shared.replies.lock().unwrap();
+                if replies.is_empty() {
+                    let _ = self.tx.unbounded_send(Inbound::Replies);
+                }
+                replies.push_back(Reply::Color(index, format));
             }
             AlacEvent::Title(title) => {
                 *self.shared.title.lock().unwrap() = Some(title);
@@ -391,6 +440,7 @@ fn emulator(size: WindowSize) -> Emulator {
         program_pending: AtomicBool::new(false),
         program: Mutex::default(),
         window_size: Mutex::new(size),
+        replies: Mutex::default(),
         sender: OnceLock::new(),
         remote: OnceLock::new(),
     });
@@ -571,6 +621,7 @@ impl Terminal {
             if remote.parser.sync_bytes_count() > 0 {
                 remote.parser.stop_sync(&mut *term);
             }
+            self.shared.answer(&term);
         }
         remote.next = end;
         if self.shared.program_said(found) {
@@ -617,6 +668,7 @@ impl Terminal {
                         match event {
                             Inbound::Alac(event) => this.handle_event(event, cx),
                             Inbound::Program => this.take_program(cx),
+                            Inbound::Replies => this.shared.answer(&this.term.lock()),
                         }
                     }
                 });
@@ -692,11 +744,6 @@ impl Terminal {
                     ClipboardType::Clipboard => cx.write_to_clipboard(item),
                     ClipboardType::Selection => crate::platform::write_primary(cx, item),
                 }
-            }
-            AlacEvent::ColorRequest(index, format) => {
-                let rgb =
-                    self.term.lock().colors()[index].unwrap_or_else(|| colors::default_rgb(index));
-                self.shared.write(Cow::Owned(format(rgb).into_bytes()));
             }
             _ => {}
         }
@@ -1571,6 +1618,38 @@ mod tests {
         unsafe { libc::kill(-shell, libc::SIGKILL) };
         assert!(job.is_some(), "the job never held the terminal");
         assert!(back, "the shell never took it back");
+    }
+
+    /// Programs ask for a color and then for the cursor, and take a cursor
+    /// that comes first to mean the terminal has no colors to tell (termenv,
+    /// in `gh`). The color that comes after is then typed into their prompt.
+    #[test]
+    fn replies_go_out_in_the_order_they_were_asked_for() {
+        let (term, shared, _rx, _) = emulator(START_SIZE);
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = sent.clone();
+        let _ = shared.remote.set(Arc::new(move |out| {
+            if let RemoteOut::Input(bytes) = out {
+                sink.lock().unwrap().extend(bytes);
+            }
+        }));
+        let mut parser: Processor = Processor::new();
+        let mut ask = |bytes: &[u8]| {
+            let mut term = term.lock();
+            parser.advance(&mut *term, bytes);
+            shared.answer(&term);
+            String::from_utf8(std::mem::take(&mut *sent.lock().unwrap())).unwrap()
+        };
+
+        let sent = ask(b"\x1b]11;?\x1b\\\x1b[6n");
+        assert!(sent.starts_with("\x1b]11;rgb:"), "{sent:?}");
+        assert!(sent.ends_with("\x1b[1;1R"), "{sent:?}");
+        // Nothing waits any more, and a color the program set is the one told.
+        assert_eq!(ask(b"\x1b[6n"), "\x1b[1;1R");
+        assert_eq!(
+            ask(b"\x1b]11;#102030\x1b\\\x1b]11;?\x1b\\"),
+            "\x1b]11;rgb:1010/2020/3030\x1b\\"
+        );
     }
 
     #[test]
