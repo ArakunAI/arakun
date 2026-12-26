@@ -71,11 +71,11 @@ use arakun_canvas::raster::{self, Player, Raster};
 use arakun_canvas::sharp::{self, Sharp};
 use arakun_canvas::{Canvas, Document, load};
 
-/// Animated frames repainting at once (a third of the cores, 2 to 8): each tick also spreads over the pool, and a cap
-/// keeps the UI thread's share of the machine while many animations are on screen (the
-/// rest wait their turn, oldest first, so each plays slower instead of all stalling).
+/// Animated frames repainting at once, as many as `play_pool` has threads: a cap keeps the
+/// UI thread's share of the machine while many animations are on screen (the rest wait
+/// their turn, oldest first, so each plays slower instead of all stalling).
 fn anim_jobs() -> usize {
-    std::thread::available_parallelism().map_or(2, |n| (n.get() / 3).clamp(2, 8))
+    raster::play_pool().current_num_threads()
 }
 /// The tick pace before the stage has painted twice; after that, the refresh measured
 /// from its paints (a fast first guess: ticks drive the paints the refresh is read from).
@@ -1731,7 +1731,7 @@ impl CanvasView {
             let generation = self.generation;
             let epoch = self.epochs[i];
             let page_now = self.page_ms(i, now);
-            raster::pool().spawn(move || {
+            raster::play_pool().spawn(move || {
                 let t0 = Instant::now();
                 // a poisoned lock is a tick that panicked before: stop, don't panic again
                 let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

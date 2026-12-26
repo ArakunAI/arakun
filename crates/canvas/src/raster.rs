@@ -105,20 +105,30 @@ impl Raster {
 /// while frames render, and two short of the machine's cores.
 pub fn pool() -> &'static rayon::ThreadPool {
     static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
-    POOL.get_or_init(|| {
-        let n = std::thread::available_parallelism()
-            .map_or(4, |n| n.get())
-            .saturating_sub(2)
-            .max(2);
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(n)
-            .thread_name(|i| format!("lienzo-{i}"))
-            // the canvas catches a render's panic itself; anything else must not abort arakun
-            .panic_handler(|_| {})
-            .start_handler(|_| lower_priority())
-            .build()
-            .expect("the canvas render pool")
-    })
+    POOL.get_or_init(|| threads("lienzo", cores().saturating_sub(2).max(2)))
+}
+
+/// The threads that play animated frames, a third of the cores (2 to 8). A step paints
+/// little: spread over every thread of `pool()` it takes twice the processor time and ends
+/// no sooner. Apart from it, they don't wait behind the renders of a page that opens.
+pub fn play_pool() -> &'static rayon::ThreadPool {
+    static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+    POOL.get_or_init(|| threads("lienzo-play", (cores() / 3).clamp(2, 8)))
+}
+
+fn cores() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get())
+}
+
+fn threads(name: &'static str, n: usize) -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(n)
+        .thread_name(move |i| format!("{name}-{i}"))
+        // the canvas catches a render's panic itself; anything else must not abort arakun
+        .panic_handler(|_| {})
+        .start_handler(|_| lower_priority())
+        .build()
+        .expect("the canvas render pool")
 }
 
 #[cfg(target_os = "linux")]
@@ -201,7 +211,7 @@ pub fn rasterize(
     };
     let player = animated.then(|| Player {
         page,
-        regions: activity.regions.iter().map(|r| r.rect).collect(),
+        regions: activity.regions,
         levels: raster
             .levels
             .iter()
@@ -292,7 +302,7 @@ pub struct Player {
     /// The last frame, at level 0; `update` paints the next one over it.
     last: Option<lienzo::embed::Rendered>,
     /// Where the last frame can change, in page pixels.
-    regions: Vec<[i32; 4]>,
+    regions: Vec<lienzo::anim::Region>,
     /// Levels 1.. as pixels.
     mips: Vec<Mip>,
     levels: Vec<Level>,
@@ -324,11 +334,7 @@ impl Player {
         let render_ms = t0.elapsed().as_secs_f32() * 1000.;
         let t1 = Instant::now();
         let mut dirty: Vec<PxRect> = Vec::new();
-        for r in self
-            .regions
-            .iter()
-            .chain(activity.regions.iter().map(|r| &r.rect))
-        {
+        for r in lienzo::anim::changed(&self.regions, &activity.regions) {
             let (l, t) = (
                 r[0].clamp(0, w as i32) as u32,
                 r[1].clamp(0, h as i32) as u32,
@@ -346,7 +352,7 @@ impl Player {
                 });
             }
         }
-        self.regions = activity.regions.iter().map(|r| r.rect).collect();
+        self.regions = activity.regions;
         let tiles = recut(&mut self.levels, &mut self.mips, &frame.pixels, w, h, dirty);
         let levels = self
             .levels

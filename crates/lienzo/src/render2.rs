@@ -621,10 +621,9 @@ pub fn render_frame(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_
     render_frame_in(p, w, h, res, time_ms, None)
 }
 
-/// `render_frame` that repaints only the raster tiles meeting a `dirty` rect (left, top,
-/// right, bottom in page pixels) or one of the new frame's regions, over `previous`, the
-/// frame shown before: with `dirty` the previous frame's `Activity::regions`, the result
-/// equals a full frame (tiles raster independently, so the repainted ones come out
+/// `render_frame` that repaints only the raster tiles where `before`, the previous frame's
+/// `Activity::regions`, and the new frame's differ (`anim::changed`), over `previous`, the
+/// frame shown before: the result equals a full frame (tiles raster independently, so the repainted ones come out
 /// exactly as in a full frame; render passes that meet them replay whole).
 pub fn render_update(
     p: &mut Prepared,
@@ -633,9 +632,9 @@ pub fn render_update(
     res: &dyn Resources,
     time_ms: f64,
     previous: Pixmap,
-    dirty: &[[i32; 4]],
+    before: &[crate::anim::Region],
 ) -> Frame {
-    render_frame_in(p, w, h, res, time_ms, Some((dirty, previous)))
+    render_frame_in(p, w, h, res, time_ms, Some((before, previous)))
 }
 
 fn record_in(p: &mut Prepared, w: i32, h: i32, res: &dyn Resources, time_ms: f64) -> Recording {
@@ -911,7 +910,7 @@ fn render_frame_in(
     h: i32,
     res: &dyn Resources,
     time_ms: f64,
-    clip: Option<(&[[i32; 4]], Pixmap)>,
+    clip: Option<(&[crate::anim::Region], Pixmap)>,
 ) -> Frame {
     let Recording {
         ops,
@@ -923,16 +922,14 @@ fn render_frame_in(
     } = record_in(p, w, h, res, time_ms);
     let t3 = Instant::now();
     let (mut pix, clip) = match clip {
-        Some((rects, prev)) if prev.width == dw && prev.height == dh => (prev, Some(rects)),
+        Some((before, prev)) if prev.width == dw && prev.height == dh => (prev, Some(before)),
         _ => (Pixmap::new(dw, dh, [255, 255, 255]), None),
     };
-    if let Some(rects) = clip {
-        // the previous frame's regions and this one's; the repainted tiles start from the
-        // canvas' white, as in a full frame
-        let rects: Vec<IntRect> = rects
-            .iter()
-            .chain(activity.regions.iter().map(|r| &r.rect))
-            .map(|&[l, t, r, b]| IntRect::new(l, t, r, b))
+    if let Some(before) = clip {
+        // the repainted tiles start from the canvas' white, as in a full frame
+        let rects: Vec<IntRect> = crate::anim::changed(before, &activity.regions)
+            .into_iter()
+            .map(|[l, t, r, b]| IntRect::new(l, t, r, b))
             .collect();
         paint2::play_tiles(&mut pix, &ops, &rects, 0xFFFF_FFFF);
     } else if std::env::var_os("LZ_PROF").is_some() {
@@ -1629,7 +1626,7 @@ impl<'a> Painter<'a> {
             return;
         };
         let a = a.clone();
-        let (_, next) = a.state_at(self.time_ms);
+        let (frame, next) = a.state_at(self.time_ms);
         if next.is_some() {
             let periodic = a.loops == crate::anim::Loops::Infinite;
             self.note(
@@ -1640,7 +1637,10 @@ impl<'a> Painter<'a> {
                 },
                 next,
             );
-            self.mark(r, crate::anim::RegionKind::Image);
+            let mut shown = std::hash::DefaultHasher::new();
+            std::hash::Hash::hash(&(url, frame), &mut shown);
+            let shown = std::hash::Hasher::finish(&shown);
+            self.mark(r, crate::anim::RegionKind::Image(shown));
         }
     }
 

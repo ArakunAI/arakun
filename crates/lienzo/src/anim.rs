@@ -331,7 +331,8 @@ impl AnimImage {
             return (if last { n - 1 } else { 0 }, None);
         }
         // the last begin frame at or before t
-        let now = ((t_ms * 1000.) as i64).div_euclid(TICK_US) * TICK_US;
+        // (rounded, so the time this gives for the next change is not a microsecond short)
+        let now = ((t_ms * 1000.).round() as i64).div_euclid(TICK_US) * TICK_US;
         // SnappedTickTimeFromFrameTime: the tick at or before the desired time
         let snap = |d: i64| d.div_euclid(TICK_US) * TICK_US;
         let should_animate = |reps: u32, _pending: usize| match self.loops {
@@ -410,14 +411,29 @@ pub struct Region {
     pub kind: RegionKind,
 }
 
+/// The rects to repaint between two times with these regions: all but the images that show
+/// the same frame at the same place.
+pub fn changed(before: &[Region], after: &[Region]) -> Vec<[i32; 4]> {
+    let of = |regions: &[Region], others: &[Region]| -> Vec<[i32; 4]> {
+        regions
+            .iter()
+            .filter(|r| !matches!(r.kind, RegionKind::Image(_)) || !others.contains(r))
+            .map(|r| r.rect)
+            .collect()
+    };
+    let mut rects = of(before, after);
+    rects.extend(of(after, before));
+    rects
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RegionKind {
     /// `<img>` or CSS image of an SVG document with SMIL or CSS animations
     SvgImage,
     /// an inline `<svg>` with SMIL or CSS animations
     InlineSvg,
-    /// an animated GIF, WebP or APNG
-    Image,
+    /// an animated GIF, WebP or APNG: a hash of its URL and the frame it shows
+    Image(u64),
     /// an HTML element with a CSS animation (its paint bounds over the animation)
     Element,
 }
@@ -606,6 +622,40 @@ mod tests {
         assert!(a.all.get().is_none());
         assert_eq!((red(150.), red(250.), red(310.)), (60, 120, 0));
         assert_eq!(a.all.get().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn the_time_of_the_next_change_shows_the_next_frame() {
+        let a = anim(&[70., 30., 40.], Loops::Infinite);
+        let (mut frame, mut next) = a.state_at(0.);
+        for _ in 0..500 {
+            let (f, n) = a.state_at(next.unwrap());
+            assert_ne!(f, frame, "{next:?}");
+            (frame, next) = (f, n);
+        }
+    }
+
+    #[test]
+    fn only_images_that_show_the_same_frame_are_left_alone() {
+        let at = |x: i32, kind: RegionKind| Region {
+            rect: [x, 0, x + 9, 9],
+            kind,
+        };
+        let before = [
+            at(0, RegionKind::Image(1)),
+            at(10, RegionKind::Image(2)),
+            at(20, RegionKind::Element),
+            at(30, RegionKind::Image(3)),
+        ];
+        let after = [
+            at(0, RegionKind::Image(1)),
+            at(10, RegionKind::Image(4)),
+            at(20, RegionKind::Element),
+        ];
+        let mut lefts: Vec<i32> = changed(&before, &after).iter().map(|r| r[0]).collect();
+        lefts.sort_unstable();
+        lefts.dedup();
+        assert_eq!(lefts, [10, 20, 30]);
     }
 
     #[test]

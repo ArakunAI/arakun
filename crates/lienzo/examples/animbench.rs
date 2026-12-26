@@ -51,13 +51,12 @@ fn main() {
             .chain(&full.activity.regions)
             .map(|r| r.rect)
             .collect();
-        let prev_rs: Vec<[i32; 4]> = prev.activity.regions.iter().map(|r| r.rect).collect();
         if rs.is_empty() {
             continue;
         }
         let base = prev.pixmap.clone();
         let s = Instant::now();
-        let part = render_update(&mut page, w, h, &res, t, base, &prev_rs);
+        let part = render_update(&mut page, w, h, &res, t, base, &prev.activity.regions);
         dirty_ms += s.elapsed().as_secs_f64() * 1e3;
         drec += part.timings.record.as_secs_f64() * 1e3;
         dras += part.timings.raster.as_secs_f64() * 1e3;

@@ -38,6 +38,8 @@ pub fn from_rgba(w: u32, h: u32, rgba: &[u8], opaque: bool) -> Decoded {
     use rayon::prelude::*;
     let px = rgba
         .par_chunks_exact(4)
+        // a frame of an animation is not worth waking every thread for
+        .with_min_len(1 << 18)
         .map(|p| {
             let a = p[3] as u32;
             let m = |c: u8| mul_div_255_round(c as u32, a);
