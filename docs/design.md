@@ -145,6 +145,14 @@ agent's name is the display name the app shows everywhere else ("Claude Code",
 On a phone, Send is a round amber button with an arrow at the end of the box, so the
 message keeps the width. A screen reader still hears "Send".
 
+In a browser with a mouse or a trackpad the keys are the desktop's: Enter sends, or
+queues while the agent works, Shift+Enter adds a line, and Ctrl or ⌘+Enter stops the
+turn and sends now. ↑ and ↓ move in the list of commands or files, Enter or Tab picks,
+Escape hides it. Next to the sidebar the message has the box's whole width, and the
+buttons are in a row under it with "Enter sends". A picture pasted, or dropped on the
+session, joins the message. Where a finger types, the return key adds a line and only
+the button sends.
+
 On the desktop, Send and Stop are two buttons at the end of the bar under the text.
 Send is filled with the text color when there is something to send, so it reads in
 light and dark, and it never turns into Stop. Stop shows for as long as the agent

@@ -5,10 +5,11 @@ import { useRouter } from "expo-router";
 import { useContext, useEffect } from "react";
 import { StyleSheet, TextInput } from "react-native";
 
+import { enterMeans } from "../lib/enter";
 import { LinkContext } from "../lib/link";
 import { agentName, type SettingSet, type StartForm } from "../lib/places";
 import { textStyles, useTheme } from "../theme";
-import { Group, Row } from "../ui";
+import { Group, Row, useFinePointer } from "../ui";
 
 // What the quick sheet held when More options opened the full form. A route's
 // params are strings in its address, and a half-written message has no
@@ -56,13 +57,24 @@ export function Choices({ set, picked, onPick, bare }: { set: SettingSet; picked
   );
 }
 
+interface FirstMessageProps {
+  agent: string;
+  value: string;
+  onChange: (text: string) => void;
+  onStart: () => void;
+  lines: number;
+  bare?: boolean;
+}
+
 /**
  * The first message of a new session: the one thing every start needs, so it
  * comes first in both forms and has the cursor. `lines` is how tall it starts;
- * `bare` when it sits in a box that is drawn already.
+ * `bare` when it sits in a box that is drawn already. Enter starts the session
+ * where a mouse points, and adds a line where a finger does.
  */
-export function FirstMessage({ agent, value, onChange, lines, bare }: { agent: string; value: string; onChange: (text: string) => void; lines: number; bare?: boolean }) {
+export function FirstMessage({ agent, value, onChange, onStart, lines, bare }: FirstMessageProps) {
   const theme = useTheme();
+  const fine = useFinePointer();
   return (
     <TextInput
       accessibilityLabel="First message"
@@ -70,6 +82,11 @@ export function FirstMessage({ agent, value, onChange, lines, bare }: { agent: s
       placeholderTextColor={theme.color.textFaint}
       value={value}
       onChangeText={onChange}
+      onKeyPress={(e) => {
+        if (!fine || !enterMeans(e.nativeEvent)) return;
+        e.preventDefault();
+        onStart();
+      }}
       multiline
       autoFocus
       textAlignVertical="top"

@@ -15,6 +15,8 @@ import { STOP_WINDOW } from "./StopRow";
 
 const mockPicked = jest.fn();
 jest.mock("./pickShots", () => ({ ...jest.requireActual("./pickShots"), pickShots: (room: number) => mockPicked(room) }));
+let mockFine = false;
+jest.mock("../../ui/pointer", () => ({ useFinePointer: () => mockFine }));
 
 // The scenarios of phone/src/routes/session.test.tsx and
 // phone/src/components/session/Composer.test.tsx. The permission card, the
@@ -44,6 +46,7 @@ beforeEach(() => {
   g.RELAY = { scoped: (key: string) => key };
 });
 afterEach(() => {
+  mockFine = false;
   jest.useRealTimers();
   delete g.RELAY;
 });
@@ -428,6 +431,80 @@ describe("completions", () => {
     expect(screen.queryByLabelText("Commands")).toBeNull();
     await write("/rev");
     expect(screen.getByLabelText("Commands")).toBeTruthy();
+  });
+});
+
+describe("the keys, with a mouse", () => {
+  /** Whether the box was kept from the key: it did something else. */
+  const key = async (name: string, over = {}) => {
+    const preventDefault = jest.fn();
+    await fireEvent(box(), "keyPress", { nativeEvent: { key: name, ...over }, preventDefault });
+    return preventDefault.mock.calls.length > 0;
+  };
+  const commands = [{ name: "review" }, { name: "rename" }, { name: "compact" }];
+
+  it("sends on Enter, and adds a line with Shift", async () => {
+    mockFine = true;
+    const link = heldLink({ session: session() });
+    await show(link);
+    await write("hello");
+    expect(await key("Enter", { shiftKey: true })).toBe(false);
+    expect(sends(link)).toHaveLength(0);
+    expect(await key("Enter")).toBe(true);
+    expect(lastSend(link)).toMatchObject({ text: "hello" });
+    expect(box().props.value).toBe("");
+    // Nothing written: no message, and no empty line.
+    expect(await key("Enter")).toBe(true);
+    expect(sends(link)).toHaveLength(1);
+  });
+
+  it("queues on Enter while the agent works, and stops the turn with Ctrl or ⌘", async () => {
+    mockFine = true;
+    const link = heldLink({ session: session({ status: "working" }) });
+    await show(link);
+    await write("later");
+    await key("Enter");
+    expect(lastSend(link)).not.toHaveProperty("now");
+    await write("at once");
+    await key("Enter", { metaKey: true });
+    expect(lastSend(link)).toMatchObject({ text: "at once", now: true });
+  });
+
+  it("leaves Enter to the box where a finger types", async () => {
+    const link = heldLink({ session: session() });
+    await show(link);
+    await write("hello");
+    expect(await key("Enter")).toBe(false);
+    expect(sends(link)).toHaveLength(0);
+  });
+
+  it("moves in the commands with the arrows, and picks with Enter or Tab", async () => {
+    mockFine = true;
+    const link = heldLink({ session: session(), commands });
+    await show(link);
+    await write("/re");
+    await key("ArrowDown");
+    expect(screen.getByRole("menuitem", { selected: true, name: "/rename" })).toBeTruthy();
+    await key("Enter");
+    expect(box().props.value).toBe("/rename ");
+    expect(sends(link)).toHaveLength(0);
+    await write("/re");
+    await key("ArrowUp");
+    await key("ArrowUp");
+    await key("Tab");
+    expect(box().props.value).toBe("/review ");
+  });
+
+  it("sends a command written in full, and hides the list on Escape", async () => {
+    mockFine = true;
+    const link = heldLink({ session: session(), commands });
+    await show(link);
+    await write("/re");
+    await key("Escape");
+    expect(screen.queryByLabelText("Commands")).toBeNull();
+    await write("/compact");
+    await key("Enter");
+    expect(lastSend(link)).toMatchObject({ text: "/compact" });
   });
 });
 

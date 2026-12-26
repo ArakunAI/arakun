@@ -3,18 +3,20 @@
 // through More options.
 
 import { useRouter } from "expo-router";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LinkContext, useLink } from "../lib/link";
 import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, useStartForm, type StartForm } from "../lib/places";
+import type { Shot } from "../lib/shots";
 import { useTheme } from "../theme";
 import { Button, Chip, Group, IconButton, Loading, OfflineBanner, Row, Sheet, Text } from "../ui";
 import { useSide } from "./pane";
 import { MOST_SHOTS, pickShots } from "./session/pickShots";
-import { ShotChips } from "./session/Composer";
+import { usePictures } from "./session/pictures";
+import { EnterHint, ShotChips } from "./session/Composer";
 import { carriedForm, Choices, FirstMessage, useReplaceOnStarted } from "./start";
 
 // Which setting's choices show in the sheet: the project, the branch, the
@@ -30,6 +32,9 @@ function Form({ init }: { init: StartForm }) {
   const connected = useLink((s) => s.connected);
   const { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start } = useStartForm(init, { needLink: side });
   const [open, setOpen] = useState<Open>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
+  const addShots = (more: Shot[]) => setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
+  const dropping = usePictures({ area: box, room: MOST_SHOTS - shots.length, add: addShots });
   useReplaceOnStarted();
   const close = () => setOpen(null);
 
@@ -123,18 +128,17 @@ function Form({ init }: { init: StartForm }) {
 
   if (side) {
     const offered = ["modelId", "reasoningEffort"].map((k) => currentSetting(options, form.picked, k));
-    const addShots = async () => {
-      const more = await pickShots(MOST_SHOTS - shots.length);
-      if (more.length) setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
-    };
     return (
       <View style={{ gap: theme.space.lg }}>
-        <View style={[styles.box, { backgroundColor: theme.color.raised, borderColor: theme.color.border, borderRadius: theme.radius.xl }]}>
-          <FirstMessage bare agent={form.agent} value={form.text} onChange={setText} lines={2} />
+        <View ref={box} style={[styles.box, { backgroundColor: theme.color.raised, borderColor: dropping ? theme.color.accent : theme.color.border, borderRadius: theme.radius.xl }]}>
+          <FirstMessage bare agent={form.agent} value={form.text} onChange={setText} onStart={start} lines={2} />
           {shots.length ? <ShotChips shots={shots} onRemove={(i) => setShots((had) => had.filter((_, j) => j !== i))} /> : null}
           <View style={[styles.head, styles.ends, { padding: theme.space.md }]}>
-            <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={() => void addShots()} />
-            <IconButton primary icon="arrow-up02" label="Start session" disabled={!canSend || !connected} onPress={start} />
+            <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={() => void pickShots(MOST_SHOTS - shots.length).then(addShots)} />
+            <View style={[styles.head, { gap: theme.space.md }]}>
+              <EnterHint>Enter starts</EnterHint>
+              <IconButton primary icon="arrow-up02" label="Start session" disabled={!canSend || !connected} onPress={start} />
+            </View>
           </View>
         </View>
         <View style={[styles.chips, { gap: theme.space.md }]}>
@@ -150,7 +154,7 @@ function Form({ init }: { init: StartForm }) {
   return (
     <>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: theme.space.xl, gap: theme.space.xxl }}>
-        <FirstMessage agent={form.agent} value={form.text} onChange={setText} lines={3} />
+        <FirstMessage agent={form.agent} value={form.text} onChange={setText} onStart={start} lines={3} />
         <Group label="Where">
           <Row title="Project" value={place?.project ?? ""} chevron={projects.length > 1} onPress={projects.length > 1 ? () => setOpen({ kind: "project" }) : undefined} />
           <Row title="Branch" value={place ? branchOf(place) : ""} chevron={branches.length > 1} onPress={branches.length > 1 ? () => setOpen({ kind: "branch" }) : undefined} />

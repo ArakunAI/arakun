@@ -3,7 +3,7 @@
 // it. A phone, and a narrower window, have the list as the first screen
 // instead. docs/superpowers/specs/2026-12-26-web-app-design.md has the design.
 import { usePathname, useRouter } from "expo-router";
-import { useContext, useMemo, useState, type ReactNode } from "react";
+import { useContext, useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Pressable, SectionList, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -20,6 +20,7 @@ import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState } from "../ui";
 import { ComputerSwitcher } from "./AccountSheet";
+import { moveFocus } from "./keys";
 import { SIDEBAR_WIDTH } from "./pane";
 import { SearchField } from "./SearchField";
 import { Counts } from "./session/Entry";
@@ -202,6 +203,7 @@ export function Sidebar() {
   const muted = useMuted();
   const canStart = useLink((s) => s.connected && s.places.length > 0);
   const [query, setQuery] = useState("");
+  const rows = useRef<ComponentRef<typeof View>>(null);
   const [unfolded, setUnfolded] = useState(false);
   const searching = !!query.trim();
   const open = /^\/s\/([^/]+)$/.exec(path)?.[1];
@@ -241,30 +243,39 @@ export function Sidebar() {
       <View style={{ padding: theme.space.lg, paddingBottom: theme.space.xs, gap: theme.space.md }}>
         <Computer />
         <Button label="New session" icon="add01" kind="outline" small={fine} disabled={!canStart} onPress={() => router.navigate("/new")} />
-        <SearchField bar value={query} onChange={setQuery} />
+        <SearchField bar value={query} onChange={setQuery} onDown={() => moveFocus(rows.current, 1)} />
       </View>
-      <SectionList
-        sections={sections}
-        keyExtractor={(s) => s.id}
+      <View
+        ref={rows}
         style={styles.list}
-        contentContainerStyle={{ paddingHorizontal: theme.space.lg, paddingBottom: theme.space.lg }}
-        stickySectionHeadersEnabled={false}
-        keyboardShouldPersistTaps="handled"
-        renderSectionHeader={({ section }) => {
-          const needs = section.name === "Needs you";
-          return (
-            <Text variant="eyebrow" accessibilityRole="header" tone={needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.md, paddingTop: theme.space.lg, paddingBottom: theme.space.xs }}>
-              {needs ? `${section.name} · ${section.data.length}` : section.name}
-            </Text>
-          );
+        onKeyDown={(e) => {
+          const by = e.nativeEvent.key === "ArrowDown" ? 1 : e.nativeEvent.key === "ArrowUp" ? -1 : null;
+          if (by && moveFocus(rows.current, by)) e.preventDefault();
         }}
-        renderItem={({ item }) => <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} />}
-        ListEmptyComponent={searching ? quiet(`No sessions match “${query.trim()}”`) : older ? undefined : heard ? quiet("No sessions yet") : <Loading what="Reading sessions" />}
-        ListFooterComponent={
-          older ? <Button label={unfolded ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined
-        }
-        ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.xs }}
-      />
+      >
+        <SectionList
+          sections={sections}
+          keyExtractor={(s) => s.id}
+          style={styles.list}
+          contentContainerStyle={{ paddingHorizontal: theme.space.lg, paddingBottom: theme.space.lg }}
+          stickySectionHeadersEnabled={false}
+          keyboardShouldPersistTaps="handled"
+          renderSectionHeader={({ section }) => {
+            const needs = section.name === "Needs you";
+            return (
+              <Text variant="eyebrow" accessibilityRole="header" tone={needs ? "accentInk" : "textFaint"} style={{ paddingHorizontal: theme.space.md, paddingTop: theme.space.lg, paddingBottom: theme.space.xs }}>
+                {needs ? `${section.name} · ${section.data.length}` : section.name}
+              </Text>
+            );
+          }}
+          renderItem={({ item }) => <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} />}
+          ListEmptyComponent={searching ? quiet(`No sessions match “${query.trim()}”`) : older ? undefined : heard ? quiet("No sessions yet") : <Loading what="Reading sessions" />}
+          ListFooterComponent={
+            older ? <Button label={unfolded ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined
+          }
+          ListFooterComponentStyle={{ alignItems: "flex-start", paddingTop: theme.space.xs }}
+        />
+      </View>
       <View style={{ paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md, gap: theme.space.xxs, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }}>
         {PLACES.map((p) => (
           <Item key={p.to} label={p.label} on={path === p.to} onPress={() => router.navigate(p.to)}>

@@ -76,7 +76,7 @@ function Quick({ init, onProjects, onMore }: { init: StartForm; onProjects: () =
 
   return (
     <>
-      <FirstMessage agent={form.agent} value={form.text} onChange={setText} lines={2} />
+      <FirstMessage agent={form.agent} value={form.text} onChange={setText} onStart={start} lines={2} />
       <View style={[styles.chips, { gap: theme.space.md }]}>
         <Chip name="Project" label={place?.project ?? ""} onPress={others ? onProjects : undefined} />
         <Chip name="Branch" label={place ? branchOf(place) : ""} open={open === "place"} onPress={branches.length > 1 ? () => toggle("place") : undefined} />
