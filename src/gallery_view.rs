@@ -570,7 +570,8 @@ impl Render for GalleryView {
                     ("Failed", Tone::Danger),
                 ]
                 .map(|(l, t)| ui::status_dot(l, t)),
-            );
+            )
+            .child(ui::working_ring(true));
         let keys = row()
             .gap(crate::ui::sp(16.))
             .child(ui::keycap("Esc"))
