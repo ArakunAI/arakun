@@ -474,14 +474,13 @@ impl Page {
     }
 
     /// `previous` (a frame of this page at the same size and scale) brought to `time_ms`:
-    /// only the raster tiles meeting `dirty` (pass the previous frame's
-    /// `Activity::regions` rects, device pixels) or the new frame's regions are repainted;
-    /// the result equals `render` at `time_ms`.
+    /// only the raster tiles where `before`, the previous frame's `Activity::regions`, and
+    /// the new frame's differ are repainted; the result equals `render` at `time_ms`.
     pub fn update(
         &mut self,
         previous: Rendered,
         time_ms: f64,
-        dirty: &[[i32; 4]],
+        before: &[crate::anim::Region],
     ) -> (Rendered, crate::anim::Activity) {
         let res = self.resources();
         let (w, h) = (previous.width as i32, previous.height as i32);
@@ -500,7 +499,7 @@ impl Page {
             data: previous.pixels,
         };
         self.geo.replace(None);
-        let f = render2::render_update(&mut self.prepared, vw, vh, &res, time_ms, prev, dirty);
+        let f = render2::render_update(&mut self.prepared, vw, vh, &res, time_ms, prev, before);
         (
             Rendered {
                 width: f.pixmap.width as u32,
@@ -856,8 +855,7 @@ mod tests {
         let (f0, a0) = page.render(400, 40, 0.);
         assert!(a0.animated);
         assert_eq!(a0.period_ms, Some(1000.));
-        let dirty: Vec<[i32; 4]> = a0.regions.iter().map(|r| r.rect).collect();
-        let (f1, a1) = page.update(f0, 250., &dirty);
+        let (f1, a1) = page.update(f0, 250., &a0.regions);
         let (full, _) = Page::new(html, &Options::default()).render(400, 40, 250.);
         assert_eq!(f1.pixels, full.pixels);
         assert_eq!(a1.regions[0].rect[0], 74);
@@ -870,8 +868,7 @@ mod tests {
         let html = "<style>@keyframes f{to{opacity:.2}}div{position:absolute;left:520px;top:30px;width:40px;height:40px;background:#08f;filter:blur(5px);animation:f 1s linear infinite}</style><body style='margin:0'><div></div>";
         let mut page = Page::new(html, &Options::default());
         let (f0, a0) = page.render(700, 100, 0.);
-        let dirty: Vec<[i32; 4]> = a0.regions.iter().map(|r| r.rect).collect();
-        let (f1, _) = page.update(f0, 500., &dirty);
+        let (f1, _) = page.update(f0, 500., &a0.regions);
         let (full, _) = Page::new(html, &Options::default()).render(700, 100, 500.);
         assert_eq!(f1.pixels, full.pixels);
     }
@@ -1165,8 +1162,7 @@ mod tests {
         let mut page = Page::new(html, &scaled(2.));
         let (f0, a0) = page.render(400, 40, 0.);
         assert_eq!((f0.width, f0.height), (800, 80));
-        let dirty: Vec<[i32; 4]> = a0.regions.iter().map(|r| r.rect).collect();
-        let (f1, a1) = page.update(f0, 250., &dirty);
+        let (f1, a1) = page.update(f0, 250., &a0.regions);
         let (full, _) = Page::new(html, &scaled(2.)).render(400, 40, 250.);
         assert_eq!(f1.pixels, full.pixels);
         // regions in device pixels: 75 CSS px from the left, less a pixel of antialiasing
