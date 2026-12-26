@@ -41,6 +41,8 @@ tiny-skia = { workspace = true, optional = true }
 rayon = { version = "1", optional = true }
 # spreadsheets shown in file tabs (src/sheet.rs): xlsx, xls, xlsb and ods, pure Rust
 calamine = { version = "0.39", features = ["dates"] }
+# calamine's dates are chrono's; `alloc` is what formatting one needs (src/sheet.rs)
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 tungstenite.workspace = true
 qrcode.workspace = true
 getrandom.workspace = true
@@ -114,10 +116,10 @@ default-members = [".", "core"]
 # What more than one package depends on, written once so all resolve to the same
 # crate in Cargo.lock.
 [workspace.dependencies]
-gpui = { git = "https://github.com/zed-industries/zed", rev = "526c95d474b2bf800e95aab30222fa0341f08e19" }
+gpui = { git = "https://github.com/zed-industries/zed", rev = "5e63e6da9fbb768b526ba1262f9be2281275f6b3" }
 # No `wayland`, no `x11`, no `font-kit` here: what is left is GPUI's headless
 # platform, which is all `arakun-server` takes. The app adds the rest.
-gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "526c95d474b2bf800e95aab30222fa0341f08e19" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "5e63e6da9fbb768b526ba1262f9be2281275f6b3" }
 anyhow = "1"
 image = { version = "0.25.1", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive", "rc"] }
@@ -260,26 +262,22 @@ split-debuginfo = "unpacked"
 opt-level = 2
 
 # Patched GPUI (src/browser: a browser frame updated in place in the sprite atlas, and
-# Chromium's DMA-BUF frames copied into it on the GPU) and wgpu-hal (enables
-# VK_EXT_image_drm_format_modifier to import those frames).
+# Chromium's DMA-BUF frames copied into it on the GPU).
 [patch."https://github.com/zed-industries/zed"]
-collections = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-derive_refineable = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1", version = "=0.2.2" }
-gpui_apple = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_linux = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_macos = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_macros = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_platform = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_shared_string = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1", version = "=0.1.0" }
-gpui_util = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_web = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_wgpu = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-gpui_windows = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-http_client = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-refineable = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-scheduler = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-sum_tree = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-ztracing = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
-ztracing_macro = { git = "https://github.com/arakunai/zed", rev = "12acc00d88345408f7ea1c7a5a89fe62e8cea3c1" }
+derive_refineable = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544", version = "=0.2.2" }
+gpui_apple = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_linux = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_macos = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_macros = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_platform = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_shared_string = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544", version = "=0.1.0" }
+gpui_util = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_web = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_wgpu = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+gpui_windows = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+http_client = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+refineable = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+scheduler = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
+sum_tree = { git = "https://github.com/arakunai/zed", rev = "a96a2553490779abc0abe6e06058ced34e341544" }
 

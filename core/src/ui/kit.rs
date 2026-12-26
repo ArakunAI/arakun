@@ -2303,14 +2303,6 @@ pub struct HoverFill {
 
 type FadeState = std::rc::Rc<std::cell::RefCell<super::motion::HoverFade>>;
 
-impl IntoElement for HoverFill {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl gpui::Element for HoverFill {
     /// The fill, and whether this is its first frame.
     type RequestLayoutState = (AnyElement, bool);

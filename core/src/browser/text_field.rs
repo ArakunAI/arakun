@@ -456,13 +456,6 @@ struct LinePrepaint {
     selection: Option<Bounds<Pixels>>,
 }
 
-impl IntoElement for TextLine {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for TextLine {
     type RequestLayoutState = ();
     type PrepaintState = LinePrepaint;

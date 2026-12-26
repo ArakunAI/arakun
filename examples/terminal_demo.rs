@@ -212,7 +212,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             let bounds = Bounds::centered(None, size(px(1100.), px(700.)), cx);
-            cx.open_window(
+            let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     titlebar: Some(TitlebarOptions {
@@ -224,8 +224,11 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| Demo::new(window, cx)),
-            )
-            .unwrap();
-            cx.activate(true);
+            );
+            cx.spawn(async move |cx| {
+                opening.await.unwrap();
+                cx.update(|cx| cx.activate(true));
+            })
+            .detach();
         });
 }

@@ -1829,10 +1829,12 @@ fn paint(frame: &Frame, bounds: Bounds<Pixels>, fur: Hsla, window: &mut Window) 
                     (b.build(), *alpha)
                 }
                 Mark::Line(q, width, alpha) if q.len() >= 2 => {
-                    let opts = StrokeOptions::default()
-                        .with_line_width(width * k)
-                        .with_line_join(LineJoin::Round)
-                        .with_line_cap(LineCap::Round);
+                    let opts = StrokeOptions {
+                        line_width: width * k,
+                        line_join: LineJoin::Round,
+                        line_cap: LineCap::Round,
+                        ..Default::default()
+                    };
                     let mut b = PathBuilder::fill().with_style(PathStyle::Stroke(opts));
                     b.add_polygon(&q.iter().map(|&q| pt(q)).collect::<Vec<_>>(), false);
                     (b.build(), *alpha)

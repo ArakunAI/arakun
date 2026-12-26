@@ -207,7 +207,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(move |cx: &mut App| {
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
-            cx.open_window(
+            let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     app_id: Some("arakun-browser-demo".into()),
@@ -230,12 +230,15 @@ fn main() {
                         demo
                     })
                 },
-            )
-            .unwrap();
+            );
             cx.on_window_closed(|cx, _| cx.quit()).detach();
-            cx.activate(true);
-            if arakun_core::env_flag::on("ARAKUN_TIMING") {
-                eprintln!("browser_demo: window opened in {:?}", started.elapsed());
-            }
+            cx.spawn(async move |cx| {
+                opening.await.unwrap();
+                cx.update(|cx| cx.activate(true));
+                if arakun_core::env_flag::on("ARAKUN_TIMING") {
+                    eprintln!("browser_demo: window opened in {:?}", started.elapsed());
+                }
+            })
+            .detach();
         });
 }

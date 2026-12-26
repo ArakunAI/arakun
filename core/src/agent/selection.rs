@@ -15,8 +15,8 @@ use super::search::Spot;
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, LayoutId, Pixels, Point, SharedString, TextLayout, TransformationMatrix, Window,
-    fill, point, px, size,
+    LayoutId, Pixels, Point, SharedString, TextLayout, TransformationMatrix, Window, fill, point,
+    px, size,
 };
 
 pub struct Seg {
@@ -556,14 +556,6 @@ impl Element for SelText {
             }
         }
         self.inner.paint(window, cx);
-    }
-}
-
-impl IntoElement for SelText {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
