@@ -12,7 +12,7 @@
 //! plays once, a GIF loop count of n repeats n times after the first play, so it reaches
 //! the last frame n + 1 times, 0 loops forever).
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use crate::paint2::bitmap::{self, Decoded};
 
@@ -24,11 +24,16 @@ pub enum Loops {
     Times(u32),
 }
 
-/// An animated image: full-canvas frames and their durations in milliseconds.
+/// An animated image: its frames' durations in milliseconds and full-canvas pictures. The
+/// first is decoded at once and the rest when a later one is asked for: a page shows its
+/// first picture without waiting for them, and a still one never holds them.
 pub struct AnimImage {
-    pub frames: Vec<Decoded>,
     pub durations_ms: Vec<f64>,
     pub loops: Loops,
+    first: Decoded,
+    bytes: Vec<u8>,
+    /// every frame, the first included
+    all: OnceLock<Vec<Decoded>>,
 }
 
 /// BeginFrameArgs::DefaultInterval, in microseconds.
@@ -123,53 +128,100 @@ fn gif_loops(bytes: &[u8]) -> Loops {
     }
 }
 
-/// Decodes every frame of an animated GIF, WebP or APNG.
-pub fn decode(bytes: &[u8]) -> Option<AnimImage> {
+/// The delay of each frame in milliseconds, as the decoders report it, from the file's
+/// headers alone.
+fn delays(bytes: &[u8]) -> Option<Vec<f64>> {
+    let mut out = Vec::new();
+    if bytes.starts_with(b"GIF8") {
+        let mut o = gif::DecodeOptions::new();
+        o.skip_frame_decoding(true);
+        let mut d = o.read_info(bytes).ok()?;
+        while let Ok(Some(f)) = d.next_frame_info() {
+            out.push(f.delay as f64 * 10.);
+        }
+    } else if bytes.starts_with(b"RIFF") {
+        // a chunk: its name, its size, its data padded to an even length
+        let mut i = 12;
+        while let Some(h) = bytes.get(i..i + 8) {
+            let size = u32::from_le_bytes([h[4], h[5], h[6], h[7]]) as usize;
+            // ANMF: x, y, width and height, then the duration, 24 bits each
+            if &h[..4] == b"ANMF"
+                && let Some(&[a, b, c]) = bytes.get(i + 20..i + 23)
+            {
+                out.push(u32::from_le_bytes([a, b, c, 0]) as f64);
+            }
+            i = i.checked_add(8 + size + (size & 1))?;
+        }
+    } else {
+        // a chunk: its size, its name, its data, a checksum
+        let mut i = 8;
+        while let Some(h) = bytes.get(i..i + 8) {
+            let size = u32::from_be_bytes([h[0], h[1], h[2], h[3]]) as usize;
+            // fcTL: sequence, width, height, x and y, then the delay as a fraction of seconds
+            if &h[4..] == b"fcTL"
+                && let Some(&[a, b, c, d]) = bytes.get(i + 28..i + 32)
+            {
+                let den = match u16::from_be_bytes([c, d]) {
+                    0 => 100,
+                    n => n,
+                };
+                out.push(u16::from_be_bytes([a, b]) as f64 * 1000. / den as f64);
+            }
+            i = i.checked_add(12 + size)?;
+        }
+    }
+    Some(out)
+}
+
+/// The composited frames of an animated GIF, WebP or APNG, each decoded as it is asked
+/// for, and how often they play.
+fn frames(bytes: &[u8]) -> Option<(image::Frames<'_>, Loops)> {
     use image::AnimationDecoder;
     use std::io::Cursor;
     let to_loops = |l: image::metadata::LoopCount| match l {
         image::metadata::LoopCount::Infinite => Loops::Infinite,
         image::metadata::LoopCount::Finite(n) => Loops::Times(n.get()),
     };
-    let (frames, loops) = if bytes.starts_with(b"GIF8") {
+    Some(if bytes.starts_with(b"GIF8") {
         let d = image::codecs::gif::GifDecoder::new(Cursor::new(bytes)).ok()?;
-        (d.into_frames().collect_frames().ok()?, gif_loops(bytes))
+        (d.into_frames(), gif_loops(bytes))
     } else if bytes.starts_with(b"RIFF") {
         let d = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).ok()?;
         let loops = to_loops(d.loop_count());
-        (d.into_frames().collect_frames().ok()?, loops)
+        (d.into_frames(), loops)
     } else if bytes.starts_with(b"\x89PNG") {
         let d = image::codecs::png::PngDecoder::new(Cursor::new(bytes))
             .ok()?
             .apng()
             .ok()?;
         let loops = to_loops(d.loop_count());
-        (d.into_frames().collect_frames().ok()?, loops)
+        (d.into_frames(), loops)
     } else {
         return None;
-    };
-    if frames.is_empty() {
-        return None;
-    }
-    let mut out = AnimImage {
-        frames: Vec::new(),
-        durations_ms: Vec::new(),
+    })
+}
+
+fn picture(f: image::Frame) -> Decoded {
+    let buf = f.into_buffer();
+    let opaque = buf.pixels().all(|p| p.0[3] == 255);
+    bitmap::from_rgba(buf.width(), buf.height(), buf.as_raw(), opaque)
+}
+
+/// Reads an animated GIF, WebP or APNG and decodes its first frame.
+pub fn decode(bytes: &[u8]) -> Option<AnimImage> {
+    let (mut frames, loops) = frames(bytes)?;
+    let first = picture(frames.next()?.ok()?);
+    let durations_ms = delays(bytes)?
+        .into_iter()
+        .map(|ms| if ms <= 10. { 100. } else { ms })
+        .collect();
+    Some(AnimImage {
+        durations_ms,
         loops,
-    };
-    for f in frames {
-        let (n, d) = f.delay().numer_denom_ms();
-        let ms = n as f64 / d.max(1) as f64;
-        out.durations_ms.push(if ms <= 10. { 100. } else { ms });
-        let buf = f.into_buffer();
-        let opaque = buf.pixels().all(|p| p.0[3] == 255);
-        out.frames.push(bitmap::from_rgba(
-            buf.width(),
-            buf.height(),
-            buf.as_raw(),
-            opaque,
-        ));
-    }
-    Some(out)
+        first,
+        bytes: bytes.to_vec(),
+        all: OnceLock::new(),
+    })
 }
 
 impl AnimImage {
@@ -180,7 +232,7 @@ impl AnimImage {
 
     /// The frame at `t_ms` and the time of the next frame change (None: it stays).
     pub fn state_at(&self, t_ms: f64) -> (usize, Option<f64>) {
-        let n = self.frames.len();
+        let n = self.durations_ms.len();
         let dur: Vec<i64> = self
             .durations_ms
             .iter()
@@ -233,7 +285,19 @@ impl AnimImage {
 
     /// The decoded frame at `t_ms`.
     pub fn at(&self, t_ms: f64) -> Decoded {
-        self.frames[self.frame_at(t_ms)].clone()
+        let i = self.frame_at(t_ms);
+        if i == 0 {
+            return self.first.clone();
+        }
+        let all = self.all.get_or_init(|| {
+            frames(&self.bytes)
+                .into_iter()
+                .flat_map(|(f, _)| f.map_while(Result::ok))
+                .map(picture)
+                .collect()
+        });
+        // a damaged file stays on the last frame that decodes
+        all.get(i).or(all.last()).unwrap_or(&self.first).clone()
     }
 
     /// The length of one loop in milliseconds.
@@ -290,11 +354,12 @@ mod tests {
     use super::*;
 
     fn anim(d: &[f64], loops: Loops) -> AnimImage {
-        let f = bitmap::from_rgba(1, 1, &[0, 0, 0, 255], true);
         AnimImage {
-            frames: vec![f; d.len()],
             durations_ms: d.to_vec(),
             loops,
+            first: bitmap::from_rgba(1, 1, &[0, 0, 0, 255], true),
+            bytes: Vec::new(),
+            all: OnceLock::new(),
         }
     }
 
@@ -364,5 +429,116 @@ mod tests {
         // two plays of two 100 ms frames: still moving in the second
         assert_eq!(a.frame_at(250.), 0);
         assert_eq!(a.state_at(5000.), (1, None));
+    }
+
+    /// An animation of 2×2 one-color frames in the PNG or WebP layout, from real encoders'
+    /// output: each frame is the still image's own data under an animation header.
+    fn wrap(webp: bool, delays: &[(u16, u16)]) -> Vec<u8> {
+        let still = |i: usize| {
+            let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([i as u8 * 60, 0, 0, 255]));
+            let mut out = std::io::Cursor::new(Vec::new());
+            let f = if webp {
+                image::ImageFormat::WebP
+            } else {
+                image::ImageFormat::Png
+            };
+            img.write_to(&mut out, f).unwrap();
+            out.into_inner()
+        };
+        let mut out = Vec::new();
+        if webp {
+            let chunk = |out: &mut Vec<u8>, name: &[u8], data: &[u8]| {
+                out.extend(name);
+                out.extend((data.len() as u32).to_le_bytes());
+                out.extend(data);
+                out.resize(out.len() + (data.len() & 1), 0);
+            };
+            chunk(&mut out, b"VP8X", &[0x12, 0, 0, 0, 1, 0, 0, 1, 0, 0]);
+            chunk(&mut out, b"ANIM", &[0; 6]);
+            for (i, d) in delays.iter().enumerate() {
+                let mut data = vec![0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0];
+                data.extend(&(d.0 as u32).to_le_bytes()[..3]);
+                data.push(0);
+                data.extend(&still(i)[12..]);
+                chunk(&mut out, b"ANMF", &data);
+            }
+            let mut file = b"RIFF".to_vec();
+            file.extend((out.len() as u32 + 4).to_le_bytes());
+            file.extend(b"WEBP");
+            file.extend(out);
+            return file;
+        }
+        let mut enc = png::Encoder::new(&mut out, 2, 2);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_animated(delays.len() as u32, 0).unwrap();
+        let mut w = enc.write_header().unwrap();
+        for (i, d) in delays.iter().enumerate() {
+            w.set_frame_delay(d.0, d.1).unwrap();
+            w.write_image_data(&[i as u8 * 60, 0, 0, 255].repeat(4))
+                .unwrap();
+        }
+        w.finish().unwrap();
+        out
+    }
+
+    #[test]
+    fn headers_give_the_decoders_delays() {
+        let files = [
+            gif(3, Some(0)),
+            wrap(true, &[(40, 0), (70, 0), (5, 0)]),
+            wrap(false, &[(1, 25), (3, 0), (2, 3)]),
+        ];
+        for (k, file) in files.iter().enumerate() {
+            assert!(is_animated(file), "{k}");
+            let decoded: Vec<f64> = frames(file)
+                .unwrap()
+                .0
+                .map(|f| {
+                    let (n, d) = f.unwrap().delay().numer_denom_ms();
+                    n as f64 / d as f64
+                })
+                .collect();
+            assert_eq!(decoded.len(), 3, "{k}");
+            assert_eq!(delays(file).unwrap(), decoded, "{k}");
+        }
+    }
+
+    #[test]
+    fn later_frames_are_decoded_when_first_asked_for() {
+        let a = decode(&wrap(true, &[(100, 0), (100, 0), (100, 0)])).unwrap();
+        let red = |t: f64| a.at(t).bitmap.px[0] >> 16 & 0xFF;
+        assert_eq!(red(0.), 0);
+        assert!(a.all.get().is_none());
+        assert_eq!((red(150.), red(250.), red(310.)), (60, 120, 0));
+        assert_eq!(a.all.get().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn a_file_cut_short_stays_on_its_last_whole_frame() {
+        let files = [
+            gif(3, Some(0)),
+            wrap(true, &[(100, 0), (100, 0), (100, 0)]),
+            wrap(false, &[(1, 10), (1, 10), (1, 10)]),
+        ];
+        for (k, file) in files.iter().enumerate() {
+            for n in 0..file.len() {
+                let Some(a) = decode(&file[..n]) else {
+                    continue;
+                };
+                let whole: Vec<Decoded> = frames(&file[..n])
+                    .unwrap()
+                    .0
+                    .map_while(Result::ok)
+                    .map(picture)
+                    .collect();
+                let mut t = 0.;
+                for (i, d) in a.durations_ms.iter().enumerate() {
+                    let want = &whole[i.min(whole.len() - 1)];
+                    assert_eq!(a.at(t + 1.).bitmap.px, want.bitmap.px, "{k} {n} {i}");
+                    t += d;
+                }
+                a.at(1e6);
+            }
+        }
     }
 }

@@ -3656,6 +3656,7 @@ dependencies = [
  "harfrust 0.16.2",
  "icu_properties",
  "image",
+ "png 0.18.1",
  "rayon",
  "rustc-hash 2.1.4",
  "scraper",

@@ -54,6 +54,10 @@ ureq.workspace = true
 [target.'cfg(windows)'.dependencies]
 cosmic-text = "0.19"
 
+# writes the animated PNGs the tests read (image already brings it in)
+[dev-dependencies]
+png = "0.18"
+
 [[bin]]
 name = "lienzo"
 path = "src/main.rs"
