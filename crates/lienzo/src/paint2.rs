@@ -281,10 +281,26 @@ impl Blitter for ColorBlit<'_> {
             return;
         }
         let row = ((y + self.oy) * self.stride + self.ox) as isize;
-        for xx in x.max(self.keep.left)..(x + width).min(self.keep.right) {
-            let i = (row + xx as isize) as usize;
-            self.px[i] = self.pixel(op, self.px[i], a);
+        let (from, to) = (x.max(self.keep.left), (x + width).min(self.keep.right));
+        if from >= to {
+            return;
         }
+        let run = (row + from as isize) as usize..(row + to as isize) as usize;
+        // an opaque color at full coverage doesn't read what is under it
+        let covers = match op {
+            Op::Full => self.color >> 24 == 0xFF && self.mode != Mode::Pipeline,
+            Op::AntiH => a == 255 && matches!(self.mode, Mode::Black | Mode::Opaque),
+            _ => false,
+        };
+        if covers {
+            self.px[run].fill(self.pm);
+            return;
+        }
+        let px = std::mem::take(&mut self.px);
+        for d in &mut px[run] {
+            *d = self.pixel(op, *d, a);
+        }
+        self.px = px;
     }
 }
 
@@ -844,6 +860,8 @@ pub struct ImageDraw {
     pub strict: bool,
     /// nearest-neighbor sampling (image-rendering: pixelated, kNone filter quality)
     pub nearest: bool,
+    /// the part of the image `src` covers, copied by the first tile that draws it
+    pub cropped: std::sync::OnceLock<Arc<image::Bitmap>>,
 }
 
 impl Device<'_> {
@@ -884,7 +902,7 @@ impl Device<'_> {
                 color: Color::rgba(0, 0, 0, d.alpha),
                 style: Style::Fill,
                 shader: Some(Arc::new(Shader::Bitmap(BitmapShader {
-                    image: crop(img, &src),
+                    image: d.cropped.get_or_init(|| crop(img, &src)).clone(),
                     opaque: d.image.opaque,
                     local: m.pre_translate(src.left.floor(), src.top.floor()),
                     repeat: false,
@@ -911,14 +929,7 @@ impl Device<'_> {
         if !contains(&src, &bounds) {
             // extractSubset of the rounded-out source; the matrix moves with it
             let ir = round_out(&src);
-            let mut sub = image::Bitmap::new(ir.width(), ir.height());
-            for y in 0..ir.height() {
-                for x in 0..ir.width() {
-                    sub.px[(y * ir.width() + x) as usize] =
-                        img.px[((y + ir.top) * img.width + x + ir.left) as usize];
-                }
-            }
-            bmp = Arc::new(sub);
+            bmp = d.cropped.get_or_init(|| crop(img, &src)).clone();
             m = m.pre_translate(ir.left.max(0) as f32, ir.top.max(0) as f32);
             let extracted = Rect {
                 left: 0.,
@@ -3810,6 +3821,7 @@ pub fn record_replaced(r: &bitmap::Replaced) -> Vec<DrawOp> {
         alpha: 1.,
         strict: true,
         nearest: r.nearest,
+        cropped: Default::default(),
     }));
     vec![op]
 }

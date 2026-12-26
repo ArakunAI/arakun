@@ -480,33 +480,40 @@ impl ProcState {
             }
         };
         let (y0, wy, y1) = pack(to_fixed(fy), self.one.1, max_y);
-        let (r0, r1) = ((y0 * w) as usize, (y1 * w) as usize);
-        for _ in 0..n {
+        let row = |y: i32| &px[(y * w) as usize..][..w as usize];
+        let (r0, r1) = (row(y0), row(y1));
+        out.extend((0..n).map(|_| {
             let (x0, wx, x1) = pack(to_fixed(fx), self.one.0, max_x);
             let (a0, a1, b0, b1) = (
-                px[r0 + x0 as usize],
-                px[r0 + x1 as usize],
-                px[r1 + x0 as usize],
-                px[r1 + x1 as usize],
+                r0[x0 as usize],
+                r0[x1 as usize],
+                r1[x0 as usize],
+                r1[x1 as usize],
             );
-            let mut c = 0u32;
-            for sh in [0, 8, 16, 24] {
-                let ch = |p: u32| (p >> sh) & 0xFF;
-                let top = ch(a0) * (16 - wx) + ch(a1) * wx;
-                let bot = ch(b0) * (16 - wx) + ch(b1) * wx;
-                // 16·top + (bot − top)·wy in 16-bit lanes, then >> 8
-                let mut v =
-                    ((top * 16) as i32 + (bot as i32 - top as i32) * wy as i32) as u32 & 0xFFFF;
-                v >>= 8;
-                if self.alpha_scale < 256 {
-                    v = ((v * self.alpha_scale) & 0xFFFF) >> 8;
-                }
-                c |= v.min(255) << sh;
-            }
-            out.push(c);
             fx += dx;
-        }
+            bilerp([a0, a1, b0, b1], wx, wy, self.alpha_scale)
+        }));
     }
+}
+
+/// S32_alpha_D32_filter_DX's pixel from its four neighbors ([top left, top right, bottom
+/// left, bottom right]), the weights of 4 bits and the paint's alpha (256: none). Two
+/// channels at a time: the weights add up to 256, so each fits its 16 bits.
+#[inline]
+fn bilerp(p: [u32; 4], wx: u32, wy: u32, alpha_scale: u32) -> u32 {
+    const MASK: u32 = 0x00FF_00FF;
+    let two = |shift: u32| {
+        let ch = |p: u32| (p >> shift) & MASK;
+        let top = ch(p[0]) * (16 - wx) + ch(p[1]) * wx;
+        let bottom = ch(p[2]) * (16 - wx) + ch(p[3]) * wx;
+        let v = (top * (16 - wy) + bottom * wy) >> 8 & MASK;
+        if alpha_scale < 256 {
+            (v * alpha_scale) >> 8 & MASK
+        } else {
+            v
+        }
+    };
+    two(0) | two(8) << 8
 }
 
 /// SkMipmap's next level with the HQ downsampler on N32: both sides halve (floored, at
@@ -698,7 +705,16 @@ impl Blitter for LegacyBlit<'_> {
         if y >= self.keep.top && y < self.keep.bottom {
             let row = ((y + self.oy) * self.stride + self.ox) as isize;
             let opaque = self.state.opaque;
-            for xx in x.max(self.keep.left)..(x + width).min(self.keep.right) {
+            let (from, to) = (x.max(self.keep.left), (x + width).min(self.keep.right));
+            if opaque && a == 255 && from < to {
+                // nothing under it shows
+                let at = (row + from as isize) as usize;
+                let shaded = &span[(from - x) as usize..(to - x) as usize];
+                self.px[at..at + shaded.len()].copy_from_slice(shaded);
+                self.span = span;
+                return;
+            }
+            for xx in from..to {
                 let i = (row + xx as isize) as usize;
                 let s = span[(xx - x) as usize];
                 let d = self.px[i];
@@ -802,6 +818,35 @@ pub(super) fn treat_as_sprite(m: &Matrix, w: i32, h: i32) -> Option<(i32, i32)> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bilerp_matches_each_channel_on_its_own() {
+        let pixels = [
+            0,
+            u32::MAX,
+            0xFF00_FF00,
+            0x00FF_00FF,
+            0x8040_20FE,
+            0x0102_7F80,
+        ];
+        for i in 0..pixels.len().pow(4) {
+            let p = [1, 6, 36, 216].map(|n| pixels[i / n % 6]);
+            for w in 0..256 {
+                let (wx, wy) = (w % 16, w / 16);
+                let alpha = [256, 255, 128, 1][(i + w as usize) % 4];
+                let want = [0, 8, 16, 24]
+                    .map(|sh| {
+                        let ch = |p: u32| p >> sh & 0xFF;
+                        let top = ch(p[0]) * (16 - wx) + ch(p[1]) * wx;
+                        let bottom = ch(p[2]) * (16 - wx) + ch(p[3]) * wx;
+                        ((top * (16 - wy) + bottom * wy) / 256 * alpha / 256) << sh
+                    })
+                    .iter()
+                    .sum::<u32>();
+                assert_eq!(bilerp(p, wx, wy, alpha), want, "{p:x?} {wx} {wy} {alpha}");
+            }
+        }
+    }
 
     #[test]
     fn premultiply_rounds() {
