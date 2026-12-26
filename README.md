@@ -7,7 +7,7 @@
 **One native window for your coding agents.**
 
 Projects, git worktrees, agent sessions, terminals, a browser and GitHub, side by side.<br>
-Written in Rust with [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui).
+Written in Rust with [GPUI](https://github.com/zed-industries/gpui).
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ArakunAI/arakun/ci.yml?branch=main&style=flat-square&label=CI&labelColor=151515)](https://github.com/ArakunAI/arakun/actions/workflows/ci.yml?query=branch%3Amain)
 [![Release](https://img.shields.io/github/v/release/ArakunAI/arakun?style=flat-square&labelColor=151515&color=ffb647)](https://github.com/ArakunAI/arakun/releases/latest)
