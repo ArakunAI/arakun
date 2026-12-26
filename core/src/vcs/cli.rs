@@ -32,6 +32,9 @@ const USAGE: &str = "usage: arakun vcs log [-n N] [--json]      the history, new
        arakun vcs stats [<range>] [--json]  how many added lines agents and people
                                             wrote: in the last commit, or in the
                                             commits of a git range (main..HEAD)
+       arakun vcs share [on|off] [--json]   whether this repository's authorship
+                                            notes go to the remote with a push and
+                                            come back with a fetch; off at first
        arakun vcs conflicts [--json]        the files that would conflict if this
                                             environment were merged now with its
                                             base branch, and with each other
@@ -366,6 +369,30 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
                 })
                 .collect::<Vec<_>>()
                 .join("\n"))
+        }
+        Some("share") => {
+            let share = match rest.get(1).map(|s| s.as_str()) {
+                None => super::share::on(&top),
+                Some(word @ ("on" | "off")) => {
+                    let on = word == "on";
+                    if !super::share::set(&top, on) {
+                        return Err("git could not write the repository's config".into());
+                    }
+                    on
+                }
+                Some(_) => return Err("usage: arakun vcs share [on|off]".into()),
+            };
+            if json {
+                return Ok(json!({"share": share}).to_string());
+            }
+            Ok(match share {
+                true => "authorship notes (refs/notes/ai) go to the remote with a push \
+                         and come back with a fetch"
+                    .into(),
+                false => "authorship notes stay in this repository on this computer; \
+                          `arakun vcs share on` shares them"
+                    .into(),
+            })
         }
         Some("conflicts") => {
             // The files as they are now; with checkpoints off, what is committed.
@@ -859,5 +886,33 @@ mod tests {
         let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert_eq!(rows[1]["with"], "other");
         assert_eq!(rows[1]["files"][0], "kept.txt");
+    }
+    #[test]
+    fn share_turns_sharing_on_and_off() {
+        let repo = Repo::new("cli-share");
+        assert!(
+            vcs(&repo, None, &["share"])
+                .unwrap()
+                .contains("stay in this repository")
+        );
+        assert!(
+            vcs(&repo, None, &["share", "on"])
+                .unwrap()
+                .contains("go to the remote")
+        );
+        assert_eq!(
+            vcs(&repo, None, &["share", "--json"]).unwrap(),
+            r#"{"share":true}"#
+        );
+        assert_eq!(
+            repo.git(&["config", "--get", "arakun.shareAuthorship"]),
+            "true"
+        );
+        vcs(&repo, None, &["share", "off"]).unwrap();
+        assert_eq!(
+            vcs(&repo, None, &["share", "--json"]).unwrap(),
+            r#"{"share":false}"#
+        );
+        assert!(vcs(&repo, None, &["share", "maybe"]).is_err());
     }
 }

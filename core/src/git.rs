@@ -685,6 +685,8 @@ pub fn local_only(dir: &Path) -> Option<u32> {
 /// counts fresh without a pull.
 pub fn fetch(dir: &Path) -> Result<()> {
     run(git(dir).args(["fetch", "--all", "--quiet"]), GIT_REMOTE)?;
+    // Authorship notes come along where the repository shares them.
+    crate::vcs::share::fetch_all(dir);
     Ok(())
 }
 
@@ -1300,11 +1302,14 @@ pub fn push(dir: &Path, remote: &str, branch: &str) -> Result<()> {
         git_hooked(dir).args(["push", "-u", remote, branch]),
         GIT_LONG,
     )?;
+    // Authorship notes go along where the repository shares them.
+    crate::vcs::share::push(dir, remote);
     Ok(())
 }
 
 pub fn pull(dir: &Path) -> Result<()> {
     run_loud(git_hooked(dir).args(["pull", "--ff-only"]), GIT_LONG)?;
+    crate::vcs::share::fetch_all(dir);
     Ok(())
 }
 
