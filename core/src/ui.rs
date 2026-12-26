@@ -60,6 +60,7 @@ pub fn tree_item(last: bool, mid: f32, gap: f32, row: gpui::AnyElement) -> gpui:
         .into_any_element()
 }
 
+mod badge;
 mod chart;
 pub mod contrast;
 mod kit;
@@ -508,7 +509,9 @@ pub fn project_icon(bits: u64, unit: f32, color: Hsla) -> impl IntoElement {
 
 /// A project's icon: its image when it has one (`Project::icon_file`), the
 /// pixel art otherwise or when the image does not load. Both take the same
-/// `8 * unit` square, so swapping one for the other moves nothing.
+/// `8 * unit` square, so swapping one for the other moves nothing. In a row an
+/// image is drawn past that square on every side: it has more to tell than
+/// eight pixels, and needs the room.
 pub fn project_badge(
     image: Option<&std::path::Path>,
     bits: u64,
@@ -519,13 +522,38 @@ pub fn project_badge(
         return project_icon(bits, unit, color).into_any_element();
     };
     use gpui::StyledImage as _;
-    let side = px(8. * unit);
-    gpui::img(image.to_path_buf())
-        .size(side)
+    let past = if unit <= 2. { 3. } else { 0. };
+    let side = 8. * unit + 2. * past;
+    let path = image.to_path_buf();
+    let ground = gpui::Rgba::from(theme::sidebar());
+    let ground = [ground.b, ground.g, ground.r].map(|c| (c * 255.).round() as u8);
+    let small = move |window: &mut Window, cx: &mut App| {
+        let small = badge::Small {
+            path: path.clone(),
+            side: (side * window.scale_factor()).round() as u32,
+            ground,
+        };
+        window.use_asset::<badge::Small>(&small, cx)
+    };
+    div()
+        .relative()
         .flex_none()
-        .rounded(rad(RADIUS_SM * unit / 2.))
-        .object_fit(gpui::ObjectFit::Contain)
-        .with_fallback(move || project_icon(bits, unit, color).into_any_element())
+        .size(px(8. * unit))
+        .child(
+            gpui::img(small)
+                .absolute()
+                .top(px(-past))
+                .left(px(-past))
+                .size(px(side))
+                .rounded(rad(RADIUS_SM * unit / 2.))
+                .object_fit(gpui::ObjectFit::Contain)
+                .with_fallback(move || {
+                    div()
+                        .p(px(past))
+                        .child(project_icon(bits, unit, color))
+                        .into_any_element()
+                }),
+        )
         .into_any_element()
 }
 
