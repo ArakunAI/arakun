@@ -392,12 +392,16 @@ pub const COMMANDS: &[Command] = &[
         "memory agents keep across sessions: save, search, get, context, list, forget \
          (arakun mem help)",
     ),
-    user(
+    agent(
         "vcs",
         "vcs …",
         "the history of an environment's files and branches: log, show, diff, checkpoint, \
-         restore, undo, who wrote each line (blame, stats, share) and what would conflict \
-         (conflicts) (arakun vcs help)",
+         restore, undo, who wrote each line (blame, stats, share), what would conflict \
+         (conflicts), onto the base branch (sync) and others' branches in (land) \
+         (arakun vcs help)",
+        "`arakun vcs <log|undo|restore|conflicts|sync|land>`: Arakun keeps the files of every \
+         turn, so `arakun vcs undo` takes back a mistake; no `git stash` or WIP commit is \
+         needed to be safe (`arakun vcs help`).",
     ),
     user(
         "artifact",

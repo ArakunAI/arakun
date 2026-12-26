@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::git::{self, Change, PrCommit};
+use crate::vcs::forecast::{self, Forecast};
 use crate::vcs::history::{self, Entry};
+use crate::vcs::land::{self, How, Outcome};
 use crate::vcs::restore::{self, Refused};
 
 /// One thing to do or read with git in a folder.
@@ -88,6 +90,24 @@ pub enum Call {
     Blame {
         path: String,
     },
+    /// What the folder's environment would conflict with if merged now: a
+    /// [`Conflicts`].
+    Conflicts,
+    /// Brings the environment's branch onto its base: a [`Landing`].
+    Sync {
+        #[serde(default)]
+        onto: Option<String>,
+        #[serde(default)]
+        merge: bool,
+        /// Leave a conflict in the files instead of changing nothing.
+        #[serde(default)]
+        start: bool,
+    },
+    /// Merges the branches of the environments `names` into this one: a
+    /// [`Landing`].
+    Land {
+        names: Vec<String>,
+    },
     /// Takes history entry `n` back: a [`PutBack`].
     Undo {
         n: u64,
@@ -106,6 +126,61 @@ pub struct HistoryPage {
     pub turns_open: usize,
     /// Checkpoints are turned off where the folder is: nothing new is kept.
     pub off: bool,
+}
+
+/// What an environment would conflict with, for its row in the window.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conflicts {
+    /// Why there is no forecast, in words for a person.
+    #[serde(default)]
+    pub off: Option<String>,
+    /// The base branch and each other environment it was compared with.
+    #[serde(default)]
+    pub with: Vec<Forecast>,
+    /// The base branch, and how many commits it has that this branch lacks.
+    #[serde(default)]
+    pub base: Option<String>,
+    #[serde(default)]
+    pub behind: u32,
+}
+
+fn conflicts(dir: &Path) -> Conflicts {
+    let (base, behind) = forecast::behind(dir).unzip();
+    let (with, off) = match forecast::now(dir) {
+        Ok(with) => (with, None),
+        Err(off) => (Vec::new(), Some(off.to_string())),
+    };
+    Conflicts {
+        off,
+        with,
+        base,
+        behind: behind.unwrap_or(0),
+    }
+}
+
+/// How a sync or a landing from the window ended.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Landing {
+    /// Set when nothing was done.
+    #[serde(default)]
+    pub refused: Option<Refused>,
+    #[serde(default)]
+    pub done: Outcome,
+}
+
+impl Landing {
+    fn of(done: Result<Outcome, Refused>) -> Landing {
+        match done {
+            Ok(done) => Landing {
+                refused: None,
+                done,
+            },
+            Err(refused) => Landing {
+                refused: Some(refused),
+                done: Outcome::default(),
+            },
+        }
+    }
 }
 
 /// How an undo or a restore from the window ended.
@@ -298,6 +373,18 @@ impl Call {
                 }
                 json!(lines)
             }
+            Call::Conflicts => json!(conflicts(dir)),
+            Call::Sync { onto, merge, start } => {
+                let how = if merge { How::Merge } else { How::Rebase };
+                json!(Landing::of(land::sync(
+                    dir,
+                    onto.as_deref(),
+                    how,
+                    start,
+                    None
+                )))
+            }
+            Call::Land { names } => json!(Landing::of(land::land(dir, &names, None))),
             Call::Undo { n } => json!(PutBack::of(restore::undo(dir, n, None))),
             Call::Restore { n } => json!(PutBack::of(restore::restore(dir, n, &[], None))),
         })
@@ -468,6 +555,15 @@ mod tests {
             Call::Blame {
                 path: "src/a.rs".into(),
             },
+            Call::Conflicts,
+            Call::Sync {
+                onto: Some("main".into()),
+                merge: false,
+                start: true,
+            },
+            Call::Land {
+                names: vec!["worker".into()],
+            },
             Call::Undo { n: 4 },
             Call::Restore { n: 4 },
             Call::PrCreate(NewPr {
@@ -591,6 +687,38 @@ mod tests {
             reply(5, Err(slow.into())),
             json!({ "type": "git", "ref": 5, "error": "git status took too long", "timed_out": true })
         );
+    }
+    #[test]
+    fn an_environment_is_forecast_synced_and_landed_through_calls() {
+        use crate::vcs::checkpoint::tests::Repo;
+        let repo = Repo::new("call-land");
+        let work = repo.worktree("work");
+        repo.write("new.txt", "from main\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "base moves"]);
+        std::fs::write(work.join("mine.txt"), "mine\n").unwrap();
+        Repo::git_in(&work, &["add", "-A"]);
+        Repo::git_in(&work, &["commit", "-qm", "my work"]);
+        let found: Conflicts = serde_json::from_value(Call::Conflicts.run(&work).unwrap()).unwrap();
+        assert_eq!((found.base.as_deref(), found.behind), (Some("main"), 1));
+        assert!(found.off.is_none() && found.with[0].files.is_empty());
+        let sync = Call::Sync {
+            onto: None,
+            merge: false,
+            start: false,
+        };
+        let synced: Landing = serde_json::from_value(sync.run(&work).unwrap()).unwrap();
+        assert!(synced.refused.is_none() && synced.done.entry.is_some());
+        let land = Call::Land {
+            names: vec!["work".into()],
+        };
+        let landed: Landing = serde_json::from_value(land.run(&repo.0).unwrap()).unwrap();
+        assert_eq!(landed.done.with, ["work"]);
+        let none = Call::Land {
+            names: vec!["nobody".into()],
+        };
+        let none: Landing = serde_json::from_value(none.run(&repo.0).unwrap()).unwrap();
+        assert!(matches!(none.refused, Some(Refused::Failed(_))));
     }
     #[test]
     fn the_history_is_read_and_an_entry_undone_through_calls() {
