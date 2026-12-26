@@ -1245,6 +1245,11 @@ fn ask(req: &Request) -> Result<String, String> {
 /// Entries `arakun agent log` prints, and seconds `arakun agent wait` waits,
 /// unless told otherwise.
 pub const AGENT_LOG: usize = 30;
+
+/// What `arakun agent status` says of a start that waits in the queue, and
+/// how the reply to a start that was queued begins.
+// l10n: a reply to `arakun agent`, printed in the terminal.
+pub const QUEUED: &str = "queued";
 pub const AGENT_WAIT: u64 = 3600;
 
 #[derive(Debug, PartialEq)]
@@ -1276,7 +1281,7 @@ fn with_opener(args: &mut Vec<String>, opener: Option<String>) {
 }
 
 /// Where `agent new`'s arguments name the opener; `report`, `lean` and `captain` follow it.
-const OPENER_ARG: usize = 10;
+pub const OPENER_ARG: usize = 10;
 
 /// `arakun agent …`. `new [--model m] [--effort e] [--dir d] [--title t] [--ask] prompt…`
 /// is sent as `[new, model, dir, title, "ask" or "", prompt, effort]`, its flags only
@@ -1718,7 +1723,8 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
                 }
             };
             let (status, last) = (status.as_str(), last.as_str());
-            if status == "working" {
+            // A queued start is waited for like the session it becomes.
+            if status == "working" || status == QUEUED {
                 still.push(id);
                 continue;
             }

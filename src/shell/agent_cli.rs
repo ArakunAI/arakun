@@ -2,6 +2,7 @@
 //! shell (see `crate::control`). They are ordinary sessions, listed in their
 //! environment's sidebar, so the user can open one and watch it work.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use futures::channel::oneshot;
@@ -23,13 +24,167 @@ const CHAIN_PAUSE_PCT: u64 = 90;
 /// Resume quota-held Claude chains once the 5-hour window drops below this percent.
 const CHAIN_RESUME_PCT: u64 = 85;
 
-/// A session queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
+/// A start that waits: for the session `--after` names, for Claude's 5-hour
+/// limit, or for a place in its swarm.
 #[derive(Clone, Debug)]
 pub(super) struct PendingChain {
-    pub after: SharedString,
+    /// What `arakun agent status`, `wait` and `stop` take in place of its
+    /// session's id until that exists.
+    pub ticket: SharedString,
+    pub why: Wait,
+    /// The session whose swarm it counts in, the first of its opener's line;
+    /// `None` when no session of this window asked for it.
+    pub root: Option<SharedString>,
     pub req: Request,
-    pub handoff: Option<String>,
-    pub waiting_quota: bool,
+}
+
+/// What a queued start waits for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Wait {
+    /// The turn of this session to end (`--after`).
+    After(SharedString),
+    /// Claude's 5-hour limit to drop under [`CHAIN_RESUME_PCT`].
+    Quota,
+    /// A place in its swarm.
+    Place,
+}
+
+impl std::fmt::Display for Wait {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Wait::After(id) => write!(f, "after={id}"),
+            Wait::Quota => f.write_str("waiting-quota"),
+            Wait::Place => f.write_str("waiting-place"),
+        }
+    }
+}
+
+/// The starts that wait, and what became of the ones that left the queue.
+#[derive(Default)]
+pub(super) struct Queue {
+    pub chains: Vec<PendingChain>,
+    /// The starts that left the queue, by their ticket.
+    left: HashMap<SharedString, Left>,
+    /// The swarms, by their first session, of the starts whose environment is
+    /// being made: each holds a place of its swarm meanwhile.
+    making: Vec<SharedString>,
+    issued: u32,
+}
+
+/// What became of a start that left the queue.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Left {
+    /// Its environment is being made.
+    Starting,
+    Session(SharedString),
+    Failed(String),
+}
+
+/// What a ticket names now.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Ticketed {
+    /// No session yet, and what it waits for.
+    Waiting(String),
+    Session(SharedString),
+    Failed(String),
+}
+
+impl Queue {
+    /// Queues a start and returns the ticket that names it.
+    fn push(&mut self, why: Wait, root: Option<SharedString>, req: Request) -> SharedString {
+        self.issued += 1;
+        let ticket: SharedString = format!("q{}", self.issued).into();
+        self.chains.push(PendingChain {
+            ticket: ticket.clone(),
+            why,
+            root,
+            req,
+        });
+        ticket
+    }
+
+    fn named(&self, ticket: &str) -> Option<Ticketed> {
+        if let Some(c) = self.chains.iter().find(|c| c.ticket.as_ref() == ticket) {
+            return Some(Ticketed::Waiting(c.why.to_string()));
+        }
+        Some(match self.left.get(ticket)? {
+            // l10n: a reply to `arakun agent`, printed in the terminal.
+            Left::Starting => Ticketed::Waiting("starting".into()),
+            Left::Session(id) => Ticketed::Session(id.clone()),
+            Left::Failed(why) => Ticketed::Failed(why.clone()),
+        })
+    }
+
+    /// The starts of the swarm `root` leads that are no session yet.
+    fn coming(&self, root: &str) -> swarm::Coming {
+        let queued = |c: &&PendingChain| c.root.as_deref() == Some(root);
+        let in_line = |c: &&PendingChain| c.why == Wait::Place;
+        let all = self.chains.iter().filter(queued).count();
+        let in_line = self.chains.iter().filter(queued).filter(in_line).count();
+        swarm::Coming {
+            making: self.making.iter().filter(|r| r.as_ref() == root).count(),
+            in_line,
+            held: all - in_line,
+        }
+    }
+
+    /// The first start in line for a place whose swarm has one free. The
+    /// starts of one swarm leave in the order they came: a swarm that is full
+    /// for its first keeps the ones behind it too.
+    fn next_placed(&self, members: &[swarm::Member], limits: swarm::Limits) -> Option<usize> {
+        let mut full: Vec<&str> = Vec::new();
+        for (i, c) in self.chains.iter().enumerate() {
+            let Some(root) = c.root.as_deref().filter(|_| c.why == Wait::Place) else {
+                continue;
+            };
+            if full.contains(&root) {
+                continue;
+            }
+            // A swarm whose first session is gone has nothing left to count.
+            let taken = members
+                .iter()
+                .position(|m| m.id == root)
+                .map(|at| swarm::places_taken(members, at, self.coming(root).making));
+            if taken.is_none_or(|n| n < limits.at_once) {
+                return Some(i);
+            }
+            full.push(root);
+        }
+        None
+    }
+
+    /// Takes the queued starts a removed session leaves without a purpose:
+    /// the ones it asked for, and the ones of the swarm it led.
+    pub(super) fn forget(&mut self, id: &str) {
+        self.chains
+            .retain(|c| c.root.as_deref() != Some(id) && opener_of(&c.req) != id);
+    }
+}
+
+/// The session whose agent asked for the start `req`; empty when a person
+/// ran the command.
+fn opener_of(req: &Request) -> &str {
+    req.args.get(control::OPENER_ARG).map_or("", String::as_str)
+}
+
+/// How far a start has come when [`Shell::agent_new`] reads it.
+#[derive(Debug)]
+enum Stage {
+    /// Asked for just now: the limits of its swarm still apply.
+    Asked,
+    /// Out of the queue: it has its place.
+    Placed,
+    /// Its environment was made while it held its place.
+    Made(PathBuf),
+}
+
+impl Stage {
+    fn made(self) -> Option<PathBuf> {
+        match self {
+            Stage::Made(path) => Some(path),
+            Stage::Asked | Stage::Placed => None,
+        }
+    }
 }
 
 impl Shell {
@@ -43,7 +198,7 @@ impl Shell {
         let sub = arg(0);
         if sub == "new" {
             let mut deferred = false;
-            let reply = self.agent_new(req, None, &mut deferred, window, cx);
+            let reply = self.agent_new(req, Stage::Asked, &mut deferred, window, cx);
             // `agent new --worktree` is routed to `agent_new_worktree` before this.
             return if deferred {
                 // l10n: CLI output stays English.
@@ -71,7 +226,20 @@ impl Shell {
         if sub == "pending" {
             return Reply::ok(self.window_pending(arg(1) == "json", cx));
         }
-        let (env_path, id) = match self.find_session(arg(1)) {
+        // The ticket of a queued start stands for its session until that exists.
+        let named = match self.start_queue.named(arg(1)) {
+            Some(Ticketed::Waiting(why)) => return self.queued_command(sub, arg(1), &why),
+            Some(Ticketed::Failed(why)) if sub == "status" => {
+                return Reply::ok(format!("{}\n{why}", wire::status(Status::Error)));
+            }
+            Some(Ticketed::Failed(why)) => {
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                return Reply::err(format!("{} never started: {why}", arg(1)));
+            }
+            Some(Ticketed::Session(id)) => id,
+            None => arg(1).to_string().into(),
+        };
+        let (env_path, id) = match self.find_session(&named) {
             Ok(found) => found,
             Err(e) => return Reply::err(e),
         };
@@ -165,17 +333,43 @@ impl Shell {
         }
     }
 
+    /// `arakun agent <sub> <ticket>` for a start that is no session yet and
+    /// waits for `why`: `status` says so, and `stop` takes it out of the queue.
+    fn queued_command(&mut self, sub: &str, ticket: &str, why: &str) -> Reply {
+        let at = self
+            .start_queue
+            .chains
+            .iter()
+            .position(|c| c.ticket.as_ref() == ticket);
+        match (sub, at) {
+            ("status", _) => Reply::ok(format!("{}\n{why}", control::QUEUED)),
+            ("stop", Some(at)) => {
+                let chain = self.start_queue.chains.remove(at);
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                let stopped = Left::Failed("stopped before it started".into());
+                self.start_queue.left.insert(chain.ticket, stopped);
+                // l10n: a reply to `arakun agent`, printed in the terminal.
+                Reply::ok(format!("took {ticket} out of the queue"))
+            }
+            // l10n: a reply to `arakun agent`, printed in the terminal.
+            _ => Reply::err(format!("{ticket} is {why} and has no session yet")),
+        }
+    }
+
     /// `arakun agent new`, from `[new, model, dir, title, ask, prompt, effort, mode, worktree, after,
     /// opener, report, lean, captain]` (older clients omit trailing optional elements; see
     /// `control::with_opener`).
     ///
-    /// With `--worktree` and no `made` environment yet, everything is checked
+    /// With `--worktree` and no environment made yet, everything is checked
     /// and `deferred` is set instead of starting: the caller makes the worktree
     /// off the window thread and calls again with its path.
+    ///
+    /// A start a session asked for is first held to its swarm's limits
+    /// ([`Self::hold_start`]): the reply is then its ticket, not a session.
     fn agent_new(
         &mut self,
         req: &Request,
-        made: Option<PathBuf>,
+        stage: Stage,
         deferred: &mut bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -205,8 +399,9 @@ impl Shell {
             }
         }
         if !after.is_empty() {
-            return self.queue_chain(req, after, model, dir, made, deferred, window, cx);
+            return self.queue_chain(req, after, model, stage, deferred, window, cx);
         }
+        let asked = matches!(stage, Stage::Asked);
         // `claude/<model>`: a Claude Code session, visible in the app, its permissions
         // asked there as always (never auto-allowed from here).
         if let Some(claude) = model.strip_prefix("claude/") {
@@ -227,7 +422,21 @@ impl Shell {
             } else {
                 PathBuf::from(dir)
             };
-            let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+            // Its permissions are asked in the app as always: never
+            // auto-allowed from here.
+            let level = swarm::Level {
+                kind: AgentKind::Claude,
+                mode: mode.to_string(),
+                auto_allow: false,
+            };
+            let level = match self.worker_level(req, level, cx) {
+                Ok(level) => level,
+                Err(e) => return Reply::err(e),
+            };
+            if asked && let Some(held) = self.hold_start(req, cx) {
+                return held;
+            }
+            let env_path = match self.target_env(&dir, worktree, stage.made(), window, cx) {
                 Ok(Some(path)) => path,
                 Ok(None) => {
                     *deferred = true;
@@ -256,8 +465,8 @@ impl Shell {
             }
             // The permission mode (default, plan, acceptEdits, bypassPermissions):
             // a session asked to bypass is still asked about its tools in the app.
-            if !mode.is_empty() {
-                extra.push((Setting::Mode, mode.to_string()));
+            if !level.mode.is_empty() {
+                extra.push((Setting::Mode, level.mode));
             }
             let Some(id) = self.start_session_with(
                 &env_path,
@@ -313,7 +522,26 @@ impl Shell {
         } else {
             PathBuf::from(dir)
         };
-        let env_path = match self.target_env(&dir, worktree, made, window, cx) {
+        let agent = if native.is_some() {
+            AgentKind::WorkersAi
+        } else {
+            AgentKind::OpenCode
+        };
+        // How careful these two are is whether Arakun allows their tool calls
+        // unasked; their own modes are not picked from here.
+        let level = swarm::Level {
+            kind: agent,
+            mode: String::new(),
+            auto_allow: ask.is_empty(),
+        };
+        let auto_allow = match self.worker_level(req, level, cx) {
+            Ok(level) => level.auto_allow,
+            Err(e) => return Reply::err(e),
+        };
+        if asked && let Some(held) = self.hold_start(req, cx) {
+            return held;
+        }
+        let env_path = match self.target_env(&dir, worktree, stage.made(), window, cx) {
             Ok(Some(path)) => path,
             Ok(None) => {
                 *deferred = true;
@@ -369,11 +597,6 @@ impl Shell {
         if !effort.is_empty() {
             extra.push((Setting::Effort, effort.to_string()));
         }
-        let agent = if native.is_some() {
-            AgentKind::WorkersAi
-        } else {
-            AgentKind::OpenCode
-        };
         let started = self.start_session_with(
             &env_path,
             agent,
@@ -395,7 +618,6 @@ impl Shell {
         if captain {
             self.lead_swarm(&env_path, &id, true, cx);
         }
-        let auto_allow = ask.is_empty();
         if let Some(s) = self.session_mut(&env_path, &id) {
             s.cli_model = Some(picked.clone());
             s.auto_allow = auto_allow;
@@ -408,15 +630,15 @@ impl Shell {
         Reply::ok(format!("{id}  {picked}  {}", env_path.display()))
     }
 
-    /// Queues a chained session to start after `after` finishes, or launches it
-    /// immediately with `after`'s final reply when `after` already finished.
+    /// Queues a start until the turn of the session `after` names ends, or
+    /// goes on with it now, with `after`'s last message, when that already
+    /// ended.
     fn queue_chain(
         &mut self,
         req: &Request,
         after: &str,
         model: &str,
-        dir: &str,
-        made: Option<PathBuf>,
+        stage: Stage,
         deferred: &mut bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -431,26 +653,10 @@ impl Shell {
         if let Some(after) = stripped.args.get_mut(9) {
             after.clear();
         }
-        let target = if dir.is_empty() {
-            req.cwd.display().to_string()
-        } else {
-            dir.to_string()
-        };
         let (dep_status, _, dep_err) = self.agent_state(&dep_env, &dep_id, cx);
         if dep_status == Status::Error || dep_err.is_some() {
             // l10n: CLI output stays English.
             return Reply::err(format!("cannot chain after {dep_id}: it ended in error"));
-        }
-        // Waiting for permission or an answer is not finished either.
-        if matches!(dep_status, Status::Working | Status::NeedsInput) {
-            self.pending_chains.push(PendingChain {
-                after: dep_id.clone(),
-                req: stripped,
-                handoff: None,
-                waiting_quota: false,
-            });
-            // l10n: CLI output stays English.
-            return Reply::ok(format!("queued  after={dep_id}  {target}"));
         }
         let handoff = self
             .with_entries(&dep_id, cx, |entries| {
@@ -463,21 +669,29 @@ impl Shell {
             })
             .flatten()
             .unwrap_or_default();
-        if let Some(pct) = claude_quota_hold(model, CHAIN_PAUSE_PCT) {
-            self.pending_chains.push(PendingChain {
-                after: dep_id.clone(),
-                req: stripped,
-                handoff: Some(handoff),
-                waiting_quota: true,
-            });
-            // l10n: CLI output stays English.
-            return Reply::ok(format!("queued  waiting-quota({pct}%)  {target}"));
+        // Waiting for permission or an answer is not finished either.
+        let held = if matches!(dep_status, Status::Working | Status::NeedsInput) {
+            let wait = Wait::After(dep_id.clone());
+            Some((wait.to_string(), wait))
+        } else {
+            apply_handoff(&mut stripped, &dep_id, &handoff);
+            claude_quota_hold(model, CHAIN_PAUSE_PCT)
+                .map(|pct| (swarm::Why::Quota(pct).to_string(), Wait::Quota))
+        };
+        let Some((why, wait)) = held else {
+            return self.agent_new(&stripped, stage, deferred, window, cx);
+        };
+        let root = self.swarm_root(opener_of(req), cx);
+        if let Some(root) = &root
+            && let Some(full) = self.swarm_full(root, cx)
+        {
+            return Reply::err(full.to_string());
         }
-        apply_handoff(&mut stripped, &dep_id, &handoff);
-        self.agent_new(&stripped, made, deferred, window, cx)
+        let ticket = self.start_queue.push(wait, root, stripped);
+        Reply::ok(format!("{}  {ticket}  {why}", control::QUEUED))
     }
 
-    /// Fires any sessions queued with `--after <id>` once `id` finishes.
+    /// Goes on with the starts queued with `--after <id>` once `id`'s turn ended.
     pub(super) fn run_chains_after(
         &mut self,
         id: &str,
@@ -486,9 +700,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ready = match take_finished_chains(&mut self.pending_chains, id, status) {
+        let ready = match take_finished_chains(&mut self.start_queue.chains, id, status) {
             Finished::Waiting => return,
-            Finished::Failed(count) => {
+            Finished::Failed(cancelled) => {
+                let count = cancelled.len();
                 self.notify(
                     AlertKind::Failure,
                     // l10n: internal chain notice.
@@ -498,31 +713,83 @@ impl Shell {
                     None,
                     cx,
                 );
+                for chain in cancelled {
+                    // l10n: a reply to `arakun agent`, printed in the terminal.
+                    let why = Left::Failed(format!("{id} ended in error"));
+                    self.start_queue.left.insert(chain.ticket, why);
+                }
                 return;
             }
             Finished::Done(ready) => ready,
         };
         for mut chain in ready {
-            chain.handoff = Some(last_reply.to_string());
-            self.launch_or_hold_chain(chain, window, cx);
+            apply_handoff(&mut chain.req, id, last_reply);
+            self.release_chain(chain, window, cx);
         }
     }
 
-    /// Resumes any queued Claude chains that were held while Claude's 5-hour
-    /// window was >= 90%, once it drops below 85%.
+    /// Goes on with the Claude starts held while Claude's 5-hour window was
+    /// at 90% or more, once it is under 85%.
     pub(super) fn resume_quota_chains(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.pending_chains.iter().any(|c| c.waiting_quota) {
+        if !self.start_queue.chains.iter().any(|c| c.why == Wait::Quota) {
             return;
         }
         if claude_quota_hold("claude/", CHAIN_RESUME_PCT).is_some() {
             return;
         }
-        for chain in take_quota_held(&mut self.pending_chains) {
-            self.launch_or_hold_chain(chain, window, cx);
+        for chain in take_quota_held(&mut self.start_queue.chains) {
+            self.release_chain(chain, window, cx);
         }
     }
 
-    fn launch_or_hold_chain(
+    /// Starts the queued starts whose swarm has a place free again, in the
+    /// order they came. Called after anything that can free one (a session's
+    /// state changed, it was removed, more may work at once) and every 20
+    /// seconds, for a worker that went without any of those.
+    pub(super) fn swarm_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.start_queue.chains.iter().any(|c| c.why == Wait::Place) {
+            return;
+        }
+        let limits = swarm::limits();
+        // Each round starts one or holds it for the 5-hour limit: either
+        // way it is in line no more.
+        loop {
+            let next = self
+                .start_queue
+                .next_placed(&self.swarm_members(cx), limits);
+            let Some(at) = next else { break };
+            let chain = self.start_queue.chains.remove(at);
+            self.launch_chain(chain, window, cx);
+        }
+    }
+
+    /// A start whose `--after` or 5-hour wait is over: started, or put in
+    /// line for a place in its swarm.
+    fn release_chain(
+        &mut self,
+        mut chain: PendingChain,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let waits = chain.root.as_deref().is_some_and(|root| {
+            let members = self.swarm_members(cx);
+            let coming = self.start_queue.coming(root);
+            members.iter().position(|m| m.id == root).is_some_and(|at| {
+                coming.in_line > 0
+                    || swarm::places_taken(&members, at, coming.making) >= swarm::limits().at_once
+            })
+        });
+        if waits {
+            chain.why = Wait::Place;
+            self.start_queue.chains.push(chain);
+            return;
+        }
+        self.launch_chain(chain, window, cx);
+    }
+
+    /// Starts a queued start that has its place, unless Claude's 5-hour
+    /// limit holds it. Its ticket names the session from then on.
+    fn launch_chain(
         &mut self,
         mut chain: PendingChain,
         window: &mut Window,
@@ -530,40 +797,157 @@ impl Shell {
     ) {
         let model = chain.req.args.get(1).map_or("", String::as_str);
         if let Some(pct) = claude_quota_hold(model, CHAIN_PAUSE_PCT) {
-            chain.waiting_quota = true;
-            let after = chain.after.clone();
-            self.pending_chains.push(chain);
+            let ticket = chain.ticket.clone();
+            chain.why = Wait::Quota;
+            self.start_queue.chains.push(chain);
             self.notify(
                 AlertKind::Warning,
                 // l10n: internal chain notice.
                 "Chained session paused",
                 // l10n: internal chain notice.
-                &format!("Claude 5-hour limit is at {pct}%; holding follow-up after {after}"),
+                &format!("Claude 5-hour limit is at {pct}%; holding the queued start {ticket}"),
                 None,
                 cx,
             );
             return;
         }
-        if let Some(handoff) = chain.handoff.as_deref() {
-            apply_handoff(&mut chain.req, &chain.after, handoff);
-        }
+        let ticket = chain.ticket;
+        self.start_queue.left.insert(ticket.clone(), Left::Starting);
         self.start_cli_session(
             chain.req,
+            Stage::Placed,
             window,
             cx,
-            Box::new(|this, reply, _, cx| {
-                if !reply.ok {
-                    this.notify(
-                        AlertKind::Failure,
-                        // l10n: internal chain notice.
-                        "Could not start chained session",
-                        &reply.message,
-                        None,
-                        cx,
-                    );
-                }
+            Box::new(move |this, reply, _, cx| {
+                // What a start prints begins with its session's id.
+                let id = reply.message.split_whitespace().next().filter(|_| reply.ok);
+                let left = match id {
+                    Some(id) => Left::Session(id.to_string().into()),
+                    None => {
+                        this.notify(
+                            AlertKind::Failure,
+                            // l10n: internal chain notice.
+                            "Could not start chained session",
+                            &reply.message,
+                            None,
+                            cx,
+                        );
+                        Left::Failed(reply.message.clone())
+                    }
+                };
+                this.start_queue.left.insert(ticket, left);
             }),
         );
+    }
+
+    /// Every session as a swarm counts it. One whose prompt waits for its
+    /// agent to connect, or that left work running in the background, works.
+    fn swarm_members(&self, cx: &App) -> Vec<swarm::Member<'_>> {
+        self.projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .map(|s| swarm::Member {
+                id: &s.id,
+                opened_by: s.opened_by.as_deref(),
+                status: s.live.as_ref().map_or(s.status, |l| {
+                    let t = l.thread.read(cx);
+                    cli_status(t).listed(t.in_background())
+                }),
+                settled: s.settled,
+            })
+            .collect()
+    }
+
+    /// The swarm a start that session `opener` asked for counts in, by its
+    /// first session: the first of `opener`'s line of openers, or `opener`.
+    /// `None` when no session of this window has that id.
+    fn swarm_root(&self, opener: &str, cx: &App) -> Option<SharedString> {
+        let members = self.swarm_members(cx);
+        let at = members.iter().position(|m| m.id == opener)?;
+        Some(members[swarm::root_of(&members, at)].id.to_string().into())
+    }
+
+    /// Why the swarm `root` leads takes no more workers, when it has its most.
+    fn swarm_full(&self, root: &str, cx: &App) -> Option<swarm::Why> {
+        let members = self.swarm_members(cx);
+        let at = members.iter().position(|m| m.id == root)?;
+        let most = swarm::limits().in_all;
+        (swarm::workers_in_all(&members, at, self.start_queue.coming(root)) >= most)
+            .then_some(swarm::Why::InAll(most))
+    }
+
+    /// Holds a start a session asked for to the limits of its swarm. `None`:
+    /// it may start now. Else the reply: it is queued, under the ticket that
+    /// names it until its session exists, or the swarm has its most workers.
+    fn hold_start(&mut self, req: &Request, cx: &App) -> Option<Reply> {
+        let root = self.swarm_root(opener_of(req), cx)?;
+        let model = req.args.get(1).map_or("", String::as_str);
+        let quota = claude_quota_hold(model, CHAIN_PAUSE_PCT);
+        let admit = {
+            let members = self.swarm_members(cx);
+            let at = members.iter().position(|m| m.id == root.as_ref())?;
+            let coming = self.start_queue.coming(&root);
+            swarm::admit(&members, at, swarm::limits(), coming, quota)
+        };
+        match admit {
+            swarm::Admit::Start => None,
+            swarm::Admit::Queue(why) => {
+                let wait = match why {
+                    swarm::Why::Quota(_) => Wait::Quota,
+                    _ => Wait::Place,
+                };
+                let ticket = self.start_queue.push(wait, Some(root), req.clone());
+                Some(Reply::ok(format!("{}  {ticket}  {why}", control::QUEUED)))
+            }
+            swarm::Admit::Refuse(why) => Some(Reply::err(why.to_string())),
+        }
+    }
+
+    /// The level a start asks for, made no less careful than the captain of
+    /// the swarm it joins ([`swarm::worker_level`]): the nearest session that
+    /// leads a swarm in its line of openers, its opener first. As asked when
+    /// none does.
+    fn worker_level(
+        &self,
+        req: &Request,
+        asked: swarm::Level,
+        cx: &App,
+    ) -> Result<swarm::Level, String> {
+        let sessions: Vec<&model::Session> = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .collect();
+        let opener = opener_of(req);
+        let Some(at) = sessions.iter().position(|s| s.id.as_ref() == opener) else {
+            return Ok(asked);
+        };
+        let links: Vec<swarm::Link> = sessions
+            .iter()
+            .map(|s| swarm::Link {
+                id: &s.id,
+                opened_by: s.opened_by.as_deref(),
+            })
+            .collect();
+        let mut line = vec![at];
+        line.extend(swarm::line_of(&links, at));
+        let Some(captain) = line.into_iter().map(|i| sessions[i]).find(|s| s.captain) else {
+            return Ok(asked);
+        };
+        let mode = captain
+            .live
+            .as_ref()
+            .and_then(|l| l.thread.read(cx).setting(Setting::Mode))
+            .map(|(mode, _)| mode)
+            .unwrap_or_default();
+        let captain = swarm::Level {
+            kind: captain.agent,
+            mode,
+            auto_allow: captain.auto_allow,
+        };
+        swarm::worker_level(&captain, asked)
     }
 
     /// The environment to start a session in: the `made` worktree, else the
@@ -595,6 +979,7 @@ impl Shell {
     ) {
         self.start_cli_session(
             req,
+            Stage::Asked,
             window,
             cx,
             Box::new(|_, reply, _, _| {
@@ -606,16 +991,18 @@ impl Shell {
     /// Starts the session `req` (an `agent new`) describes and hands the
     /// outcome to `finish`. The request is checked first; a worktree is made on
     /// the background executor so the window stays responsive, and `finish`
-    /// then runs later.
+    /// then runs later. Its place in its swarm is held meanwhile, so the
+    /// starts that come while the worktree is made can't take it too.
     fn start_cli_session(
         &mut self,
         req: Request,
+        stage: Stage,
         window: &mut Window,
         cx: &mut Context<Self>,
         finish: Finish,
     ) {
         let mut deferred = false;
-        let reply = self.agent_new(&req, None, &mut deferred, window, cx);
+        let reply = self.agent_new(&req, stage, &mut deferred, window, cx);
         if !deferred {
             finish(self, reply, window, cx);
             return;
@@ -641,6 +1028,8 @@ impl Shell {
             repo: repo.clone(),
             name: name.clone(),
         });
+        let root = self.swarm_root(opener_of(&req), cx);
+        self.start_queue.making.extend(root.clone());
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let (key, shown) = (repo.clone(), name.clone());
@@ -652,11 +1041,19 @@ impl Shell {
             let _ = this.update_in(cx, |this, window, cx| {
                 this.pending_envs
                     .retain(|p| !(p.repo == key && p.name == shown));
+                let held = this
+                    .start_queue
+                    .making
+                    .iter()
+                    .position(|r| Some(r) == root.as_ref());
+                if let Some(held) = held {
+                    this.start_queue.making.swap_remove(held);
+                }
                 let reply = match made {
                     Ok((path, branch)) => {
                         this.worktree_created(&key, path.clone(), branch, window, cx);
                         let mut deferred = false;
-                        this.agent_new(&req, Some(path), &mut deferred, window, cx)
+                        this.agent_new(&req, Stage::Made(path), &mut deferred, window, cx)
                     }
                     Err(e) => {
                         cx.notify();
@@ -665,6 +1062,8 @@ impl Shell {
                     }
                 };
                 finish(this, reply, window, cx);
+                // A start that failed here gave its place back.
+                this.swarm_changed(window, cx);
             });
         })
         .detach();
@@ -1125,16 +1524,20 @@ impl Shell {
         // Queued follow-ups are the newest entries: first, and inside `-n`.
         let mut out: Vec<String> = Vec::new();
         if all || working {
-            for c in &self.pending_chains {
-                let model = c.req.args.get(1).map_or("-", String::as_str);
-                let dir = c.req.args.get(2).map_or("", String::as_str);
-                let title = c.req.args.get(3).map_or("", String::as_str);
-                let state = if c.waiting_quota {
-                    "waiting-quota".to_string()
-                } else {
-                    format!("after={}", c.after)
+            for c in &self.start_queue.chains {
+                // `claude/` is Claude Code on its default model.
+                let model = c.req.args.get(1).map_or("-", |m| m.trim_end_matches('/'));
+                let dir = match c.req.args.get(2).map(String::as_str) {
+                    Some("") | None => c.req.cwd.display().to_string(),
+                    Some(dir) => dir.to_string(),
                 };
-                out.push(format!("queued  {state}  {model}  {title}  {dir}"));
+                let title = c.req.args.get(3).map_or("", String::as_str);
+                out.push(format!(
+                    "{}  {}  {}  {model}  {title}  {dir}",
+                    c.ticket,
+                    control::QUEUED,
+                    c.why
+                ));
             }
         }
         out.extend(rows.into_iter().map(|(_, row)| row));
@@ -1219,8 +1622,8 @@ fn quota_hold(model: &str, pct: Option<u64>, threshold: u64) -> Option<u64> {
 enum Finished {
     /// `id` is not finished (it asks for input, or subagents still run).
     Waiting,
-    /// `id` ended in error: this many chains were cancelled.
-    Failed(usize),
+    /// `id` ended in error: these chains are cancelled.
+    Failed(Vec<PendingChain>),
     /// `id` finished: these chains are ready to start.
     Done(Vec<PendingChain>),
 }
@@ -1232,10 +1635,10 @@ fn take_finished_chains(chains: &mut Vec<PendingChain>, id: &str, status: Status
     }
     let (ready, keep): (Vec<_>, Vec<_>) = std::mem::take(chains)
         .into_iter()
-        .partition(|c| !c.waiting_quota && c.after.as_ref() == id);
+        .partition(|c| matches!(&c.why, Wait::After(after) if after.as_ref() == id));
     *chains = keep;
     if status == Status::Error && !ready.is_empty() {
-        return Finished::Failed(ready.len());
+        return Finished::Failed(ready);
     }
     Finished::Done(ready)
 }
@@ -1244,7 +1647,7 @@ fn take_finished_chains(chains: &mut Vec<PendingChain>, id: &str, status: Status
 fn take_quota_held(chains: &mut Vec<PendingChain>) -> Vec<PendingChain> {
     let (held, keep): (Vec<_>, Vec<_>) = std::mem::take(chains)
         .into_iter()
-        .partition(|c| c.waiting_quota);
+        .partition(|c| c.why == Wait::Quota);
     *chains = keep;
     held
 }
@@ -1385,26 +1788,34 @@ mod tests {
         assert_eq!(claude_quota_hold("", 0), None);
     }
 
-    fn chain(after: &str, waiting_quota: bool) -> PendingChain {
+    fn start() -> Request {
+        Request {
+            cwd: PathBuf::from("/p"),
+            cmd: "agent".into(),
+            args: vec!["new".into(), "claude/sonnet".into()],
+            side: false,
+            action: None,
+            sandboxed: false,
+        }
+    }
+
+    fn after(id: &str) -> Wait {
+        Wait::After(id.to_string().into())
+    }
+
+    fn chain(why: Wait) -> PendingChain {
         PendingChain {
-            after: after.to_string().into(),
-            req: Request {
-                cwd: PathBuf::from("/p"),
-                cmd: "agent".into(),
-                args: vec!["new".into(), "claude/sonnet".into()],
-                side: false,
-                action: None,
-                sandboxed: false,
-            },
-            handoff: None,
-            waiting_quota,
+            ticket: "q0".into(),
+            why,
+            root: None,
+            req: start(),
         }
     }
 
     #[test]
     fn a_chain_waits_while_its_dependency_works() {
         for status in [Status::Working, Status::NeedsInput] {
-            let mut chains = vec![chain("a", false)];
+            let mut chains = vec![chain(after("a"))];
             assert!(matches!(
                 take_finished_chains(&mut chains, "a", status),
                 Finished::Waiting
@@ -1415,30 +1826,30 @@ mod tests {
 
     #[test]
     fn a_chain_starts_when_its_dependency_goes_idle() {
-        let mut chains = vec![chain("a", false), chain("b", false), chain("a", true)];
+        let mut chains = vec![chain(after("a")), chain(after("b")), chain(Wait::Quota)];
         let Finished::Done(ready) = take_finished_chains(&mut chains, "a", Status::Idle) else {
             panic!("the chain should be ready");
         };
         assert_eq!(ready.len(), 1);
-        assert_eq!(ready[0].after.as_ref(), "a");
+        assert_eq!(ready[0].why, after("a"));
         // The other session's chain and the one held for the limit stay queued.
         assert_eq!(chains.len(), 2);
     }
 
     #[test]
     fn a_chain_is_cancelled_when_its_dependency_fails() {
-        let mut chains = vec![chain("a", false), chain("a", false), chain("b", false)];
+        let mut chains = vec![chain(after("a")), chain(after("a")), chain(after("b"))];
         assert!(matches!(
             take_finished_chains(&mut chains, "a", Status::Error),
-            Finished::Failed(2)
+            Finished::Failed(cancelled) if cancelled.len() == 2
         ));
         assert_eq!(chains.len(), 1);
-        assert_eq!(chains[0].after.as_ref(), "b");
+        assert_eq!(chains[0].why, after("b"));
     }
 
     #[test]
     fn an_error_with_no_chain_after_it_cancels_nothing() {
-        let mut chains = vec![chain("b", false)];
+        let mut chains = vec![chain(after("b"))];
         assert!(matches!(
             take_finished_chains(&mut chains, "a", Status::Error),
             Finished::Done(ready) if ready.is_empty()
@@ -1462,9 +1873,124 @@ mod tests {
 
     #[test]
     fn only_held_chains_resume() {
-        let mut chains = vec![chain("a", true), chain("b", false)];
+        let mut chains = vec![chain(Wait::Quota), chain(after("b")), chain(Wait::Place)];
         assert_eq!(take_quota_held(&mut chains).len(), 1);
-        assert_eq!(chains.len(), 1);
-        assert_eq!(chains[0].after.as_ref(), "b");
+        assert_eq!(chains.len(), 2);
+        assert_eq!(chains[0].why, after("b"));
+    }
+
+    fn member<'a>(id: &'a str, opened_by: Option<&'a str>, status: Status) -> swarm::Member<'a> {
+        swarm::Member {
+            id,
+            opened_by,
+            status,
+            settled: false,
+        }
+    }
+
+    /// A start session `opener` asked for, in the swarm `root` leads.
+    fn asked_by(opener: &str) -> Request {
+        let mut req = start();
+        req.args.resize(control::OPENER_ARG + 1, String::new());
+        req.args[control::OPENER_ARG] = opener.into();
+        req
+    }
+
+    const TWO: swarm::Limits = swarm::Limits {
+        at_once: 2,
+        in_all: 24,
+    };
+
+    #[test]
+    fn a_queued_start_is_named_by_its_ticket_until_its_session_exists() {
+        let mut queue = Queue::default();
+        let first = queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        let second = queue.push(after("w1"), Some("c".into()), asked_by("c"));
+        assert_eq!((first.as_ref(), second.as_ref()), ("q1", "q2"));
+        assert_eq!(
+            queue.named("q1"),
+            Some(Ticketed::Waiting("waiting-place".into()))
+        );
+        assert_eq!(
+            queue.named("q2"),
+            Some(Ticketed::Waiting("after=w1".into()))
+        );
+        assert_eq!(queue.named("w1"), None);
+        // Out of the queue: starting, then the session it became or why not.
+        queue.chains.remove(0);
+        queue.left.insert(first.clone(), Left::Starting);
+        assert_eq!(
+            queue.named("q1"),
+            Some(Ticketed::Waiting("starting".into()))
+        );
+        queue.left.insert(first, Left::Session("w9".into()));
+        assert_eq!(queue.named("q1"), Some(Ticketed::Session("w9".into())));
+        queue
+            .left
+            .insert(second, Left::Failed("no such model".into()));
+        queue.chains.clear();
+        assert_eq!(
+            queue.named("q2"),
+            Some(Ticketed::Failed("no such model".into()))
+        );
+    }
+
+    #[test]
+    fn a_swarm_counts_its_starts_that_are_no_session_yet() {
+        let mut queue = Queue::default();
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(Wait::Quota, Some("c".into()), asked_by("w1"));
+        queue.push(after("x"), Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("other".into()), asked_by("other"));
+        queue.push(after("x"), None, start());
+        queue.making = vec!["c".into(), "other".into(), "c".into()];
+        assert_eq!(
+            queue.coming("c"),
+            swarm::Coming {
+                making: 2,
+                in_line: 1,
+                held: 2,
+            }
+        );
+        assert_eq!(queue.coming("nobody"), swarm::Coming::default());
+    }
+
+    #[test]
+    fn starts_leave_the_line_in_the_order_they_came() {
+        let mut queue = Queue::default();
+        queue.push(after("x"), Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("d".into()), asked_by("d"));
+        let full = [
+            member("c", None, Status::Working),
+            member("w1", Some("c"), Status::Working),
+            member("w2", Some("w1"), Status::NeedsInput),
+            member("d", None, Status::Idle),
+        ];
+        // `c`'s swarm is full, so its first in line keeps the second waiting
+        // too; `d`'s start does not wait behind another swarm's.
+        assert_eq!(queue.next_placed(&full, TWO), Some(3));
+        let mut free = full;
+        free[2].status = Status::Idle;
+        assert_eq!(queue.next_placed(&free, TWO), Some(1));
+        // A start whose environment is being made holds the place.
+        queue.making.push("c".into());
+        assert_eq!(queue.next_placed(&free, TWO), Some(3));
+        queue.chains.remove(3);
+        assert_eq!(queue.next_placed(&free, TWO), None);
+    }
+
+    #[test]
+    fn a_removed_session_takes_its_queued_starts_with_it() {
+        let mut queue = Queue::default();
+        queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        queue.push(Wait::Place, Some("c".into()), asked_by("w1"));
+        queue.push(after("x"), Some("d".into()), asked_by("d"));
+        queue.forget("w1");
+        assert_eq!(queue.chains.len(), 2);
+        queue.forget("c");
+        assert_eq!(queue.chains.len(), 1);
+        assert_eq!(queue.chains[0].root.as_deref(), Some("d"));
     }
 }

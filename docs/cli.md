@@ -200,7 +200,12 @@ Usage:
                                cards, which saves about 9,500 tokens in each
                                request; --captain has it lead a swarm: it is
                                told to split the prompt's goal and start workers
-                               of its own. --headless starts it in a process of
+                               of its own. A start that waits prints queued, a
+                               ticket and why in place of an id: with --after,
+                               and when an agent's session has as many workers
+                               working as may at once (Settings › General ›
+                               Agents); status, wait and stop take the ticket
+                               like an id. --headless starts it in a process of
                                its own that goes on with arakun closed
                                (workers-ai only) and takes the flags of agent
                                run. --server starts it on the arakun server
@@ -224,7 +229,10 @@ Usage:
                                and question cards; --captain has it lead a
                                swarm, with workers it starts itself; it allows
                                its own tool calls unless --ask (Claude Code
-                               always asks in the window)
+                               always asks in the window). A captain's worker
+                               asks whenever its captain does, and a Claude Code
+                               worker of a Claude Code captain takes the
+                               captain's --mode unless it names one
   arakun agent ls [--all] [--working] [-n N]
                                list the OpenCode, Workers AI and headless
                                sessions and their status; --all adds the Claude
@@ -232,17 +240,20 @@ Usage:
                                sessions, and -n N keeps the N newest
   arakun agent status <id>     print a session's status (working, waiting, idle,
                                error) and live turn/context summary or last
-                               message
+                               message; for the ticket of a start that waits,
+                               queued and what it waits for
   arakun agent log [-n N] <id>
                                print a session's status and last N entries (30)
   arakun agent wait [--any] [--timeout <secs>] <id>…
                                wait until one or more sessions stop working (at
                                most 3600 s) and print their status and last
                                message; --any returns as soon as the first
-                               stops; fail on error
+                               stops; fail on error. A ticket is waited for like
+                               the session it becomes
   arakun agent send <id> <text…>
                                send it a follow-up
-  arakun agent stop <id>       stop its running turn
+  arakun agent stop <id>       stop its running turn, or take the start a ticket
+                               names out of the queue
   arakun agent run [--resume <id>] [--model <id>] [--dir <path>] [--title <t>]
                    [--effort <e>] [--policy readonly|workspace|full]
                    [--allow net,modal,mail-read] [--read <path>]…

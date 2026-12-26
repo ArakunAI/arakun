@@ -254,7 +254,10 @@ pub const COMMANDS: &[Command] = &[
          time a turn of it ends, so there is no need to wait; --lean starts Claude Code \
          without its tools for subagents, workflows, wake-ups and question cards, which \
          saves about 9,500 tokens in each request; --captain has it lead a swarm: it is told \
-         to split the prompt's goal and start workers of its own. --headless starts it in a process of \
+         to split the prompt's goal and start workers of its own. A start that waits prints \
+         queued, a ticket and why in place of an id: with --after, and when an agent's session \
+         has as many workers working as may at once (Settings › General › Agents); status, \
+         wait and stop take the ticket like an id. --headless starts it in a process of \
          its own that goes on with arakun closed (workers-ai only) and takes the flags of agent run. --server starts it on the \
          arakun server running on this machine, with any agent the server runs (arakun server new)",
         "`arakun agent <start|status|wait|log|send|stop|ls|pending|approve|deny>` runs and inspects background agents.",
@@ -271,7 +274,10 @@ pub const COMMANDS: &[Command] = &[
          <id> finishes (paused automatically if Claude's 5-hour limit is at 90%+); --report sends \
          its last message to the session that ran the command each time a turn of it ends; \
          --lean leaves out Claude Code's tools for subagents, workflows, wake-ups and \
-         question cards; --captain has it lead a swarm, with workers it starts itself; it allows its own tool calls unless --ask (Claude Code always asks in the window)",
+         question cards; --captain has it lead a swarm, with workers it starts itself; it \
+         allows its own tool calls unless --ask (Claude Code always asks in the window). A \
+         captain's worker asks whenever its captain does, and a Claude Code worker of a \
+         Claude Code captain takes the captain's --mode unless it names one",
     ),
     user(
         "agent ls",
@@ -283,7 +289,9 @@ pub const COMMANDS: &[Command] = &[
     user(
         "agent status",
         "agent status <id>",
-        "print a session's status (working, waiting, idle, error) and live turn/context summary or last message",
+        "print a session's status (working, waiting, idle, error) and live turn/context \
+         summary or last message; for the ticket of a start that waits, queued and what it \
+         waits for",
     ),
     user(
         "agent log",
@@ -294,14 +302,19 @@ pub const COMMANDS: &[Command] = &[
         "agent wait",
         "agent wait [--any] [--timeout <secs>] <id>…",
         "wait until one or more sessions stop working (at most 3600 s) and print their \
-         status and last message; --any returns as soon as the first stops; fail on error",
+         status and last message; --any returns as soon as the first stops; fail on error. \
+         A ticket is waited for like the session it becomes",
     ),
     user(
         "agent send",
         "agent send <id> <text…>",
         "send it a follow-up",
     ),
-    user("agent stop", "agent stop <id>", "stop its running turn"),
+    user(
+        "agent stop",
+        "agent stop <id>",
+        "stop its running turn, or take the start a ticket names out of the queue",
+    ),
     user(
         "agent run",
         "agent run [--resume <id>] [--model <id>] [--dir <path>] [--title <t>] [--effort <e>] \

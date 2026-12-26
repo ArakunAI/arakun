@@ -167,11 +167,14 @@ Both are in Settings › General › Agents.
 - **A place is taken** by a worker that works or waits on an answer, and by one whose
   environment is being made. It is free again when the worker's turn ends, fails or is
   stopped, and when the worker is archived or deleted.
-- **A queued start** answers `queued  <ticket>  <why>`. The ticket is a short id that
+- **A queued start** answers `queued  <ticket>  <why>`, where `<why>` is `waiting-place`,
+  `waiting-quota(<n>%)` or `after=<id>`. The ticket (`q1`, `q2`, …) is a short id that
   `arakun agent status`, `wait` and `stop` take in place of a session id: `status`
   says `queued`, `wait` goes on waiting once the session exists, `stop` takes the start
-  out of the queue. `--after` gets a ticket the same way. Starts leave the queue in the
-  order they came.
+  out of the queue. `--after` gets a ticket the same way. The starts of one swarm leave
+  the queue in the order they came. A start that never comes (stopped, or the session
+  it waited on failed) answers `error` and why. The queue is in memory: a restart drops
+  it, as it did `--after`.
 - **A follow-up is not held.** `arakun agent send` to a worker that exists starts its
   turn even when the places are taken.
 - **Workers in a swarm** counts the workers still listed. Archiving finished ones
@@ -182,10 +185,13 @@ Both are in Settings › General › Agents.
 
 ### Permissions
 
-A worker is never less careful than its captain.
+A worker is never less careful than its captain: the nearest session that leads in
+its line of openers, so a worker's own worker answers to the same captain. A start
+with no captain above it is as before.
 
 - A worker with the captain's agent starts at the captain's permission level unless
-  the command names another.
+  the command names another. Only Claude Code takes a level from `arakun agent start`
+  (`--mode`), so this is a Claude Code worker of a Claude Code captain.
 - While the captain asks before it acts, a level that never asks is refused for its
   workers, and OpenCode and Workers AI workers ask too (today they allow their own
   tool calls unless `--ask`).

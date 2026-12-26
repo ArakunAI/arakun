@@ -4,6 +4,7 @@
 use gpui::{Context, SharedString, Window};
 
 use super::Shell;
+use super::agent_cli::Wait;
 use crate::chief::Queued;
 use crate::chief_view::{ChiefEvent, Source};
 use crate::model::TabKind;
@@ -48,15 +49,25 @@ impl Shell {
                 }
             }
         }
+        // The follow-ups only: a start in line for a place in its swarm
+        // waits on no session this tab could put it under.
         let queued = self
-            .pending_chains
+            .start_queue
+            .chains
             .iter()
-            .map(|c| Queued {
-                after: c.after.clone(),
-                // `agent new`'s arguments: [new, model, dir, title, …].
-                title: c.req.args.get(3).cloned().unwrap_or_default(),
-                model: c.req.args.get(1).cloned().unwrap_or_default(),
-                waiting_quota: c.waiting_quota,
+            .filter_map(|c| {
+                let (after, waiting_quota) = match &c.why {
+                    Wait::After(id) => (id.clone(), false),
+                    Wait::Quota => (SharedString::default(), true),
+                    Wait::Place => return None,
+                };
+                Some(Queued {
+                    after,
+                    // `agent new`'s arguments: [new, model, dir, title, …].
+                    title: c.req.args.get(3).cloned().unwrap_or_default(),
+                    model: c.req.args.get(1).cloned().unwrap_or_default(),
+                    waiting_quota,
+                })
             })
             .collect();
         self.views

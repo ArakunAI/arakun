@@ -1043,6 +1043,17 @@ impl Shell {
             }
             _ => {}
         }
+        // A worker that stopped working gave its place in its swarm back.
+        if matches!(
+            ev,
+            ThreadEvent::SubagentsChanged { .. }
+                | ThreadEvent::StatusChanged
+                | ThreadEvent::NeedsPermission
+                | ThreadEvent::LimitWaitDropped
+                | ThreadEvent::Finished { .. }
+        ) {
+            self.swarm_changed(window, cx);
+        }
     }
 
     /// Stops the agent of a session nobody is looking at once it has nothing to do.
@@ -2891,6 +2902,12 @@ impl Shell {
         }
         let (own, ids) = files_to_forget(&sessions, kept);
         discard_session_files(own, ids, cx);
+        // The starts they asked for go with them, and a worker among them
+        // gave its place in its swarm back.
+        for id in &removed {
+            self.start_queue.forget(id);
+        }
+        self.swarm_changed(window, cx);
     }
 
     /// Droid session ids arakun already lists, in any environment.

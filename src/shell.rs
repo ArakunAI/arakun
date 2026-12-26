@@ -459,8 +459,9 @@ pub struct Shell {
     /// Worktrees git still makes for sessions called off meanwhile: not
     /// listed, and removed once made.
     called_off: Vec<std::path::PathBuf>,
-    /// Sessions queued by `arakun agent start --after <id>` (or held by the 5-hour quota guard).
-    pending_chains: Vec<agent_cli::PendingChain>,
+    /// The starts `arakun agent start` asked for that wait: for the session
+    /// `--after` names, for Claude's 5-hour limit, or for a place in a swarm.
+    start_queue: agent_cli::Queue,
     /// Environments made for a named branch, still being made (`linear_env`).
     linear_envs: linear_env::InFlight<linear_env::Waiter>,
     /// Where the environment menu was opened from below (the composer); `None`
@@ -1136,7 +1137,7 @@ impl Shell {
             pending_envs: Vec::new(),
             openings: Vec::new(),
             called_off: Vec::new(),
-            pending_chains: Vec::new(),
+            start_queue: Default::default(),
             linear_envs: Default::default(),
             env_menu_at: None,
             tab_scroll: ScrollHandle::new(),
@@ -3781,6 +3782,9 @@ impl Shell {
             Id::Background => self.save(cx),
             Id::Redacted | Id::HideSecrets => cx.refresh_windows(),
             Id::DefaultModel(agent) => self.model_default_changed(agent, cx),
+            // More may work at once now: the starts in line need not wait
+            // for a worker to end its turn.
+            Id::SwarmAtOnce => self.swarm_changed(window, cx),
             _ => {}
         }
         cx.notify();
