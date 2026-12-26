@@ -591,6 +591,9 @@ pub(crate) mod tests {
             repo.git(&["config", "user.name", "t"]);
             repo.git(&["config", "user.email", "t@t"]);
             repo.git(&["config", "core.hooksPath", "/dev/null"]);
+            // Git for Windows checks files out with CRLF by default, and a
+            // restored file would differ from the one the test wrote.
+            repo.git(&["config", "core.autocrlf", "false"]);
             repo.write("kept.txt", "a\nb\n");
             repo.write(".gitignore", "target\n");
             repo.git(&["add", "-A"]);

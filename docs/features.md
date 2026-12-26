@@ -633,6 +633,8 @@ arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
 - **While a turn is open**, another session and you wait for it to end. The agent of
   that turn can run `arakun vcs undo` to go back to where its turn started.
 - **Left alone:** files git ignores, and files over 1 MB.
+- **Line endings** come back as git checks them out: with `core.autocrlf` on, a
+  restored file has CRLF.
 - `--env <name>` reaches another environment of the repository, and `--json` gives the
   answer as JSON.
 
