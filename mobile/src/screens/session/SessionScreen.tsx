@@ -29,6 +29,7 @@ import { ChangesChip, EntryContext } from "./Entry";
 import { useOpens } from "./Opens";
 import { Pending, sentId, usePending, type PendingMessage } from "./Pending";
 import { MOST_SHOTS, pickShots } from "./pickShots";
+import { usePictures } from "./pictures";
 import { CutsSheets, type CutsOpen } from "./Shortcuts";
 import { usageSummary } from "./StopRow";
 import { BackgroundLine, SubagentContext } from "./Subagents";
@@ -265,10 +266,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
     }
   };
 
-  const addShots = async () => {
-    const more = await pickShots(MOST_SHOTS - shots.length);
-    if (more.length) setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
-  };
+  const addShots = (more: Shot[]) => setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
+  const area = useRef<ComponentRef<typeof View>>(null);
+  const dropping = usePictures({ area, room: MOST_SHOTS - shots.length, add: addShots });
 
   // A message that did not reach a server's session goes again, as new.
   const retry = (p: PendingMessage) => {
@@ -330,7 +330,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   };
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={[styles.page, styles.beside]}>
+    <SafeAreaView ref={area} edges={["top", "bottom"]} style={[styles.page, styles.beside]}>
       <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Banner link={link} />
         <View
@@ -387,7 +387,8 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
             onResumeQueue={resumeQueue}
             onOpenCuts={() => setCuts({ kind: "cuts" })}
             shots={shots}
-            onAddShots={() => void addShots()}
+            onAddShots={() => void pickShots(MOST_SHOTS - shots.length).then(addShots)}
+            dropping={dropping}
             onRemoveShot={(i) => setShots((had) => had.filter((_, j) => j !== i))}
             {...completions}
           />

@@ -17,7 +17,8 @@ export function fit(w: number, h: number): { width: number } | { height: number 
   return w >= h ? { width: LONGEST_SIDE } : { height: LONGEST_SIDE };
 }
 
-async function shrink(a: ImagePicker.ImagePickerAsset, i: number): Promise<Shot | null> {
+/** The picture at `a.uri` as it is sent; null when it can't be read. */
+export async function shrink(a: Pick<ImagePicker.ImagePickerAsset, "uri" | "width" | "height" | "fileName">, i: number): Promise<Shot | null> {
   try {
     const context = ImageManipulator.manipulate(a.uri);
     const size = fit(a.width, a.height);

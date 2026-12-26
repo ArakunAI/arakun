@@ -1,13 +1,24 @@
 // The search box over a list of sessions: one computer's, or every computer's.
-import { StyleSheet, TextInput, View } from "react-native";
+import { useRef, type RefObject } from "react";
+import { StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
 import { textStyles, useTheme } from "../theme";
-import { Icon, useFinePointer } from "../ui";
+import { Icon, Text, useFinePointer } from "../ui";
+import { SEARCH_KEY, useSearchKey } from "./keys";
 
-/** `bar`: in the sidebar, which has its own margins and less room. */
-export function SearchField({ value, onChange, bar }: { value: string; onChange: (text: string) => void; bar?: boolean }) {
+export interface SearchFieldProps {
+  value: string;
+  onChange: (text: string) => void;
+  /** In the sidebar, which has its own margins and less room. */
+  bar?: boolean;
+  /** ↓ in the box: into the list under it. */
+  onDown?: () => void;
+}
+
+export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) {
   const theme = useTheme();
   const fine = useFinePointer();
+  const box = useRef<TextInputInstance>(null);
   return (
     <View
       style={[
@@ -26,12 +37,18 @@ export function SearchField({ value, onChange, bar }: { value: string; onChange:
     >
       <Icon name="search01" tone="textFaint" />
       <TextInput
+        ref={box}
         accessibilityLabel="Search sessions"
         role="searchbox"
         placeholder="Search sessions"
         placeholderTextColor={theme.color.textFaint}
         value={value}
         onChangeText={onChange}
+        onKeyPress={(e) => {
+          if (e.nativeEvent.key !== "ArrowDown" || !onDown) return;
+          e.preventDefault();
+          onDown();
+        }}
         autoCapitalize="none"
         autoCorrect={false}
         inputMode="search"
@@ -39,8 +56,19 @@ export function SearchField({ value, onChange, bar }: { value: string; onChange:
         clearButtonMode="while-editing"
         style={[bar ? textStyles.callout : textStyles.body, styles.grow, { color: theme.color.text }]}
       />
+      {bar ? <Shortcut box={box} shown={fine && !value} /> : null}
     </View>
   );
+}
+
+/** The key that comes here, while the box is empty. */
+function Shortcut({ box, shown }: { box: RefObject<TextInputInstance | null>; shown: boolean }) {
+  useSearchKey(box);
+  return shown && SEARCH_KEY ? (
+    <Text variant="caption" tone="textFaint">
+      {SEARCH_KEY}
+    </Text>
+  ) : null;
 }
 
 const styles = StyleSheet.create({
