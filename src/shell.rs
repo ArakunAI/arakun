@@ -294,6 +294,8 @@ struct LeavingSurfaces {
     menu: ui::motion::Leaving<ContextMenu>,
     /// The environment menu, by where it opened (`env_menu_at`).
     env_menu: ui::motion::Leaving<Option<gpui::Point<Pixels>>>,
+    /// The sessions beside a project's icon, by the project.
+    flyout: ui::motion::Leaving<usize>,
 }
 
 /// A section of the Changes panel: what is staged for the next commit, or
@@ -805,11 +807,13 @@ fn side_gap() -> AnyElement {
 /// A side card and its gap as they slide: clipped to the width the slide is
 /// at and laid out at their full width, so nothing reflows. They are held to
 /// the side toward the work (`to_right` for the rail on the left), so the
-/// card travels in from the window's edge. At rest they are drawn as they are.
+/// card travels in from the window's edge. Going between two widths they stay
+/// at that edge instead. At rest they are drawn as they are.
 fn slide_clip(at: ui::motion::SlideAt, to_right: bool, parts: Vec<AnyElement>) -> Vec<AnyElement> {
     if !at.moving {
         return parts;
     }
+    let to_right = to_right == at.whole;
     let inner = div()
         .absolute()
         .top_0()
@@ -3958,7 +3962,13 @@ impl Shell {
     fn slide_side_cards(&mut self, window: &Window) -> (ui::motion::SlideAt, ui::motion::SlideAt) {
         let rail = self.rail_shown();
         let rail_w = if rail { self.rail_width() + gap() } else { 0. };
-        let rail_at = self.rail.slide.track(rail, rail_w, window);
+        let key = (rail, self.rail_narrow());
+        let mut rail_at = self.rail.slide.track(key, rail_w, window);
+        if rail_at.moving && !rail_at.whole {
+            // Narrowing to icons or widening again, it is drawn as it will be
+            // and only uncovered or covered up, so it is laid out once.
+            rail_at.content = rail_w;
+        }
         if !rail_at.visible() {
             self.rail.motion.forget();
         }
@@ -3980,6 +3990,7 @@ impl Shell {
                 width: 0.,
                 content: 0.,
                 moving: false,
+                whole: false,
             };
         }
         if panel_at.moving {
@@ -5265,7 +5276,24 @@ impl Render for Shell {
             .env_menu
             .track(self.env_menu_open.then_some(&self.env_menu_at), window)
             .map(|(at, t)| self.render_env_menu(at, viewport_h, Some(t), cx));
-        let rail = (chrome && rail_at.visible()).then(|| self.cached_rail(cx));
+        let flyout = self.rail.flyout.shown();
+        let leaving_flyout = self.leaving.flyout.track(flyout.as_ref(), window);
+        let flyout = match (flyout, leaving_flyout) {
+            (Some(pi), _) => self.render_project_flyout(pi, None, cx),
+            (None, Some((pi, t))) => self.render_project_flyout(pi, Some(t), cx),
+            (None, None) => None,
+        };
+        let rail = (chrome && rail_at.visible()).then(|| {
+            let narrow = self.rail_narrow();
+            let rail = self.cached_rail(cx);
+            if !rail_at.moving || rail_at.whole {
+                return rail;
+            }
+            // Other content than before at this width: it fades in.
+            let rail = div().flex_none().h_full().child(rail);
+            let id = ("rail-width-in", usize::from(narrow));
+            ui::motion::fade_in(rail, id, ui::motion::FAST).into_any_element()
+        });
         let panel = (chrome && panel_at.visible()).then(|| self.cached_panel(cx));
         let (rail_start, rail_end) = if rail_right {
             (None, rail)
@@ -5598,7 +5626,7 @@ impl Render for Shell {
                 d.child(self.render_dock(viewport_h, window, cx))
             })
             .when_some(self.render_session_drop_menu(cx), |d, m| d.child(m))
-            .when_some(self.render_project_flyout(cx), |d, f| d.child(f))
+            .children(flyout)
             .when_some(context_menu, |d, (at, above, menu)| {
                 d.child(
                     div()

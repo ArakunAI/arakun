@@ -72,7 +72,8 @@ pub(super) struct Rail {
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
     /// Eases the rail in and out as it shows and hides.
-    pub slide: ui::motion::Slide<bool>,
+    /// Keyed by whether it shows and whether it is narrowed to icons.
+    pub slide: ui::motion::Slide<(bool, bool)>,
     pub motion: RailMotion,
 }
 

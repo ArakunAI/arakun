@@ -79,6 +79,11 @@ impl Flyout {
         self.open == Some(pi)
     }
 
+    /// The project whose sessions show.
+    pub(in crate::shell) fn shown(&self) -> Option<usize> {
+        self.open
+    }
+
     /// Closes the flyout now: a session was opened, or Esc. The flyout goes
     /// away under the pointer without saying it left, so it is let go here.
     pub(in crate::shell) fn close(&mut self) -> bool {
@@ -241,15 +246,17 @@ impl Shell {
     }
 
     /// The flyout beside the tile under the pointer: the project, its
-    /// sessions as the tree lists them, and New session.
+    /// sessions as the tree lists them, and New session. It comes in from the
+    /// tile's side, and is `leaving` that far (0 to 1) as it fades out.
     pub(in crate::shell) fn render_project_flyout(
         &self,
+        pi: usize,
+        leaving: Option<f32>,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         if !self.rail_narrow() {
             return None;
         }
-        let pi = self.rail.flyout.open?;
         let project = self.projects.get(pi)?;
         let tile = *self.rail.flyout.tiles.borrow().get(&pi)?;
         let layout = crate::tab_layout::current();
@@ -404,6 +411,23 @@ impl Shell {
             }));
 
         let right = self.sidebar.style.side == crate::sidebar::Side::Right;
+        let card = match leaving {
+            Some(t) => {
+                let (opacity, _) = ui::motion::leave_at(t, ui::motion::From::Above, 0.);
+                ui::motion::inert(card.opacity(opacity))
+            }
+            None => {
+                // One name for every tile's: going from tile to tile, it is
+                // there already.
+                let side = if right {
+                    ui::motion::Side::Right
+                } else {
+                    ui::motion::Side::Left
+                };
+                let id = "project-flyout-in";
+                ui::motion::enter_from_side(card, id, side, 4., ui::motion::FAST).into_any_element()
+            }
+        };
         // As far from the tile as the tile is from the strip's edge.
         let at = if right {
             point(tile.left() - px(12.), tile.top() - px(5.))
