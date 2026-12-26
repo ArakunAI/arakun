@@ -223,16 +223,22 @@ HEAD was never on here is not recorded either.
 
 `feat(vcs): say which environments would conflict before a merge` · ARAKUN-1583
 
-1. **`core/src/vcs/forecast.rs`** (new, test first): `against(dir, a, b) ->
-   Forecast { files }` with `git merge-tree --write-tree --name-only -z`;
-   `supported()` from `git --version`. `pairs(environments)`: each with its base, the
-   environments of one swarm with each other, and any two whose changed file names
-   overlap.
-2. **A runner** in the shell (`src/shell/forecast.rs`): on a turn's end and a base's
-   move, at most once per environment per 30 seconds, on the background executor.
-3. **`arakun vcs conflicts`**, `Call::Conflicts`.
-4. **Tests:** two checkpoints with uncommitted edits to the same line; edits to
-   different files; a rename against an edit; git without `--write-tree`.
+As built:
+
+1. **`core/src/vcs/forecast.rs`** (new): `against(dir, ours, theirs)` gives the
+   files that would conflict, with `git merge-tree --write-tree --name-only
+   --no-messages -z`. `of(dir, ours)` compares an environment with its base branch
+   and with the newest checkpoint of every other environment (30 at most), and
+   answers `Off::OldGit` for a git before 2.38.
+2. **`arakun vcs conflicts [--json] [--env <name>]`**: takes a checkpoint of the
+   files as they are now (HEAD when checkpoints are off) and prints the forecast.
+3. **Tests:** two environments with uncommitted edits to the same line; edits to
+   different files and a rename against an edit; a base that moved; a commit git does
+   not know; git's version.
+
+The runner in the window (on a turn's end and a base's move, at most once per
+environment per 30 seconds, swarm pairs first) and `Call::Conflicts` come with part
+10, which shows the forecast.
 
 ## Part 10: Conflicts, sync and land in the window
 

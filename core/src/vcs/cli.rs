@@ -8,6 +8,7 @@ use serde_json::json;
 
 use super::authorship::{self, Writer};
 use super::checkpoint::{self, Kind as Cp, Meta};
+use super::forecast;
 use super::history::{self, Entry, Kind};
 use super::restore::{self, Done};
 
@@ -31,6 +32,11 @@ const USAGE: &str = "usage: arakun vcs log [-n N] [--json]      the history, new
        arakun vcs stats [<range>] [--json]  how many added lines agents and people
                                             wrote: in the last commit, or in the
                                             commits of a git range (main..HEAD)
+       arakun vcs conflicts [--json]        the files that would conflict if this
+                                            environment were merged now with its
+                                            base branch, and with each other
+                                            environment (uncommitted work counts;
+                                            nothing is merged or changed)
 every command takes --env <name> for another environment of this repository";
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -360,6 +366,53 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
                 })
                 .collect::<Vec<_>>()
                 .join("\n"))
+        }
+        Some("conflicts") => {
+            // The files as they are now; with checkpoints off, what is committed.
+            let seen = Meta {
+                kind: Cp::Seen,
+                session: None,
+                turn: None,
+                name: None,
+            };
+            let ours = match crate::settings::checkpoints() {
+                true => checkpoint::take(&top, &seen).map(|cp| cp.commit),
+                false => None,
+            }
+            .unwrap_or_else(|| "HEAD".to_string());
+            let all = forecast::of(&top, &ours).map_err(|off| off.to_string())?;
+            if json {
+                let rows: Vec<_> = all
+                    .iter()
+                    .map(|f| {
+                        json!({"with": f.with, "base": f.base, "branch": f.branch,
+                               "files": f.files})
+                    })
+                    .collect();
+                return Ok(json!(rows).to_string());
+            }
+            if all.is_empty() {
+                return Ok("nothing to compare with: no base branch and no other \
+                           environment with checkpoints"
+                    .into());
+            }
+            let mut out = Vec::new();
+            for f in &all {
+                let name = match &f.branch {
+                    Some(branch) if *branch != f.with => format!("{} ({branch})", f.with),
+                    _ => f.with.clone(),
+                };
+                if f.files.is_empty() {
+                    out.push(format!("{name}: no conflicts"));
+                } else {
+                    out.push(format!(
+                        "{name}: {} would conflict",
+                        plural(f.files.len(), "file")
+                    ));
+                    out.extend(f.files.iter().map(|file| format!("  {file}")));
+                }
+            }
+            Ok(out.join("\n"))
         }
         Some("blame") => {
             let path = rest.get(1).ok_or("usage: arakun vcs blame <file>")?;
@@ -786,5 +839,25 @@ mod tests {
             (Some(2), Some(3))
         );
         assert!(vcs(&repo, None, &["blame", "none.txt"]).is_err());
+    }
+    #[test]
+    fn conflicts_lists_the_files_per_environment() {
+        let repo = Repo::new("cli-conflicts");
+        let other = repo.worktree("other");
+        std::fs::write(other.join("kept.txt"), "theirs\nb\n").unwrap();
+        vcs(&repo, None, &["--env", "other", "checkpoint", "theirs"]).unwrap();
+        assert_eq!(
+            vcs(&repo, None, &["conflicts"]).unwrap(),
+            "main: no conflicts\nother: no conflicts"
+        );
+        repo.write("kept.txt", "mine\nb\n");
+        assert_eq!(
+            vcs(&repo, None, &["conflicts"]).unwrap(),
+            "main: no conflicts\nother: 1 file would conflict\n  kept.txt"
+        );
+        let json = vcs(&repo, None, &["conflicts", "--json"]).unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(rows[1]["with"], "other");
+        assert_eq!(rows[1]["files"][0], "kept.txt");
     }
 }

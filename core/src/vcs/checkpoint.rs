@@ -451,7 +451,8 @@ pub fn list(dir: &Path) -> Vec<Listed> {
     environment_of(dir).map_or_else(Vec::new, |e| listed(dir, &e))
 }
 
-fn listed(dir: &Path, environment: &str) -> Vec<Listed> {
+/// The checkpoints of `environment`, read from any checkout of its repository.
+pub fn listed(dir: &Path, environment: &str) -> Vec<Listed> {
     let prefix = refs_of(environment);
     // Unit separators between the fields, a record separator after each
     // checkpoint: a name is free text.
@@ -508,7 +509,7 @@ fn outdated(all: &[Listed], now: u64) -> Vec<u64> {
 }
 
 /// The environments that have checkpoints in the repository at `repo`.
-fn environments(repo: &Path) -> Vec<String> {
+pub fn environments(repo: &Path) -> Vec<String> {
     let prefix = format!("{REFS}/");
     let Some(out) = git(
         repo,
