@@ -289,7 +289,6 @@ dependencies = [
  "calamine",
  "cef",
  "cef-dll-sys",
- "chrono",
  "embed-resource",
  "futures",
  "getrandom 0.4.4",

@@ -179,12 +179,16 @@ fn data_cell(value: &Data) -> Cell {
                     format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
                 })
             } else {
+                // chrono prints `2025-10-13 12:30:00`. Its `format` needs its
+                // `alloc` feature, which calamine doesn't turn on.
                 d.as_datetime().map(|t| {
-                    let time = t.format("%H:%M").to_string();
-                    if time == "00:00" {
-                        t.format("%Y-%m-%d").to_string()
-                    } else {
-                        t.format("%Y-%m-%d %H:%M").to_string()
+                    let text = t.to_string();
+                    match text.split_once(' ') {
+                        Some((date, time)) if !time.starts_with("00:00") => {
+                            format!("{date} {}", &time[..5])
+                        }
+                        Some((date, _)) => date.to_string(),
+                        None => text,
                     }
                 })
             };
@@ -297,6 +301,22 @@ mod tests {
         assert_eq!(column_name(26), "AA");
         assert_eq!(column_name(701), "ZZ");
         assert_eq!(column_name(702), "AAA");
+    }
+
+    #[test]
+    fn dates_show_the_time_only_when_there_is_one() {
+        use calamine::{ExcelDateTime, ExcelDateTimeType};
+        let cell = |value, kind| {
+            data_cell(&Data::DateTime(ExcelDateTime::new(value, kind, false)))
+                .text
+                .to_string()
+        };
+        assert_eq!(cell(45943., ExcelDateTimeType::DateTime), "2025-10-13");
+        assert_eq!(
+            cell(45943.521, ExcelDateTimeType::DateTime),
+            "2025-10-13 12:30"
+        );
+        assert_eq!(cell(1.5, ExcelDateTimeType::TimeDelta), "36:00:00");
     }
 
     #[test]
