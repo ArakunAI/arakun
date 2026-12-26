@@ -9,6 +9,8 @@ export interface ListPrefs {
   /** The one project listed; none for all of them. */
   project?: string;
   show?: Show;
+  /** Ids of the sessions kept at the top of the list. */
+  pins?: string[];
 }
 
 /** Where the choices are kept: the stores of src/account/store.ts. */
@@ -39,6 +41,12 @@ export function setListPrefs(host: string, patch: ListPrefs): void {
   all = { ...all, [host]: { ...all[host], ...patch } };
   for (const fn of listeners) fn();
   void store?.save(JSON.stringify(all));
+}
+
+/** Pins session `id` on computer `host`, or lets it go. */
+export function setPinned(host: string, id: string, pinned: boolean): void {
+  const pins = (all[host]?.pins ?? []).filter((p) => p !== id);
+  setListPrefs(host, { pins: pinned ? [...pins, id] : pins });
 }
 
 /** Forgets every computer's choices, as a test does between cases. */

@@ -25,8 +25,10 @@ find:
 ## What it does not do
 
 - Add a tab bar, a token, a color or a text size.
-- Change the protocol. Archive and Restore use `archive_sessions` and its opposite,
-  which the computer already reads.
+- Change the protocol. Archive and Restore use `archive_sessions` and
+  `restore_sessions`, which a server already carries out. The app on a computer
+  answers that archiving is done in its own window, so the row's sheet offers Archive
+  only on a server; the desktop side is ARAKUN-1530.
 - Sync pins. A pin is kept on the phone, per computer.
 - Change the transcript, sign-in, pairing or Settings.
 
@@ -70,7 +72,7 @@ actions.
 | Everything archived | "No open sessions", with "Show 259 archived" under it |
 | A filter with nothing in it | "No working sessions in arakun", and Clear filters |
 | A 90-character title | Two lines in a card; one line, cut, in a flat row |
-| An older computer | Everything lists; the row's sheet has no Archive |
+| An older computer, or the app on a computer | The row's sheet has no Archive |
 | Offline | The list as last heard; Pin works, Archive is off |
 | Large text | A flat row puts the project and age under the title |
 | A wide window | The sidebar gets the same rule for archived sessions, Pinned and the project filter |

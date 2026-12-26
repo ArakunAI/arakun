@@ -63,6 +63,13 @@ describe("the sidebar", () => {
     expect(screen.getByRole("button", { name: /^t-c,/ })).toBeTruthy();
   });
 
+  it("keeps a pinned session under Pinned", async () => {
+    await show(heldLink({ inbox, host: "mbp", connected: true }));
+    await fireEvent(screen.getByRole("button", { name: /^t-e,/ }), "longPress");
+    await fireEvent.press(screen.getByRole("button", { name: /^Pin to the top/ }));
+    expect(headers()).toEqual(["Needs you · 2", "Pinned", "Working"]);
+  });
+
   it("says where a session runs and what it changed", async () => {
     const one = [row("a", "working", { env: "env/otter", added: 24, removed: 6 })] as LinkState["inbox"];
     await show(heldLink({ inbox: one, host: "mbp", connected: true }));

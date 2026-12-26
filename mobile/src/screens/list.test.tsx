@@ -6,6 +6,7 @@ import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
 import { loadListPrefs, resetListPrefs } from "../lib/listPrefs";
 import { doneHeading, narrow, needsYou, noneLine, stateGroups } from "../lib/sessions";
+import { currentToast } from "../lib/toast";
 import { lastToast, LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
 import { changeWords, placeLine, REFRESH_WAIT_MS, SessionList } from "./SessionList";
@@ -117,6 +118,57 @@ describe("the filters", () => {
     await show(heldLink({ inbox: [row("a", "idle")] as LinkState["inbox"], host: "mbp" }));
     expect(screen.queryByRole("button", { name: /^Projects/ })).toBeNull();
     expect(chip(/^All · 1$/)).toBeTruthy();
+  });
+});
+
+describe("holding a row", () => {
+  const hold = (id: string) => fireEvent(rowOf(id), "longPress");
+
+  it("pins the session to the top of this phone, and lets it go again", async () => {
+    await show(heldLink({ inbox, host: "mbp" }));
+    await hold("e");
+    await fireEvent.press(screen.getByRole("button", { name: "Pin to the top, On this phone" }));
+    // The list draws its first rows only: what is done is below these.
+    expect(groups().slice(0, 3)).toEqual([
+      ["Needs you · 2", "t-c", "t-d"],
+      ["Pinned", "t-e"],
+      ["Working · 1", "t-a"],
+    ]);
+    await hold("e");
+    await fireEvent.press(screen.getByRole("button", { name: "Unpin" }));
+    expect(groups().map((g) => g[0])).not.toContain("Pinned");
+  });
+
+  it("is an action of the row for a screen reader, which cannot hold", async () => {
+    await show(heldLink({ inbox, host: "mbp" }));
+    expect(rowOf("e").props.accessibilityActions).toEqual([{ name: "longpress", label: "More" }]);
+    await fireEvent(rowOf("e"), "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(screen.getByRole("button", { name: /^Pin to the top/ })).toBeTruthy();
+  });
+
+  it("offers no Archive on a computer that archives in its own window only", async () => {
+    await show(heldLink({ inbox: [row("e", "idle", { place: "/w/web", settled: false })] as LinkState["inbox"], host: "mbp" }));
+    await hold("e");
+    expect(screen.queryByRole("button", { name: /^Archive/ })).toBeNull();
+  });
+
+  it("archives on a server, says so with Undo, and restores from there", async () => {
+    const link = heldLink({ inbox: [row("e", "idle", { place: "/w/web", settled: false }), row("a", "working", { place: "/w/web" })] as LinkState["inbox"], host: "mbp", archives: true });
+    await show(link);
+    await hold("e");
+    await fireEvent.press(screen.getByRole("button", { name: /^Archive, Leaves the list/ }));
+    expect(link.sent.at(-1)).toEqual({ type: "archive_sessions", place: "/w/web", ids: ["e"] });
+    expect(lastToast()).toBe("Archived");
+    await act(async () => currentToast().action?.onPress());
+    expect(link.sent.at(-1)).toEqual({ type: "restore_sessions", place: "/w/web", ids: ["e"] });
+  });
+});
+
+describe("holding a working row", () => {
+  it("says it must stop before it can be archived", async () => {
+    await show(heldLink({ inbox: [row("a", "working", { place: "/w/web" })] as LinkState["inbox"], host: "mbp", archives: true }));
+    await fireEvent(rowOf("a"), "longPress");
+    expect(screen.getByRole("button", { name: "Archive, Stop it first: it is working" }).props.accessibilityState).toMatchObject({ disabled: true });
   });
 });
 
@@ -512,6 +564,13 @@ describe("the groups", () => {
     expect(narrow(inbox, of, "gone", "done")).toMatchObject({ scope: "", counts: { all: 5 } });
     expect(noneLine("needs")).toBe("No sessions need you");
     expect(noneLine("done", "api")).toBe("No finished sessions in api");
+  });
+
+  it("puts a pinned session under Pinned, however old, unless it needs you", () => {
+    const rows = [at(0, "working"), at(1, "error"), at(40)];
+    const { groups, older } = stateGroups(rows, (s) => s, { now: noon, pins: ["d0", "d1", "d40"] });
+    expect(groups.map((g) => [g.name, g.data.map((s) => s.id)])).toEqual([["Needs you", ["d1"]], ["Pinned", ["d0", "d40"]]]);
+    expect(older).toBe(0);
   });
 
   it("keeps a waiting or working session out of the days, however old", () => {

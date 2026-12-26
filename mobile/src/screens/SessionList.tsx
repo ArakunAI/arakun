@@ -28,6 +28,7 @@ import { AccountButton, ComputerSwitcher } from "./AccountSheet";
 import { askComputers } from "./Computers";
 import { ListFilters } from "./ListFilters";
 import { PlusButton } from "./PlusButton";
+import { RowSheet } from "./RowSheet";
 import { SearchField } from "./SearchField";
 import { Counts } from "./session/Entry";
 
@@ -82,6 +83,20 @@ export interface SessionRowProps {
   onOpen: (id: string) => void;
   /** Its computer, first in the line, in a list of several computers. */
   where?: string;
+  /** Held: what can be done with it shows. */
+  onHold?: (s: InboxSession) => void;
+}
+
+/** What a held row offers, for a screen reader, which has no hold: the same sheet as an action of the row. */
+function held(s: InboxSession, onHold?: (s: InboxSession) => void) {
+  if (!onHold) return {};
+  return {
+    onLongPress: () => onHold(s),
+    accessibilityActions: [{ name: "longpress", label: "More" }],
+    onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
+      if (e.nativeEvent.actionName === "longpress") onHold(s);
+    },
+  };
 }
 
 /** What a row says under or after its title: its computer, state and place. No heading names the project, so the row does. */
@@ -90,7 +105,7 @@ function lineOf(s: InboxSession, where?: string): string {
 }
 
 /** A session in the list: its mark, title and change, "Failed" when it failed, and its line. */
-export function SessionRow({ s, muted, onOpen, where }: SessionRowProps) {
+export function SessionRow({ s, muted, onOpen, where, onHold }: SessionRowProps) {
   const theme = useTheme();
   const status = s.status ?? "idle";
   const title = s.title || "Untitled session";
@@ -103,6 +118,7 @@ export function SessionRow({ s, muted, onOpen, where }: SessionRowProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={() => onOpen(s.id)}
+      {...held(s, onHold)}
       style={({ pressed, hovered }: PressState) => [
         styles.row,
         {
@@ -153,7 +169,7 @@ export function SessionRow({ s, muted, onOpen, where }: SessionRowProps) {
  * ago, so a screen holds twice as many as cards would. The state is in the
  * heading over it.
  */
-export function DoneRow({ s, muted, onOpen, where }: SessionRowProps) {
+export function DoneRow({ s, muted, onOpen, where, onHold }: SessionRowProps) {
   const theme = useTheme();
   const title = s.title || "Untitled session";
   const place = [where, placeLine(s, true)].filter(Boolean).join(" · ");
@@ -163,6 +179,7 @@ export function DoneRow({ s, muted, onOpen, where }: SessionRowProps) {
       accessibilityRole="button"
       accessibilityLabel={[title, muted ? "Muted" : "", lineOf(s, where), changeWords(s)].filter(Boolean).join(", ")}
       onPress={() => onOpen(s.id)}
+      {...held(s, onHold)}
       style={({ pressed, hovered }: PressState) => [
         styles.flat,
         styles.wrap,
@@ -434,18 +451,20 @@ export function SessionList() {
   const searching = !!query.trim();
   const prefs = useListPrefs(host);
   const show = prefs.show ?? "all";
+  const pins = prefs.pins ?? NO_PINS;
+  const [holding, setHolding] = useState<InboxSession | null>(null);
   const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), prefs.project, show), [inbox, prefs.project, show]);
   const { sections, older, archived, found } = useMemo(() => {
     // A search looks through everything, whatever the filters say, and what it finds always shows, however old.
     const rows = searching ? shown(inbox, query) : filters.rows;
-    let { groups, older } = stateGroups(rows, (s) => s, { all: searching || allDone });
+    let { groups, older } = stateGroups(rows, (s) => s, { all: searching || allDone, pins });
     // Nothing from this week: the older ones are the list, not a button under an empty screen.
-    if (!groups.length && older) ({ groups, older } = stateGroups(rows, (s) => s, { all: true }));
+    if (!groups.length && older) ({ groups, older } = stateGroups(rows, (s) => s, { all: true, pins }));
     // Archived sessions are finished ones, of the project picked.
     const old = searching || show === "needs" || show === "working" ? [] : inbox.filter((s) => s.settled && (!filters.scope || s.project === filters.scope));
     if (unfolded && old.length) groups.push({ name: "Archived", flat: true, data: old });
     return { sections: groups, older, archived: old.length, found: rows.length };
-  }, [inbox, query, searching, filters, show, allDone, unfolded]);
+  }, [inbox, query, searching, filters, show, allDone, unfolded, pins]);
   const narrowed = show !== "all" || filters.scope ? noneLine(show, show === "needs" ? "" : filters.scope) : "";
   const clear = () => setListPrefs(host, { project: undefined, show: "all" });
 
@@ -487,11 +506,11 @@ export function SessionList() {
         keyExtractor={(s) => s.id}
         renderSectionHeader={({ section }) => <GroupHead group={section} />}
         renderItem={({ item, section }) => {
-          if (section.flat) return <DoneRow s={item} muted={muted.includes(item.id)} onOpen={open} />;
+          if (section.flat) return <DoneRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} />;
           const call = link ? askedCall(item) : null;
           // Keyed by the request: a new one starts with its buttons, whatever the last one was doing.
           if (link && call) return <AskRow key={call} s={item} call={call} muted={muted.includes(item.id)} onOpen={open} link={link} />;
-          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} />;
+          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} />;
         }}
         ItemSeparatorComponent={RowGap}
         ListEmptyComponent={<Nothing query={query} narrowed={narrowed} onClear={clear} />}
@@ -513,12 +532,15 @@ export function SessionList() {
         // The last row clears the +, which floats over the end of the list.
         contentContainerStyle={[styles.fill, { paddingHorizontal: side, paddingBottom: theme.space.xxxl * 3 }]}
       />
+      <RowSheet s={holding} link={link} onClose={() => setHolding(null)} />
       <View style={[styles.fab, { right: side, bottom: Math.max(insets.bottom, theme.space.xl) + theme.space.md }]}>
         <PlusButton />
       </View>
     </SafeAreaView>
   );
 }
+
+const NO_PINS: string[] = [];
 
 const styles = StyleSheet.create({
   page: { flex: 1 },

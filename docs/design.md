@@ -192,7 +192,9 @@ The phone page, iOS and Android all use one model:
   a week ago is behind "Show older". A row of filters under the search stays in place:
   the project, then All, Needs you, Working and Done with how many each lists. The app
   keeps the picks for each computer. Needs you is never narrowed by project, and a
-  search looks through everything and says how many it found. On iOS and Android,
+  search looks through everything and says how many it found. Holding a row opens what
+  can be done with it: pin it to the top of this phone (Pinned sits under Needs you),
+  mute its notifications, and on a server archive it, with Undo in the toast. On iOS and Android,
   pulling the list down asks the computer for it again. A session archived on the
   computer is left out, here and on the watch and the widgets: a button at the end of
   the list shows the archived ones, and a search finds them.

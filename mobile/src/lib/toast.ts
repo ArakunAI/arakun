@@ -1,16 +1,23 @@
 // A short line that goes by itself, as `toast()` in the old app.js. Anything
 // can call `toast`; whatever draws it (the page's Toaster) subscribes here.
 
+/** One thing to do about what a toast says: "Undo". */
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
+}
+
 export interface Said {
   text: string;
   at: number;
+  action?: ToastAction;
 }
 
 let current: Said = { text: "", at: 0 };
 const listeners = new Set<() => void>();
 
-export function toast(text: string): void {
-  current = { text, at: Date.now() };
+export function toast(text: string, action?: ToastAction): void {
+  current = { text, at: Date.now(), action };
   for (const fn of listeners) fn();
 }
 
