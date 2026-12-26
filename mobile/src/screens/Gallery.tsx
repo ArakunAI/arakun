@@ -178,6 +178,8 @@ export default function Gallery() {
           <Chip name="Project" label="arakun" />
           <Chip name="Branch" label="env/brave-otter" onPress={() => toast("Branch")} />
           <Chip name="Agent" label="Claude Code" detail="Sonnet 5.5" open onPress={() => toast("Agent")} />
+          <Chip name="Show" label="All" detail="41" selected onPress={() => toast("All")} />
+          <Chip name="Show" label="Working" detail="3" selected={false} onPress={() => toast("Working")} />
         </View>
         <Group label="Notifications">
           <Toggle title="Turn finished" detail="When an agent is done and waits for you." icon="tick02" on={on} onChange={setOn} />

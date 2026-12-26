@@ -4,7 +4,8 @@ import { Text } from "react-native";
 import { pick, pickedComputer } from "../account/picked";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
-import { doneHeading, needsYou, stateGroups } from "../lib/sessions";
+import { loadListPrefs, resetListPrefs } from "../lib/listPrefs";
+import { doneHeading, narrow, needsYou, noneLine, stateGroups } from "../lib/sessions";
 import { lastToast, LOADING_DELAY_MS } from "../ui";
 import { heldLink, type HeldLink } from "./demo";
 import { changeWords, placeLine, REFRESH_WAIT_MS, SessionList } from "./SessionList";
@@ -55,6 +56,69 @@ const groups = () => {
 };
 
 const rowOf = (id: string) => screen.getByRole("button", { name: new RegExp(`^(t-)?${id},`) });
+
+beforeEach(resetListPrefs);
+
+describe("the filters", () => {
+  const chip = (name: RegExp) => screen.getByRole("radio", { name });
+
+  it("say how many sessions each would list, and narrow the list to one state", async () => {
+    await show(heldLink({ inbox, host: "mbp" }));
+    expect(chip(/^All · 5$/).props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.press(chip(/^Working · 1$/));
+    expect(groups()).toEqual([["Working · 1", "t-a"]]);
+    expect(chip(/^Working/).props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.press(chip(/^Done · 2$/));
+    expect(groups()).toEqual([[DONE, "t-b", "t-e"]]);
+  });
+
+  it("narrow to a project picked from the sheet, and keep what needs you countable", async () => {
+    await show(heldLink({ inbox, host: "mbp" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Projects, All projects" }));
+    expect(screen.getByRole("button", { name: /^web, 4 · 2 need you/ })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: /^api, 1/ }));
+    expect(groups()).toEqual([[DONE, "t-b"]]);
+    expect(screen.getByRole("button", { name: "Projects, api" })).toBeTruthy();
+    // Of every project: a filter never hides that a session waits.
+    await fireEvent.press(chip(/^Needs you · 2$/));
+    expect(groups()).toEqual([["Needs you · 2", "t-c", "t-d"]]);
+  });
+
+  it("say what the filters left out, and clear them", async () => {
+    await show(heldLink({ inbox: [row("b", "idle", { project: "api" }), row("e", "idle")] as LinkState["inbox"], host: "mbp" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Projects, All projects" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^api, 1/ }));
+    await fireEvent.press(chip(/^Working · 0$/));
+    expect(screen.getByRole("header", { name: "No working sessions in api" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+    expect(groups()).toEqual([[DONE, "t-b", "t-e"]]);
+  });
+
+  it("are kept for the computer, and open as they were left", async () => {
+    const kept: string[] = [];
+    await loadListPrefs({ load: async () => JSON.stringify({ mbp: { show: "done" }, other: { show: "working" } }), save: async (v) => (kept.push(v ?? ""), true) });
+    await show(heldLink({ inbox, host: "mbp" }));
+    expect(groups()).toEqual([[DONE, "t-b", "t-e"]]);
+    await fireEvent.press(chip(/^All · 5$/));
+    expect(JSON.parse(kept.at(-1) ?? "{}")).toEqual({ mbp: { show: "all" }, other: { show: "working" } });
+  });
+
+  it("step aside for a search, which looks through everything and says how many it found", async () => {
+    await show(heldLink({ inbox, host: "mbp" }));
+    await fireEvent.press(chip(/^Working · 1$/));
+    await fireEvent.changeText(screen.getByLabelText("Search sessions"), "web");
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.getByText("4 sessions match “web”")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Search sessions"), "api");
+    expect(screen.getByText("1 session matches “api”")).toBeTruthy();
+  });
+
+  it("offer no project to pick when there is one", async () => {
+    await show(heldLink({ inbox: [row("a", "idle")] as LinkState["inbox"], host: "mbp" }));
+    expect(screen.queryByRole("button", { name: /^Projects/ })).toBeNull();
+    expect(chip(/^All · 1$/)).toBeTruthy();
+  });
+});
 
 describe("the list", () => {
   it("puts what needs you first, then what works, then what is done", async () => {
@@ -433,6 +497,21 @@ describe("the groups", () => {
     const all = stateGroups(rows, (s) => s, { now: noon, all: true });
     expect(all.groups.map((g) => g.name).slice(-2)).toEqual(["Done in December", "Done in November"]);
     expect(all.older).toBe(0);
+  });
+
+  it("narrows to a scope and a state, and forgets a scope that is gone", () => {
+    const of = (s: LinkState["inbox"][number]) => ({ name: s.project, s });
+    const web = narrow(inbox, of, "web", "all");
+    expect(web.rows.map((s) => s.id)).toEqual(["a", "c", "d", "e"]);
+    expect(web.counts).toEqual({ all: 4, needs: 2, working: 1, done: 1 });
+    expect(web.scopes).toEqual([
+      { name: "web", count: 4, needs: 2, working: 1 },
+      { name: "api", count: 1, needs: 0, working: 0 },
+    ]);
+    expect(narrow(inbox, of, "api", "needs").rows.map((s) => s.id)).toEqual(["c", "d"]);
+    expect(narrow(inbox, of, "gone", "done")).toMatchObject({ scope: "", counts: { all: 5 } });
+    expect(noneLine("needs")).toBe("No sessions need you");
+    expect(noneLine("done", "api")).toBe("No finished sessions in api");
   });
 
   it("keeps a waiting or working session out of the days, however old", () => {

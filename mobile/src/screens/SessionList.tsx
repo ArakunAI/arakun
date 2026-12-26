@@ -18,13 +18,15 @@ import { useMuted } from "../lib/mute";
 import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName } from "../lib/places";
 import { answerOnce } from "../lib/reply";
-import { asksLine, connecting, connectingHint, shown, stateGroups, type StateGroup } from "../lib/sessions";
+import { setListPrefs, useListPrefs } from "../lib/listPrefs";
+import { asksLine, connecting, connectingHint, listed, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
 import { Button, Empty, Failed, feel, HoldButton, Icon, Loading, OfflineBanner, Sheet, Spinner, StatusMark, Text, toast, type SessionState, type PressState } from "../ui";
 import { AccountButton, ComputerSwitcher } from "./AccountSheet";
 import { askComputers } from "./Computers";
+import { ListFilters } from "./ListFilters";
 import { PlusButton } from "./PlusButton";
 import { SearchField } from "./SearchField";
 import { Counts } from "./session/Entry";
@@ -344,10 +346,12 @@ export function Reaching() {
 }
 
 /** Why the list has no rows: it is still coming, the computer is away, or there are none. */
-function Nothing({ query }: { query: string }) {
+function Nothing({ query, narrowed, onClear }: { query: string; narrowed: string; onClear: () => void }) {
   const inbox = useLink((s) => s.inbox);
   if (!useHeard()) return <Reaching />;
   if (!inbox.length) return <Empty title="No sessions yet" hint="Start one with +, or on the computer." />;
+  // The filters left nothing: say which, with the way back to everything.
+  if (!query.trim() && narrowed) return <Empty icon="filter" title={narrowed} action={{ label: "Clear filters", onPress: onClear }} />;
   // Every one is archived: the button under this unfolds them.
   if (!query.trim()) return <Empty title="No open sessions" hint="Start one with +, or on the computer." />;
   // What found nothing, with no button: the search box is the way out.
@@ -428,16 +432,22 @@ export function SessionList() {
   const { refreshing, refresh } = useRefresh(link, inbox);
 
   const searching = !!query.trim();
-  const { sections, older, archived } = useMemo(() => {
-    // What a search finds always shows, however old.
-    const rows = shown(inbox, query);
+  const prefs = useListPrefs(host);
+  const show = prefs.show ?? "all";
+  const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), prefs.project, show), [inbox, prefs.project, show]);
+  const { sections, older, archived, found } = useMemo(() => {
+    // A search looks through everything, whatever the filters say, and what it finds always shows, however old.
+    const rows = searching ? shown(inbox, query) : filters.rows;
     let { groups, older } = stateGroups(rows, (s) => s, { all: searching || allDone });
     // Nothing from this week: the older ones are the list, not a button under an empty screen.
     if (!groups.length && older) ({ groups, older } = stateGroups(rows, (s) => s, { all: true }));
-    const archived = searching ? [] : inbox.filter((s) => s.settled);
-    if (unfolded && archived.length) groups.push({ name: "Archived", flat: true, data: archived });
-    return { sections: groups, older, archived: archived.length };
-  }, [inbox, query, searching, allDone, unfolded]);
+    // Archived sessions are finished ones, of the project picked.
+    const old = searching || show === "needs" || show === "working" ? [] : inbox.filter((s) => s.settled && (!filters.scope || s.project === filters.scope));
+    if (unfolded && old.length) groups.push({ name: "Archived", flat: true, data: old });
+    return { sections: groups, older, archived: old.length, found: rows.length };
+  }, [inbox, query, searching, filters, show, allDone, unfolded]);
+  const narrowed = show !== "all" || filters.scope ? noneLine(show, show === "needs" ? "" : filters.scope) : "";
+  const clear = () => setListPrefs(host, { project: undefined, show: "all" });
 
   // Through the link first, so the session screen finds it open.
   const open = (id: string) => {
@@ -454,6 +464,22 @@ export function SessionList() {
         <AccountButton />
       </View>
       <SearchField value={query} onChange={setQuery} />
+      {searching ? (
+        found ? (
+          <Text variant="callout" tone="textSubtle" accessibilityLiveRegion="polite" style={{ paddingHorizontal: side + theme.space.xxs, paddingTop: theme.space.md }}>
+            {`${found} ${found === 1 ? "session matches" : "sessions match"} “${query.trim()}”`}
+          </Text>
+        ) : null
+      ) : filters.counts.all || narrowed ? (
+        <ListFilters
+          title="Projects"
+          every="All projects"
+          scopes={filters.scopes}
+          scope={filters.scope}
+          onScope={(project) => setListPrefs(host, { project: project || undefined })}
+          states={{ show, counts: filters.counts, onShow: (next) => setListPrefs(host, { show: next }) }}
+        />
+      ) : null}
       {/* A list that draws only the rows near the screen: an inbox can hold hundreds. */}
       <SectionList
         testID="sessions"
@@ -468,7 +494,7 @@ export function SessionList() {
           return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} />;
         }}
         ItemSeparatorComponent={RowGap}
-        ListEmptyComponent={<Nothing query={query} />}
+        ListEmptyComponent={<Nothing query={query} narrowed={narrowed} onClear={clear} />}
         ListFooterComponent={
           <>
             {older || allDone ? <Button label={allDone ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setAllDone(!allDone)} /> : null}

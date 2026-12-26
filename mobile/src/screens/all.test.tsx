@@ -110,6 +110,18 @@ describe("the list of all computers", () => {
     expect(screen.getByRole("header", { name: "No sessions match “billing”" })).toBeTruthy();
   });
 
+  it("narrows to one computer and to a state", async () => {
+    await show();
+    await fireEvent.press(screen.getByRole("button", { name: "Computers, All computers" }));
+    await fireEvent.press(screen.getByRole("button", { name: /^Build box, 2 · 1 needs you/ }));
+    const titles = () => screen.getAllByRole("button").map((b) => String(b.props.accessibilityLabel)).filter((l) => /^(t-|deploy)/.test(l)).map((l) => l.split(", ")[0]);
+    expect(titles()).toEqual(["t-b1", "deploy"]);
+    await fireEvent.press(screen.getByRole("radio", { name: "Working · 0" }));
+    expect(screen.getByRole("header", { name: "No working sessions in Build box" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Clear filters" }));
+    expect(titles()).toHaveLength(4);
+  });
+
   it("lets go of the links a moment after it closes", async () => {
     const view = await show();
     jest.useFakeTimers();

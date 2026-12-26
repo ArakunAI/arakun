@@ -36,6 +36,9 @@ export const secureSessionStore = secureItem("session");
 /** The computer picked last, kept beside the session and forgotten with it. */
 export const pickedComputerStore = secureItem("computer");
 
+/** How each computer's session list is narrowed (src/lib/listPrefs.ts). No secret, but this is the one place the app keeps things. */
+export const listPrefsStore = secureItem("list");
+
 /** Android's push keys (src/push/keys.android.ts). iOS keeps its own where the notification extension reads them. */
 export const pushKeysStore = secureItem("push");
 

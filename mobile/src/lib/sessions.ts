@@ -1,5 +1,6 @@
 // What the screens say about the rows of the inbox.
 
+import type { Show } from "./listPrefs";
 import type { InboxSession } from "./model";
 import { pickedMachine } from "./account";
 import { mode } from "./start";
@@ -52,6 +53,62 @@ export function asksLine(s: Pick<InboxSession, "status" | "asks">): string {
 export function matches(s: InboxSession, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || [s.title, s.project, s.env, s.agent, s.pr].some((x) => String(x || "").toLowerCase().includes(q));
+}
+
+/** A project, or a computer, that a list can be narrowed to, with what is in it. */
+export interface Scope {
+  name: string;
+  count: number;
+  needs: number;
+  working: number;
+}
+
+/** What `rows` hold under each name `of` gives, in the order of the freshest row. A row without a name is in none. */
+export function scopes<T>(rows: T[], of: (row: T) => { name?: string; s: Pick<InboxSession, "status"> }): Scope[] {
+  const by = new Map<string, Scope>();
+  for (const r of rows) {
+    const { name, s } = of(r);
+    if (!name) continue;
+    let scope = by.get(name);
+    if (!scope) by.set(name, (scope = { name, count: 0, needs: 0, working: 0 }));
+    scope.count++;
+    if (needsYou(s)) scope.needs++;
+    else if (s.status === "working") scope.working++;
+  }
+  return [...by.values()];
+}
+
+/** Whether `s` is one of the sessions `show` asks for. */
+export function inState(s: Pick<InboxSession, "status">, show: Show = "all"): boolean {
+  if (show === "needs") return needsYou(s);
+  if (show === "working") return s.status === "working";
+  return show === "all" || (!needsYou(s) && s.status !== "working");
+}
+
+/**
+ * `rows` narrowed to `scope` and `show`, with what the filters offer: every
+ * scope, and how many rows each choice of `show` would list. A scope that is
+ * no longer there narrows nothing. What needs you is never narrowed by scope:
+ * a filter must not hide a session that waits.
+ */
+export function narrow<T>(rows: T[], of: (row: T) => { name?: string; s: Pick<InboxSession, "status"> }, scope = "", show: Show = "all") {
+  const every = scopes(rows, of);
+  const picked = every.some((s) => s.name === scope) ? scope : "";
+  const inScope = picked ? rows.filter((r) => of(r).name === picked) : rows;
+  const needs = rows.filter((r) => needsYou(of(r).s));
+  const count = (want: Show) => inScope.filter((r) => inState(of(r).s, want)).length;
+  return {
+    rows: show === "needs" ? needs : inScope.filter((r) => inState(of(r).s, show)),
+    scopes: every,
+    scope: picked,
+    counts: { all: inScope.length, needs: needs.length, working: count("working"), done: count("done") } satisfies Record<Show, number>,
+  };
+}
+
+/** Why a narrowed list is empty: "No working sessions in arakun". */
+export function noneLine(show: Show = "all", scope = ""): string {
+  const what = { all: "No sessions", needs: "No sessions need you", working: "No working sessions", done: "No finished sessions" }[show];
+  return scope ? `${what} in ${scope}` : what;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
