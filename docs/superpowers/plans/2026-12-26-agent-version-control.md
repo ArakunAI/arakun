@@ -207,13 +207,21 @@ HEAD was never on here is not recorded either.
 
 `feat(vcs): share authorship with the repository when asked` · ARAKUN-1581
 
-1. **Setting** `vcs.share_authorship` per project, off. On: `git::push` adds
-   `refs/notes/ai`, `git::fetch` fetches it into `refs/notes/ai-remote/<remote>` and
-   merges with `git notes --ref=ai merge -s union`.
-2. **Pull request text:** a switch in the pull request form adds the stats line.
-3. **Tests:** push and fetch between two temp repositories; both sides wrote a note
-   for different commits; the setting off sends nothing.
-4. **Docs:** `docs/privacy.md`.
+As built:
+
+1. **The switch** is git's own setting `arakun.shareAuthorship` in the repository's
+   config, off unless set: it holds on a server and in a terminal too, and needs no
+   state of the app. `arakun vcs share [on|off]` reads and sets it.
+2. **`core/src/vcs/share.rs`** (new): `push(dir, remote)` after `git::push`,
+   `fetch_all(dir)` after `git::fetch` and `git::pull`. A fetch lands in
+   `refs/notes/ai-remote/<remote>` and is merged with `git notes merge -s ours`: the
+   format has one note per commit, so two notes cannot be joined.
+3. **Tests:** two clones and a bare remote: nothing sent or fetched while off; notes
+   for different commits from both sides; a commit both sides noted.
+4. **Docs:** `docs/privacy.md`, `docs/features.md`.
+
+With part 8: the switch on the project's page in Settings, and the stats line in the
+pull request form.
 
 ## Part 8: Authorship in the file view and the diff
 

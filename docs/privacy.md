@@ -274,7 +274,10 @@ in the repository that says who wrote each added line
 ([Authorship](features.md#authorship)). The note holds line numbers, the agent's
 name, its model, the id of the session and your git name and email as your commits
 have them. It holds no messages. Notes are not pushed: they stay in the repository
-on the computer the agent runs on. `git update-ref -d refs/notes/ai` deletes them
+on the computer the agent runs on, until you run `arakun vcs share on` in a
+repository. From then on a push from Arakun sends that repository's notes to the
+remote you push to, where everyone who can read the repository can read them, and
+`arakun vcs share off` stops it (notes already sent stay on the remote). `git update-ref -d refs/notes/ai` deletes them
 all; `"checkpoints": false` stops new ones.
 
 ## Cloud environments

@@ -11,3 +11,4 @@ pub mod forecast;
 pub mod history;
 pub mod note;
 pub mod restore;
+pub mod share;

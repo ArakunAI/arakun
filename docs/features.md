@@ -679,7 +679,11 @@ git notes --ref=ai show HEAD         # the note itself
   lines to more than 200 files.
 - **With `git-ai` in the repository** (its `.git/ai` folder, and `git-ai` installed)
   Arakun writes no notes and reads the ones `git-ai` writes.
-- **Notes stay in the repository on your computer.** `git push` does not send them.
+- **Notes stay in the repository on your computer** unless the repository shares
+  them: `arakun vcs share on` sets `arakun.shareAuthorship` in the repository's git
+  config. Then a push from Arakun sends `refs/notes/ai` to the same remote, and a
+  fetch or pull from Arakun brings the remote's notes in. Where both sides noted one
+  commit, the note that was here stays. `git push` typed in a terminal sends no notes.
 
 ### Conflict forecast
 
