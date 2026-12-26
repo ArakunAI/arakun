@@ -29227,6 +29227,54 @@
   "@action-history-restore": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
+  "authorship-show": "Show who wrote each line",
+  "@authorship-show": {
+    "description": "File or diff tab › header: the tooltip of the authorship button while the bars beside the lines are hidden."
+  },
+  "authorship-hide": "Hide who wrote each line",
+  "@authorship-hide": {
+    "description": "File or diff tab › header: the tooltip of the authorship button while the bars beside the lines show."
+  },
+  "authorship-share": "{who} {percent}%",
+  "@authorship-share": {
+    "description": "File or diff tab › header: one writer's part of the file's lines, such as 'Claude Code 61%'. {who} is an agent, a person's name, 'Not recorded' or 'Not committed'."
+  },
+  "authorship-not-recorded": "Not recorded",
+  "@authorship-not-recorded": {
+    "description": "File or diff tab › header: stands for the committed lines whose writer Arakun did not record, before their percentage."
+  },
+  "authorship-not-committed": "Not committed",
+  "@authorship-not-committed": {
+    "description": "File or diff tab › header: stands for the lines that are not committed and have no recorded writer, before their percentage."
+  },
+  "authorship-tip-agent": "{model, select, none {{agent}} other {{agent}, {model}}}{committed, select, yes {, in commit {commit}} other {, not committed yet}}",
+  "@authorship-tip-agent": {
+    "description": "File or diff tab › the bar beside a line, on hover: the agent that wrote the line, its model when known, and the commit the line is in. {commit} is a short hash."
+  },
+  "authorship-tip-person": "{name}{committed, select, yes {, in commit {commit}} other {, not committed yet}}",
+  "@authorship-tip-person": {
+    "description": "File or diff tab › the bar beside a line, on hover: the person who wrote the line and the commit the line is in. {commit} is a short hash."
+  },
+  "authorship-open-session": "Open the session that wrote this line",
+  "@authorship-open-session": {
+    "description": "File or diff tab › the bar beside a line an agent wrote: its name for screen readers. A click opens that agent's session."
+  },
+  "action-toggle-authorship": "Shows or hides who wrote each line of the file or diff in front.",
+  "@action-toggle-authorship": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "settings-row-share-authorship-title": "Share authorship",
+  "@settings-row-share-authorship-title": {
+    "description": "Settings › Project: the title of the switch that pushes and fetches who-wrote-what notes with the project's repository."
+  },
+  "settings-row-share-authorship-description": "Push who wrote each line with the branch, and fetch what others pushed. Anyone who can read the repository can read it.",
+  "@settings-row-share-authorship-description": {
+    "description": "Settings › Project: the hint under the Share authorship switch."
+  },
+  "settings-row-share-authorship-keywords": "authorship blame notes share push who wrote",
+  "@settings-row-share-authorship-keywords": {
+    "description": "Settings search: extra words that find the Share authorship switch. Not shown."
+  },
   "settings-row-checkpoints-title": "Checkpoints",
   "@settings-row-checkpoints-title": {
     "description": "Settings › General › Agents: the switch that keeps the files of an environment at each turn."

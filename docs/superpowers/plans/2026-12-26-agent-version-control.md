@@ -227,11 +227,24 @@ pull request form.
 
 `feat(app): show who wrote each line` · ARAKUN-1582
 
-1. **`design-ui`:** the column, the hover, a line not recorded, off by default or on.
-2. **The file view and the diff view:** a column from `Call::Blame`, asked for when
-   the column is shown; the agent's logo from `logos`, colors from `theme`.
-3. **Action** `toggle-authorship`, in the palette and the view's menu.
-4. **Check:** as part 5.
+As built:
+
+1. **`Call::Blame { path }`** (`core/src/git_call.rs`, `GitAt::blame`): the
+   `authorship::Line`s of a file without their text, here or on a server. Lines not
+   committed yet get their writers from the checkpoints (`authorship::uncommitted`).
+2. **`src/shell/authorship.rs`** (new): a button in the header of a file tab and of a
+   followed file's diff tab shows a bar beside each line: the accent color for an
+   agent, a quiet one for a person, none where no writer is recorded. Hovering names
+   the agent, its model and the commit; a click opens the agent's session when the
+   environment still has it. A file tab's header gives each writer's part in percent.
+   In a diff only added lines get a bar. Off for each tab until asked for, and asked
+   again when the tab reloads.
+3. **Action** `toggle-authorship` for the tab in front, without a default key.
+4. **Settings › Project › Share authorship**: the switch for `arakun vcs share`.
+5. **Tests:** the parts and the hover's words, which tabs can show writers, the call.
+
+One color stands for every agent, as the theme has no color per agent; the hover
+names it. The pull request form's line of stats is not built.
 
 ## Part 9: The conflict forecast
 

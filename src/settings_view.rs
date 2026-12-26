@@ -136,6 +136,9 @@ pub struct ProjectSettings {
     pub check: Option<String>,
     pub base: Option<String>,
     pub sandbox: bool,
+    /// Authorship notes go with the repository's pushes and fetches
+    /// (`vcs::share`).
+    pub share_authorship: bool,
     /// The names in Pass to agents, separated by spaces.
     pub pass_env: String,
     /// The secrets saved for its agents: names only, never a value.
@@ -3574,6 +3577,24 @@ impl SettingsDialog {
             ]);
         }
         rows.extend([text(Id::PassEnv, &self.pass_input), (Id::Sandbox, sandbox)]);
+        if !project.space {
+            let e = reg::entry(Id::ShareAuthorship);
+            let share = toggle_row(e.key, e.label, e.hint, project.share_authorship)
+                // action: none, a repository's setting: `arakun vcs share on` from a terminal.
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let Some(p) = this.project.as_mut().filter(|p| !p.remote) else {
+                        return;
+                    };
+                    p.share_authorship = !p.share_authorship;
+                    let (path, on) = (p.path.clone(), p.share_authorship);
+                    cx.background_spawn(async move {
+                        crate::vcs::share::set(&path, on);
+                    })
+                    .detach();
+                    cx.notify();
+                }));
+            rows.push((Id::ShareAuthorship, share.into_any_element()));
+        }
         rows.extend(
             self.server_sandboxes(project, cx)
                 .into_iter()
