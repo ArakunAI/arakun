@@ -1497,11 +1497,13 @@ impl Shell {
             add(
                 "lead-swarm",
                 "bot",
-                Text::Key(if leads {
-                    "palette-cmd-stop-leading-swarm"
+                // Each key in its own `Text::Key`: the test that every key in
+                // `locales/en.arb` is used reads them there.
+                if leads {
+                    Text::Key("palette-cmd-stop-leading-swarm")
                 } else {
-                    "palette-cmd-lead-swarm"
-                }),
+                    Text::Key("palette-cmd-lead-swarm")
+                },
                 &[],
                 Text::Key("palette-cmd-lead-swarm-blurb"),
                 Target::LeadSwarm,
