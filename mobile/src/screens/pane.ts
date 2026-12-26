@@ -29,8 +29,8 @@ export function paneGutter(width: number): number {
   return Math.max(0, Math.floor((width - SIDEBAR_WIDTH - READABLE_WIDTH) / 2));
 }
 
-/** The same for this window; 0 with no sidebar. */
-export function usePaneGutter(): number {
+/** The same for this window, `taken` of it by a panel; 0 with no sidebar. */
+export function usePaneGutter(taken = 0): number {
   const { width } = useWindowDimensions();
-  return useSide() ? paneGutter(width) : 0;
+  return useSide() ? paneGutter(width - taken) : 0;
 }

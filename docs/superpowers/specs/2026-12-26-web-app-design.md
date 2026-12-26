@@ -87,7 +87,7 @@ session, with how many need you: "(2) Fix the relay reconnect".
 
 Screen readers: the sidebar is a navigation landmark, the panel a complementary one
 named "Changes". Focus moves into the panel when it opens and back to its button when
-it closes. With Reduce Motion the panel appears without sliding.
+it closes. The panel does not slide, so Reduce Motion has nothing to change.
 
 ## Parts
 

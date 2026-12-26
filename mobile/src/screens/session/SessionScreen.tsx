@@ -4,7 +4,7 @@
 // of the phone page's routes/session.tsx.
 
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -23,6 +23,7 @@ import { useTheme } from "../../theme";
 import { Empty, feel, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
 import { usePaneGutter, useSide } from "../pane";
 import { Asks } from "./Asks";
+import { PANEL_WIDTH } from "./ChangesPanel";
 import { Composer } from "./Composer";
 import { ChangesChip, EntryContext } from "./Entry";
 import { useOpens } from "./Opens";
@@ -167,7 +168,6 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const theme = useTheme();
   const back = useBack();
   const side = useSide();
-  const gutter = usePaneGutter();
   const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
   const connected = useLink((st) => st.connected);
   const muted = useMuted().includes(s.id);
@@ -193,12 +193,22 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const status = row?.status ?? s.status;
   const place = row ? (row.project ?? "") + (row.env && row.env !== row.project ? ` · ${row.env}` : "") : s.place;
   const live = useMemo(() => ({ ...s, title, status, place }), [s, title, status, place]);
-  const opens = useOpens(link, live, connected);
+  const changesButton = useRef<ComponentRef<typeof View>>(null);
+  const backToButton = useCallback(() => {
+    if (Platform.OS === "web") changesButton.current?.focus();
+  }, []);
+  const opens = useOpens(link, live, connected, backToButton);
+  const gutter = usePaneGutter(opens.beside ? PANEL_WIDTH : 0);
   // While the agent works, the stop row carries the cost.
   const sub = [place, s.agent ? agentName(s.agent) : "", status !== "working" ? usageSummary(s) : ""].filter(Boolean).join(" · ");
   const changes = s.changes as { files?: number; added?: number; removed?: number } | undefined;
   const chip = changes?.files ? (
-    <ChangesChip edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"} changed`} />
+    <ChangesChip
+      ref={changesButton}
+      bar={side}
+      open={opens.changesOpen}
+      edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"}${side ? "" : " changed"}`}
+    />
   ) : null;
 
   // An answer only counts once the computer has it: offline it stays, and says why.
@@ -320,7 +330,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   };
 
   return (
-    <SafeAreaView edges={["top", "bottom"]} style={styles.page}>
+    <SafeAreaView edges={["top", "bottom"]} style={[styles.page, styles.beside]}>
       <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Banner link={link} />
         <View
@@ -352,7 +362,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
               ) : null}
             </View>
           </View>
-          {side && chip ? <EntryContext.Provider value={opens.handlers}>{chip}</EntryContext.Provider> : null}
+          {side && chip ? <EntryContext.Provider value={opens.header}>{chip}</EntryContext.Provider> : null}
           {canMute ? (
             <IconButton icon={muted ? "notification-off01" : "notification01"} label={muted ? "Unmute" : "Mute"} onPress={() => void setMuted(link, s.id, !muted)} />
           ) : null}
@@ -383,6 +393,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
           />
         </View>
       </KeyboardAvoidingView>
+      {opens.beside}
       <CutsSheets open={cuts} setOpen={setCuts} />
       {opens.layer}
     </SafeAreaView>
@@ -390,7 +401,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1 },
+  page: { flex: 1, minWidth: 0 },
+  // The changes stand to the right of the session.
+  beside: { flexDirection: "row" },
   line: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
 });

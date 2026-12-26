@@ -15,7 +15,7 @@ import { Counts } from "./Entry";
 /** Which sheet is open. `diffs` are the file's edits in the turn, as [entry, index] pairs; all are shown, in order. */
 export type SheetState = { kind: "changes" } | { kind: "diff"; name: string; diffs: [number, number][] } | { kind: "settings" } | null;
 
-interface Turn {
+export interface Turn {
   text?: string;
   at?: number;
   files: { name: string; path: string; diffs: [number, number][]; added?: number; removed?: number }[];
@@ -47,7 +47,7 @@ export interface SheetsProps {
   open: (next: SheetState) => void;
 }
 
-function dirOf(path: string): string {
+export function dirOf(path: string): string {
   const i = path.lastIndexOf("/");
   return i < 0 ? "" : path.slice(0, i);
 }
@@ -77,8 +77,13 @@ export function SessionSheets(props: SheetsProps) {
   );
 }
 
-function ChangesList({ session: s, send, open }: SheetsProps) {
-  const theme = useTheme();
+/** What a turn's files are under: its prompt, and when. */
+export function turnLabel(t: Turn): string {
+  return [t.text || "Prompt", t.at ? ago(t.at) : ""].filter(Boolean).join(" · ");
+}
+
+/** The turns that changed files, asked for again when the session changes more; null until they come. Whoever shows them asks first. */
+export function useTurns(s: Session, send: (m: ClientMessage) => void): Turn[] | null {
   const turns = useLink((st) => st.changes) as Turn[] | null;
   // The turn just added some: ask for the list again.
   const changes = JSON.stringify(s.changes ?? null);
@@ -87,6 +92,12 @@ function ChangesList({ session: s, send, open }: SheetsProps) {
     if (changes !== first.current) send({ type: "changes", session: s.id });
     first.current = changes;
   }, [changes, s.id, send]);
+  return turns;
+}
+
+function ChangesList({ session: s, send, open }: SheetsProps) {
+  const theme = useTheme();
+  const turns = useTurns(s, send);
   if (!turns) return <Loading what="Reading the changes" />;
   if (!turns.length) return <Empty icon="checkmark-circle02" title="No files changed" />;
   return (
@@ -95,7 +106,7 @@ function ChangesList({ session: s, send, open }: SheetsProps) {
         {s.title || "This session"}
       </Text>
       {turns.map((t, k) => (
-        <Group key={k} label={[t.text || "Prompt", t.at ? ago(t.at) : ""].filter(Boolean).join(" · ")}>
+        <Group key={k} label={turnLabel(t)}>
           {t.files.map((f, j) => (
             <Row
               key={j}
@@ -143,18 +154,21 @@ function DiffLine({ l }: { l: Diff["lines"][number] }) {
   );
 }
 
-function DiffList({ diffs, onBack }: { diffs: [number, number][]; onBack: () => void }) {
+/** A file's edits, in order. `onBack` goes to the list it was picked from; left out where the list is in view. */
+export function DiffList({ diffs, onBack }: { diffs: [number, number][]; onBack?: () => void }) {
   const theme = useTheme();
   const got = useLink((st) => st.diffs) as unknown as Record<string, Diff>;
   const n = diffs.length;
   return (
     <View style={{ gap: theme.space.xl }}>
-      <View style={[styles.line, styles.between, { gap: theme.space.md }]}>
-        <Text variant="caption" tone="textSubtle">
-          Read-only · edit on the computer
-        </Text>
-        <Button label="All changes" icon="arrow-left01" kind="ghost" small onPress={onBack} />
-      </View>
+      {onBack ? (
+        <View style={[styles.line, styles.between, { gap: theme.space.md }]}>
+          <Text variant="caption" tone="textSubtle">
+            Read-only · edit on the computer
+          </Text>
+          <Button label="All changes" icon="arrow-left01" kind="ghost" small onPress={onBack} />
+        </View>
+      ) : null}
       {diffs.map(([e, i], k) => {
         const d = got[`${e}:${i}`];
         const nth = n > 1 ? `Edit ${k + 1} of ${n}` : "";

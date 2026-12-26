@@ -1,15 +1,16 @@
 /**
  * @jest-environment ./src/lib/page-environment.js
  */
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { act, fireEvent, renderRouter, screen, within } from "expo-router/testing-library";
-import { Text } from "react-native";
+import { Dimensions, Text } from "react-native";
 
 import { setActiveLink } from "../../lib/api";
 import { LinkContext } from "../../lib/link";
 import { reduce, type Session, type Subagent } from "../../lib/model";
 import { lastToast, LOADING_DELAY_MS } from "../../ui";
 import { heldLink, type HeldLink } from "../demo";
+import { SideContext } from "../pane";
 import { SessionScreen } from "./SessionScreen";
 import { latestStep, ranFor } from "./Subagents";
 
@@ -44,12 +45,15 @@ afterEach(() => {
   delete g.RELAY;
 });
 
-function show(link: HeldLink) {
+/** `side`: next to the sidebar, as in a wide window. */
+function show(link: HeldLink, side = false) {
   return renderRouter(
     {
       _layout: () => (
         <LinkContext.Provider value={link}>
-          <Stack screenOptions={{ headerShown: false }} />
+          <SideContext.Provider value={side}>
+            <Stack screenOptions={{ headerShown: false }} />
+          </SideContext.Provider>
         </LinkContext.Provider>
       ),
       index: () => <Text>the list</Text>,
@@ -157,6 +161,49 @@ describe("the changes", () => {
     await act(async () => link.set({ changes: [] }));
     await later();
     expect(screen.getByText("No files changed")).toBeTruthy();
+  });
+});
+
+describe("the changes in a wide window", () => {
+  const one = (name: string, entry: number) => ({ name, path: `src/${name}`, diffs: [[entry, 0]], added: 1, removed: 0 });
+  const wide = (width: number) =>
+    act(async () => {
+      const at = { width, height: 800, scale: 1, fontScale: 1 };
+      Dimensions.set({ window: at, screen: at });
+    });
+  afterEach(() => wide(750));
+
+  it("open next to the session with the first file's diff, and stay for the next session", async () => {
+    await wide(1280);
+    const link = heldLink({ session: session({ changes: { files: 2, added: 2, removed: 0 } }) });
+    await show(link, true);
+    await press("2 files changed");
+    expect(screen.getByRole("button", { name: "2 files changed" })).toBeExpanded();
+    await act(async () => link.set({ changes: [{ text: "fix", at: 0, files: [one("a.ts", 3), one("b.ts", 4)] }] }));
+    expect(link.sent).toContainEqual({ type: "diff", session: "a", entry: 3, index: 0 });
+    // The session is still there to answer in.
+    expect(screen.getByLabelText(/^Message/)).toBeTruthy();
+    await press("b.ts, src");
+    expect(link.sent).toContainEqual({ type: "diff", session: "a", entry: 4, index: 0 });
+    await act(async () => link.set({ session: session({ id: "b" }), changes: null }));
+    await act(async () => router.replace({ pathname: "/s/[session]", params: { session: "b" } }));
+    expect(link.sent).toContainEqual({ type: "changes", session: "b" });
+    await press("Close the changes");
+    expect(screen.queryByRole("header", { name: "Changes" })).toBeNull();
+    // Escape closes it as well.
+    await act(async () => link.set({ session: session({ id: "b", changes: { files: 2, added: 2, removed: 0 } }) }));
+    await press("2 files changed");
+    await fireEvent(screen.getByLabelText("Changes"), "keyDown", { nativeEvent: { key: "Escape" } });
+    expect(screen.queryByRole("header", { name: "Changes" })).toBeNull();
+  });
+
+  it("open in the sheet when there is no room for both", async () => {
+    await wide(1279);
+    const link = heldLink({ session: session({ changes: { files: 1, added: 1, removed: 0 } }) });
+    await show(link, true);
+    await press("1 file changed");
+    expect(screen.getByRole("header", { name: "Changes" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close the changes" })).toBeNull();
   });
 });
 
