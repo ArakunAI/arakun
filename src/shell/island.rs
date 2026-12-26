@@ -644,12 +644,10 @@ impl Shell {
         };
         let now = model::unix_now();
         let mut rows = Vec::new();
-        for s in self
-            .projects
-            .iter()
-            .flat_map(|p| &p.environments)
-            .flat_map(|e| &e.sessions)
-        {
+        for (p, s) in self.projects.iter().flat_map(|p| {
+            let sessions = p.environments.iter().flat_map(|e| &e.sessions);
+            sessions.map(move |s| (p, s))
+        }) {
             if let Some(live) = &s.live {
                 link.seen
                     .insert(s.id.clone(), seen(s, live.thread.read(cx)));
@@ -683,6 +681,7 @@ impl Shell {
                     shown.doing
                 },
                 name,
+                project: p.name.clone(),
                 elapsed: shown.elapsed,
                 cost: shown.cost,
                 updated: s.updated,
@@ -708,6 +707,7 @@ impl Shell {
                 .map(|mut r| {
                     r.doing = crate::redact::text(&r.doing).into_owned().into();
                     r.name = crate::redact::text(&r.name).into_owned().into();
+                    r.project = crate::redact::text(&r.project).into_owned().into();
                     r
                 })
                 .collect(),
@@ -735,7 +735,11 @@ impl Shell {
     fn program_rows(&self, now: u64, cx: &App) -> Vec<isl::Row> {
         use crate::terminal::osc::State;
         let mut rows = Vec::new();
-        for env in self.projects.iter().flat_map(|p| &p.environments) {
+        let envs = self
+            .projects
+            .iter()
+            .flat_map(|p| p.environments.iter().map(move |e| (p, e)));
+        for (p, env) in envs {
             for tab in &env.terminals {
                 let Some((record, since)) = &tab.program else {
                     continue;
@@ -759,6 +763,7 @@ impl Shell {
                     status,
                     model: text(&record.app).unwrap_or_else(|| title.clone()),
                     name: SharedString::default(),
+                    project: p.name.clone(),
                     doing: text(&record.msg)
                         .or_else(|| text(&record.title))
                         .unwrap_or(title),
@@ -1338,6 +1343,7 @@ mod tests {
             status,
             model: "Opus 5.5".into(),
             name: SharedString::default(),
+            project: SharedString::default(),
             doing: "cargo test".into(),
             elapsed: "0:58".into(),
             cost: SharedString::default(),

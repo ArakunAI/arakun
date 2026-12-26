@@ -78,6 +78,7 @@ impl Watch {
                     status,
                     model: model.clone().into(),
                     name: SharedString::default(),
+                    project: SharedString::default(),
                     doing: doing(m).into(),
                     elapsed: SharedString::default(),
                     cost: if m.cost > 0. {
@@ -446,6 +447,7 @@ mod tests {
             status: isl::Status::Working,
             model: model.to_string().into(),
             name: SharedString::default(),
+            project: SharedString::default(),
             doing: SharedString::default(),
             elapsed: SharedString::default(),
             cost: SharedString::default(),

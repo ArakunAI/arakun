@@ -253,6 +253,7 @@ mod tests {
                 status: Status::Waiting,
                 model: "Opus 5.5".into(),
                 name: "Fix the login".into(),
+                project: "shop".into(),
                 doing: "¿Aplico el parche?".into(),
                 elapsed: "3:07".into(),
                 cost: "$1.92".into(),

@@ -357,6 +357,8 @@ Manager (Windows Credentials, Generic Credentials).
   and shows what came up meanwhile after (**Hide the island in full screen** turns
   that off). With **Shrink the island over maximized windows** on, it is a thin line
   there, in the color of what is most urgent, until the pointer rests on it.
+  Sessions that finish almost together share one card, with a row to open each; what
+  needs you comes before them, on its own card.
   Settings › General › **Island size** makes it 25% larger. Arakun starts
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
