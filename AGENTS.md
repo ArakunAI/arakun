@@ -43,9 +43,12 @@ disagree it is right, and you update this file to match. `mobile/` and
    below pass, tell the user what it does and ask whether to open the pull request.
    Only after they ask for it or approve it: push, then
    `gh pr create --body-file -` (never `--draft`) with
-   [the template](.github/pull_request_template.md) filled in, `Closes #<number>` (or
-   `Refs #`) using the GitHub number of the issue, and under "How did you test this?"
-   only the commands you ran. The title is the squash commit on `main`; check it with
+   [the template](.github/pull_request_template.md) filled in, and under "How did you
+   test this?" only the commands you ran. Link the issue in both trackers, each on its
+   own line: `Closes #<GitHub number>` and `Closes ARAKUN-<n>` (`Refs` on both for part
+   of the work). `Closes #12 (ARAKUN-34)` does not link in Linear; see
+   [Linking a pull request](docs/agents/issue-tracker.md#linking-a-pull-request). The
+   title is the squash commit on `main`; check it with
    `tools/conventional-commits.sh title "<title>"`.
 6. **Make the checks pass**: `tools/wait-checks.sh` waits for the required checks
    only; fix any that fail. The **Human approval** status is a merge gate that a

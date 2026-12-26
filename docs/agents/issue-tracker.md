@@ -74,8 +74,50 @@ Never switch to another tracker on your own.
   it on from there.
 - **Close**: comment why. Done work goes to Done. Declined, out-of-scope or `wontfix`
   work goes to Canceled; a duplicate goes to Duplicate with the original linked.
-- **Pull requests**: link with `Closes #<number>` using the number of the GitHub issue
-  the sync made, not the Linear identifier.
+- **Pull requests**: name both the GitHub issue and the Linear issue, as in
+  [Linking a pull request](#linking-a-pull-request).
+
+## Linking a pull request
+
+Put two lines under Problem in the pull request body, one for each tracker:
+
+```
+Closes #3348
+Closes ARAKUN-1541
+```
+
+- **Both lines are needed.** The first closes the GitHub issue on merge and works for
+  readers without Linear. The second puts the pull request on the Linear issue and moves
+  its status. The issue sync does not carry the link over.
+- **The keyword goes directly before the identifier.** Linear does not link
+  `Closes #3348 (ARAKUN-1541)`, or an identifier in a comment on the pull request.
+- **Part of the work**: `Refs #<number>` and `Refs ARAKUN-<n>`. The issue still shows the
+  pull request, and the merge leaves it open. In a stack where several pull requests
+  share one issue, only the last one says `Closes`.
+- **Several issues**: a pair of lines for each. To mention another issue without linking
+  it, leave the keyword out.
+- **No Linear access**: only the `#<number>` line.
+
+**Finding the other number.** The Linear issue lists its synced GitHub issue. From the
+GitHub side, the sync leaves a comment with the identifier:
+
+```sh
+gh issue view <number> --json comments --jq '.comments[].body | select(contains("linear-linkback"))'
+```
+
+A new Linear issue can take a moment to reach GitHub. Wait for its number; don't open a
+second issue.
+
+**Check the link** after you open the pull request. Linear comments on it within a
+minute:
+
+```sh
+gh pr view <number> --json comments --jq '.comments[].body | select(contains("linear-linkback"))'
+```
+
+It should name every Linear issue you meant and no other. If one is missing, fix the
+line in the body with `gh pr edit <number> --body-file -`. If it still does not link,
+link the pull request from the Linear issue with the Linear tools, and say so to the user.
 
 ## Resolving implementation blockers
 
@@ -125,9 +167,9 @@ Used by `/wayfinder`.
 
 ## Shipping
 
-The pull request names each Linear issue it resolves, by identifier or link, next to
-the `Closes #<number>` line. After the merge and its checks, read each of those issues
-and move any that is not Done yet to Done.
+The pull request closes each issue it resolves in both trackers, as in
+[Linking a pull request](#linking-a-pull-request). After the merge and its checks, read
+each of those Linear issues and move any that is not Done yet to Done.
 
 ## Pull requests as a triage surface
 

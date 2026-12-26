@@ -622,8 +622,12 @@ as the project's description says. Only proofread text ships, and a language shi
 - **One fix or feature per pull request.** Split unrelated cleanups into their own.
 - **Link the issue.** Every pull request has one: `Closes #<number>` when it does
   the whole job, `Refs #<number>` when it does part of it. Open the issue first if
-  there is none. For an issue opened in Linear, use the number of its synced GitHub
-  issue, so the link works for readers without Linear access.
+  there is none. The number is the GitHub issue's, also for an issue opened in Linear,
+  so the link works for readers without Linear access. Members of the ArakunAI
+  organization add a second line with the Linear identifier, `Closes ARAKUN-<n>` or
+  `Refs ARAKUN-<n>`: Linear shows the pull request on the issue only when the keyword
+  stands directly before its own identifier. See
+  [Linking a pull request](docs/agents/issue-tracker.md#linking-a-pull-request).
 - **Fill in the template:** what changed and why, the issue it fixes, and how you
   checked it (the commands you ran and what you tried by hand).
 - **Commit messages** follow [Conventional Commits](https://www.conventionalcommits.org/):
