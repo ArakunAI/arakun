@@ -157,6 +157,17 @@ buttons are in a row under it with "Enter sends". A picture pasted, or dropped o
 session, joins the message. Where a finger types, the return key adds a line and only
 the button sends.
 
+On the desktop, one chip in the bar says what the next prompt runs with: the agent's
+icon, the model and its reasoning level, what the session is for, and the permissions,
+in the warning color when the agent never asks. It opens one menu for all of it: the
+shown agent's models, Reasoning and Fast, Focus, the permissions, and the agents in a
+strip at the bottom. Focus and the permissions are segmented rows whose fill glides
+to the pick, each with a line that says what the pick means, and pointing at a
+segment previews its meaning there. Levels whose names do not fit side by side show
+as a row each. While another agent's models show, the permissions are dimmed: they
+are the levels of the agent in use. Where the bar is short of room the chip keeps its
+icons, and its tooltip and name say the rest.
+
 On the desktop, Send and Stop are two buttons at the end of the bar under the text.
 Send is filled with the text color when there is something to send, so it reads in
 light and dark, and it never turns into Stop. Stop shows for as long as the agent

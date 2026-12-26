@@ -306,13 +306,9 @@ pub(super) enum ChangeSide {
 enum MenuTarget {
     Project(usize),
     Env(usize, usize),
-    /// The composer's agent chip: the agents beside the model, reasoning and
-    /// fast mode of the one hovered.
-    ModelMenu,
-    /// The composer's permissions chip: Claude's mode, Droid's mode and autonomy.
-    PermissionMenu,
-    /// The composer's focus chip: what the next session is for.
-    FocusMenu,
+    /// The composer's chip: the model, reasoning and fast mode of an agent,
+    /// what the session is for, and what the agent may do without asking.
+    Setup,
     /// Which providers the rail's usage card shows.
     RailUsage,
     /// Sessions across all projects that want attention, and past notices.
@@ -404,6 +400,10 @@ enum MenuKey {
     TreeArchived,
     /// What the next session in the open environment is for.
     Focus(crate::agent::Focus),
+    /// The focus row of the setup menu; ← and → step through the focuses.
+    FocusRow,
+    /// A permissions row of the setup menu; ← and → step through its levels.
+    LevelRow(AgentKind, crate::agent::Setting),
 }
 
 /// Opens a view, once what it needs is there (`Shell::pick_project_for`).
@@ -719,6 +719,16 @@ pub struct Shell {
     effort_hover: Option<String>,
     /// The model list's scroll, kept on the row the keys are on.
     menu_scroll: ScrollHandle,
+    /// The focus under the pointer in the setup menu: its line says what it
+    /// is for until the pointer leaves.
+    focus_hover: Option<crate::agent::Focus>,
+    /// The permission level under the pointer, the same way.
+    level_hover: Option<(crate::agent::Setting, String)>,
+    /// The side the setup menu's model list comes in from, after the agents
+    /// were paged; `None` when the menu just opened.
+    menu_paged: Option<ui::motion::Side>,
+    /// The setup menu's fills, each on its way to what is picked.
+    setup_glides: RefCell<menus::SetupGlides>,
     /// The alert level (`limits::level`) each plan window last notified at.
     limit_alerts: std::collections::HashMap<String, u8>,
     /// The first limit check only notes the levels; later ones notify.
@@ -1265,6 +1275,10 @@ impl Shell {
             menu_cursor: None,
             effort_hover: None,
             menu_scroll: ScrollHandle::new(),
+            focus_hover: None,
+            level_hover: None,
+            menu_paged: None,
+            setup_glides: RefCell::default(),
             limit_alerts: std::collections::HashMap::new(),
             limits_seen: false,
             island: None,
@@ -5240,12 +5254,12 @@ impl Render for Shell {
         let context_menu = self
             .menu
             .as_ref()
-            .map(|m| self.render_menu_layer(m, viewport_h, None, cx));
+            .map(|m| self.render_menu_layer(m, viewport_h, None, window, cx));
         let leaving_menu = self
             .leaving
             .menu
             .track(self.menu.as_ref(), window)
-            .map(|(m, t)| self.render_menu_layer(&m, viewport_h, Some(t), cx));
+            .map(|(m, t)| self.render_menu_layer(&m, viewport_h, Some(t), window, cx));
         let leaving_env_menu = self
             .leaving
             .env_menu

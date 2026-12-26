@@ -801,7 +801,7 @@ pub fn segment(
     label: impl Into<SharedString>,
     on: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    segment_filled(id, leading, label, on, on)
+    segment_filled(id, leading, label, true, on, on)
 }
 
 /// A `segment` of a [`segmented_glide`] track: the track draws the fill, so it
@@ -814,16 +814,41 @@ pub fn segment_in(
     label: impl Into<SharedString>,
     on: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    segment_filled(id, leading, label, on, on && !fill.gliding())
+    segment_filled(id, leading, label, true, on, on && !fill.gliding())
         .relative()
         .child(fill.measure(index))
 }
 
-/// `filled`: the picked segment draws its own fill.
+/// A `segment_in` that shows only its icon, where a row of names has no
+/// room. `name` is its tooltip and what screen readers call it.
+pub fn icon_segment_in(
+    fill: &SegmentFill,
+    index: usize,
+    id: impl Into<ElementId>,
+    icon: &str,
+    name: impl Into<SharedString>,
+    on: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let name = name.into();
+    segment_filled(
+        id,
+        Some(icon),
+        name.clone(),
+        false,
+        on,
+        on && !fill.gliding(),
+    )
+    .relative()
+    .tooltip(tip_text(name))
+    .child(fill.measure(index))
+}
+
+/// `words`: the label shows. `filled`: the picked segment draws its own fill.
 fn segment_filled(
     id: impl Into<ElementId>,
     leading: Option<&str>,
     label: impl Into<SharedString>,
+    words: bool,
     on: bool,
     filled: bool,
 ) -> gpui::Stateful<gpui::Div> {
@@ -857,7 +882,7 @@ fn segment_filled(
                 theme::text_subtle()
             }))
         })
-        .child(label)
+        .when(words, |d| d.child(label))
 }
 
 /// How far a `segment` sits inside its track's border: with the 1 px border
@@ -939,6 +964,18 @@ impl SegmentFill {
     /// `relative`; it draws nothing itself.
     pub fn measure(&self, index: usize) -> impl IntoElement + use<> {
         note_drawn(self.drawn.clone(), Some(index))
+    }
+
+    /// Notes where the track is drawn, for a track of your own (a row of
+    /// tabs): a child of the track, which is `relative`.
+    pub fn measure_track(&self) -> impl IntoElement + use<> {
+        note_drawn(self.drawn.clone(), None)
+    }
+
+    /// Where the fill is, from the track's left edge: for a track of your
+    /// own to draw it.
+    pub fn at(&self) -> Option<motion::GlideAt> {
+        self.at
     }
 }
 
