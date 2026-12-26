@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subagents: the list, the transcript and the line above the input</title>
+<meta name="description" content="Mockups of how Arakun shows subagents, today beside the proposal.">
+<style>
+  :root { --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414; color-scheme: dark; }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #dedede; --panel: #ffffff; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 72ch; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .mode button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .mode button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  .mode button:focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; align-items: start; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 900px) { .pair, .trio { grid-template-columns: 1fr; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; margin-bottom: 8px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tag.new { color: #ffb547; }
+  body.light .tag.new { color: #995c00; }
+  table.t { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  table.t th, table.t td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  table.t th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  table.t td:first-child { white-space: nowrap; font-weight: 500; }
+  kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); font: 11.5px/1 "Geist Mono", ui-monospace, monospace; color: var(--ink); }
+
+  /* A slice of the session view. Colors are design/tokens.json, dark then light. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --dialog: #1f1f1f; --on: #0b0b0b;
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --faint: rgba(var(--i),.42);
+    --b0: rgba(var(--i),.08); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2);
+    --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    --accent: #ffb547; --working: #86a6f2; --ok: #3fb950; --err: #f0705f; --add: #3fb950; --del: #f47067; --claude: #d97757; --shadow: rgba(0,0,0,.45);
+    position: relative; background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 18px; font: 14px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden;
+  }
+  body.light .app {
+    --i: 18,18,18; --sheet: #ffffff; --raised: #f6f6f5; --sunk: #f1f1f0; --dialog: #ffffff; --on: #ffffff;
+    --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); --faint: rgba(var(--i),.5);
+    --accent: #d47f00; --working: #3b5fc0; --ok: #1a7f37; --err: #cf222e; --add: #1a7f37; --del: #cf222e; --shadow: rgba(0,0,0,.14);
+  }
+  .app.narrow { max-width: 380px; }
+  svg.ic { width: 14px; height: 14px; flex: none; }
+  svg.s { width: 12px; height: 12px; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12.5px; }
+  .line { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--subtle); min-width: 0; }
+  .line .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line .sp { flex: 1; }
+  .rail { margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--b1); }
+  .rail .line { min-height: 26px; }
+  .verb { color: var(--subtle); }
+  .tgt { color: var(--muted); }
+  .file { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 6px; background: var(--hover); color: var(--muted); }
+  .add { color: var(--add); font-size: 12px; font-weight: 600; } .del { color: var(--del); font-size: 12px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--claude); flex: none; }
+  .beacon { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; margin: 0 3px; }
+  .reply { padding: 8px 0 4px; color: var(--text); }
+  .reply code, .bubble code { font: 12.5px "Geist Mono", ui-monospace, monospace; padding: 1px 5px; border-radius: 5px; background: var(--hover); }
+  .stub { display: grid; gap: 8px; padding: 6px 0 10px; }
+  .stub i { display: block; height: 8px; border-radius: 4px; background: var(--b0); }
+
+  
+  .app { padding: 0; }
+  .panel { width: 100%; max-width: 340px; padding: 6px; }
+  .wide { padding: 10px 16px; }
+  .sec { display:flex; align-items:center; gap:6px; padding:8px 8px 2px; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:500; }
+  .sec .n { font-size:12px; letter-spacing:0; text-transform:none; color:var(--faint); font-weight:400; }
+  .sec .amber, .amber { color: var(--accent) !important; }
+  .sec svg { color: var(--faint); }
+  .row { display:flex; gap:8px; padding:8px; border-radius:8px; align-items:flex-start; }
+  .row.hov { background: var(--hover); }
+  .row.ring { box-shadow: inset 0 0 0 2px var(--accent); }
+  .row.kid { margin-left: 18px; }
+  .mk { width:10px; height:18px; display:grid; place-items:center; flex:none; }
+  .mk i { width:7px; height:7px; border-radius:50%; display:block; }
+  .mk .w { border:1px solid var(--working); animation: pulse 1.2s ease-in-out infinite; }
+  .mk .n { background: var(--accent); } .mk .f { background: var(--err); }
+  @keyframes pulse { 50% { opacity:.4 } }
+  @media (prefers-reduced-motion: reduce) { .mk .w { animation: none } }
+  .tx { flex:1; min-width:0; display:grid; gap:2px; }
+  .nm, .l2 { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nm { font-size:13px; font-weight:500; line-height:18px; } .l2 { font-size:12px; line-height:16px; color:var(--subtle); }
+  .l2.er { color: var(--err); }
+  .tm { font-size:12px; line-height:18px; color:var(--faint); flex:none; font-variant-numeric: tabular-nums; }
+  .old .d { width:7px; height:7px; border-radius:50%; margin-top:6px; flex:none; }
+  .old .r { display:grid; justify-items:end; gap:2px; flex:none; font-size:12px; color:var(--faint); }
+  .pill { font-size:11px; padding:1px 6px; border-radius:6px; }
+  .pill.i { color:var(--working); background:color-mix(in srgb,var(--working) 15%,transparent) } .pill.g { color:var(--ok); background:color-mix(in srgb,var(--ok) 15%,transparent) } .pill.r { color:var(--err); background:color-mix(in srgb,var(--err) 15%,transparent) }
+  .bar { display:flex; align-items:center; gap:8px; min-height:36px; padding:0 10px 0 6px; border-bottom:1px solid var(--b0); }
+  .bar .nm { flex:1; min-width:0 } .bar .bk { display:grid; place-items:center; width:24px; height:24px; color:var(--subtle) }
+  .work { display:flex; align-items:center; gap:16px; min-height:28px; font-size:12px; color:var(--subtle); overflow:hidden; }
+  .work span.w1 { display:flex; align-items:center; gap:6px; min-width:0; } .work .t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+  .work .tm { line-height:16px; } .work .btn { padding:4px 6px; border-radius:8px; } .work .btn.hov { background:var(--sel); color:var(--text); }
+  .box { height:44px; border:1px solid var(--b1); border-radius:12px; display:flex; align-items:center; padding:0 12px; color:var(--faint); font-size:13px; margin:4px 0 6px; }
+</style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-arrow-left01" viewBox="0 0 24 24" fill="none"><path d="M15 6C15 6 9.00001 10.4189 9 12C8.99999 13.5812 15 18 15 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-down01" viewBox="0 0 24 24" fill="none"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-right01" viewBox="0 0 24 24" fill="none"><path d="M9.00005 6C9.00005 6 15 10.4189 15 12C15 13.5812 9 18 9 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol></svg>
+<main>
+<div class="top"><div>
+  <div class="eyebrow">Design · ARAKUN-1525 · approved on 2026-12-26</div>
+  <h1>Subagents</h1>
+  <p class="lead">Which one needs you, what each is doing, and why one failed, without opening them one by one. Drawn from the code, with made-up data.</p>
+</div><div class="mode" role="group" aria-label="Color mode"><button type="button" aria-pressed="true" data-mode="dark">Dark</button><button type="button" aria-pressed="false" data-mode="light">Light</button></div></div>
+
+<h2>1. The list in the Session tab</h2>
+<p class="lead">The same eight subagents in both. One waits for permission to run a command.</p>
+<div class="pair">
+<figure><span class="tag">Today</span><div class="app"><div class="panel"><div class="sec">Subagents<span class="n">8</span><svg class="ic s" aria-hidden="true"><use href="#i-arrow-down01"/></svg></div><div class="row old"><span class="d" style="background:var(--working);"></span><div class="tx"><span class="nm">Check the docs</span><span class="l2">Read docs/ and list every page that names the old flag</span><span class="l2" style="color:var(--faint)">Read · just now</span></div><span class="r"><span class="pill i">Running</span>12s</span></div><div class="row old"><span class="d" style="background:var(--ok);opacity:.6"></span><div class="tx"><span class="nm">Write the changelog</span><span class="l2">Add an entry for the rate limiter</span></div><span class="r"><span class="pill g">Done</span>41s</span></div><div class="row old"><span class="d" style="background:var(--ok);opacity:.6"></span><div class="tx"><span class="nm">Find callers</span><span class="l2">Find every caller of rateLimit()</span></div><span class="r"><span class="pill g">Done</span>28s</span></div><div class="row old"><span class="d" style="background:var(--err);opacity:.6"></span><div class="tx"><span class="nm">Run the load test</span><span class="l2">Run k6 against the local server</span></div><span class="r"><span class="pill r">Failed</span>1m 04s</span></div><div class="row old"><span class="d" style="background:var(--ok);opacity:.6"></span><div class="tx"><span class="nm">Read the config</span><span class="l2">Read how config is loaded</span></div><span class="r"><span class="pill g">Done</span>19s</span></div><div class="row old"><span class="d" style="background:var(--ok);opacity:.6"></span><div class="tx"><span class="nm">Survey the tests</span><span class="l2">List the tests that touch the limiter</span></div><span class="r"><span class="pill g">Done</span>33s</span></div><div class="row old"><span class="d" style="background:var(--working);"></span><div class="tx"><span class="nm">Fix the tests</span><span class="l2">Make the limiter tests pass</span><span class="l2" style="color:var(--faint)">Bash · 48s ago</span></div><span class="r"><span class="pill i">Running</span>2m 31s</span></div><div class="row old"><span class="d" style="background:var(--ok);opacity:.6"></span><div class="tx"><span class="nm">Map the routes</span><span class="l2">List the routes</span></div><span class="r"><span class="pill g">Done</span>22s</span></div></div></div><figcaption><b>Newest first, whatever its state</b>"Fix the tests" has waited on you for 48 seconds. It says "Running", second from the bottom.</figcaption></figure>
+<figure><span class="tag new">Proposed</span><div class="app"><div class="panel"><div class="sec">Subagents<span class="n">8 · <span class="amber">1 needs you</span> · 1 working</span><svg class="ic s" aria-hidden="true"><use href="#i-arrow-down01"/></svg></div><div class="row hov"><span class="mk"><i class=n></i></span><div class="tx"><span class="nm">Fix the tests</span><span class="l2 "><span class="amber">Needs you: run npm test</span></span></div><span class="tm">2m 31s</span></div><div class="row "><span class="mk"><i class=w></i></span><div class="tx"><span class="nm">Check the docs</span><span class="l2 ">Reading docs/limits.md</span></div><span class="tm">12s</span></div><div class="row "><span class="mk"><i class=f></i></span><div class="tx"><span class="nm">Run the load test</span><span class="l2 er">k6: command not found</span></div><span class="tm">Failed · 3m ago</span></div><div class="sec" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--subtle)">5 done<svg class="ic s" aria-hidden="true"><use href="#i-arrow-right01"/></svg></div></div></div><figcaption><b>Needs you, working, failed, then done</b>The second line says what it asks, does now, or why it failed. The marks and words are the ones sessions use. Done ones fold into one line.</figcaption></figure>
+</div>
+<div class="pair">
+<figure><span class="tag new">Proposed · one that started others</span><div class="app"><div class="panel"><div class="sec">Subagents<span class="n">4 · 3 working</span><svg class="ic s" aria-hidden="true"><use href="#i-arrow-down01"/></svg></div><div class="row "><span class="mk"><i class=w></i></span><div class="tx"><span class="nm">Audit the API</span><span class="l2 ">Waiting on 2 subagents</span></div><span class="tm">4m 10s</span></div><div class="row kid ring"><span class="mk"><i class=w></i></span><div class="tx"><span class="nm">Audit the auth routes</span><span class="l2 ">Searching requireUser</span></div><span class="tm">1m 02s</span></div><div class="row kid"><span class="mk"><i class=w></i></span><div class="tx"><span class="nm">Audit the billing routes</span><span class="l2 ">Quiet for 4m</span></div><span class="tm">3m 48s</span></div><div class="row "><span class="mk"></span><div class="tx"><span class="nm">Read the config</span><span class="l2 ">Config is loaded once, in src/config.ts, and never reloaded.</span></div><span class="tm">2m ago</span></div></div></div><figcaption><b>Subagents of a subagent sit under it</b>A finished one shows the first line of its report. "Quiet for 4m" means nothing came for three minutes or more: it may be stuck. The amber outline is the keyboard focus.</figcaption></figure>
+<div></div></div>
+
+<h2>2. The transcript</h2>
+<p class="lead">The bar above it takes the same mark and words, with the time. Esc goes back to the list, on the row you came from.</p>
+<div class="pair">
+<figure><span class="tag">Today</span><div class="app"><div style="max-width:380px"><div class="bar"><span class="bk"><svg class="ic s" aria-hidden="true"><use href="#i-arrow-left01"/></svg></span><span class="nm">Fix the tests</span><span class="pill i">Running</span></div><div class="stub" style="padding:14px"><i style="width:90%"></i><i style="width:70%"></i></div></div></div><figcaption><b>"Running", no time</b>The only way back is the arrow.</figcaption></figure>
+<figure><span class="tag new">Proposed</span><div class="app"><div style="max-width:380px"><div class="bar"><span class="bk"><svg class="ic s" aria-hidden="true"><use href="#i-arrow-left01"/></svg></span><span class="mk"><i class=n></i></span><span class="nm">Fix the tests</span><span class="tm"><span class="amber">Needs you</span> · 2m 31s</span></div><div class="stub" style="padding:14px"><i style="width:90%"></i><i style="width:70%"></i></div></div></div><figcaption><b>The state and how long</b>The permission card below it answers the request, as today.</figcaption></figure>
+</div>
+
+<h2>3. The line above the input</h2>
+<p class="lead">It names what runs while you type. With six subagents today, every name is cut.</p>
+<div style="display:grid;gap:20px;margin-top:20px">
+<figure><span class="tag">Today</span><div class="app"><div class="wide"><div class="work"><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Fix the tests</span><span class="tm">2m</span></span><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Check the docs</span><span class="tm">12s</span></span><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Audit the auth routes</span><span class="tm">1m</span></span><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Audit the billing routes</span><span class="tm">3m</span></span><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Find callers</span><span class="tm">8s</span></span><span class="w1 "><span class="mk"><i class=w></i></span><span class="t">Map the routes</span><span class="tm">5s</span></span></div><div class="box">Queue a follow-up</div></div></div><figcaption><b>Text only</b>Nothing opens on a click, and one that waits looks like the rest.</figcaption></figure>
+<figure><span class="tag new">Proposed</span><div class="app"><div class="wide"><div class="work" style="gap:6px"><span class="w1 btn"><span class="mk"><i class=n></i></span><span class="t">Fix the tests <span class="amber">needs you</span></span><span class="tm">2m</span></span><span class="w1 btn hov"><span class="mk"><i class=w></i></span><span class="t">Check the docs</span><span class="tm">12s</span></span><span class="w1 btn"><span class="mk"><i class=w></i></span><span class="t">Audit the auth routes</span><span class="tm">1m</span></span><span class="btn" style="white-space:nowrap">3 more</span></div><div class="box">Queue a follow-up</div></div></div><figcaption><b>Three at most, each a button</b>The one that needs you comes first. A click opens its transcript; "3 more" opens the list.</figcaption></figure>
+</div>
+
+<h2>4. The phone</h2>
+<p class="lead">The card in the session gets the same marks and words.</p>
+<div class="pair">
+<figure><span class="tag">Today</span><div class="app"><div style="padding:12px"><div style="border:1px solid var(--b1);border-radius:12px;background:var(--raised);padding:12px;display:grid;gap:4px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1;font-weight:600">Fix the tests</b><span class="tm" style="font-size:13px"><span style="color:var(--working)">Running · 2m 31s</span></span></div><span class="l2" style="font-size:14px;line-height:20px">Make the limiter tests pass</span></div></div></div><figcaption><b>"Running", also while it waits</b>The computer does not tell the phone that it waits.</figcaption></figure>
+<figure><span class="tag new">Proposed</span><div class="app"><div style="padding:12px"><div style="border:1px solid var(--b1);border-radius:12px;background:var(--raised);padding:12px;display:grid;gap:4px"><div style="display:flex;gap:8px;align-items:center"><span class="mk"><i class=n></i></span><b style="flex:1;font-weight:600">Fix the tests</b><span class="tm" style="font-size:13px"><span class="amber">Needs you</span> · 2m 31s</span></div><span class="l2" style="font-size:14px;line-height:20px">Run npm test</span></div></div></div><figcaption><b>"Needs you", and what for</b>The computer sends one more field. An older one that leaves it out shows "Working".</figcaption></figure>
+</div>
+</main>
+<script>
+  for (const b of document.querySelectorAll(".mode button")) {
+    b.addEventListener("click", () => {
+      document.body.classList.toggle("light", b.dataset.mode === "light");
+      for (const o of document.querySelectorAll(".mode button")) o.setAttribute("aria-pressed", String(o === b));
+    });
+  }
+</script>
+</html>

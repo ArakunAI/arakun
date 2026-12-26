@@ -324,6 +324,34 @@ pub fn status_dot(content: impl Into<SharedString>, tone: Tone) -> gpui::Statefu
     said(legend(content.clone(), tone.color()), "status", content)
 }
 
+/// The working mark: a ring in `status.working` that pulses slowly. Pass
+/// `moving` false where it must hold still, as in a window in the background;
+/// Reduce motion stills it by itself.
+pub fn working_ring(moving: bool) -> gpui::AnyElement {
+    let ring = |opacity: f32| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(10.))
+            .child(
+                div()
+                    .size(px(7.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme::working())
+                    .opacity(opacity),
+            )
+    };
+    if !moving {
+        return ring(1.).into_any_element();
+    }
+    super::motion::looping(super::motion::PULSE, move |t| {
+        ring(0.7 + 0.3 * (t * std::f32::consts::TAU).cos())
+    })
+}
+
 /// A colored dot and a name: a chart's series, a category.
 pub fn legend(content: impl Into<SharedString>, color: Hsla) -> gpui::Div {
     div()

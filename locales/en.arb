@@ -1727,6 +1727,54 @@
   "@agent-subagents-stopped": {
     "description": "Subagent session › notice: the subagent was stopped."
   },
+  "subagent-needs-you": "Needs you",
+  "@subagent-needs-you": {
+    "description": "Subagent list, transcript bar and the line above the input: the state of a subagent that waits for an answer, as sessions say it."
+  },
+  "subagent-working": "Working",
+  "@subagent-working": {
+    "description": "Subagent list and transcript bar: the state of a subagent that runs, as sessions say it."
+  },
+  "subagent-ended": "{state} · {ago}",
+  "@subagent-ended": {
+    "description": "Session tab › subagent row, on the right: how a subagent ended and when, as in \"Failed · 3m ago\". {state} is \"Failed\" or \"Stopped\"; {ago} is a time such as \"3m ago\"."
+  },
+  "subagent-done-count": "{count, plural, one {# done} other {# done}}",
+  "@subagent-done-count": {
+    "description": "Session tab › Subagents: the line that stands for the finished subagents and opens them."
+  },
+  "subagent-failed": "Failed",
+  "@subagent-failed": {
+    "description": "Subagent list and transcript bar: the state of a subagent that ended with an error."
+  },
+  "subagent-stopped": "Stopped",
+  "@subagent-stopped": {
+    "description": "Subagent list and transcript bar: the state of a subagent that was stopped."
+  },
+  "subagent-done": "Done",
+  "@subagent-done": {
+    "description": "Subagent list and transcript bar: the state of a subagent that finished."
+  },
+  "subagent-count-needs-you": "{count, plural, one {# needs you} other {# need you}}",
+  "@subagent-count-needs-you": {
+    "description": "Session tab › Subagents title, after the total, as in \"8 · 1 needs you · 1 working\": how many subagents wait for an answer."
+  },
+  "subagent-count-working": "{count, plural, one {# working} other {# working}}",
+  "@subagent-count-working": {
+    "description": "Session tab › Subagents title, after the total, as in \"8 · 1 needs you · 1 working\": how many subagents run."
+  },
+  "subagent-says-needs-you": "Needs you: {asks}",
+  "@subagent-says-needs-you": {
+    "description": "Subagent row, second line: what a subagent waits for. {asks} is the agent's words for the permission or question, such as \"Run npm test\"."
+  },
+  "subagent-says-waiting": "{count, plural, one {Waiting on # subagent} other {Waiting on # subagents}}",
+  "@subagent-says-waiting": {
+    "description": "Subagent row, second line: the subagent started others and waits for them."
+  },
+  "subagent-says-quiet": "Quiet for {minutes}m",
+  "@subagent-says-quiet": {
+    "description": "Subagent row, second line: nothing came from a running subagent for three minutes or more, so it may be stuck. {minutes} is a number; m is minutes."
+  },
   "app-internal-error": "Arakun hit an internal error ({error})",
   "@app-internal-error": {
     "description": "Shown where a task's own errors show, when the task crashed. {error} is the crash's message, in English."

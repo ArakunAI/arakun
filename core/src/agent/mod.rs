@@ -50,6 +50,7 @@ mod selection;
 mod session_list;
 mod shell_diff;
 pub mod skills_sh;
+pub mod subagent_list;
 pub mod subagent_trail;
 mod tasks;
 mod thread;

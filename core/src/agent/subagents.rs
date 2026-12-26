@@ -21,6 +21,7 @@ use super::{
     AgentKind, Entry, Thread, ThreadEvent, ThreadStatus, ToolCall, ToolStatus, content_text,
     str_of, unix_now,
 };
+use crate::agent::subagent_list;
 use crate::agent::subagent_trail::{self, Activity, Step};
 use crate::t;
 
@@ -249,6 +250,44 @@ fn marker_call(id: &str, name: &str, task: &str) -> ToolCall {
     }
 }
 
+/// The call a subagent is on: the last one still open.
+fn open_step(entries: &[Arc<Entry>]) -> Option<String> {
+    entries.iter().rev().find_map(|e| match &**e {
+        Entry::Tool(t) if matches!(t.status, ToolStatus::Pending | ToolStatus::InProgress) => {
+            Some(t.title.replace('`', "")).filter(|t| !t.trim().is_empty())
+        }
+        _ => None,
+    })
+}
+
+/// What a finished subagent reported: its last message.
+fn report(entries: &[Arc<Entry>]) -> Option<String> {
+    entries.iter().rev().find_map(|e| match &**e {
+        Entry::Agent { text } if !text.trim().is_empty() => Some(text.clone()),
+        _ => None,
+    })
+}
+
+/// Why a subagent failed: the last error it showed, else what its last
+/// failed call printed.
+fn why_failed(entries: &[Arc<Entry>]) -> Option<String> {
+    let ours = t!("agent-subagents-failed");
+    entries.iter().rev().find_map(|e| match &**e {
+        Entry::Notice {
+            text, error: true, ..
+        } if *text != *ours => Some(text.clone()),
+        Entry::Tool(t) if t.status == ToolStatus::Failed => t
+            .terminal_output
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(str::to_string)
+            .or_else(|| Some(t.title.clone()).filter(|t| !t.trim().is_empty())),
+        _ => None,
+    })
+}
+
 fn text_of(v: &Value) -> Option<String> {
     let text = match v {
         Value::String(s) => s.clone(),
@@ -279,6 +318,59 @@ impl Thread {
 
     pub fn subagent(&self, id: &str) -> Option<&Subagent> {
         self.subagents.iter().find(|s| s.answers_to(id))
+    }
+
+    /// The subagents as a list to read: the ones that need you first, each
+    /// with what it asks, does now or ended with.
+    pub fn subagent_lines(&self, cx: &App) -> Vec<subagent_list::Line> {
+        subagent_list::lines(&self.subagent_facts(cx), unix_now())
+    }
+
+    fn subagent_facts(&self, cx: &App) -> Vec<subagent_list::Fact> {
+        self.subagents
+            .iter()
+            .map(|s| {
+                let child = s.thread.read(cx);
+                let asks = self
+                    .permissions
+                    .iter()
+                    .find(|p| p.session.as_deref().is_some_and(|id| s.ran_as(id)))
+                    .map(|p| p.title.replace('`', ""))
+                    .or_else(|| {
+                        self.native
+                            .questions
+                            .iter()
+                            .find(|q| q.session.as_deref().is_some_and(|id| s.ran_as(id)))
+                            .and_then(|q| q.questions.first())
+                            .map(|q| q.question.clone())
+                    });
+                let trail = child.trail();
+                let said = match s.state {
+                    SubagentState::Failed => why_failed(child.entries()),
+                    SubagentState::Completed => report(child.entries()),
+                    _ => None,
+                };
+                subagent_list::Fact {
+                    id: s.id.clone(),
+                    name: s.name.clone(),
+                    task: s.task.clone(),
+                    state: Some(s.state),
+                    started: s.started,
+                    ended: s.ended,
+                    host: s.host.as_deref().and_then(|h| {
+                        self.subagents
+                            .iter()
+                            .find(|o| o.ran_as(h))
+                            .map(|o| o.id.clone())
+                    }),
+                    asks,
+                    doing: open_step(child.entries())
+                        .or_else(|| trail.and_then(|a| a.step.clone())),
+                    last_at: trail.map(|a| a.at),
+                    said,
+                }
+            })
+            .collect()
     }
 
     pub fn running_subagents(&self) -> usize {

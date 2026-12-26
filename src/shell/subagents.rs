@@ -3,9 +3,11 @@
 //! review and checks, and its subagents, with the transcript of the one opened.
 
 use super::*;
+use crate::agent::subagent_list::{self, Line, Standing};
 use crate::agent::{SubagentState, Thread, ThreadView, ThreadViewEvent};
 use crate::l10n::Text;
 use crate::t;
+use crate::ui::motion;
 use crate::ui::{Tone, Type};
 
 /// The pull request a session is connected to, as the panel shows it.
@@ -168,6 +170,8 @@ pub(super) struct Subagents {
     /// The session the Session tab was opened for. On any other tab, another
     /// session included, the panel steps aside (`session_tab_elsewhere`).
     pub home: Option<SharedString>,
+    /// The finished subagents show, each in a row, not as one line.
+    pub done_open: bool,
 }
 
 /// A subagent's transcript open in the panel.
@@ -179,15 +183,38 @@ pub(super) struct SubagentView {
     _events: Subscription,
 }
 
-/// What a row of the list shows.
-struct Row {
-    id: String,
-    name: String,
-    task: String,
-    state: SubagentState,
-    secs: u64,
-    /// What its transcript file says it did last, while it runs.
-    trail: Option<String>,
+/// The mark of a subagent's row, as sessions have it: a pulsing ring while
+/// it works, an amber dot when it needs you, a red one when it failed, and
+/// none once it is done or stopped.
+fn standing_mark(standing: Standing) -> AnyElement {
+    let dot = |color: gpui::Hsla| {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .size(px(10.))
+            .child(div().size(px(7.)).rounded_full().bg(color))
+            .into_any_element()
+    };
+    match standing {
+        Standing::Working => ui::working_ring(true),
+        Standing::NeedsYou => dot(theme::needs_you()),
+        Standing::Failed => dot(theme::failed().into()),
+        Standing::Stopped | Standing::Done => div().flex_none().size(px(10.)).into_any_element(),
+    }
+}
+
+/// The right of a row: how long it has run, or how it ended and when.
+fn standing_time(line: &Line, now: u64) -> String {
+    let ago = || crate::account::ago(line.ended.unwrap_or(now), now);
+    match line.standing {
+        Standing::NeedsYou | Standing::Working => fmt_secs(line.secs),
+        Standing::Done => ago(),
+        Standing::Failed | Standing::Stopped => {
+            t!("subagent-ended", state = line.standing.word(), ago = ago()).to_string()
+        }
+    }
 }
 
 fn tone(state: SubagentState) -> Tone {
@@ -208,7 +235,7 @@ fn fmt_secs(secs: u64) -> String {
 }
 
 /// A group's eyebrow in the panel, with how many it holds.
-fn section_title(title: SharedString, count: Option<usize>) -> gpui::Div {
+fn section_title(title: SharedString, count: Option<SharedString>) -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -222,7 +249,7 @@ fn section_title(title: SharedString, count: Option<usize>) -> gpui::Div {
             title.to_uppercase(),
         ))
         .when_some(count, |d, n| {
-            d.child(ui::text(Type::Caption, theme::text_faint(), n.to_string()))
+            d.child(ui::text(Type::Caption, theme::text_faint(), n))
         })
 }
 
@@ -528,30 +555,14 @@ impl Shell {
             .into_any_element(),
             (None, Some(thread)) => {
                 let pr = self.session_pr(thread, cx);
-                // Newest first: the one just started is the one to look at.
+                // The ones that need you first; the done fold into one line.
                 let now = crate::account::unix_now();
-                let rows: Vec<Row> = thread
-                    .read(cx)
-                    .subagents()
-                    .iter()
-                    .rev()
-                    .map(|s| Row {
-                        id: s.id.clone(),
-                        name: s.name.clone(),
-                        task: s
-                            .task
-                            .lines()
-                            .find(|l| !l.trim().is_empty())
-                            .unwrap_or("")
-                            .trim()
-                            .to_string(),
-                        state: s.state,
-                        secs: s.elapsed_secs(),
-                        trail: s.thread.read(cx).trail().map(|a| a.label(now)),
-                    })
-                    .collect();
+                let lines = thread.read(cx).subagent_lines(cx);
+                let tally = subagent_list::tally(&lines);
+                let (done, rows): (Vec<Line>, Vec<Line>) =
+                    lines.into_iter().partition(|l| l.group == Standing::Done);
                 let sid = session.clone().unwrap_or_default();
-                let count = rows.len();
+                let count = tally.total;
                 // A folded section builds nothing and starts no reads.
                 let issue_body = self
                     .section_open(SessionSection::Issue)
@@ -593,7 +604,7 @@ impl Shell {
                         d.child(self.fold_title(
                             SessionSection::Artifacts,
                             t!("session-artifacts-title"),
-                            Some(n),
+                            Some(n.to_string().into()),
                             cx,
                         ))
                         .when(self.section_open(SessionSection::Artifacts), |d| {
@@ -605,17 +616,29 @@ impl Shell {
                         d.child(self.fold_title(
                             SessionSection::Subagents,
                             t!("subagents-title"),
-                            Some(count),
+                            Some(subagent_list::tally_words(tally).into()),
                             cx,
                         ))
                         .when(
                             self.section_open(SessionSection::Subagents),
                             |d| {
-                                d.children(
-                                    rows.into_iter()
-                                        .enumerate()
-                                        .map(|(i, row)| self.subagent_row(i, row, &sid, cx)),
-                                )
+                                let open = self.subagents.done_open;
+                                d.children(rows.iter().map(|l| self.subagent_row(l, now, &sid, cx)))
+                                    .when(!done.is_empty(), |d| {
+                                        d.child(self.done_fold(done.len(), open, cx))
+                                    })
+                                    .when(open, |d| {
+                                        d.children(done.iter().map(|l| {
+                                            // Comes in under the line that opened it.
+                                            motion::enter(
+                                                div().child(self.subagent_row(l, now, &sid, cx)),
+                                                SharedString::from(format!("subagent-in-{}", l.id)),
+                                                motion::From::Above,
+                                                4.,
+                                                motion::FAST,
+                                            )
+                                        }))
+                                    })
                             },
                         )
                     })
@@ -641,11 +664,11 @@ impl Shell {
         &self,
         section: SessionSection,
         title: SharedString,
-        count: Option<usize>,
+        count: Option<SharedString>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.section_open(section);
-        let name = match count {
+        let name = match &count {
             Some(n) => format!("{title}, {n}"),
             None => title.to_string(),
         };
@@ -829,92 +852,139 @@ impl Shell {
             .into_any_element()
     }
 
+    /// "5 done": the finished subagents in one line, which opens them.
+    fn done_fold(&self, count: usize, open: bool, cx: &mut Context<Self>) -> AnyElement {
+        let label = t!("subagent-done-count", count = count);
+        ui::focusable(ui::labelled(
+            div().id("subagent-done-fold"),
+            gpui::Role::Button,
+            label.clone(),
+        ))
+        .aria_expanded(open)
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(6.))
+        .rounded(crate::ui::rad(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(theme::fill_hover()))
+        .child(
+            div().flex().flex_none().justify_center().w(px(10.)).child(
+                icon(
+                    if open {
+                        "arrow-down01"
+                    } else {
+                        "arrow-right01"
+                    },
+                    12.,
+                )
+                .text_color(theme::text_faint()),
+            ),
+        )
+        .child(ui::text(Type::Caption, theme::text_subtle(), label))
+        // action: none, folds a list in this tab.
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.subagents.done_open = !this.subagents.done_open;
+            cx.notify();
+        }))
+        .into_any_element()
+    }
+
     fn subagent_row(
         &self,
-        i: usize,
-        row: Row,
+        line: &Line,
+        now: u64,
         session: &SharedString,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let Row {
-            id,
-            name,
-            task,
-            state,
-            secs,
-            trail,
-        } = row;
         let session = session.clone();
-        let running = state.is_running();
-        div()
-            .id(("subagent-row", i))
-            .flex()
-            .items_start()
-            .gap(crate::ui::sp(8.))
-            .px(crate::ui::sp(8.))
-            .py(crate::ui::sp(8.))
-            .rounded(crate::ui::rad(8.))
-            .cursor_pointer()
-            .hover(|d| d.bg(theme::fill_hover()))
-            .child(
-                div().flex_none().pt(crate::ui::sp(6.)).child(
+        let id = line.id.clone();
+        let name = crate::redact::chat_text(&line.name).0.into_owned();
+        let says = crate::redact::chat_text(&line.says).0.into_owned();
+        let time = standing_time(line, now);
+        let needs_you = line.standing == Standing::NeedsYou;
+        // The state is never the mark alone: a screen reader hears the word.
+        let heard = [
+            name.as_str(),
+            line.standing.word().as_str(),
+            says.as_str(),
+            time.as_str(),
+        ]
+        .iter()
+        .filter(|p| !p.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+        ui::focusable(ui::labelled(
+            div().id(SharedString::from(format!("subagent-row-{id}"))),
+            gpui::Role::Button,
+            heard,
+        ))
+        .flex()
+        .items_start()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(8.))
+        .rounded(crate::ui::rad(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(theme::fill_hover()))
+        // One it started sits under it, a step in for each one above it.
+        .children((0..line.depth.min(4)).map(|_| div().flex_none().w(crate::ui::sp(8.))))
+        .child(
+            div()
+                .flex_none()
+                .pt(crate::ui::sp(4.))
+                .child(standing_mark(line.standing)),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(crate::ui::sp(2.))
+                // The time sits beside the name, so the line under it has
+                // the row's whole width.
+                .child(
                     div()
-                        .size(px(7.))
-                        .rounded_full()
-                        .bg(tone(state).color())
-                        .when(!running, |d| d.opacity(0.6)),
-                ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(crate::ui::sp(2.))
-                    .child(
+                        .flex()
+                        .items_center()
+                        .gap(crate::ui::sp(8.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .ty(Type::Label)
+                                .text_color(theme::text())
+                                .child(name.clone()),
+                        )
+                        .child(div().flex_none().child(ui::text(
+                            Type::Caption,
+                            theme::text_faint(),
+                            time,
+                        ))),
+                )
+                .when(!says.is_empty() && says != name, |d| {
+                    d.child(
                         div()
                             .min_w_0()
                             .truncate()
-                            .ty(Type::Label)
-                            .text_color(theme::text())
-                            .child(name.clone()),
+                            .ty(Type::Caption)
+                            .text_color(if needs_you {
+                                theme::needs_you()
+                            } else {
+                                theme::text_subtle()
+                            })
+                            .child(says),
                     )
-                    .when(!task.is_empty() && task != name, |d| {
-                        d.child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .ty(Type::Caption)
-                                .text_color(theme::text_subtle())
-                                .child(task),
-                        )
-                    })
-                    .when_some(trail, |d, trail| {
-                        d.child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .ty(Type::Caption)
-                                .text_color(theme::text_faint())
-                                .child(trail),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .items_end()
-                    .gap(crate::ui::sp(2.))
-                    .child(ui::tag(state.label(), tone(state)))
-                    .child(ui::text(Type::Caption, theme::text_faint(), fmt_secs(secs))),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.open_subagent(session.clone(), Some(id.clone()), window, cx)
-            }))
-            .into_any_element()
+                }),
+        )
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.open_subagent(session.clone(), Some(id.clone()), window, cx)
+        }))
+        .into_any_element()
     }
 }
 
