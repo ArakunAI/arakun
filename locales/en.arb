@@ -8471,6 +8471,18 @@
   "@settings-row-island-full-screen-keywords": {
     "description": "Settings search: more words that find Hide the island in full screen, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-island-shrinks-title": "Shrink the island over maximized windows",
+  "@settings-row-island-shrinks-title": {
+    "description": "Settings › General › Dynamic Island: a switch, on Windows only."
+  },
+  "settings-row-island-shrinks-description": "It becomes a thin line, clear of tabs and buttons. Rest the pointer on it to bring it back.",
+  "@settings-row-island-shrinks-description": {
+    "description": "Settings › General › Dynamic Island: what the switch does."
+  },
+  "settings-row-island-shrinks-keywords": "maximize small thin line tabs title bar",
+  "@settings-row-island-shrinks-keywords": {
+    "description": "Settings search: more words that find Shrink the island over maximized windows, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "settings-row-island-stays-title": "Keep the island after Arakun closes",
   "@settings-row-island-stays-title": {
     "description": "Settings › General › Dynamic Island: a switch, on Windows only."

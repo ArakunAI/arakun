@@ -174,6 +174,12 @@ const CODE_LINES: usize = 6;
 /// A question's choices on its card.
 const CHOICE_H: f32 = 32.;
 const CHOICE_GAP: f32 = 4.;
+/// The line the island is over a maximized window, and how long the pointer
+/// rests there before it comes back: passing by must not call it out.
+const LINE_W: f32 = 60.;
+const LINE_H: f32 = 5.;
+#[cfg(windows)]
+const REST_FOR: Duration = Duration::from_millis(250);
 /// From a card's text to what it asks about.
 const ASK_GAP: f32 = 12.;
 /// The fillets' radius where the card hangs from the island, at full join.
@@ -569,6 +575,8 @@ enum View {
     Menu(usize),
     /// Tucked into the top edge: nothing needs the user (`Show::Attention`).
     Hidden,
+    /// Over a maximized window: a line in the color of what is most urgent.
+    Line,
 }
 
 impl View {
@@ -622,6 +630,7 @@ impl View {
             View::Call => (440., 104.),
             View::Menu(n) => (380., HEAD_H + n as f32 * ROW_H + ROW_INSET),
             View::Hidden => (0., 0.),
+            View::Line => (LINE_W, LINE_H),
         }
     }
 }
@@ -1610,6 +1619,10 @@ pub struct Island {
     peek: bool,
     /// The right-click menu is open. A card waits until it closes.
     menu: bool,
+    /// A window is maximized here and the island shrinks for it (Windows).
+    shrunk: bool,
+    /// The pointer rested on the line, so the island is back until it leaves.
+    rested: bool,
     /// An app is full screen here (Windows): the island and its cards wait.
     covered: bool,
     pinned: bool,
@@ -1752,6 +1765,8 @@ impl Island {
             peek: true,
             menu: false,
             covered: false,
+            shrunk: false,
+            rested: false,
             pinned: false,
             view,
             prev: None,
@@ -2289,6 +2304,15 @@ impl Island {
         if self.menu && self.card.is_none() {
             return View::Menu(self.menu_picks().len());
         }
+        // What the user opened, a card, a call and a recording come before the line.
+        let busy_with = self.pinned
+            || self.card.is_some()
+            || self.call.is_some()
+            || self.recording.is_some()
+            || self.held.is_some();
+        if self.shrunk && !self.rested && !busy_with {
+            return View::Line;
+        }
         let n = self.list_rows();
         match self.base {
             // Working, in a call, is the assistant thinking.
@@ -2382,6 +2406,9 @@ impl Island {
             #[cfg(windows)]
             if on {
                 self.watch_leave(cx);
+                self.watch_rest(cx);
+            } else {
+                self.rested = false;
             }
             if !on {
                 self.set_menu(false, cx);
@@ -2394,6 +2421,26 @@ impl Island {
             }
             cx.notify();
         }
+    }
+
+    /// Brings a shrunk island back once the pointer has rested on it.
+    #[cfg(windows)]
+    fn watch_rest(&mut self, cx: &mut Context<Self>) {
+        if !self.shrunk {
+            return;
+        }
+        let ticket = self.leaving;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(REST_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                // Another pass of the pointer waits for its own.
+                if this.hovered && this.leaving >= ticket && this.pointer_inside() {
+                    this.rested = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// Asks where the pointer is until it left. Windows tells GPUI when the
@@ -2478,8 +2525,16 @@ impl Island {
 
     #[cfg(windows)]
     fn look_for_full_screen(&mut self, cx: &mut Context<Self>) {
+        let front = self.window.map_or(win::Front::Less, win::front);
         let covered =
-            crate::settings::island_hides_full_screen() && self.window.is_some_and(win::covered);
+            crate::settings::island_hides_full_screen() && front == win::Front::FullScreen;
+        let shrunk = crate::settings::island_shrinks() && front == win::Front::Maximized;
+        if self.shrunk != shrunk {
+            self.shrunk = shrunk;
+            // Shrunk under the pointer, it stays until the pointer goes.
+            self.rested = self.hovered;
+            cx.notify();
+        }
         if self.covered != covered {
             self.covered = covered;
             if covered {
@@ -3261,7 +3316,7 @@ impl Island {
             View::List(_) => self.list(t, cx),
             View::Call => self.call_card(t),
             View::Menu(_) => self.menu_rows(cx),
-            View::Hidden => div().into_any_element(),
+            View::Hidden | View::Line => div().into_any_element(),
         }
     }
 }
@@ -4011,6 +4066,17 @@ impl Render for Island {
             self.last = None;
         }
 
+        // The line's color comes in as the island closes to it.
+        let line = (self.view == View::Line).then(|| {
+            let color = self
+                .feed
+                .rows
+                .iter()
+                .map(|r| r.status)
+                .min_by_key(|s| s.rank())
+                .map_or(hsla(0., 0., 1., 0.3), Status::color);
+            color.opacity(color.a * smoothstep(20., LINE_H, h))
+        });
         let weak = cx.weak_entity();
         let alpha = self.content_alpha();
         let layer = |view: View, a: f32, el: gpui::AnyElement| {
@@ -4047,7 +4113,7 @@ impl Render for Island {
         // The raccoon fades before the shape gets narrower than it.
         let face = div()
             .absolute()
-            .opacity(smoothstep(SMALL_W, EAR, w))
+            .opacity(smoothstep(SMALL_W, EAR, w) * smoothstep(LINE_H, 24., h))
             .left(px(x0 + FACE_X))
             // Beside the cutout while the island is compact; as it opens, down
             // to the head of what it shows under the cutout.
@@ -4105,6 +4171,18 @@ impl Render for Island {
                         let bow = shapes.map_or(0., |(_, g, _)| 0.6 * g.bulge);
                         if w >= 0.5 && ih >= 0.5 {
                             shape(b, edge, w, ih, bow, window);
+                        }
+                        if let Some(color) = line {
+                            let half = w / 2. - SHOULDER / 4.;
+                            let mut fill = PathBuilder::fill();
+                            fill.move_to(b.at(WIN_W / 2. - half, 0.));
+                            fill.line_to(b.at(WIN_W / 2. + half, 0.));
+                            fill.line_to(b.at(WIN_W / 2. + half - 2., ih));
+                            fill.line_to(b.at(WIN_W / 2. - half + 2., ih));
+                            fill.close();
+                            if let Ok(path) = fill.build() {
+                                window.paint_path(path, color);
+                            }
                         }
                         if let Some((c, g, edge)) = shapes {
                             card_shape(b, c, g.bulge, edge, window);
@@ -4168,6 +4246,13 @@ mod tests {
             let concentric = bottom_radius(Edge::Flat, w, h) - ROW_INSET;
             assert!(concentric <= ROW_H - ROW_RADIUS, "{n} rows: {concentric}");
         }
+    }
+
+    #[test]
+    fn the_line_is_out_of_the_way() {
+        let (w, h) = View::Line.size(Edge::Flat);
+        let (rest, _) = View::Compact(Phase::Idle).size(Edge::Flat);
+        assert!(h < 8. && w < 2. * rest);
     }
 
     fn row(key: &str, status: Status, updated: u64) -> Row {

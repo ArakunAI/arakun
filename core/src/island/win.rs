@@ -261,8 +261,18 @@ struct Over {
     maximized: bool,
 }
 
-/// Whether an app is full screen where the island's window is.
-pub fn covered(window: Handle) -> bool {
+/// What the window in front takes of a screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Front {
+    /// All of it, as a game or a video does.
+    FullScreen,
+    /// All but the taskbar.
+    Maximized,
+    Less,
+}
+
+/// What the window in front takes of the screen the island is on.
+pub fn front(window: Handle) -> Front {
     unsafe extern "system" fn each(hwnd: HWND, all: LPARAM) -> windows_sys::core::BOOL {
         // SAFETY: `all` is the vector below, alive for the whole call.
         unsafe { &mut *(all as *mut Vec<HWND>) }.push(hwnd);
@@ -280,7 +290,10 @@ pub fn covered(window: Handle) -> bool {
             && EnumWindows(Some(each), &raw mut all as LPARAM) != 0
     };
     // Windows lists them from the front to the back.
-    ok && covers(info.rcMonitor, all.into_iter().filter_map(over))
+    if !ok {
+        return Front::Less;
+    }
+    covers(info.rcMonitor, all.into_iter().filter_map(over))
 }
 
 /// The window as one an app shows its content in; `None` for the desktop, a
@@ -320,9 +333,9 @@ fn over(hwnd: HWND) -> Option<Over> {
     }
 }
 
-/// Whether the front window on `screen` takes all of it. One that only floats
-/// above the others doesn't count as the front.
-fn covers(screen: RECT, front_to_back: impl IntoIterator<Item = Over>) -> bool {
+/// What the front window on `screen` takes of it. One that only floats above
+/// the others doesn't count as the front.
+fn covers(screen: RECT, front_to_back: impl IntoIterator<Item = Over>) -> Front {
     for w in front_to_back {
         let r = w.rect;
         let on_it = r.left < screen.right
@@ -337,13 +350,17 @@ fn covers(screen: RECT, front_to_back: impl IntoIterator<Item = Over>) -> bool {
             && r.right >= screen.right
             && r.bottom >= screen.bottom;
         if whole && !w.maximized {
-            return true;
+            return Front::FullScreen;
         }
         if !w.topmost {
-            return false;
+            return if w.maximized {
+                Front::Maximized
+            } else {
+                Front::Less
+            };
         }
     }
-    false
+    Front::Less
 }
 
 /// `IslandPlace::across` of the middle, and of the whole width.
@@ -418,23 +435,28 @@ mod tests {
         let screen = over(0, 0, 1920, 1080).rect;
         let full = over(0, 0, 1920, 1080);
         let window = over(100, 100, 900, 700);
-        assert!(covers(screen, [full, window]));
+        assert_eq!(covers(screen, [full, window]), Front::FullScreen);
         // Another window in front of it, on this screen or on the next one.
-        assert!(!covers(screen, [window, full]));
-        assert!(covers(screen, [over(1920, 0, 3840, 1080), full]));
+        assert_eq!(covers(screen, [window, full]), Front::Less);
+        assert_eq!(
+            covers(screen, [over(1920, 0, 3840, 1080), full]),
+            Front::FullScreen
+        );
         // A floating video over a game.
         let floating = Over {
             topmost: true,
             ..window
         };
-        assert!(covers(screen, [floating, full]));
+        assert_eq!(covers(screen, [floating, full]), Front::FullScreen);
         // A maximized window, where the taskbar hides itself.
         let maximized = Over {
             maximized: true,
             ..over(-8, -8, 1928, 1088)
         };
-        assert!(!covers(screen, [maximized, full]));
-        assert!(!covers(screen, []));
+        assert_eq!(covers(screen, [maximized, full]), Front::Maximized);
+        assert_eq!(covers(screen, [floating, maximized]), Front::Maximized);
+        assert_eq!(covers(screen, [window, maximized]), Front::Less);
+        assert_eq!(covers(screen, []), Front::Less);
     }
 
     #[test]
