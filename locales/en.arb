@@ -29066,5 +29066,177 @@
   "settings-default-model-reasoning-auto": "Auto",
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
+  },
+  "history-title": "History",
+  "@history-title": {
+    "description": "Changes panel: the heading of the section that lists what happened to the environment's files and branches."
+  },
+  "history-empty": "Nothing yet. Each turn, commit and edit in this environment shows here, and you can take any of them back.",
+  "@history-empty": {
+    "description": "Changes panel › History: shown while the environment has no history."
+  },
+  "history-off": "Checkpoints are off, so nothing new is kept here. Turn them on in Settings › General.",
+  "@history-off": {
+    "description": "Changes panel › History: shown when the Checkpoints setting is off."
+  },
+  "history-waits": "Undo waits until the turn that is running ends.",
+  "@history-waits": {
+    "description": "Changes panel › History: above the rows while an agent's turn is running in the environment; Undo and Restore are disabled then."
+  },
+  "history-older": "Show older",
+  "@history-older": {
+    "description": "Changes panel › History: the last row, which loads older entries."
+  },
+  "history-undo": "Undo",
+  "@history-undo": {
+    "description": "Changes panel › History: button on the open row that takes that entry back (its files, and the branch if it moved)."
+  },
+  "history-restore": "Restore files to here",
+  "@history-restore": {
+    "description": "Changes panel › History: button on the open row that puts the files back as they were after that entry."
+  },
+  "history-undo-this": "Undo this",
+  "@history-undo-this": {
+    "description": "Changes panel › History: button in the note after an undo or restore, which takes that undo or restore back."
+  },
+  "history-note-close": "Close",
+  "@history-note-close": {
+    "description": "Changes panel › History: button that closes the note about the last undo or restore."
+  },
+  "history-detached": "no branch",
+  "@history-detached": {
+    "description": "Changes panel › History: stands for a branch name when HEAD is on no branch."
+  },
+  "history-row-turn": "Turn {turn}",
+  "@history-row-turn": {
+    "description": "Changes panel › History: a row for an agent's turn. $turn is its number in the session."
+  },
+  "history-row-agent": "Agent turn",
+  "@history-row-agent": {
+    "description": "Changes panel › History: a row for an agent's turn whose number is not known."
+  },
+  "history-row-edit": "{count, plural, one {You edited # file} other {You edited # files}}",
+  "@history-row-edit": {
+    "description": "Changes panel › History: a row for files changed between turns. $count is a number."
+  },
+  "history-row-branch": "Switched from {from} to {to}",
+  "@history-row-branch": {
+    "description": "Changes panel › History: a row for a change of branch. $from and $to are branch names."
+  },
+  "history-row-moved": "The branch moved to {commit}",
+  "@history-row-moved": {
+    "description": "Changes panel › History: a row for a reset or another move of the branch with no new commits. $commit is a short commit id."
+  },
+  "history-commits": "{count, plural, one {# commit} other {# commits}}",
+  "@history-commits": {
+    "description": "Changes panel › History: how many commits a turn made, or how many were made between turns. $count is a number."
+  },
+  "history-row-restore": "Files restored",
+  "@history-row-restore": {
+    "description": "Changes panel › History: a row for a restore of files from a checkpoint."
+  },
+  "history-row-undo": "Undo of entry {entry}",
+  "@history-row-undo": {
+    "description": "Changes panel › History: a row for an undo. $entry is the number of the entry it took back."
+  },
+  "history-row-undo-plain": "Undo",
+  "@history-row-undo-plain": {
+    "description": "Changes panel › History: a row for an undo whose entry is not known."
+  },
+  "history-row-sync": "Synced with the base",
+  "@history-row-sync": {
+    "description": "Changes panel › History: a row for bringing the branch onto its base branch."
+  },
+  "history-row-land": "Landed",
+  "@history-row-land": {
+    "description": "Changes panel › History: a row for merging other environments' branches into this one."
+  },
+  "history-between-turns": "between turns",
+  "@history-between-turns": {
+    "description": "Changes panel › History: under a row, says the change was made outside an agent's turn."
+  },
+  "history-shared": "beside another turn",
+  "@history-shared": {
+    "description": "Changes panel › History: under a row, says the turn ran while another turn was running in the same environment."
+  },
+  "history-diff-tab": "Entry {entry} (diff)",
+  "@history-diff-tab": {
+    "description": "Title of the tab that shows what one history entry changed. $entry is its number."
+  },
+  "history-done-undo": "Undone",
+  "@history-done-undo": {
+    "description": "Changes panel › History: title of the note after an undo worked."
+  },
+  "history-done-restore": "Files restored",
+  "@history-done-restore": {
+    "description": "Changes panel › History: title of the note after a restore worked."
+  },
+  "history-failed-undo": "Could not undo",
+  "@history-failed-undo": {
+    "description": "Changes panel › History: title of the note after an undo did not work; the reason follows."
+  },
+  "history-failed-restore": "Could not restore",
+  "@history-failed-restore": {
+    "description": "Changes panel › History: title of the note after a restore did not work; the reason follows."
+  },
+  "history-done-files": "{count, plural, =0 {The files were already so.} one {# file put back.} other {# files put back.}}",
+  "@history-done-files": {
+    "description": "Changes panel › History: in the note after an undo or restore. $count is how many files were written or deleted."
+  },
+  "history-done-branch": "The branch is back at {commit}.",
+  "@history-done-branch": {
+    "description": "Changes panel › History: in the note after an undo that moved the branch. $commit is a short commit id."
+  },
+  "history-done-skipped": "{count, plural, one {# file a later entry changed was left alone.} other {# files a later entry changed were left alone.}}",
+  "@history-done-skipped": {
+    "description": "Changes panel › History: in the note after an undo of an older entry. $count is a number."
+  },
+  "history-done-pushed": "A remote still has the commits.",
+  "@history-done-pushed": {
+    "description": "Changes panel › History: in the note after an undo moved the branch back from commits that were pushed."
+  },
+  "history-refused-turn": "A turn is running in this environment. Try again when it ends.",
+  "@history-refused-turn": {
+    "description": "Changes panel › History: why an undo or restore did nothing."
+  },
+  "history-refused-branch": "Entry {entry} moved the branch after this one. Undo entry {entry} first.",
+  "@history-refused-branch": {
+    "description": "Changes panel › History: why an undo did nothing. $entry is a history entry's number."
+  },
+  "history-refused-branch-moved": "The branch is not where this entry left it.",
+  "@history-refused-branch-moved": {
+    "description": "Changes panel › History: why an undo did nothing."
+  },
+  "history-refused-checkpoint": "The checkpoint of this entry is no longer kept.",
+  "@history-refused-checkpoint": {
+    "description": "Changes panel › History: why an undo or restore did nothing."
+  },
+  "history-refused-entry": "The history no longer has this entry.",
+  "@history-refused-entry": {
+    "description": "Changes panel › History: why an undo or restore did nothing."
+  },
+  "history-refused-git": "Git could not read this folder.",
+  "@history-refused-git": {
+    "description": "Changes panel › History: why an undo or restore did nothing."
+  },
+  "action-history-undo": "Takes an entry of the environment's history back: its files, and the branch if it moved.",
+  "@action-history-undo": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-history-restore": "Puts the files back as they were after an entry of the environment's history.",
+  "@action-history-restore": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "settings-row-checkpoints-title": "Checkpoints",
+  "@settings-row-checkpoints-title": {
+    "description": "Settings › General › Agents: the switch that keeps the files of an environment at each turn."
+  },
+  "settings-row-checkpoints-description": "Keep the files of an environment when a turn starts and ends, in the repository's .git folder on this computer. The history, undo and rewind use them. They are deleted after 14 days.",
+  "@settings-row-checkpoints-description": {
+    "description": "Settings › General › Agents: what the Checkpoints switch does."
+  },
+  "settings-row-checkpoints-keywords": "checkpoint history undo rewind restore version control",
+  "@settings-row-checkpoints-keywords": {
+    "description": "Settings search: more words that find Checkpoints, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   }
 }

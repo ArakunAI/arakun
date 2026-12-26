@@ -97,6 +97,8 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `new-browser` | A browser tab beside your work | — | plain | `Ctrl+Shift+B` |
 | `run-in-terminal` | Runs a shell command in a new terminal of the environment | `--command` | plain | — |
 | `open-file` | Opens a file in a tab, at a line when given | `--path`, `--line` (optional) | plain | — |
+| `history-undo` | Takes an entry of the environment's history back: its files, and the branch if it moved | `--entry` | plain | — |
+| `history-restore` | Puts the files back as they were after an entry of the environment's history | `--entry` | plain | — |
 | `open-url` | Opens a link: in a browser tab, or where it belongs | `--url` | plain | — |
 | `open-view` | Opens a view of the sidebar, such as Inbox or Usage | `--view` | plain | — |
 | `open-runs` | Opens the Runs tab, at a run when given | `--run` (optional) | plain | — |

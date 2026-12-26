@@ -178,7 +178,9 @@ impl Shell {
             TabKind::Session { .. } | TabKind::NewSession => self.focus_composer(window, cx),
             TabKind::Notes => window.focus(&self.notes_input.focus_handle(cx), cx),
             TabKind::Browser { .. } => self.ensure_active_browser(true, window, cx),
-            TabKind::File { .. } | TabKind::Diff { .. } => window.focus(&self.focus, cx),
+            TabKind::File { .. } | TabKind::Diff { .. } | TabKind::EntryDiff { .. } => {
+                window.focus(&self.focus, cx)
+            }
             #[cfg(feature = "coderlabs")]
             TabKind::Tasks => self
                 .tasks_view
@@ -624,7 +626,7 @@ impl Shell {
                 self.open_session(id, window, cx);
             }
             TabKind::Browser { url } => self.open_browser_tab(url.to_string(), window, cx),
-            kind @ (TabKind::File { .. } | TabKind::Diff { .. }) => {
+            kind @ (TabKind::File { .. } | TabKind::Diff { .. } | TabKind::EntryDiff { .. }) => {
                 self.open_doc_tab(kind, window, cx)
             }
             TabKind::Notes => self.open_notes_tab(window, cx),

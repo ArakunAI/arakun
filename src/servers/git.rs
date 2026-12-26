@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 
 use super::client::Sender;
 use crate::git;
-use crate::git_call::{Call, CommitSource, DiffText, NewPr, PrSource, Status};
+use crate::git_call::{
+    Call, CommitSource, DiffText, HistoryPage, NewPr, PrSource, PutBack, Status,
+};
 use crate::t;
 
 /// How much longer than the server's own limit the app waits for an answer:
@@ -88,6 +90,22 @@ impl GitAt {
             untracked,
             limit,
         })
+    }
+
+    pub fn history(&self, limit: usize) -> Result<HistoryPage> {
+        self.call(Call::History { limit })
+    }
+
+    pub fn entry_diff(&self, n: u64, limit: Option<u64>) -> Result<DiffText> {
+        self.call(Call::EntryDiff { n, limit })
+    }
+
+    pub fn undo(&self, n: u64) -> Result<PutBack> {
+        self.call(Call::Undo { n })
+    }
+
+    pub fn restore(&self, n: u64) -> Result<PutBack> {
+        self.call(Call::Restore { n })
     }
 
     pub fn stage(&self, path: &str) -> Result<()> {
@@ -409,6 +427,8 @@ fn reads(call: &Value) -> bool {
         "pr_source",
         "commit_source",
         "fetch",
+        "history",
+        "entry_diff",
     ];
     call["op"].as_str().is_some_and(|op| reads.contains(&op))
 }

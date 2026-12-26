@@ -1188,6 +1188,16 @@ fn act_from(
         "new-terminal" => Act::NewTerminal,
         "new-browser" => Act::NewBrowser,
         "run-in-terminal" => Act::RunInTerminal(text("command")),
+        "history-undo" => Act::HistoryUndo(actions::number(
+            def,
+            "entry",
+            given("entry").unwrap_or_default(),
+        )?),
+        "history-restore" => Act::HistoryRestore(actions::number(
+            def,
+            "entry",
+            given("entry").unwrap_or_default(),
+        )?),
         "open-file" => Act::OpenFile {
             path: cwd.join(text("path")),
             line,
@@ -1330,7 +1340,7 @@ fn tab_kind(kind: &TabKind) -> &'static str {
         TabKind::Session { .. } => "session",
         TabKind::Browser { .. } => "browser",
         TabKind::File { .. } => "file",
-        TabKind::Diff { .. } => "diff",
+        TabKind::Diff { .. } | TabKind::EntryDiff { .. } => "diff",
         _ => "view",
     }
 }

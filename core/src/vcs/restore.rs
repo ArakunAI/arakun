@@ -10,7 +10,8 @@ use super::checkpoint::{self, Kind as Cp, Meta};
 use super::history::{self, Entry, Kind, New, State};
 
 /// Why nothing was put back.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Refused {
     /// The folder is not in a git repository, or git failed.
     NoRepository,

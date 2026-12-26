@@ -29,6 +29,12 @@ pub(super) struct Panel {
     pub changes_folded_dirs: std::collections::HashSet<(ChangeSide, String)>,
     /// The Changes tab's commands are folded shut.
     pub commands_folded: bool,
+    /// The Changes tab's history is folded shut, as it is at first.
+    pub history_folded: bool,
+    /// The history read last, and what is open in it.
+    pub history: Option<super::history::Shown>,
+    /// The focus of the history's rows, for its keys.
+    pub history_focus: FocusHandle,
     /// The Session tab's sections folded shut; saved with the layout.
     pub session_folded: std::collections::HashSet<SessionSection>,
     /// The Customize panel, while it is open in the Workspace panel's place.
@@ -58,6 +64,7 @@ impl Panel {
         layout: &state::Layout,
         changes_focus: FocusHandle,
         toggle_focus: FocusHandle,
+        history_focus: FocusHandle,
     ) -> Self {
         Self {
             open: layout.panel_open,
@@ -72,6 +79,9 @@ impl Panel {
             changes_tree: layout.changes_tree,
             changes_folded_dirs: Default::default(),
             commands_folded: false,
+            history_folded: true,
+            history: None,
+            history_focus,
             session_folded: layout
                 .session_folded
                 .iter()

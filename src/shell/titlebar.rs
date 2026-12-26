@@ -838,7 +838,7 @@ impl Shell {
                 let (name, color) = file_icon(&tab.title);
                 icon(name, 14.).text_color(color).into_any_element()
             }
-            TabKind::Diff { .. } => icon("file-diff", 14.)
+            TabKind::Diff { .. } | TabKind::EntryDiff { .. } => icon("file-diff", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
             TabKind::Notes => icon("file01", 14.)

@@ -642,6 +642,13 @@ arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
 - `--env <name>` reaches another environment of the repository, and `--json` gives the
   answer as JSON.
 
+In the window the history is a section of the Changes tab, under the files. A row
+opens what the entry changed as a diff, with **Undo** and **Restore files to here**.
+Up and Down walk the rows, Enter keeps the diff open, U undoes the open row and R
+restores to it. After an undo a note says what went back and offers to undo that. The
+section reads an environment on a server too. Checkpoints are turned on and off in
+Settings › General.
+
 ### Authorship
 
 When a commit is made in an environment, Arakun works out who wrote each line it adds
