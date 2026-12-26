@@ -340,6 +340,11 @@ impl Thread {
         if let Some(id) = &self.fork_point {
             return Some(id.clone());
         }
+        // No message to fork at: the rewind is a new session, with the files
+        // back from the environment's checkpoints.
+        if !self.caps.fork && crate::settings::checkpoints() {
+            return Some(String::new());
+        }
         let said = self.entries.iter().any(|e| {
             matches!(
                 &**e,
@@ -371,9 +376,64 @@ impl Thread {
             in_place: self.acp_rewind_cursor(ix).is_some(),
             loading: false,
             running: false,
+            checkpoint: None,
         });
         cx.emit(ThreadEvent::RewindChanged { entry: ix });
         cx.notify();
+        self.acp_rewind_from_history(ix, cx);
+    }
+
+    /// Replaces the files of the rewind plan for the prompt at `ix` with what
+    /// the environment's history says this session's turns changed since:
+    /// every file, not only the text ones the transcript kept. The plan
+    /// stays as it is when the history does not know those turns.
+    fn acp_rewind_from_history(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(session) = self.arakun_id.clone() else {
+            return;
+        };
+        if !crate::settings::checkpoints() {
+            return;
+        }
+        let turn = self
+            .entries
+            .iter()
+            .take(ix + 1)
+            .filter(|e| matches!(&***e, Entry::User { .. }))
+            .count();
+        let turn = u32::try_from(turn).unwrap_or(u32::MAX);
+        let cwd = self.cwd.clone();
+        cx.spawn(async move |this, cx| {
+            let found = cx
+                .background_spawn(crate::guard::task(async move {
+                    crate::vcs::restore::plan_since_turn(&cwd, &session, turn)
+                }))
+                .await;
+            let Some((top, files)) = found else {
+                return;
+            };
+            let _ = this.update(cx, |t, cx| {
+                let Some(plan) = t
+                    .native
+                    .rewind
+                    .as_mut()
+                    .filter(|p| p.entry == ix && !p.running)
+                else {
+                    return;
+                };
+                let named = |paths: &[String]| -> Vec<Value> {
+                    paths
+                        .iter()
+                        .map(|p| json!({"filePath": top.join(p).to_string_lossy()}))
+                        .collect()
+                };
+                plan.restore = named(&files.write);
+                plan.delete = named(&files.delete);
+                plan.checkpoint = Some((top, files));
+                cx.emit(ThreadEvent::RewindChanged { entry: ix });
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// The cursor `session/rewind` takes the session back to, for the
@@ -403,6 +463,7 @@ impl Thread {
         };
         let (entry, point) = (plan.entry, plan.message_id.clone());
         let (restore, delete) = (plan.restore.clone(), plan.delete.clone());
+        let from_history = plan.checkpoint.clone();
         let cursor = self.acp_rewind_cursor(entry);
         let requests = rewind_requests(&session_id, &self.cwd, cursor, &point);
         if let Some(plan) = self.native.rewind.as_mut() {
@@ -427,7 +488,19 @@ impl Thread {
             let failed = match answer {
                 Ok(_) => {
                     cx.background_spawn(crate::guard::task_or(
-                        async move { put_back(&restore, &delete) },
+                        async move {
+                            match from_history {
+                                // From the checkpoint, and recorded, so
+                                // `arakun vcs undo` takes the rewind back.
+                                Some((top, files)) => {
+                                    match crate::vcs::restore::put_back_recorded(&top, &files) {
+                                        Ok(()) => 0,
+                                        Err(_) => all,
+                                    }
+                                }
+                                None => put_back(&restore, &delete),
+                            }
+                        },
                         move |_| all,
                     ))
                     .await

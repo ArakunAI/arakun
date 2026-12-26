@@ -635,6 +635,10 @@ arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
 - **Left alone:** files git ignores, and files over 1 MB.
 - **Line endings** come back as git checks them out: with `core.autocrlf` on, a
   restored file has CRLF.
+- **Rewind** in a session uses the same checkpoints: going back to before a message
+  puts back every file that session's turns changed since, for every agent, and shows
+  in the history as a restore. An agent that cannot go back inside a session gets the
+  message in a new session, which starts without the earlier messages.
 - `--env <name>` reaches another environment of the repository, and `--json` gives the
   answer as JSON.
 

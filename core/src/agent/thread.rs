@@ -8177,6 +8177,7 @@ mod tests {
                     evicted: Vec::new(),
                     loading: false,
                     running: false,
+                    checkpoint: None,
                     in_place: true,
                 });
                 t.confirm_rewind(cx);

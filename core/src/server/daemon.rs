@@ -6682,6 +6682,7 @@ mod tests {
             in_place: true,
             loading: false,
             running: false,
+            checkpoint: None,
         };
         let msg: serde_json::Value =
             serde_json::from_str(&rewind_plan_message("s1", &plan)).unwrap();

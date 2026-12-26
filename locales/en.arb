@@ -724,6 +724,10 @@
   "@agent-view-cards-rewind-body": {
     "description": "Chat › rewind card: what a rewind does. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""
   },
+  "agent-view-cards-rewind-body-fresh": "{summary} This agent cannot go back inside a session, so the message opens in a new session that starts without the earlier messages. This one stays as it is.",
+  "@agent-view-cards-rewind-body-fresh": {
+    "description": "Chat › rewind card: what a rewind does for an agent that can neither rewind nor fork a session. The files still go back. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""
+  },
   "agent-view-cards-rewind-body-in-place": "{summary} The message goes back to the composer. This session drops it and everything after it.",
   "@agent-view-cards-rewind-body-in-place": {
     "description": "Chat › rewind card: what a rewind does when the agent takes this same session back instead of opening a new one. {summary} is one sentence about the files, such as \"No files changed since; only the messages go back.\""

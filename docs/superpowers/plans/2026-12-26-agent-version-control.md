@@ -129,18 +129,19 @@ issue.
 
 `feat(agent): rewind restores files for every agent` · ARAKUN-1578
 
-1. **`core/src/agent/native.rs`, `acp.rs`** (`can_rewind`, `begin_rewind`,
-   `confirm_rewind`): the files come from the start checkpoint of the turn at that
-   prompt (`RestorePlan`). The agent's own rewind is asked for the messages only; an
-   agent without one gets the new session it gets today, now with its files back.
-2. **`RewindPlan`** takes its file list from the plan, so shell changes are in it.
-   `core/src/server/daemon.rs` (`rewind_step`, `rewind_plan_message`) sends the same.
-3. **`locales/en.arb`:** the rewind card keeps its keys; one new line for files left
-   alone for their size.
-4. **Tests:** rewind in a session of an agent with no rewind of its own; a turn whose
-   only change was `sed -i`; a checkpoint already pruned (the card says the files
-   stay).
-5. **Check:** `cargo test … --bin arakun thread native acp`, `-p arakun-core daemon`.
+1. **`core/src/vcs/restore.rs`**: `plan_since_turn(dir, session, turn)`, the files
+   that session's turns changed from that turn on, as they were before it, and
+   `put_back_recorded`, a restore with its checkpoint and history entry.
+2. **`core/src/agent/acp.rs`**: the rewind plan takes its files from the history when
+   it knows the turns (`acp_rewind_from_history`), and falls back to the diffs the
+   transcript kept. An agent that cannot fork may rewind too (`can_rewind`,
+   `acp_rewind_point`): its files go back and the prompt opens in a new session.
+3. **Droid** keeps its own rewind: it restores its files itself and is asked as before.
+4. **`locales/en.arb`:** `agent-view-cards-rewind-body-fresh`, for the new session that
+   starts without the earlier messages.
+5. **Tests:** turns of two sessions, a binary file, a turn the history does not know
+   (`a_rewind_takes_back_a_sessions_turns_from_one_on`); the existing rewind tests.
+6. **Check:** `cargo test … --lib -- vcs agent::`, the interface lints.
 
 ## Part 5: History in the Changes panel
 
