@@ -1,0 +1,257 @@
+# Version Control for Agents Implementation Plan
+
+**Goal:** Arakun keeps the files of every environment at each turn, records what
+happened to its files and branches, takes any of it back, knows which session wrote
+each line, says which environments would conflict, and brings their branches
+together. Agents and people keep using plain `git`.
+
+**Architecture:** `core/src/vcs/` on the git CLI. A checkpoint is a commit of the
+working files under `refs/arakun/checkpoints/<environment>/<n>`, made where
+`shell_diff::snapshot` is called today. The history is one JSON line per entry in
+`<git common dir>/arakun/history/<environment>.jsonl`. Authorship is `git blame` over
+a chain of checkpoints, written as a note on `refs/notes/ai` in the Git AI Standard
+3.0.0 format. The conflict forecast is `git merge-tree --write-tree` between
+checkpoints. The window, `arakun vcs` and a paired server all go through
+`git_call::Call`.
+
+**Spec:** `docs/superpowers/specs/2026-12-26-agent-version-control-design.md` ·
+picture `artifacts/agent-version-control.html` · decision record
+`docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md` · design issue
+ARAKUN-1573. After approval: a Linear project "Version control for agents" with one
+issue per part.
+
+## Global constraints
+
+- No git call outside `git::git` / `git_hooked`: pinned, no hooks in a sandboxed
+  project, every call with a time limit.
+- Arakun moves a ref only with its expected old value (`git update-ref <ref> <new>
+  <old>`), and never a branch of another environment.
+- Nothing is pushed, and no commit a person or agent made is changed.
+- No bare `git stash`: `git stash push -u -m <unique tag>`, found again by its SHA.
+- Tests build their repositories in a temp folder with `git init`, set `user.name`
+  and `user.email` there, and run on Linux, macOS and Windows.
+- A project with checkpoints turned off behaves as today: `shell_diff` still gets its
+  two trees, and nothing is kept.
+- New text in `locales/en.arb` with its `"@key"`; replies of `arakun vcs` are English
+  with their `// l10n:` comment. `words_lint`: "checkpoint", "history", "authorship",
+  never "snapshot" or "operation log" in a string.
+- Each part: `tools/rustfmt.sh --check`, clippy with `-D warnings`
+  (`--no-default-features --features extras`), the tests named in the part, the four
+  interface lints and `arakun dev` screenshots in dark and light where it draws, and
+  `anti-slop` before the pull request.
+- One pull request per part, in one stack in this order. Parts 5, 8 and 10 start with
+  `design-ui` and wait for a yes on the mockup.
+
+## Part 1: Checkpoints
+
+`feat(vcs): keep the files of an environment at each turn`
+
+1. **`core/src/vcs/mod.rs`, `core/src/vcs/checkpoint.rs`** (new, test first).
+   `environment_of(dir) -> String` (the name under `.git/worktrees`, or `main`).
+   `Checkpoint { commit, tree, head, branch, big, n }`. `take(dir, Meta) ->
+   Option<Checkpoint>` writes the tree as `shell_diff::snapshot` does, then
+   `commit-tree -p <HEAD>` with the trailers and `update-ref
+   refs/arakun/checkpoints/<environment>/<n> <commit> ""`. It returns the newest one
+   instead when its tree and HEAD are the same. `list(dir)`, `newest(dir)`.
+2. **`core/src/agent/shell_diff.rs`**: `Snapshot` is built from a `Checkpoint`; its
+   own tree writing moves to `checkpoint.rs`. `changes` stays.
+3. **`core/src/agent/thread.rs`** (`turn_tree`, `diff_shell_changes`): take a
+   checkpoint with the session, the turn number and `turn-start` / `turn-end`. The
+   end one is taken after every turn, not only one that ran a shell command.
+4. **Keeping:** `checkpoint::prune(repo, now)` (14 days, 300 per environment, never a
+   named one or the newest), called from the app's and the server's daily
+   housekeeping. `git::remove_worktree` deletes the environment's refs.
+5. **Setting:** `vcs.checkpoints` per project, on at first (`core/src/settings.rs`);
+   off means `take` writes the tree only.
+6. **Tests:** untracked and deleted files are in the tree; an ignored file and one
+   over 1 MB are not, and the big one is listed; the index is untouched; an unchanged
+   checkout gives the same checkpoint; a repository with no commit; `git gc
+   --prune=now` from another worktree keeps a checkpoint; prune keeps named ones;
+   removing a worktree removes its refs.
+7. **Check:** `cargo test --locked --no-default-features -p arakun-core vcs
+   shell_diff`, `cargo test … --bin arakun thread`, and `tools/bench/bench.py perf`
+   for a turn's start and end on a 50,000-file checkout, table in the pull request.
+
+## Part 2: History
+
+`feat(vcs): record what happens to an environment's files and branches`
+
+1. **`core/src/vcs/history.rs`** (new, test first). `Entry { n, at, kind, session,
+   turn, agent, model, before, after, commits, files, shared, name }`, `State { head,
+   branch, checkpoint }`, `Kind`. `append(dir, entry)` is one `write` on a file
+   opened for append; `read(dir, limit)` reads from the end and skips a line it
+   cannot parse.
+2. **`record(dir, checkpoint, Meta)`**: compares with the last entry's `after`. A
+   turn's end makes `turn`; a moved HEAD or branch with no turn open makes `git`;
+   changed files alone make `edit`. `commits` is `rev-list <before.head>..<after.head>`
+   capped at 50.
+3. **Callers:** the turn's end in `thread.rs`; `src/git_watch.rs` when HEAD or a ref
+   changed and no turn is open in that environment (debounced with the Changes
+   list's refresh). Two open turns mark both entries `shared`.
+4. **`git::remove_worktree`** deletes the history file.
+5. **Tests:** a turn with a commit; a turn with `git reset --hard`; a rebase (the
+   branch's old tip is in `before`); a person's commit between turns; edits between
+   turns; two overlapping turns; a torn last line.
+6. **Check:** `cargo test --locked --no-default-features -p arakun-core vcs`.
+
+## Part 3: Restore, undo and `arakun vcs`
+
+`feat(vcs): take back anything an agent did with arakun vcs undo`
+
+1. **`core/src/vcs/restore.rs`** (new, test first). `plan(dir, target, paths) ->
+   RestorePlan { write, delete, skipped_big, conflicts }` and `apply`. `apply` takes a
+   `before-restore` checkpoint, runs `git restore --source=<checkpoint> --worktree`
+   for the written paths, deletes the rest, and appends a `restore` entry.
+   `undo(dir, n)`: the plan for `before.checkpoint`, the branch back by
+   compare-and-swap, `git reset`, an `undo` entry. Refused while a turn is open. An
+   older entry restores only files no later entry touched.
+2. **`core/src/git_call.rs`**: `Call::History`, `EntryDiff`, `Checkpoint`,
+   `RestorePlan`, `Restore`, `Undo`, with their replies.
+3. **`src/control.rs`**: `arakun vcs log | show | diff | checkpoint | restore | undo`,
+   `--json`, `--env`. The sandboxed socket's allow list (`control.rs:81`) gets the
+   reading ones, and the writing ones for the caller's own environment.
+4. **Docs:** `docs/features.md` "Version control"; the command table through
+   `ARAKUN_BLESS=1`; `GLOSSARY.md` and CONTRIBUTING.md's word table (Checkpoint,
+   History, Undo); the ADR.
+5. **Tests:** undo of a turn that edited, created and deleted files; undo of a turn
+   that committed; undo of a `git reset --hard` brings the commits back; undo of an
+   undo; the branch moved since (refused, names what moved it); a pushed branch (the
+   warning); an untracked file made after the checkpoint is deleted, an ignored one
+   is not; restore of two paths only.
+6. **Check:** `cargo test … -p arakun-core vcs git_call`, `cargo test … --bin arakun
+   control`.
+
+## Part 4: Rewind for every agent
+
+`feat(agent): rewind restores files for every agent`
+
+1. **`core/src/agent/native.rs`, `acp.rs`** (`can_rewind`, `begin_rewind`,
+   `confirm_rewind`): the files come from the start checkpoint of the turn at that
+   prompt (`RestorePlan`). The agent's own rewind is asked for the messages only; an
+   agent without one gets the new session it gets today, now with its files back.
+2. **`RewindPlan`** takes its file list from the plan, so shell changes are in it.
+   `core/src/server/daemon.rs` (`rewind_step`, `rewind_plan_message`) sends the same.
+3. **`locales/en.arb`:** the rewind card keeps its keys; one new line for files left
+   alone for their size.
+4. **Tests:** rewind in a session of an agent with no rewind of its own; a turn whose
+   only change was `sed -i`; a checkpoint already pruned (the card says the files
+   stay).
+5. **Check:** `cargo test … --bin arakun thread native acp`, `-p arakun-core daemon`.
+
+## Part 5: History in the Changes panel
+
+`feat(app): show an environment's history and undo from it`
+
+1. **`design-ui`:** the section, its rows, empty and loading states, the undo
+   confirmation, a shared entry. Mockup in `artifacts/`.
+2. **`src/shell/history.rs`** (new) and the Changes panel: rows from
+   `Call::History`, a row's diff from `Call::EntryDiff` in the diff view, actions
+   `history-undo` and `history-restore` through `run_action`.
+3. **Motion** with the rows, from `ui::motion`: enter, leave, the list's scroll.
+4. **Settings › Version control:** the checkpoints switch.
+5. **Check:** the interface lints, `tools/bench/bench.py perf --only transitions`,
+   screenshots dark and light, `design-review`.
+
+## Part 6: Authorship
+
+`feat(vcs): record which session wrote each line`
+
+1. **`core/src/vcs/note.rs`** (new, test first): read and write of the Git AI
+   Standard 3.0.0 note. `session_key(tool, id)`, `human_key(committer)`, ranges.
+   Round-trip tests on the examples in git-ai's specification.
+2. **`core/src/vcs/authorship.rs`**: `for_commit(dir, commit, history)` builds the
+   chain of checkpoints since the commit's parent (each with its session as author,
+   the commit's tree last) and reads `git blame --line-porcelain <parent>..<tip>` for
+   every file the commit changed. A `shared` stretch takes lines from the edit
+   tools' diffs kept with the entry. `write(dir, commit, note)` with `git notes
+   --ref=ai add`, skipped when a note is there or git-ai has the repository
+   (`.git/ai/` exists and `git-ai` is on the PATH).
+3. **Callers:** part 2's `record`, for each commit in `commits`.
+4. **`GIT_NOTES_REWRITE_REF=refs/notes/ai`** in `git::git` and in the environment of
+   agents and terminals (`core/src/agent/launch.rs`, `core/src/terminal`).
+5. **Rewritten commits:** a commit whose note's `base_commit_sha` is not its parent,
+   or a squash or cherry-pick with none: recompute from checkpoints, else match added
+   lines to the replaced commits' notes (`reflog`, `git patch-id`).
+6. **`arakun vcs blame <file>`, `arakun vcs stats [<range>]`**, `Call::Blame`,
+   `Call::Stats`.
+7. **Tests:** agent, person and second agent in one file; a commit of half the
+   changes; amend; rebase onto a base that moved the lines; squash of three commits;
+   cherry-pick; a commit with no checkpoints ("not recorded"); git-ai present.
+8. **Docs:** `docs/privacy.md` "Version control", `docs/features.md`, the glossary's
+   Authorship.
+9. **Check:** `cargo test … -p arakun-core vcs`; by hand, `git ai blame` on a
+   repository Arakun wrote notes in, with the output in the pull request.
+
+## Part 7: Sharing authorship
+
+`feat(vcs): share authorship with the repository when asked`
+
+1. **Setting** `vcs.share_authorship` per project, off. On: `git::push` adds
+   `refs/notes/ai`, `git::fetch` fetches it into `refs/notes/ai-remote/<remote>` and
+   merges with `git notes --ref=ai merge -s union`.
+2. **Pull request text:** a switch in the pull request form adds the stats line.
+3. **Tests:** push and fetch between two temp repositories; both sides wrote a note
+   for different commits; the setting off sends nothing.
+4. **Docs:** `docs/privacy.md`.
+
+## Part 8: Authorship in the file view and the diff
+
+`feat(app): show who wrote each line`
+
+1. **`design-ui`:** the column, the hover, a line not recorded, off by default or on.
+2. **The file view and the diff view:** a column from `Call::Blame`, asked for when
+   the column is shown; the agent's logo from `logos`, colors from `theme`.
+3. **Action** `toggle-authorship`, in the palette and the view's menu.
+4. **Check:** as part 5.
+
+## Part 9: The conflict forecast
+
+`feat(vcs): say which environments would conflict before a merge`
+
+1. **`core/src/vcs/forecast.rs`** (new, test first): `against(dir, a, b) ->
+   Forecast { files }` with `git merge-tree --write-tree --name-only -z`;
+   `supported()` from `git --version`. `pairs(environments)`: each with its base, the
+   environments of one swarm with each other, and any two whose changed file names
+   overlap.
+2. **A runner** in the shell (`src/shell/forecast.rs`): on a turn's end and a base's
+   move, at most once per environment per 30 seconds, on the background executor.
+3. **`arakun vcs conflicts`**, `Call::Conflicts`.
+4. **Tests:** two checkpoints with uncommitted edits to the same line; edits to
+   different files; a rename against an edit; git without `--write-tree`.
+
+## Part 10: Conflicts, sync and land in the window
+
+`feat(app): show conflicts between environments and sync or land from there`
+
+1. **`core/src/vcs/land.rs`** (test first): `sync(dir, base, how)` and `land(dir,
+   branches)` as the spec says: forecast, checkpoint, stash by tag where dirty, the
+   rebase or merge with `git_hooked`, one `sync` or `land` entry, the project check
+   after a clean landing. A conflict leaves the merge in the files and returns the
+   files and a prompt for the session.
+2. **`arakun vcs sync`, `arakun vcs land <environment>…`**, `Call::Sync`,
+   `Call::Land`.
+3. **`design-ui`, then the window:** the mark on an environment's row, the line in
+   the Swarm section, "behind its base" with Sync, and Land on a captain's workers.
+4. **The captain's note** (`core/src/agent/swarm.rs`) gains its two lines; the note
+   every agent gets about `arakun vcs undo` is added here too, both tuned with
+   `bench` agent runs.
+5. **Tests:** a clean sync and its undo; a sync with dirty files; a conflicting sync
+   (the files, the prompt, undo brings the branch back); landing three workers where
+   the second conflicts; another environment's branch on the same base does not move.
+
+## Part 11: Servers, cloud environments and the phone
+
+`feat(phone): show an environment's history and undo from the phone`
+
+1. **Server:** the daemon takes checkpoints for its turns (part 1 already runs there)
+   and answers the new `Call`s; a test per call over `ClientMsg::Git`.
+2. **Cloud:** `docs/cloud` says a turn's checkpoint and the disk's checkpoint apart.
+3. **Phone** (`mobile/`, with its AGENTS.md): a History list in the session's
+   Changes screen, Undo with its confirmation; the rebuilt `mobile/dist`.
+
+## After these parts
+
+- A checkpoint after each tool call for agents that report none of their edits.
+- The forecast against open pull requests of the repository, not only local
+  environments.
+- Authorship for commits made outside Arakun, from git-ai's own notes when fetched.
