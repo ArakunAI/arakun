@@ -2607,11 +2607,42 @@ impl ThreadView {
         if let Some(p) = plan
             && let Entry::Plan { entries: plan } = &*content[p]
         {
+            // Done and settled, the card is one line; with work left, or
+            // while the turn runs, what is left is the news and it stays open.
+            let key = base + p;
+            let folds = !live && plan_done(plan);
+            let open = !folds || self.open.contains(&key);
+            let head = plan_head(plan, folds.then_some(open)).id(("tasks", key));
+            let head = if folds {
+                crate::ui::labelled(head, gpui::Role::Button, t!("agent-view-tasks"))
+                    .aria_expanded(open)
+                    .cursor_pointer()
+                    .map(crate::ui::focusable)
+                    // action: none, opens this card in place.
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle_open(key, cx)))
+            } else {
+                head
+            };
+            let mut card = div()
+                .flex()
+                .flex_col()
+                .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
+                .bg(theme::raised())
+                .overflow_hidden()
+                .child(head);
+            if open || (folds && self.shutting(Fold::Row, key, cx)) {
+                let rows = plan_rows(plan);
+                card = card.child(if folds {
+                    self.unfold(Fold::Row, key, rows, cx)
+                } else {
+                    rows
+                });
+            }
             col = col.child(
                 div()
                     .px(crate::ui::sp(16.))
                     .py(crate::ui::sp(4.))
-                    .child(plan_card(plan)),
+                    .child(card),
             );
         }
 
@@ -3166,6 +3197,7 @@ impl ThreadView {
             .unwrap_or(active || asking);
         let steps: Vec<&Entry> = phase.steps.iter().map(|&i| &*content[i]).collect();
         let (glyph, summary) = phase_summary(&steps);
+        let failed = phase_failed(&steps);
         let group: SharedString = format!("phase-{key}").into();
         col = col.child(
             div()
@@ -3187,6 +3219,20 @@ impl ThreadView {
                         .group_hover(group.clone(), |s| s.text_color(theme::text_muted()))
                         .child(summary),
                 )
+                // Folded, a failure inside would go unseen.
+                .when(!open && failed > 0, |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(crate::ui::sp(4.))
+                            .ty(Type::Body)
+                            .text_color(theme::error())
+                            .child(icon("cancel01", 12.).text_color(theme::error()))
+                            .child(t!("agent-view-work-failed", count = failed)),
+                    )
+                })
                 .child(chevron(
                     ("phase-chevron", key),
                     open,
@@ -3470,6 +3516,18 @@ fn nested(content: &[Arc<Entry>], i: usize) -> bool {
 
 /// The icon of a phase's main kind of work and a line of what it did:
 /// "Edited 2 files · Ran a command".
+/// How many steps of a phase failed: a tool that reported it, or a command
+/// that ended with another code than 0.
+fn phase_failed(steps: &[&Entry]) -> usize {
+    steps
+        .iter()
+        .filter(|e| {
+            matches!(e, Entry::Tool(t)
+                if t.status == ToolStatus::Failed || t.exit_code.is_some_and(|c| c != 0))
+        })
+        .count()
+}
+
 fn phase_summary(steps: &[&Entry]) -> (&'static str, String) {
     let mut files: HashSet<String> = HashSet::new();
     let (mut edits, mut runs, mut reads, mut searches, mut agents, mut other, mut plans) =
@@ -4007,6 +4065,25 @@ fn prompt_runs(len: usize, code: &[Range<usize>]) -> Vec<TextRun> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_phase_counts_the_steps_that_failed() {
+        let tool = |status: &str, code: Option<i64>| {
+            let mut t: ToolCall = serde_json::from_value(serde_json::json!({
+                "id": "t", "title": "npm test", "kind": "execute", "status": status,
+            }))
+            .unwrap();
+            t.exit_code = code;
+            Entry::Tool(t)
+        };
+        let (ok, failed, exited) = (
+            tool("completed", Some(0)),
+            tool("failed", None),
+            tool("completed", Some(1)),
+        );
+        assert_eq!(phase_failed(&[&ok, &failed, &exited]), 2);
+        assert_eq!(phase_failed(&[&ok]), 0);
+    }
 
     #[test]
     fn code_in_a_prompt_is_marked_and_nothing_else_is_read() {

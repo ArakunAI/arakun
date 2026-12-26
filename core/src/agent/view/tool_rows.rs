@@ -963,7 +963,19 @@ pub(super) fn terminal_card(tool: &ToolCall, reveal: &Reveal) -> AnyElement {
                                 .text_color(theme::text_muted()),
                             &cmd,
                         ),
-                    ),
+                    )
+                    .child(markdown::copy_button_named(
+                        "terminal-copy-cmd",
+                        cmd.clone(),
+                        t!("agent-view-tool-rows-copy-command"),
+                    ))
+                    .when(!shown.is_empty(), |d| {
+                        d.child(markdown::copy_button_named(
+                            "terminal-copy-output",
+                            shown.clone(),
+                            t!("agent-view-tool-rows-copy-output"),
+                        ))
+                    }),
             )
         })
         .when(hidden > 0, |d| {

@@ -948,97 +948,121 @@ impl ThreadView {
     }
 }
 
-/// The agent's plan as a checklist, with how many entries are done.
-pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
+/// Whether every task of a plan is done: then a settled turn folds its card.
+pub(super) fn plan_done(entries: &[PlanEntry]) -> bool {
+    !entries.is_empty() && entries.iter().all(|e| e.status == PlanStatus::Completed)
+}
+
+/// The Tasks card's first line. `fold` is whether it is open, for a card
+/// that folds: it then says "5 of 5 done" and ends in a chevron.
+pub(super) fn plan_head(entries: &[PlanEntry], fold: Option<bool>) -> Div {
     let done = entries
         .iter()
         .filter(|e| e.status == PlanStatus::Completed)
         .count();
+    let count = match fold {
+        Some(_) => t!("agent-view-tasks-done", done = done, total = entries.len()).to_string(),
+        None => format!("{done}/{}", entries.len()),
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(8.))
+        .px(crate::ui::sp(8.))
+        .py(crate::ui::sp(8.))
+        .child(icon("list-end", 16.).text_color(theme::text_subtle()))
+        .child(
+            div()
+                .font_family(theme::FONT_MONO)
+                .ty(Type::Mono)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme::text_muted())
+                .child(t!("agent-view-tasks")),
+        )
+        .child(
+            div()
+                .px(crate::ui::sp(8.))
+                .py(crate::ui::sp(1.))
+                .rounded_full()
+                .bg(theme::fill_hover())
+                .font_family(theme::FONT_MONO)
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(count),
+        )
+        .child(div().flex_1())
+        .when_some(fold, |d, open| {
+            d.child(super::chevron(
+                "tasks-chevron",
+                open,
+                icon("arrow-right01", 12.).text_color(theme::text_faint()),
+            ))
+        })
+}
+
+/// The Tasks card whole and open, for where it never folds.
+pub(super) fn plan_card(entries: &[PlanEntry]) -> AnyElement {
     div()
         .flex()
         .flex_col()
         .rounded(crate::ui::rad(crate::ui::RADIUS_LG))
         .bg(theme::raised())
         .overflow_hidden()
-        .child(
+        .child(plan_head(entries, None))
+        .child(plan_rows(entries))
+        .into_any_element()
+}
+
+/// The tasks of a plan, a row each.
+pub(super) fn plan_rows(entries: &[PlanEntry]) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .py(crate::ui::sp(4.))
+        .children(entries.iter().map(|e| {
+            let (color, strike) = match e.status {
+                PlanStatus::Completed => (theme::mix(0.4), true),
+                PlanStatus::InProgress => (theme::mix(0.85), false),
+                PlanStatus::Pending | PlanStatus::Unknown => (theme::mix(0.6), false),
+            };
+            let state: AnyElement = match e.status {
+                PlanStatus::Completed => div()
+                    .size(px(16.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(Hsla::from(theme::success()).opacity(0.2))
+                    .child(icon("tick02", 10.).text_color(theme::success()))
+                    .into_any_element(),
+                PlanStatus::InProgress => icon("loading03", 16.)
+                    .text_color(theme::link())
+                    .into_any_element(),
+                PlanStatus::Pending | PlanStatus::Unknown => div()
+                    .size(px(16.))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(theme::mix(0.25))
+                    .into_any_element(),
+            };
             div()
                 .flex()
-                .items_center()
+                .items_start()
                 .gap(crate::ui::sp(8.))
                 .px(crate::ui::sp(8.))
-                .py(crate::ui::sp(8.))
-                .child(icon("list-end", 16.).text_color(theme::text_subtle()))
+                .py(crate::ui::sp(6.))
+                .child(div().flex_none().pt(crate::ui::sp(1.)).child(state))
                 .child(
                     div()
                         .flex_1()
-                        .font_family(theme::FONT_MONO)
-                        .ty(Type::Mono)
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text_muted())
-                        .child("Tasks"),
+                        .min_w_0()
+                        .ty(Type::Body)
+                        .line_height(px(18.))
+                        .text_color(color)
+                        .when(strike, |d| d.line_through())
+                        .child(e.content.clone()),
                 )
-                .child(
-                    div()
-                        .px(crate::ui::sp(8.))
-                        .py(crate::ui::sp(1.))
-                        .rounded_full()
-                        .bg(theme::fill_hover())
-                        .font_family(theme::FONT_MONO)
-                        .ty(Type::Caption)
-                        .text_color(theme::text_subtle())
-                        .child(format!("{done}/{}", entries.len())),
-                ),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .py(crate::ui::sp(4.))
-                .children(entries.iter().map(|e| {
-                    let (color, strike) = match e.status {
-                        PlanStatus::Completed => (theme::mix(0.4), true),
-                        PlanStatus::InProgress => (theme::mix(0.85), false),
-                        PlanStatus::Pending | PlanStatus::Unknown => (theme::mix(0.6), false),
-                    };
-                    let state: AnyElement = match e.status {
-                        PlanStatus::Completed => div()
-                            .size(px(16.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_full()
-                            .bg(Hsla::from(theme::success()).opacity(0.2))
-                            .child(icon("tick02", 10.).text_color(theme::success()))
-                            .into_any_element(),
-                        PlanStatus::InProgress => icon("loading03", 16.)
-                            .text_color(theme::link())
-                            .into_any_element(),
-                        PlanStatus::Pending | PlanStatus::Unknown => div()
-                            .size(px(16.))
-                            .rounded_full()
-                            .border_1()
-                            .border_color(theme::mix(0.25))
-                            .into_any_element(),
-                    };
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(crate::ui::sp(8.))
-                        .px(crate::ui::sp(8.))
-                        .py(crate::ui::sp(6.))
-                        .child(div().flex_none().pt(crate::ui::sp(1.)).child(state))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .ty(Type::Body)
-                                .line_height(px(18.))
-                                .text_color(color)
-                                .when(strike, |d| d.line_through())
-                                .child(e.content.clone()),
-                        )
-                })),
-        )
+        }))
         .into_any_element()
 }
 
