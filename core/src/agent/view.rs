@@ -837,17 +837,30 @@ impl ThreadView {
             .into_any_element()
     }
 
-    /// A prompt's text, with the search matches in it painted.
+    /// A prompt's text, its code in mono and the search matches painted.
     fn user_text_found(&self, ix: usize, shown: String) -> AnyElement {
-        let Some(find) = self.find_for(ix) else {
-            return shown.into_any_element();
+        let (shown, code) = prompt_text(&shown);
+        let styled = |text: SharedString| {
+            let styled = StyledText::new(text.clone());
+            if code.is_empty() {
+                styled
+            } else {
+                styled.with_runs(prompt_runs(text.len(), &code))
+            }
         };
-        let hits = search::find_all(&shown, find.query);
-        if hits.is_empty() {
-            return shown.into_any_element();
-        }
+        let find = self.find_for(ix);
+        let hits = find
+            .as_ref()
+            .map(|f| search::find_all(&shown, f.query))
+            .unwrap_or_default();
+        let (Some(find), false) = (find, hits.is_empty()) else {
+            if code.is_empty() {
+                return shown.into_any_element();
+            }
+            return styled(shown.into()).into_any_element();
+        };
         let text = SharedString::from(shown);
-        let styled = StyledText::new(text.clone());
+        let styled = styled(text.clone());
         let layout = styled.layout().clone();
         SelText::new(
             styled.into_any_element(),
@@ -2951,35 +2964,51 @@ impl ThreadView {
                             .gap(crate::ui::sp(4.))
                             .px(crate::ui::sp(4.))
                             .pt(crate::ui::sp(2.))
-                            .opacity(0.)
-                            .group_hover(group, |s| s.opacity(1.))
-                            .child(markdown::copy_button_sized(
-                                ("user-copy", ix),
-                                copy,
-                                20.,
-                                12.,
-                            ))
+                            .child(if markdown::is_asking(&copy) {
+                                // It asks whether to copy the secret too: always in view.
+                                markdown::copy_button_sized(("user-copy", ix), copy, 24., 14.)
+                            } else {
+                                let copied = markdown::was_copied(&copy);
+                                crate::ui::icon_button(
+                                    ("user-copy", ix),
+                                    if copied { "tick02" } else { "copy01" },
+                                    14.,
+                                    t!("agent-view-prompt-copy"),
+                                )
+                                .opacity(0.)
+                                .group_hover(group.clone(), |s| s.opacity(1.))
+                                .map(crate::ui::shown_on_focus)
+                                // action: none, copies this prompt's text.
+                                .on_click(move |_, window, cx| {
+                                    markdown::copy_or_ask(&copy, window, cx)
+                                })
+                                .into_any_element()
+                            })
                             .when(rewind, |d| {
                                 d.child(
-                                    div()
-                                        .id(("user-rewind", ix))
-                                        .size(px(20.))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .rounded(crate::ui::rad(4.))
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(theme::fill_selected()))
-                                        .child(icon("undo", 12.).text_color(theme::text_subtle()))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                    crate::ui::icon_button(
+                                        ("user-rewind", ix),
+                                        "undo",
+                                        14.,
+                                        t!("agent-view-prompt-rewind"),
+                                    )
+                                    .opacity(0.)
+                                    .group_hover(group.clone(), |s| s.opacity(1.))
+                                    .map(crate::ui::shown_on_focus)
+                                    // action: none, opens the rewind card of this prompt.
+                                    .on_click(cx.listener(
+                                        move |this, _, _, cx| {
                                             this.thread.update(cx, |t, cx| t.begin_rewind(ix, cx))
-                                        })),
+                                        },
+                                    )),
                                 )
                             })
                             .child(
                                 div()
                                     .ty(Type::Caption)
                                     .text_color(theme::text_faint())
+                                    .opacity(0.)
+                                    .group_hover(group, |s| s.opacity(1.))
                                     .child(fmt_clock(at)),
                             ),
                     ),
@@ -3892,15 +3921,121 @@ fn folded_prompt(text: &str, expanded: bool) -> Option<String> {
     }
     let mut cut: String = text.lines().take(6).collect::<Vec<_>>().join("\n");
     if let Some((i, _)) = cut.char_indices().nth(560) {
-        cut.truncate(i);
+        // Long lines: stop at the last space before the limit, not in a word.
+        let end = cut[..i].rfind(char::is_whitespace).unwrap_or(i);
+        cut.truncate(end);
     }
+    cut.truncate(cut.trim_end().len());
     cut.push('…');
     Some(cut)
+}
+
+/// A prompt as it is drawn: what was typed, without the backticks and the
+/// fence lines, and where the code between them sits. Nothing else is read as
+/// Markdown, so `*args` and `# no heading` stay as typed.
+pub(super) fn prompt_text(typed: &str) -> (String, Vec<Range<usize>>) {
+    if !typed.contains('`') {
+        return (typed.to_string(), Vec::new());
+    }
+    let (mut out, mut code) = (String::with_capacity(typed.len()), Vec::new());
+    let mut fence: Option<usize> = None;
+    for line in typed.split('\n') {
+        if line.trim_start().starts_with("```") {
+            match fence.take() {
+                Some(start) => code.push(start..out.len().max(start)),
+                None => fence = Some(out.len()),
+            }
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        if fence.is_some() {
+            out.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        while let Some(open) = rest.find('`') {
+            let after = &rest[open + 1..];
+            // A lone backtick, or two with nothing between, is not code.
+            let Some(close) = after.find('`').filter(|&c| c > 0) else {
+                break;
+            };
+            out.push_str(&rest[..open]);
+            code.push(out.len()..out.len() + close);
+            out.push_str(&after[..close]);
+            rest = &after[close + 1..];
+        }
+        out.push_str(rest);
+    }
+    // A fence still open, as in a folded prompt: code to the end.
+    if let Some(start) = fence {
+        code.push(start..out.len());
+    }
+    code.retain(|r| !r.is_empty());
+    (out, code)
+}
+
+/// The text runs of a prompt of `len` bytes: mono over `code`, sans elsewhere.
+fn prompt_runs(len: usize, code: &[Range<usize>]) -> Vec<TextRun> {
+    let run = |len: usize, mono: bool| TextRun {
+        len,
+        font: if mono {
+            gpui::font(theme::FONT_MONO)
+        } else {
+            theme::sans()
+        },
+        color: theme::content(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let (mut runs, mut at) = (Vec::new(), 0);
+    for r in code {
+        if r.start > at {
+            runs.push(run(r.start - at, false));
+        }
+        runs.push(run(r.len(), true));
+        at = r.end;
+    }
+    if len > at {
+        runs.push(run(len - at, false));
+    }
+    runs
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_in_a_prompt_is_marked_and_nothing_else_is_read() {
+        let (text, code) = prompt_text("run `npm test` with *args\n# no heading");
+        assert_eq!(text, "run npm test with *args\n# no heading");
+        assert_eq!(&text[code[0].clone()], "npm test");
+        assert_eq!(code.len(), 1);
+        // The fence's own lines are not drawn.
+        let (text, code) = prompt_text("see:\n```ts\nlet a = 1;\nlet b = 2;\n```\nok?");
+        assert_eq!(text, "see:\nlet a = 1;\nlet b = 2;\nok?");
+        assert_eq!(&text[code[0].clone()], "\nlet a = 1;\nlet b = 2;");
+        // A lone backtick stays; a fence cut by the fold is code to the end.
+        assert_eq!(prompt_text("it`s fine"), ("it`s fine".to_string(), vec![]));
+        let (text, code) = prompt_text("x\n```\nTypeError: y");
+        assert_eq!(&text[code[0].clone()], "\nTypeError: y");
+        // The runs cover the text, whatever the ranges.
+        let runs = prompt_runs(text.len(), &code);
+        assert_eq!(runs.iter().map(|r| r.len).sum::<usize>(), text.len());
+    }
+
+    #[test]
+    fn a_long_prompt_folds_at_a_line_and_never_inside_a_word() {
+        let lines: Vec<String> = (1..=12).map(|n| format!("line {n}")).collect();
+        let folded = folded_prompt(&lines.join("\n"), false).unwrap();
+        assert_eq!(folded, "line 1\nline 2\nline 3\nline 4\nline 5\nline 6…");
+        let folded = folded_prompt(&"word ".repeat(200), false).unwrap();
+        assert!(folded.ends_with("word…"), "{folded}");
+        assert_eq!(folded_prompt("short", false), None);
+    }
 
     #[test]
     fn shift_page_keys_step_through_the_prompts() {

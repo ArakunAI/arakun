@@ -1004,7 +1004,7 @@ thread_local! {
 const ASK_FOR: Duration = Duration::from_secs(4);
 
 /// Whether the copy button for `text` is asking to copy a secret right now.
-fn is_asking(text: &str) -> bool {
+pub(crate) fn is_asking(text: &str) -> bool {
     ASKED.with(|a| {
         let mut a = a.borrow_mut();
         a.retain(|_, at| at.elapsed() < ASK_FOR);
@@ -1014,7 +1014,7 @@ fn is_asking(text: &str) -> bool {
 
 /// A copy button's click: copies `text`, but when it holds a secret the chat
 /// hides, the first click only asks and a second one copies.
-fn copy_or_ask(text: &str, window: &mut Window, cx: &mut App) {
+pub(crate) fn copy_or_ask(text: &str, window: &mut Window, cx: &mut App) {
     if !is_asking(text) && crate::redact::hides_in_chat(text) {
         ASKED.with(|a| a.borrow_mut().insert(hash_of(text), Instant::now()));
         window.refresh();
