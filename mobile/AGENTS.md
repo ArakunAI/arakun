@@ -50,7 +50,9 @@ which the desktop app embeds and the Worker in `cloud/` serves
   opens a sealed update while it draws, when iOS keeps the Keychain from it. Its keys
   are a pair of their own in the App Group (`modules/push/ios/Shared/LiveUpdate.swift`);
   the notices' keys never go there. The widget target gets the push module's Swift
-  copied in too (`targets/share.js`). What an update says is in `test/live`:
+  copied in too (`targets/share.js`), and the logo from `assets/brand` as small vectors
+  (`targets/images.js`): iOS may not start an activity whose image is larger than its
+  place. What an update says is in `test/live`:
   `core/src/phone/live.rs` writes it, and `src/live/live.ts` only the first one.
 - **The watch apps** draw only what `src/watch/format.ts` writes, and send only the
   commands it reads ([the spec](../docs/superpowers/specs/2026-12-16-watch-apps-design.md),
