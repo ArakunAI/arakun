@@ -15,7 +15,7 @@ import { LinkContext, useLink } from "../lib/link";
 import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { agentName } from "../lib/places";
-import { asksLine, inboxGroups, matches } from "../lib/sessions";
+import { asksLine, inboxGroups, shown } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState, type PressState } from "../ui";
@@ -141,7 +141,8 @@ function lineOf(s: InboxSession): string {
   if (s.status === "needs_input") return asksLine(s) || place;
   if (s.status === "error") return ["Failed", agent, place].filter(Boolean).join(" · ");
   if (s.status === "working") return [agent, place].filter(Boolean).join(" · ");
-  return [agoText(s.updated ?? 0), place].filter(Boolean).join(" · ");
+  // Only a search lists an archived session.
+  return [s.settled ? "Archived" : "", agoText(s.updated ?? 0), place].filter(Boolean).join(" · ");
 }
 
 function Session({ s, on, muted, onOpen }: { s: InboxSession; on: boolean; muted: boolean; onOpen: (id: string) => void }) {
@@ -210,7 +211,7 @@ export function Sidebar() {
   const openId = open ? decodeURIComponent(open) : "";
 
   const { sections, older } = useMemo(() => {
-    const { needs, working, recent, older } = inboxGroups(searching ? inbox.filter((s) => matches(s, query)) : inbox);
+    const { needs, working, recent, older } = inboxGroups(shown(inbox, query));
     return {
       // What a search finds always shows, however old.
       sections: [

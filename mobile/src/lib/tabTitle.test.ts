@@ -14,6 +14,10 @@ describe("the browser tab's title", () => {
     expect(tabTitle([inbox[2]], "/s/c")).toBe("Ship it");
   });
 
+  it("does not count an archived session", () => {
+    expect(tabTitle([...inbox, { id: "d", status: "error", settled: true }] as InboxSession[], "/")).toBe("(2) Arakun");
+  });
+
   it("is the app's with no session open, or one without a title", () => {
     expect(tabTitle(inbox, "/settings")).toBe("(2) Arakun");
     expect(tabTitle(inbox, "/s/b")).toBe("(2) Arakun");

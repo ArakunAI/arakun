@@ -183,7 +183,9 @@ The phone page, iOS and Android all use one model:
 - **One list.** The home screen is the list of sessions on the computer: Needs you
   first, then the rest by project, with search above it. A row ends with the branch
   the session runs on and shows the lines it added and removed. On iOS and Android,
-  pulling the list down asks the computer for it again.
+  pulling the list down asks the computer for it again. A session archived on the
+  computer is left out, here and on the watch and the widgets: a button at the end of
+  the list shows the archived ones, and a search finds them.
 - **New session** is a floating + button at the bottom right, within reach of the
   thumb. It is turned off while no computer is connected.
 - **The computer's name** is the title. With an account and more than one computer,

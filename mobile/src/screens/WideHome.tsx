@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useContext, useEffect, useState } from "react";
 
 import { LinkContext, useLink } from "../lib/link";
-import { needsYou } from "../lib/sessions";
+import { listed, needsYou } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { NewSession } from "./NewSession";
 import { Reaching, useHeard } from "./SessionList";
@@ -24,7 +24,7 @@ export function WideHome() {
   const router = useRouter();
   const link = useContext(LinkContext);
   const heard = useHeard();
-  const first = useLink((s) => s.inbox.find(needsYou)?.id);
+  const first = useLink((s) => listed(s.inbox).find(needsYou)?.id);
   // Settled by the first list: a session that asks later must not take the
   // screen from a message half written.
   const [stay, setStay] = useState(arrived);

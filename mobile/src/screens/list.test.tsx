@@ -94,6 +94,29 @@ describe("the list", () => {
     expect(screen.getAllByRole("button").map((b) => b.props.accessibilityLabel)).toEqual(["Account", "New session"]);
   });
 
+  it("leaves archived sessions out until asked, and lets a search find them", async () => {
+    const old = [row("c", "needs_input"), row("f", "idle", { settled: true }), row("g", "error", { settled: true, pr: "https://github.com/a/b/pull/7" })] as LinkState["inbox"];
+    await show(heldLink({ inbox: old, host: "mbp" }));
+    expect(screen.queryByTestId("row-f")).toBeNull();
+    // An archived session that failed is not waiting on anyone.
+    expect(screen.getByRole("header", { name: "Needs you · 1" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Show 2 archived" }));
+    expect(groups().at(-1)).toEqual(["Archived", "t-f", "t-g"]);
+    expect(rowOf("f").props.accessibilityLabel).toContain("Archived · 2m ago");
+    await fireEvent.press(screen.getByRole("button", { name: "Hide archived" }));
+    expect(screen.queryByTestId("row-f")).toBeNull();
+    // A search looks through them too, by the pull request as well.
+    await fireEvent.changeText(screen.getByLabelText("Search sessions"), "pull/7");
+    expect(screen.getByTestId("row-g")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /archived/ })).toBeNull();
+  });
+
+  it("says so when every session is archived", async () => {
+    await show(heldLink({ inbox: [row("f", "idle", { settled: true })] as LinkState["inbox"], host: "mbp" }));
+    expect(screen.getByRole("header", { name: "No open sessions" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 1 archived" })).toBeTruthy();
+  });
+
   it("says there are no sessions yet, and how to start one", async () => {
     await show(heldLink({ inbox: [], host: "mbp" }));
     expect(screen.getByText("No sessions yet")).toBeTruthy();

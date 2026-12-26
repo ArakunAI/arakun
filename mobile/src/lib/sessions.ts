@@ -10,6 +10,16 @@ export function needsYou(s: Pick<InboxSession, "status">): boolean {
   return s.status === "needs_input" || s.status === "error";
 }
 
+/** The sessions the lists show: the ones not archived on the computer. */
+export function listed(inbox: InboxSession[]): InboxSession[] {
+  return inbox.some((s) => s.settled) ? inbox.filter((s) => !s.settled) : inbox;
+}
+
+/** What a list shows for `query`: the open sessions, or every match, archived ones too. */
+export function shown(inbox: InboxSession[], query = ""): InboxSession[] {
+  return query.trim() ? inbox.filter((s) => matches(s, query)) : listed(inbox);
+}
+
 // How far back the finished sessions of the inbox reach, in seconds.
 const RECENT = 24 * 3600;
 
@@ -45,19 +55,20 @@ export function projects(rows: InboxSession[]): string[] {
   return seen;
 }
 
-/** Whether `s` matches what is typed in the search: its title, project, environment or agent. */
+/** Whether `s` matches what is typed in the search: its title, project, environment, agent or pull request. */
 export function matches(s: InboxSession, query: string): boolean {
   const q = query.trim().toLowerCase();
-  return !q || [s.title, s.project, s.env, s.agent].some((x) => String(x || "").toLowerCase().includes(q));
+  return !q || [s.title, s.project, s.env, s.agent, s.pr].some((x) => String(x || "").toLowerCase().includes(q));
 }
 
 /**
  * The list as the home screen shows it: what needs you first (a failed run
  * too), then the rest under their project, the freshest project first. Only
- * the sessions that match `query`.
+ * the sessions that match `query`; without one, the archived sessions are
+ * apart, in `archived`.
  */
 export function listGroups(inbox: InboxSession[], query = "") {
-  const found = inbox.filter((s) => matches(s, query));
+  const found = shown(inbox, query);
   const rest = found.filter((s) => !needsYou(s));
   return {
     needs: found.filter(needsYou),
@@ -65,6 +76,7 @@ export function listGroups(inbox: InboxSession[], query = "") {
     // A session the computer names no project for still shows, at the end.
     loose: rest.filter((s) => s.project === undefined),
     found: found.length,
+    archived: query.trim() ? [] : inbox.filter((s) => s.settled),
   };
 }
 
