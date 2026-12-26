@@ -64,7 +64,7 @@ export function heldLink(over: Partial<LinkState> = {}): HeldLink {
 export function demoLink(): HeldLink {
   const now = Math.floor(Date.now() / 1000);
   const inbox: InboxSession[] = [
-    { id: "a", title: "Fix the relay reconnect", agent: "claude", status: "needs_input", project: "arakun", env: "env/brave-otter", updated: now - 60, asks: { kind: "permission", text: "cargo test --locked relay", call: "p1" } },
+    { id: "a", title: "Fix the relay reconnect", agent: "claude", status: "needs_input", project: "arakun", env: "env/brave-otter", updated: now - 60, added: 38, removed: 9, asks: { kind: "permission", text: "cargo test --locked relay", call: "p1" } },
     { id: "b", title: "Pairing code expiry", agent: "codex", status: "error", project: "arakun", env: "feat/pair-expiry", updated: now - 240 },
     { id: "c", title: "Phone tab empty state", agent: "claude", status: "working", project: "arakun", env: "env/quiet-heron", updated: now - 5, added: 24, removed: 6 },
     { id: "d", title: "Deploy the relay worker", agent: "droid", status: "working", project: "relay", env: "main", updated: now - 20 },
@@ -85,8 +85,10 @@ export function demoLink(): HeldLink {
     if (m.type === "open" && s) {
       const asks = link.getState().inbox.find((r) => r.id === s.id)?.asks;
       const permission = asks?.call ? { tool_call_id: asks.call, title: asks.text, options: DEMO_OPTIONS } : null;
-      link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN, permission } });
+      link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN, permission, changes: { files: 3, added: 38, removed: 9 } } });
     }
+    if (m.type === "changes") link.set({ changes: DEMO_CHANGES });
+    if (m.type === "diff") link.set({ diffs: { ...link.getState().diffs, [`${m.entry}:${m.index}`]: DEMO_DIFF } as unknown as LinkState["diffs"] });
     // An answer is taken at once: the session goes on working.
     if (m.type === "permission") {
       const inbox = link.getState().inbox.map((r): InboxSession => (r.id === m.session ? { ...r, status: "working", asks: undefined } : r));
@@ -103,6 +105,35 @@ const DEMO_OPTIONS = [
   { id: "always", name: "Always allow", kind: "allow_always" },
   { id: "deny", name: "Deny", kind: "reject_once" },
 ];
+
+const DEMO_CHANGES = [
+  {
+    text: "The relay drops the phone after a laptop sleeps. Find out why.",
+    files: [
+      { name: "socket.rs", path: "relay/src/socket.rs", diffs: [[2, 0]], added: 27, removed: 4 },
+      { name: "ping.rs", path: "relay/src/ping.rs", diffs: [[2, 1]], added: 9, removed: 2 },
+      { name: "relay.toml", path: "relay/relay.toml", diffs: [[2, 2]], added: 2, removed: 3 },
+    ],
+  },
+];
+
+const DEMO_DIFF = {
+  path: "relay/src/socket.rs",
+  added: 6,
+  removed: 1,
+  lines: [
+    "@@ -41,5 +41,10 @@",
+    [" ", 41, "async fn pump(mut ws: Socket) {"],
+    ["-", 42, "    while let Some(m) = ws.next().await {"],
+    ["+", 42, "    let mut tick = interval(PING_EVERY);"],
+    ["+", 43, "    let mut heard = Instant::now();"],
+    ["+", 44, "    loop {"],
+    ["+", 45, "        if heard.elapsed() > LIMIT {"],
+    ["+", 46, "            return ws.close().await;"],
+    ["+", 47, "        }"],
+    [" ", 48, "        handle(m);"],
+  ],
+};
 
 const DEMO_TURN: Entry[] = [
   { type: "user", text: "The relay drops the phone after a laptop sleeps. Find out why.", elapsed_ms: 94_000 },

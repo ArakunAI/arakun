@@ -1,7 +1,7 @@
 // One line of the transcript, as the phone page's Entry.tsx draws it: a
 // prompt of yours, the agent's words, a tool call or thought, a plan, a notice.
 
-import { createContext, memo, useContext, type ReactNode } from "react";
+import { createContext, memo, useContext, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { clock, fmtElapsed } from "../../lib/format";
@@ -79,8 +79,17 @@ export function Counts({ added, removed }: { added?: number; removed?: number })
 
 const filesWord = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
 
+export interface ChangesChipProps {
+  edits: Edits;
+  label: string;
+  /** In the header of a wide window: a button's size, lit while the changes are open next to the session. */
+  bar?: boolean;
+  open?: boolean;
+  ref?: Ref<ComponentRef<typeof View>>;
+}
+
 /** "3 files +12 −4": a button to the changes when the screen can open them, else words. */
-export function ChangesChip({ edits, label }: { edits: Edits; label: string }) {
+export function ChangesChip({ edits, label, bar, open: isOpen, ref }: ChangesChipProps) {
   const theme = useTheme();
   const h = useContext(EntryContext);
   const inner = (
@@ -96,7 +105,28 @@ export function ChangesChip({ edits, label }: { edits: Edits; label: string }) {
   if (!h.onChanges) return <View style={style}>{inner}</View>;
   const open = h.onChanges;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label.endsWith(" changed") ? label : `${label} changed`} onPress={open} hitSlop={theme.space.md} style={style}>
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityLabel={label.endsWith(" changed") ? label : `${label} changed`}
+      accessibilityState={isOpen === undefined ? undefined : { expanded: isOpen }}
+      onPress={open}
+      hitSlop={bar ? (theme.size.touch - theme.size.toolbar) / 2 : theme.space.md}
+      style={[
+        style,
+        bar && [
+          styles.bar,
+          {
+            gap: theme.space.sm,
+            minHeight: theme.size.toolbar,
+            paddingHorizontal: theme.space.lg,
+            borderRadius: theme.radius.md,
+            borderColor: theme.color.border,
+            backgroundColor: isOpen ? theme.color.fillSelected : theme.color.raised,
+          },
+        ],
+      ]}
+    >
       {inner}
     </Pressable>
   );
@@ -432,6 +462,7 @@ export const EntryRow = memo(
 );
 
 const styles = StyleSheet.create({
+  bar: { borderWidth: StyleSheet.hairlineWidth },
   line: { flexDirection: "row", alignItems: "center" },
   top: { flexDirection: "row", alignItems: "flex-start" },
   wrap: { flexDirection: "row", flexWrap: "wrap" },

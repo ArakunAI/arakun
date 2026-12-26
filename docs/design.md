@@ -195,6 +195,8 @@ sidebar, with the screen next to it:
   and Done. The list shows in one place only, never in the pane as well.
 - **With no session open**, the pane is a new session's message box. On the way in, the
   first session that needs you opens instead.
+- **The changes** of a session open next to it from 1280 points, and stay open from one
+  session to the next; a narrower window has them in a sheet.
 - **No Back** on a screen the sidebar leads to. What a screen shows is at most 760 points
   wide, and a button is as wide as its words.
 
