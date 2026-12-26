@@ -8,7 +8,7 @@ import { View } from "react-native";
 
 import { fmtElapsed, type SessionStatus } from "../../lib/format";
 import type { Entry, Subagent, SubagentTranscript } from "../../lib/model";
-import { useTheme } from "../../theme";
+import { tokens, useTheme } from "../../theme";
 import { Card, Icon, Text } from "../../ui";
 
 /** What a subagent card needs from the screen. */
@@ -22,11 +22,21 @@ export interface SubagentHandlers {
 
 export const SubagentContext = createContext<SubagentHandlers | null>(null);
 
-const LABELS: Record<string, string> = { running: "Running", completed: "Done", failed: "Failed", cancelled: "Stopped" };
+const LABELS: Record<string, string> = { running: "Working", completed: "Done", failed: "Failed", cancelled: "Stopped" };
 
-/** "Running", "Done", "Failed", "Stopped", as the desktop says it. */
+/** "Working", "Done", "Failed", "Stopped", as sessions say it. */
 export function stateLabel(state: string): string {
   return LABELS[state] ?? state;
+}
+
+/** What a running subagent waits on you for, or "" when it works. */
+export function asksFor(a: Subagent): string {
+  return a.state === "running" && typeof a.asks === "string" ? a.asks.trim() : "";
+}
+
+/** "Needs you" while it waits for an answer, else its state. */
+export function standingLabel(a: Subagent): string {
+  return asksFor(a) ? "Needs you" : stateLabel(a.state);
 }
 
 /** How long it ran, or has run so far: "28s", "4m 12s". */
@@ -84,21 +94,24 @@ export function SubagentCard({ a, onSubagent }: { a: Subagent; onSubagent?: (id:
   useTicking(running);
   const step = h ? latestStep(a, h.entries, h.open) : "";
   const name = a.name || "Subagent";
-  const state = [stateLabel(a.state), ranFor(a)].filter(Boolean).join(" · ");
+  const asks = asksFor(a);
+  const state = [standingLabel(a), ranFor(a)].filter(Boolean).join(" · ");
+  // While it waits, what it asks is the line to read, not what it was told.
+  const line = asks || a.task;
   const body = (
     <View style={{ gap: theme.space.xs }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: theme.space.md }}>
         <Text variant="bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
           {name}
         </Text>
-        <Text variant="caption" tone={a.state === "failed" ? "error" : running ? "link" : "textSubtle"}>
+        <Text variant="caption" tone={a.state === "failed" ? "error" : asks ? tokens.status.needsYou : running ? "link" : "textSubtle"}>
           {state}
         </Text>
         {onSubagent ? <Icon name="arrow-right01" size={14} tone="textFaint" /> : null}
       </View>
-      {a.task ? (
+      {line ? (
         <Text variant="callout" tone="textMuted" numberOfLines={2}>
-          {a.task}
+          {line}
         </Text>
       ) : null}
       {step ? (
@@ -110,7 +123,7 @@ export function SubagentCard({ a, onSubagent }: { a: Subagent; onSubagent?: (id:
   );
   if (!onSubagent) return <Card>{body}</Card>;
   return (
-    <Card onPress={() => onSubagent(a.id)} label={`${name}, ${stateLabel(a.state)}. Open its transcript`}>
+    <Card onPress={() => onSubagent(a.id)} label={`${name}, ${asks ? `Needs you: ${asks}` : stateLabel(a.state)}. Open its transcript`}>
       {body}
     </Card>
   );
