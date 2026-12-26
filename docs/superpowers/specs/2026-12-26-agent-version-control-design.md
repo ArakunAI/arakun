@@ -135,7 +135,9 @@ the objects.
 ### History
 
 One file per environment, `<git common dir>/arakun/history/<environment>.jsonl`. One
-line per entry, written with a single append:
+line per entry, written with a single append under a lock file, since the window and
+an `arakun vcs` in an agent's shell both write it. Which turns are open is kept beside
+it, one file per turn in `arakun/turns/<environment>/`, so every process knows:
 
 ```json
 {"n": 41, "at": 1798300000, "kind": "turn", "session": "…", "turn": 7,
@@ -181,7 +183,10 @@ the other session.
   it, so undoing it brings everything back.
 - **A branch that was pushed:** undo moves the local branch and says that the remote
   still has the commits. It never pushes.
-- **A turn that is open:** refused; stop the turn first.
+- **A turn that is open:** refused for a person and for any other session; stop the
+  turn first. The agent of that turn may undo: with no entry named it goes back to
+  where its turn started, files and branch, and writes no entry, since the turn's own
+  entry will say what it changed in the end.
 
 **Rewind** uses it. Going back to before a prompt restores that turn's start
 checkpoint for every agent, and the agent's own rewind is asked only for the
@@ -284,7 +289,8 @@ an environment other than the folder it runs in.
 | `arakun vcs show <n>` | One entry: its files, commits, session |
 | `arakun vcs diff <n> [<m>]` | What an entry changed, or what changed between two |
 | `arakun vcs checkpoint <name>` | A named checkpoint, now |
-| `arakun vcs restore <n> [<path>…]` | Files back as they were after entry `n` |
+| `arakun vcs checkpoints` | The checkpoints kept |
+| `arakun vcs restore <n> [<path>…]` | Files back as they were after entry `n`; `--checkpoint <n>` for a checkpoint |
 | `arakun vcs undo [<n>]` | The newest entry, or entry `n`, taken back |
 | `arakun vcs blame <file>` | Who wrote each line |
 | `arakun vcs stats [<range>]` | Lines by agent, model and person |
@@ -292,9 +298,9 @@ an environment other than the folder it runs in.
 | `arakun vcs sync` | Onto the base |
 | `arakun vcs land <environment>…` | Their branches into this one |
 
-A sandboxed agent's socket allows the reading commands, and `checkpoint`, `restore`
-and `undo` for its own environment. `sync` and `land` wait for the sandboxed captain
-work in the Swarm plan (its part 8).
+The commands run git in the folder they are called from and need no window, so a
+sandboxed agent runs them as it runs `git`. `sync` and `land` wait for the sandboxed
+captain work in the Swarm plan (its part 8).
 
 Agents are told in one short note, with the first prompt: Arakun keeps checkpoints,
 `arakun vcs undo` takes back a mistake, so there is no need for `git stash` or a WIP
@@ -354,8 +360,7 @@ is. The phone shows the history and offers Undo, in a later part.
   checkout of 50,000 files before part 1 merges; the budget is what the two trees
   cost today plus one `commit-tree` and one `update-ref`.
 - **Other environments:** refs and files carry the environment's name, and Arakun
-  moves no ref it did not read first. One process writes an environment's history
-  file: the window, or the server that owns the folder.
+  moves no ref it did not read first.
 
 ## Decided against
 

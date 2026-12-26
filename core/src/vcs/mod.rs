@@ -5,4 +5,6 @@
 //! Decision record: `docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md`.
 
 pub mod checkpoint;
+pub mod cli;
 pub mod history;
+pub mod restore;

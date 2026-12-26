@@ -306,6 +306,9 @@ Usage:
   arakun seat rm <name>        forget a seat
   arakun mem …                 memory agents keep across sessions: save, search,
                                get, context, list, forget (arakun mem help)
+  arakun vcs …                 the history of an environment's files and
+                               branches: log, show, diff, checkpoint, restore,
+                               undo (arakun vcs help)
   arakun artifact …            artifacts (HTML pages in artifacts/): list,
                                check, url, export, share, shares, unshare, docs,
                                example (arakun artifact help)
