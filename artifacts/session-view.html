@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The session view on desktop</title>
+<meta name="description" content="Mockups of the desktop session view: today beside the proposal, for the permission card, what waits below, prompts and a settled turn.">
+<style>
+  :root { --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414; color-scheme: dark; }
+  body.light { --ground: #f3f3f1; --ink: #121212; --mute: #5c5c5c; --line: #dedede; --panel: #ffffff; color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 15px/1.5 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1240px; margin: 0 auto; }
+  .eyebrow { font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  h1 { margin: 10px 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; letter-spacing: -.02em; }
+  h2 { margin: 56px 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  p.lead { margin: 0 0 8px; color: var(--mute); max-width: 72ch; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+  .mode { display: inline-flex; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+  .mode button { font: inherit; font-size: 13px; padding: 4px 12px; border: 0; border-radius: 7px; background: none; color: var(--mute); cursor: pointer; }
+  .mode button[aria-pressed=true] { background: var(--line); color: var(--ink); }
+  .mode button:focus-visible { outline: 2px solid #ffb547; outline-offset: 2px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; align-items: start; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; align-items: start; }
+  @media (max-width: 900px) { .pair, .trio { grid-template-columns: 1fr; } }
+  figure { margin: 0; min-width: 0; }
+  figcaption { margin-top: 10px; font-size: 13px; line-height: 1.45; color: var(--mute); }
+  figcaption b { display: block; color: var(--ink); font-weight: 600; }
+  .tag { display: inline-block; margin-bottom: 8px; font: 500 11px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tag.new { color: #ffb547; }
+  body.light .tag.new { color: #995c00; }
+  table.t { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  table.t th, table.t td { text-align: left; vertical-align: top; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); }
+  table.t th { font-weight: 500; color: var(--mute); font-size: 12px; }
+  table.t td:first-child { white-space: nowrap; font-weight: 500; }
+  kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); font: 11.5px/1 "Geist Mono", ui-monospace, monospace; color: var(--ink); }
+
+  /* A slice of the session view. Colors are design/tokens.json, dark then light. */
+  .app {
+    --i: 235,235,235; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --dialog: #1f1f1f; --on: #0b0b0b;
+    --text: rgb(var(--i)); --muted: rgba(var(--i),.8); --subtle: rgba(var(--i),.6); --faint: rgba(var(--i),.42);
+    --b0: rgba(var(--i),.08); --b1: rgba(var(--i),.13); --b2: rgba(var(--i),.2);
+    --hover: rgba(var(--i),.07); --sel: rgba(var(--i),.12);
+    --accent: #ffb547; --working: #86a6f2; --ok: #3fb950; --err: #f0705f; --add: #3fb950; --del: #f47067; --claude: #d97757; --shadow: rgba(0,0,0,.45);
+    position: relative; background: var(--sheet); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 18px; font: 14px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; overflow: hidden;
+  }
+  body.light .app {
+    --i: 18,18,18; --sheet: #ffffff; --raised: #f6f6f5; --sunk: #f1f1f0; --dialog: #ffffff; --on: #ffffff;
+    --muted: rgba(var(--i),.96); --subtle: rgba(var(--i),.72); --faint: rgba(var(--i),.5);
+    --accent: #d47f00; --working: #3b5fc0; --ok: #1a7f37; --err: #cf222e; --add: #1a7f37; --del: #cf222e; --shadow: rgba(0,0,0,.14);
+  }
+  .app.narrow { max-width: 380px; }
+  svg.ic { width: 14px; height: 14px; flex: none; }
+  svg.s { width: 12px; height: 12px; }
+  .mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12.5px; }
+  .line { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--subtle); min-width: 0; }
+  .line .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .line .sp { flex: 1; }
+  .rail { margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--b1); }
+  .rail .line { min-height: 26px; }
+  .verb { color: var(--subtle); }
+  .tgt { color: var(--muted); }
+  .file { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 6px; background: var(--hover); color: var(--muted); }
+  .add { color: var(--add); font-size: 12px; font-weight: 600; } .del { color: var(--del); font-size: 12px; font-weight: 600; }
+  .dot { width: 9px; height: 9px; border-radius: 3px; background: var(--claude); flex: none; }
+  .beacon { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; margin: 0 3px; }
+  .reply { padding: 8px 0 4px; color: var(--text); }
+  .reply code, .bubble code { font: 12.5px "Geist Mono", ui-monospace, monospace; padding: 1px 5px; border-radius: 5px; background: var(--hover); }
+  .stub { display: grid; gap: 8px; padding: 6px 0 10px; }
+  .stub i { display: block; height: 8px; border-radius: 4px; background: var(--b0); }
+
+  /* The permission card. */
+  .perm { margin: 6px 0; padding: 12px; display: grid; gap: 8px; border-radius: 12px; background: var(--raised); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+  .perm .q { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .perm .q svg { color: var(--accent); }
+  .perm .cmd { padding: 8px; border-radius: 10px; background: var(--hover); color: var(--muted); font: 12.5px/20px "Geist Mono", ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .perm .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .perm .hint { font-size: 12px; color: var(--faint); }
+  .ob { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 8px; font-size: 12px; font-weight: 500; background: var(--sel); color: var(--muted); }
+  .ob.pri { background: var(--text); color: var(--on); }
+  .ob b { font: 11px "Geist Mono", ui-monospace, monospace; opacity: .5; font-weight: 400; }
+  .nb { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 500; border: 1px solid var(--b2); color: var(--text); }
+  .nb.pri { background: var(--text); color: var(--on); border-color: transparent; }
+  .nb.ring { box-shadow: 0 0 0 2px var(--sheet), 0 0 0 4px var(--accent); }
+  .key { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--b1); background: var(--hover); font: 11px/1 "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+  .nb.pri .key { border-color: color-mix(in srgb, var(--on) 25%, transparent); background: color-mix(in srgb, var(--on) 12%, transparent); color: var(--on); }
+  .grow { flex: 1; }
+  .diff { border-radius: 10px; background: var(--sunk); font: 12.5px/20px "Geist Mono", ui-monospace, monospace; overflow: hidden; }
+  .diff div { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .diff .a { background: color-mix(in srgb, var(--add) 14%, transparent); } .diff .d { background: color-mix(in srgb, var(--del) 14%, transparent); }
+
+  /* The jump button. */
+  .view { position: relative; height: 150px; }
+  .jump { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; height: 28px; min-width: 28px; padding: 0 7px; justify-content: center; border-radius: 14px; background: var(--dialog); border: 1px solid var(--b2); box-shadow: 0 6px 18px var(--shadow); font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; }
+  .jump.words { padding: 0 8px 0 12px; }
+  .jump.old { height: 24px; min-width: 24px; padding: 0; border-radius: 8px; background: var(--sel); }
+  .jump .nd { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .tip { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); padding: 5px 8px; border-radius: 8px; background: var(--dialog); border: 1px solid var(--b1); box-shadow: 0 6px 18px var(--shadow); font-size: 12px; color: var(--muted); white-space: nowrap; display: flex; gap: 8px; align-items: center; }
+
+  /* Prompts. */
+  .me { display: flex; flex-direction: column; align-items: flex-end; padding: 4px 0 6px; }
+  .bubble { max-width: 92%; padding: 8px 12px; border-radius: 12px; background: var(--raised); color: var(--text); white-space: pre-wrap; }
+  .bubble .more { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--subtle); }
+  .bubble .code { display: block; margin: 6px 0; font: 12.5px/19px "Geist Mono", ui-monospace, monospace; color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .under { display: flex; align-items: center; gap: 4px; padding: 3px 2px 0; font-size: 12px; color: var(--faint); }
+  .ib { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--subtle); }
+  .ib.old { width: 20px; height: 20px; border-radius: 4px; }
+  .ib.ring { box-shadow: 0 0 0 2px var(--accent); color: var(--text); }
+  .ghost { opacity: .35; }
+
+  /* A settled turn. */
+  .tasks { border-radius: 12px; background: var(--raised); padding: 8px; }
+  .tasks .hd { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 500 12.5px "Geist Mono", ui-monospace, monospace; }
+  .tasks .n { margin-left: auto; padding: 1px 8px; border-radius: 10px; background: var(--hover); color: var(--subtle); font-size: 11.5px; }
+  .tasks .row { display: flex; align-items: center; gap: 8px; padding: 6px 0 0; color: var(--faint); text-decoration: line-through; font-size: 13px; }
+  .tasks .ck { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); text-decoration: none; }
+  .fail { display: inline-flex; align-items: center; gap: 3px; color: var(--err); }
+  .term { border-radius: 12px; background: var(--sunk); padding: 6px 8px; font: 12.5px/20px "Geist Mono", ui-monospace, monospace; color: var(--subtle); }
+  .term .c { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .term .c .p { color: var(--faint); }
+  .term .x { color: var(--err); }
+  .term pre { margin: 4px 0; font: inherit; white-space: pre; overflow: hidden; }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-shield-alert" viewBox="0 0 24 24" fill="none"><path d="M11.9922 8L11.9922 12" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M12.1172 15.75L11.9922 15.75M12.2422 15.75C12.2422 15.8881 12.1303 16 11.9922 16C11.8541 16 11.7422 15.8881 11.7422 15.75C11.7422 15.6119 11.8541 15.5 11.9922 15.5C12.1303 15.5 12.2422 15.6119 12.2422 15.75Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M20.9922 11.1835V8.28041C20.9922 6.64041 20.9922 5.82041 20.5881 5.28541C20.184 4.75042 19.2703 4.49068 17.4429 3.97122C16.1944 3.61632 15.0938 3.18875 14.2145 2.79841C13.0156 2.26622 12.4161 2.00012 11.9922 2.00012C11.5682 2.00012 10.9688 2.26622 9.7699 2.79841C8.89057 3.18875 7.79002 3.61632 6.54152 3.97122C4.71411 4.49068 3.80041 4.75042 3.3963 5.28541C2.99219 5.82041 2.99219 6.64041 2.99219 8.28041V11.1835C2.99219 16.8086 8.05496 20.1836 10.5861 21.5195C11.1932 21.8399 11.4968 22.0001 11.9922 22.0001C12.4876 22.0001 12.7911 21.8399 13.3982 21.5195C15.9294 20.1836 20.9922 16.8086 20.9922 11.1835Z" stroke="currentColor" stroke-linecap="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-down01" viewBox="0 0 24 24" fill="none"><path d="M18 9.00005C18 9.00005 13.5811 15 12 15C10.4188 15 6 9 6 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-copy01" viewBox="0 0 24 24" fill="none"><path d="M7.5 14.5C7.5 11.2002 7.5 9.55025 8.52513 8.52513C9.55025 7.5 11.2002 7.5 14.5 7.5C17.7998 7.5 19.4497 7.5 20.4749 8.52513C21.5 9.55025 21.5 11.2002 21.5 14.5C21.5 17.7998 21.5 19.4497 20.4749 20.4749C19.4497 21.5 17.7998 21.5 14.5 21.5C11.2002 21.5 9.55025 21.5 8.52513 20.4749C7.5 19.4497 7.5 17.7998 7.5 14.5Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M7.5 16.5C6.10355 16.5 5.40533 16.5 4.84402 16.3036C3.83866 15.9518 3.0482 15.1613 2.69641 14.156C2.5 13.5947 2.5 12.8964 2.5 11.5V9.5C2.5 6.20017 2.5 4.55025 3.52513 3.52513C4.55025 2.5 6.20017 2.5 9.5 2.5H11.5C12.8964 2.5 13.5947 2.5 14.156 2.69641C15.1613 3.0482 15.9518 3.83866 16.3036 4.84402C16.5 5.40533 16.5 6.10355 16.5 7.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-undo" viewBox="0 0 24 24" fill="none"><path d="M3 12C3 16.9706 7.02944 21 12 21C16.9706 21 21 16.9706 21 12C21 7.02944 16.9706 3 12 3C8.79275 3 5.97733 4.67765 4.38341 7.20327M3.29339 3.00076L3.46556 5.05452C3.58958 6.53384 3.65159 7.27349 4.13359 7.68914C4.61559 8.10479 5.32673 8.03185 6.74899 7.88595L8.79339 7.67625" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-list-end" viewBox="0 0 24 24" fill="none"><path d="M2.99609 18H8.99609" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M15.9961 15C15.9961 15 12.9961 17.2095 12.9961 18C12.9961 18.7906 15.9961 21 15.9961 21M13.9961 18L14.9961 18C17.8245 18 19.2387 18 20.1174 17.1213C20.9961 16.2427 20.9961 14.8284 20.9961 12V3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M2.99609 11H15.9961" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M2.99609 4H15.9961" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-arrow-right01" viewBox="0 0 24 24" fill="none"><path d="M9.00005 6C9.00005 6 15 10.4189 15 12C15 13.5812 9 18 9 18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-file-diff" viewBox="0 0 24 24" fill="none"><path d="M5.9925 12V18M9 14.9925L3 14.9925" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M3 22H9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M13 22C16.7712 22 18.6569 22 19.8284 20.8284C21 19.6569 21 17.7712 21 14V10.6569C21 9.83935 21 9.4306 20.8478 9.06306C20.6955 8.69552 20.4065 8.40649 19.8284 7.82843L15.0919 3.09188C14.593 2.593 14.3436 2.34355 14.0345 2.19575C13.9702 2.165 13.9044 2.13772 13.8372 2.11401C13.5141 2 13.1614 2 12.4558 2C9.21082 2 7.58831 2 6.48933 2.88607C6.26732 3.06508 6.06508 3.26731 5.88608 3.48933C5.14374 4.41003 5.02332 5.69818 5.00378 8M14 2.5V3C14 5.82843 14 7.24264 14.8787 8.12132C15.7574 9 17.1716 9 20 9H20.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-search01" viewBox="0 0 24 24" fill="none"><path d="M17 17L21 21" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M19 11C19 6.58172 15.4183 3 11 3C6.58172 3 3 6.58172 3 11C3 15.4183 6.58172 19 11 19C15.4183 19 19 15.4183 19 11Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-cancel01" viewBox="0 0 24 24" fill="none"><path d="M18 6L6.00081 17.9992M17.9992 18L6 6.00085" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-tick02" viewBox="0 0 24 24" fill="none"><path d="M5 14L8.5 17.5L19 6.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-pencil-edit02" viewBox="0 0 24 24" fill="none"><path d="M16.4249 4.60509L17.4149 3.6151C18.2351 2.79497 19.5648 2.79497 20.3849 3.6151C21.205 4.43524 21.205 5.76493 20.3849 6.58507L19.3949 7.57506M16.4249 4.60509L9.76558 11.2644C9.25807 11.772 8.89804 12.4078 8.72397 13.1041L8 16L10.8959 15.276C11.5922 15.102 12.228 14.7419 12.7356 14.2344L19.3949 7.57506M16.4249 4.60509L19.3949 7.57506" stroke="currentColor" stroke-linejoin="round" stroke-width="1.75"/><path d="M18.9999 13.5C18.9999 16.7875 18.9999 18.4312 18.092 19.5376C17.9258 19.7401 17.7401 19.9258 17.5375 20.092C16.4312 21 14.7874 21 11.4999 21H11C7.22876 21 5.34316 21 4.17159 19.8284C3.00003 18.6569 3 16.7712 3 13V12.5C3 9.21252 3 7.56879 3.90794 6.46244C4.07417 6.2599 4.2599 6.07417 4.46244 5.90794C5.56879 5 7.21252 5 10.5 5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol><symbol id="i-file01" viewBox="0 0 24 24" fill="none"><path d="M8 7L16 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M8 11L12 11" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/><path d="M13 21.5V21C13 18.1716 13 16.7574 13.8787 15.8787C14.7574 15 16.1716 15 19 15H19.5M20 13.3431V10C20 6.22876 20 4.34315 18.8284 3.17157C17.6569 2 15.7712 2 12 2C8.22877 2 6.34315 2 5.17157 3.17157C4 4.34314 4 6.22876 4 10L4 14.5442C4 17.7892 4 19.4117 4.88607 20.5107C5.06508 20.7327 5.26731 20.9349 5.48933 21.1139C6.58831 22 8.21082 22 11.4558 22C12.1614 22 12.5141 22 12.8372 21.886C12.9044 21.8623 12.9702 21.835 13.0345 21.8043C13.3436 21.6564 13.593 21.407 14.0919 20.9081L18.8284 16.1716C19.4065 15.5935 19.6955 15.3045 19.8478 14.9369C20 14.5694 20 14.1606 20 13.3431Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75"/></symbol></svg>
+
+<main>
+<div class="top">
+  <div>
+    <div class="eyebrow">Design · ARAKUN-1514 · approved on 2026-12-26</div>
+    <h1>The session view on desktop</h1>
+    <p class="lead">What changes in the transcript of a session, today beside the proposal. The data is made up. The composer under it was redesigned a week ago and stays as it is.</p>
+  </div>
+  <div class="mode" role="group" aria-label="Color mode">
+    <button type="button" aria-pressed="true" data-mode="dark">Dark</button>
+    <button type="button" aria-pressed="false" data-mode="light">Light</button>
+  </div>
+</div>
+
+<h2>1. The permission card</h2>
+<p class="lead">The design rules say the card names who asks and what, with Deny on the left and Allow on the right. Today it repeats the command three times, names nobody, and puts every answer on the left.</p>
+<div class="pair">
+  <figure><span class="tag">Today</span><div class="app"><div class="line"><span class="beacon"></span><span class="t">Claude Code · <span style="color:var(--accent)">Waiting for your approval</span></span></div>
+<div class="line"><svg class="ic " aria-hidden="true"><use href="#i-pencil-edit02"/></svg><span class="t">Edited a file · Ran a command</span></div>
+<div class="rail"><div class="line"><span class="verb">Edit</span> <span class="file mono">src/rateLimit.ts</span> <span class="add">+2</span> <span class="del">-1</span></div>
+<div class="line"><span class="verb">Run</span> <span class="tgt mono t">npm publish --access public</span></div></div><div class="perm"><div class="q"><svg class="ic " aria-hidden="true"><use href="#i-shield-alert"/></svg><span>Allow run npm publish --access public?</span></div>
+<div class="cmd">npm publish --access public</div>
+<div class="acts"><span class="ob pri">Allow <b>1</b></span><span class="ob">Always allow <b>2</b></span><span class="ob">Reject <b>3</b></span><span class="grow"></span><span class="hint">Enter allow · Esc deny</span></div></div></div>
+    <figcaption><b>"Allow run npm publish --access public?"</b>The command is in the row, the title and the box. Allow, Always allow and Reject sit together, Allow first. None of them is a button to the keyboard or a screen reader.</figcaption></figure>
+  <figure><span class="tag new">Proposed</span><div class="app"><div class="line"><span class="beacon"></span><span class="t">Claude Code · <span style="color:var(--accent)">Waiting for your approval</span></span></div>
+<div class="line"><svg class="ic " aria-hidden="true"><use href="#i-pencil-edit02"/></svg><span class="t">Edited a file · Ran a command</span></div>
+<div class="rail"><div class="line"><span class="verb">Edit</span> <span class="file mono">src/rateLimit.ts</span> <span class="add">+2</span> <span class="del">-1</span></div>
+<div class="line"><span class="verb">Run</span> <span class="tgt mono t">npm publish --access public</span></div></div><div class="perm"><div class="q"><svg class="ic " aria-hidden="true"><use href="#i-shield-alert"/></svg><span>Claude Code wants to run a command</span></div><div class="cmd">npm publish --access public</div>
+<div class="acts"><span class="nb">Reject <span class="key">3</span></span><span class="grow"></span><span class="hint">Enter allow · Esc deny</span><span class="grow"></span><span class="nb">Always allow <span class="key">2</span></span><span class="nb pri ring">Allow <span class="key">1</span></span></div></div></div>
+    <figcaption><b>Who asks, what, then Deny left and Allow right</b>The command shows once. The buttons are real buttons: Tab reaches them and the focus shows. Enter, Esc and the digits answer as today, so 1 still allows.</figcaption></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag new">Proposed · an edit</span><div class="app"><div class="perm"><div class="q"><svg class="ic " aria-hidden="true"><use href="#i-shield-alert"/></svg><span>Claude Code wants to edit <span class='file mono'>src/rateLimit.ts</span></span></div><div class="diff"><div class="d">-    const key = c.req.header("x-forwarded-for") ?? "local";</div><div class="a">+    const key = clientKey(c, trustProxy);</div></div>
+<div class="acts"><span class="nb">Reject <span class="key">3</span></span><span class="grow"></span><span class="grow"></span><span class="nb">Always allow <span class="key">2</span></span><span class="nb pri">Allow <span class="key">1</span></span></div></div></div>
+    <figcaption><b>The title changes with the tool</b>Run a command, edit, write, delete or read a file, open a page, use a tool. An edit shows its diff where a command shows its text.</figcaption></figure>
+  <figure><span class="tag new">Proposed · a narrow pane</span><div class="app narrow"><div class="perm"><div class="q"><svg class="ic " aria-hidden="true"><use href="#i-shield-alert"/></svg><span>Claude Code wants to run a command</span></div><div class="cmd">npm publish --access public</div>
+<div class="acts"><span class="nb">Reject <span class="key">3</span></span></div>
+<div class="acts"><span class="grow"></span><span class="nb">Always allow <span class="key">2</span></span><span class="nb pri">Allow <span class="key">1</span></span></div></div></div>
+    <figcaption><b>The hint goes first, then the groups take a row each</b>Allow stays at the bottom right, where it is in a wide pane.</figcaption></figure>
+</div>
+
+<h2>2. What waits below, and moving by key</h2>
+<p class="lead">Scrolled up in a long session, the only sign of anything below is a small arrow. It looks the same whether the agent wrote one more line or waits on you.</p>
+<div class="trio">
+  <figure><span class="tag">Today</span><div class="app"><div class="view"><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><span class="jump old"><svg class="ic " aria-hidden="true"><use href="#i-arrow-down01"/></svg></span></div></div>
+    <figcaption><b>A 24 px arrow, no name</b>The same for a new line, a finished turn and a permission request.</figcaption></figure>
+  <figure><span class="tag new">Proposed · something new</span><div class="app"><div class="view"><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><span class="jump words">New below <svg class="ic " aria-hidden="true"><use href="#i-arrow-down01"/></svg></span></div></div>
+    <figcaption><b>"New below"</b>The agent wrote more since you scrolled away. With nothing new it is the arrow alone, 28 px and round.</figcaption></figure>
+  <figure><span class="tag new">Proposed · it waits on you</span><div class="app"><div class="view"><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><div class="stub"><i style="width:92%"></i><i style="width:78%"></i><i style="width:85%"></i><i style="width:40%"></i></div><span class="tip">Jump to latest <span class="key">⌘</span><span class="key">End</span></span><span class="jump words"><span class="nd"></span>Needs you <svg class="ic " aria-hidden="true"><use href="#i-arrow-down01"/></svg></span></div></div>
+    <figcaption><b>"Needs you", in amber</b>The word and the color the sidebar and the phone use for the same state. A click goes to the card.</figcaption></figure>
+</div>
+<table class="t">
+  <tr><th>Key</th><th>Does</th><th>Today</th></tr>
+  <tr><td><kbd>PgUp</kbd> <kbd>PgDn</kbd></td><td>Scroll the session by a page, from the composer too</td><td>Nothing</td></tr>
+  <tr><td><kbd>Shift</kbd> <kbd>PgUp</kbd> / <kbd>PgDn</kbd></td><td>Go to the prompt before or after the one on screen</td><td>Nothing</td></tr>
+  <tr><td><kbd>Ctrl</kbd> <kbd>End</kbd></td><td>Jump to the latest (⌘ on a Mac)</td><td>Only the arrow</td></tr>
+</table>
+
+<h2>3. Prompts</h2>
+<p class="lead">A prompt shows what you typed. Code in it should read as code, and its two actions should be reachable.</p>
+<div class="pair">
+  <figure><span class="tag">Today</span><div class="app"><div class="me"><div class="bubble">The limiter should not trust x-forwarded-for blindly. Take a `trustProxy` option.
+
+Is this from staging related?
+
+```
+TypeError: Cannot read properties of undefined (reading 'count')…
+<span class="more">Show more</span></div><div class="under ghost"><span class="ib old"><svg class="ic s" aria-hidden="true"><use href="#i-copy01"/></svg></span><span class="ib old"><svg class="ic s" aria-hidden="true"><use href="#i-undo"/></svg></span>02:26</div></div></div>
+    <figcaption><b>Backticks, the text font, a fold inside the fence</b>Copy and rewind show only under the pointer, at 20 px, without a name or a tooltip.</figcaption></figure>
+  <figure><span class="tag new">Proposed</span><div class="app"><div class="me"><div class="bubble">The limiter should not trust x-forwarded-for blindly. Take a <code>trustProxy</code> option.
+
+Is this from staging related?
+<span class="code">TypeError: Cannot read properties of undefined (reading 'count')
+    at rateLimit (file:///srv/brave-otter/src/rateLimit.ts:14:11)
+    at dispatch (file:///srv/brave-otter/node_modules/hono/dist/compose.js:22:23)</span><span class="more">Show more</span></div><div class="under"><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-copy01"/></svg></span><span class="ib ring"><svg class="ic " aria-hidden="true"><use href="#i-undo"/></svg></span>02:26</div></div></div>
+    <figcaption><b>Code in mono, the fence's own lines not drawn</b>Nothing else is read as Markdown. Copy and "Rewind to before this prompt" are 24 px buttons with names, shown under the pointer and while Tab is on them.</figcaption></figure>
+</div>
+
+<h2>4. A settled turn</h2>
+<p class="lead">Once a turn is done, it should take the room of what is still news.</p>
+<div class="pair">
+  <figure><span class="tag">Today</span><div class="app"><div class="line"><span class="dot"></span><span class="t">Worked for 1m 34s</span><span class="sp"></span><svg class="ic " aria-hidden="true"><use href="#i-file-diff"/></svg>4 files <span class="add">+64</span> <span class="del">-1</span></div>
+    <div class="tasks"><div class="hd"><svg class="ic " aria-hidden="true"><use href="#i-list-end"/></svg>Tasks<span class="n">5/5</span></div><div class="row"><span class="ck"><svg class="ic s" aria-hidden="true"><use href="#i-tick02"/></svg></span>Read the routes and the existing tests</div><div class="row"><span class="ck"><svg class="ic s" aria-hidden="true"><use href="#i-tick02"/></svg></span>Write a rate limit middleware</div><div class="row"><span class="ck"><svg class="ic s" aria-hidden="true"><use href="#i-tick02"/></svg></span>Use it on POST /shorten</div><div class="row"><span class="ck"><svg class="ic s" aria-hidden="true"><use href="#i-tick02"/></svg></span>Test the limit, the 429 and per-client counts</div><div class="row"><span class="ck"><svg class="ic s" aria-hidden="true"><use href="#i-tick02"/></svg></span>Run the tests</div></div>
+    <div class="reply">Done. <code>POST /shorten</code> now allows 20 requests a minute per client.</div></div>
+    <figcaption><b>Five struck-through rows in every finished turn</b>About 160 px between the prompt and its answer, for work that is over.</figcaption></figure>
+  <figure><span class="tag new">Proposed</span><div class="app"><div class="line"><span class="dot"></span><span class="t">Worked for 1m 34s</span><span class="sp"></span><svg class="ic " aria-hidden="true"><use href="#i-file-diff"/></svg>4 files <span class="add">+64</span> <span class="del">-1</span></div>
+    <div class="tasks"><div class="hd"><svg class="ic " aria-hidden="true"><use href="#i-list-end"/></svg>Tasks<span style="color:var(--subtle);font-weight:400">5 of 5 done</span><span style="margin-left:auto;color:var(--faint);display:grid"><svg class="ic s" aria-hidden="true"><use href="#i-arrow-right01"/></svg></span></div></div>
+    <div class="reply">Done. <code>POST /shorten</code> now allows 20 requests a minute per client.</div></div>
+    <figcaption><b>One line, which opens</b>While the turn runs, and when it ended with tasks left, the card stays open: what is left is the news.</figcaption></figure>
+</div>
+<div class="pair">
+  <figure><span class="tag">Today</span><div class="app"><div class="line"><svg class="ic " aria-hidden="true"><use href="#i-pencil-edit02"/></svg><span class="t">Edited 2 files · Ran 2 commands</span><svg class="ic s" aria-hidden="true"><use href="#i-arrow-right01"/></svg></div>
+    <div class="term" style="margin-top:8px"><div class="c"><span class="p">$</span>npm test</div><pre> ❯ test/rateLimit.test.ts (5 tests | 1 failed)
+   × reads the socket address without a proxy</pre><div class="x">Exited with code 1</div></div></div>
+    <figcaption><b>A fold that hides a failure, output that can't be copied</b>You open the phase to learn one command exited with 1, and select its output by hand.</figcaption></figure>
+  <figure><span class="tag new">Proposed</span><div class="app"><div class="line"><svg class="ic " aria-hidden="true"><use href="#i-pencil-edit02"/></svg><span class="t">Edited 2 files · Ran 2 commands · <span class="fail"><svg class="ic s" aria-hidden="true"><use href="#i-cancel01"/></svg>1 failed</span></span><svg class="ic s" aria-hidden="true"><use href="#i-arrow-right01"/></svg></div>
+    <div class="term" style="margin-top:8px"><div class="c"><span class="p">$</span>npm test<span class="grow" style="flex:1"></span><span class="ib"><svg class="ic " aria-hidden="true"><use href="#i-copy01"/></svg></span></div><pre> ❯ test/rateLimit.test.ts (5 tests | 1 failed)
+   × reads the socket address without a proxy</pre><div class="x">Exited with code 1</div></div></div>
+    <figcaption><b>The phase counts what failed; the card has Copy</b>The "Worked for" row stays quiet: agents fail a command on the way to a fix.</figcaption></figure>
+</div>
+
+<h2>5. Every fold and row is a control</h2>
+<p class="lead">Nothing to see here, and that is the point: 28 clickable things in the transcript have no role and no name today. Each gets both, and says whether it is open.</p>
+<table class="t">
+  <tr><th>What</th><th>A screen reader hears</th></tr>
+  <tr><td>The turn's row</td><td>"Worked for 1m 11s, 2 files changed, button, collapsed"</td></tr>
+  <tr><td>A phase</td><td>"Edited 2 files, ran 2 commands, 1 failed, button, collapsed"</td></tr>
+  <tr><td>A tool row</td><td>"Ran npm test, failed, button, collapsed" (it says this today, as text only)</td></tr>
+  <tr><td>The files chip</td><td>"2 files, 2 added, 2 removed, button"</td></tr>
+  <tr><td>The jump button</td><td>"Jump to latest, Needs you, button"</td></tr>
+</table>
+<p class="lead" style="margin-top:16px">A dozen strings still written in the code ("You", "1 file", "tokens", "Tasks", "Rewind", "Cancel") move to the translation file with them.</p>
+</main>
+
+<script>
+  for (const b of document.querySelectorAll(".mode button")) {
+    b.addEventListener("click", () => {
+      document.body.classList.toggle("light", b.dataset.mode === "light");
+      for (const o of document.querySelectorAll(".mode button")) o.setAttribute("aria-pressed", String(o === b));
+    });
+  }
+</script>
+</html>
