@@ -18,9 +18,9 @@
 #   --build    build the tests once, so the first clippy or test run is quick
 #
 # Always: the system libraries GPUI needs (apt, dnf or pacman; on macOS the Xcode Command
-# Line Tools), fontconfig and fonts metric-compatible with Arial, Times and Courier for the
-# lienzo tests (on macOS fontconfig through Homebrew), and the Rust version in
-# rust-toolchain.toml with clippy and rustfmt, through rustup.
+# Line Tools), libjpeg-turbo, fontconfig and fonts metric-compatible with Arial, Times and
+# Courier for the lienzo tests (on macOS fontconfig and jpeg-turbo through Homebrew), and
+# the Rust version in rust-toolchain.toml with clippy and rustfmt, through rustup.
 # It builds without the browser, as CI does; for CEF see --browser and docs/browser.md.
 # Running it again is safe.
 set -eu
@@ -159,6 +159,21 @@ if [ "$os" = Darwin ]; then
     ok fontconfig
   else
     lack "fontconfig (brew install fontconfig)"
+  fi
+  # lienzo's tests decode JPEG with libjpeg-turbo, as on Linux; its build script finds
+  # Homebrew's copy.
+  if [ -e /opt/homebrew/opt/jpeg-turbo/lib/libturbojpeg.dylib ] ||
+    [ -e /usr/local/opt/jpeg-turbo/lib/libturbojpeg.dylib ] ||
+    [ -e "${HOMEBREW_PREFIX:-/nonexistent}/opt/jpeg-turbo/lib/libturbojpeg.dylib" ]; then
+    ok jpeg-turbo
+  elif [ $check = 1 ]; then
+    lack "jpeg-turbo (brew install jpeg-turbo)"
+  elif ! command -v brew >/dev/null; then
+    lack "jpeg-turbo: install Homebrew (https://brew.sh), then brew install jpeg-turbo"
+  elif ask "install jpeg-turbo with Homebrew?" && brew install jpeg-turbo; then
+    ok jpeg-turbo
+  else
+    lack "jpeg-turbo (brew install jpeg-turbo)"
   fi
 elif [ -z "$pm" ]; then
   # No list for other distributions yet: they need the same libraries under their names.
