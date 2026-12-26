@@ -54,7 +54,8 @@ interface VersionRow {
   commit_sha: string;
   published_at: number;
   hash: string;
-  files: string;
+  /// Null unless it is the newest version of its widget that is not pulled.
+  files: string | null;
   signature: string | null;
   pulled_reason: string | null;
 }
@@ -76,7 +77,15 @@ async function index(env: Env): Promise<Response> {
   const db = env.DB;
   const [listings, versions] = await db.batch([
     db.prepare("SELECT id, name, about, license, repository, installs, pulled_reason FROM widgets ORDER BY installs DESC, id"),
-    db.prepare("SELECT * FROM widget_versions ORDER BY widget_id, published_at DESC, version DESC"),
+    // `files` is up to 512 KB a version, so only the one shown is read.
+    db.prepare(
+      `SELECT v.widget_id, v.version, v.commit_sha, v.published_at, v.hash, v.signature, v.pulled_reason,
+              CASE WHEN v.pulled_reason IS NULL AND NOT EXISTS (
+                SELECT 1 FROM widget_versions n WHERE n.widget_id = v.widget_id AND n.pulled_reason IS NULL
+                  AND (n.published_at > v.published_at OR (n.published_at = v.published_at AND n.version > v.version)))
+              THEN v.files END AS files
+       FROM widget_versions v ORDER BY v.widget_id, v.published_at DESC, v.version DESC`,
+    ),
   ]);
   const byWidget = new Map<string, VersionRow[]>();
   for (const v of versions!.results as unknown as VersionRow[]) {
@@ -106,7 +115,7 @@ async function index(env: Env): Promise<Response> {
           signature: v.signature,
           pulled: v.pulled_reason,
         })),
-        files: current ? { version: current.version, ...(JSON.parse(current.files) as Record<string, string>) } : null,
+        files: current?.files ? { version: current.version, ...(JSON.parse(current.files) as Record<string, string>) } : null,
       },
     ];
   });

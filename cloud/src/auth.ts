@@ -15,7 +15,7 @@ import { ARTIFACTS_FLAG, CLOUD_FLAG } from "./access_requests";
 import { primary } from "./d1_replicas";
 import { FLAG as LINEAR_FLAG } from "./linear";
 import { recheckAccount } from "./machines";
-import { unreadNotices } from "./notices";
+import { unreadNoticesQuery, type Notice } from "./notices";
 import { DAY, GITHUB_LOGIN, b64url, bearer, bodyText, discard, error, flagList, hex, isObject, now, sha256, TEAMS_ACCESS, TEAMS_FLAG, accountFlagsQuery, type Env } from "./util";
 import { log } from "./telemetry";
 
@@ -356,15 +356,15 @@ export async function newCloudSession(
 export async function me(request: Request, env: Env): Promise<Response> {
   const s = await session(request, env);
   if (!s) return error(401, "not signed in");
-  const flags = flagList(await accountFlagsQuery(env.DB, s.accountId).run());
+  const [flags, notices] = await env.DB.batch([accountFlagsQuery(env.DB, s.accountId), unreadNoticesQuery(env.DB, s.accountId)]);
   // Only a blocked account carries `blocked`, so the canvas backend, which trusts /me, can refuse it.
   return Response.json({
     account_id: s.accountId,
     github_id: s.accountId,
     login: s.login,
-    flags,
+    flags: flagList(flags!),
     plan: s.plan,
-    notices: await unreadNotices(env, s.accountId),
+    notices: notices!.results as unknown as Notice[],
     ...(s.blocked ? { blocked: true } : {}),
   });
 }

@@ -3,7 +3,7 @@
 // routes that list, sign and pull widgets.
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { ADMIN, call } from "./helpers";
+import { ADMIN, call, countRoundTrips } from "./helpers";
 
 const JSON_HEADERS = { "Content-Type": "application/json" };
 const ADMIN_JSON = { ...ADMIN, ...JSON_HEADERS };
@@ -63,6 +63,18 @@ describe("widget index", () => {
     expect(w!.versions.map((v) => v.version)).toEqual(["0.4.1", "0.4.0"]);
     expect(w!.versions[0]!.signature).toContain("RUQ");
     expect(w!.files).toEqual({ version: "0.4.1", "widget.toml": "[widget]", "main.rhai": "fn view(s, z) {}", "sample.json": "{}" });
+  });
+
+  it("reads the files of the version it shows only", async () => {
+    for (const version of ["1.0.0", "1.1.0", "1.2.0"]) {
+      expect((await list("mrvn/deploy-board", version, { files: { ...listing().files, "sample.json": `{"v":"${version}"}` } })).status).toBeLessThan(300);
+    }
+    const seen = countRoundTrips();
+    const [widget] = (await index()).widgets;
+    expect(widget!.versions.map((v) => v.version)).toEqual(["1.2.0", "1.1.0", "1.0.0"]);
+    expect(widget!.files).toMatchObject({ version: "1.2.0", "sample.json": '{"v":"1.2.0"}' });
+    const versions = seen.rows[0]![1] as { files: string | null }[];
+    expect(versions.filter((v) => v.files !== null)).toHaveLength(1);
   });
 
   it("a pulled version stays listed with its reason and gives up its files", async () => {

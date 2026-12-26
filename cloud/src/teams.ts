@@ -172,14 +172,38 @@ async function teamOf(c: Ctx, teamId: string): Promise<Team | null> {
   return teamQuery(c, teamId).first<Team>();
 }
 
+/// The caller's device by its id, if it is theirs and not revoked: a
+/// statement to run alone or in a batch.
+function deviceQuery(c: Ctx, id: string): D1PreparedStatement {
+  return c.env.DB.prepare("SELECT device_id, sig_pub FROM devices WHERE device_id = ? AND account_id = ? AND revoked_at IS NULL").bind(id, c.me.accountId);
+}
+
 /// The device the request names in X-Arakun-Device, if it is the caller's.
 async function callerDevice(c: Ctx): Promise<Device | Response> {
   const id = c.request.headers.get(DEVICE_HEADER);
   if (!id) return error(400, `${DEVICE_HEADER} is required`);
-  const row = DEVICE_ID.test(id)
-    ? await c.env.DB.prepare("SELECT device_id, sig_pub FROM devices WHERE device_id = ? AND account_id = ? AND revoked_at IS NULL").bind(id, c.me.accountId).first<Device>()
-    : null;
+  const row = DEVICE_ID.test(id) ? await deviceQuery(c, id).first<Device>() : null;
   return row ?? error(403, `${DEVICE_HEADER} is not one of your devices`);
+}
+
+/// The team, if the caller is a member of it, and the device the request
+/// names, if it is the caller's, read in one batch with `more`, whose rows
+/// come back as `rest`. The refusals are those of `teamOf`, then
+/// `callerDevice`.
+async function memberDevice(c: Ctx, teamId: string, more: (device: string) => D1PreparedStatement[]): Promise<{ team: Team; device: Device; rest: unknown[][] } | Response> {
+  if (!ULID.test(teamId)) return notFound();
+  const id = c.request.headers.get(DEVICE_HEADER);
+  // Without a device to read, the team alone decides between 404 and the device's refusal.
+  if (!id || !DEVICE_ID.test(id)) {
+    if (!(await teamOf(c, teamId))) return notFound();
+    return id ? error(403, `${DEVICE_HEADER} is not one of your devices`) : error(400, `${DEVICE_HEADER} is required`);
+  }
+  const [team, device, ...rest] = await c.env.DB.batch([teamQuery(c, teamId), deviceQuery(c, id), ...more(id)]);
+  const found = team!.results[0] as Team | undefined;
+  if (!found) return notFound();
+  const own = device!.results[0] as Device | undefined;
+  if (!own) return error(403, `${DEVICE_HEADER} is not one of your devices`);
+  return { team: found, device: own, rest: rest.map((r) => r.results) };
 }
 
 /// A name of 1 to 100 characters without control characters, trimmed.
@@ -1296,21 +1320,21 @@ async function putEnvelopes(c: Ctx, teamId: string): Promise<Response> {
 }
 
 async function getEnvelopes(c: Ctx, teamId: string): Promise<Response> {
-  const team = await teamOf(c, teamId);
-  if (!team) return notFound();
-  const device = await callerDevice(c);
-  if (device instanceof Response) return device;
   // made_at is when the epoch's key first reached the team, not when this
   // device got it: a device added later still sees how old the key is.
   // rotation says the envelope made its epoch's key, so the recipient takes it
   // from a member's device too. Both sit next to the signed fields and are not
   // covered by the signature.
-  const { results } = await c.env.DB.prepare(
-    `SELECT e.body, e.rotation, (SELECT MIN(x.created_at) FROM envelopes x WHERE x.team_id = e.team_id AND x.epoch = e.epoch) AS made_at
-     FROM envelopes e WHERE e.team_id = ? AND e.device_id = ? ORDER BY e.epoch`,
-  )
-    .bind(teamId, device.device_id)
-    .all<{ body: string; rotation: number; made_at: number }>();
+  // The envelopes are read with the checks. They are the device's own, by
+  // the id the request names, and go out only once that device is the caller's.
+  const access = await memberDevice(c, teamId, (device) => [
+    c.env.DB.prepare(
+      `SELECT e.body, e.rotation, (SELECT MIN(x.created_at) FROM envelopes x WHERE x.team_id = e.team_id AND x.epoch = e.epoch) AS made_at
+       FROM envelopes e WHERE e.team_id = ? AND e.device_id = ? ORDER BY e.epoch`,
+    ).bind(teamId, device),
+  ]);
+  if (access instanceof Response) return access;
+  const results = access.rest[0] as { body: string; rotation: number; made_at: number }[];
   return Response.json(results.map((r) => ({ ...JSON.parse(r.body), made_at: r.made_at, rotation: r.rotation === 1 })));
 }
 
@@ -1520,15 +1544,13 @@ async function renameChannel(c: Ctx, teamId: string, channelId: string): Promise
 
 /// The checks a channel's socket and history share: member, device, channel.
 async function channelAccess(c: Ctx, teamId: string, channelId: string): Promise<{ team: Team; device: Device } | Response> {
-  const team = await teamOf(c, teamId);
-  if (!team) return notFound();
-  const device = await callerDevice(c);
-  if (device instanceof Response) return device;
-  const channel = ULID.test(channelId)
-    ? await c.env.DB.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId).first()
-    : null;
-  if (!channel) return notFound();
-  return { team, device };
+  const known = ULID.test(channelId);
+  const access = await memberDevice(c, teamId, () =>
+    known ? [c.env.DB.prepare("SELECT 1 FROM channels WHERE team_id = ? AND channel_id = ?").bind(teamId, channelId)] : [],
+  );
+  if (access instanceof Response) return access;
+  if (!known || access.rest[0]!.length === 0) return notFound();
+  return { team: access.team, device: access.device };
 }
 
 async function openSocket(c: Ctx, teamId: string, channelId: string): Promise<Response> {
@@ -1675,13 +1697,16 @@ async function openTeamEvents(c: Ctx, teamId: string): Promise<Response> {
 /// heard from (its last message is older than the object) is asked once,
 /// and what it says is kept there.
 async function unread(c: Ctx, teamId: string): Promise<Response> {
-  const team = await teamOf(c, teamId);
-  if (!team) return notFound();
-  const events = eventsStub(c.env, `team:${teamId}`);
-  const [{ results: channels }, kept] = await Promise.all([
-    c.env.DB.prepare("SELECT channel_id FROM channels WHERE team_id = ? ORDER BY channel_id").bind(teamId).all<{ channel_id: string }>(),
-    events.heads(),
+  if (!ULID.test(teamId)) return notFound();
+  // The channels are read with the membership, and used only by a member.
+  const [team, listed] = await c.env.DB.batch([
+    teamQuery(c, teamId),
+    c.env.DB.prepare("SELECT channel_id FROM channels WHERE team_id = ? ORDER BY channel_id").bind(teamId),
   ]);
+  if (team!.results.length === 0) return notFound();
+  const channels = listed!.results as { channel_id: string }[];
+  const events = eventsStub(c.env, `team:${teamId}`);
+  const kept = await events.heads();
   const heads = new Map(kept.map((h) => [h.channel_id, h]));
   const unknown = channels.filter((ch) => !heads.has(ch.channel_id));
   // A channel without messages is kept at seq 0, so it is not asked again.
