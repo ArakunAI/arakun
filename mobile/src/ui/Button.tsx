@@ -90,10 +90,13 @@ export interface IconButtonProps {
   disabled?: boolean;
   /** The one main action of its bar, in amber: Send in the message box. */
   primary?: boolean;
+  /** Held, it does more; `holdLabel` names that for a screen reader, which gets it as an action of the button. */
+  onLongPress?: () => void;
+  holdLabel?: string;
 }
 
 /** A round button with only an icon, as in a page header; glass on iOS, as the system's own. */
-export function IconButton({ icon, label, onPress, disabled, primary }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, disabled, primary, onLongPress, holdLabel }: IconButtonProps) {
   const theme = useTheme();
   const glass = useLiquidGlass();
   const side = theme.size.bar;
@@ -104,6 +107,9 @@ export function IconButton({ icon, label, onPress, disabled, primary }: IconButt
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
+      accessibilityActions={onLongPress ? [{ name: "longpress", label: holdLabel }] : undefined}
+      onAccessibilityAction={(e) => e.nativeEvent.actionName === "longpress" && onLongPress?.()}
       hitSlop={(theme.size.touch - side) / 2}
       // The main action stays easy to find while it is off.
       style={({ pressed, hovered }: PressState) => [{ width: side, height: side }, primary && hovered && styles.hovered, disabled && (primary ? styles.disabled : styles.faint), primary && pressed && styles.pressed]}

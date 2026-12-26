@@ -7,37 +7,46 @@ import { useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { ago } from "../lib/format";
 import { useLink } from "../lib/link";
 import type { Place } from "../lib/model";
-import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectList, useStartForm, type StartForm } from "../lib/places";
+import { AGENTS, agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, projectLine, projectList, useStartForm, type StartForm } from "../lib/places";
 import { useTheme } from "../theme";
 import { Button, Chip, Fab, Group, Loading, Row, Sheet, Text } from "../ui";
+import { SearchField } from "./SearchField";
 import { carryForm, Choices, FirstMessage, useOnStarted } from "./start";
 
 type Layer = null | { kind: "menu" } | { kind: "pick" } | { kind: "quick"; form: StartForm; n: number };
 
 const agentOf = (p: Place) => agentName(p.agent || AGENTS[0][0]);
 
+// From this many projects on, the list has a box to find one in.
+export const SEARCH_FROM = 8;
+
 function Tiles({ onPick }: { onPick: (project: string) => void }) {
   const places = useLink((s) => s.places);
   const inbox = useLink((s) => s.inbox);
+  const [query, setQuery] = useState("");
+  const all = projectList(places, inbox);
+  const q = query.trim().toLowerCase();
+  const found = q ? all.filter((g) => g.name.toLowerCase().includes(q)) : all;
   return (
     <>
-      <Text variant="callout" tone="textSubtle">
-        Which project?
-      </Text>
-      <Group>
-        {projectList(places, inbox).map((g) => (
-          <Row
-            key={g.name}
-            title={g.name}
-            detail={g.working ? `${g.working} working` : `${g.updated ? ago(g.updated) : "no sessions yet"}${g.places.length > 1 ? ` · ${g.places.length} branches` : ""}`}
-            chevron
-            onPress={() => onPick(g.name)}
-          />
-        ))}
-      </Group>
+      {all.length >= SEARCH_FROM ? (
+        <SearchField bar label="Search projects" value={query} onChange={setQuery} />
+      ) : (
+        <Text variant="callout" tone="textSubtle">
+          Which project?
+        </Text>
+      )}
+      {found.length ? (
+        <Group>
+          {found.map((g) => (
+            <Row key={g.name} title={g.name} detail={projectLine(g)} chevron onPress={() => onPick(g.name)} />
+          ))}
+        </Group>
+      ) : (
+        <Text variant="callout" tone="textSubtle">{`No projects match “${query.trim()}”`}</Text>
+      )}
     </>
   );
 }

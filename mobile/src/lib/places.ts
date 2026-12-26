@@ -3,6 +3,7 @@
 
 import { useCallback, useContext, useEffect, useState } from "react";
 import { keepPlace, lastPlacePath } from "./drafts";
+import { agoText } from "./format";
 import { LinkContext, useLink } from "./link";
 import type { ClientMessage, InboxSession, Place } from "./model";
 import { sendShot, type Shot } from "./shots";
@@ -32,6 +33,21 @@ export const branchOf = (p: Place): string => p.branch || p.env || p.project;
 
 /** As the full form's list shows a place. */
 export const placeLabel = (p: Place): string => (p.env && p.env !== p.project ? `${p.project} · ${p.env}` : p.project);
+
+/** Two letters that stand for an agent where its name does not fit: "CC" for Claude Code, "Co" for Codex. One letter made both of those "C". */
+export function agentMark(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) return (words[0][0] + words[1][0]).toUpperCase();
+  const word = words[0] ?? "";
+  return word.charAt(0).toUpperCase() + word.charAt(1).toLowerCase();
+}
+
+/** Under a project in New session: what runs there, or when its last session was. */
+export function projectLine(g: Pick<Project, "working" | "updated" | "places">, now?: number): string {
+  const when = agoText(g.updated, now);
+  const what = g.working ? `${g.working} working` : g.updated ? `Last session ${when === "now" ? "just now" : when}` : "No sessions yet";
+  return g.places.length > 1 ? `${what} · ${g.places.length} branches` : what;
+}
 
 export interface Project {
   name: string;

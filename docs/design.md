@@ -202,6 +202,8 @@ The phone page, iOS and Android all use one model:
   the computers, Plan limits, Settings and Reconnect.
 - **A session** opens over the list. Back returns to the list where it was: the swipe
   on iOS, the system Back on Android, and the browser's Back on the phone page.
+  Holding the Back button lists the other sessions that need you and the pinned ones,
+  to go straight to one.
 - **A notification** opens its computer's list with the session over it, so Back lands
   in the list.
 
