@@ -212,6 +212,11 @@ gpui::actions!(
         MoveTabRight,
         TogglePin,
         FindInChat,
+        SessionPageUp,
+        SessionPageDown,
+        PrevPrompt,
+        NextPrompt,
+        JumpToLatest,
         ZoomIn,
         ZoomOut,
         ZoomReset,
@@ -5338,6 +5343,51 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(|this, _: &FindInChat, window, cx| {
                 let _ = this.run_action(Act::SearchSession, Caller::Person, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SessionPageUp, window, cx| {
+                // With no session in front the key goes on to the view that has it.
+                if this
+                    .run_action(Act::SessionPageUp, Caller::Person, None, window, cx)
+                    .is_err()
+                {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &SessionPageDown, window, cx| {
+                // With no session in front the key goes on to the view that has it.
+                if this
+                    .run_action(Act::SessionPageDown, Caller::Person, None, window, cx)
+                    .is_err()
+                {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &PrevPrompt, window, cx| {
+                // With no session in front the key goes on to the view that has it.
+                if this
+                    .run_action(Act::PrevPrompt, Caller::Person, None, window, cx)
+                    .is_err()
+                {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &NextPrompt, window, cx| {
+                // With no session in front the key goes on to the view that has it.
+                if this
+                    .run_action(Act::NextPrompt, Caller::Person, None, window, cx)
+                    .is_err()
+                {
+                    cx.propagate();
+                }
+            }))
+            .on_action(cx.listener(|this, _: &JumpToLatest, window, cx| {
+                // With no session in front the key goes on to the view that has it.
+                if this
+                    .run_action(Act::JumpToLatest, Caller::Person, None, window, cx)
+                    .is_err()
+                {
+                    cx.propagate();
+                }
             }))
             .on_action(cx.listener(
                 |this, link: &crate::agent::markdown::OpenLink, window, cx| {

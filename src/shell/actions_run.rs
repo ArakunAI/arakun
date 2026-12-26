@@ -134,6 +134,23 @@ impl Shell {
                     return Err(Refusal::NotNow("no session is in front".into()));
                 }
             },
+            Act::SessionPageUp
+            | Act::SessionPageDown
+            | Act::PrevPrompt
+            | Act::NextPrompt
+            | Act::JumpToLatest => {
+                let Some(view) = self.active_thread_view() else {
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    return Err(Refusal::NotNow("no session is in front".into()));
+                };
+                view.update(cx, |v, cx| match act {
+                    Act::SessionPageUp => v.scroll_page(false, cx),
+                    Act::SessionPageDown => v.scroll_page(true, cx),
+                    Act::PrevPrompt => v.go_to_prompt(false, cx),
+                    Act::NextPrompt => v.go_to_prompt(true, cx),
+                    _ => v.jump_to_bottom(cx),
+                });
+            }
             Act::Pinned(n) => {
                 if self.pins.items.get(usize::from(n) - 1).is_none() {
                     // l10n: CLI reply to `arakun action`, printed in a terminal.

@@ -52,6 +52,11 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `toggle-panel` | Hide or show the Workspace panel | — | plain | `Ctrl+Alt+B` |
 | `toggle-subagents` | Switch the Workspace panel to its Session tab and back | — | plain | `Ctrl+Alt+S` |
 | `search-session` | Search the session, or the Marketplace | — | plain | `Ctrl+F` |
+| `session-page-up` | Scroll the session up | — | plain | `PgUp` |
+| `session-page-down` | Scroll the session down | — | plain | `PgDn` |
+| `prev-prompt` | Go to the prompt before | — | plain | `Shift+PgUp` |
+| `next-prompt` | Go to the prompt after | — | plain | `Shift+PgDn` |
+| `jump-to-latest` | Jump to latest | — | plain | `Ctrl+End` |
 | `pinned` | Open pin 1–9, from anywhere | `--n` 1–9 | plain | `Ctrl+Alt+1` … `Ctrl+Alt+9` |
 | `settings` | Agents, the island, shortcuts and more | — | plain | `Ctrl+,` |
 | `open-setting` | Opens Settings at one of its rows | `--setting` | plain | — |

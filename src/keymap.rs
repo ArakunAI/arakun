@@ -61,6 +61,9 @@ pub struct Shortcut {
 }
 
 const NOT_TERMINAL: &str = "Shell && !Terminal";
+/// Where the keys that move through a session apply: a terminal and a page
+/// keep their own Page Up and Page Down.
+const SESSION_KEYS: &str = "Shell && !Terminal && !Browser";
 const ARROWS: [&str; 4] = ["left", "right", "up", "down"];
 
 /// A row the window binds.
@@ -184,6 +187,33 @@ pub const SHORTCUTS: &[Shortcut] = &[
         "Shell && !Terminal && !Browser",
         &["ctrl-f"],
         &[act!(shell::FindInChat, "search-session")],
+    ),
+    bound(
+        NAVIGATE,
+        Text::Key("keymap-session-page"),
+        SESSION_KEYS,
+        &["pageup", "pagedown"],
+        &[
+            act!(shell::SessionPageUp, "session-page-up"),
+            act!(shell::SessionPageDown, "session-page-down"),
+        ],
+    ),
+    bound(
+        NAVIGATE,
+        Text::Key("keymap-session-prompts"),
+        SESSION_KEYS,
+        &["shift-pageup", "shift-pagedown"],
+        &[
+            act!(shell::PrevPrompt, "prev-prompt"),
+            act!(shell::NextPrompt, "next-prompt"),
+        ],
+    ),
+    bound(
+        NAVIGATE,
+        Text::Key("keymap-jump-to-latest"),
+        SESSION_KEYS,
+        &["ctrl-end"],
+        &[act!(shell::JumpToLatest, "jump-to-latest")],
     ),
     bound(
         NAVIGATE,
