@@ -178,6 +178,7 @@ mod tests {
                 })
                 .collect(),
             at: Some(5_000),
+            placeholders: Default::default(),
         }
     }
 

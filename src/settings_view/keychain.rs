@@ -144,14 +144,6 @@ fn device_name() -> String {
     name.chars().take(core::MAX_NAME).collect()
 }
 
-/// The hosts typed in one field: split at commas and spaces.
-fn hosts_typed(text: &str) -> Vec<String> {
-    text.split([',', ' ', '\t', '\n'])
-        .filter(|h| !h.is_empty())
-        .map(str::to_string)
-        .collect()
-}
-
 /// Where a secret works, in one line.
 fn works_in(e: &Entry, environments: &[Environment]) -> SharedString {
     let named = |labels: &[String]| -> Vec<String> {
@@ -571,7 +563,7 @@ impl KeychainPage {
             id: form.id.clone(),
             name: text(&self.name),
             variable: text(&self.variable),
-            hosts: hosts_typed(self.hosts.read(cx).text()),
+            hosts: core::hosts_typed(self.hosts.read(cx).text()),
             // Empty keeps the value it has.
             value: (!value.is_empty() || form.was.is_none()).then_some(value),
             cloud: if form.every {
@@ -1711,7 +1703,7 @@ mod tests {
     #[test]
     fn hosts_are_split_as_people_type_them() {
         assert_eq!(
-            hosts_typed(" sentry.io, *.sentry.io  api.x.ai,"),
+            core::hosts_typed(" sentry.io, *.sentry.io  api.x.ai,"),
             ["sentry.io", "*.sentry.io", "api.x.ai"]
         );
     }

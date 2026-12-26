@@ -62,6 +62,14 @@ export interface KeychainState {
   at: number | null;
 }
 
+/// The answer to giving a machine its secrets.
+export interface Unlocked {
+  keychain: KeychainState;
+  applied: boolean;
+  /// By variable: an agent that waits for a secret gets this in its place.
+  placeholders: Record<string, string>;
+}
+
 // ---- what a device may give ------------------------------------------------------
 
 const VARIABLE = /^[A-Z][A-Z0-9_]{0,63}$/;

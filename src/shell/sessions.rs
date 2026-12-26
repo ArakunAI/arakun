@@ -801,6 +801,19 @@ impl Shell {
                 }
                 cx.notify();
             }
+            ThreadEvent::KeychainAllowed => {
+                let project = self
+                    .projects
+                    .iter_mut()
+                    .find(|p| p.env_index(env_path).is_some());
+                if let Some(p) = project {
+                    p.keychain = true;
+                    self.save(cx);
+                }
+            }
+            ThreadEvent::KeychainSaved => {
+                self.keychain.update(cx, |k, cx| k.refresh(cx));
+            }
             ThreadEvent::WatchOffer { url, watch } => {
                 if *watch {
                     self.set_watch(env_path, id, Some(url.clone()), cx);

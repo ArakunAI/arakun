@@ -68,6 +68,11 @@ pub enum SettingsEvent {
         project: std::path::PathBuf,
         on: bool,
     },
+    /// A project's agents may use the keychain, or ask first.
+    ProjectKeychain {
+        project: std::path::PathBuf,
+        on: bool,
+    },
     /// A project's agents on `server`, in its folders `places`, run sandboxed or not.
     ServerSandbox {
         server: String,
@@ -145,6 +150,8 @@ pub struct ProjectSettings {
     pub pass_env: String,
     /// The secrets saved for its agents: names only, never a value.
     pub secrets: Vec<crate::agent::saved_secret::Saved>,
+    /// Its agents may use the secrets of the person's keychain.
+    pub keychain: bool,
     /// The project lives on a server: its commands are not saved here.
     pub remote: bool,
     /// A space: no git, so no setup script, check or base branch.
@@ -3659,6 +3666,21 @@ impl SettingsDialog {
             }))
             .into_any_element()
         };
+        let e = reg::entry(Id::ProjectKeychain);
+        let keychain = toggle_row(e.key, e.label, e.hint, project.keychain)
+            // action: none, it is this dialog's project's own switch.
+            .on_click(cx.listener(|this, _, _, cx| {
+                let Some(p) = this.project.as_mut().filter(|p| !p.remote) else {
+                    return;
+                };
+                p.keychain = !p.keychain;
+                cx.emit(SettingsEvent::ProjectKeychain {
+                    project: p.path.clone(),
+                    on: p.keychain,
+                });
+                cx.notify();
+            }))
+            .into_any_element();
         let text =
             |id: Id, input: &Entity<TextInput>| (id, reg_stacked(id, field(input.clone(), 420.)));
         let mut rows = Vec::new();
@@ -3693,6 +3715,7 @@ impl SettingsDialog {
                 .into_iter()
                 .map(|r| (Id::Sandbox, r)),
         );
+        rows.push((Id::ProjectKeychain, keychain));
         stack_cards(vec![
             Self::card_titled(&project.name, q, rows),
             Self::shows(Id::SavedSecrets, q).then(|| self.render_saved_secrets(project, cx)),

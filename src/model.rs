@@ -1703,6 +1703,8 @@ pub struct Project {
     pub pass_env: Vec<String>,
     /// Secrets saved for its agents: names and keyring ids, no values.
     pub secrets: Vec<crate::agent::saved_secret::Saved>,
+    /// Its agents may use the secrets of the person's keychain.
+    pub keychain: bool,
     /// The branch new environments start from; None for origin's default branch.
     pub base: Option<String>,
     /// Scratch notes, shown by the Notes tab.

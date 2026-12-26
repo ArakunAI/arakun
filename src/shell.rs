@@ -976,6 +976,7 @@ impl Shell {
                     sandbox: p.sandbox,
                     pass: p.pass_env.clone(),
                     secrets: p.secrets.clone(),
+                    keychain: p.keychain,
                 })
         }));
         theme::set_diff_palette(layout.diff_palette);
@@ -1590,6 +1591,7 @@ impl Shell {
                     sandbox: p.sandbox,
                     pass: p.pass_env.clone(),
                     secrets: p.secrets.clone(),
+                    keychain: p.keychain,
                 })
         }));
         let envs: std::collections::HashSet<&std::path::Path> = self
@@ -3430,6 +3432,7 @@ impl Shell {
                 share_authorship: !p.is_remote() && !p.is_space() && crate::vcs::share::on(&p.path),
                 pass_env: p.pass_env.join(" "),
                 secrets: p.secrets.clone(),
+                keychain: p.keychain,
                 remote: p.is_remote(),
                 space: p.is_space(),
                 servers: self.server_sandboxes(p),
@@ -3525,6 +3528,15 @@ impl Shell {
                     if let Some(p) = this.projects.iter_mut().find(|p| p.path == *project) {
                         p.sandbox = *on;
                         this.save(cx);
+                    }
+                }
+                SettingsEvent::ProjectKeychain { project, on } => {
+                    if let Some(p) = this.projects.iter_mut().find(|p| p.path == *project) {
+                        p.keychain = *on;
+                        this.save(cx);
+                        if !on {
+                            crate::agent::secret::keychain_off();
+                        }
                     }
                 }
                 SettingsEvent::ServerSandbox { server, places, on } => {

@@ -458,6 +458,8 @@ fn main() {
                 | ThreadEvent::CheckOffer { .. }
                 | ThreadEvent::WatchOffer { .. }
                 | ThreadEvent::SecretsSaved(_)
+                | ThreadEvent::KeychainAllowed
+                | ThreadEvent::KeychainSaved
                 | ThreadEvent::Remote(_)
                 | ThreadEvent::Settled
                 | ThreadEvent::LimitWaitDropped => {}

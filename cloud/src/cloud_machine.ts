@@ -103,6 +103,7 @@ import {
   type Given,
   type KeychainState,
   type KeychainStore,
+  type Unlocked,
 } from "./cloud_keychain";
 import { stateOf, type Checkpoint, type CheckpointList, type CheckpointRefused, type CheckpointState, type Fork } from "./cloud_checkpoints";
 import { asleep, closed, inward, OPEN_PATH, opened, outward, PREVIEW_COOKIE, previewOf, Previews, silent } from "./cloud_preview";
@@ -1457,7 +1458,7 @@ export class MachineLife {
   /// Gives the machine these secrets, in place of those it had. One that is
   /// unlocked takes them asleep too; the first time it has to run, for its key
   /// to go on the disk. `update`: see `KeychainState`.
-  async unlock(given: Given[]): Promise<{ keychain: KeychainState; applied: boolean } | "asleep" | "update" | null> {
+  async unlock(given: Given[]): Promise<Unlocked | "asleep" | "update" | null> {
     while (this.sleeping || this.starting) await (this.sleeping ?? this.starting)!.catch(() => undefined);
     const m = await this.record();
     if (!m) return null;
@@ -1476,7 +1477,8 @@ export class MachineLife {
     await this.storage.put("keychain", kept);
     await this.storage.delete("keychain_lost");
     this.opened = this.box?.running ? { sealed: kept.sealed, values } : null;
-    return { keychain: (await this.keychain())!, applied: await this.apply(m, await this.stored()) };
+    const placeholders = Object.fromEntries(secrets.map((s) => [s.variable, s.placeholder]));
+    return { keychain: (await this.keychain())!, applied: await this.apply(m, await this.stored()), placeholders };
   }
 
   /// Takes every secret back. A session that runs cannot use them any more.
@@ -1805,7 +1807,7 @@ export class CloudMachine extends DurableObject<Env> {
     return this.life.keychain();
   }
 
-  unlock(given: Given[]): Promise<{ keychain: KeychainState; applied: boolean } | "asleep" | "update" | null> {
+  unlock(given: Given[]): Promise<Unlocked | "asleep" | "update" | null> {
     return this.life.unlock(given);
   }
 

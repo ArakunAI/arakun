@@ -256,6 +256,12 @@ pub fn finished_body(entries: &[Arc<Entry>]) -> String {
     }
 }
 
+/// What a notice can't show enough of to be answered there: a secret file, the
+/// keychain, or a request a later one could be taken for.
+fn stays_in_app(p: &PermissionRequest) -> bool {
+    p.secret.is_some() || p.keychain.is_some() || p.tool_call_id.is_empty()
+}
+
 /// What the agent asks leave for: the plan, or the tool and what it works on.
 pub fn permission_body(p: &PermissionRequest, tool: Option<&ToolCall>) -> String {
     if let Some(plan) = &p.plan {
@@ -308,15 +314,15 @@ const LABEL_CHARS: usize = 40;
 /// allow and one to refuse, or `{call, choices}` for one short question with
 /// a few choices. `call` is the request's tool call id, so an answer to a
 /// request that went meanwhile is refused. `None` for a plan, a secret file,
-/// a permission with no "once" way to allow or refuse, a password, several
-/// questions or free text: those want the session open.
+/// the keychain, a permission with no "once" way to allow or refuse, a
+/// password, several questions or free text: those want the session open.
 pub fn reply(
     permission: Option<&PermissionRequest>,
     question: Option<&AskUserRequest>,
 ) -> Option<serde_json::Value> {
     let label = |s: &str| s.chars().take(LABEL_CHARS).collect::<String>();
     if let Some(p) = permission {
-        if p.plan.is_some() || p.secret.is_some() || p.tool_call_id.is_empty() {
+        if p.plan.is_some() || stays_in_app(p) {
             return None;
         }
         // Once only: "always" would change what is asked later, and that
@@ -386,7 +392,7 @@ pub fn ask(
 ) -> Option<serde_json::Value> {
     use serde_json::json;
     if let Some(p) = permission {
-        if p.secret.is_some() || p.tool_call_id.is_empty() {
+        if stays_in_app(p) {
             return None;
         }
         // A button says what it does: an option whose label would be cut or
@@ -837,12 +843,18 @@ mod tests {
         let mut secret = p.clone();
         secret.secret = Some(".env".into());
         assert_eq!(reply(Some(&secret), None), None);
+        assert!(!p.in_session());
+        let mut keychain = p.clone();
+        keychain.keychain = Some("Stripe".into());
+        assert_eq!(reply(Some(&keychain), None), None);
+        assert!(keychain.in_session());
         let mut plan = p.clone();
         plan.plan = Some(SpecPlan {
             title: "Plan".into(),
             plan: "1. a".into(),
         });
         assert_eq!(reply(Some(&plan), None), None);
+        assert!(plan.in_session());
         p.tool_call_id.clear();
         assert_eq!(reply(Some(&p), None), None);
     }

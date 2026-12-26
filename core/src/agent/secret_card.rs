@@ -9,11 +9,15 @@ use std::path::Path;
 
 use futures::StreamExt as _;
 use futures::channel::oneshot;
-use gpui::{Context, Task};
+use gpui::{Context, SharedString, Task};
 
 use super::super::saved_secret;
-use super::super::secret::{self, Deliver, McpCommand, Outcome, Route, SecretRequest, Typed, Why};
-use super::{AgentKind, RemoteAction, Thread, ThreadEvent, ThreadStatus};
+use super::super::secret::{
+    self, Allowed, Deliver, ForPerson, McpCommand, Outcome, Route, SecretRequest, Typed, Why,
+};
+use super::{
+    AgentKind, PermissionOption, PermissionRequest, RemoteAction, Thread, ThreadEvent, ThreadStatus,
+};
 use crate::t;
 
 /// A request on show, and the agent's tool call waiting on it.
@@ -37,13 +41,29 @@ struct RemoteSecret {
 pub(super) struct Secrets {
     /// A server's session: the request its server shows.
     remote: Option<RemoteSecret>,
+    /// The label its server has in the account: a cloud environment has one.
+    label: Option<String>,
     /// Where this chat's calls arrive while its agent runs.
     route: Option<Route>,
     /// Arakun's MCP server for this chat's session, when there is one.
     pub(super) server: Option<McpCommand>,
     _pump: Option<Task<()>>,
     pending: VecDeque<Pending>,
+    /// The agent's calls that wait for the user to let the project use the
+    /// keychain. Each has its card among the thread's permissions.
+    keychain: Vec<Waiting>,
 }
+
+/// A `use_saved_secret` that waits, by its card's `tool_call_id`.
+struct Waiting {
+    card: String,
+    reply: oneshot::Sender<Allowed>,
+    _timeout: Task<()>,
+}
+
+/// The answers of the keychain's card.
+const ALLOW: &str = "_arakun/keychain-allow";
+const DECLINE: &str = "_arakun/keychain-decline";
 
 impl Secrets {
     fn push(&mut self, asked: secret::Asked, timeout: Option<Task<()>>) {
@@ -197,7 +217,11 @@ impl Thread {
         self.secrets.route = Some(route);
         self.secrets._pump = Some(cx.spawn(async move |this, cx| {
             while let Some(asked) = rx.next().await {
-                if this.update(cx, |t, cx| t.secret_asked(asked, cx)).is_err() {
+                let shown = this.update(cx, |t, cx| match asked {
+                    ForPerson::Secret(asked) => t.secret_asked(asked, cx),
+                    ForPerson::Keychain(asked) => t.keychain_asked(asked, cx),
+                });
+                if shown.is_err() {
                     break;
                 }
             }
@@ -223,11 +247,95 @@ impl Thread {
             });
         });
         self.secrets.push(asked, Some(timeout));
+        self.waits_for_person(cx);
+    }
+
+    fn waits_for_person(&mut self, cx: &mut Context<Self>) {
         if self.status == ThreadStatus::Working {
             self.set_status(ThreadStatus::NeedsInput, cx);
         }
         cx.emit(ThreadEvent::NeedsPermission);
         cx.notify();
+    }
+
+    /// Asks whether the project's agents may use the keychain, with a card
+    /// like a tool call's, so every device that shows those shows it.
+    fn keychain_asked(&mut self, asked: secret::AskedKeychain, cx: &mut Context<Self>) {
+        let card = format!("arakun-keychain-{}", secret::next_id());
+        let timer = cx.background_executor().timer(secret::DEFAULT_TIMEOUT);
+        let late = card.clone();
+        let _timeout = cx.spawn(async move |this, cx| {
+            timer.await;
+            let _ = this.update(cx, |t, cx| t.keychain_timed_out(&late, cx));
+        });
+        let option = |id: &str, name: SharedString, kind: &str| PermissionOption {
+            id: id.into(),
+            name: name.to_string(),
+            kind: kind.into(),
+        };
+        self.permissions.push_back(PermissionRequest {
+            rpc_id: serde_json::Value::Null,
+            tool_call_id: card.clone(),
+            title: format!(
+                "{} {}",
+                t!("agent-keychain-asks", name = &*asked.name),
+                t!("agent-keychain-asks-why")
+            ),
+            options: vec![
+                option(ALLOW, t!("agent-keychain-allow"), "allow_once"),
+                option(DECLINE, t!("agent-keychain-decline"), "reject_once"),
+            ],
+            plan: None,
+            session: None,
+            secret: None,
+            keychain: Some(asked.name),
+            fs_read: None,
+        });
+        self.secrets.keychain.push(Waiting {
+            card,
+            reply: asked.reply,
+            _timeout,
+        });
+        self.waits_for_person(cx);
+    }
+
+    /// One answer is for every call that waits: they are of one project.
+    /// `chosen` is `None` when the request ended without one.
+    pub(super) fn keychain_answered(&mut self, chosen: Option<&str>, cx: &mut Context<Self>) {
+        let answer = match chosen {
+            Some(ALLOW) => Ok(true),
+            Some(DECLINE) => Ok(false),
+            _ => Err(Why::Stopped),
+        };
+        if self.end_keychain(answer) && answer == Ok(true) {
+            cx.emit(ThreadEvent::KeychainAllowed);
+        }
+    }
+
+    /// Takes the keychain's cards away and answers their calls; false when
+    /// none was open.
+    fn end_keychain(&mut self, answer: Allowed) -> bool {
+        self.permissions.retain(|p| p.keychain.is_none());
+        let waiting = std::mem::take(&mut self.secrets.keychain);
+        let open = !waiting.is_empty();
+        for w in waiting {
+            let _ = w.reply.send(answer);
+        }
+        open
+    }
+
+    fn keychain_timed_out(&mut self, card: &str, cx: &mut Context<Self>) {
+        let Some(at) = self.secrets.keychain.iter().position(|w| w.card == card) else {
+            return;
+        };
+        let _ = self
+            .secrets
+            .keychain
+            .remove(at)
+            .reply
+            .send(Err(Why::TimedOut));
+        self.permissions.retain(|p| p.tool_call_id != card);
+        self.secret_ended(cx);
     }
 
     /// The request the card shows: the oldest one still open.
@@ -252,6 +360,25 @@ impl Thread {
     /// a session here, where the project's state is.
     pub fn can_keep_secrets(&self) -> bool {
         !self.remote
+    }
+
+    /// Where the card may save to the keychain: `Some(None)` for a session
+    /// here, and the environment's label for one in the cloud, which still has
+    /// to be one the keychain lists ([`crate::keychain::agents::takes`]).
+    /// A keychain's secret has one value.
+    pub fn keychain_place(&self) -> Option<Option<&str>> {
+        if self.pending_secret()?.fields.len() != 1 || !self.secret_private() {
+            return None;
+        }
+        if self.remote {
+            return self.secrets.label.as_deref().map(Some);
+        }
+        Some(None)
+    }
+
+    /// The label of a server's session's server in the account.
+    pub fn set_remote_label(&mut self, label: Option<&str>) {
+        self.secrets.label = label.map(str::to_string);
     }
 
     /// What a server's session waits on, as the server sent it
@@ -363,7 +490,8 @@ impl Thread {
 
     /// Ends every open request without an answer.
     pub(super) fn cancel_secrets(&mut self, why: Why, cx: &mut Context<Self>) {
-        if !self.secrets.cancel(why) {
+        let keychain = self.end_keychain(Err(why));
+        if !self.secrets.cancel(why) && !keychain {
             return;
         }
         // Callers settle the turn; this only stops saying it waits on the user.
@@ -418,7 +546,9 @@ mod tests {
     fn ask(args: &serde_json::Value) -> (Route, oneshot::Receiver<Outcome>, secret::Asked) {
         let (route, mut rx) = Route::open(Path::new("/p")).unwrap();
         let answer = secret::ask(route.token(), args).unwrap();
-        let asked = rx.try_recv().unwrap();
+        let Ok(ForPerson::Secret(asked)) = rx.try_recv() else {
+            panic!("no request");
+        };
         (route, answer, asked)
     }
 

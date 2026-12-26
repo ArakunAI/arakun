@@ -4,6 +4,8 @@
 
 mod fixture;
 
+use std::sync::Arc;
+
 use gpui::{AppContext as _, Context, Entity, SharedString, Subscription, Task};
 
 use crate::arakun_teams::Teams;
@@ -26,6 +28,16 @@ struct Who {
     account: u64,
 }
 
+/// Agents reach it the same way, off the UI thread.
+impl core::agents::Reach for Who {
+    fn keychain(&self) -> Handle {
+        self.handle()
+    }
+    fn environment(&self, label: &str) -> There {
+        Who::environment(self, label)
+    }
+}
+
 impl Who {
     fn handle(&self) -> Handle {
         if crate::arakun_teams::fixture().is_some() {
@@ -33,9 +45,7 @@ impl Who {
         }
         core::Computer::keychain(&self.base, &self.session.as_str().into(), self.account).boxed()
     }
-}
 
-impl Who {
     fn environment(&self, label: &str) -> There {
         if crate::arakun_teams::fixture().is_some() {
             return Box::new(fixture::There(label.to_string()));
@@ -94,6 +104,7 @@ impl KeychainStore {
         if who == self.who {
             return;
         }
+        core::agents::set_reach(who.clone().map(|w| Arc::new(w) as _));
         self.who = who;
         self.state = None;
         self.error = None;

@@ -337,6 +337,9 @@ pub struct ProjectState {
     /// in the keyring (`agent::saved_secret`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secrets: Vec<crate::agent::saved_secret::Saved>,
+    /// Its agents may use the person's keychain.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keychain: bool,
     /// The branch new environments start from; None for origin's default branch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
@@ -1273,6 +1276,7 @@ pub fn snapshot_with(
                 sandbox: p.sandbox,
                 pass_env: p.pass_env.clone(),
                 secrets: p.secrets.clone(),
+                keychain: p.keychain,
                 base: p.base.clone(),
                 notes: p.notes.clone(),
                 automations: p.automations.clone(),
@@ -1687,6 +1691,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                 sandbox: p.sandbox,
                 pass_env: p.pass_env,
                 secrets: p.secrets,
+                keychain: p.keychain,
                 base: p.base,
                 notes: p.notes,
                 automations: p.automations,
@@ -1826,6 +1831,7 @@ pub fn new_project(path: &Path) -> Project {
         check_declined: false,
         sandbox: false,
         pass_env: Vec::new(),
+        keychain: false,
         secrets: Vec::new(),
         base: None,
         notes: Vec::new(),

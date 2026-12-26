@@ -4127,7 +4127,10 @@ impl Shell {
                     .find(|s| s.id == id)
                     .is_none_or(in_the_clear);
                 let queue = f.queue.clone();
+                let label = link.saved.iter().find(|s| s.id == id);
+                let label = label.and_then(|s| s.label());
                 thread.update(cx, |t, cx| {
+                    t.set_remote_label(label);
                     t.show_transcript(transcript, status, cx);
                     t.set_remote_asks(&permission, &question, cx);
                     t.set_remote_secret(&secret, private, cx);

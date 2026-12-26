@@ -331,6 +331,7 @@ mod tests {
                 })
                 .collect(),
             at: Some(at),
+            placeholders: BTreeMap::new(),
         }
     }
 

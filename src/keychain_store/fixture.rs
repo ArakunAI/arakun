@@ -41,6 +41,7 @@ pub fn environment(label: &str) -> CloudKeychain {
         state: Lock::Locked,
         secrets: Vec::new(),
         at: None,
+        placeholders: BTreeMap::new(),
     })
 }
 
@@ -56,15 +57,19 @@ const ANSWERS: Duration = Duration::from_millis(1500);
 impl core::Environment for There {
     fn give(&self, secrets: &[&core::Entry]) -> Result<CloudKeychain, cloud::Error> {
         std::thread::sleep(ANSWERS);
-        let secrets = secrets.iter().map(|s| CloudSecret {
+        let names = secrets.iter().map(|s| CloudSecret {
             name: s.name.clone(),
             variable: s.variable.clone(),
             hosts: s.hosts.clone(),
         });
         let now = CloudKeychain {
             state: Lock::Unlocked,
-            secrets: secrets.collect(),
+            secrets: names.collect(),
             at: Some(crate::model::unix_now()),
+            placeholders: secrets
+                .iter()
+                .map(|s| (s.variable.clone(), format!("stand-in-for-{}", s.id)))
+                .collect(),
         };
         there().insert(self.0.clone(), now.clone());
         Ok(now)
