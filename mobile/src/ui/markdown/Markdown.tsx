@@ -3,6 +3,7 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from "react-n
 
 import { fontName, textStyles, useTheme, type Theme } from "../../theme";
 import { Icon } from "../Icon";
+import type { PressState } from "../pointer";
 import { Text } from "../Text";
 import { parse, plainText, type Block, type Cell, type Inline } from "./parse";
 
@@ -237,10 +238,10 @@ function Table({ head, rows, h, theme }: { head: Cell[]; rows: Cell[][]; h: Hand
           accessibilityRole="button"
           accessibilityLabel="Open the table"
           onPress={() => h.onTable?.({ head: head.map((c) => c.text), rows: rows.map((r) => r.map((c) => c.text)) })}
-          style={({ pressed }) => [
+          style={({ pressed, hovered }: PressState) => [
             styles.row,
             { minHeight: theme.size.touch, paddingHorizontal: theme.space.md, gap: theme.space.sm, borderRadius: theme.radius.lg },
-            pressed && { backgroundColor: theme.color.fillHover },
+            (pressed || hovered) && { backgroundColor: theme.color.fillHover },
           ]}
         >
           <Icon name="arrow-expand01" size={14} tone="textMuted" />

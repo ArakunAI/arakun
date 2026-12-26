@@ -8,7 +8,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import type { Entry } from "../../lib/model";
 import { useTheme } from "../../theme";
-import { Button, Card, HoldButton, Text } from "../../ui";
+import { Button, Card, HoldButton, Text, type PressState } from "../../ui";
 import { useSide } from "../pane";
 import { AskHead } from "./AskHead";
 import { useArmed } from "./armed";
@@ -52,7 +52,7 @@ function AlwaysButton({ option, onAnswer }: { option: PermissionOption; onAnswer
       accessibilityLabel={title}
       accessibilityHint={sub}
       onPress={() => tap() && onAnswer(option.id)}
-      style={({ pressed }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.line,
         {
           gap: theme.space.lg,
@@ -62,7 +62,7 @@ function AlwaysButton({ option, onAnswer }: { option: PermissionOption; onAnswer
           borderRadius: theme.radius.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: armed ? theme.color.attention : theme.color.border,
-          backgroundColor: pressed ? theme.color.fillHover : theme.color.raised,
+          backgroundColor: pressed ? theme.color.fillHover : hovered ? theme.color.fillSelected : theme.color.raised,
         },
       ]}
     >

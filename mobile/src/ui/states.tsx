@@ -9,6 +9,7 @@ import { useTheme } from "../theme";
 import { Button, Spinner } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { Mascot } from "./mascot/Mascot";
+import type { PressState } from "./pointer";
 import { StatusMark } from "./Status";
 import { Text } from "./Text";
 import { toast } from "./toast";
@@ -135,7 +136,7 @@ export function Failed({ title, why, onRetry, retryLabel = "Try again", details 
             accessibilityLabel="Details"
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen(!open)}
-            style={[styles.row, styles.middleRow, { minHeight: theme.size.touch, gap: theme.space.xs }]}
+            style={({ hovered }: PressState) => [styles.row, styles.middleRow, { minHeight: theme.size.touch, gap: theme.space.xs }, hovered && { opacity: 0.7 }]}
           >
             <Text variant="callout" tone="textSubtle">
               Details

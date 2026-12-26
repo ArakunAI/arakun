@@ -18,7 +18,7 @@ import { agentName } from "../lib/places";
 import { asksLine, inboxGroups, matches } from "../lib/sessions";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
-import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState } from "../ui";
+import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState, type PressState } from "../ui";
 import { ComputerSwitcher } from "./AccountSheet";
 import { moveFocus } from "./keys";
 import { SIDEBAR_WIDTH } from "./pane";
@@ -52,7 +52,7 @@ function Item({ label, on, onPress, children }: { label: string; on: boolean; on
       accessibilityLabel={label}
       accessibilityState={{ selected: on }}
       onPress={on ? undefined : onPress}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+      style={({ pressed, hovered }: PressState) => [
         styles.item,
         {
           gap: theme.space.md,

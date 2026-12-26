@@ -29,11 +29,17 @@
         height: 100%;
         flex: 1;
       }
+      /* The app's focus ring, in the theme's color (src/ui/pageMarks.web.ts).
+         :where, so a part that shows the focus itself can turn it off. */
+      :where(:focus-visible) {
+        outline: 2px solid var(--focus, Highlight);
+        outline-offset: 2px;
+      }
     </style>
   <link rel="icon" href="/favicon.ico"/></head>
   <body>
     <noscript>Arakun needs JavaScript.</noscript>
     <div id="root"></div>
-  <script src="/_expo/static/js/web/__expo-metro-runtime-6e3724ee93cf01d4fc4eda69f1d718fc.js" defer></script><script src="/_expo/static/js/web/__common-616186823815402a3c6e1ac35cc495a2.js" defer></script><script src="/_expo/static/js/web/index-fc17f0bdd607abcc5ed44ad8053d5de8.js" defer></script>
+  <script src="/_expo/static/js/web/__expo-metro-runtime-6e3724ee93cf01d4fc4eda69f1d718fc.js" defer></script><script src="/_expo/static/js/web/__common-10552d730e385816ccae0836597c278c.js" defer></script><script src="/_expo/static/js/web/index-400255f23c8dabd2f7e940a44b70c920.js" defer></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // The search box over a list of sessions: one computer's, or every computer's.
-import { useRef, type RefObject } from "react";
-import { StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import { Platform, StyleSheet, TextInput, View, type TextInputInstance } from "react-native";
 
 import { textStyles, useTheme } from "../theme";
 import { Icon, Text, useFinePointer } from "../ui";
@@ -19,6 +19,7 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
   const theme = useTheme();
   const fine = useFinePointer();
   const box = useRef<TextInputInstance>(null);
+  const [writing, setWriting] = useState(false);
   return (
     <View
       style={[
@@ -30,7 +31,7 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
           gap: theme.space.md,
           minHeight: bar && fine ? theme.size.toolbar : theme.size.touch,
           backgroundColor: theme.color.raised,
-          borderColor: theme.color.borderSubtle,
+          borderColor: writing && Platform.OS === "web" ? theme.color.accent : theme.color.borderSubtle,
           borderRadius: bar ? theme.radius.md : theme.radius.lg,
         },
       ]}
@@ -43,6 +44,8 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
         placeholder="Search sessions"
         placeholderTextColor={theme.color.textFaint}
         value={value}
+        onFocus={() => setWriting(true)}
+        onBlur={() => setWriting(false)}
         onChangeText={onChange}
         onKeyPress={(e) => {
           if (e.nativeEvent.key !== "ArrowDown" || !onDown) return;
@@ -54,7 +57,7 @@ export function SearchField({ value, onChange, bar, onDown }: SearchFieldProps) 
         inputMode="search"
         returnKeyType="search"
         clearButtonMode="while-editing"
-        style={[bar ? textStyles.callout : textStyles.body, styles.grow, { color: theme.color.text }]}
+        style={[bar ? textStyles.callout : textStyles.body, styles.grow, { outlineWidth: 0, color: theme.color.text }]}
       />
       {bar ? <Shortcut box={box} shown={fine && !value} /> : null}
     </View>

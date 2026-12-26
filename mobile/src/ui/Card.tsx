@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../theme";
+import type { PressState } from "./pointer";
 
 export interface CardProps {
   children: ReactNode;
@@ -31,7 +32,7 @@ export function Card({ children, tone = "plain", onPress, label }: CardProps) {
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={({ pressed }) => [styles.card, face, pressed && { backgroundColor: theme.color.fillHover }]}
+      style={({ pressed, hovered }: PressState) => [styles.card, face, hovered && { backgroundColor: theme.color.fillSelected }, pressed && { backgroundColor: theme.color.fillHover }]}
     >
       {children}
     </Pressable>

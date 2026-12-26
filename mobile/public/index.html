@@ -29,6 +29,12 @@
         height: 100%;
         flex: 1;
       }
+      /* The app's focus ring, in the theme's color (src/ui/pageMarks.web.ts).
+         :where, so a part that shows the focus itself can turn it off. */
+      :where(:focus-visible) {
+        outline: 2px solid var(--focus, Highlight);
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>

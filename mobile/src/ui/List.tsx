@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Switch, View } from "react-native";
 
 import { useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
+import type { PressState } from "./pointer";
 import { Text } from "./Text";
 
 export interface GroupProps {
@@ -96,7 +97,7 @@ export function Row({ title, detail, value, icon, onPress, chevron, danger, trai
       accessibilityState={selected === undefined ? { disabled: !!disabled } : { selected, disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, pad, pressed && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
+      style={({ pressed, hovered }: PressState) => [styles.row, styles.within, pad, (pressed || hovered) && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
     >
       {inner}
     </Pressable>
@@ -124,7 +125,7 @@ export function Toggle({ title, detail, icon, on, onChange, disabled }: TogglePr
       accessibilityState={{ checked: on, disabled: !!disabled }}
       disabled={disabled}
       onPress={() => onChange(!on)}
-      style={({ pressed }) => [styles.row, pad, pressed && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
+      style={({ pressed, hovered }: PressState) => [styles.row, styles.within, pad, (pressed || hovered) && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
     >
       {icon ? <Icon name={icon} size={20} tone="textMuted" /> : null}
       <View style={[styles.grow, { gap: theme.space.xxs }]}>
@@ -153,6 +154,8 @@ export function Toggle({ title, detail, icon, on, onChange, disabled }: TogglePr
 const styles = StyleSheet.create({
   box: { borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   line: { height: StyleSheet.hairlineWidth },
+  // The group cuts off what is drawn outside it, the focus ring too.
+  within: { outlineOffset: -2 },
   row: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
   // A long value gives way to the title, and is cut at its end.

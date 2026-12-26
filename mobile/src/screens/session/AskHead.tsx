@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { useTheme } from "../../theme";
-import { Icon, StatusMark, Text } from "../../ui";
+import { Icon, StatusMark, Text, type PressState } from "../../ui";
 
 export interface AskHeadProps {
   /** "Asks permission", "Question", "Secret". */
@@ -53,7 +53,7 @@ export function AskHead({ label, peek, tag, end, folded, onFold }: AskHeadProps)
       accessibilityState={{ expanded: !folded }}
       onPress={onFold}
       hitSlop={theme.space.md}
-      style={style}
+      style={({ hovered }: PressState) => [style, hovered && styles.hovered]}
     >
       {line}
       <Icon name={folded ? "arrow-up01" : "arrow-down01"} size={14} tone="textFaint" />
@@ -62,6 +62,7 @@ export function AskHead({ label, peek, tag, end, folded, onFold }: AskHeadProps)
 }
 
 const styles = StyleSheet.create({
+  hovered: { opacity: 0.8 },
   line: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
 });

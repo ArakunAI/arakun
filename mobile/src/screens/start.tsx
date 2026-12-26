@@ -62,6 +62,8 @@ interface FirstMessageProps {
   value: string;
   onChange: (text: string) => void;
   onStart: () => void;
+  /** The cursor came or went, for the box around a `bare` one to show. */
+  onWriting?: (on: boolean) => void;
   lines: number;
   bare?: boolean;
 }
@@ -72,7 +74,7 @@ interface FirstMessageProps {
  * `bare` when it sits in a box that is drawn already. Enter starts the session
  * where a mouse points, and adds a line where a finger does.
  */
-export function FirstMessage({ agent, value, onChange, onStart, lines, bare }: FirstMessageProps) {
+export function FirstMessage({ agent, value, onChange, onStart, onWriting, lines, bare }: FirstMessageProps) {
   const theme = useTheme();
   const fine = useFinePointer();
   return (
@@ -87,13 +89,15 @@ export function FirstMessage({ agent, value, onChange, onStart, lines, bare }: F
         e.preventDefault();
         onStart();
       }}
+      onFocus={() => onWriting?.(true)}
+      onBlur={() => onWriting?.(false)}
       multiline
       autoFocus
       textAlignVertical="top"
       style={[
         textStyles.body,
         { color: theme.color.text, padding: theme.space.lg, minHeight: theme.size.touch * lines },
-        !bare && [styles.field, { backgroundColor: theme.color.raised, borderColor: theme.color.borderSubtle, borderRadius: theme.radius.lg }],
+        bare ? { outlineWidth: 0 } : [styles.field, { backgroundColor: theme.color.raised, borderColor: theme.color.borderSubtle, borderRadius: theme.radius.lg }],
       ]}
     />
   );
