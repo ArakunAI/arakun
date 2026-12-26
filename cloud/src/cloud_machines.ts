@@ -372,7 +372,8 @@ async function create(
   ctx.waitUntil(
     stub.wake("owner").then(
       (woke) => {
-        if (woke !== "running")
+        // `no_machine`: its owner removed it while it started.
+        if (woke !== "running" && woke !== "no_machine")
           log.error("cloud machine did not start", {
             label: key.label,
             state: woke,

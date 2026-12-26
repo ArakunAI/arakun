@@ -613,6 +613,9 @@ export class MachineLife {
   private holding: { done: Promise<unknown>; stop: AbortController } | null = null;
   /// The restore under way, which a wake waits for.
   private restoring: Promise<unknown> | null = null;
+  /// Set while `remove` runs: no container may start any more, and one that
+  /// stops is no error.
+  private removing = false;
   private readonly previews: Previews;
   /// The GitHub tokens of this start, never on disk.
   private readonly tokens = new TokenCache();
@@ -740,6 +743,7 @@ export class MachineLife {
       if (!this.restoring) this.copying?.abort(new Error("woken"));
       await (this.restoring ?? this.sleeping)!.catch(() => undefined);
     }
+    if (this.removing) return "no_machine";
     if (this.box?.running) return "running";
     this.starting ??= this.boot(origin)
       .then(
@@ -750,6 +754,7 @@ export class MachineLife {
           return woke;
         },
         async (e: unknown) => {
+          if (this.removing) return "no_machine" as const;
           if (!(await this.storage.get<StartFailed>("start_failed"))) await this.failed("start", "error");
           throw e;
         },
@@ -805,6 +810,7 @@ export class MachineLife {
       try {
         await this.intercept(box, m, closed);
         const t0 = await this.timeStart(true);
+        if (this.removing) return "no_machine";
         box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, ...this.network(closed, false), env: vars });
         await this.started(box, m, image, t0, msLeft(budget, 0), closed);
         // The restore starts Cloudflare's 30 days again; t0 is before it.
@@ -812,6 +818,7 @@ export class MachineLife {
         await this.disk(m, t0);
         return "running";
       } catch (e) {
+        if (this.removing) throw e;
         // Expired (30 days without a restore) or broken: start clean, with
         // the key, so the machine keeps its label.
         report("cloud machine: snapshot did not restore", e, { label: m.label, snapshot: snap.id });
@@ -835,6 +842,7 @@ export class MachineLife {
     await this.storage.delete("server");
     const t0 = await this.timeStart(false);
     const copy = this.copies && (await this.storage.get<Copy>("copy"));
+    if (this.removing) return "no_machine";
     box.start({ image, instance: INSTANCE, ...this.network(closed, copy !== undefined), env: vars });
     try {
       await this.started(box, m, image, t0, msLeft(budget, 0), closed);
@@ -863,6 +871,7 @@ export class MachineLife {
       await this.copies!.restore(box, m.label, copy, AbortSignal.timeout(RESTORE_MS));
       await this.storage.delete("restore_tries");
     } catch (e) {
+      if (this.removing) throw e;
       const tries = ((await this.storage.get<number>("restore_tries")) ?? 0) + 1;
       report("cloud machine: could not put its copy back", e, { label: m.label, tries });
       if (!lost(e) && tries < RESTORE_TRIES) {
@@ -1126,7 +1135,9 @@ export class MachineLife {
   /// The clock runs from `t0`, when it was started; a start that failed is
   /// not counted.
   private async started(box: Box, m: MachineRecord, image: string, t0: number, leftMs: number, closed: boolean): Promise<void> {
-    box.monitor().catch((e) => report("cloud machine container exited", e));
+    box.monitor().catch((e) => {
+      if (!this.removing) report("cloud machine container exited", e);
+    });
     await (await box.exec(["true"], { stdout: "ignore", stderr: "ignore" })).exitCode;
     const up = Date.now() - t0;
     if (closed && this.web) {
@@ -1506,11 +1517,23 @@ export class MachineLife {
   /// Stops the container and forgets everything: the key, the snapshot, the
   /// model credentials.
   async remove(): Promise<void> {
+    this.removing = true;
+    try {
+      await this.removeNow();
+    } finally {
+      this.removing = false;
+    }
+  }
+
+  private async removeNow(): Promise<void> {
     const m = await this.record();
-    if (m) await endCloudSession(this.env, m.label);
     this.copying?.abort(new Error("removed"));
     this.holding?.stop.abort(new Error("removed"));
     if (this.box?.running) await this.box.destroy("removed");
+    // A start under way fails on the stopped container or ends before it
+    // starts one. It makes a session and writes to the storage until then.
+    await this.starting?.catch(() => undefined);
+    if (m) await endCloudSession(this.env, m.label);
     try {
       if (m) await this.copies?.sweep(m.label, []);
     } catch (e) {
