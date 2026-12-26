@@ -138,7 +138,7 @@ impl Shell {
         self.cached_part(
             |p| &mut p.panel,
             |s, window, cx| {
-                let panel = s.render_panel(cx);
+                let panel = s.render_panel(window, cx);
                 s.subagents.swarm.drawn(window);
                 panel
             },

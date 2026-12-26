@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use super::subagent_list::{Fact, first_line};
+use super::subagent_list::{self, Fact, Line, Standing, first_line};
 use super::{AgentKind, Entry, SubagentState, ToolCall, ToolContent};
 use crate::model::Status;
 use crate::t;
@@ -68,6 +68,14 @@ pub fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
          What follows is its message, not the user's:\n\n{}{rest}",
         &text[..cut]
     )
+}
+
+/// How many reports wait in a session's `queue`. The ones that came while it
+/// could not take them are joined in one prompt.
+pub fn reports_in(queue: &[String]) -> usize {
+    let next = format!("\n\n{REPORT_START}");
+    let reports = queue.iter().filter(|q| q.starts_with(REPORT_START));
+    reports.map(|q| 1 + q.matches(&next).count()).sum()
 }
 
 /// What a captain is told: how to lead a swarm with the `arakun agent`
@@ -315,6 +323,56 @@ pub fn admit(
     Admit::Start
 }
 
+/// A start that waits in the queue, as Stop all reads it.
+#[derive(Clone, Copy, Debug)]
+pub struct Waiting<'a> {
+    pub ticket: &'a str,
+    /// The first session of the swarm it counts in, when a session asked
+    /// for it.
+    pub root: Option<&'a str>,
+    /// The session whose turn it waits for (`--after`).
+    pub after: Option<&'a str>,
+}
+
+/// What Stop all does to a swarm, in this order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StopPlan {
+    /// The queued starts that leave the queue, by their ticket. They go
+    /// first: a worker that stops gives its place back and ends the wait
+    /// of a start queued after it, and either would start the next one.
+    pub drop: Vec<String>,
+    /// The sessions whose turn is stopped: each worker that works or waits
+    /// on an answer, then the captain if it does.
+    pub stop: Vec<String>,
+}
+
+/// Stop all for the swarm session `root` leads, with `waiting` every start
+/// in the queue.
+pub fn stop_plan(members: &[Member], root: usize, waiting: &[Waiting]) -> StopPlan {
+    let captain = members[root].id;
+    let workers = workers_of(members, root);
+    let in_swarm = |id: &str| id == captain || workers.iter().any(|&i| members[i].id == id);
+    let dropped = |w: &&Waiting| w.root == Some(captain) || w.after.is_some_and(in_swarm);
+    let busy = |i: &usize| matches!(members[*i].status, Status::Working | Status::NeedsInput);
+    StopPlan {
+        drop: (waiting.iter().filter(dropped))
+            .map(|w| w.ticket.to_string())
+            .collect(),
+        stop: (workers.iter().chain([&root]).filter(|i| busy(i)))
+            .map(|&i| members[i].id.to_string())
+            .collect(),
+    }
+}
+
+/// Who stopped a worker's last turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoppedBy {
+    /// The person: Stop all, or Stop in the worker's own session.
+    You,
+    /// The session with this title, whose agent ran `arakun agent stop`.
+    Session(String),
+}
+
 /// A worker as the Swarm section of its captain's Session tab lists it.
 #[derive(Clone, Debug)]
 pub struct Worker {
@@ -337,6 +395,8 @@ pub struct Worker {
     pub last_at: Option<u64>,
     /// What its last turn ended with: its last words, or the error.
     pub said: Option<String>,
+    /// Who stopped its last turn, until it works again.
+    pub stopped: Option<StoppedBy>,
 }
 
 /// What a start that is no session yet waits for.
@@ -377,11 +437,19 @@ pub fn facts(captain: &str, workers: &[Worker], starts: &[Start], now: u64) -> V
             let asking = w.status == Status::NeedsInput;
             let asks = w.asks.as_deref().map(first_line).unwrap_or_default();
             let rests = matches!(w.status, Status::Idle | Status::Error);
+            let stopped = (w.stopped.as_ref().filter(|_| w.status == Status::Idle)).map(|by| {
+                match by {
+                    StoppedBy::You => t!("swarm-row-stopped"),
+                    StoppedBy::Session(name) => t!("swarm-row-stopped-by", name = name.as_str()),
+                }
+                .to_string()
+            });
             Fact {
                 id: w.id.clone(),
                 name: w.title.clone(),
                 state: Some(match w.status {
                     Status::Working | Status::NeedsInput => SubagentState::Running,
+                    Status::Idle if stopped.is_some() => SubagentState::Cancelled,
                     Status::Idle => SubagentState::Completed,
                     Status::Error => SubagentState::Failed,
                 }),
@@ -396,7 +464,7 @@ pub fn facts(captain: &str, workers: &[Worker], starts: &[Start], now: u64) -> V
                 },
                 // A worker that waits on its captain is not quiet.
                 last_at: w.last_at.filter(|_| !asking),
-                said: w.said.clone(),
+                said: stopped.or_else(|| w.said.clone()),
                 ..Fact::default()
             }
         })
@@ -423,6 +491,24 @@ pub fn facts(captain: &str, workers: &[Worker], starts: &[Start], now: u64) -> V
         }
     }));
     out
+}
+
+/// The count beside the Swarm heading: "6 · 1 needs you · 3 working", and
+/// "6 · stopped · 1 failed" once its captain was stopped and nothing of the
+/// swarm runs or waits to start.
+pub fn heading(lines: &[Line], captain_stopped: bool) -> String {
+    let tally = subagent_list::tally(lines);
+    let count = |s: Standing| lines.iter().filter(|l| l.standing == s).count();
+    let at_rest = tally.needs_you + tally.working + count(Standing::Queued) == 0;
+    if !captain_stopped || !at_rest {
+        return subagent_list::tally_words(tally);
+    }
+    let mut parts = vec![tally.total.to_string(), t!("swarm-stopped").to_string()];
+    match count(Standing::Failed) {
+        0 => {}
+        failed => parts.push(t!("swarm-count-failed", count = failed).to_string()),
+    }
+    parts.join(" · ")
 }
 
 /// The command a call ran, or its title when it ran none.
@@ -872,6 +958,7 @@ mod tests {
             doing: None,
             last_at: None,
             said: None,
+            stopped: None,
         }
     }
 
@@ -985,5 +1072,100 @@ mod tests {
         assert_eq!(lines[1].secs, 50);
         // Its opener waits on it, as on any worker.
         assert_eq!(lines[0].says, "Waiting on 1 worker");
+    }
+
+    fn waiting<'a>(ticket: &'a str, root: Option<&'a str>, after: Option<&'a str>) -> Waiting<'a> {
+        Waiting {
+            ticket,
+            root,
+            after,
+        }
+    }
+
+    #[test]
+    fn stop_all_takes_the_queued_starts_then_the_working_and_the_captain_last() {
+        let members = [
+            member("c", None, Status::Working),
+            member("w", Some("c"), Status::Working),
+            member("ww", Some("w"), Status::NeedsInput),
+            member("done", Some("c"), Status::Idle),
+            member("failed", Some("c"), Status::Error),
+            member("other", None, Status::Working),
+            member("x", Some("other"), Status::Working),
+        ];
+        let queue = [
+            waiting("q1", Some("c"), None),
+            // Another swarm's start stays in line.
+            waiting("q2", Some("other"), None),
+            waiting("q3", Some("c"), Some("w")),
+            // A person asked for these: the stop of the session each waits
+            // for would start it all the same.
+            waiting("q4", None, Some("ww")),
+            waiting("q5", None, Some("x")),
+            waiting("q6", None, Some("c")),
+        ];
+        let plan = stop_plan(&members, 0, &queue);
+        assert_eq!(plan.drop, ["q1", "q3", "q4", "q6"]);
+        // A worker of a worker is stopped too, a finished or failed one is not.
+        assert_eq!(plan.stop, ["w", "ww", "c"]);
+    }
+
+    #[test]
+    fn stop_all_leaves_a_captain_that_rests_out_of_the_stops() {
+        let mut members = swarm_of(&[Status::Idle, Status::NeedsInput]);
+        members[0].status = Status::Idle;
+        let plan = stop_plan(&members, 0, &[]);
+        assert!(plan.drop.is_empty());
+        assert_eq!(plan.stop, ["w1"]);
+    }
+
+    #[test]
+    fn reports_that_wait_are_counted_one_by_one() {
+        let report = |id: &str| report_text(id, "Billing routes", Ok("Done.\n\nAll tests pass."));
+        let joined = format!("{}\n\n{}", report("a"), report("b"));
+        assert_eq!(reports_in(&[]), 0);
+        assert_eq!(reports_in(&["Go on with the header".to_string()]), 0);
+        assert_eq!(reports_in(std::slice::from_ref(&joined)), 2);
+        assert_eq!(reports_in(&["Go on".to_string(), joined, report("c")]), 3);
+    }
+
+    #[test]
+    fn a_stopped_worker_says_who_stopped_it() {
+        let mut by_you = worker("you", "cap", Status::Idle);
+        by_you.stopped = Some(StoppedBy::You);
+        by_you.said = Some("Half of the routes moved.".into());
+        let mut by_captain = worker("captain", "cap", Status::Idle);
+        by_captain.stopped = Some(StoppedBy::Session("Split the billing work".into()));
+        // It works again: the stop is behind it.
+        let mut again = worker("again", "cap", Status::Working);
+        again.stopped = Some(StoppedBy::You);
+        let lines = listed(&[by_you, by_captain, again], &[]);
+        let row = |id: &str| lines.iter().find(|l| l.id == id).unwrap();
+        assert_eq!(row("you").standing, subagent_list::Standing::Stopped);
+        assert_eq!(row("you").says, "Stopped by you");
+        assert_eq!(row("captain").says, "Stopped by Split the billing work");
+        assert_eq!(row("again").standing, subagent_list::Standing::Working);
+    }
+
+    #[test]
+    fn the_heading_says_stopped_once_nothing_of_a_stopped_swarm_runs() {
+        let mut stopped = worker("s", "cap", Status::Idle);
+        stopped.stopped = Some(StoppedBy::You);
+        let rests = [
+            stopped,
+            worker("f", "cap", Status::Error),
+            worker("d", "cap", Status::Idle),
+        ];
+        assert_eq!(
+            heading(&listed(&rests, &[]), true),
+            "3 · stopped · 1 failed"
+        );
+        assert_eq!(heading(&listed(&rests, &[]), false), "3");
+        assert_eq!(heading(&listed(&rests[2..], &[]), true), "1 · stopped");
+        // Its captain was stopped alone: the workers go on.
+        let works = [worker("w", "cap", Status::Working)];
+        assert_eq!(heading(&listed(&works, &[]), true), "1 · 1 working");
+        let queued = [start("q1", Waits::Place(1))];
+        assert_eq!(heading(&listed(&[], &queued), true), "1");
     }
 }

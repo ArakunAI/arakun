@@ -1903,6 +1903,34 @@
   "@swarm-limits-tip": {
     "description": "Session tab › Swarm: tooltip of the line with the swarm's limits."
   },
+  "swarm-stop-all": "Stop all",
+  "@swarm-stop-all": {
+    "description": "Session tab › Swarm: button at the end of the heading, shown while a worker works, asks or waits to start. It stops the whole swarm."
+  },
+  "swarm-stop-all-tip": "Stop the workers, the queued starts and the captain",
+  "@swarm-stop-all-tip": {
+    "description": "Session tab › Swarm: tooltip of the Stop all button. A queued start is a worker that waits to start."
+  },
+  "swarm-stopped": "stopped",
+  "@swarm-stopped": {
+    "description": "Session tab › Swarm heading, after the total, as in \"6 · stopped · 1 failed\": the person stopped the swarm and nothing of it runs."
+  },
+  "swarm-count-failed": "{count, plural, one {# failed} other {# failed}}",
+  "@swarm-count-failed": {
+    "description": "Session tab › Swarm heading of a stopped swarm, as in \"6 · stopped · 1 failed\": how many workers failed."
+  },
+  "swarm-row-stopped": "Stopped by you",
+  "@swarm-row-stopped": {
+    "description": "Swarm row, second line: the person stopped this worker's turn, with Stop all or in its own session."
+  },
+  "swarm-row-stopped-by": "Stopped by {name}",
+  "@swarm-row-stopped-by": {
+    "description": "Swarm row, second line: another session's agent stopped this worker's turn. {name} is that session's title, such as \"Split the billing work\"."
+  },
+  "swarm-reports-wait": "{count, plural, one {# report waits} other {# reports wait}}",
+  "@swarm-reports-wait": {
+    "description": "Session tab › Swarm, under the list: how many reports of workers wait in the queue of the captain, which the person stopped. A report is the message a worker sends its captain when it finishes."
+  },
   "swarm-captain": "Captain",
   "@swarm-captain": {
     "description": "Sidebar: what screen readers and the tooltip call the helm icon at the end of the row of a session that leads a swarm."
@@ -28419,6 +28447,10 @@
   "action-next-tab": "Shows the next tab, across environments.",
   "@action-next-tab": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-stop-swarm": "Stops the swarm the session in front leads: its queued starts, its workers and the session itself.",
+  "@action-stop-swarm": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md. A swarm is a captain session and the worker sessions it started."
   },
   "action-lead-swarm": "Has the session in front lead a swarm, or stop leading one.",
   "@action-lead-swarm": {

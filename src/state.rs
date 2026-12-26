@@ -557,6 +557,9 @@ pub struct SessionState {
     /// It leads a swarm.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub captain: bool,
+    /// The person stopped it: reports wait in its queue.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     /// The line its sidebar row shows under the title.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub headline: Option<String>,
@@ -1380,6 +1383,7 @@ pub fn snapshot_with(
                                     reports: s.reports,
                                     lean: s.lean,
                                     captain: s.captain,
+                                    held: s.held,
                                     headline: s.headline.as_ref().map(|h| h.to_string()),
                                 })
                                 .collect(),
@@ -1604,6 +1608,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.reports = s.reports;
                             session.lean = s.lean;
                             session.captain = s.captain;
+                            session.held = s.held;
                             session.headline = s.headline.map(Into::into);
                             session.status = Status::Idle;
                             session
@@ -2436,7 +2441,7 @@ mod tests {
         let mut space = new_space(Path::new("/tmp/arakun-opener-test"));
         let env = &mut space.environments[0];
         let mut chief = Session::new("chief".into(), "Chief".into(), AgentKind::Claude);
-        chief.captain = true;
+        (chief.captain, chief.held) = (true, true);
         env.sessions.push(chief);
         let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
         worker.opened_by = Some("chief".into());
@@ -2450,6 +2455,7 @@ mod tests {
         assert!(sessions[1].reports && !sessions[0].reports);
         assert!(sessions[1].lean && !sessions[0].lean);
         assert!(sessions[0].captain && !sessions[1].captain);
+        assert!(sessions[0].held && !sessions[1].held);
         // A session nobody opened writes nothing, as older files have.
         let old: SessionState =
             serde_json::from_str(r#"{"id":"s1","title":"T","agent":"claude","updated":1}"#)

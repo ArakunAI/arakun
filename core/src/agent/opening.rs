@@ -153,6 +153,34 @@ impl Thread {
             .collect()
     }
 
+    /// Stops a session that has not started its first turn: the prompt the
+    /// agent has not seen waits in the queue, paused, for the user to send
+    /// it. [`Thread::cancel`] has no turn to stop then. Whether one waited.
+    pub fn hold_opening(&mut self, cx: &mut Context<Self>) -> bool {
+        if !self.park_opening() {
+            return false;
+        }
+        cx.emit(ThreadEvent::Reset);
+        cx.emit(ThreadEvent::StatusChanged);
+        self.meta_changed(cx);
+        true
+    }
+
+    /// [`Self::hold_opening`] without telling anyone. The folder it may
+    /// still wait for stays as it is: the agent starts in it all the same.
+    fn park_opening(&mut self) -> bool {
+        let Some(text) = self.opening_text() else {
+            return false;
+        };
+        if let Some(ix) = self.opening.entry.take() {
+            self.entries.remove(ix);
+        }
+        self.queue.insert(0, text);
+        self.urgent = 0;
+        self.queue_paused = true;
+        true
+    }
+
     /// The first prompt, until it goes out.
     pub fn opening_text(&self) -> Option<String> {
         match self.entries.get(self.opening.entry?).map(Arc::as_ref) {
@@ -261,6 +289,20 @@ mod tests {
         assert!(!t.is_opening());
         assert!(t.entries.is_empty() && t.queue.is_empty());
         assert!(t.take_unsent().is_empty());
+    }
+
+    #[test]
+    fn a_start_that_is_stopped_keeps_its_prompt_in_the_queue_paused() {
+        let mut t = opening();
+        t.opening.folder = Some(Folder::Making { copying: false });
+        assert!(t.park_opening());
+        assert!(!t.is_opening() && t.entries.is_empty());
+        assert_eq!(t.queue, ["first", "second"]);
+        assert!(t.queue_paused());
+        // Its agent still starts once the folder is there.
+        assert!(t.opening.waits_for_folder());
+        // Nothing left to stop.
+        assert!(!t.park_opening());
     }
 
     #[test]

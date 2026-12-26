@@ -227,6 +227,7 @@ impl Shell {
             Act::MoveTabRight => self.move_active_tab(1, cx),
             Act::PinTab => self.toggle_pin_here(cx),
             Act::LeadSwarm => self.toggle_lead_here(cx)?,
+            Act::StopSwarm => self.stop_swarm_here(cx)?,
             Act::SplitRight => self.toggle_split(SplitDir::Right, window, cx),
             Act::SplitDown => self.toggle_split(SplitDir::Down, window, cx),
             Act::FocusPrevPane => self.focus_next_pane(-1, window, cx),

@@ -533,13 +533,14 @@ impl Shell {
     ) {
         // Before its agent starts: `connect` resolves the launch off the
         // main thread, so the process is spawned after this.
-        let (lean, captain) = self
+        let (lean, captain, held) = self
             .session_mut(env_path, id)
-            .map_or((false, false), |s| (s.lean, s.captain));
+            .map_or((false, false, false), |s| (s.lean, s.captain, s.held));
         thread.update(cx, |t, _| {
             t.set_arakun_id(id);
             t.set_lean(lean);
             t.set_captain(captain);
+            t.set_on_hold(held);
         });
         let view = cx.new(|cx| ThreadView::new(thread.clone(), window, cx));
         view.update(cx, |v, _| {
@@ -737,6 +738,14 @@ impl Shell {
             }
             return;
         }
+        // The hold outlives the agent: the session keeps it.
+        let on_hold = thread.read(cx).on_hold();
+        if let Some(s) = self.session_mut(env_path, id)
+            && s.held != on_hold
+        {
+            s.held = on_hold;
+            self.save(cx);
+        }
         // A turn whose check is about to run is announced once the check is done.
         #[cfg(feature = "voice")]
         self.speak_question(env_path, id, thread, cx);
@@ -887,6 +896,8 @@ impl Shell {
                 }
                 if status == Status::Error {
                     report_failure(thread, false, cx);
+                    // It failed before the stop asked of it ended its turn.
+                    self.stops.remove(id);
                 }
                 // A failure with no finished turn (it never connected, or its
                 // process ended) still cancels the sessions queued after it,
@@ -912,6 +923,7 @@ impl Shell {
                     // Used again after its merge: back in the list.
                     if status == Status::Working {
                         s.settled = false;
+                        s.stopped = None;
                     }
                     self.feed_island(window, cx);
                     // An opener that stopped working answers nothing now.
@@ -980,10 +992,14 @@ impl Shell {
                     .iter()
                     .any(|(p, sid)| p.as_path() == env_path && sid.as_ref() == id.as_ref());
                 let mut linked = false;
+                // A stop nobody claimed (`Shell::stop_session`) was the
+                // person's: Stop or Esc in the session itself, or the phone.
+                let by = (self.stops.remove(id)).unwrap_or(crate::agent::swarm::StoppedBy::You);
                 if let Some(s) = self.session_mut(env_path, id) {
                     linked = meta.pr.is_some()
                         && s.meta.as_ref().and_then(|m| m.pr.as_ref()) != meta.pr.as_ref();
                     s.unread = away && status == Status::Idle;
+                    s.stopped = (stop_reason == "cancelled").then_some(by);
                     s.status = status;
                     s.added = added;
                     s.removed = removed;

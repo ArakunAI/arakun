@@ -1098,6 +1098,10 @@ pub struct Thread {
     opening: opening::State,
     queue: Vec<String>,
     queue_paused: bool,
+    /// The user stopped its turn with nothing queued, and has not written to
+    /// it since: what other sessions send it waits in the queue, paused. The
+    /// shell keeps it with the session, so it holds once this agent is let go.
+    on_hold: bool,
     /// How many prompts at the front of the queue the user asked to send now: they
     /// go once the interrupted turn stopped, even while the queue is paused.
     urgent: usize,
@@ -1787,6 +1791,7 @@ impl Thread {
             opening: opening::State::default(),
             queue: Vec::new(),
             queue_paused: false,
+            on_hold: false,
             urgent: 0,
             usage: Usage {
                 cost_estimate: kind == AgentKind::Claude
@@ -1974,6 +1979,17 @@ impl Thread {
 
     pub fn queue_paused(&self) -> bool {
         self.queue_paused
+    }
+
+    /// The user stopped it and has not written to it since: what other
+    /// sessions send waits for them.
+    pub fn on_hold(&self) -> bool {
+        self.on_hold
+    }
+
+    /// Takes the hold the session was saved with.
+    pub fn set_on_hold(&mut self, on: bool) {
+        self.on_hold = on;
     }
 
     /// How many queued prompts go first once the interrupted turn stopped.
@@ -3395,6 +3411,10 @@ impl Thread {
             return;
         }
         self.user_took_over();
+        // What was held for the user goes on after this prompt.
+        if std::mem::take(&mut self.on_hold) {
+            self.queue_paused = false;
+        }
         // The user moved on: the card's question is no longer theirs to answer.
         self.cancel_secrets(super::secret::Why::NewMessage, cx);
         if !self.title_locked && self.meta.title.is_empty() {
@@ -4241,7 +4261,8 @@ impl Thread {
     /// Queues a prompt that isn't the user's when the agent can't take it now,
     /// added to the queued one `joins` picks so it reads both in one turn. Unlike
     /// [`Self::send`] it leaves an open question and the wait for a usage limit
-    /// alone. False when it can go now, or a server keeps the queue.
+    /// alone, and it waits, paused, in a session the user stopped. False when
+    /// it can go now, or a server keeps the queue.
     pub fn queue_if_busy(
         &mut self,
         text: &str,
@@ -4252,6 +4273,7 @@ impl Thread {
             return false;
         }
         let busy = self.queue_paused
+            || self.on_hold
             || self.limit_due.is_some()
             || matches!(
                 self.status,
@@ -4262,6 +4284,7 @@ impl Thread {
             None if busy => self.queue.push(text.into()),
             None => return false,
         }
+        self.queue_paused |= self.on_hold;
         self.meta_changed(cx);
         true
     }
@@ -4286,7 +4309,9 @@ impl Thread {
 
     /// Stops the running turn (`session/cancel`), and the subagents running in
     /// the background with it. Queued prompts wait until resumed, those sent
-    /// now too: they stay in the queue. With no turn running, the queue goes on.
+    /// now too: they stay in the queue. With none queued, what other sessions
+    /// send from then on waits the same way ([`Self::hold`]). With no turn
+    /// running, the queue goes on.
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
         if self.remote {
             cx.emit(ThreadEvent::Remote(RemoteAction::Cancel));
@@ -4298,6 +4323,9 @@ impl Thread {
         if pauses_on_cancel(stopping, self.queue.len()) {
             self.queue_paused = true;
             self.meta_changed(cx);
+        }
+        if holds_on_cancel(stopping, self.queue.len(), self.rethink.is_some()) {
+            self.hold(cx);
         }
         if !stopping {
             return;
@@ -4328,6 +4356,21 @@ impl Thread {
             self.set_status(ThreadStatus::Working, cx);
         }
         cx.notify();
+    }
+
+    /// Has what other sessions send wait in the queue, paused, until the user
+    /// writes to this one or resumes its queue: they stopped it, or the swarm
+    /// it leads. The queue's own pause does that once prompts wait in it.
+    pub fn hold(&mut self, cx: &mut Context<Self>) {
+        if self.remote {
+            return;
+        }
+        if self.queue.is_empty() {
+            self.on_hold = true;
+        } else {
+            self.queue_paused = true;
+        }
+        self.meta_changed(cx);
     }
 
     /// Interrupts the running turn and sends this queued prompt as soon as it stopped,
@@ -4641,6 +4684,7 @@ impl Thread {
             return;
         }
         self.queue_paused = false;
+        self.on_hold = false;
         self.meta_changed(cx);
         self.drain_queue(cx);
     }
@@ -6193,6 +6237,15 @@ fn pauses_on_cancel(stopping: bool, queued: usize) -> bool {
     stopping && queued > 0
 }
 
+/// Whether a cancel holds what other sessions send from then on
+/// ([`Thread::hold`]): it stops a turn and nothing is queued for
+/// [`pauses_on_cancel`] to pause. A report that came later would else start
+/// the turn the user just stopped. Not when the agent is asked to step back
+/// (`rethinks`): that stop is followed by a turn of its own.
+fn holds_on_cancel(stopping: bool, queued: usize, rethinks: bool) -> bool {
+    stopping && queued == 0 && !rethinks
+}
+
 /// The next queued prompt to send: one sent now goes even while the queue is paused.
 fn take_next(queue: &mut Vec<String>, urgent: &mut usize, paused: bool) -> Option<String> {
     if queue.is_empty() || (paused && *urgent == 0) {
@@ -6394,6 +6447,17 @@ mod tests {
         assert!(!pauses_on_cancel(true, 0));
         // The first prompt, waiting for the agent to start.
         assert!(!pauses_on_cancel(false, 1));
+    }
+
+    #[test]
+    fn a_cancel_with_nothing_queued_holds_what_comes_later() {
+        assert!(holds_on_cancel(true, 0, false));
+        // The pause of the queue holds it.
+        assert!(!holds_on_cancel(true, 2, false));
+        // No turn was stopped: a report starts one, as before.
+        assert!(!holds_on_cancel(false, 0, false));
+        // The session goes on after this stop, asked to step back.
+        assert!(!holds_on_cancel(true, 0, true));
     }
 
     #[test]
@@ -8023,6 +8087,32 @@ mod tests {
                 t.send("go on".into(), cx);
                 assert!(t.limit_due().is_none());
                 assert_eq!(t.limit_continues, 0);
+            });
+
+            // A stop with nothing queued holds the reports that come after
+            // it, paused; the user's next message sends them.
+            thread.update(cx, |t, cx| {
+                let report = |q: &str| q.starts_with("report");
+                let waiting = std::mem::take(&mut t.queue);
+                t.status = ThreadStatus::Working;
+                t.cancel(cx);
+                assert!(t.on_hold() && !t.queue_paused);
+                t.status = ThreadStatus::Idle;
+                assert!(t.queue_if_busy("report 3", report, cx));
+                assert!(t.queue_if_busy("report 4", report, cx));
+                assert_eq!(t.queue, q(&["report 3\n\nreport 4"]));
+                assert!(t.queue_paused && t.on_hold());
+                // Not connected here, so the message waits behind them.
+                t.send("go on".into(), cx);
+                assert!(!t.on_hold() && !t.queue_paused);
+                assert_eq!(t.queue.len(), 2);
+                t.queue.clear();
+                // Resume ends the hold too.
+                t.hold(cx);
+                assert!(t.queue_if_busy("report 5", report, cx));
+                t.resume_queue(cx);
+                assert!(!t.on_hold() && !t.queue_paused);
+                t.queue = waiting;
             });
 
             // A rewind ends it: the turn it would continue is undone, its

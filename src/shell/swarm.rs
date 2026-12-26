@@ -3,10 +3,13 @@
 
 use std::path::Path;
 
-use gpui::Context;
+use gpui::{Context, SharedString};
 
 use super::Shell;
+use super::agent_cli::cli_status;
 use crate::actions::Refusal;
+use crate::agent::swarm::StoppedBy;
+use crate::model::Status;
 
 impl Shell {
     /// Whether the session in front leads a swarm.
@@ -50,6 +53,87 @@ impl Shell {
             return Err(Refusal::NotNow(why.into()));
         }
         self.lead_swarm(&path, &id, on, cx);
+        Ok(())
+    }
+
+    /// Stops session `id` when it works or waits on an answer: its turn, or
+    /// the first prompt its agent has not seen, which then waits in its
+    /// queue. `by` did it, as its row in the Swarm section says. Whether
+    /// there was something to stop.
+    pub(super) fn stop_session(
+        &mut self,
+        env_path: &Path,
+        id: &SharedString,
+        by: StoppedBy,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let live = self.session_mut(env_path, id).and_then(|s| s.live.as_ref());
+        let Some(thread) = live.map(|l| l.thread.clone()) else {
+            return false;
+        };
+        if !matches!(
+            cli_status(thread.read(cx)),
+            Status::Working | Status::NeedsInput
+        ) {
+            return false;
+        }
+        let ends_a_turn = thread.update(cx, |t, cx| {
+            let running = t.is_busy() || t.in_background();
+            if !t.hold_opening(cx) {
+                t.cancel(cx);
+                // A prompt that only waited for the agent to connect.
+                t.hold(cx);
+            }
+            running
+        });
+        if ends_a_turn {
+            self.stops.insert(id.clone(), by);
+        } else if let Some(s) = self.session_mut(env_path, id) {
+            // No turn ends to say so.
+            s.stopped = Some(by);
+        }
+        true
+    }
+
+    /// Stop all: stops the swarm session `captain` leads. The starts that
+    /// wait go first, so that no stop starts one; then the turn of each
+    /// worker that works or asks, then the captain's own. The captain is
+    /// held: no report wakes it until the person writes to it.
+    pub(super) fn stop_swarm(&mut self, captain: &str, cx: &mut Context<Self>) {
+        let plan = {
+            let members = self.swarm_members(cx);
+            self.start_queue.stop_plan(&members, captain)
+        };
+        let Some(plan) = plan else {
+            return;
+        };
+        self.start_queue.stop_starts(&plan, captain);
+        for id in plan.stop {
+            if let Ok((path, id)) = self.find_session(&id) {
+                self.stop_session(&path, &id, StoppedBy::You, cx);
+            }
+        }
+        let Ok((path, id)) = self.find_session(captain) else {
+            return;
+        };
+        if let Some(s) = self.session_mut(&path, &id) {
+            match &s.live {
+                Some(live) => live.thread.update(cx, |t, cx| t.hold(cx)),
+                // Its thread takes the hold when its agent comes back.
+                None => s.held = true,
+            }
+        }
+        self.save(cx);
+        cx.notify();
+    }
+
+    /// `stop-swarm`: Stop all for the swarm the session in front leads.
+    pub(super) fn stop_swarm_here(&mut self, cx: &mut Context<Self>) -> Result<(), Refusal> {
+        let Some(id) = self.active_session_id() else {
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            return Err(Refusal::NotNow("no session is in front".into()));
+        };
+        self.stop_swarm(&id, cx);
         Ok(())
     }
 }

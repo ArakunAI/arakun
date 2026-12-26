@@ -149,7 +149,7 @@ impl Shell {
 
     /// The panel's card: Customize while it is open or slides out, else the
     /// Workspace panel.
-    pub(super) fn render_panel(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn render_panel(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let customize = self.panel.customize.as_ref().map(|(view, _)| view);
         if let Some(view) = customize.or(self.panel.leaving_customize.as_ref()) {
             let look = self.rail_look();
@@ -392,7 +392,7 @@ impl Shell {
             PanelTab::Sessions => self.render_sessions(env, cx).into_any_element(),
             PanelTab::Explorer => self.render_explorer(cx).into_any_element(),
             PanelTab::Changes => self.render_changes(cx).into_any_element(),
-            PanelTab::Session => self.render_subagents(cx).into_any_element(),
+            PanelTab::Session => self.render_subagents(window, cx).into_any_element(),
             PanelTab::Widgets => self.render_widgets(cx),
         };
 

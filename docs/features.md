@@ -128,6 +128,14 @@ copy of it, rename it back, and start a version that can read it.
   secret file or a question gets "Open to answer". While the captain may still answer,
   the row reads "Waiting on the captain". The line under the list opens the two limits
   in Settings. In the sidebar a captain's row carries a helm.
+  Stop all, at the end of the section's heading (the action `stop-swarm`), stops the
+  swarm: the queued starts are taken out first and answer
+  `error  stopped before it started`, then the turn of each worker that works or waits
+  on an answer stops, then the captain's. A worker whose agent had not connected keeps
+  its prompt in its queue, paused. A session you stop is not woken by its workers: their
+  reports wait in its queue, paused, and the section says "2 reports wait" until you
+  resume the queue or write to it. A stopped worker's row says "Stopped by you", or
+  "Stopped by" and the session whose agent ran `arakun agent stop`.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by
