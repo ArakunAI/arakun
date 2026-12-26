@@ -8,7 +8,9 @@ libxkbcommon, Wayland, X11 (xcb), fontconfig, FreeType, Vulkan and OpenSSL; on m
 the Xcode Command Line Tools. The lienzo and Canvas tests also need `fc-match` (the
 `fontconfig` package; on macOS `brew install fontconfig`) and fonts metric-compatible
 with Arial, Times New Roman and Courier, such as Liberation (`fonts-liberation`,
-`ttf-liberation`); macOS and Windows ship the originals. `tools/setup-dev.sh` installs
+`ttf-liberation`); macOS and Windows ship the originals. lienzo's own tests also link
+libjpeg-turbo (`libturbojpeg0-dev`, `turbojpeg-devel`, `libjpeg-turbo`; on macOS
+`brew install jpeg-turbo`). `tools/setup-dev.sh` installs
 them on Debian and Ubuntu (apt), Fedora (dnf), Arch (pacman) and macOS; see
 [CONTRIBUTING.md](../CONTRIBUTING.md#setting-up). To install them yourself,
 `tools/setup-dev.sh --check` names the packages that are missing, and the script has
