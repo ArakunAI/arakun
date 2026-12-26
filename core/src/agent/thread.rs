@@ -4103,6 +4103,13 @@ impl Thread {
         self.settle_turn(cx);
         self.tool_started.clear();
         let cancelled = std::mem::take(&mut self.cancelling);
+        let stopped = match &result {
+            Ok(v) => v["stopReason"].as_str() == Some("cancelled"),
+            Err(e) => cancelled && e.code != RpcError::DISCONNECTED,
+        };
+        if stopped {
+            self.stop_task_subagents(cx);
+        }
         // When the usage limit that ended the turn resets.
         let mut limit_reset = None;
         let stop_reason = match result {
