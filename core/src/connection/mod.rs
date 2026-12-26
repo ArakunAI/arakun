@@ -103,8 +103,8 @@ pub enum SignIn {
     Browser { url: String },
     /// Values the person types; [`Connection::submit`] keeps them.
     Form(Form),
-    /// GitHub's device flow, which the app runs: the Arakun account.
-    DeviceCode,
+    /// The app's own sign-in dialog: the Arakun account.
+    Account,
     /// The ways an agent from the ACP registry says it signs in, to pick from.
     Acp {
         methods: Vec<crate::agent::auth::Method>,

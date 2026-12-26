@@ -18849,7 +18849,7 @@
   },
   "doop-oauth-page-nothing": "Nothing here.",
   "@doop-oauth-page-nothing": {
-    "description": "The browser page Arakun shows for any other address while it waits for the Doop sign-in."
+    "description": "The browser page Arakun shows for any other address while it waits for a sign-in in the browser, to Doop or with GitHub."
   },
   "doop-oauth-not-approved": "The sign-in was not approved ({why}).",
   "@doop-oauth-not-approved": {
@@ -25652,6 +25652,10 @@
   "@teams-account-keyring-failed": {
     "description": "Sign-in dialog: signed in, but the system keyring refused the session, so the next start asks again. {error} is the keyring's error, in English."
   },
+  "teams-account-github-unanswered": "Nobody approved the sign-in on GitHub within 15 minutes. Try again when you are ready.",
+  "@teams-account-github-unanswered": {
+    "description": "Settings › Account, and its Sign-in methods: the browser did not come back from GitHub in time."
+  },
   "teams-account-github-expired": "The code ran out before it was entered on GitHub. Try again.",
   "@teams-account-github-expired": {
     "description": "Sign-in dialog and Settings › Account › Sign-in methods: GitHub's device code expired before it was entered."
@@ -25792,9 +25796,37 @@
   "@teams-signin-open-github": {
     "description": "Sign-in dialog › GitHub: the button that opens GitHub's page in the browser."
   },
-  "teams-signin-github-asking": "Asking GitHub for a code…",
-  "@teams-signin-github-asking": {
-    "description": "Sign-in dialog › GitHub: shown while GitHub is asked for a device code."
+  "teams-signin-github-opening": "Opening GitHub…",
+  "@teams-signin-github-opening": {
+    "description": "Sign-in dialog › GitHub: shown for a moment before GitHub opens in the browser, or before its code shows."
+  },
+  "teams-signin-browser-waiting": "Approve Arakun on GitHub in your browser.",
+  "@teams-signin-browser-waiting": {
+    "description": "Sign-in dialog › GitHub: the note while GitHub is open in the browser."
+  },
+  "teams-signin-use-code": "Use a code instead",
+  "@teams-signin-use-code": {
+    "description": "Sign-in dialog › GitHub, and Settings › Account › Sign-in methods, while GitHub is open in the browser: signs in with a code to type on GitHub, for a browser on another computer."
+  },
+  "teams-signin-open-github-again": "Open GitHub again",
+  "@teams-signin-open-github-again": {
+    "description": "Sign-in dialog › GitHub: opens GitHub in the browser once more, for a page that was closed or did not open."
+  },
+  "teams-signin-unanswered-title": "Nobody approved on GitHub.",
+  "@teams-signin-unanswered-title": {
+    "description": "Sign-in dialog › GitHub: under the title, when the browser did not come back within 15 minutes."
+  },
+  "teams-signin-unanswered": "The browser did not come back within 15 minutes. Nothing was signed in.",
+  "@teams-signin-unanswered": {
+    "description": "Sign-in dialog › GitHub: what happened, when the browser did not come back in time."
+  },
+  "teams-browser-page-done": "GitHub said yes. You can close this page and go back to Arakun.",
+  "@teams-browser-page-done": {
+    "description": "The page the browser shows once GitHub approved the sign-in. Arakun is still finishing it."
+  },
+  "teams-browser-page-refused": "Nothing was signed in. You can close this page and go back to Arakun.",
+  "@teams-browser-page-refused": {
+    "description": "The page the browser shows when the sign-in was turned down on GitHub, or failed there."
   },
   "teams-signin-github-finishing": "GitHub said yes. Signing in…",
   "@teams-signin-github-finishing": {
@@ -25916,9 +25948,13 @@
   "@teams-methods-adding": {
     "description": "Settings › Account › Sign-in methods: the add button while a method is added."
   },
-  "teams-methods-github-asking": "Asking GitHub for a code…",
-  "@teams-methods-github-asking": {
-    "description": "Settings › Account › Sign-in methods: the GitHub row while GitHub is asked for a device code."
+  "teams-methods-github-opening": "Opening GitHub…",
+  "@teams-methods-github-opening": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row for a moment before GitHub opens in the browser, or before its code shows."
+  },
+  "teams-methods-github-browser": "Approve Arakun on GitHub in your browser to add your account.",
+  "@teams-methods-github-browser": {
+    "description": "Settings › Account › Sign-in methods: the GitHub row while GitHub is open in the browser."
   },
   "teams-methods-github-enter": "Enter {code} at {uri} to add your GitHub account.",
   "@teams-methods-github-enter": {

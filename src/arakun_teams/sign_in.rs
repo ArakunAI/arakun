@@ -1,6 +1,6 @@
-//! The sign-in dialog: GitHub or an address first; then GitHub's device code
-//! and what to do with it, or the box for the code mailed to the address; then
-//! how it ended. The flows themselves run in [`Teams`]; this only draws where
+//! The sign-in dialog: GitHub or an address first; then the wait for GitHub in
+//! the browser (or GitHub's device code and what to do with it), or the box for
+//! the code mailed to the address; then how it ended. The flows themselves run in [`Teams`]; this only draws where
 //! they stand.
 
 use std::time::{Duration, Instant};
@@ -146,11 +146,21 @@ impl SignInDialog {
         (c.len() == 6 && c.bytes().all(|b| b.is_ascii_digit())).then_some(c)
     }
 
-    fn github(&mut self, cx: &mut Context<Self>) {
-        self.copied = false;
+    fn github(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // The address box goes away; the dialog keeps the keys, for Esc.
+        window.focus(&self.focus, cx);
         self.teams.update(cx, |t, cx| {
             t.cancel(cx);
             t.sign_in(cx);
+        });
+    }
+
+    fn github_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        self.copied = false;
+        self.teams.update(cx, |t, cx| {
+            t.cancel(cx);
+            t.sign_in_with_github_code(cx);
         });
     }
 
@@ -179,7 +189,7 @@ impl SignInDialog {
         window.focus(&self.email.focus_handle(cx), cx);
     }
 
-    /// Closes the dialog; a code still waiting on GitHub is given up.
+    /// Closes the dialog; a sign-in still waiting on GitHub is given up.
     fn dismiss(&mut self, cx: &mut Context<Self>) {
         self.teams.update(cx, |t, cx| {
             if !t.signed_in() {
@@ -187,10 +197,6 @@ impl SignInDialog {
             }
         });
         cx.emit(SignInEvent::Dismissed);
-    }
-
-    fn again(&mut self, cx: &mut Context<Self>) {
-        self.github(cx);
     }
 
     /// GitHub's code, a box per character, split where GitHub puts its dash.
@@ -435,6 +441,8 @@ impl SignInDialog {
                      again: SharedString,
                      code: Option<SharedString>,
                      cx: &mut Context<Self>| {
+            // Tried again the way it was tried.
+            let with_code = code.is_some();
             (
                 t!("teams-signin-github-title").to_string(),
                 what.to_string(),
@@ -458,12 +466,62 @@ impl SignInDialog {
                             )
                             .child(
                                 ui::button("signin-again", again, ButtonKind::Primary, true)
-                                    .on_click(cx.listener(|this, _, _, cx| this.again(cx))),
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        if with_code {
+                                            this.github_code(window, cx);
+                                        } else {
+                                            this.github(window, cx);
+                                        }
+                                    })),
                             ),
                     ),
             )
         };
         match phase {
+            Phase::Browser { url } => (
+                t!("teams-signin-github-title").to_string(),
+                t!("teams-signin-github-description").to_string(),
+                div().child(ui::motion::enter(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(ui::sp(16.))
+                        .p(ui::sp(16.))
+                        .child(Self::note(
+                            ui::spinner(14., theme::text_subtle()).into_any_element(),
+                            t!("teams-signin-browser-waiting"),
+                        ))
+                        .child(
+                            Self::buttons()
+                                .child(
+                                    ui::button(
+                                        "signin-use-code",
+                                        t!("teams-signin-use-code"),
+                                        ButtonKind::Ghost,
+                                        true,
+                                    )
+                                    // action: none, a step of this dialog.
+                                    .on_click(cx.listener(
+                                        |this, _, window, cx| this.github_code(window, cx),
+                                    )),
+                                )
+                                .child(
+                                    ui::button(
+                                        "signin-browser-open",
+                                        t!("teams-signin-open-github-again"),
+                                        ButtonKind::Outline,
+                                        true,
+                                    )
+                                    // action: none, a step of this dialog.
+                                    .on_click(move |_, _, cx| cx.open_url(&url)),
+                                ),
+                        ),
+                    "signin-browser",
+                    ui::motion::From::Below,
+                    4.,
+                    ui::motion::FAST,
+                )),
+            ),
             Phase::Waiting {
                 user_code,
                 verification_uri,
@@ -529,11 +587,21 @@ impl SignInDialog {
                 div().p(ui::sp(16.)).child(Self::note(
                     ui::spinner(14., theme::text_subtle()).into_any_element(),
                     if phase == Phase::Starting {
-                        t!("teams-signin-github-asking")
+                        t!("teams-signin-github-opening")
                     } else {
                         t!("teams-signin-github-finishing")
                     },
                 )),
+            ),
+            Phase::Expired { user_code: None } => ended(
+                t!("teams-signin-unanswered-title"),
+                icon("clock01", 14.)
+                    .text_color(theme::text_subtle())
+                    .into_any_element(),
+                t!("teams-signin-unanswered"),
+                t!("teams-signin-try-again"),
+                None,
+                cx,
             ),
             Phase::Expired { user_code } => ended(
                 t!("teams-signin-expired-title"),
@@ -542,7 +610,7 @@ impl SignInDialog {
                     .into_any_element(),
                 t!("teams-signin-expired"),
                 t!("teams-signin-new-code"),
-                Some(user_code),
+                user_code,
                 cx,
             ),
             Phase::Denied { user_code } => ended(
@@ -552,7 +620,7 @@ impl SignInDialog {
                     .into_any_element(),
                 t!("teams-signin-denied"),
                 t!("teams-signin-try-again"),
-                Some(user_code),
+                user_code,
                 cx,
             ),
             Phase::Idle => self.render_choose(false, error, cx),
@@ -598,7 +666,7 @@ impl SignInDialog {
                     !mailing,
                 )
                 .w_full()
-                .on_click(cx.listener(|this, _, _, cx| this.github(cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.github(window, cx))),
             )
             .child(
                 div()

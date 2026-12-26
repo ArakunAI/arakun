@@ -8,10 +8,17 @@
 // The `state` ties the callback to the browser that started it. Without it,
 // a foreign page could send a victim's browser to the callback with the
 // attacker's code and sign the victim in as the attacker.
+//
+// The desktop app signs in through the same callback, since the OAuth App has
+// one. It opens GitHub itself, with a `state` that names the port it listens
+// on, and the callback passes the code on to that port of the browser's own
+// computer. The app checks the `state` and trades the code with the PKCE
+// verifier only it has (`POST /auth/github`), so the code alone is worth
+// nothing to whoever sees it on the way.
 
-import { cookie, GITHUB_TIMEOUT_MS, githubIdentity, MAX_ACCESS_TOKEN, MAX_SESSION_DAYS, newSession, SESSION_COOKIE, SESSION_TOKEN, signInAllowed, verifyAndRevoke } from "./auth";
+import { CALLBACK, cookie, exchangeCode, githubIdentity, MAX_CODE, MAX_SESSION_DAYS, newSession, SESSION_COOKIE, SESSION_TOKEN, signInAllowed, verifyAndRevoke } from "./auth";
 import { recheckAccount } from "./machines";
-import { DAY, b64url, discard, hex, isObject, sha256, type Env } from "./util";
+import { DAY, b64url, discard, hex, sha256, type Env } from "./util";
 import { report } from "./telemetry";
 
 /// `__Host-`, as the session cookie: a sibling host under the same domain
@@ -21,9 +28,9 @@ import { report } from "./telemetry";
 const OAUTH_COOKIE = "__Host-arakun_oauth";
 /// Ten minutes to get through GitHub's page.
 const OAUTH_SECONDS = 600;
-/// GitHub's codes are 20 characters; this leaves room for a change.
-const MAX_CODE = 256;
-const CALLBACK = "/auth/github/callback";
+/// The `state` of the app's sign-in: the port it listens on, and 32 random
+/// bytes in base64url that it checks when the code comes back.
+const APP_STATE = /^app\.([1-9]\d{3,4})\.[A-Za-z0-9_-]{43}$/;
 
 /// The browser comes to both routes by itself, so every failure sends it back
 /// to the page, which says the sign-in failed: JSON would be shown as it is.
@@ -46,6 +53,8 @@ export async function webAuthStart(request: Request, env: Env): Promise<Response
 }
 
 export async function webAuthCallback(request: Request, env: Env): Promise<Response> {
+  const app = toApp(new URL(request.url).searchParams);
+  if (app) return app;
   // The state cookie is single use: every outcome clears it.
   const done = (res: Response): Response => {
     res.headers.append("Set-Cookie", `${OAUTH_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
@@ -73,9 +82,9 @@ async function callback(request: Request, env: Env, done: (res: Response) => Res
   // No code when the user refused on GitHub's page.
   const code = url.searchParams.get("code");
   if (!code || code.length > MAX_CODE) return failed();
-  const token = await exchangeCode(code, `${url.origin}${CALLBACK}`, env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
-  if (!token) return failed();
-  const user = await verifyAndRevoke(token, env);
+  const got = await exchangeCode({ code, redirectUri: `${url.origin}${CALLBACK}` }, env.GITHUB_CLIENT_ID, env.GITHUB_CLIENT_SECRET);
+  if (!("token" in got)) return failed();
+  const user = await verifyAndRevoke(got.token, env);
   if (user instanceof Response) {
     await discard(user);
     return failed();
@@ -86,6 +95,36 @@ async function callback(request: Request, env: Env, done: (res: Response) => Res
   // GitHub user with no account yet has no old session of it to end.
   await endReplacedSession(request, env, made.account_id, made.session);
   return done(withSessionCookie(redirect("/"), made.session));
+}
+
+/// The page that takes the browser on to the app on this computer, for a
+/// `state` of the app's sign-in; null for any other. A page rather than a
+/// redirect: GitHub's own page may only send its form to our host, and a
+/// browser can hold every redirect after it to that. The link is for a
+/// browser that does not go on by itself.
+function toApp(query: URLSearchParams): Response | null {
+  const state = query.get("state") ?? "";
+  const port = Number(APP_STATE.exec(state)?.[1] ?? 0);
+  if (port < 1024 || port > 65535) return null;
+  const code = query.get("code");
+  const refusal = query.get("error") ?? "";
+  const to = new URL(`http://127.0.0.1:${port}/callback`);
+  if (code && code.length <= MAX_CODE) to.searchParams.set("code", code);
+  else to.searchParams.set("error", /^[a-z_]{1,64}$/.test(refusal) ? refusal : "failed");
+  to.searchParams.set("state", state);
+  const href = to.toString().replaceAll("&", "&amp;");
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="refresh" content="0;url=${href}"><title>Arakun</title><style>body{font:16px/1.5 system-ui;display:grid;place-items:center;min-height:90vh;margin:0;color-scheme:light dark}a{color:inherit}</style><p>Going back to Arakun. <a href="${href}">Continue</a> if nothing happens.</p></html>`,
+    {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        // The address holds the code.
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
+      },
+    },
+  );
 }
 
 /// The answer with the session's cookie. The session's row says when it ends,
@@ -118,30 +157,6 @@ async function sameState(state: string | null, saved: string | null): Promise<bo
   if (!state || !saved) return false;
   const [a, b] = await Promise.all([sha256(state), sha256(saved)]);
   return hex(a) === hex(b);
-}
-
-/// The user access token for a code, or null for any other answer. GitHub
-/// answers 200 with `{ error }` for a bad code.
-async function exchangeCode(code: string, redirectUri: string, clientId: string, clientSecret: string): Promise<string | null> {
-  try {
-    const res = await fetch("https://github.com/login/oauth/access_token", {
-      // A followed redirect would carry the client secret on.
-      redirect: "manual",
-      method: "POST",
-      headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "arakun-teams" },
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri }),
-      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      await discard(res);
-      return null;
-    }
-    const body: unknown = await res.json();
-    const token = isObject(body) ? body["access_token"] : null;
-    return typeof token === "string" && token.length > 0 && token.length <= MAX_ACCESS_TOKEN ? token : null;
-  } catch {
-    return null;
-  }
 }
 
 /// A name for the signed-in device from the browser's User-Agent. The mobile

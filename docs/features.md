@@ -1367,16 +1367,18 @@ Arakun starts, any draft that has not changed for 90 days goes.
   **Continue with GitHub**, or an email address. With an address, Arakun asks the
   server to mail a six-digit code, which you type in the dialog; it works once, for 10
   minutes, and **Send a new code** mails another. An address with no account yet makes
-  one, or joins the account whose verified GitHub address it is. With GitHub, the
-  dialog shows a code and opens GitHub's device page:
-  enter the code there and approve. The dialog counts down the code's 15 minutes and
-  says when it ran out or GitHub turned it down, with a way to get a new one. Arakun
-  asks GitHub only to read your email addresses (`user:email`) and hands the token once
-  to the server. The server does not keep that token: it stores your GitHub user name
+  one, or joins the account whose verified GitHub address it is. With GitHub,
+  Arakun opens GitHub in your browser: approve there, and Arakun comes to the front,
+  signed in. It waits 15 minutes. **Use a code instead** is for a browser on another
+  computer, which can't come back to this one: the dialog shows a code and opens
+  GitHub's device page, where you enter it and approve. Arakun does the same by itself
+  on a server that has no sign-in in the browser. Arakun
+  asks GitHub only to read your email addresses (`user:email`), and the server does not
+  keep the token GitHub gives for it: it stores your GitHub user name
   and ID, your primary verified email address (so the operator can reach you about your
   account; it mails only a code you ask for and a note when a sign-in method is added or removed), and a hash of each session with the name and kind of
   the device it is on. A server other than the default (`ARAKUN_TEAMS_URL`) names its
-  own GitHub app, which Arakun asks it for. Arakun drops the GitHub token and keeps the
+  own GitHub app, which Arakun asks it for. Arakun keeps only the
   session the server answers with in the system keyring: the Keychain on macOS, the
   Credential Manager on Windows, and the Secret Service (gnome-keyring, KWallet or
   KeePassXC) on Linux (without one, the session lasts until Arakun quits). Signed in, the User row shows
@@ -1399,7 +1401,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   for `app.arakun.ai` alone.
 
   Settings › Account lists how the account signs in: GitHub, an email address, or both.
-  **Add GitHub** runs the same device flow; **Add address** mails a code to the
+  **Add GitHub** opens GitHub in the browser the same way; **Add address** mails a code to the
   address, which you type there. A GitHub account or address that already signs in to
   another Arakun account is refused: two accounts are never joined, even when their
   addresses match. **Remove** takes a method off the account, after you confirm, as
