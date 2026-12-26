@@ -931,7 +931,10 @@ impl CanvasView {
             .session_for(id)
             .and_then(|s| element::copied_html(s.page(), &all));
         if let Some(html) = html {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(html));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                gpui::ClipboardItem::new_string(html),
+            );
         }
     }
 
@@ -939,7 +942,7 @@ impl CanvasView {
     /// frame's body with nothing selected.
     fn paste_element(&mut self, id: &str, cx: &mut Context<Self>) {
         let text = cx
-            .read_from_clipboard()
+            .read_clipboard(gpui::ClipboardKind::Standard)
             .and_then(|c| c.text())
             .unwrap_or_default();
         if !text.trim_start().starts_with('<') {

@@ -223,12 +223,18 @@ impl TerminalView {
 
     pub fn copy(&mut self, cx: &mut Context<Self>) {
         if let Some(text) = self.terminal.read(cx).selection_text() {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text),
+            );
         }
     }
 
     pub fn paste(&mut self, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        if let Some(text) = cx
+            .read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text())
+        {
             self.paste_text(&text, cx);
         }
     }
@@ -571,9 +577,15 @@ impl TerminalView {
                 .contains(TermMode::ALT_SCREEN | TermMode::ALTERNATE_SCROLL);
         let multiplier = match e.delta {
             ScrollDelta::Lines(_) if reporting => 1. / LINES_PER_NOTCH,
+            // A wheel set to move a screen at a time: still one report a notch.
+            ScrollDelta::Pages(_) if reporting => 1. / g.lines.max(1) as f32,
             _ => 1.,
         };
-        self.scroll_px += e.delta.pixel_delta(g.line_height).y * multiplier;
+        let page = gpui::size(
+            g.cell_width * g.columns as f32,
+            g.line_height * g.lines as f32,
+        );
+        self.scroll_px += e.delta.pixel_delta(g.line_height, page).y * multiplier;
         let lines = (self.scroll_px / g.line_height) as i32;
         if lines == 0 {
             return;

@@ -49,7 +49,7 @@ impl Composer {
                     self.notice_pasted_secret(text);
                 }
                 ClipboardEntry::Image(image) => {
-                    match save_image(&image.bytes, image.format.extension()) {
+                    match save_image(&image.bytes, image_ext(&image.format)) {
                         Ok(path) => self.push_mentions(&[path]),
                         Err(e) => eprintln!("arakun: could not save the pasted image: {e}"),
                     }
@@ -72,7 +72,10 @@ impl Composer {
         if range.is_empty() {
             return;
         }
-        cx.write_to_clipboard(ClipboardItem::new_string(draft[range.clone()].to_string()));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(draft[range.clone()].to_string()),
+        );
         if cut {
             self.here_mut().text.replace(range, "");
             self.update_completion(cx);
@@ -187,6 +190,23 @@ pub(in crate::shell) fn save_image(bytes: &[u8], ext: &str) -> std::io::Result<P
     state::save_paste(&state::pastes_dir(), bytes, ext)
 }
 
+/// The extension a pasted image is saved under. gpui names a format by its
+/// MIME type, and any `image/` type can come off the clipboard.
+fn image_ext(format: &gpui::ImageFormat) -> &'static str {
+    match format.mime_type() {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "image/svg+xml" => "svg",
+        "image/bmp" => "bmp",
+        "image/tiff" => "tiff",
+        "image/ico" => "ico",
+        "image/x-portable-anymap" => "pnm",
+        _ => "bin",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +216,14 @@ mod tests {
         let p = Paste::new("añb\nc\n".to_string());
         assert_eq!((p.lines, p.chars), (2, 6));
         assert_eq!(p.text, "añb\nc\n");
+    }
+
+    #[test]
+    fn a_pasted_image_is_saved_under_its_format() {
+        assert_eq!(image_ext(&gpui::ImageFormat::PNG), "png");
+        assert_eq!(image_ext(&gpui::ImageFormat::JPEG), "jpg");
+        let other = gpui::ImageFormat::from_mime_type("image/heic").unwrap();
+        assert_eq!(image_ext(&other), "bin");
     }
 
     #[test]

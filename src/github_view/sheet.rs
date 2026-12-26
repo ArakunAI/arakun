@@ -555,7 +555,10 @@ impl GitHubView {
                 d.child(
                     ui::icon_button("gh-copy-link", "link01", 14., t!("github-sheet-copy-link"))
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                ClipboardItem::new_string(url.clone()),
+                            );
                             this.note = Some(Note::ok(t!("github-sheet-link-copied").to_string()));
                             cx.notify();
                         })),

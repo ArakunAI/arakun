@@ -4884,9 +4884,10 @@ impl TeamsView {
                                         )
                                         .on_click(
                                             cx.listener(move |this, _, _, cx| {
-                                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                                    code_owned.clone(),
-                                                ));
+                                                cx.write_clipboard(
+                                                    gpui::ClipboardKind::Standard,
+                                                    ClipboardItem::new_string(code_owned.clone()),
+                                                );
                                                 this.copied = true;
                                                 cx.notify();
                                             }),

@@ -669,7 +669,9 @@ impl Shell {
                 t!("palette-cmd-an-agent").to_string()
             },
             failures: self.palette_failures(cx),
-            clipboard: cx.read_from_clipboard().and_then(|c| c.text()),
+            clipboard: cx
+                .read_clipboard(gpui::ClipboardKind::Standard)
+                .and_then(|c| c.text()),
             hour: local_hour(),
             pilot: self
                 .pilot
@@ -1809,7 +1811,10 @@ impl Shell {
     ) -> Option<&'static str> {
         match target {
             // Exempt from the action list: `act_for` says why.
-            Target::Copy(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
+            Target::Copy(text) => cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text),
+            ),
             Target::Nothing => {}
             #[cfg(feature = "coderlabs")]
             Target::Tasks => self.open_tasks_tab(window, cx),

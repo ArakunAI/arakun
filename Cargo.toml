@@ -67,7 +67,7 @@ libc.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Idle time on Wayland, from the desktop over the session bus (src/idle.rs). gpui
-# already pulls it in through ashpd; keep it at that version.
+# already pulls it in through accesskit and notify-rust; keep it at that version.
 zbus = "=5.19.0"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
@@ -114,10 +114,10 @@ default-members = [".", "core"]
 # What more than one package depends on, written once so all resolve to the same
 # crate in Cargo.lock.
 [workspace.dependencies]
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "569d7cb873edffc25e47794f0c240c07bc01703f" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
 # No `wayland`, no `x11`, no `font-kit` here: what is left is GPUI's headless
 # platform, which is all `arakun-server` takes. The app adds the rest.
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "569d7cb873edffc25e47794f0c240c07bc01703f" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
 anyhow = "1"
 image = { version = "0.25.1", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive", "rc"] }
@@ -128,7 +128,7 @@ ignore = "0.4"
 url = "2"
 globset = "0.4"
 unicode-segmentation = "1"
-# gpui already pulls it in
+# core/src/secrets.rs and core/src/l10n.rs
 regex = "1"
 futures = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false }
@@ -262,20 +262,21 @@ opt-level = 2
 # Patched GPUI (src/browser: a browser frame updated in place in the sprite atlas, and
 # Chromium's DMA-BUF frames copied into it on the GPU).
 [patch."https://github.com/zed-industries/gpui"]
-derive_refineable = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df", version = "=0.2.2" }
-gpui_macros = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform_apple = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform_linux = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform_macos = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform_web = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_platform_windows = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_renderer_wgpu = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_scheduler = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-gpui_shared_string = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df", version = "=0.1.0" }
-gpui_util = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-http_client = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-refineable = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
-sum_tree = { git = "https://github.com/arakunai/gpui", rev = "1f61aa508c8adcf7ffe1f8f55511fdf9831010df" }
+gpui = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui-macros = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_derive_refineable = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_http_client = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform_apple = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform_linux = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform_macos = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform_web = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_platform_windows = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_refineable = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_renderer_metal = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_renderer_wgpu = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_scheduler = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_shared_string = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_sum_tree = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
+gpui_util = { git = "https://github.com/arakunai/gpui", rev = "38e5b13a47347ce5625a38667c29bad6f6aa4567" }
 

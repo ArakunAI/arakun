@@ -16,22 +16,22 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use anyhow::Result;
 use futures::channel::oneshot;
 use gpui::{
-    A11yCallbacks, Action, ActivityGuard, AnyWindowHandle, AppLifecyclePhase, BackgroundExecutor,
-    Bounds, Capslock, ClipboardItem, ClipboardReadError, CursorStyle, Decorations,
-    DispatchEventResult, ExternalDragPayload, FileDropEvent, ForegroundExecutor, GpuSpecs,
-    KeyDownEvent, KeybindingKeystroke, Keymap, Menu, MenuItem, Modifiers, NativeViewId, OwnedMenu,
-    PathPromptOptions, Pixels, Platform, PlatformAtlas, PlatformDisplay, PlatformGestures,
-    PlatformInput, PlatformInputHandler, PlatformKeyboardLayout, PlatformKeyboardMapper,
-    PlatformTextSystem, PlatformWindow, Point, PromptButton, PromptLevel, RequestFrameOptions,
-    ResizeEdge, Scene, ScreenCaptureSource, ScrollDelta, Size, SystemNotification,
-    SystemNotificationResponse, SystemWindowTab, Task, TextInputConfiguration,
-    TextInputStateChange, ThermalState, WindowAppearance, WindowBackgroundAppearance, WindowBounds,
-    WindowButtonLayout, WindowControlArea, WindowControls, WindowDecorations, WindowInsets,
-    WindowParams, WindowVisibility, point, size,
+    A11yCallbacks, Action, ActivityGuard, AnyWindowHandle, AppLifecyclePhase, Bounds, Capslock,
+    ClipboardItem, ClipboardKind, ClipboardReadError, CursorStyle, Decorations,
+    DispatchEventResult, DisplayId, DrawOutcome, ExternalDragPayload, FileDropEvent,
+    ForegroundExecutor, GpuSpecs, KeyDownEvent, KeybindingKeystroke, Keymap, Menu,
+    MenuCommandState, MenuItem, Modifiers, NativeViewId, PathPromptOptions, Pixels, Platform,
+    PlatformAtlas, PlatformDisplay, PlatformGestures, PlatformInput, PlatformInputHandler,
+    PlatformKeyboardLayout, PlatformTextSystem, PlatformWindow, Point, PowerMode, PromptButton,
+    PromptLevel, RequestFrameOptions, ResizeEdge, Scene, ScrollDelta, Size, SystemNotification,
+    SystemNotificationResponse, Task, TextInputConfiguration, TextInputStateChange, ThermalState,
+    WindowAppearance, WindowBackgroundAppearance, WindowBounds, WindowButtonLayout,
+    WindowControlArea, WindowControls, WindowInsets, WindowParams, WindowVisibility, point, size,
 };
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
+#[cfg(target_os = "windows")]
 use smallvec::SmallVec;
 
 /// UI zoom, in percent of the base size.
@@ -176,9 +176,9 @@ impl Platform for ZoomPlatform {
         Ok(Box::new(ZoomWindow { inner }))
     }
 
-    fn background_executor(&self) -> BackgroundExecutor {
-        self.0.background_executor()
-    }
+    // Four methods gpui has deprecated are left to their defaults, which call
+    // what is passed on here: `background_executor`, `set_menus`, `get_menus`
+    // and `keyboard_mapper`.
     fn foreground_executor(&self) -> ForegroundExecutor {
         self.0.foreground_executor()
     }
@@ -190,6 +190,9 @@ impl Platform for ZoomPlatform {
     }
     fn quit(&self) {
         self.0.quit()
+    }
+    fn quits_after_last_window_by_default(&self) -> bool {
+        self.0.quits_after_last_window_by_default()
     }
     fn restart(&self, binary_path: Option<PathBuf>, arguments: Vec<OsString>) {
         self.0.restart(binary_path, arguments)
@@ -207,18 +210,22 @@ impl Platform for ZoomPlatform {
     fn request_windowing(&self, request: gpui::WindowingRequest) -> Task<Result<()>> {
         self.0.request_windowing(request)
     }
+    #[cfg(target_os = "macos")]
     fn set_activation_policy(&self, policy: gpui::ActivationPolicy) {
         self.0.set_activation_policy(policy)
     }
     fn graphical_environment(&self) -> Option<gpui::GraphicalEnvironment> {
         self.0.graphical_environment()
     }
+    #[cfg(target_os = "macos")]
     fn hide(&self) {
         self.0.hide()
     }
+    #[cfg(target_os = "macos")]
     fn hide_other_apps(&self) {
         self.0.hide_other_apps()
     }
+    #[cfg(target_os = "macos")]
     fn unhide_other_apps(&self) {
         self.0.unhide_other_apps()
     }
@@ -239,14 +246,6 @@ impl Platform for ZoomPlatform {
     }
     fn window_stack(&self) -> Option<Vec<AnyWindowHandle>> {
         self.0.window_stack()
-    }
-    fn is_screen_capture_supported(&self) -> bool {
-        self.0.is_screen_capture_supported()
-    }
-    fn screen_capture_sources(
-        &self,
-    ) -> oneshot::Receiver<Result<Vec<Rc<dyn ScreenCaptureSource>>>> {
-        self.0.screen_capture_sources()
     }
     fn window_appearance(&self) -> WindowAppearance {
         self.0.window_appearance()
@@ -321,21 +320,20 @@ impl Platform for ZoomPlatform {
     fn gestures(&self) -> Option<Rc<dyn PlatformGestures>> {
         self.0.gestures()
     }
-    fn set_menus(&self, menus: Vec<Menu>, keymap: &Keymap) {
-        self.0.set_menus(menus, keymap)
-    }
-    fn get_menus(&self) -> Option<Vec<OwnedMenu>> {
-        self.0.get_menus()
+    fn install_menus(&self, menus: &[Menu], keymap: &Keymap) {
+        self.0.install_menus(menus, keymap)
     }
     fn set_dock_menu(&self, menu: Vec<MenuItem>, keymap: &Keymap) {
         self.0.set_dock_menu(menu, keymap)
     }
+    #[cfg(target_os = "windows")]
     fn perform_dock_menu_action(&self, action: usize) {
         self.0.perform_dock_menu_action(action)
     }
     fn add_recent_document(&self, path: &Path) {
         self.0.add_recent_document(path)
     }
+    #[cfg(target_os = "windows")]
     fn update_jump_list(
         &self,
         menus: Vec<MenuItem>,
@@ -349,7 +347,10 @@ impl Platform for ZoomPlatform {
     fn on_will_open_app_menu(&self, callback: Box<dyn FnMut()>) {
         self.0.on_will_open_app_menu(callback)
     }
-    fn on_validate_app_menu_command(&self, callback: Box<dyn FnMut(&dyn Action) -> bool>) {
+    fn on_validate_app_menu_command(
+        &self,
+        callback: Box<dyn FnMut(&dyn Action) -> Option<MenuCommandState>>,
+    ) {
         self.0.on_validate_app_menu_command(callback)
     }
     fn thermal_state(&self) -> ThermalState {
@@ -358,8 +359,17 @@ impl Platform for ZoomPlatform {
     fn on_thermal_state_change(&self, callback: Box<dyn FnMut()>) {
         self.0.on_thermal_state_change(callback)
     }
+    fn prevent_app_nap(&self, reason: &str) -> ActivityGuard {
+        self.0.prevent_app_nap(reason)
+    }
     fn prevent_idle_sleep(&self, reason: &str) -> Task<Result<ActivityGuard>> {
         self.0.prevent_idle_sleep(reason)
+    }
+    fn power_mode(&self) -> PowerMode {
+        self.0.power_mode()
+    }
+    fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
+        self.0.on_power_mode_change(callback)
     }
     fn set_app_identity(&self, identifier: &str, name: &str) {
         self.0.set_app_identity(identifier, name)
@@ -400,45 +410,41 @@ impl Platform for ZoomPlatform {
     fn should_auto_hide_scrollbars(&self) -> bool {
         self.0.should_auto_hide_scrollbars()
     }
-    fn read_from_clipboard(&self) -> Option<ClipboardItem> {
-        self.0.read_from_clipboard()
+    fn read_clipboard(&self, kind: ClipboardKind) -> Option<ClipboardItem> {
+        self.0.read_clipboard(kind)
     }
-    fn write_to_clipboard(&self, item: ClipboardItem) {
-        self.0.write_to_clipboard(item)
+    fn write_clipboard(&self, kind: ClipboardKind, item: ClipboardItem) {
+        self.0.write_clipboard(kind, item)
     }
-    fn read_from_clipboard_async(&self) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
-        self.0.read_from_clipboard_async()
+    fn set_clipboard_image_preferences(&self, preferences: gpui::ClipboardImagePreferences) {
+        self.0.set_clipboard_image_preferences(preferences)
     }
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn read_from_primary(&self) -> Option<ClipboardItem> {
-        self.0.read_from_primary()
+    fn read_clipboard_async(
+        &self,
+        kind: ClipboardKind,
+    ) -> Task<Result<Option<ClipboardItem>, ClipboardReadError>> {
+        self.0.read_clipboard_async(kind)
     }
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    fn write_to_primary(&self, item: ClipboardItem) {
-        self.0.write_to_primary(item)
+    fn write_credentials(&self, key: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
+        self.0.write_credentials(key, username, password)
     }
-    #[cfg(target_os = "macos")]
-    fn read_from_find_pasteboard(&self) -> Option<ClipboardItem> {
-        self.0.read_from_find_pasteboard()
+    fn write_credentials_if_not_exists(
+        &self,
+        key: &str,
+        username: &str,
+        password: &[u8],
+    ) -> Task<Result<bool>> {
+        self.0
+            .write_credentials_if_not_exists(key, username, password)
     }
-    #[cfg(target_os = "macos")]
-    fn write_to_find_pasteboard(&self, item: ClipboardItem) {
-        self.0.write_to_find_pasteboard(item)
+    fn read_credentials(&self, key: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
+        self.0.read_credentials(key)
     }
-    fn write_credentials(&self, url: &str, username: &str, password: &[u8]) -> Task<Result<()>> {
-        self.0.write_credentials(url, username, password)
-    }
-    fn read_credentials(&self, url: &str) -> Task<Result<Option<(String, Vec<u8>)>>> {
-        self.0.read_credentials(url)
-    }
-    fn delete_credentials(&self, url: &str) -> Task<Result<()>> {
-        self.0.delete_credentials(url)
+    fn delete_credentials(&self, key: &str) -> Task<Result<()>> {
+        self.0.delete_credentials(key)
     }
     fn keyboard_layout(&self) -> Box<dyn PlatformKeyboardLayout> {
         self.0.keyboard_layout()
-    }
-    fn keyboard_mapper(&self) -> Rc<dyn PlatformKeyboardMapper> {
-        self.0.keyboard_mapper()
     }
     fn on_keyboard_layout_change(&self, callback: Box<dyn FnMut()>) {
         self.0.on_keyboard_layout_change(callback)
@@ -503,8 +509,19 @@ impl PlatformWindow for ZoomWindow {
     fn set_client_inset(&self, inset: Pixels) {
         self.inner.set_client_inset(inset * factor())
     }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn set_exclusive_zone(&self, zone: Pixels) {
         self.inner.set_exclusive_zone(zone * factor())
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn set_client_corner_radii(&self, radii: gpui::Corners<Pixels>) {
+        let z = factor();
+        self.inner.set_client_corner_radii(gpui::Corners {
+            top_left: radii.top_left * z,
+            top_right: radii.top_right * z,
+            bottom_right: radii.bottom_right * z,
+            bottom_left: radii.bottom_left * z,
+        })
     }
     fn set_input_region(&self, region: Option<&[Bounds<Pixels>]>) {
         let z = factor();
@@ -533,6 +550,13 @@ impl PlatformWindow for ZoomWindow {
     }
     fn inner_window_bounds(&self) -> WindowBounds {
         self.inner.inner_window_bounds()
+    }
+    fn set_bounds(&mut self, bounds: Bounds<Pixels>, display_id: Option<DisplayId>) {
+        self.inner.set_bounds(bounds, display_id)
+    }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn set_exclusive_edge(&self, edge: gpui::layer_shell::Anchor) {
+        self.inner.set_exclusive_edge(edge)
     }
     fn on_visual_viewport_changed(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_visual_viewport_changed(callback)
@@ -680,13 +704,13 @@ impl PlatformWindow for ZoomWindow {
     fn on_button_layout_changed(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_button_layout_changed(callback)
     }
-    fn draw(&self, scene: &Scene) {
+    fn draw(&self, scene: &Scene) -> DrawOutcome {
         self.inner.draw(scene)
     }
     fn schedule_frame(&self) {
         self.inner.schedule_frame()
     }
-    fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
+    fn sprite_atlas(&self) -> Rc<dyn PlatformAtlas> {
         self.inner.sprite_atlas()
     }
     fn is_subpixel_rendering_supported(&self) -> bool {
@@ -695,15 +719,19 @@ impl PlatformWindow for ZoomWindow {
     fn get_title(&self) -> String {
         self.inner.get_title()
     }
-    fn tabbed_windows(&self) -> Option<Vec<SystemWindowTab>> {
+    #[cfg(target_os = "macos")]
+    fn tabbed_windows(&self) -> Option<Vec<gpui::SystemWindowTab>> {
         self.inner.tabbed_windows()
     }
+    #[cfg(target_os = "macos")]
     fn tab_bar_visible(&self) -> bool {
         self.inner.tab_bar_visible()
     }
+    #[cfg(target_os = "macos")]
     fn set_edited(&mut self, edited: bool) {
         self.inner.set_edited(edited)
     }
+    #[cfg(target_os = "macos")]
     fn set_document_path(&self, path: Option<&Path>) {
         self.inner.set_document_path(path)
     }
@@ -713,12 +741,15 @@ impl PlatformWindow for ZoomWindow {
     fn preview_file(&self, path: &Path, dismiss_keystrokes: Vec<KeybindingKeystroke>) {
         self.inner.preview_file(path, dismiss_keystrokes)
     }
+    #[cfg(target_os = "macos")]
     fn toggle_simple_fullscreen(&self) {
         self.inner.toggle_simple_fullscreen()
     }
+    #[cfg(target_os = "macos")]
     fn is_simple_fullscreen(&self) -> bool {
         self.inner.is_simple_fullscreen()
     }
+    #[cfg(target_os = "macos")]
     fn show_character_palette(&self) {
         self.inner.show_character_palette()
     }
@@ -726,30 +757,39 @@ impl PlatformWindow for ZoomWindow {
         self.inner
             .titlebar_double_click(is_resizable, is_minimizable)
     }
+    #[cfg(target_os = "macos")]
     fn on_move_tab_to_new_window(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_move_tab_to_new_window(callback)
     }
+    #[cfg(target_os = "macos")]
     fn on_merge_all_windows(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_merge_all_windows(callback)
     }
+    #[cfg(target_os = "macos")]
     fn on_select_previous_tab(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_select_previous_tab(callback)
     }
+    #[cfg(target_os = "macos")]
     fn on_select_next_tab(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_select_next_tab(callback)
     }
+    #[cfg(target_os = "macos")]
     fn on_toggle_tab_bar(&self, callback: Box<dyn FnMut()>) {
         self.inner.on_toggle_tab_bar(callback)
     }
+    #[cfg(target_os = "macos")]
     fn merge_all_windows(&self) {
         self.inner.merge_all_windows()
     }
+    #[cfg(target_os = "macos")]
     fn move_tab_to_new_window(&self) {
         self.inner.move_tab_to_new_window()
     }
+    #[cfg(target_os = "macos")]
     fn toggle_window_tab_overview(&self) {
         self.inner.toggle_window_tab_overview()
     }
+    #[cfg(target_os = "macos")]
     fn set_tabbing_identifier(&self, identifier: Option<String>) {
         self.inner.set_tabbing_identifier(identifier)
     }
@@ -763,7 +803,8 @@ impl PlatformWindow for ZoomWindow {
     fn get_raw_handle(&self) -> windows::Win32::Foundation::HWND {
         self.inner.get_raw_handle()
     }
-    fn request_decorations(&self, decorations: WindowDecorations) {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    fn request_decorations(&self, decorations: gpui::WindowDecorations) {
         self.inner.request_decorations(decorations)
     }
     fn start_window_move(&self) {
@@ -784,6 +825,7 @@ impl PlatformWindow for ZoomWindow {
     fn set_app_id(&mut self, app_id: &str) {
         self.inner.set_app_id(app_id)
     }
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     fn map_window(&mut self) -> Result<()> {
         self.inner.map_window()
     }
@@ -818,7 +860,7 @@ impl PlatformWindow for ZoomWindow {
         self.inner.play_system_bell()
     }
     #[cfg(target_os = "macos")]
-    fn render_to_image(&self, scene: &gpui::Scene) -> Result<image::RgbaImage> {
+    fn render_to_image(&self, scene: &gpui::Scene) -> Result<gpui::BgraImage> {
         self.inner.render_to_image(scene)
     }
     fn a11y_init(&self, callbacks: A11yCallbacks) {

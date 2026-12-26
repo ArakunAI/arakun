@@ -501,6 +501,12 @@ fn render(
                     let (dx, dy) = match ev.delta {
                         ScrollDelta::Lines(d) => (d.x * 40., d.y * 40.),
                         ScrollDelta::Pixels(d) => (f32::from(d.x), f32::from(d.y)),
+                        // A wheel set to move a screen at a time: a notch pans
+                        // by the viewer's size.
+                        ScrollDelta::Pages(d) => {
+                            let page = state.read(cx).bounds.size;
+                            (d.x * f32::from(page.width), d.y * f32::from(page.height))
+                        }
                     };
                     cx.stop_propagation();
                     state.update(cx, |z, cx| {
@@ -513,6 +519,8 @@ fn render(
                 let factor = match ev.delta {
                     ScrollDelta::Lines(d) => 1.2_f32.powf(d.y),
                     ScrollDelta::Pixels(d) => (f32::from(d.y) * 0.005).exp(),
+                    // A notch of such a wheel zooms as the usual three lines do.
+                    ScrollDelta::Pages(d) => 1.2_f32.powf(d.y * 3.),
                 };
                 if factor == 1. {
                     return;

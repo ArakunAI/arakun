@@ -137,7 +137,7 @@ pub struct TabState {
     /// The window's sprite atlas, once the view has painted. A frame the size of the one
     /// on screen is written into that image's tile where it changed, instead of copied
     /// whole into a new image every time.
-    pub atlas: RefCell<Option<Arc<dyn gpui::PlatformAtlas>>>,
+    pub atlas: RefCell<Option<Rc<dyn gpui::PlatformAtlas>>>,
     /// The page image on screen, which frames update in place.
     pub live: RefCell<Option<Arc<gpui::RenderImage>>>,
     /// `live` was replaced from here (a GPU frame of a new size); the view adopts it.

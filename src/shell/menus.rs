@@ -1528,9 +1528,10 @@ impl Shell {
                         ui::menu_item("cm-copy", "copy01", t!("menu-copy-path"), false, true)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.menu = None;
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                    path.display().to_string(),
-                                ));
+                                cx.write_clipboard(
+                                    gpui::ClipboardKind::Standard,
+                                    gpui::ClipboardItem::new_string(path.display().to_string()),
+                                );
                                 cx.notify();
                             })),
                     )
@@ -1931,9 +1932,10 @@ impl Shell {
                         ui::menu_item("cm-copy", "copy01", t!("menu-copy-path"), false, true)
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.menu = None;
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                                    path.display().to_string(),
-                                ));
+                                cx.write_clipboard(
+                                    gpui::ClipboardKind::Standard,
+                                    gpui::ClipboardItem::new_string(path.display().to_string()),
+                                );
                                 cx.notify();
                             })),
                     )

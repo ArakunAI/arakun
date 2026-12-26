@@ -770,7 +770,7 @@ pub fn random_bytes() -> Option<[u8; 16]> {
 /// Middle-click paste reads the primary selection, which only Linux has.
 pub fn read_primary(cx: &gpui::App) -> Option<gpui::ClipboardItem> {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    return cx.read_from_primary();
+    return cx.read_clipboard(gpui::ClipboardKind::Primary);
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     {
         let _ = cx;
@@ -780,7 +780,7 @@ pub fn read_primary(cx: &gpui::App) -> Option<gpui::ClipboardItem> {
 
 pub fn write_primary(cx: &mut gpui::App, item: gpui::ClipboardItem) {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    cx.write_to_primary(item);
+    cx.write_clipboard(gpui::ClipboardKind::Primary, item);
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     let _ = (cx, item);
 }

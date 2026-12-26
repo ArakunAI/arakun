@@ -741,7 +741,9 @@ impl Terminal {
             AlacEvent::ClipboardStore(ty, text) => {
                 let item = ClipboardItem::new_string(text);
                 match ty {
-                    ClipboardType::Clipboard => cx.write_to_clipboard(item),
+                    ClipboardType::Clipboard => {
+                        cx.write_clipboard(gpui::ClipboardKind::Standard, item)
+                    }
                     ClipboardType::Selection => crate::platform::write_primary(cx, item),
                 }
             }

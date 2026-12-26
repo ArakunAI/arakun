@@ -1486,7 +1486,10 @@ impl ThreadView {
         }
         // Without the menu to ask in, the copy is the text as shown.
         if let Some(text) = self.selected_text(false) {
-            cx.write_to_clipboard(ClipboardItem::new_string(text));
+            cx.write_clipboard(
+                gpui::ClipboardKind::Standard,
+                ClipboardItem::new_string(text),
+            );
         }
     }
 
@@ -3233,7 +3236,8 @@ impl ThreadView {
                     // The window takes the wheel while it can move that way;
                     // at either end the conversation scrolls instead.
                     .on_scroll(move |ev: &ScrollEvent, window, cx| {
-                        let dy = ev.delta.pixel_delta(window.line_height()).y;
+                        let page = wheel.bounds().size;
+                        let dy = ev.delta.pixel_delta(window.line_height(), page).y;
                         let before = wheel.offset().y - dy;
                         let max = wheel.max_offset().y;
                         if (dy > px(0.) && before < px(0.)) || (dy < px(0.) && before > -max) {

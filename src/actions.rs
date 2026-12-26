@@ -896,7 +896,10 @@ pub(crate) fn run_window_act(act: &Act, window: &gpui::Window) {
 /// The actions on the app. The macOS menu runs them too, with no window open.
 pub(crate) fn run_app_act(act: &Act, cx: &mut gpui::App) {
     match act {
+        // Only macOS hides an app; gpui has the calls there alone.
+        #[cfg(target_os = "macos")]
         Act::Hide => cx.hide(),
+        #[cfg(target_os = "macos")]
         Act::HideOthers => cx.hide_other_apps(),
         Act::Quit => cx.quit(),
         _ => {}

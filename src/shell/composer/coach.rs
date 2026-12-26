@@ -729,7 +729,10 @@ fn window_grid(cells: Vec<Cell2>) -> impl IntoElement {
 
 /// Figures that line up in a column.
 fn tabular(d: gpui::Div) -> gpui::Div {
-    d.font_features(gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
+    d.font_features(gpui::FontFeatures::new([(
+        gpui::FontFeatureTag::expect_valid(*b"tnum"),
+        1,
+    )]))
 }
 
 /// A quiet card: the stat cards, the window, the fixes.

@@ -382,7 +382,10 @@ impl CanvasView {
                         // action: none, copies the id of this view's selected frame.
                         .on_click(self.act(
                             move |this, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
+                                cx.write_clipboard(
+                                    gpui::ClipboardKind::Standard,
+                                    ClipboardItem::new_string(id.clone()),
+                                );
                                 this.flash(
                                     t!("canvas-menu-copied-id", id = id.as_str()).into(),
                                     cx,
@@ -705,7 +708,10 @@ impl CanvasView {
         let Some((html, name, ..)) = ids.first().and_then(|id| self.frame_html(id)) else {
             return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(html));
+        cx.write_clipboard(
+            gpui::ClipboardKind::Standard,
+            ClipboardItem::new_string(html),
+        );
         self.flash(t!("canvas-menu-copied", name = name.as_str()).into(), cx);
     }
 
@@ -774,8 +780,11 @@ impl CanvasView {
                     v.flash(t!("canvas-menu-saved", file = file, dir = dir).into(), cx);
                 }
                 Ok((name, None, Some(bytes))) => {
-                    let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes);
-                    cx.write_to_clipboard(ClipboardItem::new_image(&image));
+                    let image = gpui::Image::from_bytes(gpui::ImageFormat::PNG, bytes);
+                    cx.write_clipboard(
+                        gpui::ClipboardKind::Standard,
+                        ClipboardItem::new_image(&image),
+                    );
                     v.flash(
                         t!("canvas-menu-copied-png", name = name.as_str()).into(),
                         cx,

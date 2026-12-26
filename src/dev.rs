@@ -1179,6 +1179,15 @@ pub fn play(
                 let img = window
                     .render_to_image()
                     .map_err(|e| format!("could not render the window: {e}"))?;
+                let size = img.size();
+                let mut pixels = img.into_bytes();
+                // gpui hands the pixels over blue first; a PNG takes red first.
+                for pixel in pixels.as_chunks_mut::<4>().0 {
+                    pixel.swap(0, 2);
+                }
+                let img =
+                    image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, pixels)
+                        .ok_or("could not render the window: the image is not its own size")?;
                 img.save(&file)
                     .map_err(|e| format!("{}: {e}", file.display()))?;
                 // Rendering a frame is all this step does.

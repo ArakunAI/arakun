@@ -2187,7 +2187,19 @@ impl CanvasView {
         let zoom = e.modifiers.control || e.modifiers.platform;
         let at = e.position - b.origin;
         let at = point(at.x.as_f32(), at.y.as_f32());
-        match (e.delta, zoom) {
+        // A wheel set to move a screen at a time sends pages: a notch of it
+        // zooms like any notch, and pans by the stage's size.
+        let delta = match e.delta {
+            ScrollDelta::Pages(d) if zoom => {
+                ScrollDelta::Lines(point(d.x * zoom::NOTCH_LINES, d.y * zoom::NOTCH_LINES))
+            }
+            ScrollDelta::Pages(d) => ScrollDelta::Lines(point(
+                d.x * b.size.width.as_f32() / 48.,
+                d.y * b.size.height.as_f32() / 48.,
+            )),
+            ScrollDelta::Pixels(_) | ScrollDelta::Lines(_) => e.delta,
+        };
+        match (delta, zoom) {
             (ScrollDelta::Pixels(d), true) => {
                 // a touchpad: already smooth, and every bit of it meant
                 self.glide.set(None);
@@ -2239,6 +2251,8 @@ impl CanvasView {
                 };
                 cam.pan = point(cam.pan.x + dx * 48., cam.pan.y + dy * 48.);
             }
+            // Pages became lines above.
+            (ScrollDelta::Pages(_), _) => {}
         }
         self.camera.set(cam);
         self.pump();
