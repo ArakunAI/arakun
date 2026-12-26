@@ -27,6 +27,8 @@ export interface TranscriptProps {
   pending: ReactNode;
   /** A message of yours was held: offer to keep it as a shortcut. */
   onHoldBubble: (text: string) => void;
+  /** The space left and right of the entries, inside what scrolls, so the wheel works there too. */
+  gutter?: number;
 }
 
 interface Item {
@@ -56,7 +58,7 @@ function items(s: Session): Item[] {
   return out;
 }
 
-const List = forwardRef<TranscriptHandle, TranscriptProps>(function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble }, ref) {
+const List = forwardRef<TranscriptHandle, TranscriptProps>(function List({ session: s, loadingOlder, onLoadOlder, pending, onHoldBubble, gutter = 0 }, ref) {
   const theme = useTheme();
   const list = useRef<FlatList<Item>>(null);
   const data = useMemo(() => items(s), [s]);
@@ -105,6 +107,7 @@ const List = forwardRef<TranscriptHandle, TranscriptProps>(function List({ sessi
         ref={list}
         testID="transcript"
         inverted
+        contentContainerStyle={{ paddingHorizontal: gutter }}
         data={data}
         extraData={folds}
         keyExtractor={(it) => String(it.abs)}

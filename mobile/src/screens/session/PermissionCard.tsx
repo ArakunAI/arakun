@@ -9,8 +9,12 @@ import { Pressable, StyleSheet, View } from "react-native";
 import type { Entry } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { Button, Card, HoldButton, Text } from "../../ui";
+import { useSide } from "../pane";
 import { AskHead } from "./AskHead";
 import { useArmed } from "./armed";
+
+// Wide enough to see the fill run, where the button is not as wide as the card.
+const HOLD_WIDTH = 200;
 
 export interface PermissionOption {
   id: string;
@@ -28,8 +32,20 @@ export interface Permission {
 function AlwaysButton({ option, onAnswer }: { option: PermissionOption; onAnswer: (id: string) => void }) {
   const theme = useTheme();
   const [armed, tap] = useArmed(3000);
-  const title = armed ? "Tap again to always allow" : option.name;
-  const sub = "For the rest of this session · tap twice";
+  const side = useSide();
+  const title = armed ? "Press again to always allow" : option.name;
+  const sub = "For the rest of this session · press twice";
+  // Next to the other answers, where a wide window has room for it.
+  if (side)
+    return (
+      <Button
+        kind="ghost"
+        small
+        label={armed ? title : `${title} · this session`}
+        accessibilityLabel={armed ? title : `${title}, for the rest of this session, press twice`}
+        onPress={() => tap() && onAnswer(option.id)}
+      />
+    );
   return (
     <Pressable
       accessibilityRole="button"
@@ -76,6 +92,7 @@ export interface PermissionCardProps {
 
 export function PermissionCard({ permission: p, onAnswer, place, tool }: PermissionCardProps) {
   const theme = useTheme();
+  const side = useSide();
   const [folded, setFolded] = useState(false);
   const kind = tool?.kind ? String(tool.kind) : "";
   const diffs = (tool?.diffs as { path: string }[] | undefined) ?? [];
@@ -84,6 +101,7 @@ export function PermissionCard({ permission: p, onAnswer, place, tool }: Permiss
   const always = p.options.filter((o) => o.kind === "allow_always");
   // Deny first, then Allow: the thumb rests on the right.
   const main = p.options.filter((o) => o.kind !== "allow_always").reverse();
+  const lasting = always.map((o) => <AlwaysButton key={o.id} option={o} onAnswer={onAnswer} />);
   return (
     <Card tone="needsYou">
       <AskHead label="Asks permission" tag={kind} peek={p.title} folded={folded} onFold={() => setFolded(!folded)} />
@@ -99,18 +117,19 @@ export function PermissionCard({ permission: p, onAnswer, place, tool }: Permiss
               {where}
             </Text>
           ) : null}
-          <View style={[styles.line, { gap: theme.space.md }]}>
+          <View style={[styles.line, side && styles.wrap, { gap: theme.space.md }]}>
             {main.map((o) =>
               o.kind.startsWith("allow") ? (
-                <HoldButton key={o.id} verb={o.name.toLowerCase()} onDone={() => onAnswer(o.id)} />
+                <View key={o.id} style={[styles.line, side ? { minWidth: HOLD_WIDTH } : styles.fill]}>
+                  <HoldButton verb={o.name.toLowerCase()} onDone={() => onAnswer(o.id)} />
+                </View>
               ) : (
                 <Button key={o.id} kind="outline" label={o.name} onPress={() => onAnswer(o.id)} />
               ),
             )}
+            {side ? lasting : null}
           </View>
-          {always.map((o) => (
-            <AlwaysButton key={o.id} option={o} onAnswer={onAnswer} />
-          ))}
+          {side ? null : lasting}
         </View>
       )}
     </Card>
@@ -120,4 +139,6 @@ export function PermissionCard({ permission: p, onAnswer, place, tool }: Permiss
 const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
+  fill: { flexGrow: 1 },
+  wrap: { flexWrap: "wrap" },
 });

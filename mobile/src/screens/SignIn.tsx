@@ -9,6 +9,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAccount } from "../account/AccountProvider";
 import type { AccountSession } from "../account/session";
 import { useSignIn } from "../account/useSignIn";
+import { HERE } from "../lib/here";
 import { textStyles, useTheme } from "../theme";
 import { Button, Mascot, Text } from "../ui";
 import { PairOnNetwork } from "./PairOnNetwork";
@@ -149,7 +150,7 @@ export function SignIn() {
             Arakun
           </Text>
           <Text variant="body" tone="textMuted" style={styles.centerText}>
-            Your coding sessions, on this phone.
+            {`Your coding sessions, ${HERE}.`}
           </Text>
         </View>
         {account.session ? <Steps session={account.session} /> : null}

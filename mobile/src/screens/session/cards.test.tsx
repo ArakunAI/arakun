@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { tokens } from "../../theme";
 import { lastToast, toast } from "../../ui";
+import { SideContext } from "../pane";
 import { type Permission, PermissionCard } from "./PermissionCard";
 import { type Question, QuestionCard } from "./QuestionCard";
 import { NOT_PRIVATE, type SecretRequest, SecretCard } from "./SecretCard";
@@ -81,7 +82,7 @@ describe("PermissionCard", () => {
     await fireEvent.press(button("Always allow"));
     expect(onAnswer).not.toHaveBeenCalled();
     await wait(2999);
-    await fireEvent.press(button("Tap again to always allow"));
+    await fireEvent.press(button("Press again to always allow"));
     expect(onAnswer).toHaveBeenCalledWith("always");
   });
 
@@ -92,7 +93,20 @@ describe("PermissionCard", () => {
     await wait(3001);
     await fireEvent.press(button("Always allow"));
     expect(onAnswer).not.toHaveBeenCalled();
-    expect(button("Tap again to always allow")).toBeTruthy();
+    expect(button("Press again to always allow")).toBeTruthy();
+  });
+
+  it("puts Always allow next to the other answers beside the sidebar, still for two presses", async () => {
+    const onAnswer = jest.fn();
+    await render(
+      <SideContext.Provider value>
+        <PermissionCard permission={permission} onAnswer={onAnswer} />
+      </SideContext.Provider>,
+    );
+    await fireEvent.press(button("Always allow, for the rest of this session, press twice"));
+    expect(onAnswer).not.toHaveBeenCalled();
+    await fireEvent.press(button("Press again to always allow"));
+    expect(onAnswer).toHaveBeenCalledWith("always");
   });
 
   it("denies on a plain tap, with Deny before Allow", async () => {

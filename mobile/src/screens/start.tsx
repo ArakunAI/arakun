@@ -58,9 +58,10 @@ export function Choices({ set, picked, onPick, bare }: { set: SettingSet; picked
 
 /**
  * The first message of a new session: the one thing every start needs, so it
- * comes first in both forms and has the cursor. `lines` is how tall it starts.
+ * comes first in both forms and has the cursor. `lines` is how tall it starts;
+ * `bare` when it sits in a box that is drawn already.
  */
-export function FirstMessage({ agent, value, onChange, lines }: { agent: string; value: string; onChange: (text: string) => void; lines: number }) {
+export function FirstMessage({ agent, value, onChange, lines, bare }: { agent: string; value: string; onChange: (text: string) => void; lines: number; bare?: boolean }) {
   const theme = useTheme();
   return (
     <TextInput
@@ -74,15 +75,8 @@ export function FirstMessage({ agent, value, onChange, lines }: { agent: string;
       textAlignVertical="top"
       style={[
         textStyles.body,
-        styles.field,
-        {
-          color: theme.color.text,
-          backgroundColor: theme.color.raised,
-          borderColor: theme.color.borderSubtle,
-          borderRadius: theme.radius.lg,
-          padding: theme.space.lg,
-          minHeight: theme.size.touch * lines,
-        },
+        { color: theme.color.text, padding: theme.space.lg, minHeight: theme.size.touch * lines },
+        !bare && [styles.field, { backgroundColor: theme.color.raised, borderColor: theme.color.borderSubtle, borderRadius: theme.radius.lg }],
       ]}
     />
   );

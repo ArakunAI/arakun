@@ -93,7 +93,7 @@ export function PairCode() {
   return (
     <Page title="Pair this browser">
       <Text variant="body" tone="textMuted" style={styles.center}>
-        In Arakun, open Phone and press Pair a phone. Scan the code it shows, or type it here.
+        In Arakun, open Phone and press Pair a phone. Type the code it shows, or scan it with a phone.
       </Text>
       <TextInput
         accessibilityLabel="Pairing code"

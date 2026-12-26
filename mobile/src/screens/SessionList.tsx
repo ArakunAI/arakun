@@ -282,33 +282,38 @@ export function SessionGroup({
   );
 }
 
-/** Why the list has no rows: it is still coming, the computer is away, or there are none. */
-function Nothing({ query }: { query: string }) {
+/** Whether the computer has said anything yet: it names itself with its first list. */
+export function useHeard(): boolean {
+  return useLink((s) => !!s.host || s.inbox.length > 0);
+}
+
+/** Before the computer is heard: its list is on the way, or it is away. */
+export function Reaching() {
   const link = useContext(LinkContext);
-  const inbox = useLink((s) => s.inbox);
   const connected = useLink((s) => s.connected);
   const host = useLink((s) => s.host);
   const pcOffline = useLink((s) => s.pcOffline);
   // The native app's link goes through the relay to the computer picked.
   const through = usePicked();
-  // The computer names itself with its first list: till then nothing is known.
-  const heard = !!host || inbox.length > 0;
-
-  if (!heard) {
-    if (pcOffline)
-      return (
-        <Failed
-          title={`Couldn't reach ${host || "the computer"}`}
-          why={`Arakun on it has been away since ${clock(pcOffline)}.`}
-          onRetry={() => link?.retryNow()}
-        />
-      );
-    return connected ? (
-      <Loading what="Reading sessions" />
-    ) : (
-      <Loading what={connecting({ pcOffline, host }, through?.name)} hint={connectingHint(through ? true : undefined)} />
+  if (pcOffline)
+    return (
+      <Failed
+        title={`Couldn't reach ${host || "the computer"}`}
+        why={`Arakun on it has been away since ${clock(pcOffline)}.`}
+        onRetry={() => link?.retryNow()}
+      />
     );
-  }
+  return connected ? (
+    <Loading what="Reading sessions" />
+  ) : (
+    <Loading what={connecting({ pcOffline, host }, through?.name)} hint={connectingHint(through ? true : undefined)} />
+  );
+}
+
+/** Why the list has no rows: it is still coming, the computer is away, or there are none. */
+function Nothing({ query }: { query: string }) {
+  const inbox = useLink((s) => s.inbox);
+  if (!useHeard()) return <Reaching />;
   if (!inbox.length) return <Empty title="No sessions yet" hint="Start one with +, or on the computer." />;
   // What found nothing, with no button: the search box is the way out.
   return <Empty icon="search01" title={`No sessions match “${query.trim()}”`} />;

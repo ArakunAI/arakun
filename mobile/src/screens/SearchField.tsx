@@ -2,23 +2,25 @@
 import { StyleSheet, TextInput, View } from "react-native";
 
 import { textStyles, useTheme } from "../theme";
-import { Icon } from "../ui";
+import { Icon, useFinePointer } from "../ui";
 
-export function SearchField({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+/** `bar`: in the sidebar, which has its own margins and less room. */
+export function SearchField({ value, onChange, bar }: { value: string; onChange: (text: string) => void; bar?: boolean }) {
   const theme = useTheme();
+  const fine = useFinePointer();
   return (
     <View
       style={[
         styles.search,
         {
-          marginHorizontal: theme.space.xl,
-          marginBottom: theme.space.xs,
-          paddingHorizontal: theme.space.lg + theme.space.xxs,
+          marginHorizontal: bar ? 0 : theme.space.xl,
+          marginBottom: bar ? 0 : theme.space.xs,
+          paddingHorizontal: bar ? theme.space.md : theme.space.lg + theme.space.xxs,
           gap: theme.space.md,
-          minHeight: theme.size.touch,
+          minHeight: bar && fine ? theme.size.toolbar : theme.size.touch,
           backgroundColor: theme.color.raised,
           borderColor: theme.color.borderSubtle,
-          borderRadius: theme.radius.lg,
+          borderRadius: bar ? theme.radius.md : theme.radius.lg,
         },
       ]}
     >
@@ -35,7 +37,7 @@ export function SearchField({ value, onChange }: { value: string; onChange: (tex
         inputMode="search"
         returnKeyType="search"
         clearButtonMode="while-editing"
-        style={[textStyles.body, styles.grow, { color: theme.color.text }]}
+        style={[bar ? textStyles.callout : textStyles.body, styles.grow, { color: theme.color.text }]}
       />
     </View>
   );
