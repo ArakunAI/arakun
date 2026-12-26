@@ -118,8 +118,9 @@ pub(crate) fn runtime_dir() -> PathBuf {
         .unwrap_or_else(crate::state::data_dir)
 }
 
-/// Sets up what children inherit: `ARAKUN_SOCKET`, no `ARAKUN_SESSION`, and a `arakun`
-/// shim pointing at this binary first on `PATH`. Call before any thread starts.
+/// Sets up what children inherit: `ARAKUN_SOCKET`, no `ARAKUN_SESSION`, git's
+/// `GIT_NOTES_REWRITE_REF` for authorship notes, and a `arakun` shim pointing at
+/// this binary first on `PATH`. Call before any thread starts.
 pub fn export_env() {
     let socket = socket_path();
     let bin = shim_path();
@@ -133,6 +134,11 @@ pub fn export_env() {
         // Started from an agent's shell, the window would hand that session
         // to its own terminals, and `arakun agent new` there would claim it.
         std::env::remove_var(crate::agent::SESSION_VAR);
+        // Git run by an agent or in a terminal copies the authorship note
+        // when it amends or rebases a commit. A value of the user's own stays.
+        if std::env::var_os(crate::vcs::note::REWRITE_VAR).is_none() {
+            std::env::set_var(crate::vcs::note::REWRITE_VAR, crate::vcs::note::REF);
+        }
         if linked {
             let path = std::env::var_os("PATH").unwrap_or_default();
             let mut dirs = vec![bin];

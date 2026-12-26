@@ -396,7 +396,7 @@ pub const COMMANDS: &[Command] = &[
         "vcs",
         "vcs …",
         "the history of an environment's files and branches: log, show, diff, checkpoint, \
-         restore, undo (arakun vcs help)",
+         restore, undo, and who wrote each line: blame, stats (arakun vcs help)",
     ),
     user(
         "artifact",

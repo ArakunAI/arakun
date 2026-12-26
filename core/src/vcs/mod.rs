@@ -4,7 +4,9 @@
 //! nothing here needs a window, so a server does what the app does.
 //! Decision record: `docs/adr/0013-version-control-for-agents-is-a-layer-on-plain-git.md`.
 
+pub mod authorship;
 pub mod checkpoint;
 pub mod cli;
 pub mod history;
+pub mod note;
 pub mod restore;

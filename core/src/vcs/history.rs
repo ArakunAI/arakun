@@ -243,8 +243,15 @@ fn files_changed(dir: &Path, before: &State, after: &State) -> u32 {
     })
 }
 
-/// Adds an entry to the history of the environment at `dir`.
+/// Adds an entry to the history of the environment at `dir`, and notes who
+/// wrote the lines of the commits it brought.
 pub fn append(dir: &Path, new: New) -> Option<Entry> {
+    let entry = write(dir, new)?;
+    super::authorship::record(dir, &entry);
+    Some(entry)
+}
+
+fn write(dir: &Path, new: New) -> Option<Entry> {
     let path = file(dir)?;
     let commits = new_commits(dir, &new.before, &new.after);
     let files = files_changed(dir, &new.before, &new.after);

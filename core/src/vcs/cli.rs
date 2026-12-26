@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
+use super::authorship::{self, Writer};
 use super::checkpoint::{self, Kind as Cp, Meta};
 use super::history::{self, Entry, Kind};
 use super::restore::{self, Done};
@@ -24,6 +25,12 @@ const USAGE: &str = "usage: arakun vcs log [-n N] [--json]      the history, new
                                             its files, and the branch if it moved.
                                             In an agent's open turn, with no n:
                                             back to where that turn started
+       arakun vcs blame <file> [--json]     who wrote each line of a file: an
+                                            agent's session, a person, or not
+                                            recorded
+       arakun vcs stats [<range>] [--json]  how many added lines agents and people
+                                            wrote: in the last commit, or in the
+                                            commits of a git range (main..HEAD)
 every command takes --env <name> for another environment of this repository";
 
 fn git(dir: &Path, args: &[&str]) -> Option<String> {
@@ -351,6 +358,85 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
                 .collect::<Vec<_>>()
                 .join("\n"))
         }
+        Some("blame") => {
+            let path = rest.get(1).ok_or("usage: arakun vcs blame <file>")?;
+            let lines = authorship::blame_file(dir, path)
+                .ok_or_else(|| format!("git has no file `{path}` here"))?;
+            let name = |w: &Writer| match w {
+                Writer::Agent(agent) => format!("{} {}", agent.tool, short(&agent.id)),
+                Writer::Person(_) => "person".to_string(),
+                Writer::NotRecorded => "not recorded".to_string(),
+                Writer::NotCommitted => "not committed".to_string(),
+            };
+            if json {
+                let rows: Vec<_> = lines
+                    .iter()
+                    .map(|l| {
+                        let (kind, agent, person) = match &l.writer {
+                            Writer::Agent(a) => ("agent", Some(a), None),
+                            Writer::Person(p) => ("person", None, Some(p)),
+                            Writer::NotRecorded => ("not_recorded", None, None),
+                            Writer::NotCommitted => ("not_committed", None, None),
+                        };
+                        json!({"line": l.n, "commit": l.commit, "writer": kind,
+                               "agent": agent, "person": person, "text": l.text})
+                    })
+                    .collect();
+                return Ok(json!(rows).to_string());
+            }
+            let width = lines.iter().map(|l| name(&l.writer).len()).max();
+            let width = width.unwrap_or(0);
+            Ok(lines
+                .iter()
+                .map(|l| format!("{:<width$}  {:>4}  {}", name(&l.writer), l.n, l.text))
+                .collect::<Vec<_>>()
+                .join("\n"))
+        }
+        Some("stats") => {
+            let range = match paths(1) {
+                none if none.is_empty() => vec!["-1".to_string(), "HEAD".to_string()],
+                range => range,
+            };
+            let stats = authorship::stats(dir, &range)
+                .ok_or("git could not read those commits; see git rev-list for ranges")?;
+            if json {
+                let agents: Vec<_> = stats
+                    .agents
+                    .iter()
+                    .map(|(tool, model, n)| json!({"tool": tool, "model": model, "lines": n}))
+                    .collect();
+                return Ok(json!({"commits": stats.commits, "added": stats.added,
+                    "agents": agents, "person": stats.person,
+                    "not_recorded": stats.not_recorded})
+                .to_string());
+            }
+            let mut rows: Vec<(String, u64)> = stats
+                .agents
+                .iter()
+                .map(|(tool, model, n)| {
+                    let name = if model.is_empty() {
+                        tool.clone()
+                    } else {
+                        format!("{tool} ({model})")
+                    };
+                    (name, *n)
+                })
+                .collect();
+            rows.push(("person".to_string(), stats.person));
+            rows.push(("not recorded".to_string(), stats.not_recorded));
+            rows.retain(|(_, n)| *n > 0);
+            let width = rows.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
+            let mut out = vec![format!(
+                "{}, {} added",
+                plural(stats.commits, "commit"),
+                plural(stats.added as usize, "line")
+            )];
+            for (name, n) in rows {
+                let share = (n * 100 + stats.added / 2) / stats.added.max(1);
+                out.push(format!("  {name:<width$}  {n:>6}  {share:>3}%"));
+            }
+            Ok(out.join("\n"))
+        }
         Some("restore") => {
             let usage = "arakun vcs restore [--checkpoint] <n> [<path>…]";
             let n = number(rest.get(1).copied(), usage)?;
@@ -667,5 +753,35 @@ mod tests {
         assert!(!other.join("w.txt").exists());
         let refused = vcs(&repo, None, &["log", "--env", "nope"]).unwrap_err();
         assert!(refused.contains("there are: main, lilac"), "{refused}");
+    }
+    #[test]
+    fn blame_and_stats_say_who_wrote_the_lines() {
+        let repo = Repo::new("cli-blame");
+        turn(&repo, "session-one", || {
+            repo.write("f.txt", "by the agent\n");
+            repo.git(&["add", "-A"]);
+            repo.git(&["commit", "-qm", "one line"]);
+        });
+        std::fs::write(repo.0.join("f.txt"), "by the agent\nnot yet\n").unwrap();
+        assert_eq!(
+            vcs(&repo, None, &["blame", "f.txt"]).unwrap(),
+            "claude session-  \x20  1  by the agent\nnot committed    \x20  2  not yet"
+        );
+        let json = vcs(&repo, None, &["blame", "f.txt", "--json"]).unwrap();
+        let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(rows[0]["writer"], "agent");
+        assert_eq!(rows[0]["agent"]["id"], "session-one");
+        assert_eq!(rows[1]["writer"], "not_committed");
+        assert_eq!(
+            vcs(&repo, None, &["stats"]).unwrap(),
+            "1 commit, 1 line added\n  claude       1  100%"
+        );
+        let all = vcs(&repo, None, &["stats", "HEAD", "--json"]).unwrap();
+        let all: serde_json::Value = serde_json::from_str(&all).unwrap();
+        assert_eq!(
+            (all["commits"].as_u64(), all["not_recorded"].as_u64()),
+            (Some(2), Some(3))
+        );
+        assert!(vcs(&repo, None, &["blame", "none.txt"]).is_err());
     }
 }

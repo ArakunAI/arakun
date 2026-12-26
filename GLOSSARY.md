@@ -93,6 +93,11 @@ _Avoid_: operation log, timeline, reflog
 Put the files and the branch back as they were before that entry. An undo is an entry
 itself, so it can be undone.
 
+**Authorship** (of a line):
+Which **session** wrote a line of a commit, with which agent and model, or that a
+person wrote it between **turns**. A line nobody saw being written is "not recorded".
+_Avoid_: attribution, provenance, AI blame
+
 **Fork** (of a cloud environment):
 A new **cloud environment** made from a **checkpoint** of another. A session can be
 forked too; that is a new session, not a new cloud environment.

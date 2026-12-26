@@ -161,31 +161,41 @@ issue.
 
 `feat(vcs): record which session wrote each line` · ARAKUN-1580
 
-1. **`core/src/vcs/note.rs`** (new, test first): read and write of the Git AI
-   Standard 3.0.0 note. `session_key(tool, id)`, `human_key(committer)`, ranges.
-   Round-trip tests on the examples in git-ai's specification.
-2. **`core/src/vcs/authorship.rs`**: `for_commit(dir, commit, history)` builds the
-   chain of checkpoints since the commit's parent (each with its session as author,
-   the commit's tree last) and reads `git blame --line-porcelain <parent>..<tip>` for
-   every file the commit changed. A `shared` stretch takes lines from the edit
-   tools' diffs kept with the entry. `write(dir, commit, note)` with `git notes
-   --ref=ai add`, skipped when a note is there or git-ai has the repository
-   (`.git/ai/` exists and `git-ai` is on the PATH).
-3. **Callers:** part 2's `record`, for each commit in `commits`.
-4. **`GIT_NOTES_REWRITE_REF=refs/notes/ai`** in `git::git` and in the environment of
-   agents and terminals (`core/src/agent/launch.rs`, `core/src/terminal`).
-5. **Rewritten commits:** a commit whose note's `base_commit_sha` is not its parent,
-   or a squash or cherry-pick with none: recompute from checkpoints, else match added
-   lines to the replaced commits' notes (`reflog`, `git patch-id`).
-6. **`arakun vcs blame <file>`, `arakun vcs stats [<range>]`**, `Call::Blame`,
-   `Call::Stats`.
-7. **Tests:** agent, person and second agent in one file; a commit of half the
-   changes; amend; rebase onto a base that moved the lines; squash of three commits;
-   cherry-pick; a commit with no checkpoints ("not recorded"); git-ai present.
-8. **Docs:** `docs/privacy.md` "Version control", `docs/features.md`, the glossary's
-   Authorship.
-9. **Check:** `cargo test … -p arakun-core vcs`; by hand, `git ai blame` on a
-   repository Arakun wrote notes in, with the output in the pull request.
+As built:
+
+1. **`core/src/vcs/note.rs`** (new): read and write of the Git AI Standard 3.0.0
+   note. `session_key(tool, id)`, `trace_key(seed)`, `human_key(identity)`, ranges,
+   `Note::parse` and `Note::text`. Tests on the example in git-ai's specification.
+2. **`core/src/vcs/authorship.rs`** (new): `record(dir, entry)` writes the notes of
+   the commits an entry brought. Per commit: the lines it adds (`git show -U0`), then
+   `git blame -S <file>` over the chain parent → checkpoints → commit. The `-S` file
+   tells git which commit follows which, so no extra commit is made. The chain goes
+   back from the entry's start to the newest checkpoint with nothing uncommitted, 64
+   at most. A checkpoint's lines belong to the history entry that ends at it; the
+   oldest checkpoint's lines were there before and are not recorded.
+3. **Only commits made here.** The list of what HEAD did (`git log -g`) says how a
+   commit came: `commit` (what the checkpoints do not have is the entry's writer's),
+   a rebase, cherry-pick or revert (lines come from other commits), anything else (a
+   pull, a merge, a checkout: no note).
+4. **Rewritten commits:** lines no checkpoint names are looked up in the notes of the
+   commits the new one replaced: those the entry took off the branch, and those HEAD
+   was on that were written at the same time. `git diff -U0 <old> <new>` says which
+   line of the old commit each line is. A note git copied that fits no line is removed.
+5. **Caller:** `history::append`, after the entry is written.
+6. **`GIT_NOTES_REWRITE_REF=refs/notes/ai`** in `git::git` and in `control::export_env`
+   (what agents and terminals inherit), unless the user set their own.
+7. **`arakun vcs blame <file>`, `arakun vcs stats [<range>]`.** `Call::Blame` and
+   `Call::Stats` come with part 8, which shows them.
+8. **Tests:** agent, person and second agent in one file; a commit of half the
+   changes; lines from before Arakun looked; two turns at once; amend; rebase onto a
+   base that moved the lines; squash; cherry-pick; a commit from another environment;
+   git-ai's folder.
+9. **Docs:** `docs/privacy.md` "Authorship", `docs/features.md` "Authorship", the
+   glossary's Authorship.
+
+Left for later: in a stretch where two turns ran at once, the edit tools' own diffs
+could name the writers; now those lines are not recorded. A cherry-pick of a commit
+HEAD was never on here is not recorded either.
 
 ## Part 7: Sharing authorship
 

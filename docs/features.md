@@ -642,6 +642,38 @@ arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
 - `--env <name>` reaches another environment of the repository, and `--json` gives the
   answer as JSON.
 
+### Authorship
+
+When a commit is made in an environment, Arakun works out who wrote each line it adds
+and keeps that in a git note on the commit, under `refs/notes/ai`. It reads this from
+the checkpoints: a line that first shows at the end of a turn is that session's, a
+line that first shows between turns is yours, and a line that was there before Arakun
+looked is not recorded. No agent needs a hook for it.
+
+```sh
+arakun vcs blame src/main.rs         # who wrote each line of a file
+arakun vcs stats                     # the last commit: lines by agent, by you, not recorded
+arakun vcs stats main..HEAD          # the same for the commits of a branch
+git notes --ref=ai show HEAD         # the note itself
+```
+
+- **The note** is in the [Git AI Standard 3.0.0](https://github.com/git-ai-project/git-ai/blob/main/specs/git_ai_standard_v3.0.0.md)
+  format, so `git-ai` reads it. It names the agent, its model, the id of the session
+  and your git name and email. It holds no message of yours and none of the agent's.
+- **Between turns** Arakun does not see who types. Lines changed then count as yours,
+  also when a program you started in a terminal wrote them.
+- **Amend, rebase, squash, cherry-pick:** the lines keep their writers. Git copies the
+  note for an amend and a rebase (Arakun sets `GIT_NOTES_REWRITE_REF=refs/notes/ai`
+  for the agents and terminals it starts), and Arakun writes it again from the
+  commits the new one replaced, with the new line numbers.
+- **Not recorded:** commits made where Arakun was not running, commits that came with
+  a pull or a merge, merge commits, lines written while two turns ran at once in one
+  environment, files with a quote or a line break in the name, and commits that add
+  lines to more than 200 files.
+- **With `git-ai` in the repository** (its `.git/ai` folder, and `git-ai` installed)
+  Arakun writes no notes and reads the ones `git-ai` writes.
+- **Notes stay in the repository on your computer.** `git push` does not send them.
+
 ## GitHub
 
 - **CI and checks.** GitHub Actions runs for each project, with jobs, annotations and

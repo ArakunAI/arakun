@@ -198,15 +198,16 @@ included.
 Worked out from what Arakun already records, with no hook in any agent:
 
 1. Between two checkpoints of a `turn` entry, the changed lines are that session's.
-   Between turns (`edit`), they are the person's. In a `shared` stretch, the edit
-   tools' own diffs (`Entry::Tool`) say which session wrote which lines, and lines
-   only a shell command wrote are left without an author.
-2. When a commit appears on the branch, Arakun builds a chain in memory of the
-   checkpoints since the commit's parent, each a commit whose author is its session,
-   ending in the commit's own tree, and runs `git blame` over the chain for each file
-   the commit changed. Each added line gets the session of the checkpoint that
-   introduced it. Tried on git 2.54: three authors in one file came out right. The
-   chain's commits have no ref and git's cleanup frees them.
+   Between turns (`edit`), they are the person's. In a `shared` stretch, where two
+   turns ran at once, lines are left without an author (later: the edit tools' own
+   diffs, `Entry::Tool`, can say which session wrote which lines).
+2. When a commit appears on the branch, Arakun runs `git blame` for each file the
+   commit changed over a chain: the commit's parent, the checkpoints taken since the
+   files last had nothing uncommitted, then the commit. A file given to `git blame -S`
+   says which follows which, so no extra commit is made. Each added line gets the
+   writer of the checkpoint that introduced it. Only a commit made in the environment
+   is noted: the list of what HEAD did says whether it came from `git commit`, from a
+   rebase or cherry-pick, or from a pull.
 3. The result is one git note on the commit, on `refs/notes/ai`, in the Git AI
    Standard 3.0.0 format: per file, `s_<session>::t_<turn> <ranges>` lines, then
    `---`, then JSON with `schema_version: "authorship/3.0.0"`, `base_commit_sha` and
@@ -222,9 +223,10 @@ Worked out from what Arakun already records, with no hook in any agent:
 - A rebase that changed the lines around, a squash, a cherry-pick: git does not copy,
   or copies line numbers that no longer fit. When Arakun sees a new commit without a
   note (or with a copied one whose `base_commit_sha` is not its parent), it works the
-  note out again: from the checkpoints when they cover it, else by matching the
-  commit's added lines to the noted lines of the commits it replaced (the reflog and
-  `git patch-id` say which).
+  note out again: from the checkpoints when they cover it, else from the notes of
+  the commits it replaced (those that left the branch, and those HEAD was on that
+  were written at the same time). A diff of the old commit with the new one says
+  which line is which.
 - A commit made where Arakun was not running gets no note. Its lines read as "not
   recorded", never as a person's.
 
