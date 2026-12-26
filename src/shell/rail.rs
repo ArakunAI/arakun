@@ -691,30 +691,7 @@ impl Shell {
                         }),
                     ),
                 )
-            })
-            .child(
-                div()
-                    .id("panel-toggle")
-                    .map(|d| ui::labelled(d, gpui::Role::Button, t!("sidebar-workspace-panel")))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(px(24.))
-                    .rounded(crate::ui::rad(8.))
-                    .cursor_pointer()
-                    .tooltip(ui::tip_text(t!("sidebar-workspace-panel")))
-                    .hover(|s| s.bg(theme::fill_selected()))
-                    .child(
-                        icon("layout-align-right", 14.).text_color(if self.panel_shown() {
-                            theme::content()
-                        } else {
-                            theme::text_subtle()
-                        }),
-                    )
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let _ = this.run_action(Act::TogglePanel, Caller::Person, None, window, cx);
-                    })),
-            );
+            });
 
         let narrow = self.rail_narrow();
         let card = self.side_card();
