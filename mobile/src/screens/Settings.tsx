@@ -2,6 +2,7 @@
 // this phone, the account's signed-in devices, and this phone, as the phone
 // page's Settings screen (phone/src/routes/settings.tsx) has them on the
 // account host.
+import { useRouter } from "expo-router";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -12,7 +13,7 @@ import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { device } from "../account/useSignIn";
 import { agoText, clock } from "../lib/format";
 import { liveAllowed, setLiveWanted, useLiveWanted } from "../live/start";
-import { permission, turnOff, turnOn, wanted } from "../push/register";
+import { followAccount, permission, turnOff, turnOn, wanted } from "../push/register";
 import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
 import { HERE } from "../lib/here";
 import { LinkContext, useLink } from "../lib/link";
@@ -107,6 +108,7 @@ function PhoneNotices({ notifying }: { notifying: boolean }) {
         setState({ want: true, denied: false });
       }
     } finally {
+      void followAccount(session);
       setBusy(false);
     }
   };
@@ -251,6 +253,7 @@ function onItsOwnServer(): string {
 
 export function Settings() {
   const theme = useTheme();
+  const router = useRouter();
   const crashReports = useCrashConsent();
   const { signedIn, demo, way } = useAccount();
   const host = useLink((s) => s.host);
@@ -283,6 +286,11 @@ export function Settings() {
           />
         </Group>
         <NoticeSettings computers={computers.k === "done" ? computers.value.length : 0} />
+        {signedIn ? (
+          <Group>
+            <Row icon="square-lock02" title="Keychain" detail="Secrets your agents can use" chevron onPress={() => router.push("/settings/keychain")} />
+          </Group>
+        ) : null}
         {signedIn ? <SignedInDevices /> : null}
         <Group label={Platform.OS === "web" ? "This browser" : "This phone"}>
           <Row icon="user" title={device().name || "This phone"} detail={login ? `Signed in as ${login}` : ""} />

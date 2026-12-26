@@ -24,7 +24,7 @@ export function memoryStore(value: string | null = null): SessionStore & { value
 export type Answers = Record<string, [number, string] | [number, string][]>;
 
 /** A host played by a function: the answer to each request. */
-export type Host = (r: Request) => [number, string];
+export type Host = (r: Request) => [number, string] | Promise<[number, string]>;
 
 /** An account on a host that answers `answers`, signed in when `kept` is a session. */
 export function testAccount(answers: Answers | Host = {}, kept: string | null = "kept") {
@@ -33,7 +33,7 @@ export function testAccount(answers: Answers | Host = {}, kept: string | null = 
   const client = new AccountClient(ACCOUNT_HOST, async (r) => {
     asked.push(r);
     if (typeof answers === "function") {
-      const [status, text] = answers(r);
+      const [status, text] = await answers(r);
       return { status, text };
     }
     const a = answers[`${r.method} ${new URL(r.url).pathname}`] ?? answers[new URL(r.url).pathname] ?? [404, ""];

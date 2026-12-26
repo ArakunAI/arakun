@@ -15,15 +15,22 @@ describe("a notice once shown", () => {
     startNotices(open);
     const listener = N.addNotificationResponseReceivedListener.mock.calls[0][0];
     listener(response({ session: "s1", kind: "done" }));
-    expect(open).toHaveBeenCalledWith("s1");
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ session: "s1" }));
     expect(N.dismissNotificationAsync).toHaveBeenCalledWith("n1");
+  });
+
+  it("opens the cloud environment it is about", () => {
+    const open = jest.fn();
+    startNotices(open);
+    N.addNotificationResponseReceivedListener.mock.calls[0][0](response({ environment: "abcdefghijklmnop", kind: "keychain" }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ environment: "abcdefghijklmnop" }));
   });
 
   it("opens the session of the tap that launched the app", () => {
     N.getLastNotificationResponse.mockReturnValueOnce(response({ session: "s2", kind: "input" }));
     const open = jest.fn();
     startNotices(open);
-    expect(open).toHaveBeenCalledWith("s2");
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ session: "s2" }));
     expect(N.clearLastNotificationResponse).toHaveBeenCalled();
   });
 
@@ -39,6 +46,7 @@ describe("a notice once shown", () => {
     expect(noticeData({ session: "s1", kind: "input", ask: { type: "question" } })).toEqual({ session: "s1", kind: "input", ask: { type: "question" }, said: undefined });
     expect(noticeData({ e: "x" })).toBeNull();
     expect(noticeData(null)).toBeNull();
+    expect(noticeData({ environment: "abcdefghijklmnop", kind: "keychain" })).toMatchObject({ session: "", environment: "abcdefghijklmnop", kind: "keychain" });
   });
 });
 

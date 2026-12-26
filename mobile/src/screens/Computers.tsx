@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useAccount } from "../account/AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "../account/client";
+import { usePhoneKeychain } from "../account/keychain";
 import { pick, pickedComputer, type Computer } from "../account/picked";
 import { useAccountCall, useAskSignOut } from "../account/useAccountCall";
 import { cloudRemoveQuestion } from "../lib/cloud";
@@ -33,6 +34,7 @@ export function Computers() {
   const { answer: load, retry, refresh } = useAccountCall(askComputers);
   const signOut = useAskSignOut();
   const cloud = useCloud(useCloudFlag());
+  const keychain = usePhoneKeychain();
   // One removed or made on its own screen leaves or joins this list too.
   useOnCloudChange(refresh);
   const clouds = new Set((cloud.machines ?? []).map((m) => m.label));
@@ -64,6 +66,7 @@ export function Computers() {
           style: "destructive",
           onPress: async () => {
             if (!(await cloud.act((client, t) => client.cloudAction(t, c.label, "remove")))) return;
+            void keychain?.environment(c.label, false);
             if (pickedComputer()?.label === c.label) pick(null);
           },
         },

@@ -1,13 +1,13 @@
 // Notices on iOS and Android, for as long as the app's screens are up: a tap
-// opens its session, every link to a computer hands it this phone's
-// subscription (or takes it back), and signing out forgets the keys.
+// opens its session or environment, every link to a computer hands it this phone's
+// subscription (or takes it back), the account host gets it too, and signing out forgets the keys.
 import { useRootNavigationState, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useAccount } from "../account/AccountProvider";
 import type { Link } from "../lib/link";
-import { startNotices } from "./notices";
-import { forgetPush, linked } from "./register";
+import { type NoticeData, startNotices } from "./notices";
+import { followAccount, forgetPush, linked } from "./register";
 
 export function usePush(link: Link | null): void {
   const router = useRouter();
@@ -18,23 +18,25 @@ export function usePush(link: Link | null): void {
   }, [link]);
 
   // A tap that launched the app comes before the screens are up: it waits for them.
-  const [tapped, setTapped] = useState<{ id: string } | null>(null);
-  const opened = useRef<{ id: string } | null>(null);
+  const [tapped, setTapped] = useState<NoticeData | null>(null);
+  const opened = useRef<NoticeData | null>(null);
   const ready = !!useRootNavigationState()?.key;
 
   // An object per tap, so a second tap on the same session opens it again.
-  useEffect(() => startNotices((id) => setTapped({ id })), []);
+  useEffect(() => startNotices((to) => setTapped({ ...to })), []);
 
   useEffect(() => {
     if (!tapped || !ready || opened.current === tapped) return;
     opened.current = tapped;
+    if (tapped.environment) return router.push({ pathname: "/computers/[label]", params: { label: tapped.environment } });
     // The notice may be another computer's: the link says so if it is.
-    current.current?.watchNotice(tapped.id);
-    router.push({ pathname: "/s/[session]", params: { session: tapped.id } });
+    current.current?.watchNotice(tapped.session);
+    router.push({ pathname: "/s/[session]", params: { session: tapped.session } });
   }, [tapped, ready, router]);
 
   useEffect(() => {
     if (session && !signedIn) void forgetPush();
+    if (session && signedIn) void followAccount(session);
   }, [session, signedIn]);
 
   useEffect(() => {

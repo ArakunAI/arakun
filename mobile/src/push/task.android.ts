@@ -17,7 +17,7 @@ import { keptKeys } from "./keys.android";
 import { actions, category, readNotice, subtitle, type PushNotice } from "./notice";
 import { allows, answer } from "./notices";
 import { isOnScreen } from "./onScreen";
-import { makeChannels, wanted } from "./register";
+import { channelOf, makeChannels, wanted } from "./register";
 import { openSealed } from "./webpush";
 
 export const NOTICE_TASK = "arakun-notice";
@@ -71,17 +71,17 @@ async function show(n: PushNotice): Promise<void> {
       })),
     );
   }
-  // One notice per session: the newest says what is left to do.
+  // One notice per session or environment: the newest says what is left to do.
   await Notifications.scheduleNotificationAsync({
-    identifier: n.session,
+    identifier: n.session || n.environment,
     content: {
       title: n.title || "Arakun",
       subtitle: subtitle(n.env, n.secs) || undefined,
       body: n.body,
-      data: { session: n.session, kind: n.kind, ...(n.ask ? { ask: n.ask } : {}) },
+      data: { ...(n.session ? { session: n.session } : { environment: n.environment }), kind: n.kind, ...(n.ask ? { ask: n.ask } : {}) },
       categoryIdentifier,
     },
-    trigger: { channelId: n.kind === "input" ? "input" : n.kind === "error" ? "error" : "done" },
+    trigger: { channelId: channelOf(n.kind) },
   });
 }
 
@@ -105,7 +105,7 @@ TaskManager.defineTask<Notifications.NotificationTaskPayload>(NOTICE_TASK, async
   }
   if (!n) return;
   patchWidgets(n, Math.floor(Date.now() / 1000));
-  if (!isOnScreen(n.session)) await show(n);
+  if (!n.session || !isOnScreen(n.session)) await show(n);
 });
 
 void Notifications.registerTaskAsync(NOTICE_TASK).catch(() => {});

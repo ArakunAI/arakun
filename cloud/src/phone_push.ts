@@ -1,20 +1,28 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Notices the Worker sends to the iOS and Android apps itself, for Teams
-// activity while no computer of the phone's owner is on to send its own.
-// They say only which channel moved, never a body, a name or who wrote it.
+// Notices the Worker sends to the iOS and Android apps itself: for Teams
+// activity while no computer of the phone's owner is on to send its own, and
+// for a cloud environment that lost its keychain secrets, which only a device
+// of its owner can give back. A Teams notice says only which channel moved,
+// never a body, a name or who wrote it. One about an environment has its name.
 //
-//   PUT    /push/subscription  {endpoint, keys: {p256dh, auth}}  → 204
-//   DELETE /push/subscription                                   → 204
+//   PUT    /push/subscription  {endpoint, keys: {p256dh, auth}, kinds?}  → 204
+//   DELETE /push/subscription                                           → 204
+//
+// `kinds` are the notices the app can read, of KINDS; without it, Teams only.
 //
 // with the app's session. The endpoint is the app's subscription on this
 // Worker's push service (push.ts), the same the app gives its computers. It
 // goes with the session: signing out forgets it.
 
 import { session } from "./auth";
-import { deliver, endpointOf, pushSetUp, type Service } from "./push";
+import { deliver, endpointOf, pushSetUp, type Delivery, type Service } from "./push";
 import { error, fromB64url, hex, isObject, jsonBody, now, b64url, sha256, utf8, type Env } from "./util";
 import { sealPush } from "./webpush";
 import { report } from "./telemetry";
+
+/// What the Worker sends of its own.
+const KINDS = ["teams", "keychain"] as const;
+type Kind = (typeof KINDS)[number];
 
 const ROUTE = "/push/subscription";
 const MAX_BODY = 8192;
@@ -45,17 +53,22 @@ export async function phonePush(request: Request, env: Env, url: URL): Promise<R
   const auth = typeof keys?.["auth"] === "string" ? fromB64url(keys["auth"]) : null;
   if (!p256dh || !(await isPoint(p256dh))) return error(400, "keys.p256dh must be a P-256 public key, uncompressed, base64url");
   if (auth?.length !== 16) return error(400, "keys.auth must be 16 bytes, base64url");
+  const given = isObject(body) ? (body["kinds"] ?? ["teams"]) : null;
+  if (!Array.isArray(given) || given.some((k) => typeof k !== "string")) return error(400, "kinds must be a list of names");
+  // One this Worker does not know yet is left out.
+  const kinds = KINDS.filter((k) => given.includes(k));
   // One row per session and per token: an app that signed in again, or a
   // phone that changed hands, takes the old row over.
   await env.DB.batch([
     env.DB.prepare("DELETE FROM phone_push WHERE session_hash = ?1 OR (service = ?2 AND token = ?3)").bind(s.hash, endpoint.service, endpoint.token),
-    env.DB.prepare("INSERT INTO phone_push (session_hash, account_id, service, token, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO phone_push (session_hash, account_id, service, token, p256dh, auth, kinds, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(
       s.hash,
       s.accountId,
       endpoint.service,
       endpoint.token,
       b64url(p256dh),
       b64url(auth),
+      JSON.stringify(kinds),
       now(),
     ),
   ]);
@@ -72,7 +85,7 @@ async function isPoint(raw: Uint8Array): Promise<boolean> {
   }
 }
 
-/// A phone to tell, as `teamPhones` reads it.
+/// A phone to tell.
 export interface Phone {
   account_id: number;
   service: Service;
@@ -86,43 +99,68 @@ export interface Phone {
 /// no read, while push to the apps is not set up.
 export async function teamPhones(env: Env, teamId: string, skip: number[]): Promise<Phone[]> {
   if (!pushSetUp(env)) return [];
+  return phones(
+    env,
+    "teams",
+    "p.account_id IN (SELECT account_id FROM members WHERE team_id = ?4) AND p.account_id NOT IN (SELECT value FROM json_each(?5))",
+    teamId,
+    JSON.stringify(skip),
+  );
+}
+
+/// The phones that take notices of this kind and that `where` picks. Its
+/// values are ?4 and on.
+async function phones(env: Env, kind: Kind, where: string, ...values: (string | number)[]): Promise<Phone[]> {
   const { results } = await env.DB.prepare(
     `SELECT p.account_id, p.service, p.token, p.p256dh, p.auth FROM phone_push p
-     JOIN members m ON m.account_id = p.account_id AND m.team_id = ?1
-     JOIN sessions s ON s.token_hash = p.session_hash AND s.expires_at > ?2
+     JOIN sessions s ON s.token_hash = p.session_hash AND s.expires_at > ?1
      JOIN accounts u ON u.id = p.account_id AND u.blocked_at IS NULL
-     WHERE p.account_id NOT IN (SELECT value FROM json_each(?3))
-     LIMIT ?4`,
+     WHERE ?2 IN (SELECT value FROM json_each(p.kinds)) AND ${where}
+     LIMIT ?3`,
   )
-    .bind(teamId, now(), JSON.stringify(skip), MAX_PHONES)
+    .bind(now(), kind, MAX_PHONES, ...values)
     .all<Phone>();
   return results;
 }
 
 /// Tells these phones that a channel of the team has new messages, up to
-/// `seq`, and answers the accounts with a phone that took it. A phone Apple
-/// or Google say is gone is forgotten.
+/// `seq`, and answers the accounts with a phone that took it.
 export async function tellPhones(env: Env, phones: Phone[], teamId: string, channelId: string, seq: number): Promise<Set<number>> {
-  const notice = utf8(JSON.stringify({ kind: "teams", team_id: teamId, channel_id: channelId, seq }));
   // Apple and Google read the collapse key in the clear, so it names the
   // channel by a hash; the team is in it because a channel id is only unique
   // within its team.
   const collapse = `teams:${hex(await sha256(`${teamId}/${channelId}`)).slice(0, 32)}`;
+  // Not urgent: Apple and Google may hold it a little to save the battery,
+  // which suits a chat a phone's owner is not in.
+  return send(env, phones, { kind: "teams", team_id: teamId, channel_id: channelId, seq }, { ttl: TTL, urgent: false, collapse });
+}
+
+/// Tells the owner's phones that the cloud environment `label` waits for its
+/// secrets. Agents there may stand still, so it is urgent.
+export async function tellKeychain(env: Env, accountId: number, label: string, name: string): Promise<void> {
+  if (!pushSetUp(env)) return;
+  const to = await phones(env, "keychain", "p.account_id = ?4", accountId);
+  const collapse = `keychain:${hex(await sha256(label)).slice(0, 32)}`;
+  await send(env, to, { kind: "keychain", environment: label, title: `${name} needs your keychain`, body: "Open Arakun to unlock it." }, { ttl: TTL, urgent: true, collapse });
+}
+
+/// Seals `notice` to each phone and sends it. Answers the accounts with a
+/// phone that took it. A phone Apple or Google say is gone is forgotten.
+async function send(env: Env, phones: Phone[], notice: { kind: Kind } & Record<string, unknown>, how: Delivery): Promise<Set<number>> {
+  const text = utf8(JSON.stringify(notice));
   const reached = new Set<number>();
   const gone: Phone[] = [];
   await Promise.all(
     phones.map(async (p) => {
       let sealed: Uint8Array;
       try {
-        sealed = await sealPush(fromB64url(p.p256dh)!, fromB64url(p.auth)!, notice);
+        sealed = await sealPush(fromB64url(p.p256dh)!, fromB64url(p.auth)!, text);
       } catch (e) {
         // Checked when it was stored, so this should not happen.
         report("phone push: could not seal", e);
         return;
       }
-      // Normal urgency: Apple and Google may hold it a little to save the
-      // battery, which suits a chat a phone's owner is not in.
-      const sent = await deliver(env, p.service, p.token, b64url(sealed), { ttl: TTL, urgent: false, collapse });
+      const sent = await deliver(env, p.service, p.token, b64url(sealed), how);
       if (sent === "sent") reached.add(p.account_id);
       if (sent === "gone") gone.push(p);
     }),

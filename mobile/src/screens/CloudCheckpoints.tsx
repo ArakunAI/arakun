@@ -3,6 +3,7 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 
+import { usePhoneKeychain } from "../account/keychain";
 import { type Checkpoint, checkpointLine, checkpointName, type CloudMachine, kept, MAX_CHECKPOINT_NAME, restoreQuestion } from "../lib/cloud";
 import { ask, Button, Empty, Failed, Group, IconButton, Loading, Row, Sheet, toast } from "../ui";
 import { CloudPage, Field, readCheckpoints, useAbout } from "./CloudEnvironment";
@@ -14,6 +15,7 @@ export function CloudCheckpoints() {
 
 function List({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
   const router = useRouter();
+  const keychain = usePhoneKeychain();
   const { answer, retry } = useAbout(m.label, readCheckpoints);
   // What runs now: an id with the words for it, or a save under "".
   const [busy, setBusy] = useState<{ id: string; says: string } | null>(null);
@@ -55,6 +57,7 @@ function List({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
       made = await client.forkCheckpoint(t, m.label, c.id);
     });
     if (!made) return;
+    void keychain?.environment(made.label, true);
     toast(`Made ${made.name}`);
     router.push({ pathname: "/computers/[label]", params: { label: made.label } });
   };

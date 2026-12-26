@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Teams notices the Worker sends to the apps itself (src/phone_push.ts,
 // src/webpush.ts): the subscription route, what a message in a channel sends
-// to Apple, and what the phone can read of it.
+// to Apple, a cloud environment that needs the keychain, and what the phone
+// can read of them.
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetTokens } from "../src/push";
 import { b64url, fromB64url, utf8 } from "../src/util";
 import { sealPush } from "../src/webpush";
+import { tellKeychain } from "../src/phone_push";
 import { as, call, github, signIn } from "./helpers";
 import { join, message, openChannel, openEvents, team, type Member, type TeamSetup, type User } from "./clients";
 
@@ -167,6 +169,39 @@ describe("the subscription", () => {
     expect((await subscribe(phone, { ...keys, auth: new Uint8Array(8) })).status).toBe(400);
     expect((await call("GET", "/push/subscription", as(phone))).status).toBe(405);
     expect(await rows()).toEqual([]);
+  });
+});
+
+describe("a cloud environment that lost its secrets", () => {
+  const LABEL = "abcdefghijklmnop";
+
+  it("tells the owner's phones that take it, sealed, and no one else's", async () => {
+    const t = await team();
+    const m = await join(t);
+    const keys = await phoneKeys();
+    const takes = { kinds: ["keychain", "later"] };
+    expect((await subscribe(await phoneOf(t.owner.user), keys, `${ORIGIN}/push/v1/apns/${token(1)}`, takes)).status).toBe(204);
+    // An app from before this notice, and another account.
+    expect((await subscribe(await phoneOf(t.owner.user), await phoneKeys(), `${ORIGIN}/push/v1/apns/${token(2)}`)).status).toBe(204);
+    expect((await subscribe(await phoneOf(m.user), await phoneKeys(), `${ORIGIN}/push/v1/apns/${token(3)}`, takes)).status).toBe(204);
+    await tellKeychain(env, t.owner.user.id, LABEL, "lumen");
+    expect(apple).toHaveLength(1);
+    const { req, body } = apple[0]!;
+    expect(req.url).toBe(`https://api.push.apple.com/3/device/${token(1)}`);
+    expect(req.headers.get("apns-priority")).toBe("10");
+    expect(req.headers.get("apns-collapse-id")).toMatch(/^keychain:[0-9a-f]{32}$/);
+    expect(JSON.stringify(body)).not.toContain("lumen");
+    expect(JSON.parse(await open(keys, fromB64url(body.e)!))).toEqual({ kind: "keychain", environment: LABEL, title: "lumen needs your keychain", body: "Open Arakun to unlock it." });
+  });
+
+  it("leaves Teams out for an app that takes only this one", async () => {
+    const t = await team();
+    const m = await join(t);
+    expect((await subscribe(await phoneOf(m.user), await phoneKeys(), undefined, { kinds: ["keychain"] })).status).toBe(204);
+    await send(t, t.owner, "one");
+    await settle();
+    expect(apple).toEqual([]);
+    expect((await subscribe(await phoneOf(m.user), await phoneKeys(), undefined, { kinds: "keychain" })).status).toBe(400);
   });
 });
 

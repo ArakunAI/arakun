@@ -1,4 +1,4 @@
-//! The keychain's cryptography. `mobile/src/lib/keychain.ts` does the same on
+//! The keychain's cryptography. `mobile/src/lib/keychain/crypto.ts` does the same on
 //! the phone, and `mobile/test/vectors/keychain.json` checks that both agree.
 //!
 //! A random key seals the keychain with AES-256-GCM. Each device has two P-256
@@ -622,7 +622,7 @@ mod tests {
         assert_ne!(numbers, compare_numbers("d", &ids(&["a", "b"])));
     }
 
-    /// What the phone's `mobile/src/lib/keychain.ts` is checked against:
+    /// What the phone's `mobile/src/lib/keychain/crypto.ts` is checked against:
     /// `WRITE_VECTORS=1 cargo test -p arakun-core keychain::crypto::tests::vectors`
     /// writes it, and the plain run checks that this side still opens it.
     const VECTORS: &str = "../mobile/test/vectors/keychain.json";

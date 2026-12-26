@@ -31,7 +31,7 @@ describe("opening a notice", () => {
 
   it("reads a notice the computer sealed, padding and all", () => {
     const n = readNotice(openSealed(paddedNotice, rfcKeys));
-    expect(n).toEqual({ kind: "input", session: "s1", title: "Fix the relay", body: "Allow cargo test?", env: "", secs: null, ask: null });
+    expect(n).toEqual({ kind: "input", session: "s1", title: "Fix the relay", body: "Allow cargo test?", environment: "", env: "", secs: null, ask: null });
     expect(readNotice(openSealed(paddedNotice + "==", rfcKeys))).toEqual(n);
   });
 
@@ -102,7 +102,10 @@ describe("what a notice says", () => {
   it("needs a session", () => {
     expect(readNotice({ kind: "done", title: "t" })).toBeNull();
     expect(readNotice([])).toBeNull();
-    expect(readNotice({ session: "s9" })).toEqual({ kind: "", session: "s9", title: "", body: "", env: "", secs: null, ask: null });
+    // The account host's own is about an environment.
+    expect(readNotice({"kind":"keychain","environment":"abcdefghijklmnop","title":"lumen needs your keychain","body":"Open Arakun to unlock it."})).toMatchObject({ kind: "keychain", session: "", environment: "abcdefghijklmnop", title: "lumen needs your keychain" });
+    expect(readNotice({ session: "s9", environment: "x" })?.environment).toBe("");
+    expect(readNotice({ session: "s9" })).toEqual({ kind: "", session: "s9", environment: "", title: "", body: "", env: "", secs: null, ask: null });
   });
 
   it("gives a permission a button per option, allowing only unlocked", () => {

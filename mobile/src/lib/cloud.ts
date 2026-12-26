@@ -40,6 +40,17 @@ export const GITHUB_TEXT =
 /** Why an environment sleeps and does not wake by itself. */
 export type Limit = "stopped_all" | "held" | "allowance_used" | "task_cap";
 
+/** Whether an environment has the secrets the owner's keychain gives it. `update`: its server is too old to keep one from an agent. */
+export type Lock = "locked" | "unlocked" | "update";
+
+/** What an environment has from the keychain. The service never answers a value. */
+export interface CloudKeychain {
+  state: Lock;
+  secrets: { name: string; variable: string; hosts: string[] }[];
+  /** Unix seconds they were given. */
+  at: number | null;
+}
+
 export interface CloudMachine {
   label: string;
   name: string;
@@ -54,6 +65,10 @@ export interface CloudMachine {
   run_limit_minutes?: number | null;
   /** True while that is the plan's default because the owner has not chosen. */
   run_limit_default?: boolean;
+  /** The server is being installed on a new disk. */
+  installing?: boolean;
+  /** Left out by a service from before keychains. */
+  keychain?: Lock;
 }
 
 export interface Usage {

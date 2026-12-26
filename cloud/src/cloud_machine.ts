@@ -108,6 +108,7 @@ import { stateOf, type Checkpoint, type CheckpointList, type CheckpointRefused, 
 import { asleep, closed, inward, OPEN_PATH, opened, outward, PREVIEW_COOKIE, previewOf, Previews, silent } from "./cloud_preview";
 import { hostsFor, modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
 import { ACP_PACKAGE, SERVER_VERSION } from "./machine_versions";
+import { tellKeychain } from "./phone_push";
 import { labelOf } from "./relay/label";
 import { planFor } from "./relay/limits";
 import { b64url, fromB64url, now, type Env } from "./util";
@@ -853,7 +854,7 @@ export class MachineLife {
       }
     }
     // An empty disk does not have the key to the secrets it was given.
-    await this.lock();
+    await this.lose();
     // It gets the server the Worker names.
     const closed = trustsStore(this.env.CLOUD_SERVER_VERSION);
     const vars = await startEnv(this.env, m, true, stored, owner, this.shut(closed));
@@ -1057,7 +1058,7 @@ export class MachineLife {
       this.storage.put({ checkpoints: [...named, ...before], copy: target.copy }),
       this.storage.delete(["snap", "disk_gone", "restore_tries"]),
       // The next disk is a new one, without the key to the secrets.
-      this.lock(),
+      this.lose(),
     ]);
     await this.disk(m, null);
     return (await this.state())!;
@@ -1277,6 +1278,7 @@ export class MachineLife {
       }
       return;
     }
+    await this.tellLost(m, now);
     // A failed read says nothing about the turns: keep their clocks.
     if (read !== null && "turns" in read) await this.storage.put("turns", step.turns);
     await this.storage.put("last_active", step.lastActive);
@@ -1472,6 +1474,7 @@ export class MachineLife {
     const { secrets, values } = keep(given, had?.secrets ?? []);
     const kept: KeychainStore = { pub, secrets, sealed: await sealValues(pub, m.label, values), at: now() };
     await this.storage.put("keychain", kept);
+    await this.storage.delete("keychain_lost");
     this.opened = this.box?.running ? { sealed: kept.sealed, values } : null;
     return { keychain: (await this.keychain())!, applied: await this.apply(m, await this.stored()) };
   }
@@ -1490,7 +1493,31 @@ export class MachineLife {
 
   private async lock(): Promise<void> {
     this.opened = null;
-    await this.storage.delete("keychain");
+    await this.storage.delete(["keychain", "keychain_lost"]);
+  }
+
+  /// Locks it because its disk is gone, not because the owner asked: they
+  /// hear of it unless one of their devices unlocks it soon.
+  private async lose(): Promise<void> {
+    const lost = (await this.keychainStore()) !== undefined || (await this.storage.get("keychain_lost")) !== undefined;
+    await this.lock();
+    if (lost) await this.storage.put("keychain_lost", 0);
+  }
+
+  /// Tells the owner's phones once that the machine waits for its secrets,
+  /// when it has run for a minute and no device gave them.
+  private async tellLost(m: MachineRecord, at: number): Promise<void> {
+    // When a device could first have given them: 0 until then.
+    const since = await this.storage.get<number>("keychain_lost");
+    if (since === undefined) return;
+    if (since === 0) return this.storage.put("keychain_lost", at);
+    if (at - since < CHECK_MS - MIN_CHECK_MS) return;
+    await this.storage.delete("keychain_lost");
+    try {
+      await tellKeychain(this.env, m.githubId, m.label, m.name);
+    } catch (e) {
+      report("cloud machine: could not tell the owner it is locked", e, { label: m.label });
+    }
   }
 
   /// The values that may go to `host`, by placeholder, or null while the
@@ -1508,7 +1535,7 @@ export class MachineLife {
       if (!values) {
         // The disk is one from before the unlock: a sleep whose snapshot failed.
         log.info("cloud machine: its disk does not have the keychain's key", { label: m.label });
-        await this.lock();
+        await this.lose();
         return null;
       }
       this.opened = { sealed: kept.sealed, values };

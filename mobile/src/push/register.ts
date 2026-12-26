@@ -8,8 +8,11 @@ import { AndroidImportance as I } from "expo-notifications";
 import { Platform } from "react-native";
 
 import { noticeWantStore } from "../account/store";
+import type { AccountSession } from "../account/session";
 import type { Link } from "../lib/link";
 import { forgetKeys, subscriptionKeys } from "./keys";
+
+type Subscription = { endpoint: string; keys: { p256dh: string; auth: string } };
 
 /**
  * Where the account host at `base` takes notices for this phone's token: the
@@ -46,11 +49,15 @@ export async function makeChannels(): Promise<void> {
     Notifications.setNotificationChannelAsync("input", { name: "Needs permission or answer", description: "The agent waits for a permission or an answer.", importance: I.HIGH }),
     Notifications.setNotificationChannelAsync("done", { name: "Turn finished", description: "The agent finished its turn.", importance: I.DEFAULT }),
     Notifications.setNotificationChannelAsync("error", { name: "Something went wrong", description: "A turn failed.", importance: I.DEFAULT }),
+    Notifications.setNotificationChannelAsync("keychain", { name: "Needs your keychain", description: "Agents in a cloud environment wait for your secrets.", importance: I.HIGH }),
   ]);
 }
 
-/** `{"subscription": …}` for `POST /push`; null when the system gave no token or the keys could not be kept. */
-async function subscriptionBody(base: string): Promise<string | null> {
+/** The channel of a notice of this kind. */
+export const channelOf = (kind: string) => (["input", "error", "keychain"].includes(kind) ? kind : "done");
+
+/** This phone as a browser's subscription; null when the system gave no token or the keys could not be kept. */
+async function subscription(base: string): Promise<Subscription | null> {
   let token: Notifications.DevicePushToken;
   try {
     token = await Notifications.getDevicePushTokenAsync();
@@ -60,7 +67,28 @@ async function subscriptionBody(base: string): Promise<string | null> {
   }
   const where = endpoint(base, token, __DEV__);
   const keys = where ? await subscriptionKeys() : null;
-  return where && keys ? JSON.stringify({ subscription: { endpoint: where, keys } }) : null;
+  return where && keys ? { endpoint: where, keys } : null;
+}
+
+/** `{"subscription": …}` for `POST /push`. */
+async function subscriptionBody(base: string): Promise<string | null> {
+  const s = await subscription(base);
+  return s && JSON.stringify({ subscription: s });
+}
+
+/**
+ * Tells the account host whether to send its own notices here: that a cloud
+ * environment needs the keychain. No computer has to be on for those. One it
+ * does not hear is told at the next start.
+ */
+export async function followAccount(session: AccountSession): Promise<void> {
+  try {
+    const wants = (await wanted()) && (await permission()) === "granted";
+    const s = wants ? await subscription(session.client.base) : null;
+    await session.call((c, t) => (s ? c.takeNotices(t, { ...s, kinds: ["keychain"] }) : c.stopNotices(t)));
+  } catch {
+    // Offline, or signed out meanwhile.
+  }
 }
 
 /** `POST /push` with `body`; whether the computer took it. */

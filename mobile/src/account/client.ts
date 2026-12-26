@@ -2,8 +2,10 @@
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
-import type { Access, Checkpoints, CloudMachine, Hosts, Knock, Usage } from "../lib/cloud";
+import type { Access, Checkpoints, CloudKeychain, CloudMachine, Hosts, Knock, Usage } from "../lib/cloud";
 import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer } from "../lib/cloud";
+import type { Entry } from "../lib/keychain/contents";
+import type { Answer, Save } from "../lib/keychain/keychain";
 import { accountBase } from "./base";
 import { ACCOUNT_HOST, carriesSessions, GITHUB_CLIENT_ID, sameServer } from "./host";
 
@@ -344,6 +346,63 @@ export class AccountClient {
 
   async logout(session: SessionToken): Promise<void> {
     await this.#act("POST", "/auth/logout", session);
+  }
+
+  /** The account host sends its own notices of these kinds to this phone. */
+  async takeNotices(session: SessionToken, subscription: { endpoint: string; keys: { p256dh: string; auth: string }; kinds: string[] }): Promise<void> {
+    const { status, text } = await this.#call("PUT", "/push/subscription", { session, body: subscription });
+    if (status < 200 || status > 299) throw refusal(status, text);
+  }
+
+  async stopNotices(session: SessionToken): Promise<void> {
+    await this.#act("DELETE", "/push/subscription", session);
+  }
+
+  // ---- the keychain ---------------------------------------------------------
+  // Sealed by the devices (src/lib/keychain): nothing here can read it.
+
+  keychain(session: SessionToken): Promise<Answer> {
+    return this.#json("GET", "/keychain", { session });
+  }
+
+  /** False when it was not made on the newest keychain. */
+  async saveKeychain(session: SessionToken, save: Save): Promise<boolean> {
+    const { status, text } = await this.#call("PUT", "/keychain", { session, body: save });
+    if (status === 409) return false;
+    if (status < 200 || status > 299) throw refusal(status, text);
+    return true;
+  }
+
+  async deleteKeychain(session: SessionToken): Promise<void> {
+    await this.#act("DELETE", "/keychain", session);
+  }
+
+  async joinKeychain(session: SessionToken, sig_pub: string, enc_pub: string, name: string): Promise<void> {
+    await this.#json("POST", "/keychain/devices", { session, body: { sig_pub, enc_pub, name } });
+  }
+
+  /** Takes back a request to join. One that is gone already is fine. */
+  async withdrawKeychainDevice(session: SessionToken, id: string): Promise<void> {
+    const { status, text } = await this.#call("DELETE", `/keychain/devices/${pathPart(id)}`, { session });
+    if (status !== 404 && (status < 200 || status > 299)) throw refusal(status, text);
+  }
+
+  /** What `label` has from the keychain, or null from a service without keychains. */
+  cloudKeychain(session: SessionToken, label: string): Promise<CloudKeychain | null> {
+    return this.#cloudGet(`/cloud/machines/${pathPart(label)}/keychain`, session);
+  }
+
+  /** Gives `label` these secrets, in place of those it had. The first ones need it awake. */
+  async giveCloudKeychain(session: SessionToken, label: string, secrets: readonly Entry[]): Promise<CloudKeychain> {
+    const body = { secrets: secrets.map(({ name, variable, hosts, value }) => ({ name, variable, hosts, value })) };
+    const failed = "Could not unlock it. Try again.";
+    const { keychain } = await this.#cloudSend<{ keychain: CloudKeychain }>("PUT", `/cloud/machines/${pathPart(label)}/keychain`, session, failed, body);
+    return keychain;
+  }
+
+  /** Takes every secret back from `label`, also from the sessions that run there. */
+  lockCloudKeychain(session: SessionToken, label: string): Promise<CloudKeychain> {
+    return this.#cloudSend("DELETE", `/cloud/machines/${pathPart(label)}/keychain`, session, "Could not lock it. Try again.");
   }
 
   // ---- cloud environments ---------------------------------------------------

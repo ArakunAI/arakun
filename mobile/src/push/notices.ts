@@ -13,10 +13,14 @@ import { pickedComputerStore, secureSessionStore } from "../account/store";
 import { answerFromNotice, keepsButtons, sentence, type AnswerDeps, type Outcome } from "./answer";
 import { actions, readAsk, type NoticeAsk } from "./notice";
 import { isOnScreen } from "./onScreen";
+import { channelOf } from "./register";
 
 /** What a shown notice carries for a tap or a button. */
 export interface NoticeData {
+  /** Empty when it is about an environment. */
   session: string;
+  /** The label of a cloud environment. */
+  environment?: string;
   kind: string;
   ask?: unknown;
   /** What the computer said, kept once an answer's outcome is shown above it. */
@@ -25,8 +29,10 @@ export interface NoticeData {
 
 export function noticeData(raw: unknown): NoticeData | null {
   const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-  if (!d || typeof d.session !== "string" || !d.session) return null;
-  return { session: d.session, kind: typeof d.kind === "string" ? d.kind : "", ask: d.ask, said: typeof d.said === "string" ? d.said : undefined };
+  const session = typeof d?.session === "string" ? d.session : "";
+  const environment = typeof d?.environment === "string" && !session ? d.environment : "";
+  if (!d || !(session || environment)) return null;
+  return { session, ...(environment ? { environment } : {}), kind: typeof d.kind === "string" ? d.kind : "", ask: d.ask, said: typeof d.said === "string" ? d.said : undefined };
 }
 
 /** The account as a background wake finds it: read from the Keychain or the Keystore. */
@@ -64,7 +70,7 @@ export async function showOutcome(n: Notifications.Notification, data: NoticeDat
       categoryIdentifier: keep ? (c.categoryIdentifier ?? undefined) : undefined,
       sound: false,
     },
-    trigger: Platform.OS === "android" ? { channelId: data.kind === "input" ? "input" : data.kind === "error" ? "error" : "done" } : null,
+    trigger: Platform.OS === "android" ? { channelId: channelOf(data.kind) } : null,
   });
 }
 
@@ -90,15 +96,15 @@ export async function answer(response: Notifications.NotificationResponse): Prom
 }
 
 /**
- * Starts listening; `open` shows a session. Called once the app's screens
+ * Starts listening; `open` shows a session or an environment. Called once the app's screens
  * are up. A tap that launched the app comes as the last response.
  */
-export function startNotices(open: (session: string) => void): () => void {
+export function startNotices(open: (to: NoticeData) => void): () => void {
   Notifications.setNotificationHandler({
     handleNotification: async (n) => {
       const data = noticeData(n.request.content.data);
       // Android hears the sealed push itself, which has nothing to show.
-      const show = !!data && !isOnScreen(data.session);
+      const show = !!data && !(data.session && isOnScreen(data.session));
       return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
     },
   });
@@ -106,7 +112,7 @@ export function startNotices(open: (session: string) => void): () => void {
     const data = noticeData(r.notification.request.content.data);
     if (!data) return;
     if (r.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
-      open(data.session);
+      open(data);
       void Notifications.dismissNotificationAsync(r.notification.request.identifier);
     } else if (Platform.OS === "ios" || allows(r)) {
       // Android answers the other buttons in its background task, which hears them too.
