@@ -1779,7 +1779,9 @@ open), State (Icon, Dot, Word), Group by project, Sort sessions (Recent, Name,
 Manual), Projects with nothing running (Open, Folded, Hidden), Long titles (Cut, Two
 lines), Sessions an agent starts (Under its session, With the rest; see
 [Sessions an agent starts](#workspace)), Sessions button (on by default; kept in
-`settings.json` as `general.sessions_button`) and Sidebar width. Sort sessions starts
+`settings.json` as `general.sessions_button`), Environment names between tabs (on by
+default; with sessions in the title bar, says which environment each group of tabs
+works in; kept as `general.tab_environments`) and Sidebar width. Sort sessions starts
 on Recent, the session that moved last on top of its project, or of the whole tree
 without project headings, whether its agent or you moved it. Sessions pinned to the
 title bar go first in every order, with a pin at the end of the row and a rule under

@@ -280,6 +280,7 @@ pub enum Id {
     SwarmInAll,
     Headlines,
     SessionsButton,
+    TabEnvironments,
     SidebarWidth,
     Colors,
     Shape,
@@ -862,6 +863,19 @@ pub static ALL: &[Entry] = &[
         switch: sw(
             crate::tab_layout::sessions_button,
             crate::tab_layout::set_sessions_button,
+        ),
+    },
+    Entry {
+        id: Id::TabEnvironments,
+        key: "tabs-environments",
+        label: Text::Key("settings-row-tab-environments-title"),
+        hint: Text::Key("settings-row-tab-environments-description"),
+        section: S::Appearance,
+        card: Text::Key("settings-card-appearance-tabs-and-sessions"),
+        keywords: Text::Key("settings-row-tab-environments-keywords"),
+        switch: sw(
+            crate::tab_layout::environment_names,
+            crate::tab_layout::set_environment_names,
         ),
     },
     Entry {

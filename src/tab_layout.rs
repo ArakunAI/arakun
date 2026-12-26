@@ -304,6 +304,16 @@ pub fn set_sessions_button(on: bool) -> crate::settings::Saving {
     crate::settings::change(|s| s.general.sessions_button = on)
 }
 
+/// Whether the title bar names the environment before the first of its tabs,
+/// when it has tabs of several.
+pub fn environment_names() -> bool {
+    crate::settings::read(|s| s.general.tab_environments)
+}
+
+pub fn set_environment_names(on: bool) -> crate::settings::Saving {
+    crate::settings::change(|s| s.general.tab_environments = on)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

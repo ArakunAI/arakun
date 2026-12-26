@@ -295,6 +295,7 @@ impl Shell {
             && envs
                 .next()
                 .is_some_and(|first| envs.any(|other| other != first));
+        let named = crate::tab_layout::environment_names();
         let projects = self
             .projects
             .iter()
@@ -322,14 +323,14 @@ impl Shell {
                 && pos
                     .checked_sub(1)
                     .is_none_or(|b| strip_tabs.tabs[order[b]].env != tab.env);
-            let run_label: Option<SharedString> =
-                tab.env
-                    .as_deref()
-                    .filter(|_| starts_run)
-                    .map(|path| match self.find_env(path) {
-                        Some(env) if projects < 2 => env.name.clone(),
-                        _ => self.env_label(path).into(),
-                    });
+            let run_label: Option<SharedString> = tab
+                .env
+                .as_deref()
+                .filter(|_| starts_run && named)
+                .map(|path| match self.find_env(path) {
+                    Some(env) if projects < 2 => env.name.clone(),
+                    _ => self.env_label(path).into(),
+                });
             let dragged = drag::DraggedTab::new(tab.id, tab.title.clone());
             let shell = shell.clone();
             let active = i == strip_tabs.active_tab;
