@@ -310,6 +310,7 @@ fn numbered(dir: &Path, environment: &str) -> Vec<(u64, String)> {
 
 fn message(meta: &Meta, branch: Option<&str>, big: &[String]) -> String {
     let kind = meta.kind.as_str();
+    // l10n: a commit message, read with git.
     let mut text = format!("checkpoint: {kind}\n\nArakun-Kind: {kind}\n");
     // A trailer is one line.
     let mut trailer = |key: &str, value: &str| {
