@@ -21,6 +21,7 @@ import { openSession } from "../../lib/start";
 import { useOnScreen } from "../../push/onScreen";
 import { useTheme } from "../../theme";
 import { Empty, feel, IconButton, Loading, OfflineBanner, Status, Text, toast, type SessionState } from "../../ui";
+import { usePaneGutter, useSide } from "../pane";
 import { Asks } from "./Asks";
 import { Composer } from "./Composer";
 import { ChangesChip, EntryContext } from "./Entry";
@@ -121,13 +122,16 @@ function Opened({ link, id }: { link: Link; id: string }) {
 /** Before the session came: a loader, or why it will not come and the way back. */
 function Waiting({ link, gone }: { link: Link; gone: boolean }) {
   const theme = useTheme();
+  const side = useSide();
   const back = useBack();
   return (
     <SafeAreaView edges={["top", "bottom"]} style={styles.page}>
       <Banner link={link} />
-      <View style={[styles.line, { padding: theme.space.lg }]}>
-        <IconButton icon="arrow-left01" label="Back" onPress={back} />
-      </View>
+      {side ? null : (
+        <View style={[styles.line, { padding: theme.space.lg }]}>
+          <IconButton icon="arrow-left01" label="Back" onPress={back} />
+        </View>
+      )}
       {gone ? (
         <Empty title="This session is gone" hint="It was deleted, or it is on another computer." action={{ label: "Back to sessions", onPress: back }} />
       ) : (
@@ -162,6 +166,8 @@ function useCompletions(link: Link, place: string | undefined, connected: boolea
 function SessionView({ link, s }: { link: Link; s: Session }) {
   const theme = useTheme();
   const back = useBack();
+  const side = useSide();
+  const gutter = usePaneGutter();
   const row = useLink((st) => st.inbox.find((r) => r.id === s.id));
   const connected = useLink((st) => st.connected);
   const muted = useMuted().includes(s.id);
@@ -191,6 +197,9 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   // While the agent works, the stop row carries the cost.
   const sub = [place, s.agent ? agentName(s.agent) : "", status !== "working" ? usageSummary(s) : ""].filter(Boolean).join(" · ");
   const changes = s.changes as { files?: number; added?: number; removed?: number } | undefined;
+  const chip = changes?.files ? (
+    <ChangesChip edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"} changed`} />
+  ) : null;
 
   // An answer only counts once the computer has it: offline it stays, and says why.
   const stillLinked = () => {
@@ -319,14 +328,14 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
             styles.line,
             {
               gap: theme.space.md,
-              paddingHorizontal: theme.space.lg,
+              paddingHorizontal: side ? theme.space.xl : theme.space.lg,
               paddingVertical: theme.space.md,
               borderBottomWidth: StyleSheet.hairlineWidth,
               borderBottomColor: theme.color.borderSubtle,
             },
           ]}
         >
-          <IconButton icon="arrow-left01" label="Back" onPress={back} />
+          {side ? null : <IconButton icon="arrow-left01" label="Back" onPress={back} />}
           <View style={[styles.grow, { gap: theme.space.xxs }]}>
             <Text variant="headline" accessibilityRole="header" numberOfLines={1}>
               {title || "New session"}
@@ -343,37 +352,36 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
               ) : null}
             </View>
           </View>
+          {side && chip ? <EntryContext.Provider value={opens.handlers}>{chip}</EntryContext.Provider> : null}
           {canMute ? (
             <IconButton icon={muted ? "notification-off01" : "notification01"} label={muted ? "Unmute" : "Mute"} onPress={() => void setMuted(link, s.id, !muted)} />
           ) : null}
           <IconButton icon="preference-horizontal" label="Model and reasoning" onPress={opens.openSettings} />
         </View>
         <EntryContext.Provider value={opens.handlers}>
-          {changes?.files ? (
-            <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.sm }}>
-              <ChangesChip edits={{ files: changes.files, added: changes.added ?? 0, removed: changes.removed ?? 0 }} label={`${changes.files} file${changes.files === 1 ? "" : "s"} changed`} />
-            </View>
-          ) : null}
+          {chip && !side ? <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.sm }}>{chip}</View> : null}
           <SubagentContext.Provider value={opens.inSession}>
-            <Transcript ref={transcript} session={s} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
+            <Transcript ref={transcript} session={s} gutter={gutter} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
           </SubagentContext.Provider>
         </EntryContext.Provider>
-        <Asks session={live} place={place} onAnswer={answer} answered={answered} />
-        <BackgroundLine subagents={opens.subagents} status={status} />
-        <Composer
-          session={live}
-          draft={draft}
-          setDraft={setDraft}
-          onSubmit={submit}
-          onCancel={cancel}
-          onTakeBack={takeBack}
-          onResumeQueue={resumeQueue}
-          onOpenCuts={() => setCuts({ kind: "cuts" })}
-          shots={shots}
-          onAddShots={() => void addShots()}
-          onRemoveShot={(i) => setShots((had) => had.filter((_, j) => j !== i))}
-          {...completions}
-        />
+        <View style={{ paddingHorizontal: gutter, gap: side ? theme.space.sm : 0 }}>
+          <Asks session={live} place={place} onAnswer={answer} answered={answered} />
+          <BackgroundLine subagents={opens.subagents} status={status} />
+          <Composer
+            session={live}
+            draft={draft}
+            setDraft={setDraft}
+            onSubmit={submit}
+            onCancel={cancel}
+            onTakeBack={takeBack}
+            onResumeQueue={resumeQueue}
+            onOpenCuts={() => setCuts({ kind: "cuts" })}
+            shots={shots}
+            onAddShots={() => void addShots()}
+            onRemoveShot={(i) => setShots((had) => had.filter((_, j) => j !== i))}
+            {...completions}
+          />
+        </View>
       </KeyboardAvoidingView>
       <CutsSheets open={cuts} setOpen={setCuts} />
       {opens.layer}

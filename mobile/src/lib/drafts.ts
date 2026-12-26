@@ -4,6 +4,7 @@
 
 import { pickedMachine } from "./account";
 import { RELAY } from "./globals";
+import { HERE } from "./here";
 import type { ClientMessage } from "./model";
 import { mode } from "./start";
 import { toast } from "./toast";
@@ -64,7 +65,7 @@ export function keepWaiting(id: string, w: Waiting): boolean {
     localStorage.setItem(kept(WAITING_KEY) + id, JSON.stringify([...loadWaiting(id), w]));
     return true;
   } catch {
-    toast("Could not keep the message on this phone");
+    toast(`Could not keep the message ${HERE}`);
     return false;
   }
 }

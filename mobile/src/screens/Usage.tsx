@@ -156,7 +156,7 @@ export function Usage() {
   const when = ago(at);
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
-      <PageHead title="Plan limits">
+      <PageHead title="Plan limits" place>
         <IconButton icon="refresh01" label="Refresh" onPress={() => link?.send({ type: "usage" })} />
       </PageHead>
       <ScrollView contentContainerStyle={{ padding: theme.space.xl, gap: theme.space.lg, paddingBottom: theme.space.xxxl }}>

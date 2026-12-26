@@ -3,25 +3,32 @@
 // through More options.
 
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useLink } from "../lib/link";
+import { LinkContext, useLink } from "../lib/link";
+import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName, branchOf, currentSetting, formAt, lastPlace, placeFor, useStartForm, type StartForm } from "../lib/places";
 import { useTheme } from "../theme";
-import { Button, Group, IconButton, Loading, Row, Sheet, Text } from "../ui";
+import { Button, Chip, Group, IconButton, Loading, OfflineBanner, Row, Sheet, Text } from "../ui";
+import { useSide } from "./pane";
+import { MOST_SHOTS, pickShots } from "./session/pickShots";
+import { ShotChips } from "./session/Composer";
 import { carriedForm, Choices, FirstMessage, useReplaceOnStarted } from "./start";
 
 // Which setting's choices show in the sheet: the project, the branch, the
 // agent, or one of the settings the agent offers, by its key.
+// In the pane the agent and all it offers are one chip, and one sheet.
 type Open = null | { kind: "project" } | { kind: "branch" } | { kind: "agent" } | { kind: "setting"; key: string };
 
 function Form({ init }: { init: StartForm }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const places = useLink((s) => s.places);
-  const { form, options, agents, sent, canSend, setPlace, setAgent, setText, pick, start } = useStartForm(init);
+  const side = useSide();
+  const connected = useLink((s) => s.connected);
+  const { form, options, agents, sent, canSend, shots, setShots, setPlace, setAgent, setText, pick, start } = useStartForm(init, { needLink: side });
   const [open, setOpen] = useState<Open>(null);
   useReplaceOnStarted();
   const close = () => setOpen(null);
@@ -80,12 +87,19 @@ function Form({ init }: { init: StartForm }) {
             selected={form.agent === key}
             onPress={() => {
               setAgent(key);
-              close();
+              if (!side) close();
             }}
           />
         ))}
       </Group>
     );
+    if (side)
+      choices = (
+        <>
+          {choices}
+          {options ? options.map((set) => <Choices key={set.key} set={set} picked={form.picked[set.key]} onPick={pick} />) : <Loading what="Reading models" />}
+        </>
+      );
   } else if (setting) {
     title = setting.label;
     choices = (
@@ -98,6 +112,38 @@ function Form({ init }: { init: StartForm }) {
           close();
         }}
       />
+    );
+  }
+
+  const sheet = (
+    <Sheet open={open !== null && choices !== null} title={title} onClose={close}>
+      {choices}
+    </Sheet>
+  );
+
+  if (side) {
+    const offered = ["modelId", "reasoningEffort"].map((k) => currentSetting(options, form.picked, k));
+    const addShots = async () => {
+      const more = await pickShots(MOST_SHOTS - shots.length);
+      if (more.length) setShots((had) => [...had, ...more].slice(0, MOST_SHOTS));
+    };
+    return (
+      <View style={{ gap: theme.space.lg }}>
+        <View style={[styles.box, { backgroundColor: theme.color.raised, borderColor: theme.color.border, borderRadius: theme.radius.xl }]}>
+          <FirstMessage bare agent={form.agent} value={form.text} onChange={setText} lines={2} />
+          {shots.length ? <ShotChips shots={shots} onRemove={(i) => setShots((had) => had.filter((_, j) => j !== i))} /> : null}
+          <View style={[styles.head, styles.ends, { padding: theme.space.md }]}>
+            <IconButton icon="image-add01" label="Add photos" disabled={shots.length >= MOST_SHOTS} onPress={() => void addShots()} />
+            <IconButton primary icon="arrow-up02" label="Start session" disabled={!canSend || !connected} onPress={start} />
+          </View>
+        </View>
+        <View style={[styles.chips, { gap: theme.space.md }]}>
+          <Chip name="Project" label={place?.project ?? ""} open={open?.kind === "project"} onPress={projects.length > 1 ? () => setOpen({ kind: "project" }) : undefined} />
+          <Chip name="Branch" label={place ? branchOf(place) : ""} open={open?.kind === "branch"} onPress={branches.length > 1 ? () => setOpen({ kind: "branch" }) : undefined} />
+          <Chip name="Agent" label={agentName(form.agent)} detail={offered.filter(Boolean).join(" · ")} open={open?.kind === "agent"} onPress={() => setOpen({ kind: "agent" })} />
+        </View>
+        {sheet}
+      </View>
     );
   }
 
@@ -125,16 +171,27 @@ function Form({ init }: { init: StartForm }) {
       <View style={{ paddingHorizontal: theme.space.xl, paddingTop: theme.space.md, paddingBottom: Math.max(insets.bottom, theme.space.xl) }}>
         <Button label={sent ? "Starting…" : "Start session"} disabled={!canSend} onPress={start} />
       </View>
-      <Sheet open={open !== null && choices !== null} title={title} onClose={close}>
-        {choices}
-      </Sheet>
+      {sheet}
     </>
   );
+}
+
+/** The banner while the computer is away: nothing starts until it is back. */
+function Away() {
+  const link = useContext(LinkContext);
+  const connected = useLink((s) => s.connected);
+  const host = useLink((s) => s.host);
+  const pcOffline = useLink((s) => s.pcOffline);
+  const waking = useLink((s) => s.waking);
+  const wakeRefused = useLink((s) => s.wakeRefused);
+  const since = offlineSince(link, connected);
+  return <OfflineBanner line={connected ? "" : offlineLine({ pcOffline, host, waking, wakeRefused }, since)} />;
 }
 
 export function NewSession() {
   const theme = useTheme();
   const router = useRouter();
+  const side = useSide();
   const host = useLink((s) => s.host);
   const places = useLink((s) => s.places);
   const [init, setInit] = useState<StartForm | null>(null);
@@ -145,6 +202,20 @@ export function NewSession() {
     if (next) setInit(next);
   }
   const back = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  // Next to the sidebar it is what the pane shows with no session open: the
+  // message in the middle, and nothing to go back to.
+  if (side)
+    return (
+      <SafeAreaView edges={["top"]} style={styles.page}>
+        <Away />
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.middle, { padding: theme.space.xl, gap: theme.space.lg }]}>
+          <Text variant="title" accessibilityRole="header">
+            New session
+          </Text>
+          {init ? <Form init={init} /> : <Loading what="Reading projects" />}
+        </ScrollView>
+      </SafeAreaView>
+    );
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
       <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -177,4 +248,8 @@ const styles = StyleSheet.create({
   page: { flex: 1 },
   head: { flexDirection: "row", alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
+  box: { borderWidth: StyleSheet.hairlineWidth },
+  ends: { justifyContent: "space-between" },
+  chips: { flexDirection: "row", flexWrap: "wrap" },
+  middle: { flexGrow: 1, justifyContent: "center" },
 });

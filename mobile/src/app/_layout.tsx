@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
@@ -13,7 +13,9 @@ import { useComputerLink } from "../account/useComputerLink";
 import { LinkContext } from "../lib/link";
 import { usePush } from "../push/usePush";
 import { CannotConnect, Moved } from "../screens/Arrival";
-import { noteArrived, Sidebar, usePaneGutter, useWide } from "../screens/Sidebar";
+import { paneGutter, SideContext, useWide } from "../screens/pane";
+import { Sidebar } from "../screens/Sidebar";
+import { noteArrived } from "../screens/WideHome";
 import { useCrashReports } from "../telemetry/useCrashReports";
 import { useTheme } from "../theme";
 import { Toaster } from "../ui";
@@ -27,7 +29,7 @@ function Routes() {
   const computer = usePicked();
   const paired = usePaired();
   const wide = useWide();
-  const gutter = usePaneGutter();
+  const { width } = useWindowDimensions();
   const path = usePathname();
   useEffect(() => noteArrived(path), [path]);
   // A sliding screen uncovers the native root view and the navigator's own
@@ -58,15 +60,17 @@ function Routes() {
   if (due && !link) return null;
   // A wide window has the sidebar, and each screen in the pane at a width that reads well.
   const side = wide && due && !!link;
-  const screen = { backgroundColor: theme.color.background, paddingHorizontal: side ? gutter : 0 };
+  const gutter = side ? paneGutter(width) : 0;
+  const ground = { backgroundColor: theme.color.background };
   const stack = (
-    <Stack screenOptions={{ headerShown: false, contentStyle: screen }}>
+    <Stack screenOptions={{ headerShown: false, contentStyle: [ground, { paddingHorizontal: gutter }] }}>
       <Stack.Protected guard={inside} redirectTo="/signin">
         {/* What reads the link needs a computer picked; the list is where one is. */}
         <Stack.Protected guard={due} redirectTo={local ? "/pair" : "/computers"}>
           <Stack.Screen name="index" />
           <Stack.Screen name="new" />
-          <Stack.Screen name="s/[session]" />
+          {/* Its header runs across the pane, so it keeps its own words narrow. */}
+          <Stack.Screen name="s/[session]" options={{ contentStyle: ground }} />
           <Stack.Screen name="usage" />
           <Stack.Screen name="settings" />
         </Stack.Protected>
@@ -92,8 +96,10 @@ function Routes() {
         <StatusBar style={theme.dark ? "light" : "dark"} />
         {/* One tree at every width, so a window that crosses WIDE keeps its screens. */}
         <View style={[styles.frame, { backgroundColor: theme.color.background }]}>
-          {side ? <Sidebar /> : null}
-          <View style={styles.pane}>{stack}</View>
+          <SideContext.Provider value={side}>
+            {side ? <Sidebar /> : null}
+            <View style={styles.pane}>{stack}</View>
+          </SideContext.Provider>
         </View>
         <Toaster />
       </LinkContext.Provider>

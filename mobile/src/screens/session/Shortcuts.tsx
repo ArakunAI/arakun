@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from "react-native";
 
 import { BLANK, CUT_SHORT, cutName, cutSends, loadCuts, storeCuts, type Cut } from "../../lib/drafts";
+import { HERE } from "../../lib/here";
 import { textStyles, useTheme } from "../../theme";
 import { Button, Group, Icon, IconButton, Row, Sheet, Text, toast } from "../../ui";
 
@@ -132,19 +133,19 @@ function CutList({ onEdit, onNew }: { onEdit: (c: Cut) => void; onNew: () => voi
   return (
     <View style={{ gap: theme.space.lg }}>
       <Text variant="callout" tone="textSubtle">
-        Kept on this phone
+        {`Kept ${HERE}`}
       </Text>
       {cuts.length ? (
         <>
           {group("When you write · fills the box", cuts.filter((c) => !cutSends(c)))}
           {group("When the agent waits · sends right away", cuts.filter(cutSends))}
           <Text variant="caption" tone="textFaint">
-            Tap one to change it. The arrow moves it up its row of buttons.
+            Press one to change it. The arrow moves it up its row of buttons.
           </Text>
         </>
       ) : (
         <Text variant="callout" tone="textFaint">
-          No shortcuts yet. Hold a message you sent to keep it, or tap New shortcut to write one.
+          No shortcuts yet. Hold a message you sent to keep it, or press New shortcut to write one.
         </Text>
       )}
       <Button label="New shortcut" icon="add01" kind="outline" onPress={onNew} />
@@ -169,7 +170,7 @@ function CutForm({ seed, fromList, onDone }: { seed: CutSeed; fromList: boolean;
   const where = blank
     ? "Off: it has a blank to fill first. It shows above the keyboard and fills the box."
     : sends
-      ? "On: one tap sends it. It shows when the agent is waiting for you."
+      ? "On: one press sends it. It shows when the agent is waiting for you."
       : "Off: it shows above the keyboard and fills the box, so you can change it first.";
   // Until the name is typed by hand it follows the text.
   const setText = (text: string) => setC({ ...c, text, name: named ? c.name : cutName(text) });

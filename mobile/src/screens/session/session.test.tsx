@@ -306,7 +306,7 @@ describe("the composer", () => {
     await press("Stop");
     expect(link.sent).not.toContainEqual(expect.objectContaining({ type: "cancel" }));
     await act(async () => jest.advanceTimersByTime(STOP_WINDOW - 1));
-    await press("Tap again to stop");
+    await press("Press again to stop");
     expect(link.sent).toContainEqual({ type: "cancel", session: "a", keep_queue: true });
   });
 
@@ -337,7 +337,7 @@ describe("the composer", () => {
     // Stopping needs the link now: away, the phone says so in the hand and in words.
     await act(async () => link.set({ connected: false }));
     await press("Stop");
-    await press("Tap again to stop");
+    await press("Press again to stop");
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error);
     expect(lastToast()).toBe("Not connected. Try again once it reconnects.");
   });
@@ -466,7 +466,7 @@ describe("the queue", () => {
     await show(link);
     await write("do this instead");
     await press("Stop and send");
-    await press("Tap again to stop and send");
+    await press("Press again to stop and send");
     expect(link.sent).toContainEqual({ type: "send", session: "a", text: "do this instead", now: true, sent: expect.any(String) });
   });
 });

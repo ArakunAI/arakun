@@ -58,7 +58,7 @@ export function StopRow({ session: s, hasDraft, onStop }: StopRowProps) {
   if (ms != null) bits.push(fmtClock(ms));
   const summary = usageSummary(s);
   if (summary) bits.push(summary);
-  const [word, again, hint] = hasDraft ? ["Stop and send", "Send now?", "Tap again to stop and send"] : ["Stop", "Stop?", "Tap again to stop"];
+  const [word, again, hint] = hasDraft ? ["Stop and send", "Send now?", "Press again to stop and send"] : ["Stop", "Stop?", "Press again to stop"];
   return (
     <View style={[styles.row, { gap: theme.space.md, paddingHorizontal: theme.space.xl, paddingVertical: theme.space.xs }]}>
       <Text variant="callout" tone="textSubtle" style={styles.grow} numberOfLines={1}>

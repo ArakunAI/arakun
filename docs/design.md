@@ -187,6 +187,17 @@ The phone page, iOS and Android all use one model:
 - **A notification** opens its computer's list with the session over it, so Back lands
   in the list.
 
+From 900 points wide (a browser on a laptop, a tablet held sideways) the list is a
+sidebar, with the screen next to it:
+
+- **The sidebar** has the computer's name, New session, the search, every session, and
+  Plan limits, Settings and the account at the bottom. Its groups are Needs you, Working
+  and Done. The list shows in one place only, never in the pane as well.
+- **With no session open**, the pane is a new session's message box. On the way in, the
+  first session that needs you opens instead.
+- **No Back** on a screen the sidebar leads to. What a screen shows is at most 760 points
+  wide, and a button is as wide as its words.
+
 The desktop keeps its sidebar.
 
 ![Navigation on each surface](design/navigation.svg)

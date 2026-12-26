@@ -1,6 +1,6 @@
 # Web app design
 
-Status: not approved yet. Mockups: `artifacts/web-app-design.html`.
+Status: approved on 2026-12-26. Mockups: `artifacts/web-app-design.html`.
 
 ## Why
 
@@ -35,7 +35,7 @@ Settings and the account, fixed at the bottom. The Sessions item goes. A row gai
 branch and its change, as the phone's row has. "Show 14 older" unfolds the rest in
 place. The rows are a `SectionList`, so 500 of them scroll.
 
-The pane loses Back where the sidebar leads to the screen. Its header runs the whole
+The pane loses Back where the sidebar leads to the screen. A session's header runs the whole
 width of the pane, its content is at most 760 points wide, and buttons are as wide as
 their words, with a minimum for Hold to allow.
 

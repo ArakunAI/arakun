@@ -188,7 +188,7 @@ export function Composer({
 }
 
 /** The photos going with the message, each with a way to take it out. */
-function ShotChips({ shots, onRemove }: { shots: Shot[]; onRemove: (index: number) => void }) {
+export function ShotChips({ shots, onRemove }: { shots: Shot[]; onRemove: (index: number) => void }) {
   const theme = useTheme();
   return (
     <ScrollView horizontal contentContainerStyle={{ gap: theme.space.sm, paddingHorizontal: theme.space.lg, paddingBottom: theme.space.sm }}>

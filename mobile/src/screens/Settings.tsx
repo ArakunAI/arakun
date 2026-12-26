@@ -14,6 +14,7 @@ import { agoText, clock } from "../lib/format";
 import { liveAllowed, setLiveWanted, useLiveWanted } from "../live/start";
 import { permission, turnOff, turnOn, wanted } from "../push/register";
 import { setCrashReports, useCrashConsent } from "../telemetry/crashReports";
+import { HERE } from "../lib/here";
 import { LinkContext, useLink } from "../lib/link";
 import { useTheme } from "../theme";
 import { ask, Button, Group, Row, Text, Toggle, toast } from "../ui";
@@ -262,7 +263,7 @@ export function Settings() {
 
   return (
     <SafeAreaView edges={["top"]} style={styles.page}>
-      <PageHead title="Settings" />
+      <PageHead title="Settings" place />
       <ScrollView contentContainerStyle={{ padding: theme.space.xl, gap: theme.space.xxl, paddingBottom: theme.space.xxxl }}>
         <Group label="Computer">
           <Row
@@ -270,7 +271,7 @@ export function Settings() {
             title={host || "Not connected"}
             detail={
               demo
-                ? "Sample sessions on this phone, with no computer behind them"
+                ? `Sample sessions ${HERE}, with no computer behind them`
                 : connected
                   ? way === "local"
                     ? onItsOwnServer()
