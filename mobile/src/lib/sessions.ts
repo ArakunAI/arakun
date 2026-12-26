@@ -48,36 +48,71 @@ export function asksLine(s: Pick<InboxSession, "status" | "asks">): string {
   return "";
 }
 
-/** Projects in the order of their freshest session. */
-export function projects(rows: InboxSession[]): string[] {
-  const seen: string[] = [];
-  for (const s of rows) if (s.project !== undefined && !seen.includes(s.project)) seen.push(s.project);
-  return seen;
-}
-
 /** Whether `s` matches what is typed in the search: its title, project, environment, agent or pull request. */
 export function matches(s: InboxSession, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || [s.title, s.project, s.env, s.agent, s.pr].some((x) => String(x || "").toLowerCase().includes(q));
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** How many days back the finished sessions show before "Show older": today, yesterday and five more. */
+export const SHOWN_DAYS = 7;
+
+// The start of the phone's own day `back` days before the one `now` is in.
+function dayStart(now: number, back = 0): number {
+  const d = new Date(now * 1000);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime() / 1000;
+}
+
+/** The heading a finished session is under: the day it ended while that is near, then its month. */
+export function doneHeading(updated: number, now = Date.now() / 1000): string {
+  if (updated >= dayStart(now)) return "Done today";
+  if (updated >= dayStart(now, 1)) return "Done yesterday";
+  if (updated >= dayStart(now, SHOWN_DAYS - 1)) return "Done this week";
+  const d = new Date(updated * 1000);
+  const year = d.getFullYear() === new Date(now * 1000).getFullYear() ? "" : ` ${d.getFullYear()}`;
+  return `Done in ${MONTHS[d.getMonth()]}${year}`;
+}
+
+/** A heading and its rows. A `flat` group is of finished sessions, drawn one line each. */
+export interface StateGroup<T> {
+  name: string;
+  /** How many, after the name of a group that is counted. */
+  count?: number;
+  needs?: boolean;
+  flat?: boolean;
+  data: T[];
+}
+
 /**
- * The list as the home screen shows it: what needs you first (a failed run
- * too), then the rest under their project, the freshest project first. Only
- * the sessions that match `query`; without one, the archived sessions are
- * apart, in `archived`.
+ * The list as every screen shows it: what needs you (a failed run too), what
+ * works, then what is done under the day it ended. `rows` come newest first,
+ * and `of` gives a row's session. Finished sessions older than a week are
+ * only counted, in `older`, unless `all`.
  */
-export function listGroups(inbox: InboxSession[], query = "") {
-  const found = shown(inbox, query);
-  const rest = found.filter((s) => !needsYou(s));
-  return {
-    needs: found.filter(needsYou),
-    projects: projects(rest).map((p) => ({ name: p, rows: rest.filter((s) => s.project === p) })),
-    // A session the computer names no project for still shows, at the end.
-    loose: rest.filter((s) => s.project === undefined),
-    found: found.length,
-    archived: query.trim() ? [] : inbox.filter((s) => s.settled),
-  };
+export function stateGroups<T>(rows: T[], of: (row: T) => InboxSession, { all = false, now = Date.now() / 1000 } = {}) {
+  const needs = rows.filter((r) => needsYou(of(r)));
+  const working = rows.filter((r) => of(r).status === "working");
+  const groups: StateGroup<T>[] = [
+    { name: "Needs you", count: needs.length, needs: true, data: needs },
+    { name: "Working", count: working.length, data: working },
+  ].filter((g) => g.data.length);
+  const since = dayStart(now, SHOWN_DAYS - 1);
+  let older = 0;
+  for (const r of rows) {
+    const s = of(r);
+    if (needsYou(s) || s.status === "working") continue;
+    if (!all && (s.updated ?? 0) < since) {
+      older++;
+      continue;
+    }
+    const name = doneHeading(s.updated ?? 0, now);
+    const last = groups.at(-1);
+    if (last?.flat && last.name === name) last.data.push(r);
+    else groups.push({ name, flat: true, data: [r] });
+  }
+  return { groups, older };
 }
 
 /**
