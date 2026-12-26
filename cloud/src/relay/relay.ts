@@ -253,6 +253,9 @@ export class Relay extends DurableObject<Env> {
     }
     const over = await this.over(frame.payload.length);
     if (over) return this.limited(phone, over);
+    // Reading the limits lets other events in: one may have closed the phone,
+    // and the computer heard so then.
+    if (phone.readyState !== WebSocket.READY_STATE_OPEN) return;
     phone.send(phoneFrame(frame.type, frame.payload));
     await this.passed();
   }
@@ -812,6 +815,8 @@ export class Relay extends DurableObject<Env> {
   // ---- sockets -------------------------------------------------------------
 
   override async webSocketMessage(ws: WebSocket, message: ArrayBuffer | string): Promise<void> {
+    // Frames still arrive on a socket we closed until the other side answers.
+    if (ws.readyState !== WebSocket.READY_STATE_OPEN) return;
     const tag = ws.deserializeAttachment() as Tag | null;
     if (!tag) return this.bye(ws, "unknown socket", CLOSE_BAD_FRAME);
     if (typeof message === "string") return this.bye(ws, "binary frames only", CLOSE_BAD_FRAME);
@@ -906,9 +911,10 @@ export class Relay extends DurableObject<Env> {
     }
   }
 
-  /// The phone on a channel, while it is connected.
+  /// The phone on a channel, while it is connected. One we are closing is
+  /// listed until its close completes; sending to it throws.
   private phone(channel: number): WebSocket | null {
-    return this.ctx.getWebSockets(`ch:${channel}`)[0] ?? null;
+    return this.ctx.getWebSockets(`ch:${channel}`).find((ws) => ws.readyState === WebSocket.READY_STATE_OPEN) ?? null;
   }
 
   /// The phones admitted, on a channel. One we are closing is listed until

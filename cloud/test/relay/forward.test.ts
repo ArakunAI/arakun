@@ -95,6 +95,38 @@ describe("frames from the computer", () => {
     expect(await pc.inbox.control()).toEqual({ type: "close", channel: 1, reason: "gone" });
   });
 
+  it("to a phone the relay is closing are answered with close{gone}", async () => {
+    const { me, pc } = await room();
+    const stub = env.RELAY.get(env.RELAY.idFromName(me.label));
+    await runInDurableObject(stub, async (instance: Relay, state) => {
+      // Closed here, but still listed until the phone answers the close.
+      state.getWebSockets("ch:1")[0]!.close(4410, "silent");
+      expect(state.getWebSockets("ch:1")).toHaveLength(1);
+      await instance.webSocketMessage(state.getWebSockets("pc")[0]!, pcFrame(DATA, 1, new Uint8Array([1])));
+    });
+    expect(await pc.inbox.control()).toEqual({ type: "close", channel: 1, reason: "gone" });
+  });
+
+  it("are dropped when the phone is closed while the limits are read", async () => {
+    const { me } = await room();
+    const stub = env.RELAY.get(env.RELAY.idFromName(me.label));
+    await runInDurableObject(stub, async (instance: Relay, state) => {
+      const sent = instance.webSocketMessage(state.getWebSockets("pc")[0]!, pcFrame(DATA, 1, new Uint8Array([1])));
+      state.getWebSockets("ch:1")[0]!.close(4410, "silent");
+      await sent;
+    });
+  });
+
+  it("are ignored once the relay has closed the computer's socket", async () => {
+    const { me } = await room();
+    const stub = env.RELAY.get(env.RELAY.idFromName(me.label));
+    await runInDurableObject(stub, async (instance: Relay, state) => {
+      const ws = state.getWebSockets("pc")[0]!;
+      ws.close(4409, "replaced");
+      await instance.webSocketMessage(ws, pcFrame(DATA, 99, new Uint8Array([1])));
+    });
+  });
+
   it("can close a phone's channel with a reason", async () => {
     const { pc, a, b } = await room();
     pc.ws.send(pcFrame(3, 1, utf8(JSON.stringify({ type: "close", reason: "bad_token" }))));
