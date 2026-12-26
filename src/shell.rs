@@ -480,8 +480,8 @@ pub struct Shell {
     /// directory. Read in the background: finding it runs `git`, and the
     /// palette asks for it on every GitHub update.
     repo_slugs: std::collections::HashMap<std::path::PathBuf, Option<String>>,
-    /// The background read of `repo_slugs`; a new one replaces it.
-    repo_slugs_read: Option<Task<()>>,
+    /// Whether `repo_slugs` is being read.
+    repo_slugs_read: palette::SlugsRead,
     menu: Option<ContextMenu>,
     /// Polls `git status` of the visible environment while the window is active.
     poll: Option<Task<()>>,
@@ -1138,7 +1138,7 @@ impl Shell {
             approvals: Vec::new(),
             palette_watch: None,
             repo_slugs: Default::default(),
-            repo_slugs_read: None,
+            repo_slugs_read: Default::default(),
             menu: None,
             poll: None,
             git_watch_tx: None,
