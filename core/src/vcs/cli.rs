@@ -239,7 +239,10 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
         |from: usize| -> Vec<String> { rest.iter().skip(from).map(|p| p.to_string()).collect() };
     match rest.first().map(|s| s.as_str()) {
         Some("log") => {
-            history::catch_up(&top);
+            // With checkpoints off, reading the history must not make one.
+            if crate::settings::checkpoints() {
+                history::catch_up(&top);
+            }
             let entries = history::read(&top, limit);
             if json {
                 return Ok(json!(entries).to_string());
