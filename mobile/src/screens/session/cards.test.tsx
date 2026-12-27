@@ -5,7 +5,9 @@ import { lastToast, toast } from "../../ui";
 import { SideContext } from "../pane";
 import { type Permission, PermissionCard } from "./PermissionCard";
 import { type Question, QuestionCard } from "./QuestionCard";
-import { NOT_PRIVATE, type SecretRequest, SecretCard } from "./SecretCard";
+import { NOT_PRIVATE } from "./PlainSecretCard";
+import { SecretCard } from "./SecretCard.web";
+import type { SecretRequest } from "./SecretParts";
 
 // The scenarios of phone/src/components/session/{PermissionCard,QuestionCard,SecretCard}.test.tsx.
 // The page's Enter, Space and focus handling of Hold to allow is the web's;
@@ -198,7 +200,7 @@ describe("QuestionCard", () => {
   });
 });
 
-describe("SecretCard", () => {
+describe("SecretCard on the page", () => {
   const secret = (over: Partial<SecretRequest> = {}): SecretRequest => ({
     id: 4,
     label: "GitHub login",
@@ -231,6 +233,12 @@ describe("SecretCard", () => {
     await fireEvent.press(button("Save"));
     expect(onSave).toHaveBeenCalledWith(["octocat", "hunter2"]);
     expect(password().props.value).toBe("");
+  });
+
+  it("offers no keychain, which a page cannot open", async () => {
+    await mount(secret());
+    expect(screen.queryByText("Keep it")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("offers only Decline over a connection that is not encrypted", async () => {

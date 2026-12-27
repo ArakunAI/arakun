@@ -20,6 +20,8 @@ control a role and a name.
 | `Group` | `label`, `children` (rows) | `<Group label="Computers">…</Group>` |
 | `Row` | `title`, `detail`, `value` (what a setting is set to, at the end), `icon`, `onPress`, `chevron`, `danger`, `trailing`, `selected` (one of a set of choices), `disabled` | `<Row title="Studio" detail="Connected" icon="computer" chevron onPress={open} />` |
 | `Chip` | `name` (what it sets, for a screen reader), `label` (its value), `detail`, `onPress`, `open`, `selected` (one of a row of choices) | `<Chip name="Branch" label="main" open={open} onPress={toggle} />`, a setting as a pill under what it belongs to; without `onPress` it only says its value. `<Chip name="Show" label="Working" detail="3" selected={show === "working"} onPress={pick} />` is one choice in a row that narrows a list |
+| `Segments` | `label` (what they choose, for a screen reader), `options` (`{ key, label }`), `value`, `onChange`, `disabled` | `<Segments label="Keep it" options={KEEPS} value={keep} onChange={setKeep} />`, two or three choices side by side, one of them picked |
+| `Fold` | `open`, `gap` (of the column it is in), `children` | `<Fold open={cloud} gap={theme.space.md}>…</Fold>`, for what only shows while something else is chosen: it unfolds and folds |
 | `Toggle` | `title`, `detail`, `icon`, `on`, `onChange`, `disabled` | `<Toggle title="Turn finished" on={done} onChange={setDone} />`, a row in a `Group` that turns one thing on or off |
 | `Card` | `children`, `tone` (`plain`, `needsYou`), `onPress`, `label` | `<Card tone="needsYou" onPress={open}>…</Card>` |
 | `Status` | `state` (`working`, `needsYou`, `done`, `failed`), `detail` | `<Status state="working" detail="2 min" />` |

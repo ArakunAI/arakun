@@ -2,15 +2,17 @@
 // question or a secret, each as its card. A card goes once it is answered
 // here, before the computer says so, or once the computer clears it.
 
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { AccessibilityInfo, View } from "react-native";
 
+import { LinkContext, type Link } from "../../lib/link";
 import type { ClientMessage, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { feel, toast } from "../../ui";
 import { type Permission, PermissionCard } from "./PermissionCard";
 import { type Question, QuestionCard } from "./QuestionCard";
-import { type SecretRequest, SecretCard } from "./SecretCard";
+import { SecretCard } from "./SecretCard";
+import type { SecretRequest } from "./SecretParts";
 
 export interface AsksProps {
   session: Session;
@@ -39,8 +41,17 @@ function useAnnounce(key: string | null, words: string) {
   }, [key, words]);
 }
 
+/** Whether the agent of `session` still waits for the secret `id`, also once the person has left its screen. */
+function waits(link: Link | null, session: string, id: number): boolean {
+  const now = link?.getState();
+  const s = now?.session;
+  if (s?.id === session && s.loaded) return (s.secret as SecretRequest | null | undefined)?.id === id;
+  return now?.inbox.find((r) => r.id === session)?.asks?.kind === "secret";
+}
+
 export function Asks({ session: s, place, onAnswer, answered }: AsksProps) {
   const theme = useTheme();
+  const link = useContext(LinkContext);
   const p = s.permission as Permission | null;
   const q = s.question as Question | null;
   const secret = s.secret as SecretRequest | null | undefined;
@@ -80,10 +91,9 @@ export function Asks({ session: s, place, onAnswer, answered }: AsksProps) {
         <SecretCard
           key={showS.id}
           secret={showS}
-          onSave={(values) => {
-            // The computer refuses it too; this keeps it off the network.
-            if (showS.private) onAnswer({ type: "secret", session: s.id, id: showS.id, values }, `secret:${showS.id}`);
-          }}
+          // The computer refuses it too; this keeps it off the network.
+          onSave={(values) => showS.private && onAnswer({ type: "secret", session: s.id, id: showS.id, values }, `secret:${showS.id}`)}
+          waits={() => waits(link, s.id, showS.id)}
           onDecline={() => onAnswer({ type: "secret", session: s.id, id: showS.id }, `secret:${showS.id}`)}
         />
       ) : null}

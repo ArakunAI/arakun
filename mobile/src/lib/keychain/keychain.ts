@@ -104,6 +104,8 @@ const SAID = {
   busy: "Another device changed the keychain at the same time. Try again.",
   notAsking: "That device no longer asks to join.",
   itself: "Remove this phone from another approved device.",
+  notGiven: "It is in your keychain, but the cloud environment did not take it. Look at Keychain on the environment's page.",
+  notThere: "The cloud environment would not get it: a secret chosen for that environment has the same variable. Change one of the two.",
   account: "The server answered for another account. Sign out and in again.",
 };
 

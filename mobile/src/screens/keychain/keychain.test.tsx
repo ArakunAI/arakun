@@ -4,18 +4,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Alert, AppState } from "react-native";
 
 import { useKeepUp } from "../../account/keychain";
-import type { Request } from "../../account/client";
-import type { CloudKeychain, CloudMachine } from "../../lib/cloud";
 import { newId } from "../../lib/keychain/crypto";
-import { Keychain } from "../../lib/keychain/keychain";
-import { ACCOUNT, Drawer, Line } from "../../lib/keychain/pretend";
 import { lastToast } from "../../ui";
 import { CloudEnvironment } from "../CloudEnvironment";
 import { testAccount } from "../test-account";
 import { KeychainScreen } from "./Keychain";
+import { LABEL, Pretend } from "./pretend";
 import { SecretScreen } from "./SecretForm";
 
-const LABEL = "abcdefghijklmnop";
 let mockParams: Record<string, string> = {};
 const mockRouter = { canGoBack: () => true, back: jest.fn(), replace: jest.fn(), push: jest.fn() };
 jest.mock("expo-router", () => ({ useRouter: () => mockRouter, useLocalSearchParams: () => mockParams }));
@@ -31,53 +27,15 @@ jest.mock("expo-clipboard", () => ({ setStringAsync: (t: string) => mockCopied(t
 AppState.currentState = "active";
 const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
 
-let line: Line;
-let laptop: Keychain;
-let machine: CloudMachine;
-let has: CloudKeychain;
-/** The secrets given to the environment, newest last. */
-let given: { name: string; variable: string; value: string }[][];
-
-async function host(r: Request): Promise<[number, string]> {
-  const path = new URL(r.url).pathname;
-  const body = r.body ? JSON.parse(r.body) : undefined;
-  const json = (v: unknown, status = 200): [number, string] => [status, JSON.stringify(v)];
-  switch (`${r.method} ${path}`) {
-    case "GET /me":
-      return json({ github_id: ACCOUNT, login: "octo", flags: ["cloud"], notices: [] });
-    case "GET /keychain":
-      return line.down ? json({ error: "The server is busy." }, 503) : json(await line.read());
-    case "PUT /keychain":
-      return (await line.save(body)) ? json({}) : json({ error: "stale" }, 409);
-    case "DELETE /keychain":
-      return line.delete().then(() => [204, ""]);
-    case "POST /keychain/devices":
-      return line.join(body.sig_pub, body.enc_pub, body.name).then(() => json({}, 201));
-    case "GET /cloud/machines":
-      return json([{ ...machine, keychain: has.state }]);
-    case `GET /cloud/machines/${LABEL}/keychain`:
-      return json(has);
-    case `PUT /cloud/machines/${LABEL}/keychain`:
-      given.push(body.secrets);
-      has = { state: "unlocked", secrets: body.secrets.map(({ value: _, ...s }: { value: string }) => s), at: Math.floor(Date.now() / 1000) };
-      return json({ keychain: has, applied: true });
-    case `DELETE /cloud/machines/${LABEL}/keychain`:
-      has = { state: "locked", secrets: [], at: null };
-      return json(has);
-  }
-  if (r.method === "DELETE" && path.startsWith("/keychain/devices/")) return line.withdraw(path.split("/").pop()!).then(() => [204, ""]);
-  return json({ error: "not found" }, 404);
-}
+let on: Pretend;
+let laptop: Pretend["laptop"];
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockKept.clear();
   mockParams = {};
-  line = new Line();
-  laptop = new Keychain(ACCOUNT, line, new Drawer());
-  machine = { label: LABEL, name: "lumen", running: true, snapshot: true, last_active: null, task_ms: 0, stopped: null };
-  has = { state: "locked", secrets: [], at: null };
-  given = [];
+  on = new Pretend();
+  laptop = on.laptop;
 });
 
 async function settle() {
@@ -85,7 +43,7 @@ async function settle() {
 }
 
 async function show(Screen: () => React.ReactNode) {
-  const account = testAccount(host);
+  const account = testAccount(on.host);
   const view = await render(
     <account.Provider>
       <Screen />
@@ -182,20 +140,20 @@ describe("the keychain's page", () => {
 
   it("deletes it everywhere, and first takes back what environments have", async () => {
     await madeHere();
-    has = { state: "unlocked", secrets: [], at: 1 };
+    on.has = { state: "unlocked", secrets: [], at: 1 };
     await show(KeychainScreen);
     await press("Delete keychain");
     await answerWith("Delete");
-    expect(line.kept).toBeNull();
-    expect(has.state).toBe("locked");
+    expect(on.line.kept).toBeNull();
+    expect(on.has.state).toBe("locked");
     expect(screen.getByRole("button", { name: "Make a keychain" })).toBeTruthy();
   });
 
   it("says why it could not be read, and reads it again", async () => {
-    line.down = true;
+    on.line.down = true;
     await show(KeychainScreen);
     expect(screen.getByText("Could not read your keychain")).toBeTruthy();
-    line.down = false;
+    on.line.down = false;
     await press("Try again");
     expect(screen.getByRole("button", { name: "Make a keychain" })).toBeTruthy();
   });
@@ -229,10 +187,38 @@ describe("a secret", () => {
     expect((await contents()).secrets).toMatchObject([{ name: "Shop", value: "sk_test_phone", variable: "STRIPE_API_KEY", hosts: ["api.stripe.com"], cloud: { only: [LABEL] }, computers: true }]);
   });
 
+  it("asks for hosts and a variable only while a cloud environment is on", async () => {
+    await show(SecretScreen);
+    await type("Value", "made-up");
+    await type("Name", "Staging DB password");
+    expect(screen.queryByLabelText("Works at these hosts")).toBeNull();
+    await press("lumen", "switch");
+    await type("Works at these hosts", "localhost");
+    expect(screen.getByLabelText("Variable")).toBeTruthy();
+    // What is folded away again is not in the way of a save.
+    await press("lumen", "switch");
+    expect(screen.queryByLabelText("Works at these hosts")).toBeNull();
+    expect(screen.queryByLabelText("Variable")).toBeNull();
+    await press("Save");
+    expect((await contents()).secrets).toMatchObject([{ name: "Staging DB password", variable: "", hosts: [], cloud: { only: [] }, computers: true }]);
+  });
+
+  it("keeps the hosts of a secret that no cloud environment gets any more", async () => {
+    const s = stripe();
+    await laptop.change({ save: s });
+    mockParams = { id: s.id };
+    await show(SecretScreen);
+    expect(screen.getByLabelText("Works at these hosts").props.value).toBe("api.stripe.com");
+    await press(/^Every cloud environment/, "switch");
+    await press("Save");
+    expect((await contents()).secrets).toMatchObject([{ variable: "STRIPE_API_KEY", hosts: ["api.stripe.com"], cloud: { only: [] } }]);
+  });
+
   it("says what is wrong with it and stays open", async () => {
     await show(SecretScreen);
     await type("Value", "x");
     await type("Name", "X");
+    await press(/^Every cloud environment/, "switch");
     await type("Works at these hosts", "localhost");
     await type("Variable", "X");
     await press("Save");
@@ -272,12 +258,12 @@ describe("a cloud environment", () => {
     await madeHere();
     await show(CloudEnvironment);
     expect(screen.getByText("New to your keychain")).toBeTruthy();
-    expect(given).toEqual([]);
+    expect(on.given).toEqual([]);
     await press("Unlock lumen");
-    expect(given).toEqual([[]]);
+    expect(on.given).toEqual([[]]);
     expect(screen.getByText("None of your secrets are for this environment.")).toBeTruthy();
     await press("Lock lumen");
-    expect(has.state).toBe("locked");
+    expect(on.has.state).toBe("locked");
     expect(screen.getByText("New to your keychain")).toBeTruthy();
   });
 
@@ -293,21 +279,21 @@ describe("a cloud environment", () => {
     await view.unmount();
     // The app is open: it gives what the keychain has, without a question.
     await show(Kept);
-    expect(given).toMatchObject([[{ variable: "STRIPE_API_KEY", value: "sk_test_laptop" }]]);
+    expect(on.given).toMatchObject([[{ variable: "STRIPE_API_KEY", value: "sk_test_laptop" }]]);
     await show(CloudEnvironment);
-    const before = given.length;
+    const before = on.given.length;
     await press("Take back Stripe test key");
-    expect(given.at(-1)).toEqual([]);
+    expect(on.given.at(-1)).toEqual([]);
     await press("Give back Stripe test key");
-    expect(given.at(-1)).toMatchObject([{ variable: "STRIPE_API_KEY" }]);
+    expect(on.given.at(-1)).toMatchObject([{ variable: "STRIPE_API_KEY" }]);
     // Once for each, though the secret changed just now.
-    expect(given).toHaveLength(before + 2);
+    expect(on.given).toHaveLength(before + 2);
   });
 
   it("gets nothing by itself when nobody unlocked it", async () => {
     await madeHere();
     await show(Kept);
-    expect(given).toEqual([]);
+    expect(on.given).toEqual([]);
   });
 
   it("says that this phone cannot open the keychain", async () => {

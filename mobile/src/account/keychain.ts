@@ -6,7 +6,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 
 import type { CloudKeychain, CloudMachine } from "../lib/cloud";
-import { type Change, forCloud, trusts } from "../lib/keychain/contents";
+import { applied, type Change, type Draft, forCloud, trusts } from "../lib/keychain/contents";
 import { type Home, Keychain, Problem, type State } from "../lib/keychain/keychain";
 import { changedFor, differs, due, print, takes } from "../lib/keychain/unlock";
 import { useAccount } from "./AccountProvider";
@@ -20,6 +20,8 @@ export interface View {
   state: State | null;
   /** Why the last read failed. */
   error: string;
+  /** It failed because the account's server could not be reached. */
+  offline: boolean;
   /** A recovery code the person has not said they kept. `removed` names the device it was made without. */
   code: { code: string; removed?: string } | null;
   /** Why an environment did not get its secrets, by its label. */
@@ -36,7 +38,7 @@ const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const phoneName = () => device().name || "Phone";
 
 export class PhoneKeychain {
-  #view: View = { state: null, error: "", code: null, failed: {}, giving: [] };
+  #view: View = { state: null, error: "", offline: false, code: null, failed: {}, giving: [] };
   #heard = new Set<() => void>();
   #keychain: Promise<Keychain> | null = null;
   /** Counts the changes, so a slower read from before one is dropped. */
@@ -45,6 +47,8 @@ export class PhoneKeychain {
   #stale = new Set<string>();
   /** What an environment last got from here, and when by the service's clock. */
   #gave = new Map<string, { at: number; what: string }>();
+  /** The work under way on an environment. */
+  #works = new Map<string, Promise<unknown>>();
 
   constructor(
     readonly session: AccountSession,
@@ -90,11 +94,11 @@ export class PhoneKeychain {
     const turn = this.#turn;
     try {
       const state = await (await this.#open()).state();
-      if (turn === this.#turn) this.#put({ state, error: "" });
+      if (turn === this.#turn) this.#put({ state, error: "", offline: false });
     } catch (e) {
       if (turn !== this.#turn) return;
       if (e instanceof AccountError && e.kind === "signedOut") return this.signedOut();
-      this.#put({ error: why(e) });
+      this.#put({ error: why(e), offline: e instanceof AccountError && e.kind === "unreachable" });
     }
   }
 
@@ -129,6 +133,37 @@ export class PhoneKeychain {
       if (this.#stale.size) void this.keepUp();
     }
     return clash;
+  }
+
+  /**
+   * Saves the secrets of one card, all or none, and returns what the agent
+   * that waits gets for each: its value, or its placeholder in the cloud
+   * environment `label`. After an error the same drafts can be saved again.
+   */
+  async saveFor(drafts: Draft[], label: string | null): Promise<{ answers: string[]; clash: boolean }> {
+    const { state } = this.#view;
+    if (label !== null) {
+      // Told before it is saved, where that is known already.
+      if (state?.k !== "open" || !trusts(state.contents, label)) throw new Problem("notOpen");
+      const next = forCloud(applied(state.contents, { saveAll: drafts }, 0).contents, label);
+      if (!drafts.every((d) => next.some((s) => s.id === d.id))) throw new Problem("notThere");
+    }
+    const clash = await this.change({ saveAll: drafts });
+    return { clash, answers: label === null ? drafts.map((d) => d.value!.trim()) : await this.placeholders(drafts.map((d) => d.id), label) };
+  }
+
+  /** Gives the environment `label` its secrets, and returns what an agent there has in place of each of `ids`. */
+  async placeholders(ids: readonly string[], label: string): Promise<string[]> {
+    // One after the other: two at once make a new secret two placeholders, and only the last one works.
+    while (this.#view.giving.includes(label)) await this.#works.get(label);
+    let answers: (string | undefined)[] = [];
+    const given = await this.#at(label, async () => {
+      const { secrets, placeholders } = await this.#hand(label);
+      answers = ids.map((id) => placeholders[secrets.find((s) => s.id === id)?.variable ?? ""]);
+    });
+    if (!given) throw new Error(this.#view.failed[label]);
+    if (!answers.every((a) => a !== undefined)) throw new Problem("notGiven");
+    return answers;
   }
 
   /** Deletes it for every device, after taking the secrets back from every environment. */
@@ -185,19 +220,28 @@ export class PhoneKeychain {
   async #give(m: CloudMachine): Promise<boolean> {
     const { label } = m;
     if (this.#view.giving.includes(label)) return false;
-    return this.#at(label, async () => {
-      // Read again first, so a phone that was behind does not give back what another device took away.
-      const state = await (await this.#open()).state();
-      if (state.k !== "open" || !trusts(state.contents, label)) throw new Problem("notOpen");
-      const secrets = forCloud(state.contents, label);
-      const { at } = await this.session.call((c, t) => c.giveCloudKeychain(t, label, secrets));
-      this.#gave.set(label, { at: at ?? 0, what: print(secrets) });
-      this.#stale.delete(label);
-    });
+    return this.#at(label, async () => void (await this.#hand(label)));
+  }
+
+  async #hand(label: string) {
+    // Read again first, so a phone that was behind does not give back what another device took away.
+    const state = await (await this.#open()).state();
+    if (state.k !== "open" || !trusts(state.contents, label)) throw new Problem("notOpen");
+    const secrets = forCloud(state.contents, label);
+    const { at, placeholders } = await this.session.call((c, t) => c.giveCloudKeychain(t, label, secrets));
+    this.#gave.set(label, { at: at ?? 0, what: print(secrets) });
+    this.#stale.delete(label);
+    return { secrets, placeholders };
   }
 
   /** Runs `work` on the environment `label` and says on its page why it failed. */
-  async #at(label: string, work: () => Promise<void>): Promise<boolean> {
+  #at(label: string, work: () => Promise<void>): Promise<boolean> {
+    const run = this.#tell(label, work);
+    this.#works.set(label, run);
+    return run;
+  }
+
+  async #tell(label: string, work: () => Promise<void>): Promise<boolean> {
     const { [label]: _, ...failed } = this.#view.failed;
     this.#put({ giving: [...this.#view.giving, label], failed });
     try {
@@ -281,7 +325,7 @@ export function useKeepUp(): void {
   }, [keychain]);
 }
 
-const NOTHING: View = { state: null, error: "", code: null, failed: {}, giving: [] };
+const NOTHING: View = { state: null, error: "", offline: false, code: null, failed: {}, giving: [] };
 
 export function useKeychainView(keychain: PhoneKeychain | null): View {
   const subscribe = useCallback((heard: () => void) => keychain?.subscribe(heard) ?? (() => {}), [keychain]);

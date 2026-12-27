@@ -19,14 +19,11 @@ export function worksIn(s: Entry, environments: readonly Named[]): string {
 }
 
 /** The secrets a search leaves, by name: it reads names, hosts and variables. */
-export function found(contents: Contents, query: string): Entry[] {
+export function found(contents: Pick<Contents, "secrets">, query: string): Entry[] {
   const q = query.trim().toLowerCase();
   return contents.secrets
     .filter((s) => [s.name, s.variable, ...s.hosts].some((x) => x.toLowerCase().includes(q)))
     .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
-
-/** The hosts typed in one field, split at commas and spaces. */
-export const hostsTyped = (text: string) => text.split(/[\s,]+/).filter(Boolean);
 
 export const onDay = (unix: number) => new Date(unix * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

@@ -562,8 +562,17 @@ sees the project's skills.
   one field, on your computer and in a cloud environment that already gets your secrets.
   The iOS and Android app has the same page and the same buttons. While it is open it
   gives your environments their secrets too, and it can tell you when one waits for
-  them (**Notifications on this phone**). The page in a browser cannot open a
-  keychain.
+  them (**Notifications on this phone**). Its form asks for hosts and a
+  variable only once a cloud environment is on.
+  On its secret card, **Keep it** is **Only this time** or **Keychain**. A key Arakun
+  knows then works at its service's hosts, on your computers and in every cloud
+  environment. Anything else works on your computers only, unless you turn on cloud
+  environments under **Change** and fill in the hosts. Several fields become one secret
+  each, and a name the keychain has gets the new value (**Replace**). With no keychain
+  yet, **Make it and save** makes one. The card also offers the secrets you have
+  (**Use it**), and opens on the one the agent asks for. An agent on your computer gets
+  the value, and one in a cloud environment a placeholder. The page in a browser cannot
+  open a keychain, so its card only sends what you type.
 - **Secrets from a password manager.** On the card, choose **Password manager**
   instead of **Value** and enter a 1Password reference such as
   `op://vault/item/field` (**Copy Secret Reference** on the field in 1Password).

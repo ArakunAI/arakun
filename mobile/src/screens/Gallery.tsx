@@ -15,6 +15,7 @@ import {
   Empty,
   Fab,
   Failed,
+  Fold,
   Group,
   HoldButton,
   Icon,
@@ -25,6 +26,7 @@ import {
   OfflineBanner,
   Overlay,
   Row,
+  Segments,
   Sheet,
   Status,
   Text,
@@ -108,6 +110,7 @@ export default function Gallery() {
   const [sheet, setSheet] = useState(false);
   const [on, setOn] = useState(true);
   const [overlay, setOverlay] = useState(false);
+  const [keep, setKeep] = useState<"once" | "keychain">("once");
   const wrap = [styles.wrap, { gap: theme.space.md }];
   return (
     <ScrollView
@@ -186,6 +189,22 @@ export default function Gallery() {
           <Toggle title="Turn finished" detail="When an agent is done and waits for you." icon="tick02" on={on} onChange={setOn} />
           <Toggle title="Something went wrong" on={false} disabled onChange={() => {}} />
         </Group>
+        <View style={{ gap: theme.space.md }}>
+          <Segments
+            label="Keep it"
+            options={[
+              { key: "once", label: "Only this time" },
+              { key: "keychain", label: "Keychain" },
+            ]}
+            value={keep}
+            onChange={setKeep}
+          />
+          <Fold open={keep === "keychain"} gap={theme.space.md}>
+            <Text variant="callout" tone="textSubtle">
+              Agents in every project can ask for it, on all your devices.
+            </Text>
+          </Fold>
+        </View>
         <Button label="Open a sheet" kind="outline" onPress={() => setSheet(true)} />
         <Sheet open={sheet} title="Account" onClose={() => setSheet(false)}>
           <Group>

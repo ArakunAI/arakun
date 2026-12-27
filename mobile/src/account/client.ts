@@ -2,7 +2,7 @@
 // flow or a code mailed to the address, then the account host, which turns
 // either into a session, and the account's routes. The session goes in a
 // header, never in an address, and only to the host that gave it.
-import type { Access, Checkpoints, CloudKeychain, CloudMachine, Hosts, Knock, Usage } from "../lib/cloud";
+import type { Access, Checkpoints, CloudGiven, CloudKeychain, CloudMachine, Hosts, Knock, Usage } from "../lib/cloud";
 import { GITHUB_REQUIRED, GITHUB_TEXT, knockAnswer } from "../lib/cloud";
 import type { Entry } from "../lib/keychain/contents";
 import type { Answer, Save } from "../lib/keychain/keychain";
@@ -393,11 +393,11 @@ export class AccountClient {
   }
 
   /** Gives `label` these secrets, in place of those it had. The first ones need it awake. */
-  async giveCloudKeychain(session: SessionToken, label: string, secrets: readonly Entry[]): Promise<CloudKeychain> {
+  async giveCloudKeychain(session: SessionToken, label: string, secrets: readonly Entry[]): Promise<CloudGiven> {
     const body = { secrets: secrets.map(({ name, variable, hosts, value }) => ({ name, variable, hosts, value })) };
     const failed = "Could not unlock it. Try again.";
-    const { keychain } = await this.#cloudSend<{ keychain: CloudKeychain }>("PUT", `/cloud/machines/${pathPart(label)}/keychain`, session, failed, body);
-    return keychain;
+    const { keychain, placeholders = {} } = await this.#cloudSend<{ keychain: CloudKeychain; placeholders?: Record<string, string> }>("PUT", `/cloud/machines/${pathPart(label)}/keychain`, session, failed, body);
+    return { ...keychain, placeholders };
   }
 
   /** Takes every secret back from `label`, also from the sessions that run there. */
