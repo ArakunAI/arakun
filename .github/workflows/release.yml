@@ -21,6 +21,11 @@ name: Release
 # environment: the tag job (`release-tagging`) and the publish job
 # (`release-signing`). Approve each under "Review deployments" on the run.
 #
+# The cloud deploys in between, without an approval of its own: once CI and the
+# builds pass, the cloud job deploys the tag's Workers, and the publish job
+# waits for it, so nobody gets an app that is newer than the cloud. If the
+# deploy fails, nothing is published.
+#
 # The tag job pushes with a token from the release tagger GitHub App, the
 # only actor besides admins that the `releases` tag ruleset lets create or
 # move v* tags. The workflow token cannot (GitHub does not accept GitHub
@@ -1122,11 +1127,44 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  # The hosted cloud Workers (the relay and teams, the admin panel, artifacts)
+  # and the phone page, from the tag, before anyone can download the app that
+  # needs them. After the builds, so a release that can't publish does not
+  # deploy. The cloud machines stay on the latest published release until the
+  # cloud-machines job below. A hotfix without a new version, and its rules, are
+  # in cloud-deploy.yml.
+  cloud:
+    name: Cloud
+    needs: [ci, linux, windows, macos-notarize]
+    # The event too: cloud-deploy.yml deploys main on a manual run, and a
+    # nightly or a dry run started by hand is one. Pre-releases don't deploy.
+    if: >-
+      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && !contains(github.ref_name, '-')
+    uses: $/.github/workflows/cloud-deploy.yml
+    # It lives in the `production` environment, which the called job uses.
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    # actions: write lets it start cloud-check.yml's machine check afterwards.
+    permissions:
+      actions: write
+      contents: read
+
   release:
     name: Publish GitHub Release
-    needs: [ci, linux, windows, macos-notarize]
+    needs: [ci, linux, windows, macos-notarize, cloud]
     # Not on a manual run, even one started on a tag: that is a dry run.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    # `!cancelled()` lets a pre-release publish although cloud was skipped, so
+    # every other job it needs is checked by name.
+    if: >-
+      !cancelled()
+      && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      && needs.ci.result == 'success'
+      && needs.linux.result == 'success'
+      && needs.windows.result == 'success'
+      && needs.macos-notarize.result == 'success'
+      && (needs.cloud.result == 'success'
+        || (needs.cloud.result == 'skipped' && contains(github.ref_name, '-')))
     runs-on: depot-ubuntu-24.04
     # For the release signing key, below.
     environment: release-signing
@@ -1248,12 +1286,11 @@ jobs:
             dist/SHA256SUMS
             dist/SHA256SUMS.minisig
 
-  # The hosted cloud Worker (the relay and teams) ships with the release: once
-  # the release is out, deploy it and the phone page from its tag. A hotfix
-  # without a new version, and its rules, are in cloud-deploy.yml. It skips
-  # pre-releases.
-  cloud:
-    name: Cloud
+  # The same deploy again, now that the release has an arakun-server to
+  # download: it moves the cloud machines to it. Every step is safe to repeat.
+  # It skips pre-releases.
+  cloud-machines:
+    name: Cloud machines
     needs: release
     uses: $/.github/workflows/cloud-deploy.yml
     # It lives in the `production` environment, which the called job uses.
