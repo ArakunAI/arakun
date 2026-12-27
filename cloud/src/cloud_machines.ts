@@ -45,6 +45,16 @@
 //   PUT    /cloud/machines/<label>/model/<provider> → { model, applied }
 //   DELETE /cloud/machines/<label>/model/<provider> → { model, applied }
 //
+// The secrets of the owner's keychain (cloud_keychain.ts), which one of their
+// devices gives. No value comes back:
+//
+//   GET    /cloud/machines/<label>/keychain → { state, secrets: [{name, variable, hosts}], at }
+//   PUT    /cloud/machines/<label>/keychain → { keychain, applied }, { secrets: [{name, variable,
+//                                             hosts, value}] }: these, in place of those it had.
+//                                             409 { error, reason }: `asleep` when it is locked
+//                                             and does not run, `update` when its server is too old
+//   DELETE /cloud/machines/<label>/keychain → the state, locked
+//
 // A wake past a limit (cloud_meter.ts) answers 403 with `{ error, limit }`,
 // `limit` one of `stopped_all`, `held`, `allowance_used` or `task_cap`, and
 // `error` the sentence to show. A machine stopped at the task cap wakes again
@@ -76,6 +86,7 @@ import { hostsOf } from "./cloud_egress";
 import { parseHosts } from "./cloud_hosts";
 import { CHECKPOINTS_ROUTE, parseFrom, parseName, refusedCheckpoint, type Fork } from "./cloud_checkpoints";
 import { isPort, linkTo } from "./cloud_preview";
+import { MAX_KEYCHAIN_BODY, parseGiven } from "./cloud_keychain";
 import { isProvider, keyUsable, parseModel } from "./cloud_model";
 import { recheckMachine } from "./machines";
 import { planFor } from "./relay/limits";
@@ -90,7 +101,7 @@ const MAX_MODEL_BODY = 32 * 1024;
 /// A list of hosts: 100 names of at most 253 characters.
 const MAX_HOSTS_BODY = 32 * 1024;
 const ROUTE =
-  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts|preview)(?:\/([a-z]+))?)?$/;
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts|preview|keychain)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(
@@ -187,6 +198,18 @@ export async function cloudMachines(
     if (hosts && "wrong" in hosts) return error(400, hosts.wrong);
     const set = await stub.setAllowedHosts(hosts);
     return set ? Response.json(set) : error(404, "no such cloud machine");
+  }
+  if (action === "keychain") {
+    if (request.method === "GET") return Response.json(await stub.keychain());
+    if (request.method === "DELETE") return Response.json(await stub.clearKeychain());
+    if (request.method !== "PUT") return error(404, "not found");
+    const given = parseGiven(await jsonBody(request, MAX_KEYCHAIN_BODY), [url.hostname, ...accountHosts(env)]);
+    if (typeof given === "string") return error(400, given);
+    const set = await stub.unlock(given);
+    if (set === null) return error(404, "no such cloud machine");
+    if (typeof set !== "string") return Response.json(set);
+    const why = set === "asleep" ? "wake the cloud environment first" : "the cloud environment has to update first: put it to sleep and wake it";
+    return Response.json({ error: why, reason: set }, { status: 409 });
   }
   if (action === "run-limit") {
     if (request.method !== "PUT") return error(404, "not found");

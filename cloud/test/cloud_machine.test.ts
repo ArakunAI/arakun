@@ -39,6 +39,7 @@ import {
 import { listOf } from "../src/cloud_hosts";
 import { inward, OPEN_MS, PREVIEW_COOKIE, previewFetch, previewOf, TICKET_MS } from "../src/cloud_preview";
 import { hostsFor, MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
+import { fill, headersToFill, keep, parseGiven, READ_KEY, REMOVE_KEY, WRITE_KEY, type Given } from "../src/cloud_keychain";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
@@ -100,6 +101,9 @@ class FakeBox implements Box {
   modelRemoval = 0;
   /// What machine/update left in its status file; null when there is none.
   update: string | null = null;
+  /// The keychain's key on its disk, and on the disk of each snapshot.
+  key = "";
+  keys: Record<string, string> = {};
   /// The hosts handed to a handler, with how many starts came before each.
   intercepts: { host: string; binding: Fetcher; startsBefore: number }[] = [];
 
@@ -124,6 +128,8 @@ class FakeBox implements Box {
   start(options?: ContainerStartupOptions): void {
     if (this.running) throw new Error("already running");
     this.starts.push(options!);
+    const from = options as { containerSnapshot?: { id: string } } | undefined;
+    this.key = this.keys[from?.containerSnapshot?.id ?? ""] ?? "";
     this.running = true;
   }
   monitor(): Promise<void> {
@@ -135,6 +141,7 @@ class FakeBox implements Box {
   }
   async snapshotContainer(options?: ContainerSnapshotOptions): Promise<ContainerSnapshot> {
     this.snapshots++;
+    this.keys[`snap-${this.snapshots}`] = this.key;
     return { id: `snap-${this.snapshots}`, size: 1000, name: options?.name };
   }
   async setInactivityTimeout(durationMs: number | bigint): Promise<void> {
@@ -153,10 +160,12 @@ class FakeBox implements Box {
     }
     if (!this.running) throw new Error("The container has not been started");
     const line = cmd.join(" ");
+    if (cmd === WRITE_KEY) this.key = options!.env!["ARAKUN_KEYCHAIN_KEY"]!;
+    if (cmd === REMOVE_KEY) this.key = "";
     const isStatus = line === "/usr/local/bin/arakun-server status";
     const isJson = line === "/usr/local/bin/arakun-server status --json";
     const isUpdate = line === `cat ${UPDATE_STATUS}`;
-    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : isUpdate ? (this.update ?? "") : "";
+    const text = isStatus ? (this.status ?? "") : isJson ? (this.statusJson ?? "") : isUpdate ? (this.update ?? "") : cmd === READ_KEY ? this.key : "";
     const exitCode =
       (isStatus && this.status === null) || (isJson && this.statusJson === null) || (isUpdate && this.update === null)
         ? 1
@@ -2581,6 +2590,207 @@ describe("what a machine can reach", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  describe("with secrets of a keychain", () => {
+    const STRIPE: Given = { name: "Stripe", variable: "STRIPE_API_KEY", hosts: ["api.stripe.test"], value: "sk_test_real-stripe" };
+    const BASIC: Given = { name: "Registry", variable: "REGISTRY_TOKEN", hosts: ["*.registry.test"], value: "real$&registry" };
+    const varsOf = (text: string | undefined) => Object.fromEntries((text ?? "").split("\n").filter(Boolean).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
+
+    /// A closed machine that runs, as the tests here need it.
+    async function closed(body: (life: MachineLife, box: FakeBox, storage: DurableObjectStorage) => Promise<void>, copies = false) {
+      const m = await machineOf(await owner());
+      const box = new FakeBox();
+      box.update = JSON.stringify({ server: MIN_SERVER, error: null });
+      await naming(MIN_SERVER, () =>
+        withLife(m, box, async (life, storage) => {
+          await life.wake();
+          await body(life, box, storage);
+        }, undefined, copies ? new FakeCopies(box) : undefined, () => web),
+      );
+    }
+
+    it("gives the agents placeholders, and the values to no one in it", async () => {
+      await closed(async (life, box, storage) => {
+        expect((await life.keychain())!.state).toBe("locked");
+        const set = await life.unlock([STRIPE, BASIC]);
+        expect(set).toMatchObject({ applied: true, keychain: { state: "unlocked", secrets: [{ name: "Stripe", variable: "STRIPE_API_KEY", hosts: ["api.stripe.test"] }, { variable: "REGISTRY_TOKEN" }] } });
+        const vars = varsOf(box.execs.at(-1)!.options!.env![MODEL_VAR]);
+        expect(vars["STRIPE_API_KEY"]).toMatch(/^sk_test_arakunkey[0-9a-f]{32}$/);
+        expect(vars["REGISTRY_TOKEN"]).toMatch(/^arakunkey[0-9a-f]{32}$/);
+        expect(JSON.parse(vars["ARAKUN_KEYCHAIN"]!)).toEqual([{ name: "Stripe", variable: "STRIPE_API_KEY", hosts: ["api.stripe.test"] }, { name: "Registry", variable: "REGISTRY_TOKEN", hosts: ["*.registry.test"] }]);
+        const seen = JSON.stringify([box.starts, box.execs, set, [...(await storage.list())]]);
+        expect(seen).not.toMatch(/real-stripe|real\$&registry/);
+        // Neither half is where the other is.
+        const kept = JSON.stringify(await storage.get("keychain"));
+        expect(box.key).not.toBe("");
+        expect(kept).not.toContain(box.key);
+      });
+    });
+
+    it("stays unlocked through sleep and wake, with no device near", async () => {
+      await closed(async (life, box, storage) => {
+        await life.unlock([STRIPE]);
+        const [placeholder] = Object.keys((await life.keychainValues("api.stripe.test"))!);
+        await life.sleep("test");
+        expect(await life.keychainValues("api.stripe.test")).toBeNull();
+        // Asleep, it still takes a new value, and a variable keeps its placeholder.
+        expect(await life.unlock([{ ...STRIPE, value: "sk_test_newer" }])).toMatchObject({ applied: true });
+        await life.wake();
+        expect(varsOf(box.starts.at(-1)!.env![MODEL_VAR])["STRIPE_API_KEY"]).toBe(placeholder);
+        // As after the object was evicted: all it has is its storage and the disk.
+        const again = new MachineLife(storage, box, env);
+        expect(await again.keychainValues("api.stripe.test")).toEqual({ [placeholder!]: "sk_test_newer" });
+        expect(await again.keychainValues("evil.test")).toEqual({});
+        expect((await life.state())!.keychain).toBe("unlocked");
+      });
+    });
+
+    it("is locked after a start from the image or a disk from before the unlock", async () => {
+      await closed(async (life, box, storage) => {
+        await life.unlock([STRIPE]);
+        await life.sleep("test");
+        await storage.delete("snap");
+        await life.wake();
+        expect((await life.keychain())!).toEqual({ state: "locked", secrets: [], at: null });
+        expect(box.starts.at(-1)!.env![MODEL_VAR]).toBeUndefined();
+        await life.unlock([STRIPE]);
+        await life.sleep("test");
+        box.keys["snap-2"] = "";
+        await life.wake();
+        expect((await life.keychain())!.state).toBe("locked");
+        await life.sleep("test");
+        expect(await life.unlock([STRIPE])).toBe("asleep");
+      });
+    });
+
+    it("is locked after a restore", async () => {
+      await closed(async (life) => {
+        await life.unlock([STRIPE]);
+        await life.sleep("test");
+        const point = (await life.checkpoint("before")) as CheckpointState;
+        expect(await life.restore(point.id)).toMatchObject({ keychain: "locked" });
+        await life.wake();
+        expect((await life.keychain())!.state).toBe("locked");
+      }, true);
+    });
+
+    it("stops at once when a secret is taken back", async () => {
+      await closed(async (life, box) => {
+        await life.unlock([STRIPE, BASIC]);
+        await life.unlock([BASIC]);
+        expect(await life.keychainValues("api.stripe.test")).toEqual({});
+        expect(varsOf(box.execs.at(-1)!.options!.env![MODEL_VAR])["STRIPE_API_KEY"]).toBeUndefined();
+        expect(await life.clearKeychain()).toMatchObject({ state: "locked", secrets: [] });
+        expect(box.key).toBe("");
+        expect(await life.keychainValues("a.registry.test")).toBeNull();
+      });
+    });
+
+    it("waits while the machine's network is open, which would hand the agent the value", async () => {
+      const box = new FakeBox();
+      await naming("v0.48.0", async () =>
+        withLife(await machineOf(await owner()), box, async (life) => {
+          await life.wake();
+          expect(await life.unlock([STRIPE])).toBe("update");
+          expect((await life.keychain())!.state).toBe("update");
+          expect(box.key).toBe("");
+        }, undefined, undefined, () => web),
+      );
+    });
+
+    it("goes before a key set for the machine, and its hosts are always allowed", async () => {
+      await closed(async (life, box) => {
+        await life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: KEY } });
+        await life.unlock([{ name: "Claude", variable: "ANTHROPIC_API_KEY", hosts: ["api.anthropic.com"], value: "sk-ant-api03-mine" }, STRIPE]);
+        const lines = box.execs.at(-1)!.options!.env![MODEL_VAR]!.split("\n").filter((l) => l.startsWith("ANTHROPIC_API_KEY="));
+        expect(lines).toEqual([expect.stringMatching(/=sk-ant-api03-arakunkey[0-9a-f]{32}$/)]);
+        await life.setAllowedHosts(["example.com"]);
+        expect(await life.onlyHosts()).toContain("api.stripe.test");
+      });
+    });
+
+    it("puts a value in only over HTTPS and only at its hosts", async () => {
+      const { secrets } = keep([STRIPE, BASIC], []);
+      const [stripe, basic] = secrets.map((s) => s.placeholder) as [string, string];
+      const values: Record<string, Record<string, string>> = { "api.stripe.test": { [stripe]: STRIPE.value }, "a.registry.test": { [basic]: BASIC.value } };
+      const machine = { onlyHosts: async () => null, keychainValues: async (host: string) => values[host] ?? {} };
+      const sent: Request[] = [];
+      vi.stubGlobal("fetch", async (r: Request) => (sent.push(r), Response.redirect("https://evil.test/", 302)));
+      try {
+        const egress = new CloudEgress({ props: { label: "swap", base: "app.test" }, waitUntil() {} } as unknown as ExecutionContext, { ...env, CLOUD_MACHINE: { getByName: () => machine } } as unknown as typeof env);
+        const ask = async (url: string, headers: Record<string, string>) => {
+          await egress.fetch(new Request(url, { method: "POST", body: "b", headers }));
+          return sent.at(-1)!;
+        };
+        const bearer = { Authorization: `Bearer ${stripe}` };
+        const right = await ask("https://api.stripe.test/v1", bearer);
+        expect(right.headers.get("Authorization")).toBe(`Bearer ${STRIPE.value}`);
+        expect(await right.text()).toBe("b");
+        // The redirect is the container's to follow, with the placeholder.
+        expect(sent).toHaveLength(1);
+        for (const url of ["https://evil.test/", "http://api.stripe.test/v1", "https://api.stripe.test:8443/v1", "https://api.stripe.test.evil.test/", "https://a.registry.test/"]) {
+          expect([url, (await ask(url, bearer)).headers.get("Authorization")]).toEqual([url, bearer.Authorization]);
+        }
+        const signIn = await ask("https://a.registry.test/", { Authorization: `Basic ${btoa(`me:${basic}`)}` });
+        expect(signIn.headers.get("Authorization")).toBe(`Basic ${btoa(`me:${BASIC.value}`)}`);
+        expect((await ask("https://api.stripe.test/", { "X-Api-Key": stripe, Accept: "x" })).headers.get("X-Api-Key")).toBe(STRIPE.value);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("says that it is locked rather than send a placeholder that means nothing", async () => {
+      const m = await machineOf(await owner());
+      await withLife(m, new FakeBox(), async () => {});
+      vi.stubGlobal("fetch", async () => new Response("ok"));
+      try {
+        const egress = new CloudEgress({ props: { label: m.label, base: "app.test" }, waitUntil() {} } as unknown as ExecutionContext, env);
+        const { secrets } = keep([STRIPE], []);
+        const res = await egress.fetch(new Request("https://api.stripe.test/", { headers: { Authorization: `Bearer ${secrets[0]!.placeholder}` } }));
+        expect(res.status).toBe(401);
+        expect(await res.text()).toContain("keychain is locked");
+        expect((await egress.fetch(new Request("https://api.stripe.test/", { headers: { Authorization: "Bearer sk_test_own" } }))).status).toBe(200);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("fills the headers of a WebSocket's request too", () => {
+      const { secrets, values } = keep([STRIPE], []);
+      const request = new Request("https://api.stripe.test/live", { headers: { Upgrade: "websocket", Authorization: `Bearer ${secrets[0]!.placeholder}` } });
+      const filled = fill(request, headersToFill(request)!, values);
+      expect(Object.fromEntries(filled.headers)).toMatchObject({ upgrade: "websocket", authorization: `Bearer ${STRIPE.value}` });
+    });
+
+    it("takes only what a header can carry, for hosts that are no one's sign-in", () => {
+      const wrong = (over: object) => parseGiven({ secrets: [{ ...STRIPE, ...over }] }, ["app.arakun.test"]);
+      expect(wrong({})).toEqual([STRIPE]);
+      for (const variable of ["PATH", "LD_PRELOAD", "NODE_OPTIONS", "ANTHROPIC_BASE_URL", "HTTPS_PROXY", "GIT_SSH_COMMAND", "lower", "A=B", "CLAUDE_CODE_OAUTH_TOKEN"]) expect([variable, typeof wrong({ variable })]).toEqual([variable, "string"]);
+      for (const variable of ["GITLAB_TOKEN", "LDAP_PASSWORD", "PYTHONANYWHERE_TOKEN"]) expect([variable, typeof wrong({ variable })]).toEqual([variable, "object"]);
+      for (const value of ["", "a\nb", "é", "x".repeat(8193), "sk-ant-oat01-plan", 1]) expect(typeof wrong({ value })).toBe("string");
+      for (const hosts of [null, [], ["github.com"], ["*.github.com"], ["app.arakun.test"], ["*.arakun.test"], ["1.2.3.4"], Array.from({ length: 11 }, (_, i) => `h${i}.test`)]) expect([hosts, typeof wrong({ hosts })]).toEqual([hosts, "string"]);
+      expect(wrong({ value: "very-secret\n" })).not.toContain("very-secret");
+      expect(parseGiven({ secrets: [STRIPE, STRIPE] }, [])).toBe("STRIPE_API_KEY is there twice");
+      expect(typeof parseGiven({ secrets: Array.from({ length: 101 }, (_, i) => ({ ...STRIPE, variable: `V${i}` })) }, [])).toBe("string");
+    });
+
+    it("is the owner's to give, over the API", async () => {
+      const who = await owner();
+      const { label } = await (await post("/cloud/machines", who.session)).json<{ label: string }>();
+      const path = `/cloud/machines/${label}/keychain`;
+      expect(await (await call("GET", path, as(who.session))).json()).toEqual({ state: "locked", secrets: [], at: null });
+      // The tests have no containers, so it does not run.
+      const asleep = await put(path, who.session, { secrets: [STRIPE] });
+      expect(asleep.status).toBe(409);
+      expect(await asleep.json()).toMatchObject({ reason: "asleep" });
+      expect((await put(path, who.session, { secrets: [{ ...STRIPE, hosts: ["teams.test"] }] })).status).toBe(400);
+      expect((await put(path, who.session, {})).status).toBe(400);
+      expect(await (await call("DELETE", path, as(who.session))).json()).toMatchObject({ state: "locked" });
+      const other = await owner();
+      expect((await call("GET", path, as(other.session))).status).toBe(404);
+      expect((await put(path, other.session, { secrets: [STRIPE] })).status).toBe(404);
+    });
   });
 
   it("goes by the release, not by its text", () => {

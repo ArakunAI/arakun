@@ -89,6 +89,21 @@ import {
 } from "./cloud_github";
 import { addAwake, addNotice, budgetOf, countStart, limitOf, limitText, msLeft, noticeStop, type Budget, type Limit, type RunLimit } from "./cloud_meter";
 import { ALWAYS } from "./cloud_hosts";
+import {
+  keep,
+  keychainHosts,
+  keychainVars,
+  newKeyPair,
+  openValues,
+  sealValues,
+  usableAt,
+  READ_KEY,
+  REMOVE_KEY,
+  WRITE_KEY,
+  type Given,
+  type KeychainState,
+  type KeychainStore,
+} from "./cloud_keychain";
 import { stateOf, type Checkpoint, type CheckpointList, type CheckpointRefused, type CheckpointState, type Fork } from "./cloud_checkpoints";
 import { asleep, closed, inward, OPEN_PATH, opened, outward, PREVIEW_COOKIE, previewOf, Previews, silent } from "./cloud_preview";
 import { hostsFor, modelVars, open, replacedBy, seal, OUTSIDE, PROVIDERS, type Model, type Outside, type Provider, type Stored } from "./cloud_model";
@@ -284,6 +299,8 @@ export interface MachineState {
   /// When the copy of its files was saved (cloud_copy.ts), in Unix
   /// milliseconds, or null without one.
   copy_at: number | null;
+  /// Whether it has the secrets the owner's keychain gives it (cloud_keychain.ts).
+  keychain: KeychainState["state"];
 }
 
 /// What a machine may reach when its owner limits it (cloud_hosts.ts).
@@ -573,6 +590,7 @@ export async function startEnv(
   stored: Stored = {},
   known?: Owner,
   closed = false,
+  keychain?: KeychainStore,
 ): Promise<Record<string, string> | null> {
   const owner = known ?? (await allowedOwner(env, m.githubId));
   if (owner === null) return null;
@@ -587,7 +605,7 @@ export async function startEnv(
     // login's `github_id`, the name clients still use for the account ID.
     ARAKUN_CLOUD_GITHUB_ID: String(m.githubId),
     ARAKUN_CLOUD_LOGIN: owner.login,
-    ...(await modelVars(env, m.label, stored, closed)),
+    ...(await modelVars(env, m.label, stored, closed, closed ? keychainVars(keychain) : {})),
     ...updateVars(env),
   };
   if (withIdentity) {
@@ -622,6 +640,9 @@ export class MachineLife {
   /// The repository the last API request named, and when: a change that
   /// names none is for it (cloud_github.ts).
   private recentRepo: (RepoName & { at: number }) | null = null;
+  /// The keychain's values while the machine runs, with what they were opened
+  /// from. Read from the disk again after the object was evicted.
+  private opened: { sealed: string; values: Record<string, string> } | null = null;
 
   constructor(
     private readonly storage: Store,
@@ -649,7 +670,7 @@ export class MachineLife {
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed, first, start, copy] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first, start, copy, keychain] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -661,6 +682,7 @@ export class MachineLife {
       this.storage.get<number>("first_start"),
       this.storage.get<LastStart>("last_start"),
       this.storage.get<Copy>("copy"),
+      this.keychain(),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -682,6 +704,7 @@ export class MachineLife {
       installing: running && first !== undefined,
       last_start: start ?? null,
       copy_at: copy?.at ?? null,
+      keychain: keychain?.state ?? "locked",
     };
   }
 
@@ -804,7 +827,7 @@ export class MachineLife {
     const stored = await this.stored();
     if (snap && snap.image === image) {
       const closed = trustsStore((await this.storage.get<ServerRecord>("server"))?.version);
-      const vars = await startEnv(this.env, m, false, stored, owner, this.shut(closed));
+      const vars = await startEnv(this.env, m, false, stored, owner, this.shut(closed), await this.keychainStore());
       if (!vars) return "not_allowed";
       if (snap.signin) vars[SIGNIN_VAR] = snap.signin;
       try {
@@ -816,6 +839,8 @@ export class MachineLife {
         // The restore starts Cloudflare's 30 days again; t0 is before it.
         await this.storage.put("snap", { ...snap, at: t0 } satisfies Snap);
         await this.disk(m, t0);
+        // Now, so a disk without the key shows as locked before an agent needs it.
+        if (await this.keychainStore()) await this.keychainValues("").catch((e) => report("cloud machine: could not open its keychain", e, { label: m.label }));
         return "running";
       } catch (e) {
         if (this.removing) throw e;
@@ -827,7 +852,9 @@ export class MachineLife {
         if (box.running) await box.destroy("snapshot restore failed");
       }
     }
-    // An empty disk gets the server the Worker names.
+    // An empty disk does not have the key to the secrets it was given.
+    await this.lock();
+    // It gets the server the Worker names.
     const closed = trustsStore(this.env.CLOUD_SERVER_VERSION);
     const vars = await startEnv(this.env, m, true, stored, owner, this.shut(closed));
     if (!vars) return "not_allowed";
@@ -1029,6 +1056,8 @@ export class MachineLife {
     await Promise.all([
       this.storage.put({ checkpoints: [...named, ...before], copy: target.copy }),
       this.storage.delete(["snap", "disk_gone", "restore_tries"]),
+      // The next disk is a new one, without the key to the secrets.
+      this.lock(),
     ]);
     await this.disk(m, null);
     return (await this.state())!;
@@ -1380,7 +1409,7 @@ export class MachineLife {
     if (!m) return null;
     const stored = await this.stored();
     const models = await Promise.all(PROVIDERS.map((p) => (stored[p] ? open(this.env, m.label, p, stored[p].sealed) : null)));
-    const always = [new URL(m.base).hostname, ...ALWAYS, ...models.flatMap((model) => (model ? hostsFor(model) : []))];
+    const always = [new URL(m.base).hostname, ...ALWAYS, ...models.flatMap((model) => (model ? hostsFor(model) : [])), ...keychainHosts(await this.keychainStore())];
     return { hosts: (await this.storage.get<string[]>("only_hosts")) ?? null, always };
   }
 
@@ -1408,13 +1437,94 @@ export class MachineLife {
     return (await open(this.env, m.label, provider, entry.sealed))?.env[OUTSIDE[provider].name] ?? null;
   }
 
+  private async keychainStore(): Promise<KeychainStore | undefined> {
+    return this.storage.get<KeychainStore>("keychain");
+  }
+
+  async keychain(): Promise<KeychainState | null> {
+    if (!(await this.record())) return null;
+    const kept = await this.keychainStore();
+    const open = (await this.storage.get<boolean>("closed")) === false;
+    return {
+      state: open ? "update" : kept ? "unlocked" : "locked",
+      secrets: kept?.secrets.map(({ name, variable, hosts }) => ({ name, variable, hosts })) ?? [],
+      at: kept?.at ?? null,
+    };
+  }
+
+  /// Gives the machine these secrets, in place of those it had. One that is
+  /// unlocked takes them asleep too; the first time it has to run, for its key
+  /// to go on the disk. `update`: see `KeychainState`.
+  async unlock(given: Given[]): Promise<{ keychain: KeychainState; applied: boolean } | "asleep" | "update" | null> {
+    while (this.sleeping || this.starting) await (this.sleeping ?? this.starting)!.catch(() => undefined);
+    const m = await this.record();
+    if (!m) return null;
+    if ((await this.storage.get<boolean>("closed")) === false) return "update";
+    const had = await this.keychainStore();
+    let pub = had?.pub;
+    if (!pub) {
+      if (!this.box?.running) return "asleep";
+      const pair = await newKeyPair();
+      const code = await (await this.box.exec(WRITE_KEY, { env: pair.vars, stdout: "ignore", stderr: "ignore" })).exitCode;
+      if (code !== 0) throw new Error(`the keychain's key could not be written (exited ${code})`);
+      pub = pair.pub;
+    }
+    const { secrets, values } = keep(given, had?.secrets ?? []);
+    const kept: KeychainStore = { pub, secrets, sealed: await sealValues(pub, m.label, values), at: now() };
+    await this.storage.put("keychain", kept);
+    this.opened = this.box?.running ? { sealed: kept.sealed, values } : null;
+    return { keychain: (await this.keychain())!, applied: await this.apply(m, await this.stored()) };
+  }
+
+  /// Takes every secret back. A session that runs cannot use them any more.
+  async clearKeychain(): Promise<KeychainState | null> {
+    const m = await this.record();
+    if (!m) return null;
+    await this.lock();
+    if (this.box?.running) {
+      await (await this.box.exec(REMOVE_KEY, { stdout: "ignore", stderr: "ignore" })).exitCode.catch(() => undefined);
+      await this.apply(m, await this.stored());
+    }
+    return this.keychain();
+  }
+
+  private async lock(): Promise<void> {
+    this.opened = null;
+    await this.storage.delete("keychain");
+  }
+
+  /// The values that may go to `host`, by placeholder, or null while the
+  /// machine is locked. Read at each request, so one taken back stops at once.
+  async keychainValues(host: string): Promise<Record<string, string> | null> {
+    const m = await this.record();
+    const kept = await this.keychainStore();
+    if (!m || !kept) return null;
+    if (this.opened?.sealed !== kept.sealed) {
+      const box = this.box;
+      if (!box?.running) return null;
+      const out = await (await box.exec(READ_KEY, { stderr: "ignore" })).output();
+      if (out.exitCode !== 0) throw new Error(`the keychain's key could not be read (exited ${out.exitCode})`);
+      const values = await openValues(new TextDecoder().decode(out.stdout), m.label, kept.sealed);
+      if (!values) {
+        // The disk is one from before the unlock: a sleep whose snapshot failed.
+        log.info("cloud machine: its disk does not have the keychain's key", { label: m.label });
+        await this.lock();
+        return null;
+      }
+      this.opened = { sealed: kept.sealed, values };
+    }
+    const { values } = this.opened;
+    return Object.fromEntries(usableAt(kept, host).map((s) => [s.placeholder, values[s.placeholder]!]));
+  }
+
   /// Writes the credentials into a running container. The sessions that run
   /// keep the ones they started with; the next one has these.
   private async apply(m: MachineRecord, stored: Stored): Promise<boolean> {
     const box = this.box;
     if (!box?.running) return true;
     try {
-      const vars = await modelVars(this.env, m.label, stored, (await this.storage.get<boolean>("closed")) === true);
+      const closed = (await this.storage.get<boolean>("closed")) === true;
+      const vars = await modelVars(this.env, m.label, stored, closed, closed ? keychainVars(await this.keychainStore()) : {});
       const code = await (await box.exec([MODEL_ENV], { env: vars, stdout: "ignore", stderr: "ignore" })).exitCode;
       if (code === 0) return true;
       log.error("cloud machine: model-env exited", { label: m.label, code });
@@ -1443,6 +1553,7 @@ export class MachineLife {
     await endCloudSession(this.env, m.label);
     this.tokens.clear();
     this.recentRepo = null;
+    this.opened = null;
     await this.storage.delete(["turns", "first_start"]);
     if (!box?.running) {
       await this.storage.delete("metered_at");
@@ -1661,6 +1772,22 @@ export class CloudMachine extends DurableObject<Env> {
 
   modelKey(provider: Outside): Promise<string | null> {
     return this.life.modelKey(provider);
+  }
+
+  keychain(): Promise<KeychainState | null> {
+    return this.life.keychain();
+  }
+
+  unlock(given: Given[]): Promise<{ keychain: KeychainState; applied: boolean } | "asleep" | "update" | null> {
+    return this.life.unlock(given);
+  }
+
+  clearKeychain(): Promise<KeychainState | null> {
+    return this.life.clearKeychain();
+  }
+
+  keychainValues(host: string): Promise<Record<string, string> | null> {
+    return this.life.keychainValues(host);
   }
 
   setModel(provider: Provider, model: Model): Promise<{ model: ModelState[]; applied: boolean } | null> {
