@@ -462,9 +462,9 @@ the account host. Do these once, in this order:
    node scripts/deploy.ts --env production
    ```
 
-   Do not leave this to the release: its Cloud job runs after everything else is built
-   and published, and the relay would be down for all that time. When you publish the
-   release, that job deploys the same commit again.
+   Do not leave this to the release: its Cloud job runs after everything else is built,
+   and the relay would be down for all that time. The release then deploys the same
+   commit again.
 
 9. Delete the old KV keys, which nothing reads once `arakun-cloud` answers: `blocked`,
    and every `labels/*` card:
@@ -488,10 +488,19 @@ still has Wrangler's config) while `arakun-relay` still holds the route.
 
 ## Deploying
 
-A published release deploys the production Worker by itself:
-`.github/workflows/cloud-deploy.yml` applies the D1 migrations and runs
-`node scripts/deploy.ts --env production --release <tag>` from the release's tag, so
-a change on `main` waits for the next version. The script, not `cf deploy` on
+A release deploys the production Worker by itself, from its tag, so a change on `main`
+waits for the next version. `.github/workflows/cloud-deploy.yml` applies the D1
+migrations and runs `node scripts/deploy.ts --env production --release <version>`,
+twice in a release:
+
+1. Before the release is published, so nobody has an app that is newer than the cloud.
+   The machines download `arakun-server` from a published release, so `<version>` is
+   still the latest one. If this deploy fails, the release is not published.
+2. After it is published, with the new version, which moves the machines to it.
+
+Neither waits for an approval: tagging and publishing the release do. If a release is
+tagged but never published, the cloud runs its code until the next deploy; to go back,
+run the workflow on the latest release's tag. The script, not `cf deploy` on
 its own, deploys the Worker, by hand too: it keeps the cloud machines' image as it is
 unless `machine/` changed, and names the release the machines update to (see Cloud
 machines, "The image and what runs on the disk"). A plain `cf deploy --mode prod`
@@ -1685,9 +1694,16 @@ copies began has none. So:
      done
    ```
 
-4. Deploy it on the day. The release's deploy stops at a new image, so run the
-   workflow by hand on the release's tag with "new machine image" ticked, or
-   `node scripts/deploy.ts --env production --release <tag> --new-image`.
+4. Deploy it on the day, before the next release: a release's deploy stops at a new
+   image, and the release is then not published. Run the workflow by hand on `main`
+   with "new machine image" ticked:
+
+   ```sh
+   gh workflow run cloud-deploy.yml --ref main -f new_machine_image=true
+   ```
+
+   The release then finds the image in the registry. If a release already stopped
+   there, run this and re-run its failed jobs.
 
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write), Metadata (read), Pull requests (read and write), Issues (read and
@@ -1805,8 +1821,8 @@ once a day and after each production deploy (`cloud-deploy.yml` starts it). A fa
 check rolls nothing back. A notice Pushover did not take is sent again by the next run.
 
 It needs the GitHub environment `cloud-watch`, made once by a person: deployment
-branches `main` only, no reviewer (the `production` one waits for a reviewer, and
-these runs must not), and three secrets:
+branches `main` only, no reviewer (these runs must not wait for one), and three
+secrets:
 
 - `PUSHOVER_TOKEN` and `PUSHOVER_USER`: the same application token and group key as
   the Worker's (see "Alerts"). Without them the result is only in the run's log.

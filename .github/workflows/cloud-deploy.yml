@@ -5,14 +5,17 @@ name: Cloud deploy
 # Worker (cloud/admin/: the operator panel at admin.arakun.dev) and the
 # artifacts Worker (cloud/artifacts/: shared artifacts at artifacts.arakun.dev)
 # to arakun.dev.
-# It ships with the app's versions: release.yml calls this workflow after it
-# publishes a release, so the Worker that runs is the one from the latest
-# release, and a change merged on main waits for the next version, unless
+# It ships with the app's versions: release.yml calls this workflow for each
+# release, so a change merged on main waits for the next version, unless
 # someone deploys main by hand.
 #
 # Four ways in:
 #
-# - A release: release.yml calls this after its publish job, on the v* tag.
+# - A release: release.yml calls this twice, on the v* tag. First before its
+#   publish job, so no app is out before the cloud it talks to. The cloud
+#   machines download arakun-server from the published release, so this deploy
+#   keeps them on the latest one. Then after the publish job, which moves the
+#   machines to the new release.
 #   Pre-releases (a `-` in the tag) don't deploy: most installs still run the
 #   last release.
 # - A redeploy of the latest release (to undo a hotfix): run this workflow by
@@ -53,14 +56,16 @@ name: Cloud deploy
 # with "new machine image", after the owners' notice.
 #
 # Whatever the way in, only the latest published release, a hotfix branch made
-# from it, or main (which contains it) deploys. So re-running an old release's
-# run can't put an old Worker back.
+# from it, or a commit that contains it (main, or the tag of a release about to
+# publish) deploys. So re-running an old release's run can't put an old Worker
+# back.
 #
 # The `production` environment holds CLOUDFLARE_API_TOKEN, a token for the
 # Arakun account that can edit Workers scripts and routes, read KV and edit D1 (it needs D1 edit
-# permission because the deploy applies the migrations); it can
-# also require a reviewer before a deploy. Its deployment rules must let v*
-# tags, cloud-hotfix/* branches and main through. The settings live in the
+# permission because the deploy applies the migrations). It has no required
+# reviewer: a release was approved when it was tagged, and the publish job
+# waits for this deploy. Its deployment rules must let v*
+# tags, cloud-hotfix/* branches and main through, and nothing else. The settings live in the
 # prod mode of each Worker's cloudflare.config.ts. The deploy's message names the tag, the hotfix
 # branch and its commit, or main's commit. The admin Worker deploys with the
 # rest. Its Cloudflare Access values for arakun.dev are committed, and a person
@@ -149,6 +154,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           REF: ${{ github.ref }}
+          # The caller's event: `push` in a release run, never in a manual one.
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
         run: |
           # GitHub's latest release: published, not a draft or pre-release.
           latest=$(gh release view --json tagName --jq .tagName)
@@ -169,6 +177,26 @@ jobs:
               exit 1
             }
             message="main $(git rev-parse --short HEAD) (after $latest)"
+            echo "tag=$latest" >> "$GITHUB_OUTPUT"
+            echo "message=$message" >> "$GITHUB_OUTPUT"
+            echo "::notice::deploying: $message"
+            exit 0
+          fi
+
+          # A release run, before its publish job. The machines stay on the latest
+          # release: this one has no arakun-server to download yet.
+          if [ "$kind" = release ] && [ "$EVENT" = push ] && [ "$tag" != "$latest" ]; then
+            git merge-base --is-ancestor "$latest" HEAD || {
+              echo "::error::$tag does not contain the latest release $latest; deploying it would drop that release's changes"
+              exit 1
+            }
+            # release.yml's tag job moves a tag that is not published yet.
+            now=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+            if [ "$now" != "$SHA" ]; then
+              echo "::error::$tag moved to $now while this run built $SHA; the run on the new commit deploys it"
+              exit 1
+            fi
+            message="release $tag (machines on $latest)"
             echo "tag=$latest" >> "$GITHUB_OUTPUT"
             echo "message=$message" >> "$GITHUB_OUTPUT"
             echo "::notice::deploying: $message"
@@ -265,7 +293,8 @@ jobs:
 
       # cf from package-lock.json, so the version is the one tested. The
       # machines update to the release the ref belongs to, and the adapters its
-      # launch.rs pins (main's latest release, not main's own).
+      # launch.rs pins (for main or a release not published yet, the latest
+      # release, not their own).
       - name: Deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
