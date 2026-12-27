@@ -1604,6 +1604,10 @@ mod tests {
         assert_eq!(first["type"], "answer");
         let ack: Value = serde_json::from_str(&wire::ack(wire::seq(&first).unwrap())).unwrap();
         seal(&mut ws, &mut session, ack);
+        // The client has read the ack once it tells of what came after it. A
+        // reset on Windows throws away what was not read yet.
+        seal(&mut ws, &mut session, json!({ "type": "inbox" }));
+        assert!(matches!(next(&mut rx), Event::Message(m) if m["type"] == "inbox"));
         client.send(&lost);
         let second = sealed(&mut ws, &mut session);
         assert_eq!(second["type"], "send");
