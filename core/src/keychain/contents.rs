@@ -156,6 +156,26 @@ pub enum Change {
     },
 }
 
+/// The hosts in a line a person typed.
+pub fn hosts_typed(text: &str) -> Vec<String> {
+    text.split([',', ' ', '\t', '\n'])
+        .filter(|h| !h.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// A variable for a secret called `name`: `GITHUB_TOKEN` for "GitHub token".
+/// Empty when the name gives none.
+pub fn variable_for(name: &str) -> String {
+    let words = name.split(|c: char| !c.is_ascii_alphanumeric());
+    let words: Vec<_> = words.filter(|w| !w.is_empty()).collect();
+    let variable = words.join("_").to_ascii_uppercase();
+    match check_variable(&variable) {
+        Ok(()) => variable,
+        Err(_) => String::new(),
+    }
+}
+
 /// Why a secret cannot be saved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -490,6 +510,15 @@ pub(super) mod tests {
 
     fn save(c: &mut Contents, d: Draft) -> Result<bool, Refused> {
         c.apply(&Change::Save(d), 10)
+    }
+
+    #[test]
+    fn a_name_gives_a_variable_when_it_can() {
+        assert_eq!(variable_for("GitHub token"), "GITHUB_TOKEN");
+        assert_eq!(variable_for(" npm: publish-token "), "NPM_PUBLISH_TOKEN");
+        for none in ["", "1Password", "PATH", "git token", "пароль"] {
+            assert_eq!(variable_for(none), "", "{none}");
+        }
     }
 
     #[test]

@@ -39,6 +39,7 @@ use super::thread::{
 use super::{AgentKind, launch};
 use crate::highlight::LineSpans;
 use crate::input::{InputEvent, TextInput};
+use crate::keychain::{self, Known};
 use crate::mascot::{Mascot, Mood};
 use crate::t;
 use crate::theme::{self, FontSans as _};
@@ -335,7 +336,26 @@ struct SecretState {
     reading: bool,
     /// What the last Check found, when it worked.
     note: Option<SharedString>,
+    /// Set once the keychain said it can take the secret.
+    keychain: Option<KeychainForm>,
     _subs: Vec<Subscription>,
+}
+
+impl SecretState {
+    fn to_keychain(&self) -> Option<&KeychainForm> {
+        self.keychain.as_ref().filter(|k| k.on)
+    }
+}
+
+/// "Save to keychain" on the secret card. The name is the card's.
+struct KeychainForm {
+    on: bool,
+    /// The secret's id, the same when a save is tried again.
+    id: String,
+    variable: Entity<TextInput>,
+    hosts: Entity<TextInput>,
+    /// What the fields were last filled in for.
+    filled: Option<&'static Known>,
 }
 
 /// The key a registry agent's sign-in takes, typed in the session footer.
@@ -1649,10 +1669,8 @@ impl ThreadView {
                 .iter()
                 .chain([&name])
                 .map(|input| {
-                    cx.subscribe_in(input, window, |this, _, ev: &InputEvent, _, cx| match ev {
-                        InputEvent::Submit => this.save_secret(cx),
-                        InputEvent::Changed => cx.notify(),
-                        _ => {}
+                    cx.subscribe_in(input, window, |this, _, ev, _, cx| {
+                        this.secret_typed(ev, cx)
                     })
                 })
                 .collect();
@@ -1666,25 +1684,191 @@ impl ThreadView {
                 manager: false,
                 reading: false,
                 note: None,
+                keychain: None,
                 _subs: subs,
             });
+            self.ask_keychain(id, window, cx);
         }
         self.remeasure_last();
         cx.notify();
     }
 
+    fn secret_typed(&mut self, ev: &InputEvent, cx: &mut Context<Self>) {
+        match ev {
+            InputEvent::Submit => self.save_secret(cx),
+            InputEvent::Changed => {
+                self.fill_known_secret(cx);
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// Offers "Save to keychain" on the card `id` once the keychain said it
+    /// can take a secret from there.
+    fn ask_keychain(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let t = self.thread.read(cx);
+        let Some(label) = t.keychain_place().map(|l| l.map(str::to_string)) else {
+            return;
+        };
+        let name = t.pending_secret().map(|r| r.label.clone());
+        let variable = keychain::variable_for(&name.unwrap_or_default());
+        cx.spawn_in(window, async move |this, cx| {
+            let takes = cx
+                .background_spawn(async move { keychain::agents::takes(label.as_deref()) })
+                .await;
+            if !takes {
+                return;
+            }
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(state) = this.secret.as_mut().filter(|s| s.id == id) else {
+                    return;
+                };
+                let field = |text: String, cx: &mut Context<Self>| {
+                    cx.new(|cx| {
+                        let mut input = TextInput::new("", cx);
+                        input.set_text(text, cx);
+                        input
+                    })
+                };
+                let (variable, hosts) = (field(variable, cx), field(String::new(), cx));
+                hosts.update(cx, |i, cx| i.set_placeholder("api.example.com", cx));
+                for input in [&variable, &hosts] {
+                    state
+                        ._subs
+                        .push(cx.subscribe_in(input, window, |this, _, ev, _, cx| {
+                            this.secret_typed(ev, cx)
+                        }));
+                }
+                state.keychain = Some(KeychainForm {
+                    on: false,
+                    id: keychain::new_id(),
+                    variable,
+                    hosts,
+                    filled: None,
+                });
+                // The value may be typed by now.
+                this.fill_known_secret(cx);
+                this.remeasure_last();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Fills in the hosts and the variable for a key that is known by how it
+    /// starts. What the person typed stays.
+    fn fill_known_secret(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.secret.as_mut() else {
+            return;
+        };
+        let Some(value) = state.inputs.first().map(|i| i.read(cx).text().to_string()) else {
+            return;
+        };
+        let (Some(form), Some(known)) = (&mut state.keychain, keychain::known(&value)) else {
+            return;
+        };
+        if form.filled == Some(known) {
+            return;
+        }
+        let before = form.filled.replace(known);
+        let named = keychain::variable_for(state.name.read(cx).text());
+        let fill =
+            |field: &Entity<TextInput>, old: &[String], new: String, cx: &mut Context<Self>| {
+                let text = field.read(cx).text().to_string();
+                if text.is_empty() || old.contains(&text) {
+                    field.update(cx, |f, cx| f.set_text(new, cx));
+                }
+            };
+        let hosts = |k: &Known| k.hosts.join(", ");
+        let old: Vec<String> = before.into_iter().map(hosts).collect();
+        fill(&form.hosts, &old, hosts(known), cx);
+        let mut old = vec![named];
+        old.extend(before.map(|k| k.variable.to_string()));
+        fill(&form.variable, &old, known.variable.into(), cx);
+    }
+
     fn secret_ready(&self, cx: &App) -> bool {
+        let filled = |i: &Entity<TextInput>| !i.read(cx).text().trim().is_empty();
         self.secret.as_ref().is_some_and(|s| {
             !s.reading
                 && s.inputs.iter().all(|i| !i.read(cx).text().is_empty())
-                && (!s.keep || !s.name.read(cx).text().trim().is_empty())
+                && (!s.keep || filled(&s.name))
+                && s.to_keychain()
+                    .is_none_or(|k| filled(&s.name) && filled(&k.variable) && filled(&k.hosts))
         })
+    }
+
+    /// Turns "Save to keychain" on or off. The keychain already reaches this
+    /// project, so it is one or the other.
+    fn toggle_secret_to_keychain(&mut self, cx: &mut Context<Self>) {
+        if let Some(state) = self.secret.as_mut().filter(|s| !s.reading)
+            && let Some(form) = &mut state.keychain
+        {
+            form.on = !form.on;
+            state.keep &= !form.on;
+            state.error = None;
+        }
+        self.remeasure_last();
+        cx.notify();
+    }
+
+    /// Saves the card's secret to the keychain, then answers the agent: with
+    /// the value here, and with its placeholder in a cloud environment.
+    fn save_to_keychain(&mut self, cx: &mut Context<Self>) {
+        let label = self.thread.read(cx).keychain_place();
+        let label = label.flatten().map(str::to_string);
+        let Some(state) = self.secret.as_mut() else {
+            return;
+        };
+        let (Some(form), [value]) = (state.to_keychain(), state.inputs.as_slice()) else {
+            return;
+        };
+        let text = |i: &Entity<TextInput>| i.read(cx).text().to_string();
+        let draft = keychain::Draft {
+            id: form.id.clone(),
+            name: text(&state.name),
+            variable: text(&form.variable),
+            hosts: keychain::hosts_typed(&text(&form.hosts)),
+            value: Some(text(value).into()),
+            cloud: keychain::Cloud::Every,
+            computers: true,
+            was: None,
+        };
+        let id = state.id;
+        state.reading = true;
+        state.error = None;
+        cx.spawn(async move |this, cx| {
+            let saved = cx
+                .background_spawn(async move { keychain::agents::save(draft, label.as_deref()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.thread
+                    .update(cx, |_, cx| cx.emit(ThreadEvent::KeychainSaved));
+                let Some(state) = this.secret.as_mut().filter(|s| s.id == id) else {
+                    return;
+                };
+                state.reading = false;
+                match saved {
+                    Ok(v) => this.finish_secret(id, vec![v.expose().to_string()], None, cx),
+                    Err(e) => state.error = Some(e.to_string().into()),
+                }
+                this.remeasure_last();
+                cx.notify();
+            });
+        })
+        .detach();
+        self.remeasure_last();
+        cx.notify();
     }
 
     /// Turns "Save for this project" on or off.
     fn toggle_keep_secret(&mut self, cx: &mut Context<Self>) {
         if let Some(state) = self.secret.as_mut() {
             state.keep = !state.keep;
+            if let Some(form) = state.keychain.as_mut().filter(|_| state.keep) {
+                form.on = false;
+            }
             state.error = None;
         }
         self.remeasure_last();
@@ -1703,6 +1887,10 @@ impl ThreadView {
             return;
         };
         state.manager = manager;
+        // A reference stays with its project.
+        if let Some(form) = &mut state.keychain {
+            form.on = false;
+        }
         state.error = None;
         state.note = None;
         for (input, shown) in state.inputs.iter().zip(state.revealed.iter_mut()) {
@@ -1818,6 +2006,14 @@ impl ThreadView {
     /// read from the password manager first.
     fn save_secret(&mut self, cx: &mut Context<Self>) {
         if !self.secret_ready(cx) {
+            return;
+        }
+        if self
+            .secret
+            .as_ref()
+            .is_some_and(|s| s.to_keychain().is_some())
+        {
+            self.save_to_keychain(cx);
             return;
         }
         match self.secret_references(cx) {

@@ -1016,20 +1016,14 @@ fn secret_command(req: &Request, done: oneshot::Sender<Reply>, cx: &mut gpui::As
     // Off the UI thread: a saved secret kept in a password manager is read
     // here, and unlocking it can take a while.
     let asked = cx.background_executor().spawn(async move {
-        serde_json::from_str(&args)
+        let args = serde_json::from_str(&args)
             // l10n: CLI reply to `arakun <command>`, printed in a terminal.
-            .map_err(|e| format!("bad arguments: {e}"))
-            .and_then(|args| secret::call(&token, &args))
+            .map_err(|e| format!("bad arguments: {e}"))?;
+        secret::call(&token, &args)?.wait().await
     });
     cx.spawn(async move |_| {
         let reply = match asked.await {
-            Ok(secret::Answer::Now(v)) => Reply::ok(v.to_string()),
-            Ok(secret::Answer::Later(outcome)) => {
-                let outcome = outcome
-                    .await
-                    .unwrap_or(secret::Outcome::Cancelled(secret::Why::Closed));
-                Reply::ok(outcome.to_json().to_string())
-            }
+            Ok(v) => Reply::ok(v.to_string()),
             Err(e) => Reply::err(e),
         };
         let _ = done.send(reply);

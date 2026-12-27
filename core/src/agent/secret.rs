@@ -20,7 +20,11 @@
 //!
 //! A secret the user saved for the project (`super::saved_secret`) lasts:
 //! `list_saved_secrets` names them, and `use_saved_secret` makes a fresh
-//! handle, or a file, from one.
+//! handle, or a file, from one. Both also find the secrets of the person's
+//! keychain that are for their computers (`crate::keychain::agents`). A
+//! keychain reaches every project, so the first use in one asks
+//! ([`AskedKeychain`]). In a cloud environment the secrets are set already, as
+//! placeholders, and `ARAKUN_KEYCHAIN` lists them ([`StandIn`]).
 //!
 //! Under `arakun server` the call goes to the server's local socket instead
 //! ([`serve_from`]), and the card goes to the devices that watch the session
@@ -32,10 +36,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
+use futures::FutureExt as _;
 use futures::channel::{mpsc, oneshot};
+use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
 use super::AgentKind;
+use crate::keychain::agents as keychain;
 use crate::secret::Secret;
 use crate::t;
 
@@ -79,6 +86,18 @@ pub enum Deliver {
     Handle,
     /// The path of a private file, for a command that must read the value.
     File,
+}
+
+impl Deliver {
+    fn parse(v: &Value) -> Result<Self, String> {
+        match v {
+            Value::Null => Ok(Deliver::Handle),
+            v if v == "handle" => Ok(Deliver::Handle),
+            v if v == "file" => Ok(Deliver::File),
+            // l10n: goes to the agent
+            _ => Err("`deliver` is \"handle\" or \"file\"".into()),
+        }
+    }
 }
 
 /// One masked input on the card.
@@ -179,13 +198,7 @@ impl SecretRequest {
             v => Duration::from_secs(v.as_u64().ok_or("`timeout_secs` must be a number")?)
                 .clamp(MIN_TIMEOUT, MAX_TIMEOUT),
         };
-        let deliver = match &args["deliver"] {
-            Value::Null => Deliver::Handle,
-            v if v == "handle" => Deliver::Handle,
-            v if v == "file" => Deliver::File,
-            // l10n: goes to the agent
-            _ => return Err("`deliver` is \"handle\" or \"file\"".into()),
-        };
+        let deliver = Deliver::parse(&args["deliver"])?;
         Ok(Self {
             id: 0,
             label,
@@ -407,14 +420,36 @@ pub struct Asked {
     pub reply: oneshot::Sender<Outcome>,
 }
 
+/// The first use of the keychain in a project, by the agent that wants `name`.
+pub struct AskedKeychain {
+    pub name: String,
+    pub reply: oneshot::Sender<Allowed>,
+}
+
+/// Whether the user let the project use their keychain, or why nobody said.
+pub type Allowed = Result<bool, Why>;
+
+/// What a chat has to ask the person for its agent.
+pub enum ForPerson {
+    Secret(Asked),
+    Keychain(AskedKeychain),
+}
+
 /// Where a chat's requests go, and the project its handles belong to.
 struct Address {
-    tx: mpsc::UnboundedSender<Asked>,
+    tx: mpsc::UnboundedSender<ForPerson>,
     cwd: PathBuf,
+    /// What the person said about the keychain while this agent runs.
+    keychain: Option<bool>,
 }
 
 static ROUTES: Mutex<Option<HashMap<String, Address>>> = Mutex::new(None);
 static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// A number for a card, one time in this process.
+pub fn next_id() -> u64 {
+    NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
 
 /// A chat's address for requests. Dropping it closes the address, so a call
 /// that comes later fails instead of waiting for nobody.
@@ -425,7 +460,7 @@ pub struct Route {
 impl Route {
     /// A new address for a chat in the project at `cwd`, and where its
     /// requests arrive. `None` when the OS has no random bytes for the token.
-    pub fn open(cwd: &Path) -> Option<(Self, mpsc::UnboundedReceiver<Asked>)> {
+    pub fn open(cwd: &Path) -> Option<(Self, mpsc::UnboundedReceiver<ForPerson>)> {
         start_sweeper();
         let token = random_hex(16)?;
         let (tx, rx) = mpsc::unbounded();
@@ -438,6 +473,7 @@ impl Route {
                 Address {
                     tx,
                     cwd: cwd.to_path_buf(),
+                    keychain: None,
                 },
             );
         Some((Self { token }, rx))
@@ -473,7 +509,7 @@ fn project_of(token: &str) -> Result<PathBuf, String> {
 /// the outcome; the error is for the agent.
 pub fn ask(token: &str, args: &Value) -> Result<oneshot::Receiver<Outcome>, String> {
     let mut request = SecretRequest::parse(args)?;
-    request.id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    request.id = next_id();
     let routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
     let tx = &routes
         .as_ref()
@@ -481,7 +517,7 @@ pub fn ask(token: &str, args: &Value) -> Result<oneshot::Receiver<Outcome>, Stri
         .ok_or(NOT_OPEN)?
         .tx;
     let (reply, rx) = oneshot::channel();
-    tx.unbounded_send(Asked { request, reply })
+    tx.unbounded_send(ForPerson::Secret(Asked { request, reply }))
         .map_err(|_| NOT_OPEN.to_string())?;
     Ok(rx)
 }
@@ -490,8 +526,17 @@ pub fn ask(token: &str, args: &Value) -> Result<oneshot::Receiver<Outcome>, Stri
 pub enum Answer {
     /// Known at once.
     Now(Value),
-    /// A card's outcome, once the user answered it.
-    Later(oneshot::Receiver<Outcome>),
+    /// Once the user answered a card.
+    Later(BoxFuture<'static, Result<Value, String>>),
+}
+
+impl Answer {
+    pub async fn wait(self) -> Result<Value, String> {
+        match self {
+            Answer::Now(v) => Ok(v),
+            Answer::Later(v) => v.await,
+        }
+    }
 }
 
 /// One call from Arakun's MCP server for the chat `token` names, as the
@@ -499,11 +544,20 @@ pub enum Answer {
 /// `{"tool": "redeem" | "file" | "saved" | "use_saved", "arguments": …}`. The error is for the agent.
 pub fn call(token: &str, args: &Value) -> Result<Answer, String> {
     match args.get("tool").and_then(Value::as_str) {
-        None => ask(token, args).map(Answer::Later),
+        None => {
+            let outcome = ask(token, args)?;
+            Ok(Answer::Later(
+                async move {
+                    let outcome = outcome.await.unwrap_or(Outcome::Cancelled(Why::Closed));
+                    Ok(outcome.to_json())
+                }
+                .boxed(),
+            ))
+        }
         Some("redeem") => redeem(token, &args["arguments"]).map(Answer::Now),
         Some("file") => pasted_to_file(token, &args["arguments"]).map(Answer::Now),
         Some("saved") => saved_list(token).map(Answer::Now),
-        Some("use_saved") => use_saved(token, &args["arguments"]).map(Answer::Now),
+        Some("use_saved") => use_saved(token, &args["arguments"]),
         // l10n: goes to the agent
         Some(other) => Err(format!("Arakun does not know the call `{other}`")),
     }
@@ -551,44 +605,141 @@ fn pasted_to_file(token: &str, args: &Value) -> Result<Value, String> {
     Ok(json!({"path": path}))
 }
 
-/// `list_saved_secrets`: the names of the project's saved secrets, and the
-/// variable each is set in for its agents. Never a value.
+/// `list_saved_secrets`: the names of the project's saved secrets and of the
+/// keychain's, and the variable each is set in or is for. Never a value.
 fn saved_list(token: &str) -> Result<Value, String> {
     let cwd = project_of(token)?;
-    let list: Vec<Value> = super::sandbox::saved(&cwd)
+    let saved = super::sandbox::saved(&cwd);
+    let list: Vec<Value> = saved
         .iter()
         .map(|s| json!({"name": s.name, "env": s.env}))
         .collect();
-    Ok(json!({"secrets": list}))
+    let mut out = json!({"secrets": list});
+    // Declined: it is not brought up again.
+    if keychain_answer(token, &cwd) == Some(false) {
+        return Ok(out);
+    }
+    match keychain::for_computers() {
+        Ok(theirs) => {
+            let theirs: Vec<Value> = theirs
+                .iter()
+                .filter(|s| super::saved_secret::find(&saved, &s.name).is_none())
+                .map(|s| json!({"name": s.name, "variable": s.variable}))
+                .collect();
+            if !theirs.is_empty() {
+                out["keychain"] = theirs.into();
+            }
+        }
+        Err(e) => out["keychain_error"] = e.to_string().into(),
+    }
+    Ok(out)
 }
+
+/// What the person said about the keychain, for the project or while the
+/// agent of `token` runs. `None` when they were not asked.
+fn keychain_answer(token: &str, cwd: &Path) -> Option<bool> {
+    if super::sandbox::keychain_allowed(cwd) {
+        return Some(true);
+    }
+    let routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+    routes.as_ref()?.get(token)?.keychain
+}
+
+/// Forgets every yes the running agents were given, for when a project's
+/// switch goes off. One whose project still says yes isn't asked again.
+pub fn keychain_off() {
+    let mut routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+    for a in routes.iter_mut().flat_map(|r| r.values_mut()) {
+        a.keychain = a.keychain.filter(|yes| !yes);
+    }
+}
+
+// l10n: goes to the agent
+const KEYCHAIN_DECLINED: &str = "The user did not let this project use their keychain. Do not ask again; go on without the secret, or ask for one with `request_secret`.";
 
 /// `use_saved_secret`: a fresh one-use handle for a saved secret, or with
 /// `deliver: "file"` the path of a private file that holds it.
-fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
+fn use_saved(token: &str, args: &Value) -> Result<Answer, String> {
     let cwd = project_of(token)?;
     let name = args["name"]
         .as_str()
-        .filter(|n| !n.trim().is_empty())
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
         // l10n: goes to the agent
         .ok_or("`name` is required: the saved secret's name")?;
+    let deliver = Deliver::parse(&args["deliver"])?;
     let list = super::sandbox::saved(&cwd);
-    let saved = super::saved_secret::find(&list, name).ok_or_else(|| {
+    if let Some(saved) = super::saved_secret::find(&list, name) {
+        let value = super::saved_secret::value(saved)?;
+        return hand_over(token, &cwd, &saved.name, &value, deliver).map(Answer::Now);
+    }
+    let answer = keychain_answer(token, &cwd);
+    if answer == Some(false) {
+        return Err(KEYCHAIN_DECLINED.into());
+    }
+    let entry = keychain::for_computers()
         // l10n: goes to the agent
-        format!("this project has no saved secret named \"{name}\"; call `{LIST_TOOL}` for the names, or ask with `{TOOL}`")
-    })?;
-    let value = super::saved_secret::value(saved)?;
-    match &args["deliver"] {
-        Value::Null => {}
-        v if v == "handle" => {}
-        v if v == "file" => {
-            let path = write_file(&saved.name.replace(' ', "-"), value.expose())?;
-            return Ok(json!({"name": saved.name, "path": path}));
+        .map_err(|e| format!("the project has no saved secret named \"{name}\", and the keychain could not be read: {e}"))?
+        .into_iter()
+        .find(|s| s.name.eq_ignore_ascii_case(name) || s.variable == name)
+        .ok_or_else(|| {
+            // l10n: goes to the agent
+            format!("there is no saved secret named \"{name}\"; call `{LIST_TOOL}` for the names, or ask with `{TOOL}`")
+        })?;
+    if answer == Some(true) {
+        return hand_over(token, &cwd, &entry.name, &entry.value, deliver).map(Answer::Now);
+    }
+    let (reply, allowed) = oneshot::channel();
+    let ask = ForPerson::Keychain(AskedKeychain {
+        name: entry.name.clone(),
+        reply,
+    });
+    if let Some(a) = ROUTES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .and_then(|r| r.get(token))
+    {
+        a.tx.unbounded_send(ask).map_err(|_| NOT_OPEN.to_string())?;
+    }
+    let token = token.to_string();
+    Ok(Answer::Later(
+        async move {
+            let yes = match allowed.await.unwrap_or(Err(Why::Closed)) {
+                Ok(yes) => yes,
+                Err(why) => return Err(Outcome::Cancelled(why).text()),
+            };
+            if let Some(a) = ROUTES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_mut()
+                .and_then(|r| r.get_mut(&token))
+            {
+                a.keychain = Some(yes);
+            }
+            if !yes {
+                return Err(KEYCHAIN_DECLINED.into());
+            }
+            hand_over(&token, &cwd, &entry.name, &entry.value, deliver)
         }
-        // l10n: goes to the agent
-        _ => return Err("`deliver` is \"handle\" or \"file\"".into()),
+        .boxed(),
+    ))
+}
+
+/// What an agent gets for a secret it may use, never the value itself.
+fn hand_over(
+    token: &str,
+    cwd: &Path,
+    name: &str,
+    value: &Secret,
+    deliver: Deliver,
+) -> Result<Value, String> {
+    if deliver == Deliver::File {
+        let path = write_file(&name.replace(' ', "-"), value.expose())?;
+        return Ok(json!({"name": name, "path": path}));
     }
     let handles = keep(
-        &cwd,
+        cwd,
         token,
         0,
         vec![("value".into(), value.expose().to_string())],
@@ -599,7 +750,41 @@ fn use_saved(token: &str, args: &Value) -> Result<Value, String> {
         .map(|(_, h)| h)
         // l10n: goes to the agent
         .ok_or("Arakun made no handle")?;
-    Ok(json!({"name": saved.name, "handle": handle}))
+    Ok(json!({"name": name, "handle": handle}))
+}
+
+/// A secret of the keychain in a cloud environment. The agent has a
+/// placeholder for it in a variable, and the value goes in only on the way to
+/// the secret's hosts.
+#[derive(Clone, Debug, PartialEq, serde::Deserialize)]
+struct StandIn {
+    name: String,
+    variable: String,
+    #[serde(default)]
+    hosts: Vec<String>,
+}
+
+impl StandIn {
+    const LIST: &str = "ARAKUN_KEYCHAIN";
+
+    /// Those the agent that started this process has.
+    fn all() -> Vec<StandIn> {
+        std::env::var(Self::LIST).map_or_else(|_| Vec::new(), |list| Self::parse(&list))
+    }
+
+    fn parse(list: &str) -> Vec<StandIn> {
+        serde_json::from_str(list).unwrap_or_default()
+    }
+
+    fn text(&self) -> String {
+        format!(
+            // l10n: goes to the agent
+            "{}: set as ${} already. It is a placeholder that works in the headers of HTTPS requests to {}, and nowhere else",
+            self.name,
+            self.variable,
+            self.hosts.join(", ")
+        )
+    }
 }
 
 /// Why Arakun does not type `text` into a page or a terminal: it holds a
@@ -720,7 +905,7 @@ pub fn offered_to(kind: AgentKind) -> bool {
 
 /// Told to the agents that have the tool.
 // l10n: a prompt to the agent
-pub const HINT: &str = "- Secrets: when only the user can give a login, token, PIN or password, call the `request_secret` tool (Arakun's MCP server); it shows the user a private card and gives you a handle, never the value. Use a handle only through `run_with_secrets`, never in a page or a terminal. When a command must read the value itself, ask with `deliver: \"file\"` for a private file. Before asking for one, call `list_saved_secrets`: the user may have saved it for the project, and `use_saved_secret` gives you a fresh handle for it. When the user pasted a secret in a message, move it to a file with `secret_to_file` and stop repeating it. Never ask for a secret in a message, and never put one in a task or prompt for another agent.\n";
+pub const HINT: &str = "- Secrets: when only the user can give a login, token, PIN or password, call the `request_secret` tool (Arakun's MCP server); it shows the user a private card and gives you a handle, never the value. Use a handle only through `run_with_secrets`, never in a page or a terminal. When a command must read the value itself, ask with `deliver: \"file\"` for a private file. Before asking for one, call `list_saved_secrets`: the user may have saved it for the project or have it in their keychain, and `use_saved_secret` gives you a fresh handle for it. When the user pasted a secret in a message, move it to a file with `secret_to_file` and stop repeating it. Never ask for a secret in a message, and never put one in a task or prompt for another agent.\n";
 
 // ---- the values ------------------------------------------------------------
 
@@ -1134,7 +1319,7 @@ fn tools() -> Value {
             // l10n: the MCP tool's schema, read by the agent
             "title": "Run a command with secrets",
             // l10n: the MCP tool's schema, read by the agent
-            "description": "Run one shell command in the project with `secret-ref:` handles redeemed into environment variables, such as {\"GITHUB_TOKEN\": \"secret-ref:…\"}. Each handle works once. The values are masked in the output that comes back.",
+            "description": "Run one shell command in the project with `secret-ref:` handles redeemed into environment variables, such as {\"GITHUB_TOKEN\": \"secret-ref:…\"}. Each handle works once. The values are masked in the output that comes back. In a cloud environment a value from the user's keychain is a placeholder that works in the headers of HTTPS requests to the secret's hosts.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1151,9 +1336,9 @@ fn tools() -> Value {
         {
             "name": LIST_TOOL,
             // l10n: the MCP tool's schema, read by the agent
-            "title": "List the project's saved secrets",
+            "title": "List the saved secrets",
             // l10n: the MCP tool's schema, read by the agent
-            "description": format!("List the secrets the user saved for this project, by name, and the environment variable each is set in for this project's agents, if any. Never the values. Get one with `{USE_TOOL}` instead of asking the user again."),
+            "description": format!("List the secrets the user saved for this project or keeps in their Arakun keychain, by name, and the environment variable each is set in or is for. Never the values. Get one with `{USE_TOOL}` instead of asking the user again."),
             "inputSchema": {"type": "object", "properties": {}}
         },
         {
@@ -1161,7 +1346,7 @@ fn tools() -> Value {
             // l10n: the MCP tool's schema, read by the agent
             "title": "Use a saved secret",
             // l10n: the MCP tool's schema, read by the agent
-            "description": format!("Get a fresh `secret-ref:` handle for a secret the user saved for this project, by the name `{LIST_TOOL}` gives. Redeem it with `{RUN_TOOL}`; it works once, within 24 hours. With `deliver` \"file\" you get the path of a private file instead, for a command that must read the value itself."),
+            "description": format!("Get a fresh `secret-ref:` handle for a secret the user saved for this project or keeps in their keychain, by the name `{LIST_TOOL}` gives. The first use of the keychain in a project waits until the user allows it. Redeem it with `{RUN_TOOL}`; it works once, within 24 hours. With `deliver` \"file\" you get the path of a private file instead, for a command that must read the value itself."),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1244,10 +1429,14 @@ where
 /// How long the MCP server waits for the answer to a forwarded call: a little
 /// longer than a card stays open, or a moment for the rest.
 pub fn call_wait(args: &Value) -> Result<Duration, String> {
-    if args.get("tool").is_some() {
-        return Ok(Duration::from_secs(60));
+    const SPARE: Duration = Duration::from_secs(60);
+    match args.get("tool").and_then(Value::as_str) {
+        None => {}
+        // The first use of the keychain waits for the person.
+        Some("use_saved") => return Ok(DEFAULT_TIMEOUT + SPARE),
+        Some(_) => return Ok(SPARE),
     }
-    Ok(SecretRequest::parse(args)?.timeout + Duration::from_secs(60))
+    Ok(SecretRequest::parse(args)?.timeout + SPARE)
 }
 
 /// Runs one of the tools: `forward` takes a call to the app or the server,
@@ -1257,6 +1446,15 @@ pub fn run_tool(
     forward: impl Fn(&Value) -> Result<Value, String>,
     tool: &str,
     args: &Value,
+) -> Result<(String, Value), String> {
+    run_tool_with(forward, tool, args, &StandIn::all())
+}
+
+fn run_tool_with(
+    forward: impl Fn(&Value) -> Result<Value, String>,
+    tool: &str,
+    args: &Value,
+    stand_ins: &[StandIn],
 ) -> Result<(String, Value), String> {
     match tool {
         TOOL => {
@@ -1281,34 +1479,63 @@ pub fn run_tool(
             let got = forward(&json!({"tool": "saved"}))?;
             // l10n: goes to the agent
             let list = got["secrets"].as_array().ok_or("Arakun gave no list")?;
-            let text = if list.is_empty() {
-                format!(
+            let saved = list.iter().filter_map(|s| {
+                let name = s["name"].as_str()?;
+                Some(match s["env"].as_str() {
+                    Some(var) => {
+                        // l10n: goes to the agent
+                        format!("- {name} (set as ${var} for this project's agents)")
+                    }
+                    None => format!("- {name}"),
+                })
+            });
+            let theirs = got["keychain"].as_array().into_iter().flatten();
+            let theirs = theirs.filter_map(|s| {
+                let (name, var) = (s["name"].as_str()?, s["variable"].as_str()?);
+                // l10n: goes to the agent
+                Some(format!("- {name} (for ${var}, not set)"))
+            });
+            let set = stand_ins.iter().map(|s| format!("- {}", s.text()));
+            let here = format!(
+                // l10n: goes to the agent
+                "Saved for this project, by name. Get a handle with the `{USE_TOOL}` tool, never the value:"
+            );
+            let keychain = format!(
+                // l10n: goes to the agent
+                "In the user's keychain. Get a handle with `{USE_TOOL}`; the first time in a project the user is asked:"
+            );
+            // l10n: goes to the agent
+            let cloud = "From the user's keychain, set in this cloud environment:".to_string();
+            let parts: [(String, Vec<String>); 3] = [
+                (here, saved.collect()),
+                (keychain, theirs.collect()),
+                (cloud, set.collect()),
+            ];
+            let mut text: Vec<String> = parts
+                .into_iter()
+                .filter(|(_, lines)| !lines.is_empty())
+                .map(|(head, lines)| format!("{head}\n{}", lines.join("\n")))
+                .collect();
+            if text.is_empty() {
+                text.push(format!(
                     // l10n: goes to the agent
-                    "No secrets are saved for this project. Ask for one with `{TOOL}`; the user can save it for the project from the card."
-                )
-            } else {
-                let lines: Vec<String> = list
-                    .iter()
-                    .filter_map(|s| {
-                        let name = s["name"].as_str()?;
-                        Some(match s["env"].as_str() {
-                            Some(var) => {
-                                // l10n: goes to the agent
-                                format!("- {name} (set as ${var} for this project's agents)")
-                            }
-                            None => format!("- {name}"),
-                        })
-                    })
-                    .collect();
-                format!(
-                    // l10n: goes to the agent
-                    "Saved for this project (names only). Get a handle with `{USE_TOOL}`:\n{}",
-                    lines.join("\n")
-                )
-            };
-            Ok((text, got))
+                    "No secrets are saved. Ask for one with `{TOOL}`; the user can save it from the card."
+                ));
+            }
+            if let Some(e) = got["keychain_error"].as_str() {
+                // l10n: goes to the agent
+                text.push(format!("The user's keychain could not be read: {e}"));
+            }
+            Ok((text.join("\n\n"), got))
         }
         USE_TOOL => {
+            let name = args["name"].as_str().unwrap_or_default().trim();
+            if let Some(s) = stand_ins
+                .iter()
+                .find(|s| s.name.eq_ignore_ascii_case(name) || s.variable == name)
+            {
+                return Ok((s.text(), json!({"name": s.name, "env": s.variable})));
+            }
             let got = forward(&json!({"tool": "use_saved", "arguments": args}))?;
             let name = got["name"].as_str().unwrap_or_default();
             let text = if let Some(path) = got["path"].as_str() {
@@ -1872,6 +2099,7 @@ mod tests {
             sandbox: false,
             pass: Vec::new(),
             secrets: vec![key.clone()],
+            keychain: false,
         }]);
         let (route, _rx) = Route::open(&proj).unwrap();
         let token = route.token();
@@ -1930,6 +2158,127 @@ mod tests {
         sandbox::set_projects([]);
         drop(route);
         let _ = std::fs::remove_dir_all(proj);
+    }
+
+    #[test]
+    fn a_keychain_secret_is_used_once_the_user_lets_the_project() {
+        use super::super::sandbox::{self, ProjectFolder};
+        use crate::keychain::Change;
+        use crate::keychain::agents::{Reach as _, tests as pretend};
+        use futures::executor::block_on;
+
+        let _projects = sandbox::projects_lock();
+        let (_held, me) = pretend::signed_in();
+        let k = me.keychain();
+        k.make("Laptop").unwrap();
+        for (name, variable, computers) in
+            [("Stripe", "STRIPE_API_KEY", true), ("Away", "AWAY", false)]
+        {
+            let draft = pretend::draft(name, variable, computers);
+            k.change(&Change::Save(draft)).unwrap();
+        }
+        let proj = PathBuf::from("/keychain-project");
+        let used = |name: &str| json!({"tool": "use_saved", "arguments": {"name": name}});
+        let list =
+            |token: &str| block_on(call(token, &json!({"tool": "saved"})).unwrap().wait()).unwrap();
+
+        let (route, mut rx) = Route::open(&proj).unwrap();
+        let token = route.token();
+        assert_eq!(
+            list(token),
+            json!({"secrets": [], "keychain": [{"name": "Stripe", "variable": "STRIPE_API_KEY"}]})
+        );
+        assert!(
+            call(token, &used("Away")).is_err(),
+            "it is not for the computers"
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "nothing was asked for one it cannot have"
+        );
+
+        // Declined: an error, and no second question while the agent runs.
+        let answer = call(token, &used("stripe")).unwrap();
+        let Ok(ForPerson::Keychain(asked)) = rx.try_recv() else {
+            panic!("not asked");
+        };
+        assert_eq!(asked.name, "Stripe");
+        asked.reply.send(Ok(false)).unwrap();
+        assert!(block_on(answer.wait()).unwrap_err().contains("did not let"));
+        assert!(call(token, &used("Stripe")).is_err());
+        assert!(rx.try_recv().is_err());
+        assert_eq!(list(token), json!({"secrets": []}));
+
+        // A question nobody answered is asked again.
+        let (route, mut rx) = Route::open(&proj).unwrap();
+        let token = route.token();
+        let answer = call(token, &used("Stripe")).unwrap();
+        let Ok(ForPerson::Keychain(asked)) = rx.try_recv() else {
+            panic!("not asked");
+        };
+        asked.reply.send(Err(Why::TimedOut)).unwrap();
+        assert!(block_on(answer.wait()).unwrap_err().contains("timed out"));
+        let answer = call(token, &used("STRIPE_API_KEY")).unwrap();
+        let Ok(ForPerson::Keychain(asked)) = rx.try_recv() else {
+            panic!("not asked");
+        };
+        asked.reply.send(Ok(true)).unwrap();
+        let got = block_on(answer.wait()).unwrap();
+        let value = |v: &Value| take(v["handle"].as_str().unwrap(), &proj);
+        assert_eq!(value(&got).unwrap().expose(), "value of Stripe");
+        assert!(!got.to_string().contains("value of"));
+        assert!(matches!(call(token, &used("Stripe")), Ok(Answer::Now(_))));
+        // Turned off in Settings: the agent that had a yes asks again.
+        keychain_off();
+        assert!(matches!(call(token, &used("Stripe")), Ok(Answer::Later(_))));
+        assert!(matches!(rx.try_recv(), Ok(ForPerson::Keychain(_))));
+
+        // The project's state says yes: a new session is not asked.
+        sandbox::set_projects([ProjectFolder {
+            path: proj.clone(),
+            sandbox: false,
+            pass: Vec::new(),
+            secrets: Vec::new(),
+            keychain: true,
+        }]);
+        let (route, mut rx) = Route::open(&proj).unwrap();
+        assert!(matches!(
+            call(route.token(), &used("Stripe")),
+            Ok(Answer::Now(_))
+        ));
+        assert!(rx.try_recv().is_err());
+        sandbox::set_projects([]);
+    }
+
+    #[test]
+    fn the_list_says_where_each_secret_is() {
+        let list = json!({
+            "secrets": [{"name": "Deploy", "env": null}],
+            "keychain": [{"name": "Stripe", "variable": "STRIPE_API_KEY"}],
+        });
+        let there = StandIn::parse(
+            r#"[{"name": "npm", "variable": "NPM_TOKEN", "hosts": ["registry.npmjs.org"]}]"#,
+        );
+        let tool = |tool, args: &Value, there: &[StandIn]| {
+            run_tool_with(|_| Ok(list.clone()), tool, args, there)
+                .unwrap()
+                .0
+        };
+        let text = tool(LIST_TOOL, &json!({}), &there);
+        assert!(text.contains("- Deploy\n"), "{text}");
+        assert!(
+            text.contains("- Stripe (for $STRIPE_API_KEY, not set)"),
+            "{text}"
+        );
+        assert!(text.contains("- npm: set as $NPM_TOKEN already"), "{text}");
+        assert!(text.contains("registry.npmjs.org"), "{text}");
+        // One that is set needs no handle.
+        let text = tool(USE_TOOL, &json!({"name": "NPM"}), &there);
+        assert!(text.starts_with("npm: set as $NPM_TOKEN"), "{text}");
+        assert!(StandIn::parse("not a list").is_empty());
+
+        let none = run_tool_with(|_| Ok(json!({"secrets": []})), LIST_TOOL, &json!({}), &[]);
+        assert!(none.unwrap().0.starts_with("No secrets are saved."));
     }
 
     #[test]

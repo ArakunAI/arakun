@@ -33,6 +33,7 @@ struct Folder {
     sandbox: bool,
     pass: Vec<String>,
     secrets: Vec<Saved>,
+    keychain: bool,
     git: Option<PathBuf>,
 }
 
@@ -56,6 +57,8 @@ pub struct ProjectFolder {
     pub pass: Vec<String>,
     /// The secrets saved for its agents, names only.
     pub secrets: Vec<Saved>,
+    /// Its agents may use the secrets of the person's keychain.
+    pub keychain: bool,
 }
 
 /// Each folder with its project's choices.
@@ -68,6 +71,7 @@ pub fn set_projects(folders: impl IntoIterator<Item = ProjectFolder>) {
                  sandbox,
                  pass,
                  secrets,
+                 keychain,
              }| {
                 let path = crate::platform::canonicalize(&p).unwrap_or(p);
                 // Only a sandboxed project's repository is looked up: an untrusted
@@ -80,6 +84,7 @@ pub fn set_projects(folders: impl IntoIterator<Item = ProjectFolder>) {
                     sandbox,
                     pass,
                     secrets,
+                    keychain,
                     git,
                 }
             },
@@ -118,6 +123,21 @@ pub fn saved(cwd: &Path) -> Vec<Saved> {
         .max_by_key(|f| f.path.components().count())
         .map(|f| f.secrets.clone())
         .unwrap_or_default()
+}
+
+/// Whether the person let the agents of the project of `cwd` use the secrets
+/// of their keychain. The deepest folder answers, like [`wanted`].
+pub fn keychain_allowed(cwd: &Path) -> bool {
+    let folders = PROJECTS.read().unwrap();
+    if folders.iter().all(|f| !f.keychain) {
+        return false;
+    }
+    let cwd = crate::platform::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
+    folders
+        .iter()
+        .filter(|f| cwd.starts_with(&f.path))
+        .max_by_key(|f| f.path.components().count())
+        .is_some_and(|f| f.keychain)
 }
 
 /// The variables of arakun's own environment an agent of `kind` in `cwd`
@@ -1289,6 +1309,7 @@ mod tests {
             sandbox,
             pass: Vec::new(),
             secrets: Vec::new(),
+            keychain: false,
         }
     }
 
@@ -1729,6 +1750,7 @@ mod tests {
                 sandbox: false,
                 pass: vec!["arakun147_test_token".into()],
                 secrets: Vec::new(),
+                keychain: false,
             },
             folder(&env_a, false),
         ]);

@@ -2631,8 +2631,9 @@ describe("what a machine can reach", () => {
 
     it("stays unlocked through sleep and wake, with no device near", async () => {
       await closed(async (life, box, storage) => {
-        await life.unlock([STRIPE]);
+        const set = await life.unlock([STRIPE]);
         const [placeholder] = Object.keys((await life.keychainValues("api.stripe.test"))!);
+        expect(set).toMatchObject({ placeholders: { STRIPE_API_KEY: placeholder } });
         await life.sleep("test");
         expect(await life.keychainValues("api.stripe.test")).toBeNull();
         // Asleep, it still takes a new value, and a variable keeps its placeholder.

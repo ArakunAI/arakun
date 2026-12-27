@@ -1478,6 +1478,11 @@ impl Shell {
             // l10n: CLI output stays English.
             return Reply::err(format!("{id} is waiting on {tool_call_id}, not {req_id}"));
         }
+        let keychain = |p: &crate::agent::PermissionRequest| p.keychain.is_some();
+        if approve && thread.read(cx).pending_permission().is_some_and(keychain) {
+            // l10n: CLI output stays English.
+            return Reply::err("only the user can allow the keychain, in the session");
+        }
         thread.update(cx, |t, cx| {
             if approve {
                 t.allow_permission(cx);

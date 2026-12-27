@@ -37,9 +37,9 @@ copy of it, rename it back, and start a version that can read it.
   model calls, off. **Quick view**: with the keys on a session (Alt+1…9, then the
   arrows), Space opens a dialog with what it asks or its last reply and a box to answer
   without opening it. A permission or a question with choices lists them by number:
-  click one, or type its number and press Enter. A plan to approve, several questions
-  or a secret are answered in the session: the quick view shows what is asked, and for
-  a secret it has no box at all. With nothing waiting, text goes to the session as a
+  click one, or type its number and press Enter. A plan to approve, use of the
+  keychain, several questions or a secret are answered in the session: the quick view
+  shows what is asked, and for a secret it has no box at all. With nothing waiting, text goes to the session as a
   reply. An empty Enter opens the session, Up and Down show the session above or
   below, and Esc closes it. By default a project with nothing running folds (Settings can keep it open or
   hide it); the project on screen and
@@ -196,8 +196,8 @@ copy of it, rename it back, and start a version that can read it.
   writing, planning and other work that is not code. Git is never asked about a space,
   even one inside a repository: every session runs in the folder itself, with no
   worktree, branch, Changes or pull request, and no check is offered. Settings ›
-  Project shows only what applies to it: the sandbox, the variables passed to agents
-  and saved secrets.
+  Project shows only what applies to it: the sandbox, the keychain, the variables passed
+  to agents and saved secrets.
 - **Chats.** **New chat** (`Ctrl+Shift+J`, the + in the sidebar's Chats tab, the
   palette, File › New Chat, or the button on the welcome screen) starts a session in
   Chats, a space Arakun keeps in its own data folder, so a quick question needs no
@@ -549,6 +549,16 @@ sees the project's skills.
   restore, and when you change one. Any other shows **Unlock** on its page in the
   Computers tab. **Take back** there takes one secret away from that environment, also
   from sessions that run, and **Lock** takes all of them.
+  Agents on your computers find the secrets that work there with `list_saved_secrets`
+  and `use_saved_secret`, next to the project's own. The first time one wants a secret,
+  its session asks to **Allow in this project**. That lets every agent of the project
+  use them, and their commands can read the values. Only you can answer, in the session,
+  not `arakun agent approve`, a notice or the quick view. **Decline** holds until that agent starts
+  again, and Settings › Project › **Use the keychain** changes the answer. In a cloud
+  environment agents don't ask: the secrets you gave it are in their variables.
+  **Save to keychain** on a secret's card keeps what you type there for all your
+  projects, in every cloud environment and on your computers. It shows on a card with
+  one field, on your computer and in a cloud environment that already gets your secrets.
   The iOS and Android app has the same page and the same buttons. While it is open it
   gives your environments their secrets too, and it can tell you when one waits for
   them (**Notifications on this phone**). The page in a browser cannot open a

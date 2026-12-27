@@ -192,6 +192,22 @@
   "@agent-secret-keep-failed": {
     "description": "Chat › secret card: an error when the secret could not be put in the system keyring. {error} says why."
   },
+  "agent-keychain-asks": "Use {name} from your keychain?",
+  "@agent-keychain-asks": {
+    "description": "Chat › a card when an agent first wants a secret of the user's keychain in this project, and the text of it on phones. {name} is what the user called the secret, such as \"Stripe test key\"."
+  },
+  "agent-keychain-asks-why": "Every agent in this project can then use the secrets there that are for your computers, and its commands can read them.",
+  "@agent-keychain-asks-why": {
+    "description": "Chat › under \"Use … from your keychain?\": what Allow in this project means."
+  },
+  "agent-keychain-allow": "Allow in this project",
+  "@agent-keychain-allow": {
+    "description": "Chat › the button that lets every agent of the project use the user's keychain from now on."
+  },
+  "agent-keychain-decline": "Decline",
+  "@agent-keychain-decline": {
+    "description": "Chat › the button that keeps the user's keychain from this agent."
+  },
   "agent-secret-file-write-failed": "Could not write the file: {error}",
   "@agent-secret-file-write-failed": {
     "description": "Chat › secret card: an error when the private file for a secret could not be written. {error} is the system's reason."
@@ -443,6 +459,10 @@
   "agent-view-jump-ask-secret": "Enter a secret",
   "@agent-view-jump-ask-secret": {
     "description": "Session view: on the jump button after \"Needs you\": the agent asked for a secret, such as a token, that the person types into a card."
+  },
+  "agent-view-jump-ask-keychain": "Use the keychain",
+  "@agent-view-jump-ask-keychain": {
+    "description": "Session view: on the jump button after \"Needs you\": the agent asks whether the project may use the secrets in the person's Arakun keychain."
   },
   "agent-view-show-secret": "Show the secret",
   "@agent-view-show-secret": {
@@ -847,6 +867,22 @@
   "agent-view-cards-secret-handle": "The agent gets a handle, never the value",
   "@agent-view-cards-secret-handle": {
     "description": "Chat › secret card: beside the buttons; the agent gets a one-use stand-in for the secret, not the secret."
+  },
+  "agent-view-cards-secret-keychain": "Save to keychain",
+  "@agent-view-cards-secret-keychain": {
+    "description": "Chat › secret card: the switch that saves the secret to the user's Arakun keychain, for all their projects and cloud environments."
+  },
+  "agent-view-cards-secret-keychain-hint": "Every cloud environment you unlock gets it, and so can agents on your computers. Settings › Keychain changes that.",
+  "@agent-view-cards-secret-keychain-hint": {
+    "description": "Chat › secret card: under the fields of Save to keychain."
+  },
+  "agent-view-cards-secret-keychain-saving": "Saving to your keychain…",
+  "@agent-view-cards-secret-keychain-saving": {
+    "description": "Chat › secret card: beside the buttons, while the secret goes to the keychain."
+  },
+  "agent-view-cards-secret-placeholder": "The agent gets a placeholder, never the value",
+  "@agent-view-cards-secret-placeholder": {
+    "description": "Chat › secret card: beside the buttons, for an agent in a cloud environment. It works in place of the secret only in requests to the secret's hosts."
   },
   "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
   "@agent-view-footer-sign-in-terminal": {
@@ -7775,7 +7811,7 @@
   "@settings-project-sandbox-windows": {
     "description": "Settings › Project › Sandbox, on Windows, where it is not available."
   },
-  "settings-project-sandbox-macos": "Agents of this project run in a Seatbelt sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network and the keychain. Applies to sessions started afterwards.",
+  "settings-project-sandbox-macos": "Agents of this project run in a Seatbelt sandbox. They can write only the environment, its Git folder (not its config or hooks), build caches and temporary folders, and can't read other tools' logins or files that look like secrets. They keep the network and the Mac's own keychain. Applies to sessions started afterwards.",
   "@settings-project-sandbox-macos": {
     "description": "Settings › Project › Sandbox, on macOS. Seatbelt is the name of macOS's sandbox; keep it."
   },
@@ -9278,6 +9314,18 @@
   "settings-row-sandbox-keywords": "seatbelt bubblewrap isolate security",
   "@settings-row-sandbox-keywords": {
     "description": "Settings search: more words that find Sandbox agents, in Project, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-project-keychain-title": "Use the keychain",
+  "@settings-row-project-keychain-title": {
+    "description": "Settings › Project: a switch that lets the project's agents use the secrets of the user's Arakun keychain."
+  },
+  "settings-row-project-keychain-description": "Agents of this project can use the secrets in your keychain that are for your computers. When off, the first agent that wants one asks.",
+  "@settings-row-project-keychain-description": {
+    "description": "Settings › Project › Use the keychain: under the switch."
+  },
+  "settings-row-project-keychain-keywords": "secret token api key password allow agents",
+  "@settings-row-project-keychain-keywords": {
+    "description": "Settings › Project › Use the keychain: words that find it in the settings search. Put the words people use in your language."
   },
   "settings-row-saved-secrets-title": "Saved secrets",
   "@settings-row-saved-secrets-title": {
@@ -22249,6 +22297,10 @@
   "keychain-itself": "Remove this device from another approved device.",
   "@keychain-itself": {
     "description": "Settings › Keychain: an error when a person tries to remove the device they are on."
+  },
+  "keychain-not-given": "It is in your keychain, but the cloud environment did not take it. Look at Keychain on the environment's page.",
+  "@keychain-not-given": {
+    "description": "An error after a secret an agent asked for was saved to the keychain, when the cloud environment the agent runs in could not use it."
   },
   "keychain-search": "Search secrets",
   "@keychain-search": {

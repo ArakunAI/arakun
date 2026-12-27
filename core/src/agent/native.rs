@@ -2474,6 +2474,7 @@ impl Thread {
                     plan,
                     session: None,
                     secret: None,
+                    keychain: None,
                     fs_read: None,
                 });
                 if let Some(&ix) = self.tool_index.get(&tool_call_id) {

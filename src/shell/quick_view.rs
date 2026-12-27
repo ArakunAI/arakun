@@ -66,11 +66,17 @@ impl Waits {
     }
 }
 
-fn permission_waits(call: &str, title: &str, plan: bool, options: &[PermissionOption]) -> Waits {
+/// `in_session` as in [`crate::agent::PermissionRequest::in_session`].
+fn permission_waits(
+    call: &str,
+    title: &str,
+    in_session: bool,
+    options: &[PermissionOption],
+) -> Waits {
     Waits {
         call: call.to_string(),
         asks: title.to_string(),
-        answer: if plan {
+        answer: if in_session {
             Answer::InSession
         } else {
             Answer::Permission(
@@ -105,7 +111,7 @@ pub(super) fn waits(t: &Thread) -> Option<Waits> {
         return Some(permission_waits(
             &p.tool_call_id,
             &p.title,
-            p.plan.is_some(),
+            p.in_session(),
             &p.options,
         ));
     }

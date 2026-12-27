@@ -838,6 +838,10 @@ pub struct CloudKeychain {
     pub secrets: Vec<CloudSecret>,
     /// Unix seconds of the last change, by the service's clock.
     pub at: Option<u64>,
+    /// By variable, what an agent has in place of each secret. Only in the
+    /// answer to giving them ([`give_cloud_keychain`]).
+    #[serde(skip)]
+    pub placeholders: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -1396,6 +1400,8 @@ pub fn give_cloud_keychain(
     #[derive(Deserialize)]
     struct Wire {
         keychain: CloudKeychain,
+        #[serde(default)]
+        placeholders: std::collections::BTreeMap<String, String>,
     }
     let path = machine_path(label, "keychain")?;
     let secrets: Vec<_> = secrets
@@ -1411,7 +1417,10 @@ pub fn give_cloud_keychain(
         .collect();
     let body = serde_json::json!({ "secrets": secrets });
     let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), LIST_LIMIT)?;
-    json::<Wire>(status, &answer).map(|w| w.keychain)
+    json::<Wire>(status, &answer).map(|w| CloudKeychain {
+        placeholders: w.placeholders,
+        ..w.keychain
+    })
 }
 
 /// Takes every secret back from a cloud environment, also from the sessions

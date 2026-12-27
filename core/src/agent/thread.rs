@@ -517,6 +517,12 @@ impl PermissionOption {
 }
 
 impl PermissionRequest {
+    /// Whether it is answered only with the session in view: a plan, or use
+    /// of the keychain.
+    pub fn in_session(&self) -> bool {
+        self.plan.is_some() || self.keychain.is_some()
+    }
+
     /// A request for tests in other modules, which cannot set `rpc_id`.
     #[cfg(test)]
     pub(crate) fn for_test(title: &str, plan: Option<SpecPlan>) -> Self {
@@ -528,6 +534,7 @@ impl PermissionRequest {
             plan,
             session: None,
             secret: None,
+            keychain: None,
             fs_read: None,
         }
     }
@@ -546,6 +553,9 @@ pub struct PermissionRequest {
     /// The secret file the call would read, when that is why it asks.
     // Not a secret: the name of the file that holds one.
     pub secret: Option<String>,
+    /// The keychain's secret the agent wants, when Arakun asks whether the
+    /// project may use the keychain (`super::secret::AskedKeychain`).
+    pub keychain: Option<String>,
     /// Set when Arakun asks itself, before it answers the agent's
     /// `fs/read_text_file` with these params: `rpc_id` is that request's.
     fs_read: Option<Value>,
@@ -836,6 +846,11 @@ pub enum ThreadEvent {
     /// The user saved the secrets of a card for the project as well: the
     /// project's state lists them from now on. Names and ids only.
     SecretsSaved(Vec<super::saved_secret::Saved>),
+    /// The user let the project's agents use their keychain: the project's
+    /// state says so from now on.
+    KeychainAllowed,
+    /// A secret of a card went to the keychain.
+    KeychainSaved,
     /// What the user did in a session that runs on a server (see
     /// [`Thread::set_remote`]): it is for the server to carry out.
     Remote(RemoteAction),
@@ -3438,6 +3453,7 @@ impl Thread {
                 plan: None,
                 session: None,
                 secret: permission["secret"].as_str().map(str::to_string),
+                keychain: None,
                 fs_read: None,
             });
         let question = native::remote_question(question);
@@ -5279,6 +5295,7 @@ impl Thread {
                     plan,
                     session: child.as_ref().map(|(id, _)| id.clone()),
                     secret,
+                    keychain: None,
                     fs_read: None,
                 };
                 if let Some((_, thread)) = &child {
@@ -5435,6 +5452,7 @@ impl Thread {
             plan: None,
             session: None,
             secret: Some(secret),
+            keychain: None,
             fs_read: Some(params),
         });
         if let Some(&ix) = self.tool_index.get(&tool_call_id) {
@@ -5448,6 +5466,13 @@ impl Thread {
     /// Sends `reply` to the request `req` answers. Arakun's own ask before an
     /// `fs/read_text_file` reads the file once allowed, and refuses it otherwise.
     fn reply_to(&mut self, req: &PermissionRequest, reply: &Value, cx: &mut Context<Self>) {
+        if req.keychain.is_some() {
+            let chosen = reply["outcome"]["optionId"]
+                .as_str()
+                .or_else(|| reply["selectedOption"].as_str());
+            self.keychain_answered(chosen, cx);
+            return;
+        }
         let Some(params) = req.fs_read.clone() else {
             if let Some(conn) = &self.conn {
                 conn.respond(req.rpc_id.clone(), reply.clone());

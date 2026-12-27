@@ -299,6 +299,7 @@ pub enum Id {
     PassEnv,
     Sandbox,
     ShareAuthorship,
+    ProjectKeychain,
     SavedSecrets,
     NameBranches,
     NamingModel,
@@ -1015,6 +1016,17 @@ pub static ALL: &[Entry] = &[
         card: Text::Key("settings-card-project-this-project"),
         keywords: Text::Key("settings-row-share-authorship-keywords"),
         // It belongs to the open project's repository, which the dialog knows.
+        switch: None,
+    },
+    Entry {
+        id: Id::ProjectKeychain,
+        key: "set-project-keychain",
+        label: Text::Key("settings-row-project-keychain-title"),
+        hint: Text::Key("settings-row-project-keychain-description"),
+        section: S::Project,
+        card: Text::Key("settings-card-project-this-project"),
+        keywords: Text::Key("settings-row-project-keychain-keywords"),
+        // It belongs to the open project, which the dialog knows.
         switch: None,
     },
     Entry {

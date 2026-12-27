@@ -14,6 +14,7 @@
 //!
 //! Every call blocks, so callers run them off any UI thread.
 
+pub mod agents;
 mod contents;
 mod crypto;
 mod home;
@@ -26,7 +27,9 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
-pub use contents::{Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Refused};
+pub use contents::{
+    Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Refused, hosts_typed, variable_for,
+};
 pub use crypto::{RecoveryCode, new_id};
 pub use home::{Computer, Mine};
 pub use known::{ANTHROPIC, Known, OPENAI, known, plan_sign_in};
@@ -223,6 +226,8 @@ pub enum Problem {
     NotAsking,
     /// A device cannot remove itself: it would make the new key.
     Itself,
+    /// It is saved, and the cloud environment did not take it.
+    NotGiven,
 }
 
 impl std::fmt::Display for Problem {
@@ -239,6 +244,7 @@ impl std::fmt::Display for Problem {
             Problem::Busy => t!("keychain-busy"),
             Problem::NotAsking => t!("keychain-not-asking"),
             Problem::Itself => t!("keychain-itself"),
+            Problem::NotGiven => t!("keychain-not-given"),
         })
     }
 }

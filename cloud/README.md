@@ -1349,7 +1349,8 @@ production), 10 a minute per account; a stop is never refused.
     placeholder in the secret's variable, and `ARAKUN_KEYCHAIN` lists what there is and
     where each works. The Worker puts the value in for HTTPS requests to those hosts,
     in any header and in `Authorization: Basic`. Elsewhere the placeholder goes out as
-    it is. The first time, the object makes a key pair: the private half is a file on
+    it is. `PUT` answers with the placeholders too, so a device can hand one to an agent
+    that waits for the secret. The first time, the object makes a key pair: the private half is a file on
     the machine's disk that only root reads, and the object keeps the values sealed to
     the public half. So a machine stays unlocked through sleep and wake with no device
     near, and takes a new value asleep. A new, forked or restored machine, or one that

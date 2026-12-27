@@ -95,6 +95,7 @@ pub fn sandbox_places(folders: Vec<(PathBuf, bool)>) {
             sandbox,
             pass: Vec::new(),
             secrets: Vec::new(),
+            keychain: false,
         }
     }));
 }
