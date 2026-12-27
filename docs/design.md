@@ -158,9 +158,10 @@ session, joins the message. Where a finger types, the return key adds a line and
 the button sends.
 
 On the desktop, one chip in the bar says what the next prompt runs with: the agent's
-icon, the model and its reasoning level, what the session is for, and the permissions,
+icon, the model and its reasoning level, what the session is for, a helm and "Swarm"
+while the session leads a swarm, and the permissions,
 in the warning color when the agent never asks. It opens one menu for all of it: the
-shown agent's models, Reasoning and Fast, Focus, the permissions, and the agents in a
+shown agent's models, Reasoning and Fast, Focus, Swarm, the permissions, and the agents in a
 strip at the bottom. The caret starts in a search field over the models: what is
 typed finds the models of every agent on offer by name, id or agent, grouped by
 agent with the typed letters in semibold, and the selected match of another agent
@@ -170,7 +171,8 @@ segment previews its meaning there. Levels whose names do not fit side by side s
 as a row each. Reasoning and Droid's Autonomy run from less to more, so each is a
 slider with a stop per level: a click or a drag picks the nearest one, and Autonomy
 names its stops under the track. Each row starts with an icon, and each focus has
-its own. While another agent's models show, the permissions are dimmed: they
+its own. Swarm is one switch, "Lead a swarm", with a line that says what it does; where
+a session can't lead one the switch is dimmed and the line says why. While another agent's models show, the permissions are dimmed: they
 are the levels of the agent in use. Where the bar is short of room the chip keeps its
 icons, and its tooltip and name say the rest.
 

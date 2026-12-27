@@ -91,15 +91,19 @@ copy of it, rename it back, and start a version that can read it.
   fewer tokens in every request. It can't start subagents, and asks in its reply instead of
   on a card. The session stays lean when its agent starts again.
 - **Swarm.** A session can lead a swarm: as its captain it splits its goal into parts and
-  starts a worker session for each with `arakun agent start`. "Lead a swarm" in the
-  palette (the action `lead-swarm`) turns it on for the session in front, and
+  starts a worker session for each with `arakun agent start`. The Swarm switch in the
+  composer's setup menu, or "Lead a swarm" in the palette (the action `lead-swarm`),
+  turns it on for the session in front. Before the first prompt it is a pick for the one
+  session the composer starts next, and a session an agent starts there does not take it.
+  While it is on, the composer's chip shows a helm and "Swarm".
   `arakun agent start --captain <goal>` starts a captain. Arakun tells the agent how to
   lead: Claude Code in its system prompt, the other agents with their next prompt.
   "Stop leading the swarm" tells it to start no more workers; the ones it started stay
   its workers. A captain's workers report to it without `--report`, and a session that
   reports is told with its first prompt who started it and that its last message is all
   that session sees. A session on a server or in a sandboxed project can't lead yet: its
-  agent can't run `arakun agent` there.
+  agent can't run `arakun agent` there. The switch is dimmed in a sandboxed project and
+  left out on a server.
   A swarm is counted from its first opener down, the workers its workers start too,
   whether or not that session was told to lead. At most 4 of its workers work or wait on
   an answer at once. A start past that prints `queued  q3  waiting-place` in place of an

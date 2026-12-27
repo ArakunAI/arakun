@@ -2157,7 +2157,11 @@
   },
   "composer-setup-name": "Model, focus and permissions: {value}",
   "@composer-setup-name": {
-    "description": "Composer: the screen reader name of the chip that opens the menu for the agent, its model, what the session is for and its permissions. {value} is what is picked now, such as Opus 5.5 High, Research, Accept edits."
+    "description": "Composer: the screen reader name of the chip that opens the menu for the agent, its model, what the session is for and its permissions. {value} is what is picked now, such as Opus 5.5 High, Research, Swarm, Accept edits."
+  },
+  "composer-setup-swarm": "Swarm",
+  "@composer-setup-swarm": {
+    "description": "Composer: on the chip that opens the setup menu, after a helm icon, while the session leads a swarm or the next one will. A swarm is one session, the captain, and the worker sessions it starts."
   },
   "composer-prompt-deleted": "Deleted !{name}",
   "@composer-prompt-deleted": {
@@ -16603,6 +16607,22 @@
   "@menu-setup-permissions": {
     "description": "Composer › setup menu: label of the row that picks what the agent may do without asking. What the picked level means follows it on the same line."
   },
+  "menu-setup-swarm": "Swarm",
+  "@menu-setup-swarm": {
+    "description": "Composer › setup menu: label of the row with the switch that has the session lead a swarm. A swarm is one session, the captain, and the worker sessions it starts. What the switch does follows it on the same line."
+  },
+  "menu-setup-swarm-lead": "Lead a swarm",
+  "@menu-setup-swarm-lead": {
+    "description": "Composer › setup menu: the name of the switch in the Swarm row. On, the session splits its goal into parts and starts a worker session for each."
+  },
+  "menu-setup-swarm-line": "Splits the work and starts up to {count, plural, one {# worker} other {# workers}}",
+  "@menu-setup-swarm-line": {
+    "description": "Composer › setup menu: after the label Swarm, what the session does while the switch is on. {count} is how many worker sessions may run at once, from Settings: 2, 4, 8 or 16."
+  },
+  "menu-setup-swarm-sandboxed": "Not in a sandboxed project yet",
+  "@menu-setup-swarm-sandboxed": {
+    "description": "Composer › setup menu: after the label Swarm, in place of what the switch does, while the switch is dimmed: a session in a project with the sandbox on can't lead a swarm yet."
+  },
   "focus-code": "Code",
   "@focus-code": {
     "description": "A session's focus: changing and running code. Shown on the composer's focus chip and in its menu."
@@ -28456,7 +28476,7 @@
   "@action-stop-swarm": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md. A swarm is a captain session and the worker sessions it started."
   },
-  "action-lead-swarm": "Has the session in front lead a swarm, or stop leading one.",
+  "action-lead-swarm": "Has the session in front lead a swarm, or stop leading one. Before the first prompt, sets it for the session the composer starts.",
   "@action-lead-swarm": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },

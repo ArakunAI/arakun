@@ -840,6 +840,10 @@ pub struct Environment {
     /// The focus picked on the New session tab; None takes the project's
     /// (`Project::next_focus`).
     pub focus: Option<crate::agent::Focus>,
+    /// Swarm is on in the composer before the first prompt: the session it
+    /// starts next leads one. Not a pick of the environment as the focus is:
+    /// a session an agent starts here never takes it.
+    pub captain_next: bool,
     /// Claude Code settings for the next session: picked on the New session tab,
     /// or last changed in one of this environment's sessions.
     pub claude_settings: Vec<(crate::agent::Setting, String)>,
@@ -1564,6 +1568,7 @@ impl Environment {
             agent: default_agent(),
             draft_settings: Vec::new(),
             focus: None,
+            captain_next: false,
             claude_settings: Vec::new(),
             opencode_settings: Vec::new(),
             codex_settings: Vec::new(),

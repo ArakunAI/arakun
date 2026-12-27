@@ -1384,7 +1384,7 @@ impl Shell {
     }
 
     fn palette_commands(&self, items: &mut Vec<Item>, cx: &App) {
-        Self::command_rows(self.has_projects(), self.leads_here(), items);
+        Self::command_rows(self.has_projects(), self.swarm_on(), items);
         // The settings pilot read last (every minute, off this thread's
         // drawing): the palette never waits on the disk.
         let p = self.pilot.read(cx);

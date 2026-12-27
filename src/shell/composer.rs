@@ -129,6 +129,8 @@ pub(super) struct Frame {
     /// What the session is for, and whether it can still be picked: only
     /// before the first prompt. None hides the chip.
     pub focus: Option<(crate::agent::Focus, bool)>,
+    /// Swarm is on: the session leads one, or the one started next will.
+    pub swarm: bool,
     /// Tokens, cost and plan limits; the context is in `context`.
     pub usage_line: Option<String>,
     /// How full the session's context is, shown on its own after the line.
@@ -160,6 +162,7 @@ impl Default for Frame {
             fast: false,
             permissions: None,
             focus: None,
+            swarm: false,
             usage_line: None,
             context: None,
             seat: None,
@@ -298,6 +301,9 @@ pub(super) struct Composer {
     /// The kind of note whose list is open over the card, from its chip.
     notes_open: Option<crate::agent::notes::NoteKind>,
     notes_leaving: ui::motion::Leaving<crate::agent::notes::NoteKind>,
+    /// The chip's Swarm part on its way out, and how far (0 to 1) it is.
+    swarm_leaving: ui::motion::Leaving<()>,
+    swarm_out: Option<f32>,
     /// `git ls-files` of an environment, cached briefly for `@` completion.
     file_index: Option<(PathBuf, Instant, Arc<Vec<String>>)>,
     /// The environment whose file index is being read, if any.
@@ -357,6 +363,8 @@ impl Composer {
             measured: Default::default(),
             notes_open: None,
             notes_leaving: Default::default(),
+            swarm_leaving: Default::default(),
+            swarm_out: None,
             file_index: None,
             file_index_loading: None,
             skill_index: None,
@@ -992,6 +1000,7 @@ impl Shell {
                 .is_some_and(|(current, _)| current == "on"),
             permissions: self.permissions_label(cx),
             focus,
+            swarm: self.swarm_on(),
             usage_line: thread
                 .as_ref()
                 .and_then(|t| t.read(cx).usage().summary_without_context()),
