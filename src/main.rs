@@ -74,6 +74,7 @@ mod http;
 mod idle;
 mod install_source;
 mod island_host;
+mod iso;
 mod issue_link;
 mod keymap;
 #[cfg(test)]

@@ -645,6 +645,23 @@ impl Render for GalleryView {
             .child(ui::submenu_row("ds-sub1", "Model", "Opus 5.5", true))
             .child(ui::submenu_row("ds-sub2", "Reasoning", "High", false))
             .child(ui::switch_row("ds-fast", &t!("gallery-fast-mode"), true))
+            .child(
+                div()
+                    .flex()
+                    .gap(crate::ui::sp(6.))
+                    .child(ui::option_chip(
+                        "ds-chip-on",
+                        t!("sidebar-opt-count"),
+                        true,
+                        false,
+                    ))
+                    .child(ui::option_chip(
+                        "ds-chip-off",
+                        t!("sidebar-opt-names"),
+                        false,
+                        false,
+                    )),
+            )
             .child(ui::menu_divider())
             .child(ui::menu_item(
                 "ds-reset",

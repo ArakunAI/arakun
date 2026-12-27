@@ -66,9 +66,6 @@ fn fill_place(chats: bool) -> f32 {
     if chats { 1. } else { 0. }
 }
 
-/// Height of a session row whose title fits on one line.
-const ROW_H: f32 = 30.;
-
 /// The gap between the tree's rows, as a step of `ui::sp`: the one its lists
 /// have, for the rows that move in them.
 const ROW_GAP: f32 = 1.;
@@ -1706,7 +1703,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
-                    .h(px(ROW_H))
+                    .h(px(self.sidebar.style.list_row_h()))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
@@ -1856,7 +1853,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(if plain { 8. } else { 6. }))
-            .h(px(ROW_H))
+            .h(px(self.sidebar.style.list_row_h()))
             .px(crate::ui::sp(if plain { 8. } else { 4. }))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -1969,7 +1966,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .h(px(ROW_H))
+            .h(px(self.sidebar.style.list_row_h()))
             .ml(px(14.))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
@@ -2249,7 +2246,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .min_h(px(ROW_H))
+            .min_h(px(self.sidebar.style.list_row_h()))
             .when(two_lines || lined, |d| d.py(crate::ui::sp(4.)))
             .ml(px(match (kid, layout.group && !needs) {
                 _ if plain => {

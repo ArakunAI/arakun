@@ -111,6 +111,18 @@ impl View {
         View::Automations,
     ];
 
+    /// Its row can end in a count (`Shell::view_badge`).
+    pub fn counts(self) -> bool {
+        match self {
+            View::Inbox | View::Runs | View::Branches | View::GitHub | View::Marketplace => true,
+            #[cfg(feature = "coderlabs")]
+            View::Tasks => true,
+            #[cfg(feature = "team")]
+            View::Team => true,
+            _ => false,
+        }
+    }
+
     pub fn is_optional(self) -> bool {
         View::OPTIONAL.contains(&self)
     }
@@ -365,6 +377,45 @@ impl Density {
     }
 }
 
+/// A color the rail's ground leans to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tint {
+    Gold,
+    Purple,
+    Cyan,
+    Green,
+    Red,
+}
+
+impl Tint {
+    pub const ALL: [Tint; 5] = [Tint::Gold, Tint::Purple, Tint::Cyan, Tint::Green, Tint::Red];
+
+    pub fn label(self) -> SharedString {
+        match self {
+            Tint::Gold => t!("sidebar-tint-gold"),
+            Tint::Purple => t!("sidebar-tint-purple"),
+            Tint::Cyan => t!("sidebar-tint-cyan"),
+            Tint::Green => t!("sidebar-tint-green"),
+            Tint::Red => t!("sidebar-tint-red"),
+        }
+    }
+
+    pub fn color(self) -> gpui::Hsla {
+        let hue = |i: usize| gpui::rgb(crate::theme::CATEGORY[i]).into();
+        match self {
+            Tint::Gold => hue(7),
+            Tint::Purple => hue(3),
+            Tint::Cyan => hue(5),
+            Tint::Green => hue(2),
+            Tint::Red => hue(4),
+        }
+    }
+}
+
+/// The row heights the Look popover offers, in pixels.
+pub const ROWS: std::ops::RangeInclusive<u8> = 24..=40;
+
 /// The rail as a whole.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -372,7 +423,16 @@ pub struct Style {
     pub variant: Variant,
     pub collapse: Collapse,
     pub side: Side,
+    /// The row height of a layout saved before `rows`.
     pub density: Density,
+    /// Height of a row, in pixels. `None` follows `density`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rows: Option<u8>,
+    #[serde(
+        deserialize_with = "known_or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tint: Option<Tint>,
     /// Counts on rows (Inbox, Runs…).
     pub badges: bool,
     /// Keyboard shortcuts on rows that have one.
@@ -386,10 +446,198 @@ impl Default for Style {
             collapse: Collapse::Hide,
             side: Side::Left,
             density: Density::Normal,
+            rows: None,
+            tint: None,
             badges: true,
             shortcuts: true,
         }
     }
+}
+
+impl Style {
+    /// Height of a row.
+    pub fn row_h(&self) -> f32 {
+        self.rows.map_or(self.density.row_h(), |r| {
+            f32::from(r.clamp(*ROWS.start(), *ROWS.end()))
+        })
+    }
+
+    /// Height of a row in a long list: projects and their sessions.
+    pub fn list_row_h(&self) -> f32 {
+        self.row_h() - 2.
+    }
+
+    /// Height of an environment's row, the closest together.
+    pub fn small_row_h(&self) -> f32 {
+        self.row_h() - 4.
+    }
+}
+
+/// How the sidebar looks while a profile shows, where that is not how it
+/// looks for the others. Only what differs is kept, so a later change to the
+/// shared sidebar reaches the profile too, in all it did not change.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Own {
+    /// The fields of `Style` that differ; null is one that is not set.
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    style: serde_json::Map<String, serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sections: Option<serde_json::Value>,
+}
+
+impl Own {
+    /// What the sidebar does as a whole: it would jump about the window if
+    /// each profile had its own.
+    const SHARED: [&str; 2] = ["side", "collapse"];
+
+    fn style_map(s: &Style) -> serde_json::Map<String, serde_json::Value> {
+        match serde_json::to_value(s) {
+            Ok(serde_json::Value::Object(m)) => m,
+            _ => serde_json::Map::new(),
+        }
+    }
+
+    /// What `look` has different from `shared`. `None` when nothing.
+    pub fn between(shared: (&Sidebar, f32), look: (&Sidebar, f32)) -> Option<Self> {
+        let (was, now) = (
+            Self::style_map(&shared.0.style),
+            Self::style_map(&look.0.style),
+        );
+        let style = was
+            .keys()
+            .chain(now.keys())
+            .filter(|k| !Self::SHARED.contains(&k.as_str()) && was.get(*k) != now.get(*k))
+            .map(|k| (k.clone(), now.get(k).cloned().unwrap_or_default()))
+            .collect();
+        let wide = |w: f32| w.round() as u32;
+        let own = Own {
+            style,
+            width: Some(wide(look.1)).filter(|w| *w != wide(shared.1)),
+            sections: (look.0.sections != shared.0.sections)
+                .then(|| serde_json::to_value(&look.0.sections).ok())
+                .flatten(),
+        };
+        (own != Own::default()).then_some(own)
+    }
+
+    /// The shared sidebar with these differences.
+    pub fn over(&self, shared: &Sidebar, width: f32) -> (Sidebar, f32) {
+        let width = self.width.map_or(width, |w| w as f32);
+        let mut style = Self::style_map(&shared.style);
+        for (k, v) in &self.style {
+            if Self::SHARED.contains(&k.as_str()) {
+                continue;
+            }
+            if v.is_null() {
+                style.remove(k);
+            } else {
+                style.insert(k.clone(), v.clone());
+            }
+        }
+        let look = serde_json::to_value(shared).ok().and_then(|mut v| {
+            v["style"] = style.into();
+            if let Some(sections) = &self.sections {
+                v["sections"] = sections.clone();
+            }
+            Sidebar::parse_value(v)
+        });
+        let mut look = look.unwrap_or_else(|| shared.clone());
+        look.group_in_profiles();
+        (look, width)
+    }
+}
+
+/// A value this version does not know (from a newer Arakun) reads as none.
+fn known_or_none<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).ok())
+}
+
+/// One thing a piece shows or not, picked in its popover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opt {
+    /// Projects: grouped in profiles.
+    Profiles,
+    /// Projects: every session in a tree. Kept with the tabs' settings
+    /// (`tab_layout`), not in the layout.
+    Sessions,
+    /// Projects: long titles on two lines. Kept where `Sessions` is.
+    TwoLines,
+    Envs,
+    Changes,
+    OnlyOpen,
+    /// Profile icons: each with its name.
+    Names,
+    /// Profile icons: the one for All projects.
+    AllProjects,
+    Shortcut,
+    Count,
+    /// More views: a dot when something in there is new.
+    Dot,
+    /// Plan usage: the card instead of the line.
+    Card,
+    FiveHour,
+    Weekly,
+    Picture,
+    Name,
+    /// Account: the line under the name.
+    SignIn,
+    /// The segment's pieces as one row of icons.
+    Icons,
+}
+
+impl Opt {
+    pub fn label(self) -> SharedString {
+        match self {
+            Opt::Profiles => t!("sidebar-option-profiles"),
+            Opt::Sessions => t!("sidebar-opt-sessions"),
+            Opt::TwoLines => t!("sidebar-opt-two-lines"),
+            Opt::Envs => t!("sidebar-option-envs"),
+            Opt::Changes => t!("sidebar-option-changes"),
+            Opt::OnlyOpen => t!("sidebar-option-only-open"),
+            Opt::Names => t!("sidebar-opt-names"),
+            Opt::AllProjects => t!("sidebar-opt-all-projects"),
+            Opt::Shortcut => t!("sidebar-opt-shortcut"),
+            Opt::Count => t!("sidebar-opt-count"),
+            Opt::Dot => t!("sidebar-opt-dot"),
+            Opt::Card => t!("sidebar-opt-card"),
+            Opt::FiveHour => t!("sidebar-opt-five-hour"),
+            Opt::Weekly => t!("sidebar-opt-weekly"),
+            Opt::Picture => t!("sidebar-opt-picture"),
+            Opt::Name => t!("sidebar-opt-name"),
+            Opt::SignIn => t!("sidebar-opt-sign-in"),
+            Opt::Icons => t!("sidebar-opt-icons"),
+        }
+    }
+
+    /// Without one of the two there would be nothing to draw: turning one
+    /// off turns the other on.
+    fn partner(self) -> Option<Opt> {
+        match self {
+            Opt::Picture => Some(Opt::Name),
+            Opt::Name => Some(Opt::Picture),
+            Opt::FiveHour => Some(Opt::Weekly),
+            Opt::Weekly => Some(Opt::FiveHour),
+            _ => None,
+        }
+    }
+}
+
+/// Options from a newer Arakun are left out instead of losing the piece.
+fn known_opts<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Opt>, D::Error> {
+    let list = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(list
+        .into_iter()
+        .filter_map(|v| serde_json::from_value(v).ok())
+        .collect())
 }
 
 /// What a piece is.
@@ -452,6 +700,19 @@ fn yes() -> bool {
 impl Piece {
     pub fn view(view: View) -> Self {
         Piece::View { view }
+    }
+
+    /// Whether it can be drawn as one icon, beside others in a row.
+    pub fn fits_an_icon(&self) -> bool {
+        !matches!(
+            self,
+            Piece::Projects { .. }
+                | Piece::Active
+                | Piece::ProfileBar
+                | Piece::WorkChats
+                | Piece::Search
+                | Piece::Mascot
+        )
     }
 
     pub fn projects() -> Self {
@@ -531,6 +792,27 @@ impl Piece {
         .to_string()
     }
 
+    /// One line on what the piece is.
+    pub fn blurb(&self) -> SharedString {
+        match self {
+            Piece::Search => t!("sidebar-piece-search-blurb"),
+            Piece::Sessions => t!("sidebar-piece-sessions-blurb"),
+            Piece::NewSession => t!("sidebar-piece-new-session-blurb"),
+            Piece::WorkChats => t!("sidebar-piece-work-chats-blurb"),
+            Piece::View { view } => view.blurb(),
+            Piece::Projects { .. } => t!("sidebar-piece-projects-blurb"),
+            Piece::ProfileBar => t!("sidebar-piece-profile-bar-blurb"),
+            Piece::Active => t!("sidebar-piece-active-blurb"),
+            Piece::User => t!("sidebar-piece-user-blurb"),
+            Piece::Usage { .. } => t!("sidebar-piece-usage-blurb"),
+            Piece::MoreViews => t!("sidebar-piece-more-views-blurb"),
+            Piece::Help => t!("sidebar-piece-help-blurb"),
+            Piece::Running => t!("sidebar-piece-running-blurb"),
+            Piece::Settings => t!("sidebar-piece-settings-blurb"),
+            Piece::Mascot => t!("sidebar-piece-mascot-blurb"),
+        }
+    }
+
     pub fn icon(&self) -> &'static str {
         match self {
             Piece::Search => "search01",
@@ -542,7 +824,7 @@ impl Piece {
             Piece::ProfileBar => "folder-tree",
             Piece::Active => "clock01",
             Piece::User => "user",
-            Piece::Usage { .. } => "dashboard-square01",
+            Piece::Usage { .. } => "gauge",
             Piece::MoreViews => "more-horizontal",
             Piece::Help => "help-circle",
             Piece::Running => "server-stack01",
@@ -558,11 +840,63 @@ impl Piece {
 pub struct Item {
     #[serde(flatten)]
     pub piece: Piece,
+    /// The options that are not as they come. Only these, so a piece left
+    /// alone is saved as it always was and still matches its preset.
+    #[serde(
+        default,
+        deserialize_with = "known_opts",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub flipped: Vec<Opt>,
 }
 
 impl Item {
     pub fn new(piece: Piece) -> Self {
-        Item { piece }
+        Item {
+            piece,
+            flipped: Vec::new(),
+        }
+    }
+
+    /// Whether option `opt` is on.
+    pub fn shows(&self, opt: Opt) -> bool {
+        match (&self.piece, opt) {
+            (Piece::Projects { profiles, .. }, Opt::Profiles) => *profiles,
+            (Piece::Projects { envs, .. }, Opt::Envs) => *envs,
+            (Piece::Projects { changes, .. }, Opt::Changes) => *changes,
+            (Piece::Projects { only_open, .. }, Opt::OnlyOpen) => *only_open,
+            (Piece::Usage { line }, Opt::Card) => !*line,
+            // The line has room for one limit without asking.
+            (Piece::Usage { line: true }, Opt::Weekly) => self.flipped.contains(&opt),
+            (_, Opt::Names) => self.flipped.contains(&opt),
+            _ => !self.flipped.contains(&opt),
+        }
+    }
+
+    fn set(&mut self, opt: Opt, on: bool) {
+        if self.shows(opt) == on {
+            return;
+        }
+        match (&mut self.piece, opt) {
+            (Piece::Projects { profiles, .. }, Opt::Profiles) => *profiles = on,
+            (Piece::Projects { envs, .. }, Opt::Envs) => *envs = on,
+            (Piece::Projects { changes, .. }, Opt::Changes) => *changes = on,
+            (Piece::Projects { only_open, .. }, Opt::OnlyOpen) => *only_open = on,
+            (Piece::Usage { line }, Opt::Card) => {
+                *line = !on;
+                // The card and the line start from different limits.
+                self.flipped.clear();
+            }
+            _ => match self.flipped.iter().position(|o| *o == opt) {
+                Some(i) => {
+                    self.flipped.remove(i);
+                }
+                None => self.flipped.push(opt),
+            },
+        }
+        if !on && let Some(other) = opt.partner() {
+            self.set(other, true);
+        }
     }
 
     pub fn name(&self) -> String {
@@ -604,8 +938,18 @@ pub struct Section {
     /// of them wants the user.
     #[serde(default = "yes")]
     pub peek: bool,
+    /// Empty room over it and under it, in pixels, where the user let a
+    /// piece go away from the others. It gives way in a short window.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub above: u16,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub below: u16,
     #[serde(default)]
     pub items: Vec<Item>,
+}
+
+fn is_zero(n: &u16) -> bool {
+    *n == 0
 }
 
 impl Section {
@@ -617,6 +961,8 @@ impl Section {
             collapsible: false,
             collapsed: false,
             peek: true,
+            above: 0,
+            below: 0,
             items: pieces.into_iter().map(Item::new).collect(),
         }
     }
@@ -647,6 +993,29 @@ impl Section {
                     .items
                     .iter()
                     .any(|i| matches!(i.piece, Piece::Projects { .. } | Piece::Active)))
+    }
+
+    /// Whether its pieces can be one row of icons: small ones, and more
+    /// than one of them.
+    pub fn can_be_icons(&self) -> bool {
+        self.mode != Mode::Strip
+            && self.items.len() > 1
+            && !self.show_title
+            && self.items.iter().all(|i| i.piece.fits_an_icon())
+    }
+
+    /// Where plan usage and the account start, which a row of icons keeps
+    /// at its end.
+    pub fn foot(&self) -> Option<usize> {
+        self.items
+            .iter()
+            .position(|i| matches!(i.piece, Piece::Usage { .. } | Piece::User))
+    }
+
+    /// Whether `piece` can be one of this segment's: a list can't be one of
+    /// a row of icons.
+    pub fn takes(&self, piece: &Piece) -> bool {
+        self.mode != Mode::Row || piece.fits_an_icon()
     }
 
     /// Its title has a New button: the titled segment of projects.
@@ -1209,8 +1578,16 @@ impl Default for Sidebar {
 impl Sidebar {
     /// The preset the sidebar is laid out as, if it is one.
     pub fn preset(&self) -> Option<Preset> {
+        self.preset_in(false)
+    }
+
+    /// The same; `own` is a profile's own sidebar, whose presets are
+    /// `for_profile`.
+    pub fn preset_in(&self, own: bool) -> Option<Preset> {
         Preset::ALL.into_iter().find(|p| {
-            let mut sections = p.layout().sections;
+            let layout = p.layout();
+            let layout = if own { layout.for_profile() } else { layout };
+            let mut sections = layout.sections;
             for (expected, current) in sections.iter_mut().zip(&self.sections) {
                 // Folding a section in the rail doesn't rearrange it.
                 expected.collapsed = current.collapsed;
@@ -1330,6 +1707,96 @@ impl Sidebar {
         self.sections.get_mut(s)?.items.get_mut(i)
     }
 
+    /// What can be chosen for the piece at `at`, as it is drawn now: an
+    /// option that would change nothing on screen is left out. `tree` is
+    /// whether the sidebar lists every session.
+    pub fn options(&self, at: Path, tree: bool) -> Vec<Opt> {
+        let (Some(section), Some(item)) = (self.sections.get(at.0), self.get(at)) else {
+            return Vec::new();
+        };
+        let tiles = section.mode != Mode::List;
+        let mut out = match item.piece {
+            Piece::Projects { profiles: true, .. } => vec![Opt::Profiles, Opt::TwoLines],
+            Piece::Projects { .. } if tree => vec![Opt::Profiles, Opt::Sessions, Opt::TwoLines],
+            Piece::Projects { .. } => vec![
+                Opt::Profiles,
+                Opt::Sessions,
+                Opt::Envs,
+                Opt::Changes,
+                Opt::OnlyOpen,
+            ],
+            Piece::ProfileBar => vec![Opt::Names, Opt::AllProjects],
+            Piece::View { view } if view.counts() => vec![Opt::Count],
+            Piece::Running => vec![Opt::Count],
+            Piece::MoreViews => vec![Opt::Dot],
+            _ if tiles => Vec::new(),
+            Piece::Search | Piece::Settings => vec![Opt::Shortcut],
+            Piece::Usage { .. } => vec![Opt::Card, Opt::FiveHour, Opt::Weekly],
+            Piece::User => vec![Opt::Picture, Opt::Name, Opt::SignIn],
+            _ => Vec::new(),
+        };
+        if section.can_be_icons() {
+            out.push(Opt::Icons);
+        }
+        out
+    }
+
+    /// Whether option `opt` of the piece at `at` is on.
+    pub fn shows(&self, at: Path, opt: Opt) -> bool {
+        let Some(item) = self.get(at) else {
+            return false;
+        };
+        match opt {
+            Opt::Icons => self.sections[at.0].mode == Mode::Row,
+            Opt::Count | Opt::Dot => self.style.badges && item.shows(opt),
+            Opt::Shortcut => self.style.shortcuts && item.shows(opt),
+            _ => item.shows(opt),
+        }
+    }
+
+    pub fn set_option(&mut self, at: Path, opt: Opt, on: bool) {
+        if self.get(at).is_none() {
+            return;
+        }
+        if opt == Opt::Icons {
+            self.sections[at.0].mode = if on { Mode::Row } else { Mode::List };
+            return;
+        }
+        // Counts and shortcuts were one switch for the whole sidebar. One
+        // turned on where they are all off comes back alone.
+        let whole = match opt {
+            Opt::Count | Opt::Dot => Some(&mut self.style.badges),
+            Opt::Shortcut => Some(&mut self.style.shortcuts),
+            _ => None,
+        };
+        if on
+            && let Some(whole) = whole
+            && !*whole
+        {
+            *whole = true;
+            for item in self.sections.iter_mut().flat_map(|s| &mut s.items) {
+                match opt {
+                    Opt::Shortcut => item.set(Opt::Shortcut, false),
+                    _ => {
+                        let own = match item.piece {
+                            Piece::MoreViews => Opt::Dot,
+                            _ => Opt::Count,
+                        };
+                        if matches!(
+                            item.piece,
+                            Piece::MoreViews | Piece::View { .. } | Piece::Running
+                        ) {
+                            item.set(own, false);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(item) = self.get_mut(at) {
+            item.set(opt, on);
+        }
+    }
+
     pub fn find(&self, piece: &Piece) -> Option<Path> {
         self.sections.iter().enumerate().find_map(|(s, sec)| {
             sec.items
@@ -1337,6 +1804,51 @@ impl Sidebar {
                 .position(|i| i.piece.same(piece))
                 .map(|i| (s, i))
         })
+    }
+
+    /// Groups the projects in profiles. A profile's own sidebar always does,
+    /// or there would be no way out of the profile.
+    pub fn group_in_profiles(&mut self) {
+        for item in self.sections.iter_mut().flat_map(|s| &mut s.items) {
+            if let Piece::Projects { profiles, .. } = &mut item.piece {
+                *profiles = true;
+            }
+        }
+    }
+
+    /// A preset laid out for one profile: with the way to the other profiles.
+    pub fn for_profile(mut self) -> Self {
+        self.group_in_profiles();
+        if !self.has(&Piece::ProfileBar) {
+            let last = self.sections.len().saturating_sub(1);
+            let bar = Section::new("Profiles", vec![Piece::ProfileBar]);
+            self.sections.insert(last, bar);
+        }
+        self
+    }
+
+    /// Takes from a profile's sidebar what is the same for all of them: what
+    /// it does as a whole, what was offered, and which groups are folded
+    /// while both have the same ones. Whether anything changed.
+    pub fn take_shared(&mut self, from: &Sidebar) -> bool {
+        let before = self.clone();
+        self.style.side = from.style.side;
+        self.style.collapse = from.style.collapse;
+        self.known.clone_from(&from.known);
+        self.offered_active = from.offered_active;
+        self.offered_help = from.offered_help;
+        self.offered_user = from.offered_user;
+        self.offered_chats = from.offered_chats;
+        self.switcher_offered = from.switcher_offered;
+        self.trial_of.clone_from(&from.trial_of);
+        let mut folded = self.sections.clone();
+        for (mine, theirs) in folded.iter_mut().zip(&from.sections) {
+            mine.collapsed = theirs.collapsed;
+        }
+        if folded == from.sections {
+            self.sections = folded;
+        }
+        *self != before
     }
 
     /// Whether the projects are grouped in profiles.
@@ -1428,6 +1940,155 @@ impl Sidebar {
         true
     }
 
+    /// Puts `item` at `to`, taking it from where it was. `apart` gives it a
+    /// segment of its own before segment `to.0`: a list can't be one of a
+    /// row of icons. A segment it leaves empty goes too.
+    pub fn put_at(&mut self, item: Item, to: Path, apart: bool) {
+        if to.0 > self.sections.len() || (!apart && to.0 == self.sections.len()) {
+            return;
+        }
+        let from = self.find(&item.piece);
+        if let Some(from) = from {
+            self.remove(from);
+        }
+        if apart {
+            self.sections.insert(
+                to.0,
+                Section {
+                    items: vec![item],
+                    ..Section::new("", Vec::new())
+                },
+            );
+        } else {
+            let at = from.map_or(to, |from| shift(to, from));
+            let items = &mut self.sections[at.0].items;
+            items.insert(at.1.min(items.len()), item);
+        }
+        self.sections.retain(|s| !s.items.is_empty());
+    }
+
+    /// The segment `piece` is alone in.
+    pub fn alone(&self, piece: &Piece) -> Option<usize> {
+        self.find(piece)
+            .map(|(s, _)| s)
+            .filter(|&s| self.sections[s].items.len() == 1)
+    }
+
+    /// Whether a segment put before segment `before` hangs from the bottom
+    /// of the sidebar: a list that takes the free height is over it. `piece`
+    /// is what the segment holds.
+    pub fn hangs(&self, before: usize, piece: &Piece) -> bool {
+        let own = self.alone(piece);
+        let list = |s: &Section| s.scrolls();
+        if Section::new("", vec![piece.clone()]).scrolls() {
+            return false;
+        }
+        let rest = || {
+            self.sections
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| Some(*i) != own)
+        };
+        if rest().any(|(_, s)| list(s)) {
+            return rest().any(|(i, s)| i < before && list(s));
+        }
+        // With no list, the last segment is the one at the bottom.
+        rest().next().is_some() && !rest().any(|(i, _)| i >= before)
+    }
+
+    /// Puts `item` in the empty room before segment `before`, in a segment
+    /// of its own, with `over` pixels free over it and `under` under it.
+    /// What is around it stays where it is.
+    pub fn float(&mut self, item: Item, before: usize, over: u16, under: u16) {
+        let hangs = self.hangs(before, &item.piece);
+        let own = self.alone(&item.piece);
+        let kept = own.map(|s| self.sections[s].clone());
+        // Around it, without the segment it is alone in.
+        let near = |s: usize| (Some(s) != own && s < self.sections.len()).then_some(s);
+        let prev = (0..before).rev().find_map(near);
+        let next = (before..self.sections.len()).find_map(near);
+        let lists = |sb: &Self, s: usize| sb.sections[s].scrolls();
+        let any_list = (0..self.sections.len()).any(|s| Some(s) != own && lists(self, s));
+        let is_list = Section::new("", vec![item.piece.clone()]).scrolls();
+        if hangs {
+            // The one over it hangs too, unless it is the list itself.
+            if let Some(p) = prev.filter(|&p| any_list && !lists(self, p)) {
+                self.sections[p].below = over;
+            }
+        } else if let Some(n) = next {
+            let last = n + 1 == self.sections.len();
+            let hangs = if any_list || is_list {
+                is_list && !lists(self, n)
+            } else {
+                last
+            };
+            if !hangs {
+                self.sections[n].above = under;
+            }
+        }
+        if own.is_none()
+            && let Some(from) = self.find(&item.piece)
+        {
+            self.remove(from);
+        }
+        let mut section = Section {
+            items: vec![item],
+            ..kept.unwrap_or_else(|| Section::new("", Vec::new()))
+        };
+        (section.above, section.below) = if hangs { (0, under) } else { (over, 0) };
+        self.sections
+            .insert(before.min(self.sections.len()), section);
+        if let Some(own) = own {
+            self.sections
+                .remove(if own >= before { own + 1 } else { own });
+        }
+        self.sections.retain(|s| !s.items.is_empty());
+    }
+
+    /// Moves the piece at `path` one step up or down: through the empty
+    /// room beside it when there is some (`room`, in pixels), else past its
+    /// neighbor. Whether it moved.
+    pub fn nudge(&mut self, path: Path, up: bool, room: u16) -> bool {
+        let (s, i) = path;
+        let Some(item) = self.get(path).cloned() else {
+            return false;
+        };
+        let n = self.sections[s].items.len();
+        if n > 1 {
+            let to = if up { i.checked_sub(1) } else { Some(i + 1) };
+            let Some(to) = to.filter(|&t| t < n) else {
+                return false;
+            };
+            self.sections[s].items.swap(i, to);
+            return true;
+        }
+        let hangs = self.hangs(s, &item.piece);
+        let section = &mut self.sections[s];
+        let gap = if hangs {
+            &mut section.below
+        } else {
+            &mut section.above
+        };
+        // Toward the edge it is measured from, the gap closes.
+        if up != hangs {
+            if *gap > 0 {
+                *gap = gap.saturating_sub(STEP);
+                return true;
+            }
+        } else if room >= STEP {
+            *gap += STEP;
+            return true;
+        }
+        let to = if up { s.checked_sub(1) } else { Some(s + 1) };
+        let Some(to) = to.filter(|&t| t < self.sections.len()) else {
+            return false;
+        };
+        (self.sections[s].above, self.sections[s].below) = (0, 0);
+        self.sections.swap(s, to);
+        true
+    }
+
+    #[cfg(test)]
     pub fn move_item(&mut self, from: Path, to: Path) -> bool {
         if to.0 >= self.sections.len() {
             return false;
@@ -1617,6 +2278,10 @@ impl Sidebar {
 }
 
 /// Where `to` points once the item at `removed` is gone.
+/// How far apart the places in the empty part of the sidebar are, in pixels:
+/// the marks shown while arranging.
+pub const STEP: u16 = 24;
+
 fn shift(to: Path, removed: Path) -> Path {
     if to.0 == removed.0 && removed.1 < to.1 {
         (to.0, to.1 - 1)
@@ -2681,5 +3346,217 @@ mod tests {
         };
         assert!(!told.note(br#"{"on": ["github"]}"#));
         assert!(told.on.is_empty());
+    }
+
+    #[test]
+    fn a_piece_keeps_only_the_options_changed_from_their_default() {
+        let mut s = Sidebar {
+            sections: vec![Section::new("", vec![Piece::Settings, Piece::User])],
+            ..Sidebar::default()
+        };
+        let plain = serde_json::to_string(&s).unwrap();
+        assert!(s.shows((0, 0), Opt::Shortcut));
+        s.set_option((0, 0), Opt::Shortcut, false);
+        assert!(!s.shows((0, 0), Opt::Shortcut));
+        let bytes = serde_json::to_vec(&s).unwrap();
+        assert!(!Sidebar::parse(&bytes).unwrap().shows((0, 0), Opt::Shortcut));
+        s.set_option((0, 0), Opt::Shortcut, true);
+        assert_eq!(serde_json::to_string(&s).unwrap(), plain);
+    }
+
+    #[test]
+    fn counts_turned_off_for_all_come_back_one_by_one() {
+        let mut s = Sidebar {
+            sections: vec![Section::new(
+                "",
+                vec![Piece::view(View::Runs), Piece::view(View::Inbox)],
+            )],
+            ..Sidebar::default()
+        };
+        s.style.badges = false;
+        assert!(!s.shows((0, 0), Opt::Count));
+        s.set_option((0, 0), Opt::Count, true);
+        assert!(s.shows((0, 0), Opt::Count));
+        assert!(!s.shows((0, 1), Opt::Count));
+    }
+
+    #[test]
+    fn a_group_of_small_pieces_can_be_a_row_of_icons() {
+        let mut s = Sidebar {
+            sections: vec![
+                Section::new("", vec![Piece::projects()]),
+                Section::new("", vec![Piece::Settings, Piece::Help, Piece::User]),
+            ],
+            ..Sidebar::default()
+        };
+        assert!(!s.options((0, 0), true).contains(&Opt::Icons));
+        assert!(s.options((1, 0), true).contains(&Opt::Icons));
+        s.set_option((1, 0), Opt::Icons, true);
+        assert_eq!(s.sections[1].mode, Mode::Row);
+        // An icon has no shortcut beside it.
+        assert_eq!(s.options((1, 0), true), [Opt::Icons]);
+        assert_eq!(s.sections[1].foot(), Some(2));
+    }
+
+    #[test]
+    fn a_color_from_a_newer_arakun_reads_as_none() {
+        let mut v = serde_json::to_value(Sidebar::default()).unwrap();
+        v["style"]["tint"] = "ultraviolet".into();
+        v["style"]["rows"] = 200.into();
+        let s = Sidebar::parse(v.to_string().as_bytes()).unwrap();
+        assert_eq!(s.style.tint, None);
+        assert_eq!(s.style.row_h(), f32::from(*ROWS.end()));
+    }
+
+    #[test]
+    fn a_profile_keeps_only_what_its_sidebar_has_different() {
+        let shared = Preset::Profiles.layout();
+        assert_eq!(Own::between((&shared, 240.), (&shared, 240.)), None);
+
+        let mut look = shared.clone();
+        look.style.tint = Some(Tint::Green);
+        let own = Own::between((&shared, 240.), (&look, 240.)).unwrap();
+        assert_eq!(
+            serde_json::to_value(&own).unwrap(),
+            serde_json::json!({"style": {"tint": "green"}})
+        );
+
+        // What the profile did not change follows the shared sidebar.
+        let mut later = shared.clone();
+        later.style.variant = Variant::Card;
+        later.style.side = Side::Right;
+        later.sections.pop();
+        let (seen, width) = own.over(&later, 300.);
+        assert_eq!(seen.style.tint, Some(Tint::Green));
+        assert_eq!(seen.style.variant, Variant::Card);
+        assert_eq!(seen.style.side, Side::Right);
+        assert_eq!(seen.sections, later.sections);
+        assert_eq!(width, 300.);
+    }
+
+    #[test]
+    fn a_profile_can_have_no_color_where_the_shared_sidebar_has_one() {
+        let mut shared = Preset::Profiles.layout();
+        shared.style.tint = Some(Tint::Red);
+        shared.style.rows = Some(28);
+        let mut look = shared.clone();
+        look.style.tint = None;
+        look.style.rows = Some(36);
+        let own = Own::between((&shared, 240.), (&look, 260.)).unwrap();
+        let saved = serde_json::to_vec(&own).unwrap();
+        let own: Own = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(own.over(&shared, 240.), (look, 260.));
+    }
+
+    #[test]
+    fn the_side_and_the_folded_groups_are_the_same_in_every_profile() {
+        let mut shared = Preset::Profiles.layout();
+        let mut look = shared.clone();
+        look.style.side = Side::Right;
+        look.style.collapse = Collapse::Icons;
+        look.style.tint = Some(Tint::Cyan);
+        look.sections[0].collapsed = true;
+        assert!(shared.take_shared(&look));
+        assert_eq!(shared.style.side, Side::Right);
+        assert_eq!(shared.style.collapse, Collapse::Icons);
+        assert!(shared.sections[0].collapsed);
+        assert_eq!(shared.style.tint, None);
+        assert!(!shared.take_shared(&look));
+        // So folding a group gives the profile no layout of its own.
+        let own = Own::between((&shared, 240.), (&look, 240.)).unwrap();
+        assert_eq!(own.sections, None);
+    }
+
+    #[test]
+    fn every_preset_of_a_profile_has_a_way_to_the_others() {
+        for p in Preset::ALL {
+            let s = p.layout().for_profile();
+            assert!(s.profiles() && s.has(&Piece::ProfileBar), "{}", p.label());
+            assert_eq!(s.preset_in(true), Some(p));
+        }
+    }
+
+    #[test]
+    fn a_list_put_by_a_row_of_icons_gets_a_segment_of_its_own() {
+        let mut s = Preset::Profiles.layout();
+        let row = s.sections.len() - 1;
+        assert_eq!(s.sections[row].mode, Mode::Row);
+        let projects = s.get((0, 0)).unwrap().clone();
+        assert!(!s.sections[row].takes(&projects.piece));
+        s.put_at(projects, (row + 1, 0), true);
+        // The segment it left is gone, so the count is the same.
+        assert_eq!(s.sections.len(), row + 1);
+        assert_eq!(s.find(&Piece::projects()), Some((row, 0)));
+        assert_eq!(s.sections[row].mode, Mode::List);
+    }
+
+    /// Projects, the bar of profiles, and a row of icons at the foot.
+    fn foot_row() -> Sidebar {
+        let mut s = Preset::Profiles.layout();
+        s.sections = vec![
+            Section::new("", vec![Piece::projects()]),
+            Section::new("", vec![Piece::ProfileBar]),
+            Section::row("", vec![Piece::Settings, Piece::MoreViews, Piece::User]),
+        ];
+        s
+    }
+
+    fn room(s: &Sidebar) -> Vec<(u16, u16)> {
+        s.sections.iter().map(|s| (s.above, s.below)).collect()
+    }
+
+    #[test]
+    fn a_list_let_go_lower_keeps_the_room_over_it() {
+        let mut s = foot_row();
+        let projects = Item::new(Piece::projects());
+        s.float(projects.clone(), 1, 24, 400);
+        assert_eq!(s.find(&Piece::projects()), Some((0, 0)));
+        // The bar hangs from the bottom: it does not need the room under.
+        assert_eq!(room(&s), [(24, 0), (0, 0), (0, 0)]);
+        s.float(projects, 1, 0, 424);
+        assert_eq!(room(&s), [(0, 0), (0, 0), (0, 0)]);
+    }
+
+    #[test]
+    fn an_icon_let_go_in_the_empty_part_hangs_from_the_bottom() {
+        let mut s = foot_row();
+        assert!(s.hangs(1, &Piece::Settings));
+        s.float(Item::new(Piece::Settings), 1, 200, 96);
+        assert_eq!(s.find(&Piece::Settings), Some((1, 0)));
+        assert_eq!(room(&s), [(0, 0), (0, 96), (0, 0), (0, 0)]);
+        // Another one over it: the first stays where it is.
+        s.float(Item::new(Piece::MoreViews), 1, 100, 48);
+        assert_eq!(room(&s)[1..3], [(0, 48), (0, 96)]);
+        // Under it: what hangs over keeps its distance.
+        s.float(Item::new(Piece::User), 3, 24, 24);
+        assert_eq!(room(&s)[1..4], [(0, 48), (0, 24), (0, 24)]);
+    }
+
+    #[test]
+    fn room_is_kept_in_the_file_only_where_there_is_some() {
+        let mut s = foot_row();
+        s.float(Item::new(Piece::projects()), 1, 48, 300);
+        let text = serde_json::to_string(&s).unwrap();
+        assert_eq!(text.matches("above").count(), 1);
+        assert_eq!(text.matches("below").count(), 0);
+        let back: Sidebar = serde_json::from_str(&text).unwrap();
+        assert_eq!(room(&back), room(&s));
+    }
+
+    #[test]
+    fn a_step_goes_through_the_room_then_past_the_neighbor() {
+        let mut s = foot_row();
+        assert!(!s.nudge((0, 0), true, 0));
+        assert!(s.nudge((0, 0), false, 400));
+        assert_eq!(room(&s)[0], (STEP, 0));
+        assert!(s.nudge((0, 0), true, STEP));
+        assert_eq!(room(&s)[0], (0, 0));
+        // No room left under it.
+        assert!(s.nudge((0, 0), false, 3));
+        assert_eq!(s.find(&Piece::projects()), Some((1, 0)));
+        // In a row, one place along it.
+        assert!(s.nudge((2, 0), false, 0));
+        assert_eq!(s.find(&Piece::Settings), Some((2, 1)));
+        assert!(!s.nudge((2, 2), false, 0));
     }
 }

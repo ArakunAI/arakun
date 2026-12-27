@@ -564,11 +564,6 @@ impl Shell {
                 }
                 keys
             }
-            MenuTarget::RailUsage => AgentKind::WITH_PLAN
-                .into_iter()
-                .map(MenuKey::Rail)
-                .chain([MenuKey::OpenUsage])
-                .collect(),
             MenuTarget::TreeSort => crate::tab_layout::Sort::ALL
                 .into_iter()
                 .map(MenuKey::TreeSort)
@@ -624,14 +619,6 @@ impl Shell {
             MenuKey::Agent(agent) => {
                 self.menu = None;
                 self.switch_agent(agent, window, cx);
-            }
-            MenuKey::Rail(agent) => {
-                usage_card::set_rail_shows(agent, !usage_card::rail_shows(agent));
-                self.save(cx);
-            }
-            MenuKey::OpenUsage => {
-                self.menu = None;
-                self.open_usage_tab(window, cx);
             }
             // The tree's menu stays open: the tree changes beside it, and
             // the next row is one click away.
@@ -932,49 +919,6 @@ impl Shell {
                 .filter(|s| self.setting_choices(*s, cx).is_some())
                 .collect(),
         }
-    }
-
-    /// Which providers the rail's usage card shows; the Usage tab keeps them all.
-    pub(super) fn render_rail_usage_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        use crate::agent::AgentKind;
-        ui::menu_panel("rail-usage-menu", 220.)
-            .child(ui::menu_heading(&t!("menu-rail-usage-heading")))
-            .children(
-                AgentKind::WITH_PLAN
-                    .into_iter()
-                    .enumerate()
-                    .map(|(i, agent)| {
-                        ui::switch_row(
-                            ("rail-usage-opt", i),
-                            agent.label(),
-                            usage_card::rail_shows(agent),
-                        )
-                        .when(self.menu_focus(i), |d| d.bg(theme::fill_hover()))
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                this.menu_run(MenuKey::Rail(agent), window, cx)
-                            },
-                        ))
-                    }),
-            )
-            .child(ui::menu_divider())
-            .child(
-                ui::menu_item(
-                    "rail-usage-open",
-                    "dashboard-square01",
-                    t!("menu-rail-usage-open"),
-                    false,
-                    true,
-                )
-                .when(self.menu_focus(AgentKind::WITH_PLAN.len()), |d| {
-                    d.bg(theme::fill_hover())
-                })
-                .on_click(
-                    cx.listener(|this, _, window, cx| {
-                        this.menu_run(MenuKey::OpenUsage, window, cx)
-                    }),
-                ),
-            )
     }
 
     /// The tree's menu: the order of its sessions, the two switches for
@@ -2035,7 +1979,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> (gpui::Point<Pixels>, bool, AnyElement) {
         let above = match m.target {
-            MenuTarget::Setup | MenuTarget::RailUsage => true,
+            MenuTarget::Setup => true,
             // Help can be anywhere in the rail; low down it opens upward.
             // So can Running, which the status bar opens too.
             MenuTarget::Help | MenuTarget::Running | MenuTarget::MoreViews => {
@@ -2044,10 +1988,14 @@ impl Shell {
             _ => false,
         };
         // The room between the anchor and the window edge the menu opens toward.
-        let room = if above {
-            m.at.y.as_f32() - 24.
-        } else {
-            viewport_h - m.at.y.as_f32() - 8.
+        let room = match m.target {
+            // Short, and opened from the sidebar's foot as often as from its
+            // top: they move up into the window instead of scrolling.
+            MenuTarget::RailSection | MenuTarget::Profile(_) | MenuTarget::ProfilesPage => {
+                viewport_h - 16.
+            }
+            _ if above => m.at.y.as_f32() - 24.,
+            _ => viewport_h - m.at.y.as_f32() - 8.,
         };
         let menu = div()
             .flex()
@@ -2345,12 +2293,10 @@ impl Shell {
                 }
             }
             MenuTarget::Setup => return self.render_setup_menu(window, cx).into_any_element(),
-            MenuTarget::RailUsage => return self.render_rail_usage_menu(cx).into_any_element(),
             MenuTarget::Session(i) => return self.render_session_menu(i, cx),
             MenuTarget::Tab(i) => return self.render_tab_menu(i, cx),
             #[cfg(feature = "coderlabs")]
             MenuTarget::TaskProject => return self.render_task_project_menu(cx),
-            MenuTarget::RailBlock(i, j) => return self.render_rail_block_menu(i, j, cx),
             MenuTarget::RailSection => return self.render_rail_section_menu(cx),
             MenuTarget::Profile(i) => return self.render_profile_menu(i, cx),
             MenuTarget::ProfilesPage => return self.render_profiles_page_menu(cx),

@@ -29,6 +29,8 @@ const FLYOUT_LINGER: Duration = Duration::from_millis(200);
 
 /// Height of a project tile.
 const TILE_H: f32 = 36.;
+/// Height of a session row in the flyout.
+const ROW_H: f32 = 30.;
 
 /// Which project's flyout shows, and where the pointer is.
 #[derive(Default)]

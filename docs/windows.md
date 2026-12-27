@@ -167,7 +167,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Saved palettes | `%LOCALAPPDATA%\arakun\palettes.json` |
 | Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring) | `%LOCALAPPDATA%\arakun\widgets\` |
 | `Ctrl+K` rules | `%LOCALAPPDATA%\arakun\rules.json` |
-| Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar | `%LOCALAPPDATA%\arakun\pins.json` |
+| Pins: rows of the palette (`Alt+P`), and links, commands and files from Arrange sidebar | `%LOCALAPPDATA%\arakun\pins.json` |
 | Profiles: the groups of projects of the sidebar's Profiles layout | `%LOCALAPPDATA%\arakun\profiles.json` |
 | Your to-dos, added from the palette | `%LOCALAPPDATA%\arakun\todos.json` |
 | The tasks checked off in plans an agent drew in a session | `%LOCALAPPDATA%\arakun\plans.json` |

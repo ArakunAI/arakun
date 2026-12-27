@@ -50,7 +50,6 @@ pub(super) struct Panel {
     /// The Customize panel, while it is open in the Workspace panel's place.
     pub customize: Option<(Entity<CustomizeView>, Subscription)>,
     /// The tab Customize shows: on Sidebar, the rail is being arranged.
-    pub customize_tab: CustomizeTab,
     /// Eases the panel in and out, keyed by whether it shows and whether
     /// Customize is in it.
     pub slide: ui::motion::Slide<(bool, bool)>,
@@ -103,7 +102,6 @@ impl Panel {
                 .filter_map(|n| SessionSection::from_name(n))
                 .collect(),
             customize: None,
-            customize_tab: CustomizeTab::Colors,
             slide: Default::default(),
             leaving_customize: None,
         }
@@ -117,44 +115,6 @@ fn session_tab_shown(session_on_screen: bool, tab: PanelTab) -> bool {
 }
 
 impl Shell {
-    /// The sidebar as Customize's Sidebar tab shows it.
-    fn rail_look(&self) -> crate::customize_view::RailLook {
-        crate::customize_view::RailLook {
-            style: self.sidebar.style,
-            width: self.rail.width,
-            preset: self.sidebar_preset(),
-            can_undo: self.builder.history.can_undo(),
-            can_redo: self.builder.history.can_redo(),
-            note: self.builder.flash.clone(),
-            summary: {
-                let pieces = self
-                    .sidebar
-                    .sections
-                    .iter()
-                    .flat_map(|s| &s.items)
-                    .filter(|i| !i.piece.is_decoration())
-                    .count();
-                // l10n: select values, not shown.
-                let style = match self.sidebar.style.variant {
-                    crate::sidebar::Variant::Card => "card",
-                    crate::sidebar::Variant::Flush => "flush",
-                    crate::sidebar::Variant::Floating => "floating",
-                };
-                let side = match self.sidebar.style.side {
-                    crate::sidebar::Side::Left => "left",
-                    crate::sidebar::Side::Right => "right",
-                };
-                t!(
-                    "panel-rail-summary",
-                    pieces = pieces,
-                    segments = self.sidebar.sections.len(),
-                    style = style,
-                    side = side
-                )
-            },
-        }
-    }
-
     /// The button that shows or hides the Workspace panel. It is always the
     /// last one at the right: in the panel's header while the panel shows, else
     /// in the title bar. Both take the same focus, so a press from the keyboard
@@ -177,8 +137,6 @@ impl Shell {
     pub(super) fn render_panel(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let customize = self.panel.customize.as_ref().map(|(view, _)| view);
         if let Some(view) = customize.or(self.panel.leaving_customize.as_ref()) {
-            let look = self.rail_look();
-            view.update(cx, |v, cx| v.sync_rail(look, cx));
             return self
                 .side_card()
                 .id("customize-card")

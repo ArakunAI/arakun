@@ -13,6 +13,9 @@ pub struct Profile {
     pub name: String,
     #[serde(default)]
     pub projects: Vec<PathBuf>,
+    /// What its sidebar has different from the shared one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<crate::sidebar::Own>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,8 +69,20 @@ impl Profiles {
             id: id.clone(),
             name: name.to_string(),
             projects,
+            look: None,
         });
         id
+    }
+
+    /// Gives profile `id` a sidebar of its own, or takes it. Whether that
+    /// changed anything.
+    pub fn set_look(&mut self, id: &str, look: Option<crate::sidebar::Own>) -> bool {
+        let profile = self.list.iter_mut().find(|p| p.id == id);
+        let Some(p) = profile.filter(|p| p.look != look) else {
+            return false;
+        };
+        p.look = look;
+        true
     }
 
     /// Moves `project` to profile `id`, or out of its profile. It takes the

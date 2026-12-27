@@ -62,7 +62,6 @@ src/runs_view/graph.rs 1
 src/runs_view/mod.rs 1
 src/settings_view.rs 12
 src/shell.rs 5
-src/shell/arrange.rs 1
 src/shell/composer/coach.rs 6
 src/shell/composer/view.rs 2
 src/shell/dock.rs 1
@@ -83,7 +82,7 @@ src/shell/rail_blocks.rs 4
 src/shell/running.rs 4
 src/shell/session_tree.rs 3
 src/shell/session_tree/folded.rs 3
-src/shell/sidebar_builder.rs 2
+src/shell/sidebar_builder.rs 1
 src/telemetry_dialog.rs 1
 src/usage_card.rs 2
 src/usage_view.rs 25

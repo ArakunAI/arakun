@@ -29,6 +29,8 @@ base64.workspace = true
 # UI zoom wraps gpui's platform window (src/ui_zoom.rs); these name types in its traits
 raw-window-handle.workspace = true
 smallvec = "1"
+# the outlines of the letters slanted in the sidebar's pictures (src/iso.rs)
+skrifa.workspace = true
 # the Canvas tab (src/canvas_view.rs): its engine and commands (crates/canvas), and what
 # draws its design frames' HTML natively, without a browser (crates/lienzo). Only a build
 # with the `canvas` feature has them.

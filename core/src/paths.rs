@@ -100,7 +100,7 @@ files! {
     own file PALETTES = "palettes.json", "Saved palettes";
     own folder WIDGETS = "widgets", "Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring)";
     own file RULES = "rules.json", "`Ctrl+K` rules";
-    own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Customize › Sidebar";
+    own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Arrange sidebar";
     own file PROFILES = "profiles.json", "Profiles: the groups of projects of the sidebar's Profiles layout";
     own file TODOS = "todos.json", "Your to-dos, added from the palette";
     own file PLANS = "plans.json", "The tasks checked off in plans an agent drew in a session";

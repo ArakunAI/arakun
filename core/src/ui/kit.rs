@@ -611,6 +611,44 @@ pub fn submenu_row(
         .child(icon("arrow-right01", 12.).text_color(theme::text_faint()))
 }
 
+/// An option as a pill that is on or off: filled with a tick, or outlined
+/// with a plus. `lit` marks the one a picture points at.
+pub fn option_chip(
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    on: bool,
+    lit: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let name = name.into();
+    let color = if on {
+        theme::background()
+    } else {
+        theme::text_muted()
+    };
+    crate::ui::as_switch(div().id(id), name.clone(), on)
+        .map(crate::ui::focusable)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .h(px(crate::ui::BUTTON_H))
+        .pl(crate::ui::sp(8.))
+        .pr(crate::ui::sp(12.))
+        .rounded_full()
+        .border_1()
+        .border_color(match (lit, on) {
+            (true, _) => theme::accent(),
+            (_, true) => theme::text(),
+            _ => theme::border(),
+        })
+        .when(on, |d| d.bg(theme::text()))
+        .cursor_pointer()
+        .ty(Type::Label)
+        .text_color(color)
+        .child(crate::ui::icon(if on { "tick02" } else { "add01" }, 12.).text_color(color))
+        .child(name)
+}
+
 /// A menu row that turns something on and off: name and a switch.
 pub fn switch_row(id: impl Into<ElementId>, name: &str, on: bool) -> gpui::Stateful<gpui::Div> {
     div()

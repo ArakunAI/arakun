@@ -1,14 +1,14 @@
-//! Editing the sidebar: the selection, undo, the pieces that can be added,
-//! dragging, and the options of a piece. Segments come from the preset. Customize's Sidebar
-//! tab and the rail use these while the sidebar is being arranged
-//! (`shell::arrange`). Every change applies to the rail at once and saves
-//! (`crate::sidebar`).
+//! Editing the sidebar: the selection, undo, adding, moving and removing
+//! pieces. Segments come from the preset. The popovers (`shell::inspector`)
+//! and the rail while it is arranged (`shell::arrange`) use these. Every
+//! change applies to the rail at once and saves (`crate::sidebar`).
 
 use crate::ui::Type;
 use std::time::{Duration, Instant};
 
 use gpui::Point;
 
+use super::arrange::Place;
 use super::rail_blocks::url_title;
 use super::*;
 use crate::input::{InputEvent, TextInput};
@@ -34,12 +34,23 @@ pub(super) struct BuilderPrompt {
 /// The builder's own state, kept on the shell.
 #[derive(Default)]
 pub(super) struct Builder {
+    /// The sidebar is being arranged: a click on a piece opens its options.
+    pub arranging: bool,
+    pub inspector: super::inspector::Inspector,
     pub sel: Option<BuilderSel>,
     pub prompt: Option<BuilderPrompt>,
     pub history: History,
+    /// The shared sidebar, while a profile's own is on screen.
+    pub shared: Option<super::profile_look::Shared>,
+    /// When a slider last moved: one drag is one step to undo.
+    dragged: Option<Instant>,
     pub flash: Option<SharedString>,
     /// The item being dragged, to dim where it was.
     pub lifted: Option<BuilderSel>,
+    /// Where it would land.
+    pub landing: Option<super::arrange::Landing>,
+    /// How far under its top the piece being dragged is held.
+    pub grab: Pixels,
     /// What a right-click on the rail just took out, for the rail to say
     /// so and offer the way back, and the undo step that took it out, which
     /// tells one such note from the next.
@@ -74,12 +85,15 @@ pub(super) struct DraggedPiece {
     pub(super) offset: Point<Pixels>,
 }
 
+/// What follows the pointer. GPUI draws it where the piece was, moved as far
+/// as the pointer went; `offset` is where in the piece it was grabbed, which
+/// in a tall list is far from its corner, so the pill goes back to the pointer.
 fn drag_pill(title: SharedString, offset: Point<Pixels>, icon_name: &str) -> gpui::Div {
     div()
         .relative()
-        .left(-offset.x)
-        .top(-offset.y)
-        .w(px(190.))
+        .left(offset.x + px(10.))
+        .top(offset.y + px(8.))
+        .max_w(px(190.))
         .h(px(30.))
         .flex()
         .items_center()
@@ -103,13 +117,23 @@ impl Render for DraggedPiece {
     }
 }
 
+/// A slider that rests this long starts a new step to undo.
+const DRAG_REST: Duration = Duration::from_millis(700);
+
 const UNDO_KEEP: usize = 100;
 
-/// The layouts to go back and forward to.
+/// The sidebar at one moment: its layout and how wide it was.
+#[derive(Clone, PartialEq)]
+pub(super) struct Moment {
+    pub sidebar: Sidebar,
+    pub width: f32,
+}
+
+/// The moments to go back and forward to.
 #[derive(Default)]
 pub(super) struct History {
-    undo: Vec<Sidebar>,
-    redo: Vec<Sidebar>,
+    undo: Vec<Moment>,
+    redo: Vec<Moment>,
     recorded: u64,
 }
 
@@ -129,7 +153,7 @@ impl History {
     }
 
     /// A change was made to `before`: one step to undo.
-    fn record(&mut self, before: Sidebar) {
+    pub(super) fn record(&mut self, before: Moment) {
         self.undo.push(before);
         if self.undo.len() > UNDO_KEEP {
             self.undo.remove(0);
@@ -138,42 +162,72 @@ impl History {
         self.recorded += 1;
     }
 
-    /// The layout one step back (or forward again), `current` kept for the
+    /// The moment one step back (or forward again), `current` kept for the
     /// way back. `None` when there is no step.
-    fn step(&mut self, redo: bool, current: &Sidebar) -> Option<Sidebar> {
+    fn step(&mut self, redo: bool, current: Moment) -> Option<Moment> {
         let (from, to) = if redo {
             (&mut self.redo, &mut self.undo)
         } else {
             (&mut self.undo, &mut self.redo)
         };
         let next = from.pop()?;
-        to.push(current.clone());
+        to.push(current);
         Some(next)
     }
-}
-
-/// A titled block of the side columns.
-fn panel_title(text: &str) -> gpui::Div {
-    div()
-        .pt(crate::ui::sp(14.))
-        .pb(crate::ui::sp(6.))
-        .px(crate::ui::sp(4.))
-        .ty(Type::Caption)
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::text_faint())
-        .child(text.to_uppercase())
 }
 
 impl Shell {
     /// Applies a change with undo, saves, and redraws the rail and the builder.
     pub(super) fn change_sidebar(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
-        let before = self.sidebar.clone();
+        self.builder.dragged = None;
+        self.edit_sidebar(true, cx, f);
+    }
+
+    /// A change from a slider: the whole drag is one step to undo.
+    pub(super) fn drag_sidebar(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
+        let step = self.drag_starts();
+        self.edit_sidebar(step, cx, f);
+    }
+
+    /// Whether a slider that moves now started moving now.
+    fn drag_starts(&mut self) -> bool {
+        let last = self.builder.dragged.replace(Instant::now());
+        last.is_none_or(|t| t.elapsed() > DRAG_REST)
+    }
+
+    pub(super) fn moment(&self) -> Moment {
+        Moment {
+            sidebar: self.sidebar.clone(),
+            width: self.rail.width,
+        }
+    }
+
+    pub(super) fn set_moment(&mut self, to: Moment) {
+        self.sidebar = to.sidebar;
+        self.rail.width = to.width;
+    }
+
+    /// How wide the sidebar is, from the Look popover's slider.
+    pub(super) fn set_rail_width(&mut self, width: f32, cx: &mut Context<Self>) {
+        if self.drag_starts() {
+            let now = self.moment();
+            self.builder.history.record(now);
+        }
+        self.rail.width = width;
+        self.save_width(cx);
+        cx.notify();
+    }
+
+    fn edit_sidebar(&mut self, step: bool, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
+        let before = self.moment();
         f(&mut self.sidebar);
-        if self.sidebar != before {
-            self.builder.history.record(before);
+        if self.sidebar != before.sidebar {
+            if step {
+                self.builder.history.record(before);
+            }
             // Undo no longer brings back what the rail's note is about.
             self.builder.removed = None;
-            self.sidebar.save();
+            self.save_sidebar();
         }
         // A selection can point past what is left.
         let valid = self
@@ -182,6 +236,7 @@ impl Shell {
             .is_none_or(|p| self.sidebar.get(p).is_some());
         if !valid {
             self.builder.sel = None;
+            self.close_pop(cx);
         }
         cx.notify();
     }
@@ -189,27 +244,46 @@ impl Shell {
     /// A preset lays out the pieces and sets collapse and density; the look
     /// (card, side) stays as chosen.
     pub(super) fn apply_sidebar_preset(&mut self, preset: Preset, cx: &mut Context<Self>) {
-        self.change_sidebar(cx, |s| *s = preset.apply(&s.style));
+        let own = self.own_look();
+        self.change_sidebar(cx, |s| {
+            let layout = preset.apply(&s.style);
+            *s = if own { layout.for_profile() } else { layout };
+        });
         self.clear_builder_selection();
     }
 
     /// The preset the sidebar is laid out as, if it is one.
     pub(super) fn sidebar_preset(&self) -> Option<Preset> {
-        self.sidebar.preset()
+        self.sidebar.preset_in(self.own_look())
     }
 
     pub(super) fn undo_sidebar(&mut self, redo: bool, cx: &mut Context<Self>) {
-        if let Some(prev) = self.builder.history.step(redo, &self.sidebar) {
-            self.sidebar = prev;
+        let now = self.moment();
+        let open = self
+            .builder
+            .sel
+            .and_then(|at| self.sidebar.get(at))
+            .cloned();
+        if let Some(to) = self.builder.history.step(redo, now) {
+            self.set_moment(to);
             self.builder.removed = None;
-            self.sidebar.save();
-            self.builder.sel = None;
+            self.builder.dragged = None;
+            self.save_sidebar();
+            self.save(cx);
+            // The options that are open stay with their piece, or close when
+            // it is gone.
+            if let Some(open) = open {
+                self.builder.sel = self.sidebar.find(&open.piece);
+                if self.builder.sel.is_none() {
+                    self.close_pop(cx);
+                }
+            }
             cx.notify();
         }
     }
 
     /// A change made by a right-click on the rail, outside Customize, that
-    /// takes something out. Undo lives in Customize, out of sight from here,
+    /// takes something out. Undo is in the bar for arranging, out of sight from here,
     /// so the rail says what went and offers it back for a while.
     pub(super) fn remove_from_rail(
         &mut self,
@@ -265,16 +339,56 @@ impl Shell {
         }
     }
 
-    pub(super) fn select_builder(
-        &mut self,
-        sel: BuilderSel,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.select(sel, cx)
+    /// Puts the sidebar back as it comes, at its first width.
+    pub(super) fn reset_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.change_sidebar(cx, |s| *s = Sidebar::default());
+        self.rail.width = crate::state::RAIL_W;
+        self.clear_builder_selection();
+        self.save_width(cx);
     }
 
-    /// Selects a piece and makes the fields for it.
+    /// Uses a layout that came in a look.
+    pub(super) fn import_sidebar(&mut self, layout: &serde_json::Value, cx: &mut Context<Self>) {
+        let bytes = layout.to_string();
+        let note = match Sidebar::parse(bytes.as_bytes()) {
+            Some(s) => {
+                // Pins are the person's own, in `pins.json`: one in a layout
+                // from an older Arakun is left out, as a command there would
+                // run on a click.
+                let dropped = crate::sidebar::old_pins(bytes.as_bytes()).len();
+                let own = self.own_look();
+                self.change_sidebar(cx, |cur| {
+                    let kept = std::mem::replace(cur, s);
+                    if own {
+                        // The side is every profile's, not this layout's.
+                        cur.style.side = kept.style.side;
+                        cur.style.collapse = kept.style.collapse;
+                        cur.group_in_profiles();
+                    }
+                });
+                self.clear_builder_selection();
+                if dropped == 0 {
+                    t!("shell-sidebar-imported")
+                } else {
+                    t!("shell-sidebar-imported-without-pins", count = dropped)
+                }
+            }
+            None => t!("shell-sidebar-import-unreadable"),
+        };
+        self.toast_sidebar(note, cx);
+    }
+
+    /// A note in the popover open now, or over the message without one.
+    pub(super) fn toast_sidebar(&mut self, note: SharedString, cx: &mut Context<Self>) {
+        if self.builder.inspector.pop.is_none() {
+            self.flash(note, cx);
+            return;
+        }
+        self.builder.flash = Some(note);
+        cx.notify();
+    }
+
+    /// Selects a piece, for the next one added to go to its segment.
     fn select(&mut self, sel: BuilderSel, cx: &mut Context<Self>) {
         self.builder.sel = Some(sel);
         self.builder.prompt = None;
@@ -285,7 +399,7 @@ impl Shell {
     /// segment): saved, but not a step to undo.
     pub(super) fn quiet_edit(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Sidebar)) {
         f(&mut self.sidebar);
-        self.sidebar.save();
+        self.save_sidebar();
         cx.notify();
     }
 
@@ -347,13 +461,19 @@ impl Shell {
             self.select((0, 0), cx);
             return;
         };
-        let end = self.sidebar.sections[s].items.len();
+        let section = &self.sidebar.sections[s];
+        // In a row of icons, plan usage and the account stay at the end.
+        let end = section
+            .foot()
+            .filter(|_| section.mode == crate::sidebar::Mode::Row)
+            .unwrap_or(section.items.len());
+        let apart = !section.takes(&piece);
         self.change_sidebar(cx, |sb| {
-            sb.insert(Item::new(piece), (s, end));
+            sb.put_at(Item::new(piece.clone()), (s, end), apart);
         });
-        // Last in its segment, also when it moved there from the same one.
-        let last = self.sidebar.sections[s].items.len().saturating_sub(1);
-        self.select((s, last), cx);
+        if let Some(at) = self.sidebar.find(&piece) {
+            self.select(at, cx);
+        }
     }
 
     /// Pins a link, command or tab from the builder: to `pins.json` with
@@ -393,8 +513,6 @@ impl Shell {
         }
     }
 
-    // ── The tab ─────────────────────────────────────────────────────────
-
     /// Forgets the selection and its fields. They point at a place, not at
     /// a piece: after a move or an import, another piece sits there.
     pub(super) fn clear_builder_selection(&mut self) {
@@ -402,134 +520,66 @@ impl Shell {
         self.builder.prompt = None;
     }
 
-    pub(super) fn drop_piece(&mut self, d: &DraggedPiece, to: ItemPath, cx: &mut Context<Self>) {
-        self.builder.lifted = None;
-        let (from, item) = (d.from, d.item.clone());
-        self.change_sidebar(cx, |s| {
-            match from {
-                Some(from) => s.move_item(from, to),
-                None => s.insert(item, to),
-            };
+    /// A piece was let go: it lands where the line was.
+    /// Puts a piece let go in the empty part right where its outline was.
+    /// The row of icons it left can be a line shorter, which moves what
+    /// hangs over it.
+    fn settle_piece(&mut self, piece: &Piece, top: Pixels, cx: &mut Context<Self>) {
+        let Some(s) = self.sidebar.alone(piece) else {
+            return;
+        };
+        let Some(now) = self.builder.inspector.segments().top_of(s) else {
+            return;
+        };
+        let off = f32::from(now - top).round() as i16;
+        if off == 0 {
+            return;
+        }
+        let hangs = self.sidebar.hangs(s, piece);
+        self.edit_sidebar(false, cx, |sb| {
+            let s = &mut sb.sections[s];
+            if hangs {
+                s.below = s.below.saturating_add_signed(off);
+            } else {
+                s.above = s.above.saturating_add_signed(-off);
+            }
         });
-        self.clear_builder_selection();
     }
 
-    pub(super) fn render_item_options(
-        &self,
-        p: ItemPath,
+    pub(super) fn drop_piece(
+        &mut self,
+        d: &DraggedPiece,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let Some(item) = self.sidebar.get(p).cloned() else {
-            return div();
-        };
-        let mut out = div()
-            .flex()
-            .flex_col()
-            .child(panel_title(&item.piece.label()));
-        if let Piece::Projects {
-            envs,
-            changes,
-            only_open,
-            profiles,
-        } = item.piece
-        {
-            out = out
-                .child(
-                    ui::switch_row("sb-envs", &t!("sidebar-option-envs"), envs).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(Item {
-                                    piece: Piece::Projects { envs, .. },
-                                    ..
-                                }) = s.get_mut(p)
-                                {
-                                    *envs = !*envs;
-                                }
-                            })
-                        }),
-                    ),
-                )
-                .child(
-                    ui::switch_row("sb-changes", &t!("sidebar-option-changes"), changes).on_click(
-                        cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(Item {
-                                    piece: Piece::Projects { changes, .. },
-                                    ..
-                                }) = s.get_mut(p)
-                                {
-                                    *changes = !*changes;
-                                }
-                            })
-                        }),
-                    ),
-                )
-                .child(
-                    ui::switch_row("sb-only-open", &t!("sidebar-option-only-open"), only_open)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(Item {
-                                    piece: Piece::Projects { only_open, .. },
-                                    ..
-                                }) = s.get_mut(p)
-                                {
-                                    *only_open = !*only_open;
-                                }
-                            })
-                        })),
-                )
-                .child(
-                    ui::switch_row("sb-profiles", &t!("sidebar-option-profiles"), profiles)
-                        // action: none, an option of the piece picked here.
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.change_sidebar(cx, |s| {
-                                if let Some(Item {
-                                    piece: Piece::Projects { profiles, .. },
-                                    ..
-                                }) = s.get_mut(p)
-                                {
-                                    *profiles = !*profiles;
-                                }
-                            })
-                        })),
-                );
-        }
-        if let Piece::Usage { line } = item.piece {
-            out = out.child(
-                ui::switch_row("sb-usage-line", &t!("sidebar-option-usage-line"), line).on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.change_sidebar(cx, |s| {
-                            if let Some(Item {
-                                piece: Piece::Usage { line },
-                                ..
-                            }) = s.get_mut(p)
-                            {
-                                *line = !*line;
-                            }
-                        })
-                    }),
-                ),
-            );
-        }
-        out.child(
-            div().pt(crate::ui::sp(12.)).child(
-                ui::button_with(
-                    "sb-item-remove",
-                    Some("view-off"),
-                    t!("sidebar-option-remove"),
-                    ui::ButtonKind::Danger,
-                    true,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.change_sidebar(cx, |s| {
-                        s.remove(p);
+    ) {
+        self.builder.lifted = None;
+        if let Some(land) = self.builder.landing.take() {
+            let item = d.item.clone();
+            if let Some(top) = land.top() {
+                let piece = item.piece.clone();
+                // Once it is drawn where it went.
+                cx.on_next_frame(window, move |_, window, cx| {
+                    cx.on_next_frame(window, move |this, _, cx| {
+                        this.settle_piece(&piece, top, cx);
                     });
-                    // The next piece slides into this place; the fields
-                    // still hold what was typed for the one that went.
-                    this.clear_builder_selection();
-                })),
-            ),
-        )
+                });
+            }
+            let mut next = self.sidebar.clone();
+            match land.place {
+                Place::Gap { to, apart } => next.put_at(item, to, apart),
+                Place::Room {
+                    before,
+                    over,
+                    under,
+                } => next.float(item, before, over, under),
+            }
+            // Let go where it was: nothing to undo.
+            if next != self.sidebar {
+                self.change_sidebar(cx, |s| *s = next);
+            }
+            self.clear_builder_selection();
+        }
+        cx.notify();
     }
 }
 
@@ -537,10 +587,13 @@ impl Shell {
 mod tests {
     use super::*;
 
-    fn titled(title: &str) -> Sidebar {
-        let mut s = Sidebar::default();
-        s.sections[0].title = title.into();
-        s
+    fn titled(title: &str) -> Moment {
+        let mut sidebar = Sidebar::default();
+        sidebar.sections[0].title = title.into();
+        Moment {
+            sidebar,
+            width: 200.,
+        }
     }
 
     #[test]
@@ -564,7 +617,7 @@ mod tests {
         let mut h = History::default();
         h.record(titled("A"));
         let first = h.steps();
-        h.step(false, &titled("B"));
+        h.step(false, titled("B"));
         h.record(titled("C"));
         assert_ne!(h.steps(), first);
     }
@@ -573,10 +626,10 @@ mod tests {
     fn a_new_change_drops_what_could_be_redone() {
         let mut h = History::default();
         h.record(titled("A"));
-        h.step(false, &titled("B"));
+        h.step(false, titled("B"));
         assert!(h.can_redo());
         h.record(titled("A"));
         assert!(!h.can_redo());
-        assert!(h.step(true, &titled("C")).is_none());
+        assert!(h.step(true, titled("C")).is_none());
     }
 }

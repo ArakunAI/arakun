@@ -107,25 +107,62 @@ pub fn set_rail_shows(agent: AgentKind, on: bool) {
     }
 }
 
-/// The first window the usage card would show, as a short name and its
-/// percentage: the 5-hour limit on most plans.
-fn first_window(
+/// Which limits the rail shows, picked in the piece's popover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub five_hour: bool,
+    pub weekly: bool,
+}
+
+impl Limits {
+    /// Whether it shows the window called `name`, as the plan names it or as
+    /// the rail shortens it. A limit that is neither always shows.
+    fn shows(self, name: &str) -> bool {
+        // l10n: the windows' names, which are data.
+        if name == "5-hour limit" || name == "5h" {
+            self.five_hour
+        } else if name.starts_with("Weekly") || name == "7d" {
+            self.weekly
+        } else {
+            true
+        }
+    }
+}
+
+/// What the line shows, each as a short name and its percentage: one limit,
+/// or two when both are asked for. A plan with none of them shows its first.
+fn line_windows(
     account: &Account,
     seats: Option<&Seats>,
     go: Option<&PlanUsage>,
     devin: Option<&PlanUsage>,
+    limits: Limits,
     now: u64,
-) -> Option<(String, f32)> {
-    usage_windows(account, seats, go, devin, now)?
-        .1
+) -> Vec<(String, f32)> {
+    let Some((_, all)) = usage_windows(account, seats, go, devin, now) else {
+        return Vec::new();
+    };
+    let most = if limits.five_hour && limits.weekly {
+        2
+    } else {
+        1
+    };
+    let mut shown: Vec<&PlanWindow> = all.iter().filter(|w| limits.shows(&w.name)).collect();
+    if shown.is_empty() {
+        shown.extend(all.first());
+    }
+    shown
         .into_iter()
-        .next()
-        .map(|w| (w.label, w.percent))
+        .take(most)
+        .map(|w| (w.label.clone(), w.percent))
+        .collect()
 }
 
 /// A plan limit: its short name, how full it is, and when it starts over.
 #[derive(Clone, Debug)]
 struct PlanWindow {
+    /// As the plan names it.
+    name: String,
     label: String,
     percent: f32,
     resets: Option<u64>,
@@ -144,6 +181,7 @@ fn usage_windows(
             .windows
             .iter()
             .map(|w| PlanWindow {
+                name: w.label.clone(),
                 label: short_label(w),
                 percent: w.percent as f32,
                 resets: w.resets_at,
@@ -167,6 +205,7 @@ fn usage_windows(
             .buckets()
             .into_iter()
             .map(|(label, b)| PlanWindow {
+                name: label.to_string(),
                 label: label.to_string(),
                 percent: b.current(now),
                 resets: b.window_end,
@@ -346,17 +385,18 @@ pub fn rail_line(
     seats: Option<&Seats>,
     go: Option<&PlanUsage>,
     devin: Option<&PlanUsage>,
+    limits: Limits,
     row_h: f32,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_options: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
 ) -> Option<AnyElement> {
     // With every provider hidden the line still shows, so its menu can bring
     // them back.
-    let window = first_window(account, seats, go, devin, account::unix_now());
-    if window.is_none() && !has_plan(account, seats, go, devin) {
+    let windows = line_windows(account, seats, go, devin, limits, account::unix_now());
+    if windows.is_empty() && !has_plan(account, seats, go, devin) {
         return None;
     }
-    let name = match &window {
+    let name = match windows.first() {
         Some((label, pct)) => t!(
             "usage-rail-name",
             window = label,
@@ -364,6 +404,7 @@ pub fn rail_line(
         ),
         None => t!("usage-rail"),
     };
+    let both = windows.len() > 1;
     Some(
         div()
             .id("rail-usage-line")
@@ -382,14 +423,22 @@ pub fn rail_line(
             .hover(|s| s.bg(theme::fill_selected()))
             .tooltip(ui::tip_text(t!("usage-rail")))
             .child(icon("gauge", 15.).text_color(theme::text_faint()))
-            .map(|d| match window {
-                Some((label, pct)) => d
+            .when(windows.is_empty(), |d| {
+                d.child(div().flex_1().truncate().child("Usage"))
+            })
+            .children(windows.into_iter().map(|(label, pct)| {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_center()
+                    .gap(crate::ui::sp(if both { 4. } else { 8. }))
                     .child(div().flex_none().font_family(theme::FONT_MONO).child(label))
                     .child(bar(pct, 4.))
                     .child(
                         div()
                             .flex_none()
-                            .w(px(30.))
+                            .w(px(if both { 26. } else { 30. }))
                             .flex()
                             .justify_end()
                             .font_family(theme::FONT_MONO)
@@ -399,9 +448,8 @@ pub fn rail_line(
                                 theme::text_muted()
                             })
                             .child(format!("{:.0}%", pct.ceil())),
-                    ),
-                None => d.child(div().flex_1().truncate().child("Usage")),
-            })
+                    )
+            }))
             .on_click(on_click)
             .on_mouse_down(gpui::MouseButton::Right, move |ev, window, cx| {
                 cx.stop_propagation();
@@ -442,6 +490,7 @@ pub fn rail_card(
     seats: Option<&Seats>,
     go: Option<&PlanUsage>,
     devin: Option<&PlanUsage>,
+    limits: Limits,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
     on_options: impl Fn(gpui::Point<gpui::Pixels>, &mut Window, &mut App) + 'static,
 ) -> Option<AnyElement> {
@@ -630,7 +679,8 @@ pub fn rail_card(
                 // l10n: a product name.
                 card = card.child(provider(AgentKind::Claude, "Claude Code".into()));
             }
-            for (i, w) in plan.windows.iter().take(3).enumerate() {
+            let shown = plan.windows.iter().take(3);
+            for (i, w) in shown.filter(|w| limits.shows(&w.label)).enumerate() {
                 card = card.child(row(
                     AgentKind::Claude,
                     i,
@@ -678,7 +728,8 @@ pub fn rail_card(
             _ => l.standard,
         });
         if let Some(pool) = pool {
-            for (i, (label, b)) in pool.buckets().into_iter().enumerate() {
+            let shown = pool.buckets().into_iter();
+            for (i, (label, b)) in shown.filter(|(l, _)| limits.shows(l)).enumerate() {
                 card = card.child(row(
                     AgentKind::Droid,
                     i,
@@ -707,7 +758,8 @@ pub fn rail_card(
             };
             card = card.child(provider(AgentKind::OpenCode, name));
         }
-        for (i, w) in go.windows.iter().enumerate() {
+        let shown = go.windows.iter();
+        for (i, w) in shown.filter(|w| limits.shows(&w.label)).enumerate() {
             card = card.child(row(
                 AgentKind::OpenCode,
                 i,
@@ -726,7 +778,8 @@ pub fn rail_card(
             };
             card = card.child(provider(AgentKind::Devin, name));
         }
-        for (i, w) in devin.windows.iter().enumerate() {
+        let shown = devin.windows.iter();
+        for (i, w) in shown.filter(|w| limits.shows(&w.label)).enumerate() {
             card = card.child(row(
                 AgentKind::Devin,
                 i,
@@ -756,6 +809,7 @@ mod tests {
     #[test]
     fn the_usage_summary_lists_each_window() {
         let window = |label: &str, percent| PlanWindow {
+            name: label.into(),
             label: label.into(),
             percent,
             resets: None,
