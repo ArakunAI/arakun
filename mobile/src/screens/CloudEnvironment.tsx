@@ -8,12 +8,14 @@ import { ScrollView, StyleSheet, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import type { AccountClient, SessionToken } from "../account/client";
+import { usePhoneKeychain } from "../account/keychain";
 import { pick, pickedComputer } from "../account/picked";
 import { useAccountCall, type Answer } from "../account/useAccountCall";
 import { type CloudMachine, cloudRemoveQuestion, diskLine, hostsLine, kept, limitLabel, machineLine, NO_LIMIT_TEXT, previewPort, RUN_LIMITS } from "../lib/cloud";
 import { textStyles, useTheme } from "../theme";
 import { ask, Button, Empty, Failed, Group, Loading, Row, Sheet, Text } from "../ui";
 import { type Cloud, useCloud, useCloudFlag, useOnCloudChange } from "./CloudGroup";
+import { EnvironmentKeychain } from "./keychain/EnvironmentKeychain";
 import { openLater } from "./openLater";
 import { PageHead } from "./PageHead";
 
@@ -26,6 +28,7 @@ export function useAbout<T>(label: string, read: (c: AccountClient, t: SessionTo
 }
 
 export const readCheckpoints = (c: AccountClient, t: SessionToken, label: string) => c.cloudCheckpoints(t, label);
+const readKeychain = (c: AccountClient, t: SessionToken, label: string) => c.cloudKeychain(t, label);
 export const readHosts = (c: AccountClient, t: SessionToken, label: string) => c.cloudHosts(t, label);
 
 /** A page about the environment in the address, once it is known; until then, or without one, why not. */
@@ -50,16 +53,18 @@ export function CloudPage({ title, children }: { title?: string; children: (m: C
   );
 }
 
-/** One line to type in, as on every page of a cloud environment. */
-export function Field({ label, placeholder, value, onChange, onSubmit, ...rest }: {
+/** One line to type in, as on every page of a cloud environment. `secret` hides it and keeps it from what fills in passwords. */
+export function Field({ label, placeholder, value, onChange, onSubmit, secret, ...rest }: {
   label: string;
   placeholder?: string;
   value: string;
   onChange: (text: string) => void;
-  onSubmit: () => void;
+  onSubmit?: () => void;
   inputMode?: "numeric" | "url";
+  autoCapitalize?: "none" | "characters";
   maxLength?: number;
   editable?: boolean;
+  secret?: boolean;
 }) {
   const theme = useTheme();
   return (
@@ -72,6 +77,7 @@ export function Field({ label, placeholder, value, onChange, onSubmit, ...rest }
       onSubmitEditing={onSubmit}
       autoCorrect={false}
       autoCapitalize={rest.inputMode ? "none" : "sentences"}
+      {...(secret ? { secureTextEntry: true, spellCheck: false, autoCapitalize: "none", autoComplete: "off", importantForAutofill: "no" } : null)}
       {...rest}
       style={[
         textStyles.body,
@@ -88,17 +94,20 @@ export function CloudEnvironment() {
 
 function Environment({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
   const router = useRouter();
+  const keychain = usePhoneKeychain();
   const [busy, setBusy] = useState<"" | "wake" | "sleep" | "remove">("");
   const [sheet, setSheet] = useState<"" | "preview" | "sleep">("");
   const [port, setPort] = useState("5173");
   const checkpoints = useAbout(m.label, readCheckpoints).answer;
   const hosts = useAbout(m.label, readHosts).answer;
+  const secrets = useAbout(m.label, readKeychain).answer;
 
   const run = async (action: "wake" | "sleep" | "remove") => {
     setBusy(action);
     const done = await cloud.act((c, t) => c.cloudAction(t, m.label, action));
     setBusy("");
     if (!done || action !== "remove") return;
+    void keychain?.environment(m.label, false);
     if (pickedComputer()?.label === m.label) pick(null);
     if (router.canGoBack()) router.back();
     else router.replace("/computers");
@@ -131,6 +140,7 @@ function Environment({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
         {about(hosts, "Network", "internet", hostsLine, () => router.push({ pathname: "/computers/[label]/network", params: { label: m.label } }))}
         {limit === undefined ? null : <Row icon="clock01" title="Sleep after" value={limitLabel(limit)} chevron onPress={() => setSheet("sleep")} />}
       </Group>
+      <EnvironmentKeychain m={m} has={secrets.k === "done" ? secrets.value : null} />
       <Group>
         {m.running ? (
           <Row title={busy === "sleep" ? "Stopping…" : "Stop"} disabled={!!busy} onPress={() => void run("sleep")} />

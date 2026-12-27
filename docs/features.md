@@ -549,6 +549,10 @@ sees the project's skills.
   restore, and when you change one. Any other shows **Unlock** on its page in the
   Computers tab. **Take back** there takes one secret away from that environment, also
   from sessions that run, and **Lock** takes all of them.
+  The iOS and Android app has the same page and the same buttons. While it is open it
+  gives your environments their secrets too, and it can tell you when one waits for
+  them (**Notifications on this phone**). The page in a browser cannot open a
+  keychain.
 - **Secrets from a password manager.** On the card, choose **Password manager**
   instead of **Value** and enter a 1Password reference such as
   `op://vault/item/field` (**Copy Secret Reference** on the field in 1Password).

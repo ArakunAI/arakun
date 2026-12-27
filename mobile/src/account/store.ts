@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 
+import type { Home, Local } from "../lib/keychain/keychain";
 import type { SessionStore } from "./session";
 
 // After the first unlock, so a notice can be answered while the phone is
@@ -26,6 +27,31 @@ function secureItem(key: string): SessionStore {
       } catch {
         return false;
       }
+    },
+  };
+}
+
+/** Only while the phone is unlocked: nothing opens the keychain with the app closed. */
+const KEYCHAIN_OPTIONS: SecureStore.SecureStoreOptions = {
+  keychainService: "com.arakun.app.keychain",
+  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+};
+
+/**
+ * This phone's keys to the keychain of `account` (src/lib/keychain). It throws
+ * when the store does not answer: taken for empty, the phone would make new
+ * keys over the ones that were approved.
+ */
+export function keychainHome(account: number): Home {
+  const key = `keychain.${account}`;
+  return {
+    async load() {
+      const text = await SecureStore.getItemAsync(key, KEYCHAIN_OPTIONS);
+      return text === null ? null : (JSON.parse(text) as Local);
+    },
+    async keep(local) {
+      if (local) await SecureStore.setItemAsync(key, JSON.stringify(local), KEYCHAIN_OPTIONS);
+      else await SecureStore.deleteItemAsync(key, KEYCHAIN_OPTIONS);
     },
   };
 }

@@ -49,6 +49,7 @@ import { R2Copies, sweepCopies, type Copies, type Copy } from "../src/cloud_copy
 import { asMachine, CloudEgress, hostsOf, MIN_SERVER, noteHost, startCommand, sweepHosts, trustsStore } from "../src/cloud_egress";
 import { SandboxBackupError } from "@cloudflare/sandbox";
 import { ADMIN, as, call, signIn, type SignedIn } from "./helpers";
+import * as phonePush from "../src/phone_push";
 import { claim, openPc, openPhone, type Computer } from "./relay/helpers";
 
 let nextId = 70_000;
@@ -2673,6 +2674,52 @@ describe("what a machine can reach", () => {
         await life.wake();
         expect((await life.keychain())!.state).toBe("locked");
       }, true);
+    });
+
+    it("tells the owner once when it runs without the secrets it had", async () => {
+      const told = vi.spyOn(phonePush, "tellKeychain").mockResolvedValue();
+      try {
+        await closed(async (life, _, storage) => {
+          const later = async (seconds: number) => {
+            vi.setSystemTime(Date.now() + seconds * 1000);
+            await life.check();
+          };
+          vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+          const lose = async () => {
+            await life.sleep("test");
+            await storage.delete("snap");
+            await life.wake();
+          };
+          // Never unlocked: nothing is lost.
+          await lose();
+          for (let i = 0; i < 3; i++) await later(60);
+          expect(told).not.toHaveBeenCalled();
+          // A device is there within the minute.
+          await life.unlock([STRIPE]);
+          await lose();
+          await later(30);
+          await life.unlock([STRIPE]);
+          await later(60);
+          await later(60);
+          expect(told).not.toHaveBeenCalled();
+          // None is.
+          await lose();
+          await later(30);
+          expect(told).not.toHaveBeenCalled();
+          for (let i = 0; i < 3; i++) await later(60);
+          expect(told).toHaveBeenCalledTimes(1);
+          expect(told.mock.calls[0]!.slice(1)).toEqual([(await life.record())!.githubId, (await life.record())!.label, (await life.record())!.name]);
+          // Locked by the owner: they know.
+          await life.unlock([STRIPE]);
+          await life.clearKeychain();
+          await lose();
+          for (let i = 0; i < 3; i++) await later(60);
+          expect(told).toHaveBeenCalledTimes(1);
+        });
+      } finally {
+        vi.useRealTimers();
+        told.mockRestore();
+      }
     });
 
     it("stops at once when a secret is taken back", async () => {

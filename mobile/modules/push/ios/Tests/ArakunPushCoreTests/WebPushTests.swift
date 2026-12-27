@@ -92,6 +92,14 @@ struct WebPushTests {
         #expect(PushNotice(json: Data(#"{"session":"s9"}"#.utf8)) == PushNotice(kind: "", session: "s9", title: "", body: ""))
     }
 
+    @Test func aNoticeCanBeAboutAnEnvironment() throws {
+        let n = try #require(PushNotice(json: Data(#"{"kind":"keychain","environment":"abcdefghijklmnop","title":"lumen needs your keychain","body":"Open Arakun to unlock it."}"#.utf8)))
+        #expect(n.environment == "abcdefghijklmnop" && n.session.isEmpty && n.kind == "keychain")
+        #expect(n.title == "lumen needs your keychain")
+        // One about a session is about nothing else.
+        #expect(PushNotice(json: Data(#"{"session":"s9","environment":"x"}"#.utf8))?.environment == "")
+    }
+
     @Test func keysAreKeptAndReadBack() {
         let k = PushKeys.generate()
         #expect(k.publicKey.count == 65 && k.publicKey.first == 4)

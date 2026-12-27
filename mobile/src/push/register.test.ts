@@ -1,8 +1,10 @@
 import * as Notifications from "expo-notifications";
 
 import { noticeWantStore } from "../account/store";
+import { AccountClient } from "../account/client";
+import { AccountSession } from "../account/session";
 import type { Link } from "../lib/link";
-import { endpoint, forgetPush, linked, turnOff, turnOn } from "./register";
+import { channelOf, endpoint, followAccount, forgetPush, linked, turnOff, turnOn } from "./register";
 
 const mockKeys = { p256dh: "BCVx", auth: "BTBZ" };
 const mockForget = jest.fn();
@@ -88,6 +90,35 @@ describe("turning notices on and off", () => {
     expect(await turnOff(link)).toBe(true);
     expect(posts).toEqual([{ path: "/push", body: { subscription: null } }]);
     expect(mockWanted).toBeNull();
+  });
+});
+
+describe("the account host's own notices", () => {
+  const account = async () => {
+    const asked: { method: string; path: string; body?: unknown }[] = [];
+    const client = new AccountClient("https://app.arakun.ai", async (r) => {
+      asked.push({ method: r.method, path: new URL(r.url).pathname, ...(r.body ? { body: JSON.parse(r.body) } : {}) });
+      return { status: 204, text: "" };
+    });
+    return { asked, session: await AccountSession.open(client, { load: async () => "kept", save: async () => true }) };
+  };
+
+  it("come here while the person wants notices and the system allows them", async () => {
+    const { asked, session } = await account();
+    mockWanted = "1";
+    N.getPermissionsAsync.mockResolvedValueOnce({ granted: true, canAskAgain: true } as never);
+    await followAccount(session);
+    expect(asked).toEqual([{ method: "PUT", path: "/push/subscription", body: { endpoint: "https://app.arakun.ai/push/v1/apns-sandbox/00ab", keys: mockKeys, kinds: ["keychain"] } }]);
+  });
+
+  it("stop once they don't", async () => {
+    const { asked, session } = await account();
+    await followAccount(session);
+    expect(asked).toEqual([{ method: "DELETE", path: "/push/subscription" }]);
+  });
+
+  it("have a channel of their own", () => {
+    expect(["input", "error", "keychain", "done", "later"].map(channelOf)).toEqual(["input", "error", "keychain", "done", "done"]);
   });
 });
 

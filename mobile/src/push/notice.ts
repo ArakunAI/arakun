@@ -31,9 +31,12 @@ export interface AskAction {
 }
 
 export interface PushNotice {
-  /** `done`, `input` or `error`; a newer computer may send another. */
+  /** `done`, `input` or `error` from a computer, `keychain` from the account host; a newer one may send another. */
   kind: string;
+  /** The session it is about; empty when it is about an environment. */
   session: string;
+  /** The label of the cloud environment it is about, when it is not about a session. */
+  environment: string;
   title: string;
   body: string;
   /** The environment the session runs in; empty from an older computer. */
@@ -75,14 +78,15 @@ export function readAsk(raw: unknown): NoticeAsk | null {
   return null;
 }
 
-/** Null without a session to open. */
+/** Null without a session or an environment to open. */
 export function readNotice(raw: unknown): PushNotice | null {
   const j = obj(raw);
   const session = str(j?.session);
-  if (!j || !session) return null;
+  const environment = session ? "" : str(j?.environment);
+  if (!j || !(session || environment)) return null;
   const kind = str(j.kind);
   const secs = typeof j.secs === "number" && Number.isInteger(j.secs) && j.secs >= 0 ? j.secs : null;
-  return { kind, session, title: str(j.title), body: str(j.body), env: str(j.env), secs, ask: kind === "input" ? readAsk(j.ask) : null };
+  return { kind, session, environment, title: str(j.title), body: str(j.body), env: str(j.env), secs, ask: kind === "input" ? readAsk(j.ask) : null };
 }
 
 /** The environment, and how long the turn took: `app`, `app · 4m 12s` from a minute up, `app · 42s` under it. */

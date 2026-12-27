@@ -289,8 +289,9 @@ names, hosts or variables of the secrets.
 
 What Arakun's cloud can read is each device's name, its public keys, when it asked to
 join and whether it is approved, and when the keychain last changed. All of it is kept
-until you delete the keychain or your account. Your device keeps its own keys in the
-keyring, and the last encrypted copy in a file.
+until you delete the keychain or your account. Your computer keeps its own keys in the
+keyring, and the last encrypted copy in a file. Your phone keeps only its keys, in the
+Keychain on iOS or the Keystore on Android, where no backup takes them.
 
 A cloud environment is different, because its requests are sent while your devices are
 off. When you make one in Arakun, or unlock it, your device gives it the secrets you
@@ -299,6 +300,12 @@ cloud can read those until you take them back or remove the environment. It keep
 values encrypted under a key of its own, and their names, variables and hosts as they
 are. It puts a value in a request on its way to one of the secret's hosts. The agents
 and the disk have only a stand-in.
+
+When an environment loses its secrets with its disk and none of your devices gives them
+back, the cloud can tell your phone, if notifications are on there. For that it keeps
+your phone's address at Apple or Google, and a public key it seals the notice with, until
+you turn notifications off or sign out. Apple and Google learn that a notice came, not
+which environment it names.
 
 ## Cloud environments
 

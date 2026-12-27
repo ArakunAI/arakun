@@ -7,6 +7,7 @@ import { StyleSheet, useWindowDimensions, View } from "react-native";
 // Before anything that reaches the computer: the encryption and the relay link.
 import "../account/protocol";
 import { AccountProvider, useAccount } from "../account/AccountProvider";
+import { useKeepUp } from "../account/keychain";
 import { usePaired } from "../account/paired";
 import { usePicked } from "../account/picked";
 import { useComputerLink } from "../account/useComputerLink";
@@ -48,6 +49,7 @@ function Routes() {
   }, [theme.dark, theme.color]);
   usePageMarks();
   usePush(link);
+  useKeepUp();
   useCrashReports(account.signedIn && !account.demo);
   // Nothing until the stored session is read, so a signed-in person never sees Sign in flash.
   if (!account.session || !account.way) return null;
@@ -74,7 +76,7 @@ function Routes() {
           {/* Its header runs across the pane, so it keeps its own words narrow. */}
           <Stack.Screen name="s/[session]" options={{ contentStyle: ground }} />
           <Stack.Screen name="usage" />
-          <Stack.Screen name="settings" />
+          <Stack.Screen name="settings/index" />
         </Stack.Protected>
         <Stack.Protected guard={!local}>
           <Stack.Screen name="computers/index" />
@@ -82,6 +84,8 @@ function Routes() {
           <Stack.Screen name="computers/[label]/checkpoints" />
           <Stack.Screen name="computers/[label]/network" />
           <Stack.Screen name="all" />
+          <Stack.Screen name="settings/keychain" />
+          <Stack.Screen name="settings/secret" />
         </Stack.Protected>
       </Stack.Protected>
       <Stack.Protected guard={!account.signedIn && !local}>

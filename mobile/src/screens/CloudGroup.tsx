@@ -10,6 +10,7 @@ import { Linking, TextInput, View } from "react-native";
 
 import { useAccount } from "../account/AccountProvider";
 import { AccountError, type AccountClient, type SessionToken } from "../account/client";
+import { onEnvironmentKeychain, usePhoneKeychain } from "../account/keychain";
 import { useAccountCall } from "../account/useAccountCall";
 import {
   accessLine,
@@ -50,11 +51,15 @@ export interface Cloud {
 // change on one is read again on all, the ones under it in the stack too.
 const watching = new Set<() => void>();
 
-/** Calls `read` after every change to a cloud environment. */
+/** Calls `read` after every change to a cloud environment, its secrets too. */
 export function useOnCloudChange(read: () => void) {
   useEffect(() => {
     watching.add(read);
-    return () => void watching.delete(read);
+    const off = onEnvironmentKeychain(read);
+    return () => {
+      off();
+      watching.delete(read);
+    };
   }, [read]);
 }
 
@@ -206,6 +211,7 @@ function MachineRow({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
 
 /** The Cloud group: nothing while unknown, or on a host with no cloud environments set up. */
 export function CloudGroup({ cloud }: { cloud: Cloud }) {
+  const keychain = usePhoneKeychain();
   const [making, setMaking] = useState(false);
   if (cloud.flagged === null) return null;
   if (!cloud.flagged) {
@@ -224,8 +230,13 @@ export function CloudGroup({ cloud }: { cloud: Cloud }) {
   const u = cloud.usage;
   const make = async () => {
     setMaking(true);
-    await cloud.act((c, t) => c.makeCloudMachine(t));
+    let made = null as CloudMachine | null;
+    await cloud.act(async (c, t) => {
+      made = await c.makeCloudMachine(t);
+    });
     setMaking(false);
+    // Made here, so its secrets need no question.
+    if (made) void keychain?.environment(made.label, true);
   };
   return (
       <Group label="Cloud">

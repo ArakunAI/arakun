@@ -32,10 +32,11 @@ final class NotificationService: UNNotificationServiceExtension {
         if !notice.title.isEmpty { content.title = notice.title }
         if !notice.body.isEmpty { content.body = notice.body }
         content.subtitle = notice.subtitle
-        content.threadIdentifier = notice.session
+        content.threadIdentifier = notice.session.isEmpty ? notice.environment : notice.session
         // Only what a tap or a button needs stays; the sealed notice goes.
         // expo-notifications gives JavaScript a remote notice's `body` as its data.
-        var data: [String: Any] = ["session": notice.session, "kind": notice.kind]
+        var data: [String: Any] = ["kind": notice.kind]
+        if notice.session.isEmpty { data["environment"] = notice.environment } else { data["session"] = notice.session }
         guard let ask = notice.ask else {
             content.userInfo = ["body": data]
             return contentHandler(content)
