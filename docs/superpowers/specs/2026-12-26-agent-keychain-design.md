@@ -49,7 +49,7 @@ could read it.
 ### The keychain
 
 - One per account: a single sealed blob with every secret, its name, hosts, variable and
-  which environments get it, plus the list of approved devices. At most 100 secrets, 8 KB
+  where it works (your computers, which cloud environments), plus the approved devices. At most 100 secrets, 8 KB
   each and 256 KB together. The Worker sees its size and when it changed.
 - A random 256-bit keychain key seals it with AES-256-GCM. The account, generation and
   revision are the additional data.
@@ -67,11 +67,15 @@ could read it.
 - **The first device** makes the keychain and shows a **recovery code** once: 160 random
   bits as eight groups of four. It also seals the keychain key.
 - **Another device** asks to join. An approved device shows six groups of five numbers to
-  compare with those on the new one, then approves. Or the person types the recovery code
-  on the new device.
-- **Removing a device** makes a new keychain key and seals everything again without it.
-  The device could read the secrets until then, so Arakun says to replace them at their
-  services.
+  compare with those on the new one, then approves. The person says on the new device too
+  that they match: without that, the Worker could answer it with a keychain of its own.
+  The numbers cover every approved device and are slow to compute, so nobody can search
+  for keys that give the same ones. Or the person types the recovery code on the new device.
+- **Removing a device** makes a new keychain key and seals everything again without it,
+  and makes a new recovery code. The device could read the secrets until then, so Arakun
+  says to replace them at their services. A device cannot remove itself.
+- **A device that missed too much** has to join again: it was removed, the keychain was
+  made again, or the new key came from a device it does not know.
 - **Every device and the code lost:** nobody can open the keychain. The person starts a new
   one.
 - **The web app is not a keychain device.** The Worker serves its code, so a broken-into
