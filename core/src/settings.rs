@@ -102,6 +102,9 @@ pub struct General {
     /// While the sidebar is hidden, the title bar has a Sessions button that
     /// opens the sidebar's tree as a menu (see the app's `pinned`).
     pub sessions_button: bool,
+    /// With tabs of several environments in the title bar, the first tab of
+    /// each has its environment's name before it.
+    pub tab_environments: bool,
     /// Windows: the island stays up after Arakun closes.
     pub island_stays: bool,
     /// Windows: the island hides while an app is full screen on its screen.
@@ -143,6 +146,7 @@ impl Default for General {
             swarm_in_all: SWARM_IN_ALL,
             headlines: true,
             sessions_button: true,
+            tab_environments: true,
             island_stays: false,
             island_hides_full_screen: true,
             island_shrinks: false,
@@ -931,6 +935,7 @@ mod tests {
         assert!(s.privacy.hide_secrets);
         // A file from before the Sessions button could be turned off keeps it.
         assert!(s.general.sessions_button);
+        assert!(s.general.tab_environments);
     }
 
     #[test]
@@ -944,6 +949,7 @@ mod tests {
         s.general.swarm_in_all = 48;
         s.general.headlines = false;
         s.general.sessions_button = false;
+        s.general.tab_environments = false;
         for (agent, reasoning) in [("claude", Some("high".into())), ("devin", None)] {
             let model = "opus".into();
             s.agents

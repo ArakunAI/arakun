@@ -29003,6 +29003,18 @@
   "@settings-row-sessions-button-keywords": {
     "description": "Settings search: more words that find Sessions button, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-row-tab-environments-title": "Environment names between tabs",
+  "@settings-row-tab-environments-title": {
+    "description": "Settings › Appearance › Tabs and sessions: the name of a setting: the title bar says which environment each group of tabs works in."
+  },
+  "settings-row-tab-environments-description": "With sessions in the title bar, says which environment each group of tabs works in",
+  "@settings-row-tab-environments-description": {
+    "description": "Settings › Appearance › Tabs and sessions: the help text under Environment names between tabs."
+  },
+  "settings-row-tab-environments-keywords": "branch name title bar tabs label group hide",
+  "@settings-row-tab-environments-keywords": {
+    "description": "Settings search: more words that find Environment names between tabs, in Appearance, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
   "quick-view-reply-placeholder": "Reply to the session",
   "@quick-view-reply-placeholder": {
     "description": "Quick view (Space on a session row in the sidebar): the placeholder of the box that sends a reply to the session without opening it."
