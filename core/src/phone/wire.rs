@@ -1372,6 +1372,12 @@ pub struct InboxSession<'a> {
     pub asks: Option<Value>,
     /// Archived: the app leaves it out of its lists.
     pub settled: bool,
+    /// The session whose agent started it, by the id phones know that one
+    /// under: a device folds a worker under its captain's row. None leaves
+    /// the field out.
+    pub opener: Option<&'a str>,
+    /// It leads a swarm. Left out unless it does.
+    pub captain: bool,
 }
 
 /// Hashes what the line shows, so a caller can tell the inbox changed
@@ -1392,20 +1398,30 @@ impl std::hash::Hash for InboxSession<'_> {
             pr,
             asks,
             settled,
+            opener,
+            captain,
         } = self;
         (id, title, agent, status(*st), updated, added, removed).hash(h);
-        (project, env, place, pr, settled).hash(h);
+        (project, env, place, pr, settled, opener, captain).hash(h);
         asks.as_ref().map(Value::to_string).hash(h);
     }
 }
 
 pub fn inbox_session(s: InboxSession) -> Value {
-    json!({
+    let mut v = json!({
         "id": s.id, "title": s.title, "agent": s.agent, "status": status(s.status),
         "updated": s.updated, "added": s.added, "removed": s.removed,
         "project": s.project, "env": s.env, "place": s.place, "pr": s.pr, "asks": s.asks,
         "settled": s.settled,
-    })
+    });
+    // Only a swarm's sessions carry these: the rest of the inbox is as it was.
+    if let Some(opener) = s.opener {
+        v["opener"] = opener.into();
+    }
+    if s.captain {
+        v["captain"] = true.into();
+    }
+    v
 }
 
 /// Where a session can start: the folder, the repository it is a checkout
@@ -2890,19 +2906,8 @@ mod tests {
         let line = |status, asks: Option<&str>| {
             let mut h = DefaultHasher::new();
             InboxSession {
-                id: "s1",
-                title: "Fix it",
-                agent: "Claude",
-                status,
-                updated: 5,
-                added: 1,
-                removed: 2,
-                project: "app",
-                env: "main",
-                place: Path::new("/work"),
-                pr: None,
                 asks: asks.map(|t| json!({ "kind": "permission", "text": t })),
-                settled: false,
+                ..inbox_line(status)
             }
             .hash(&mut h);
             h.finish()
@@ -2917,6 +2922,53 @@ mod tests {
             line(Status::Idle, Some("Run ls?")),
             line(Status::Idle, Some("Run rm?"))
         );
+    }
+
+    fn inbox_line(status: Status) -> InboxSession<'static> {
+        InboxSession {
+            id: "s1",
+            title: "Fix it",
+            agent: "Claude",
+            status,
+            updated: 5,
+            added: 1,
+            removed: 2,
+            project: "app",
+            env: "main",
+            place: Path::new("/work"),
+            pr: None,
+            asks: None,
+            settled: false,
+            opener: None,
+            captain: false,
+        }
+    }
+
+    #[test]
+    fn an_inbox_line_says_who_started_the_session_and_whether_it_leads() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let worker = || InboxSession {
+            opener: Some("c1"),
+            ..inbox_line(Status::Working)
+        };
+        let captain = || InboxSession {
+            captain: true,
+            ..inbox_line(Status::Working)
+        };
+        assert_eq!(inbox_session(worker())["opener"], "c1");
+        assert_eq!(inbox_session(captain())["captain"], true);
+        // A session outside a swarm has neither field, as before.
+        let plain = inbox_session(inbox_line(Status::Working));
+        assert!(plain.get("opener").is_none() && plain.get("captain").is_none());
+        // A device is told when a session gets an opener or starts to lead.
+        let hash = |line: InboxSession| {
+            let mut h = DefaultHasher::new();
+            line.hash(&mut h);
+            h.finish()
+        };
+        let plain = hash(inbox_line(Status::Working));
+        assert_ne!(hash(worker()), plain);
+        assert_ne!(hash(captain()), plain);
     }
 
     fn agent(text: &str) -> Arc<Entry> {

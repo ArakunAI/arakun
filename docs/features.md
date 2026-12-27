@@ -136,6 +136,10 @@ copy of it, rename it back, and start a version that can read it.
   reports wait in its queue, paused, and the section says "2 reports wait" until you
   resume the queue or write to it. A stopped worker's row says "Stopped by you", or
   "Stopped by" and the session whose agent ran `arakun agent stop`.
+  On the phone a swarm is one row: the workers are under their captain's row, which
+  carries a helm and counts them ("6 workers · 1 needs you · 3 working"). A worker that
+  asks keeps a row of its own, with Deny and "Hold to allow". The captain's session
+  lists its workers, and a worker's names its captain. The phone starts no swarm.
 - **Pinned tabs.** With sessions in the sidebar, the title bar holds only the
   sessions pinned to it, from any project, each with its state's mark and its project's
   icon, plus the tab on screen and pages, files and views as before. Pin a session by

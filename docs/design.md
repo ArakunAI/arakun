@@ -215,6 +215,11 @@ The phone page, iOS and Android all use one model:
   pulling the list down asks the computer for it again. A session archived on the
   computer is left out, here and on the watch and the widgets: a button at the end of
   the list shows the archived ones, and a search finds them.
+- **A swarm is one row.** Workers go under their captain's row, which carries a helm
+  and a line that counts them: "6 workers · 1 needs you · 3 working · 1 failed". The
+  row counts as working until its workers have finished, and the filters count rows.
+  A worker that asks keeps a row of its own, so it is answered from the list, and a
+  search lists every worker it finds. A captain with no worker yet has the helm alone.
 - **New session** is a floating + button at the bottom right, within reach of the
   thumb. It is turned off while no computer is connected.
 - **The computer's name** is the title. With an account and more than one computer,
@@ -224,7 +229,10 @@ The phone page, iOS and Android all use one model:
 - **A session** opens over the list. Back returns to the list where it was: the swipe
   on iOS, the system Back on Android, and the browser's Back on the phone page.
   Holding the Back button lists the other sessions that need you and the pinned ones,
-  to go straight to one.
+  to go straight to one. Under a captain's title a line counts its workers and opens
+  them in a sheet, as the cards subagents have: the ones that need you first, each
+  with its state and what it asks or where it runs. A card opens its worker. Under a
+  worker's title the line names its captain and opens it.
 - **A notification** opens its computer's list with the session over it, so Back lands
   in the list.
 
@@ -233,7 +241,8 @@ sidebar, with the screen next to it:
 
 - **The sidebar** has the computer's name, New session, the search, the project
   filter, every session, and Plan limits, Settings and the account at the bottom. Its
-  groups are Needs you, Working and Done. The list shows in one place only, never in the pane as well.
+  groups are Needs you, Working and Done. A captain's row has the helm, and its line
+  starts with its workers. The list shows in one place only, never in the pane as well.
 - **With no session open**, the pane is a new session's message box. On the way in, the
   first session that needs you opens instead.
 - **The changes** of a session open next to it from 1280 points, and stay open from one

@@ -171,6 +171,46 @@ describe("the session screen", () => {
     expect(opens(link).at(-1)).toEqual({ type: "open", session: "n" });
   });
 
+  it("lists a captain's workers, the ones that need you first, and opens one", async () => {
+    const inbox = [
+      { id: "a", title: "Rate limit", status: "working", captain: true },
+      { id: "w1", title: "Limiter tests", status: "idle", opener: "a", agent: "claude", project: "web", env: "env/otter", updated: 0 },
+      { id: "w2", title: "Client id", status: "needs_input", opener: "a", asks: { kind: "permission", text: "npm test" } },
+      { id: "w3", title: "Docs", status: "working", opener: "w1", agent: "codex", project: "web" },
+      { id: "x", title: "Other", status: "working" },
+    ] as LinkState["inbox"];
+    const link = heldLink({ session: session(), inbox, host: "mbp" });
+    const app = await show(link);
+    expect(screen.queryByRole("button", { name: /^Worker of/ })).toBeNull();
+    await press("3 workers · 1 needs you · 1 working. Show them");
+    const cards = screen.getAllByRole("button", { name: /Open its session$/ }).map((c) => c.props.accessibilityLabel);
+    expect(cards).toEqual([
+      "Client id, Needs you, Run: npm test. Open its session",
+      "Docs, Working, Codex. Open its session",
+      "Limiter tests, Done, Claude Code · env/otter. Open its session",
+    ]);
+    await press(/^Docs, Working/);
+    await tick();
+    expect(app.getPathname()).toBe("/s/w3");
+    expect(opens(link).at(-1)).toEqual({ type: "open", session: "w3" });
+  });
+
+  it("names a worker's captain, and goes to it", async () => {
+    const inbox = [
+      { id: "c", title: "Rate limit", status: "working" },
+      { id: "w", title: "Docs", status: "working", opener: "c" },
+      { id: "a", title: "Fix the build", status: "idle", opener: "w" },
+    ] as LinkState["inbox"];
+    const link = heldLink({ session: session(), inbox, host: "mbp" });
+    const app = await show(link);
+    // The captain is the first of the line, not the worker that started this one.
+    expect(screen.queryByRole("button", { name: /Show them$/ })).toBeNull();
+    await press("Worker of Rate limit. Open its captain");
+    await tick();
+    expect(app.getPathname()).toBe("/s/c");
+    expect(opens(link).at(-1)).toEqual({ type: "open", session: "c" });
+  });
+
   it("closes the session on the way out", async () => {
     const link = heldLink({ session: session() });
     const app = await show(link);

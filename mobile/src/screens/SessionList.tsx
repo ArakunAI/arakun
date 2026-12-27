@@ -19,7 +19,8 @@ import { offlineLine, offlineSince } from "../lib/offline";
 import { agentName } from "../lib/places";
 import { answerOnce } from "../lib/reply";
 import { setListPrefs, useListPrefs } from "../lib/listPrefs";
-import { asksLine, connecting, connectingHint, listed, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
+import { asksLine, connecting, connectingHint, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
+import { asRow, folded, leads, workersLine, type Swarm } from "../lib/swarm";
 import { openSession } from "../lib/start";
 import { isOnScreen } from "../push/onScreen";
 import { textStyles, tokens, useTheme } from "../theme";
@@ -85,6 +86,14 @@ export interface SessionRowProps {
   where?: string;
   /** Held: what can be done with it shows. */
   onHold?: (s: InboxSession) => void;
+  /** The workers folded under it, when it leads a swarm. */
+  swarm?: Swarm;
+}
+
+/** What a captain's row adds for a screen reader, and under its line: its workers, or that it leads. "" for any other session. */
+function swarmWords(s: InboxSession, swarm?: Swarm): string {
+  if (swarm) return workersLine(swarm.workers);
+  return leads(s) ? "Captain" : "";
 }
 
 /** What a held row offers, for a screen reader, which has no hold: the same sheet as an action of the row. */
@@ -105,13 +114,16 @@ function lineOf(s: InboxSession, where?: string): string {
 }
 
 /** A session in the list: its mark, title and change, "Failed" when it failed, and its line. */
-export function SessionRow({ s, muted, onOpen, where, onHold }: SessionRowProps) {
+export function SessionRow({ s, muted, onOpen, where, onHold, swarm }: SessionRowProps) {
   const theme = useTheme();
-  const status = s.status ?? "idle";
+  // A captain's row is in its swarm's state: working until its workers have finished.
+  const shown = asRow(s, swarm);
+  const status = shown.status ?? "idle";
   const title = s.title || "Untitled session";
-  const line = lineOf(s, where);
+  const line = lineOf(shown, where);
   const failed = status === "error";
-  const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line, changeWords(s)].filter(Boolean).join(", ");
+  const swarmLine = swarmWords(s, swarm);
+  const label = [title, failed ? "Failed" : "", muted ? "Muted" : "", line, swarmLine, changeWords(s)].filter(Boolean).join(", ");
   return (
     <Pressable
       testID={`row-${s.id}`}
@@ -146,6 +158,12 @@ export function SessionRow({ s, muted, onOpen, where, onHold }: SessionRowProps)
             <Icon name="notification-off01" size={12} tone="textFaint" />
           </View>
         ) : null}
+        {/* With workers, the line that counts them carries the helm. */}
+        {swarmLine && !swarm ? (
+          <View style={styles.level}>
+            <Icon name="steering" size={12} tone="textFaint" />
+          </View>
+        ) : null}
         {s.added || s.removed ? (
           <View style={styles.level}>
             <Counts added={s.added} removed={s.removed} />
@@ -160,6 +178,14 @@ export function SessionRow({ s, muted, onOpen, where, onHold }: SessionRowProps)
       <Text variant="callout" tone="textSubtle" numberOfLines={2} style={{ paddingLeft: MARK + theme.space.md }}>
         {line}
       </Text>
+      {swarm ? (
+        <View style={[styles.line, styles.answers, { gap: theme.space.sm, paddingLeft: MARK + theme.space.md }]}>
+          <Icon name="steering" size={12} tone="textFaint" />
+          <Text variant="callout" tone="textSubtle" numberOfLines={1} style={styles.grow}>
+            {swarmLine}
+          </Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -169,15 +195,16 @@ export function SessionRow({ s, muted, onOpen, where, onHold }: SessionRowProps)
  * ago, so a screen holds twice as many as cards would. The state is in the
  * heading over it.
  */
-export function DoneRow({ s, muted, onOpen, where, onHold }: SessionRowProps) {
+export function DoneRow({ s, muted, onOpen, where, onHold, swarm }: SessionRowProps) {
   const theme = useTheme();
   const title = s.title || "Untitled session";
   const place = [where, placeLine(s, true)].filter(Boolean).join(" · ");
+  const swarmLine = swarmWords(s, swarm);
   return (
     <Pressable
       testID={`row-${s.id}`}
       accessibilityRole="button"
-      accessibilityLabel={[title, muted ? "Muted" : "", lineOf(s, where), changeWords(s)].filter(Boolean).join(", ")}
+      accessibilityLabel={[title, muted ? "Muted" : "", lineOf(s, where), swarmLine, changeWords(s)].filter(Boolean).join(", ")}
       onPress={() => onOpen(s.id)}
       {...held(s, onHold)}
       style={({ pressed, hovered }: PressState) => [
@@ -201,6 +228,12 @@ export function DoneRow({ s, muted, onOpen, where, onHold }: SessionRowProps) {
       {s.settled ? (
         <Text variant="caption" tone="textFaint">
           Archived
+        </Text>
+      ) : null}
+      {swarmLine ? <Icon name="steering" size={12} tone="textFaint" /> : null}
+      {swarm ? (
+        <Text variant="caption" tone="textSubtle" numberOfLines={1}>
+          {swarmLine}
         </Text>
       ) : null}
       {place ? (
@@ -453,18 +486,21 @@ export function SessionList() {
   const show = prefs.show ?? "all";
   const pins = prefs.pins ?? NO_PINS;
   const [holding, setHolding] = useState<InboxSession | null>(null);
-  const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), prefs.project, show), [inbox, prefs.project, show]);
+  // Workers go under their captain's row, which counts in its swarm's state.
+  const fold = useMemo(() => folded(inbox), [inbox]);
+  const filters = useMemo(() => narrow(fold.rows, (s) => ({ name: s.project, s: asRow(s, fold.swarms.get(s.id)) }), prefs.project, show), [fold, prefs.project, show]);
   const { sections, older, archived, found } = useMemo(() => {
-    // A search looks through everything, whatever the filters say, and what it finds always shows, however old.
+    // A search looks through everything, whatever the filters say, and what it finds always shows, however old: a worker too, on a row of its own.
     const rows = searching ? shown(inbox, query) : filters.rows;
-    let { groups, older } = stateGroups(rows, (s) => s, { all: searching || allDone, pins });
+    const of = (s: InboxSession) => (searching ? s : asRow(s, fold.swarms.get(s.id)));
+    let { groups, older } = stateGroups(rows, of, { all: searching || allDone, pins });
     // Nothing from this week: the older ones are the list, not a button under an empty screen.
-    if (!groups.length && older) ({ groups, older } = stateGroups(rows, (s) => s, { all: true, pins }));
+    if (!groups.length && older) ({ groups, older } = stateGroups(rows, of, { all: true, pins }));
     // Archived sessions are finished ones, of the project picked.
     const old = searching || show === "needs" || show === "working" ? [] : inbox.filter((s) => s.settled && (!filters.scope || s.project === filters.scope));
     if (unfolded && old.length) groups.push({ name: "Archived", flat: true, data: old });
     return { sections: groups, older, archived: old.length, found: rows.length };
-  }, [inbox, query, searching, filters, show, allDone, unfolded, pins]);
+  }, [inbox, fold, query, searching, filters, show, allDone, unfolded, pins]);
   const narrowed = show !== "all" || filters.scope ? noneLine(show, show === "needs" ? "" : filters.scope) : "";
   const clear = () => setListPrefs(host, { project: undefined, show: "all" });
 
@@ -506,11 +542,12 @@ export function SessionList() {
         keyExtractor={(s) => s.id}
         renderSectionHeader={({ section }) => <GroupHead group={section} />}
         renderItem={({ item, section }) => {
-          if (section.flat) return <DoneRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} />;
+          const swarm = searching ? undefined : fold.swarms.get(item.id);
+          if (section.flat) return <DoneRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} swarm={swarm} />;
           const call = link ? askedCall(item) : null;
           // Keyed by the request: a new one starts with its buttons, whatever the last one was doing.
           if (link && call) return <AskRow key={call} s={item} call={call} muted={muted.includes(item.id)} onOpen={open} link={link} />;
-          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} />;
+          return <SessionRow s={item} muted={muted.includes(item.id)} onOpen={open} onHold={setHolding} swarm={swarm} />;
         }}
         ItemSeparatorComponent={RowGap}
         ListEmptyComponent={<Nothing query={query} narrowed={narrowed} onClear={clear} />}

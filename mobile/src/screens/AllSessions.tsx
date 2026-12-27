@@ -18,6 +18,7 @@ import type { Link } from "../lib/link";
 import type { InboxSession, LinkState } from "../lib/model";
 import type { Show } from "../lib/listPrefs";
 import { connecting, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
+import { asRow, folded, type Swarm } from "../lib/swarm";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Empty, Failed, Loading, Text } from "../ui";
@@ -37,6 +38,8 @@ export interface Place {
 export interface Found {
   s: InboxSession;
   computer: Computer;
+  /** The workers folded under it, when it leads a swarm. */
+  swarm?: Swarm;
 }
 
 /**
@@ -50,7 +53,9 @@ export function allRows(places: Place[], query = "") {
   for (const { computer, state } of places) {
     // Not online: no link, so nothing to search.
     if (!state) continue;
-    for (const s of shown(state.inbox, query)) rows.push({ s, computer });
+    // A search finds a worker too, on a row of its own. Without one it is under its captain's row.
+    const { rows: own, swarms } = query.trim() ? { rows: shown(state.inbox, query), swarms: undefined } : folded(state.inbox);
+    for (const s of own) rows.push({ s, computer, swarm: swarms?.get(s.id) });
     if (!state.inbox.length) notes.push({ computer, line: state.connected ? "No sessions yet" : connecting({ pcOffline: state.pcOffline, host: state.host }, computer.name) });
   }
   // The ones not online, with nothing to show but when they were seen, go last.
@@ -114,9 +119,10 @@ export function AllSessions() {
   const searching = !!query.trim();
   const { sections, older, notes, filters } = useMemo(() => {
     const { rows, notes } = allRows(places, query);
-    const filters = narrow(rows, (r) => ({ name: r.computer.name, s: r.s }), scope, show);
+    // A captain counts in its swarm's state.
+    const filters = narrow(rows, (r) => ({ name: r.computer.name, s: asRow(r.s, r.swarm) }), scope, show);
     // A search looks through every computer, whatever the filters say.
-    const groups = stateGroups(searching ? rows : filters.rows, (r) => r.s, { all: searching || allDone });
+    const groups = stateGroups(searching ? rows : filters.rows, (r) => asRow(r.s, r.swarm), { all: searching || allDone });
     return { ...named(groups), notes: filters.scope || show !== "all" ? [] : notes, filters };
   }, [places, query, searching, allDone, scope, show]);
   const narrowed = show !== "all" || filters.scope ? noneLine(show, show === "needs" ? "" : filters.scope) : "";
@@ -157,7 +163,7 @@ export function AllSessions() {
         renderSectionHeader={({ section }) => <GroupHead group={section} />}
         renderItem={({ item, section }) => {
           const Row = section.flat ? DoneRow : SessionRow;
-          return <Row s={item.s} muted={mutedOn(item)} where={item.computer.name} onOpen={() => open(item.computer, item.s.id)} />;
+          return <Row s={item.s} muted={mutedOn(item)} where={item.computer.name} onOpen={() => open(item.computer, item.s.id)} swarm={item.swarm} />;
         }}
         ItemSeparatorComponent={RowGap}
         ListEmptyComponent={notes.length ? undefined : empty}
