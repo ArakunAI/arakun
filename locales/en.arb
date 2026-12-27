@@ -30537,6 +30537,22 @@
   "@conflicts-with": {
     "description": "Changes panel › Conflicts: a row's title: the base branch (origin/main) or another environment this one was compared with."
   },
+  "conflicts-with-many": "with {count, plural, one {# environment} other {# environments}}",
+  "@conflicts-with-many": {
+    "description": "Changes panel › Conflicts: a row's title when several environments would conflict in the same files. The files and the environments' names follow under it."
+  },
+  "conflicts-more-files": "{count, plural, one {and # more file} other {and # more files}}",
+  "@conflicts-more-files": {
+    "description": "Changes panel › Conflicts: under the first files of a long list, a button that shows the rest."
+  },
+  "conflicts-fewer-files": "Show fewer",
+  "@conflicts-fewer-files": {
+    "description": "Changes panel › Conflicts: under a long list of files that shows all of them, a button that folds it again."
+  },
+  "conflicts-clean": "{count, plural, one {No conflicts with # other environment} other {No conflicts with # other environments}}",
+  "@conflicts-clean": {
+    "description": "Changes panel › Conflicts: one line under the rows for all environments that would merge clean. Its tooltip names them."
+  },
   "conflicts-none": "no conflicts",
   "@conflicts-none": {
     "description": "Changes panel › Conflicts: under a row's title, when merging with that side would be clean."

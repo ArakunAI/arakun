@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 use crate::git_call::{Conflicts, Landing};
 use crate::t;
 use crate::ui::Type;
+use crate::vcs::forecast::Forecast;
+
+/// The files a row names before "and # more": one can have fifty.
+const FILES: usize = 3;
 
 /// The least time between two forecasts of one environment.
 const EVERY: Duration = Duration::from_secs(30);
@@ -44,6 +48,45 @@ pub(super) fn files(found: &Conflicts) -> usize {
     all.sort();
     all.dedup();
     all.len()
+}
+
+/// A row of the section: one side, or the environments that would conflict in
+/// the same files.
+struct Row<'a> {
+    first: &'a Forecast,
+    names: Vec<&'a str>,
+}
+
+/// The rows, and the environments without a conflict, which share one line.
+/// With `each`, every environment has a row of its own.
+fn rows(with: &[Forecast], each: bool) -> (Vec<Row<'_>>, Vec<&str>) {
+    let mut rows: Vec<Row> = Vec::new();
+    let mut clean = Vec::new();
+    for f in with {
+        let name = f.with.as_str();
+        if !each && !f.base {
+            if f.files.is_empty() {
+                clean.push(name);
+                continue;
+            }
+            let same = |r: &&mut Row| !r.first.base && r.first.files == f.files;
+            if let Some(row) = rows.iter_mut().find(same) {
+                row.names.push(name);
+                continue;
+            }
+        }
+        rows.push(Row {
+            first: f,
+            names: vec![name],
+        });
+    }
+    (rows, clean)
+}
+
+/// How many of a row's `count` files show while the rest is folded. One file
+/// more is shown: "and 1 more" takes the same line.
+fn files_shown(count: usize) -> usize {
+    if count <= FILES + 1 { count } else { FILES }
 }
 
 fn names(list: &[String]) -> String {
@@ -468,16 +511,11 @@ impl Shell {
         if let Some(off) = found.and_then(|f| f.off.clone()) {
             children.push(caption(off.into()));
         }
-        for (i, with) in found.iter().flat_map(|f| &f.with).enumerate() {
-            let behind = found.map_or(0, |f| f.behind);
-            let mut said = match with.files.len() {
-                0 => vec![t!("conflicts-none").to_string()],
-                _ => vec![with.files.join(" · ")],
-            };
-            if with.base && behind > 0 {
-                said.push(t!("conflicts-behind", count = behind).to_string());
-            }
-            let said: SharedString = said.join(" · ").into();
+        let behind = found.map_or(0, |f| f.behind);
+        // A captain lands its workers one by one: each keeps its button.
+        let (rows, clean) = rows(found.map_or(&[], |f| &f.with), leads);
+        for (i, row) in rows.iter().enumerate() {
+            let with = row.first;
             let button = if with.base && behind > 0 {
                 let env = env.to_path_buf();
                 let tip = t!("conflicts-sync-tip", base = with.with.as_str());
@@ -515,33 +553,27 @@ impl Shell {
             } else {
                 None
             };
-            let color = if with.files.is_empty() {
-                theme::text_subtle()
-            } else {
-                theme::warn().into()
-            };
             children.push(
                 div()
                     .flex()
-                    .items_center()
+                    .flex_none()
+                    .items_start()
                     .gap(crate::ui::sp(8.))
                     .mx(crate::ui::sp(6.))
                     .px(crate::ui::sp(8.))
                     .pb(crate::ui::sp(8.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w_0()
-                            .child(ui::text(
-                                Type::Body,
-                                theme::text(),
-                                t!("conflicts-with", name = with.with.as_str()),
-                            ))
-                            .child(div().ty(Type::Caption).text_color(color).child(said)),
-                    )
+                    .child(self.conflicts_row(i, row, behind, cx))
                     .children(button)
+                    .into_any_element(),
+            );
+        }
+        if !clean.is_empty() {
+            children.push(
+                div()
+                    .id("conflicts-clean")
+                    .flex_none()
+                    .child(caption(t!("conflicts-clean", count = clean.len())))
+                    .tooltip(ui::tip_text(clean.join(", ")))
                     .into_any_element(),
             );
         }
@@ -549,10 +581,77 @@ impl Shell {
             children.push(caption(t!("conflicts-hint")));
         }
         div()
+            .id("conflicts")
             .flex()
             .flex_col()
+            // As high as Commands: the files stay in view.
+            .max_h(px(230.))
+            .overflow_y_scroll()
             .children(children)
             .into_any_element()
+    }
+
+    /// What a row says: the side, the files, and who else has the same ones.
+    fn conflicts_row(&self, i: usize, row: &Row, behind: u32, cx: &mut Context<Self>) -> gpui::Div {
+        let with = row.first;
+        let line = |color: Hsla, text: SharedString| ui::text(Type::Caption, color, text);
+        let title = match row.names.len() {
+            1 => t!("conflicts-with", name = with.with.as_str()),
+            count => t!("conflicts-with-many", count = count),
+        };
+        let all = self.panel.conflicts_all.as_deref() == Some(with.with.as_str());
+        let folds = files_shown(with.files.len()) < with.files.len();
+        let shown = match all {
+            true => with.files.len(),
+            false => files_shown(with.files.len()),
+        };
+        let more = folds.then(|| {
+            let label = match all {
+                true => t!("conflicts-fewer-files"),
+                false => t!("conflicts-more-files", count = with.files.len() - shown),
+            };
+            let key = with.with.clone();
+            div()
+                .id(("conflicts-more", i))
+                .map(|d| ui::labelled(d, gpui::Role::Button, label.clone()))
+                .aria_expanded(all)
+                .cursor_pointer()
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .hover(|s| s.text_color(theme::text()))
+                .child(label)
+                // action: none, it shows the rest of this row.
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.panel.conflicts_all = (!all).then(|| key.clone());
+                    cx.notify();
+                }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .child(ui::text(Type::Body, theme::text(), title).truncate())
+            .when(with.files.is_empty(), |d| {
+                d.child(line(theme::text_subtle(), t!("conflicts-none")))
+            })
+            .children(with.files.iter().take(shown).map(|file| {
+                // The end of a path tells two files apart.
+                line(theme::warn().into(), file.clone().into())
+                    .whitespace_nowrap()
+                    .overflow_hidden()
+                    .text_ellipsis_start()
+            }))
+            .children(more)
+            .when(with.base && behind > 0, |d| {
+                d.child(line(
+                    theme::text_subtle(),
+                    t!("conflicts-behind", count = behind),
+                ))
+            })
+            .when(row.names.len() > 1, |d| {
+                d.child(line(theme::text_subtle(), row.names.join(", ").into()))
+            })
     }
 
     fn conflicts_note(&self, note: &Note, cx: &mut Context<Self>) -> AnyElement {
@@ -685,6 +784,40 @@ mod tests {
         };
         assert_eq!(files(&found), 2);
         assert_eq!(files(&Conflicts::default()), 0);
+    }
+
+    #[test]
+    fn environments_with_the_same_files_share_a_row_and_clean_ones_a_line() {
+        let base = Forecast {
+            base: true,
+            ..with("origin/main", &["x.rs"])
+        };
+        let all = [
+            base,
+            with("a", &["x.rs"]),
+            with("b", &[]),
+            with("c", &["y.rs"]),
+            with("d", &["x.rs"]),
+        ];
+        let (found, clean) = rows(&all, false);
+        let named: Vec<_> = found.iter().map(|r| r.names.clone()).collect();
+        // The base keeps its row, and its Sync, apart from the environments.
+        assert_eq!(named, [vec!["origin/main"], vec!["a", "d"], vec!["c"]]);
+        assert_eq!(clean, ["b"]);
+        // A captain has each worker's Land.
+        let (found, clean) = rows(&all, true);
+        assert_eq!((found.len(), clean.len()), (5, 0));
+        // A clean base still has its row.
+        let base = Forecast {
+            base: true,
+            ..with("main", &[])
+        };
+        assert_eq!(rows(&[base], false).0.len(), 1);
+    }
+
+    #[test]
+    fn a_long_list_of_files_is_cut_and_never_hides_just_one() {
+        assert_eq!([2, 4, 5, 50].map(files_shown), [2, 4, 3, 3]);
     }
 
     #[test]

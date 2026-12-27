@@ -786,7 +786,9 @@ arakun vcs conflicts --env fix-login # another environment
 - **In the window** the forecast is read when a turn ends and when a branch or its
   base moves, at most once in 30 seconds for an environment. An environment's row in
   the sidebar says "2 conflicts" or "behind its base"; a click opens the **Conflicts**
-  section of the Changes tab, which lists each side with the files.
+  section of the Changes tab, which lists each side with the files. Environments that
+  would conflict in the same files share a row, and those without conflicts share a
+  line; a session that leads a swarm has a row for each.
 
 ### Sync and land
 
