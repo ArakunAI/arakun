@@ -23,6 +23,9 @@ pub struct GalleryView {
     segment: usize,
     /// The gliding sample's fill, on its way to `segment`.
     glide: ui::SegmentGlide<usize>,
+    step: usize,
+    /// The step slider's fill, on its way to `step`.
+    step_glide: ui::motion::Glide<usize>,
     tab: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
@@ -107,6 +110,8 @@ impl GalleryView {
             radio: 1,
             segment: 0,
             glide: ui::SegmentGlide::default(),
+            step: 2,
+            step_glide: ui::motion::Glide::default(),
             tab: 0,
             focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
@@ -512,6 +517,31 @@ impl Render for GalleryView {
                 })),
             );
         }
+        let step_fill = self.step_glide.track(
+            self.step,
+            self.step as f32 + 1.,
+            0.,
+            ui::motion::FAST,
+            window,
+        );
+        let view = cx.weak_entity();
+        let steps = div().w(px(200.)).child(ui::labelled(
+            ui::step_slider(
+                "ds-steps",
+                5,
+                step_fill.pos,
+                theme::active(),
+                move |i, _, cx| {
+                    view.update(cx, |this, cx| {
+                        this.step = i;
+                        cx.notify();
+                    })
+                    .ok();
+                },
+            ),
+            gpui::Role::Slider,
+            t!("gallery-specimen-step-slider"),
+        ));
         let tabs = ui::tabs("ds-tabs", t!("gallery-specimen-tabs")).children(
             [
                 ("Timeline", None, Some("message-multiple01")),
@@ -959,6 +989,7 @@ impl Render for GalleryView {
                         &t!("gallery-specimen-segmented"),
                         row().child(seg).child(seg_glide),
                     ))
+                    .child(specimen(&t!("gallery-specimen-step-slider"), steps))
                     .child(specimen(&t!("gallery-specimen-chips"), chips))
                     .child(specimen(&t!("gallery-specimen-switches"), switches))
                     .child(specimen(&t!("gallery-specimen-badges"), tags))
