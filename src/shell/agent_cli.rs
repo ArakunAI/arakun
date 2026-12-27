@@ -65,6 +65,9 @@ pub(super) struct Queue {
     pub chains: Vec<PendingChain>,
     /// The starts that left the queue, by their ticket.
     left: HashMap<SharedString, Left>,
+    /// The session that asked for each start, by its ticket, whatever became
+    /// of the start since. A start no session asked for has none.
+    openers: HashMap<SharedString, SharedString>,
     /// The starts whose environment is being made: each holds a place of its
     /// swarm meanwhile.
     making: Vec<Making>,
@@ -142,6 +145,10 @@ impl Queue {
     fn push(&mut self, why: Wait, root: Option<SharedString>, req: Request) -> SharedString {
         self.issued += 1;
         let ticket: SharedString = format!("q{}", self.issued).into();
+        if !opener_of(&req).is_empty() {
+            self.openers
+                .insert(ticket.clone(), opener_of(&req).to_string().into());
+        }
         self.chains.push(PendingChain {
             ticket: ticket.clone(),
             why,
@@ -149,6 +156,11 @@ impl Queue {
             req,
         });
         ticket
+    }
+
+    /// The session that asked for the start `ticket` names.
+    pub(super) fn opener(&self, ticket: &str) -> Option<&str> {
+        self.openers.get(ticket).map(SharedString::as_ref)
     }
 
     fn named(&self, ticket: &str) -> Option<Ticketed> {
@@ -567,7 +579,7 @@ impl Shell {
             } else {
                 Path::new(dir)
             };
-            if let Some(why) = super::swarm::cant_lead(model::Remote::is_path(folder), folder) {
+            if let Some(why) = super::swarm::cant_lead(model::Remote::is_path(folder)) {
                 return Reply::err(format!("--captain: {why}"));
             }
         }
@@ -609,7 +621,7 @@ impl Shell {
             if asked && let Some(held) = self.hold_start(req, cx) {
                 return held;
             }
-            let env_path = match self.target_env(&dir, worktree, stage.made(), window, cx) {
+            let env_path = match self.target_env(req, &dir, worktree, stage.made(), window, cx) {
                 Ok(Some(path)) => path,
                 Ok(None) => {
                     *deferred = true;
@@ -714,7 +726,7 @@ impl Shell {
         if asked && let Some(held) = self.hold_start(req, cx) {
             return held;
         }
-        let env_path = match self.target_env(&dir, worktree, stage.made(), window, cx) {
+        let env_path = match self.target_env(req, &dir, worktree, stage.made(), window, cx) {
             Ok(Some(path)) => path,
             Ok(None) => {
                 *deferred = true;
@@ -1126,22 +1138,33 @@ impl Shell {
         swarm::worker_level(&captain, asked)
     }
 
-    /// The environment to start a session in: the `made` worktree, else the
-    /// existing environment holding `dir`. `None`: `worktree` asks for a new
-    /// one, which [`Self::agent_new_worktree`] makes first.
+    /// The environment to start the session `req` asks for in: the `made`
+    /// worktree, else the existing environment holding `dir`. `None`:
+    /// `worktree` asks for a new one, which [`Self::agent_new_worktree`]
+    /// makes first.
+    ///
+    /// A sandboxed agent's start is refused where its session would run
+    /// outside the sandbox. Read here, at the start itself: a queued start
+    /// comes back long after it was asked for, and a new environment has no
+    /// folder to read before.
     fn target_env(
         &mut self,
+        req: &Request,
         dir: &Path,
         worktree: bool,
         made: Option<PathBuf>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<Option<PathBuf>, String> {
-        match made {
-            Some(path) => Ok(Some(path)),
-            None if worktree => Ok(None),
-            None => self.env_holding(dir, window, cx).map(Some),
+        let env = match made {
+            Some(path) => path,
+            None if worktree => return Ok(None),
+            None => self.env_holding(dir, window, cx)?,
+        };
+        if req.sandboxed {
+            super::agent_sandbox::stays_inside(&env)?;
         }
+        Ok(Some(env))
     }
 
     /// `arakun agent new --worktree`: answers through `done` once the session
@@ -1220,7 +1243,11 @@ impl Shell {
                 let stopped = (making.as_ref()).is_some_and(|key| this.start_queue.made(key));
                 let reply = match made {
                     Ok((path, branch)) => {
-                        this.worktree_created(&key, path.clone(), branch, window, cx);
+                        // The setup script runs in a plain terminal, on a
+                        // checkout a sandboxed agent may have written: its
+                        // worker's environment starts without it.
+                        let setup = !req.sandboxed;
+                        this.worktree_created(&key, path.clone(), branch, setup, window, cx);
                         let mut deferred = false;
                         match stopped {
                             // The environment stays: git made it meanwhile.
@@ -1294,14 +1321,16 @@ impl Shell {
         })
     }
 
-    /// Adds the worktree made for a session to its project and runs the
-    /// project's setup script in a terminal there, the way a new environment
-    /// from the sidebar does, but leaves the visible environment alone.
+    /// Adds the worktree made for a session to its project and, with `setup`,
+    /// runs the project's setup script in a terminal there, the way a new
+    /// environment from the sidebar does, but leaves the visible environment
+    /// alone.
     fn worktree_created(
         &mut self,
         repo: &Path,
         path: PathBuf,
         branch: String,
+        setup: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1320,11 +1349,11 @@ impl Shell {
             env.follow_branch();
             project.environments.push(env);
         }
-        let setup = project.setup.clone();
+        let script = project.setup.clone().filter(|_| setup);
         self.refresh_project(pi, cx);
         self.save(cx);
         cx.notify();
-        if let Some(script) = setup {
+        if let Some(script) = script {
             self.run_in_terminal(&path, &script, false, window, cx);
         }
     }
@@ -2127,6 +2156,20 @@ mod tests {
             queue.named("q2"),
             Some(Ticketed::Failed("no such model".into()))
         );
+    }
+
+    #[test]
+    fn a_ticket_keeps_who_asked_for_its_start() {
+        let mut queue = Queue::default();
+        let mine = queue.push(Wait::Place, Some("c".into()), asked_by("c"));
+        let nobodys = queue.push(Wait::Quota, None, start());
+        assert_eq!(queue.opener(&mine), Some("c"));
+        assert_eq!(queue.opener(&nobodys), None);
+        assert_eq!(queue.opener("q9"), None);
+        // Out of the queue, started or not, it is still that session's.
+        queue.chains.clear();
+        queue.left.insert(mine.clone(), Left::Failed("no".into()));
+        assert_eq!(queue.opener(&mine), Some("c"));
     }
 
     #[test]

@@ -162,7 +162,7 @@ impl Shell {
         let on = !self.swarm_on();
         let env = self.env();
         let path = env.path.clone();
-        if on && let Some(why) = cant_lead(env.remote.is_some(), &path) {
+        if on && let Some(why) = cant_lead(env.remote.is_some()) {
             return Err(Refusal::NotNow(why.into()));
         }
         match self.composer_session_id() {
@@ -258,18 +258,9 @@ impl Shell {
     }
 }
 
-/// Why a session in this folder can't lead a swarm: its agent has no way to
-/// run `arakun agent` there. On a server nothing keeps who started whom,
-/// and a sandboxed agent's socket refuses the command.
-pub(super) fn cant_lead(on_server: bool, folder: &Path) -> Option<&'static str> {
-    if on_server {
-        // l10n: CLI reply to `arakun action` and `arakun agent`, printed in a terminal.
-        return Some("a session on a server can't lead a swarm yet");
-    }
-    // A folder whose sandbox can't be read is treated as sandboxed.
-    if crate::agent::sandbox::wanted(folder).unwrap_or(true) {
-        // l10n: CLI reply to `arakun action` and `arakun agent`, printed in a terminal.
-        return Some("a session in a sandboxed project can't lead a swarm yet");
-    }
-    None
+/// Why a session can't lead a swarm: on a server nothing keeps who started
+/// whom, so its agent has no way to run `arakun agent` there.
+pub(super) fn cant_lead(on_server: bool) -> Option<&'static str> {
+    // l10n: CLI reply to `arakun action` and `arakun agent`, printed in a terminal.
+    on_server.then_some("a session on a server can't lead a swarm yet")
 }

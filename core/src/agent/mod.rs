@@ -8,6 +8,7 @@ pub mod agent_files;
 pub(crate) mod anthropic;
 pub mod attach;
 pub mod auth;
+pub mod caller;
 pub mod catalog;
 pub mod chart;
 pub mod claude_auth;

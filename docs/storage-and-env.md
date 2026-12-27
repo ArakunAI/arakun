@@ -285,6 +285,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 | `ARAKUN_AGENT` | The agent a process belongs to, so `arakun feedback` can name it. |
 | `ARAKUN_SESSION` | The session an agent runs in, so a session it starts with `arakun agent start` or `new` remembers it as its opener. |
 | `ARAKUN_SANDBOX` | `1` inside an agent's sandbox. |
+| `ARAKUN_CALLER` | Tells Arakun which session a sandboxed agent's `arakun agent` comes from. A new one each time the agent starts. |
 | `ARAKUN_SECRET_TOKEN` | Tells Arakun's MCP server which session a secret request comes from. |
 | `ARAKUN_SERVER_SOCKET` | The socket of the `arakun server` that started Arakun's MCP server. |
 | `ARAKUN_SYSTEM_APPEND` | A file whose text goes at the end of a headless agent's system prompt (`--append-system-prompt`). |

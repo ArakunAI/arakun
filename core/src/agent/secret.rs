@@ -1080,7 +1080,7 @@ pub fn start_sweeper() {
     }
 }
 
-fn random_hex(bytes: usize) -> Option<String> {
+pub(super) fn random_hex(bytes: usize) -> Option<String> {
     let mut buf = vec![0u8; bytes];
     getrandom::fill(&mut buf).ok()?;
     Some(hex(&buf))

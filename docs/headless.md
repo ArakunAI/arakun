@@ -24,13 +24,25 @@ start are hidden (up to 8 folders deep, 50,000 entries, skipping `node_modules`,
 `target` and the like); macOS also hides ones made later, by name. An environment
 whose `.git` file leads to a folder its repository doesn't list won't start. They
 keep the network and their own login (on macOS the keychain), and reach Arakun
-through a socket of their own that refuses `arakun run`, `arakun agent` and anything
-else that would act outside. On Linux, sandboxed Claude Code keeps its settings in
+through a socket of their own that refuses `arakun run` and anything else that would
+act outside. On Linux, sandboxed Claude Code keeps its settings in
 `~/.claude/.claude.json` (a copy of `~/.claude.json` at first), because bubblewrap
 can't let it write beside the file in `$HOME`. Workers AI sessions and Windows can't
 be sandboxed yet. A sandboxed
 agent can still change what you later run outside it: the project's files, and its
 own settings such as `~/.claude.json`.
+
+A sandboxed session that leads a [swarm](features.md#workspace) runs
+`arakun agent start`, `send`, `stop`, `log`, `status` and `wait`, for its own workers
+only: the sessions it started, the ones those started, and its queued starts, each by
+its whole id. Arakun knows the session by a token it gives the agent when it starts
+(`ARAKUN_CALLER`), not by what the command says. A worker starts in an environment of
+the same project, sandboxed too, and not on Workers AI. An environment made for a
+worker (`--worktree`) starts without the project's setup script, which would run
+outside the sandbox: the worker installs what it needs. `arakun agent approve`, `deny`
+and `ls` stay refused, and `pending` lists nothing from the window, so you answer what
+the workers ask, under their rows in the Swarm section. A sandboxed session that leads
+no swarm can't run `arakun agent`.
 
 ## Asking before an agent reads a secret file
 

@@ -81,6 +81,10 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         "logs" | "notify" | "ls" | "rename" | "show" | "focus" | "secret" => true,
         // The action gate refuses a sandboxed agent's every action for now.
         "action" => true,
+        // A captain's commands for its own workers. The window checks who
+        // asks and for what (`Shell::sandboxed_agent`); answering a worker's
+        // permission request and listing every session stay with the person.
+        "agent" => matches!(arg(0), "new" | "send" | "stop" | "log" | "status"),
         // Every remove waits for a person to allow it in the window.
         "marketplace" => arg(0) == "remove",
         // Asking for the check is fine; setting it would run a command outside.
@@ -100,13 +104,16 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         _ => false,
     };
     if ok {
-        Ok(())
-    } else {
-        Err(format!(
-            "`arakun {}` is not available to a sandboxed agent: it would act outside the sandbox",
-            req.cmd
-        ))
+        return Ok(());
     }
+    // `arakun agent` is refused by its subcommand: some of them get through.
+    let command = match req.cmd.as_str() {
+        "agent" if !arg(0).is_empty() => format!("agent {}", arg(0)),
+        cmd => cmd.to_string(),
+    };
+    Err(format!(
+        "`arakun {command}` is not available to a sandboxed agent: it would act outside the sandbox"
+    ))
 }
 
 pub(crate) fn runtime_dir() -> PathBuf {
@@ -134,6 +141,8 @@ pub fn export_env() {
         // Started from an agent's shell, the window would hand that session
         // to its own terminals, and `arakun agent new` there would claim it.
         std::env::remove_var(crate::agent::SESSION_VAR);
+        // Nor the token that names a sandboxed session on the sandbox socket.
+        std::env::remove_var(crate::agent::caller::VAR);
         // Git run by an agent or in a terminal copies the authorship note
         // when it amends or rebases a commit. A value of the user's own stays.
         if std::env::var_os(crate::vcs::note::REWRITE_VAR).is_none() {
@@ -788,7 +797,7 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                 {
                     args.push(by.trim().to_string());
                 }
-                request("agent", args)
+                request("agent", signed(args))
             }
             Ok(AgentCmd::Wait { ids, any, timeout }) => {
                 return agent_wait(&cwd, &ids, any, timeout);
@@ -1286,6 +1295,13 @@ enum AgentCmd {
     Pending { json: bool },
 }
 
+/// An `agent` request's arguments as this process sends them: with the token
+/// Arakun gave a sandboxed session's agent, which tells the window who asks.
+fn signed(args: Vec<String>) -> Vec<String> {
+    let token = std::env::var(crate::agent::caller::VAR).ok();
+    crate::agent::caller::signed(args, token)
+}
+
 /// Adds to `agent new`'s arguments the session the command runs in, from
 /// the agent's `ARAKUN_SESSION`, so the window keeps it as the new session's
 /// opener. It goes after the optional `worktree` and `after` slots, before `report`, `lean`
@@ -1728,7 +1744,7 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
                     let req = Request {
                         cwd: cwd.to_path_buf(),
                         cmd: "agent".into(),
-                        args: vec!["status".into(), id.clone()],
+                        args: signed(vec!["status".into(), id.clone()]),
                         side: false,
                         action: None,
                         sandboxed: false,
@@ -3383,9 +3399,23 @@ mod tests {
         assert!(sandbox_allows(&req("open", &["/p/src/main.rs"])).is_ok());
         // Listing is harmless, and running one is refused by the action gate.
         assert!(sandbox_allows(&req("action", &[])).is_ok());
-        for cmd in ["run", "agent", "restart", "quit", "dev", "add", "team"] {
+        for cmd in ["run", "restart", "quit", "dev", "add", "team"] {
             assert!(sandbox_allows(&req(cmd, &["x"])).is_err(), "{cmd}");
         }
+        // A captain's commands for its own workers get to the window, which
+        // checks who asks. Answering for the person and listing every
+        // session do not.
+        for sub in ["new", "send", "stop", "log", "status"] {
+            assert!(sandbox_allows(&req("agent", &[sub, "s1"])).is_ok(), "{sub}");
+        }
+        for sub in ["approve", "deny", "ls", "pending", "run", "rm", ""] {
+            assert!(
+                sandbox_allows(&req("agent", &[sub, "s1"])).is_err(),
+                "{sub}"
+            );
+        }
+        let refused = sandbox_allows(&req("agent", &["approve", "s1", "r1"])).unwrap_err();
+        assert!(refused.starts_with("`arakun agent approve` is not available"));
     }
 
     fn strings(args: &[&str]) -> Vec<String> {

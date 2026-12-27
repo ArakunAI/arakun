@@ -57,7 +57,9 @@ picks the agent (`claude`, `opencode` or `workers-ai`; on the server, any it run
 A session started this way from an agent's shell in the window remembers the session it
 was started from (its `ARAKUN_SESSION`) as its opener. The sidebar folds it under that
 session instead of listing it in Needs you, and the Chief tab reads it; see
-[Sessions an agent starts](features.md#workspace).
+[Sessions an agent starts](features.md#workspace). A sandboxed session runs
+`arakun agent` only while it leads a swarm, and only for its own workers; see
+[Sandboxed agents](headless.md#sandboxed-agents).
 
 The [server](server.md) has its own commands under `arakun server` (`arakun server help`),
 and arakun-pilot's are in [github-pilot.md](github-pilot.md).

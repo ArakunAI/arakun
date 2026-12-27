@@ -46,6 +46,17 @@ pub fn line_of(links: &[Link], i: usize) -> Vec<usize> {
     path
 }
 
+/// Whether session `id` is a worker of the swarm session `captain` leads:
+/// `captain` started it, or a session `captain` started did. By whole ids,
+/// and never `captain` itself.
+pub fn is_worker_of(links: &[Link], captain: &str, id: &str) -> bool {
+    let at = |id: &str| links.iter().position(|l| l.id == id);
+    match (at(captain), at(id)) {
+        (Some(captain), Some(i)) => line_of(links, i).contains(&captain),
+        _ => false,
+    }
+}
+
 /// The most of a session's last message that is passed on, in bytes: to its
 /// opener in a report, and to the session queued after it with `--after`.
 pub const HANDOFF_MAX_BYTES: usize = 4_000;
@@ -141,13 +152,37 @@ pub fn reports_in(queue: &[String]) -> usize {
 
 /// What a captain is told: how to lead a swarm with the `arakun agent`
 /// commands. Claude Code reads it in its system prompt, the other agents
-/// with a prompt.
-pub fn captain_note(kind: &AgentKind, at_once: usize) -> String {
+/// with a prompt. A `sandboxed` captain is told only what its socket lets it
+/// do: its workers stay in its project, their environments start without the
+/// setup script, and the user answers what they ask.
+pub fn captain_note(kind: &AgentKind, at_once: usize, sandboxed: bool) -> String {
     // A start that names no agent runs OpenCode, whoever runs the command.
     let agent = if *kind == AgentKind::Claude {
         "--agent claude "
     } else {
         ""
+    };
+    let (place, agents, asks) = if sandboxed {
+        (
+            // l10n: prompt text sent to an agent stays English.
+            " This project's agents run in a sandbox, and so do your workers: they start \
+             only in this project, and a new environment comes without the project's setup \
+             script, so tell its worker to install what it needs.",
+            // l10n: the agents' names in a prompt, as `--agent` takes them.
+            "claude or opencode",
+            // l10n: prompt text sent to an agent stays English.
+            "The user answers what your workers ask permission for.",
+        )
+    } else {
+        (
+            "",
+            // l10n: the agents' names in a prompt, as `--agent` takes them.
+            "claude, opencode or workers-ai",
+            // l10n: prompt text sent to an agent stays English.
+            "`arakun agent pending` lists what workers ask permission for: allow or deny \
+             what you can judge with `arakun agent approve` and `deny`, and leave the rest, \
+             which reaches the user after 3 minutes.",
+        )
     };
     format!(
         // l10n: prompt text sent to an agent stays English.
@@ -158,7 +193,7 @@ pub fn captain_note(kind: &AgentKind, at_once: usize) -> String {
          A worker is a session of its own and knows nothing of this one: give it the goal, \
          the files, what done means and what to report. Add `--worktree` when it changes \
          files, so each worker has its own branch and folder; leave it out for reading and \
-         research. `--agent` picks the worker's agent (claude, opencode or workers-ai; \
+         research.{place} `--agent` picks the worker's agent ({agents}; \
          opencode without it) and `--model` a smaller model for a simple part. The command \
          prints the worker's id.\n\n\
          Arakun runs at most {at_once} of your workers at once and queues the rest. A queued \
@@ -167,10 +202,7 @@ pub fn captain_note(kind: &AgentKind, at_once: usize) -> String {
          Each worker's last message comes to you as a report when its turn ends, so do not \
          poll. While you wait, do your own part or end your turn. \
          `arakun agent send <id> <text>` gives a worker more to do, `arakun agent log <id>` \
-         shows what it did, and `arakun agent stop <id>` stops it. `arakun agent pending` \
-         lists what workers ask permission for: allow or deny what you can judge with \
-         `arakun agent approve` and `deny`, and leave the rest, which reaches the user after \
-         3 minutes.\n\n\
+         shows what it did, and `arakun agent stop <id>` stops it. {asks}\n\n\
          Before you split further, `arakun vcs conflicts` says which files of the workers \
          would conflict with each other and with yours.\n\n\
          When the workers are done, check their work yourself: read the diffs and run the \
@@ -805,7 +837,7 @@ mod tests {
 
     #[test]
     fn a_captain_is_told_each_command_it_leads_with() {
-        let note = captain_note(&AgentKind::Claude, 4);
+        let note = captain_note(&AgentKind::Claude, 4, false);
         for command in [
             "arakun agent start --agent claude --title",
             "--worktree",
@@ -823,9 +855,57 @@ mod tests {
             assert!(note.contains(command), "{command}");
         }
         // Only Claude Code's workers default to its own agent.
-        let other = captain_note(&AgentKind::Codex, 8);
+        let other = captain_note(&AgentKind::Codex, 8, false);
         assert!(other.contains("arakun agent start --title"));
         assert!(!other.contains("start --agent claude"));
+    }
+
+    #[test]
+    fn a_sandboxed_captain_is_told_only_what_its_socket_takes() {
+        let note = captain_note(&AgentKind::Claude, 4, true);
+        for kept in [
+            "arakun agent start --agent claude --title",
+            "arakun agent send <id>",
+            "arakun agent log <id>",
+            "arakun agent stop <id>",
+            "`arakun agent status`, `wait` and `stop`",
+            "they start only in this project",
+            "without the project's setup script",
+            "The user answers what your workers ask permission for.",
+        ] {
+            assert!(note.contains(kept), "{kept}");
+        }
+        // The sandbox socket refuses these, and Workers AI can't run inside.
+        for refused in ["agent pending", "agent approve", "`deny`", "workers-ai"] {
+            assert!(!note.contains(refused), "{refused}");
+        }
+        // Outside the sandbox nothing of it is said.
+        let open = captain_note(&AgentKind::Claude, 4, false);
+        assert!(!open.contains("sandbox") && open.contains("workers-ai"));
+    }
+
+    #[test]
+    fn a_worker_is_one_the_captain_or_its_workers_started() {
+        let link = |id, opened_by| Link { id, opened_by };
+        let links = [
+            link("captain", None),
+            link("w1", Some("captain")),
+            link("w2", Some("w1")),
+            link("other", None),
+            link("theirs", Some("other")),
+        ];
+        assert!(is_worker_of(&links, "captain", "w1"));
+        assert!(is_worker_of(&links, "captain", "w2"));
+        assert!(is_worker_of(&links, "w1", "w2"));
+        // Not itself, not the session that started it, not another swarm's.
+        assert!(!is_worker_of(&links, "captain", "captain"));
+        assert!(!is_worker_of(&links, "w1", "captain"));
+        assert!(!is_worker_of(&links, "captain", "theirs"));
+        assert!(!is_worker_of(&links, "captain", "other"));
+        // A whole id, never its start.
+        assert!(!is_worker_of(&links, "captain", "w"));
+        assert!(!is_worker_of(&links, "capt", "w1"));
+        assert!(!is_worker_of(&links, "captain", ""));
     }
 
     #[test]

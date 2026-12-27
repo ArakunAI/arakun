@@ -23,6 +23,7 @@ use gpui::{
 mod actions_run;
 mod active;
 pub(crate) mod agent_cli;
+mod agent_sandbox;
 mod arrange;
 mod automations;
 mod beta_card;

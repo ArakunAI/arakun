@@ -1086,6 +1086,9 @@ pub struct Thread {
     /// The sandbox the agent runs in, when its project has one; its `fs/*`
     /// requests follow the same rules.
     sandbox: Option<Arc<super::sandbox::Session>>,
+    /// Names this session on the sandbox socket while its sandboxed agent
+    /// runs ([`super::caller`]).
+    caller: Option<super::caller::Token>,
     /// The session runs on a server: this thread shows it, and what the user
     /// does goes out as [`ThreadEvent::Remote`].
     remote: bool,
@@ -1357,10 +1360,17 @@ fn claude_system_hint(cwd: &Path, focus: super::Focus, captain: bool) -> String 
     }
     if captain {
         s.push_str("\n\n");
-        let at_once = super::swarm::limits().at_once;
-        s.push_str(&super::swarm::captain_note(&AgentKind::Claude, at_once));
+        s.push_str(&captain_note(AgentKind::Claude, cwd));
     }
     s
+}
+
+/// How a captain of `kind` in `cwd` is told to lead ([`super::swarm::captain_note`]).
+/// A folder whose sandbox can't be read counts as sandboxed: no agent starts
+/// there outside one.
+fn captain_note(kind: AgentKind, cwd: &Path) -> String {
+    let sandboxed = super::sandbox::wanted(cwd).unwrap_or(true);
+    super::swarm::captain_note(&kind, super::swarm::limits().at_once, sandboxed)
 }
 
 /// What goes, hidden, after the first prompt: how to draw, and what the session
@@ -1824,6 +1834,7 @@ impl Thread {
             needs_login: false,
             needs_install: None,
             sandbox: None,
+            caller: None,
             install_approved: false,
             modes: None,
             models: None,
@@ -2414,6 +2425,7 @@ impl Thread {
         self._connect = None;
         self.conn = None;
         self.lease = None;
+        self.caller = None;
         self.tasks.clear();
         self._quiet = None;
         self._linger = None;
@@ -2621,6 +2633,7 @@ impl Thread {
         self.opening.step_started();
         self.conn = None;
         self.lease = None;
+        self.caller = None;
         self._pump = None;
         self._setup = None;
         self._prompt = None;
@@ -2761,6 +2774,16 @@ impl Thread {
         if let Some(id) = &self.arakun_id {
             spec.env.push((super::SESSION_VAR.into(), id.into()));
         }
+        // Only a sandboxed agent has to prove who it is: the app's own socket
+        // takes a session at its word.
+        self.caller = match (&self.sandbox, &self.arakun_id) {
+            (Some(_), Some(id)) => super::caller::Token::open(id),
+            _ => None,
+        };
+        if let Some(token) = &self.caller {
+            spec.env
+                .push((super::caller::VAR.into(), token.as_str().into()));
+        }
         let dialect = match self.backend {
             Backend::Acp => Dialect::Acp,
             Backend::Native => Dialect::Factory,
@@ -2774,6 +2797,7 @@ impl Thread {
             Ok((conn, rx)) => self.set_up(conn, rx, cx),
             Err(e) => {
                 self.lease = None;
+                self.caller = None;
                 self.fail(FailedAt::Spawn, format!("{e:#}"), cx)
             }
         }
@@ -4683,6 +4707,12 @@ impl Thread {
         self.sandbox.clone()
     }
 
+    /// Whether this session's agent runs now, and outside a sandbox. One that
+    /// has not started yet starts as its folder's project says then.
+    pub fn runs_unsandboxed(&self) -> bool {
+        self.conn.is_some() && self.sandbox.is_none()
+    }
+
     /// Offers `command` as the project's check, once per session.
     pub fn offer_check(&mut self, command: String, cx: &mut Context<Self>) {
         if self.check_offered {
@@ -4896,7 +4926,7 @@ impl Thread {
     /// prompt.
     pub fn lead_swarm(&mut self, on: bool) {
         self.captain = on;
-        let lead = super::swarm::captain_note(&self.kind, super::swarm::limits().at_once);
+        let lead = captain_note(self.kind, &self.cwd);
         let stop = super::swarm::STOP_LEADING.to_string();
         let (told, unsaid) = if on { (lead, stop) } else { (stop, lead) };
         // A note no prompt took yet was never heard: taking it back is enough.
@@ -5140,6 +5170,7 @@ impl Thread {
             } => {
                 self.conn = None;
                 self.lease = None;
+                self.caller = None;
                 self.permissions.clear();
                 self.native.questions.clear();
                 self._prompt = None;
@@ -6920,7 +6951,7 @@ mod tests {
         let captain = claude_system_hint(Path::new("/p"), Focus::Talk, true);
         assert!(captain.starts_with(&plain));
         let at_once = swarm::limits().at_once;
-        assert!(captain.ends_with(&swarm::captain_note(&AgentKind::Claude, at_once)));
+        assert!(captain.ends_with(&swarm::captain_note(&AgentKind::Claude, at_once, false)));
         // Before its process starts nothing rides along with a prompt.
         let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
         t.lead_swarm(true);
@@ -6932,7 +6963,7 @@ mod tests {
     fn other_agents_hear_how_to_lead_with_their_next_prompt() {
         use crate::agent::swarm;
         let mut t = Thread::new(AgentKind::Codex, "/p".into(), None);
-        let lead = swarm::captain_note(&AgentKind::Codex, swarm::limits().at_once);
+        let lead = swarm::captain_note(&AgentKind::Codex, swarm::limits().at_once, false);
         t.lead_swarm(true);
         assert!(t.with_notes("go".into()).contains(&lead));
         // Heard once, it is told to stop; a note it never read is taken back.

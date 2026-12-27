@@ -1792,9 +1792,7 @@ impl Shell {
         }
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
-        // The project may have been sandboxed since the pick: its agent
-        // could then start no worker.
-        if leads && super::swarm::cant_lead(false, &env_path).is_none() {
+        if leads {
             self.lead_swarm(&env_path, &id, true, cx);
         }
         self.save(cx);
