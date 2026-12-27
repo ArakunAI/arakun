@@ -13,14 +13,13 @@ use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
 use crate::agent::swarm::{self, HANDOFF_MAX_BYTES, REPORT_START, report_text};
 use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, TicketNow, plan, workers_ai};
+use crate::automation::limits::NEARLY_USED_PCT;
 use crate::control::{self, Reply, Request};
 use crate::island::AlertKind;
 use crate::model::{self, Status};
 use crate::phone::wire;
 use crate::state;
 
-/// Pause queued Claude chains when Claude's 5-hour window reaches this percent.
-const CHAIN_PAUSE_PCT: u64 = 90;
 /// Resume quota-held Claude chains once the 5-hour window drops below this percent.
 const CHAIN_RESUME_PCT: u64 = 85;
 
@@ -860,7 +859,7 @@ impl Shell {
             Some((wait.to_string(), wait))
         } else {
             apply_handoff(&mut stripped, &dep_id, &handoff);
-            claude_quota_hold(model, CHAIN_PAUSE_PCT)
+            claude_quota_hold(model, NEARLY_USED_PCT)
                 .map(|pct| (swarm::Why::Quota(pct).to_string(), Wait::Quota))
         };
         let Some((why, wait)) = held else {
@@ -982,7 +981,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) {
         let model = chain.req.args.get(1).map_or("", String::as_str);
-        if let Some(pct) = claude_quota_hold(model, CHAIN_PAUSE_PCT) {
+        if let Some(pct) = claude_quota_hold(model, NEARLY_USED_PCT) {
             let ticket = chain.ticket.clone();
             chain.why = Wait::Quota;
             self.start_queue.chains.push(chain);
@@ -1070,7 +1069,7 @@ impl Shell {
     fn hold_start(&mut self, req: &Request, cx: &mut Context<Self>) -> Option<Reply> {
         let root = self.swarm_root(opener_of(req), cx)?;
         let model = req.args.get(1).map_or("", String::as_str);
-        let quota = claude_quota_hold(model, CHAIN_PAUSE_PCT);
+        let quota = claude_quota_hold(model, NEARLY_USED_PCT);
         let admit = {
             let members = self.swarm_members(cx);
             let at = members.iter().position(|m| m.id == root.as_ref())?;
@@ -2077,16 +2076,16 @@ mod tests {
     #[test]
     fn claude_chains_pause_at_90_and_resume_below_85() {
         let model = "claude/sonnet";
-        assert_eq!(quota_hold(model, Some(89), CHAIN_PAUSE_PCT), None);
-        assert_eq!(quota_hold(model, Some(90), CHAIN_PAUSE_PCT), Some(90));
-        assert_eq!(quota_hold(model, Some(100), CHAIN_PAUSE_PCT), Some(100));
+        assert_eq!(quota_hold(model, Some(89), NEARLY_USED_PCT), None);
+        assert_eq!(quota_hold(model, Some(90), NEARLY_USED_PCT), Some(90));
+        assert_eq!(quota_hold(model, Some(100), NEARLY_USED_PCT), Some(100));
         // Held at 90 and above, released only once under 85: 85 still holds.
         assert_eq!(quota_hold(model, Some(87), CHAIN_RESUME_PCT), Some(87));
         assert_eq!(quota_hold(model, Some(85), CHAIN_RESUME_PCT), Some(85));
         assert_eq!(quota_hold(model, Some(84), CHAIN_RESUME_PCT), None);
         // No reading of the window: do not hold.
-        assert_eq!(quota_hold(model, None, CHAIN_PAUSE_PCT), None);
-        assert_eq!(quota_hold("workers-ai/x", Some(99), CHAIN_PAUSE_PCT), None);
+        assert_eq!(quota_hold(model, None, NEARLY_USED_PCT), None);
+        assert_eq!(quota_hold("workers-ai/x", Some(99), NEARLY_USED_PCT), None);
     }
 
     #[test]
