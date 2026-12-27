@@ -725,6 +725,17 @@ impl Doc {
         }
     }
 
+    /// Text that is not Markdown, such as an error, as one paragraph.
+    pub fn plain(src: &str) -> Doc {
+        let mut text = Inline::default();
+        text.push(src, Style::default(), None);
+        Doc {
+            blocks: vec![Block::Paragraph(text)],
+            marks: Vec::new(),
+            src: src.to_string(),
+        }
+    }
+
     pub fn is_current(&self, src: &str) -> bool {
         src == self.src
     }
@@ -2007,6 +2018,105 @@ pub fn pieces<'a>(blocks: &'a [Block], out: &mut Vec<&'a str>) {
     }
 }
 
+/// About how many characters of a paragraph fit on a line, for [`fold`].
+const FOLD_LINE: usize = 90;
+
+/// The first `lines` lines or so of `blocks`, or `None` when they all fit. The
+/// cut falls between blocks, list items, table rows or lines of code, never
+/// inside a paragraph, so what is left still reads as Markdown.
+pub fn fold(blocks: &[Block], lines: usize) -> Option<Vec<Block>> {
+    let mut left = lines;
+    let (kept, cut) = take_lines(blocks, &mut left);
+    cut.then_some(kept)
+}
+
+/// The blocks that fit in `left` lines, and whether any had to go.
+fn take_lines(blocks: &[Block], left: &mut usize) -> (Vec<Block>, bool) {
+    let mut kept = Vec::new();
+    for block in blocks {
+        if *left == 0 {
+            return (kept, true);
+        }
+        let (block, cut) = match block {
+            Block::Paragraph(text) | Block::Heading(_, text) => {
+                let lines = text.text.chars().count().div_ceil(FOLD_LINE).max(1);
+                *left = left.saturating_sub(lines);
+                (block.clone(), false)
+            }
+            Block::Code {
+                lang,
+                text,
+                shown,
+                numbers,
+                lines,
+                spans,
+                diagram: None,
+            } if *lines > *left => {
+                let head = |s: &str| s.lines().take(*left).collect::<Vec<_>>().join("\n");
+                let code = Block::Code {
+                    lang: lang.clone(),
+                    // Whole: the copy button copies all of the code.
+                    text: text.clone(),
+                    shown: head(shown).into(),
+                    numbers: head(numbers).into(),
+                    lines: *left,
+                    spans: (spans.as_ref())
+                        .map(|s| Rc::new(s.iter().take(*left).cloned().collect())),
+                    diagram: None,
+                };
+                (code, true)
+            }
+            Block::Code { lines, .. } => {
+                *left = left.saturating_sub(*lines);
+                (block.clone(), false)
+            }
+            Block::List { start, items } => {
+                let (mut some, mut cut) = (Vec::new(), false);
+                for item in items {
+                    if *left == 0 {
+                        cut = true;
+                        break;
+                    }
+                    let (item, short) = take_lines(item, left);
+                    some.push(item);
+                    if short {
+                        cut = true;
+                        break;
+                    }
+                }
+                let list = Block::List {
+                    start: *start,
+                    items: some,
+                };
+                (list, cut)
+            }
+            Block::Quote(inner) => {
+                let (inner, cut) = take_lines(inner, left);
+                (Block::Quote(inner), cut)
+            }
+            Block::Table { align, rows } => {
+                // A header without a row under it says nothing.
+                let n = rows.len().min((*left).max(2));
+                *left = left.saturating_sub(n);
+                let table = Block::Table {
+                    align: align.clone(),
+                    rows: rows[..n].to_vec(),
+                };
+                (table, n < rows.len())
+            }
+            Block::Rule | Block::Image { .. } => {
+                *left -= 1;
+                (block.clone(), false)
+            }
+        };
+        kept.push(block);
+        if cut {
+            return (kept, true);
+        }
+    }
+    (kept, false)
+}
+
 /// Where an image comes from: a web address as is, a path made absolute.
 /// For a session on a server, `fetched` holds the copies of its files, by the
 /// url as written: a file at the same path here is another one. `None` for a
@@ -2175,6 +2285,63 @@ pub fn summary(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fold_cuts_between_lines_and_keeps_the_markdown_whole() {
+        let folded = |src: &str, lines| {
+            let blocks = fold(&parse(src), lines)?;
+            let mut out = Vec::new();
+            pieces(&blocks, &mut out);
+            Some(out.into_iter().map(str::to_string).collect::<Vec<_>>())
+        };
+        assert_eq!(folded("**Done.**\n\n- a\n- b", 3), None, "it all fits");
+        assert_eq!(
+            folded("Done.\n\n- a\n- b\n- c", 3).unwrap(),
+            ["Done.", "a", "b"]
+        );
+        assert_eq!(folded("> one\n>\n> two", 1).unwrap(), ["one"]);
+        assert_eq!(
+            folded("|h|\n|-|\n|1|\n|2|", 1).unwrap(),
+            ["h", "1"],
+            "a header keeps a row"
+        );
+        // A paragraph is never cut, and the first block always shows.
+        let long = "word ".repeat(200);
+        assert_eq!(
+            folded(&format!("{long}\n\nnext"), 2).unwrap(),
+            [long.trim()]
+        );
+    }
+
+    #[test]
+    fn folded_code_still_copies_whole() {
+        let blocks = fold(&parse("```rs\nlet a;\nlet b;\nlet c;\n```"), 2).unwrap();
+        let [
+            Block::Code {
+                text,
+                shown,
+                numbers,
+                lines,
+                ..
+            },
+        ] = &blocks[..]
+        else {
+            panic!("one block of code");
+        };
+        assert_eq!(
+            (shown.as_ref(), numbers.as_ref()),
+            ("let a;\nlet b;", "1\n2")
+        );
+        assert_eq!((text.as_ref(), *lines), ("let a;\nlet b;\nlet c;", 2));
+    }
+
+    #[test]
+    fn plain_text_is_not_read_as_markdown() {
+        let doc = Doc::plain("# exit 1\n**/*.rs: no match");
+        let mut out = Vec::new();
+        pieces(&doc.blocks, &mut out);
+        assert_eq!(out, ["# exit 1\n**/*.rs: no match"]);
+    }
 
     #[test]
     fn image_files_are_the_images_that_name_files() {

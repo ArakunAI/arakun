@@ -139,8 +139,9 @@ copy of it, rename it back, and start a version that can read it.
   more" opens the rest. A start that waits for a place says "Queued", and a line opens
   its worker. A worker's report shows as a card, not as a message of yours: "Billing
   routes reported" or "Billing routes failed", the time, and the first lines of its
-  message, which Show more opens. Its heading opens the worker. Find reads the reports,
-  and the outline names one "Report: Billing routes". The line above the input names the
+  message, which Show more opens. The message is drawn as Markdown, as a reply is; the
+  error of a failed one stays as it came. Its heading opens the worker. Find reads the
+  reports, and the outline names one "Report: Billing routes". The line above the input names the
   workers that work or ask, with the subagents and the one that needs you first; a name
   opens that worker, and a narrow pane shows fewer names and counts the rest. A worker's
   session has a bar above its transcript, "Worker of" and the title of the session that
