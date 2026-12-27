@@ -453,6 +453,30 @@ above, this wins.
 - **WHEN / DO / THEN in light**: the violet is darkened to reach 4.5:1 against its
   background, as a token change with part 6.
 
+## Decided while building
+
+Where one of these differs from the text above, this wins.
+
+- **"If it is still running" is per subject for an event.** A run blocks a new event
+  only when it is about the same pull request, branch or session. Events about others
+  start, or wait in line under "at once". Otherwise three pull requests opened
+  together gave one run and two skips. Schedules, moments and by-hand runs stand for
+  the whole automation.
+- **The limit per hour counts runs started by events only.** A schedule every five
+  minutes fires twelve times an hour by design.
+- **A "once" automation is not used up by a skip for usage.** Its run waits in line
+  until the plan has room.
+- **"If it was missed" applies to schedules.** An event found late still fires. A
+  reminder made from a sentence rings however late, as before.
+- **A merge step needs "checks pass".** "Is merged" leaves nothing to merge.
+- **CI fails on a branch repeats every time** unless it is made once.
+- **A run that was running or waiting on you when Arakun closed is stopped.** The
+  pending question does not survive the agent's process. A run in line stays there.
+- **The move puts an automation whose environment is gone in the main checkout**,
+  where 0.51 ran it. After the move, a gone environment fails the run.
+- **A clock change** does not disturb "every N minutes" or "every N hours": they keep
+  their pace.
+
 ## Privacy
 
 To add to `docs/privacy.md`:
