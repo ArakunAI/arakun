@@ -37,6 +37,8 @@ pub(super) struct Panel {
     pub conflicts: std::collections::HashMap<std::path::PathBuf, super::conflicts::Seen>,
     /// The Changes tab's Conflicts section is folded shut.
     pub conflicts_folded: bool,
+    /// The row of that section, by its first side, that shows all its files.
+    pub conflicts_all: Option<String>,
     /// How the last sync or landing ended.
     pub landing: Option<super::conflicts::Note>,
     /// Counts those notes, so a new one eases in again.
@@ -92,6 +94,7 @@ impl Panel {
             history: None,
             conflicts: Default::default(),
             conflicts_folded: true,
+            conflicts_all: None,
             landing: None,
             landings: 0,
             landing_busy: false,
