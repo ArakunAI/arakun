@@ -19705,6 +19705,10 @@
   "@automations-event-branch": {
     "description": "Automations › History: what started a run. $branch is a Git branch."
   },
+  "automations-turned-off": "{name} ran {count, plural, one {once} other {# times}} in an hour and was turned off.",
+  "@automations-turned-off": {
+    "description": "Automations: the notice when an automation started too often and Arakun switched it off. $name is the automation's name."
+  },
   "automations-invalid-name": "Give it a name",
   "@automations-invalid-name": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet."

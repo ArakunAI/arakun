@@ -10,6 +10,7 @@ mod check;
 mod event;
 mod facts;
 mod keys;
+pub mod limits;
 mod memory;
 mod moved;
 mod run;
