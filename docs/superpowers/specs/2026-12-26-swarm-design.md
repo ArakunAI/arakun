@@ -32,7 +32,8 @@ It is not a feature a person can reach:
 - **A start that waits has no name.** `--after` answers `queued  after=<id>  <dir>`, so
   the agent that queued it can't wait for it, write to it or stop it.
 - **Only the window knows.** The opener is in the window's state. The phone and the
-  server know nothing of it, and a sandboxed agent's socket refuses `arakun agent`.
+  server know nothing of it, and a sandboxed agent's socket refuses `arakun agent`
+  (until part 8, see "A sandboxed captain").
 
 ## What it does not do
 
@@ -87,8 +88,8 @@ and "Orchestrator" as it is; it is not in releases.
   swarm", or "Stop leading the swarm" when it is on. No shortcut.
 - **The command line.** `arakun agent start --captain <goal>` starts a captain.
 - **Which sessions.** Any agent in the window. The row is left out for a server's
-  session. In a sandboxed project it is dimmed with "Not in a sandboxed project yet"
-  until part 8.
+  session. In a sandboxed project the captain's workers stay in that project and its
+  sandbox (part 8, "A sandboxed captain").
 - **Off.** The session stops being told to lead. Workers it already started stay its
   workers, keep reporting, and still count toward the limits.
 
@@ -310,7 +311,7 @@ is only that the Swarm section answers it.
 | A start refused | The transcript shows the shell call and Arakun's reply; the captain reads it and decides |
 | The worker's agent needs a sign-in | It failed, as its session shows it: the red dot and the agent's line, "Claude Code is not signed in. …". The row opens the worker |
 | Offline | Nothing of the swarm needs the network; a worker whose agent can't reach its model fails as any session does |
-| Sandboxed project | The switch is dimmed with its reason until part 8 |
+| Sandboxed project | The switch works as anywhere. A start outside the captain's project, on Workers AI, or for a session that is not its worker is refused, and the captain reads why in the shell call's reply |
 | A server's session | No Swarm row and no section |
 | Narrow window, large text | The panel hides as today and the line above the input carries the swarm; titles are cut at the end, the time never is |
 | Light, dark, high contrast | Only `theme` tokens |
@@ -371,7 +372,6 @@ New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
 | `menu-setup-swarm` | Swarm |
 | `menu-setup-swarm-lead` | Lead a swarm |
 | `menu-setup-swarm-line` | Splits the work and starts up to {count} workers |
-| `menu-setup-swarm-sandboxed` | Not in a sandboxed project yet |
 | `composer-setup-swarm` | Swarm |
 | `composer-captain-placeholder` | Message the captain |
 | `composer-worker-placeholder` | Message this worker |
@@ -424,6 +424,38 @@ number.
 
 Replies of `arakun agent` and the two notes stay English, with their `// l10n:`
 comments.
+
+## A sandboxed captain
+
+Part 8. In a project with Sandbox agents on, every sandboxed agent reaches Arakun
+through one socket, and what a request says of its sender is the sender's word. The
+three threats and their answers, as built:
+
+- **Who is asking.** Arakun gives a sandboxed session's agent a random token when it
+  starts (`ARAKUN_CALLER`, `core/src/agent/caller.rs`), kept in memory while that
+  process lives. `arakun` sends it with each `agent` request, as the last argument:
+  private modules build `Request` values too, so it is no new field. The window
+  takes the caller from the token alone (`Shell::sandboxed_agent`), and the caller
+  must lead a swarm. A new worker's opener and a stop's "stopped by" are the caller,
+  whatever the request says. `send`, `stop`, `log`, `status` and `--after` take the
+  caller's own workers and its own tickets by whole id; any other id gets one
+  answer. `approve`, `deny`, `pending` and `ls` stay refused, so the person answers
+  the workers, in the Swarm section. `arakun agent pending` drops the refusal and
+  prints that nothing waits, as it does with no window.
+- **Where a worker may start.** In an environment the window lists under the
+  caller's project, and only while a session there runs sandboxed
+  (`sandbox::wanted`), read again when the session starts: a queued start comes back
+  later, and a new environment has no folder before. Never on Workers AI. A
+  sandboxed caller never makes the window register a project.
+- **What runs outside.** The project's setup script runs in a plain terminal, on a
+  checkout of a branch the sandboxed agent can write. So an environment made for a
+  sandboxed captain's worker starts without it. The captain's note says so
+  (`captain_note(…, sandboxed)`), and leaves out `pending`, `approve`, `deny` and
+  Workers AI.
+
+Left open: the token is in the agent's environment, as `ARAKUN_SECRET_TOKEN` is in
+its MCP server's. A process that reads another sandboxed session's environment can
+act as that captain, inside that captain's project.
 
 ## The phone
 
@@ -484,8 +516,8 @@ asking, and what may it start). The design that follows it is ARAKUN-1569.
 ## Open
 
 - The notes' wording, tuned with `bench` agent runs in part 2.
-- Part 8 starts with a short threat list (who is asking on the sandbox socket, where
-  a sandboxed captain may start a worker, what `--worktree`'s setup script runs
-  outside). Its answers may narrow what a sandboxed captain can do.
+- A worker's permission request waits 3 minutes before it reaches the person as a
+  notice, for its captain to answer first. A sandboxed captain can't answer, so there
+  the wait is for nothing; the Swarm section shows the request at once.
 - A queue that survives a restart, and starting a swarm from the phone: both wanted,
   neither in these parts.
