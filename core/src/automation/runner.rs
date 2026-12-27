@@ -169,6 +169,25 @@ impl Active {
         self.event.as_ref()
     }
 
+    /// The step that runs now, from 0.
+    pub fn step(&self) -> Option<usize> {
+        self.step
+    }
+
+    /// The session or terminal of the step that runs now.
+    pub fn at_work_in(&self) -> Option<&StepRun> {
+        self.run.steps.get(self.step?)
+    }
+
+    /// The session of the step that runs now goes on as `session`: the person
+    /// handed it to another agent.
+    pub fn goes_on_in(&mut self, session: &str, journal: &mut dyn Journal) {
+        if let Some(step) = self.step {
+            self.run.steps[step].session = Some(session.into());
+            self.write(journal);
+        }
+    }
+
     /// Whether the run ended, so the host can drop it.
     pub fn is_over(&self) -> bool {
         self.run.ended.is_some()
