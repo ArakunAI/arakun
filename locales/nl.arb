@@ -26419,5 +26419,641 @@
   "cloudflare-view-waiting-sign-in": "Wachten tot je je in de terminal hebt aangemeld…",
   "@cloudflare-view-waiting-sign-in": {
     "description": "Cloudflare tab: shown after the person opened cf's sign-in in a terminal, until cf has a sign-in."
+  },
+  "onboarding-welcome-github-offline": "GitHub heeft niet geantwoord",
+  "@onboarding-welcome-github-offline": {
+    "description": "Onboarding › Welcome › Checking this machine: the GitHub CLI could not reach GitHub, so whether it is signed in is not known."
+  },
+  "onboarding-github-sign-in": "Aanmelden",
+  "@onboarding-github-sign-in": {
+    "description": "Onboarding › Connect › GitHub: the button that runs the GitHub CLI's sign-in in a terminal under the row."
+  },
+  "onboarding-github-needs-sign-in": "De GitHub CLI is niet aangemeld",
+  "@onboarding-github-needs-sign-in": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI has no sign-in. \"GitHub CLI\" is a product name."
+  },
+  "onboarding-github-offline": "GitHub heeft niet geantwoord. Controleer je verbinding en probeer het daarna opnieuw.",
+  "@onboarding-github-offline": {
+    "description": "Onboarding › Connect › GitHub: under the name when the GitHub CLI could not reach GitHub. \"Check again\" is the button next to it."
+  },
+  "needs-you-dismiss": "Sluiten",
+  "@needs-you-dismiss": {
+    "description": "Sidebar › Needs you: button on a row under the pointer that takes the row out of Needs you until it changes (new activity, a newer failed run)."
+  },
+  "approval-title": "Deze wijziging toestaan?",
+  "@approval-title": {
+    "description": "Title of the dialog that asks the person to allow a change an arakun command asked for, such as removing a plugin."
+  },
+  "approval-from": "Gevraagd door een opdracht in {env}. Behoud dit, tenzij jij of je agent dit hebben gevraagd.",
+  "@approval-from": {
+    "description": "Approval dialog: where the command ran. {env} is the environment, like 'arakun / neat-lark'.",
+    "placeholders": {
+      "env": {}
+    }
+  },
+  "approval-keep": "Behouden",
+  "@approval-keep": {
+    "description": "Approval dialog: the button that refuses the change and keeps things as they are."
+  },
+  "marketplace-cli-asks-plugin": "De plugin {name} verwijderen uit Claude Code ({scope})?",
+  "@marketplace-cli-asks-plugin": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the plugin's id, {scope} where it is installed: user, project or local (Claude Code's words, not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-skill": "De skill {name} en de bijbehorende map verwijderen ({scope})?",
+  "@marketplace-cli-asks-skill": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the skill's name, {scope} user or project (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-server": "De MCP-server {name} verwijderen uit Claude Code ({scope})?",
+  "@marketplace-cli-asks-server": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the server's name, {scope} user, project or local (not translated).",
+    "placeholders": {
+      "name": {},
+      "scope": {}
+    }
+  },
+  "marketplace-cli-asks-widget": "De widget {name}, de bijbehorende bestanden en de tokens die je eraan hebt gegeven verwijderen?",
+  "@marketplace-cli-asks-widget": {
+    "description": "Approval dialog for arakun marketplace remove. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-skill-remove": "{name} verwijderen",
+  "@extensions-skill-remove": {
+    "description": "Marketplace › Installed › Skills: the trash button on a skill row. Click it twice to delete the skill's folder. {name} is the skill's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-done-plugin-updated": "{name} is bijgewerkt. Claude Code gebruikt de nieuwe versie vanaf de volgende sessie.",
+  "@extensions-done-plugin-updated": {
+    "description": "Marketplace notice after a plugin was updated. {name} is the plugin's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-update": "Bijwerken",
+  "@extensions-update": {
+    "description": "Marketplace button on an installed plugin: gets the latest version from its marketplace."
+  },
+  "extensions-update-tip": "Haal de nieuwste versie op uit de marketplace",
+  "@extensions-update-tip": {
+    "description": "Tooltip of the Update button on an installed plugin in the Marketplace."
+  },
+  "extensions-updating": "Bijwerken…",
+  "@extensions-updating": {
+    "description": "Marketplace: shown with a spinner while a plugin updates."
+  },
+  "extensions-removing": "Verwijderen…",
+  "@extensions-removing": {
+    "description": "Marketplace: shown with a spinner while a plugin, skill or widget is removed."
+  },
+  "connection-arakun-account": "Arakun-account",
+  "@connection-arakun-account": {
+    "description": "Settings › Connections: the row of the account people sign in to with GitHub or a mailed code, for Teams, the relay, cloud environments and the phone."
+  },
+  "connection-github-other-user-cli": "{who}, niet {other} zoals in de GitHub CLI",
+  "@connection-github-other-user-cli": {
+    "description": "Settings › Connections › Arakun account: who it is signed in as, when the GitHub CLI is signed in as someone else. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-github-other-user-account": "{who}, niet {other} zoals in je Arakun-account",
+  "@connection-github-other-user-account": {
+    "description": "Settings › Connections › GitHub CLI: who it is signed in as, when the Arakun account is signed in with another GitHub user. {who} and {other} are GitHub logins, such as octocat."
+  },
+  "connection-git": "git",
+  "@connection-git": {
+    "description": "Settings › Connections: the name of the git row. Lower case, as the program is named."
+  },
+  "connection-git-name": "Naam",
+  "@connection-git-name": {
+    "description": "The git identity form: the label of the name commits are made with (git's user.name)."
+  },
+  "connection-git-email": "E-mail",
+  "@connection-git-email": {
+    "description": "The git identity form: the label of the email commits are made with (git's user.email)."
+  },
+  "connection-git-identity": "Voeg de naam en het e-mailadres toe waarmee je commits worden gemaakt.",
+  "@connection-git-identity": {
+    "description": "The git row, or a failed git command: git has no name or email to commit with yet."
+  },
+  "connection-git-identity-empty": "Vul een naam en een e-mailadres in.",
+  "@connection-git-identity-empty": {
+    "description": "The git identity form: shown when the name or the email was left empty."
+  },
+  "connection-git-host-key": "git kent {host} nog niet. Maak eenmalig verbinding in een terminal om het te vertrouwen.",
+  "@connection-git-host-key": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet. {host} is the server, such as github.com."
+  },
+  "connection-git-host-key-unnamed": "git kent deze server nog niet. Maak eenmalig verbinding in een terminal om hem te vertrouwen.",
+  "@connection-git-host-key-unnamed": {
+    "description": "A push or pull over SSH stopped because the server's host key is not known yet, and git didn't say which server."
+  },
+  "connection-git-ssh-agent-windows": "De server heeft je SSH-sleutel geweigerd. Als de OpenSSH Authentication Agent-service is uitgeschakeld, start deze dan in Services en probeer het opnieuw.",
+  "@connection-git-ssh-agent-windows": {
+    "description": "Windows only: a push or pull over SSH was refused. Windows' OpenSSH Authentication Agent is a service that is often off, and then git has no key to offer."
+  },
+  "git-fix": "Oplossen in terminal",
+  "@git-fix": {
+    "description": "Changes panel, under a failed push or pull: runs the command that fixes it (such as gh auth setup-git or ssh -T) in a terminal."
+  },
+  "git-fix-page": "Hoe los ik dit op",
+  "@git-fix-page": {
+    "description": "Changes panel, under a failed push or pull: opens the page that explains the fix, such as how git keeps a password."
+  },
+  "extensions-widgets-update-to": "bijwerken naar {version}",
+  "@extensions-widgets-update-to": {
+    "description": "Marketplace › Widgets › details of an installed widget: installs the newer version the index lists. {version} is that version, like 0.5.0.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-updated": "{name} is bijgewerkt naar {version}.",
+  "@extensions-widgets-updated": {
+    "description": "Marketplace › Widgets: a notice after a widget was updated. {name} is the widget's name, {version} its new version.",
+    "placeholders": {
+      "name": {},
+      "version": {}
+    }
+  },
+  "extensions-widgets-update-waits": "De nieuwe versie van {name} vraagt om meer dan je hebt toegestaan. Hij wordt uitgevoerd zodra je dit toestaat.",
+  "@extensions-widgets-update-waits": {
+    "description": "Marketplace › Widgets: a notice after Update when the new version needs more permissions. The old version keeps running. {name} is the widget's name.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "extensions-widgets-update-asks-more": "Versie {version} vraagt ook om:",
+  "@extensions-widgets-update-asks-more": {
+    "description": "Marketplace › Widgets › details: heads the list of what a waiting update asks for that the running version was not given, such as 'Reach api.sentry.io'. {version} is the new version.",
+    "placeholders": {
+      "version": {}
+    }
+  },
+  "extensions-widgets-allow-update": "Toestaan en bijwerken",
+  "@extensions-widgets-allow-update": {
+    "description": "Marketplace › Widgets › details: allows what a waiting update asks for, and runs the new version."
+  },
+  "agent-kind-formerly": "Voorheen {name}",
+  "@agent-kind-formerly": {
+    "description": "Under an agent's name, the name it had before it was renamed, so people still find it. {name} is a product name, such as Cursor.",
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "agent-kind-login-hint-grok-build": "Voer `grok login` uit in een terminal en meld je aan in de browser (of stel XAI_API_KEY in), en probeer het daarna opnieuw.",
+  "@agent-kind-login-hint-grok-build": {
+    "description": "Session › notice: after \"Grok Build is not signed in.\", what to do. Keep the command and the variable name."
+  },
+  "agent-kind-sign-in-notice-grok-build": "Arakun heeft geen eigen account en vraagt nooit om toestemming voor toegang. Aanmelden voert de eigen login van de grok-CLI uit. Arakun controleert alleen of Grok Build een aanmelding heeft en leest de tokens nooit.",
+  "@agent-kind-sign-in-notice-grok-build": {
+    "description": "Settings › Agents › Grok Build: the hint of the \"No Arakun account\" row, under the Sign in button. grok is a command; Grok Build is a product name."
+  },
+  "onboarding-install-grok-build": "Haal de Grok Build CLI op",
+  "@onboarding-install-grok-build": {
+    "description": "Onboarding › Agents: the link to get the Grok Build CLI, an agent. Grok Build is a product name."
+  },
+  "palette-cmd-more-agents": "Meer agents…",
+  "@palette-cmd-more-agents": {
+    "description": "Command palette: the command that opens the list of agents from the ACP registry."
+  },
+  "palette-cmd-more-agents-blurb": "Zoek de agents in het ACP-register en kies er een voor de composer.",
+  "@palette-cmd-more-agents-blurb": {
+    "description": "Command palette: help text in the preview of \"More agents…\"."
+  },
+  "palette-cmd-signin-grok-build": "Meld je aan bij Grok Build",
+  "@palette-cmd-signin-grok-build": {
+    "description": "Command palette: the command that signs in to Grok Build. \"Grok Build\" is a product name."
+  },
+  "palette-cmd-signin-grok-build-blurb": "Opent een terminal met de login van Grok Build.",
+  "@palette-cmd-signin-grok-build-blurb": {
+    "description": "Command palette: help text in the preview of \"Sign in to Grok Build\"."
+  },
+  "settings-grok-build-signed-in-hint": "Dezelfde aanmelding die de grok-CLI gebruikt. Arakun controleert alleen of die aanwezig is.",
+  "@settings-grok-build-signed-in-hint": {
+    "description": "Settings › Grok Build › Account, when signed in. Keep grok: it is a command."
+  },
+  "settings-grok-build-env-hint": "Sessies gebruiken de API-sleutel in de omgeving. Meld je aan om in plaats daarvan je Grok Build-account te gebruiken.",
+  "@settings-grok-build-env-hint": {
+    "description": "Settings › Grok Build › Account, when only an API key in the environment is set."
+  },
+  "settings-grok-build-sign-in-hint": "Voert grok login uit in een terminal; keur de aanmelding goed in de browser. XAI_API_KEY werkt ook.",
+  "@settings-grok-build-sign-in-hint": {
+    "description": "Settings › Grok Build › Account, when not signed in. Keep grok login (a command) and XAI_API_KEY."
+  },
+  "settings-section-grok-build-description": "Voorheen Cursor. De aanmelding: je Grok Build-account of een xAI API-sleutel.",
+  "@settings-section-grok-build-description": {
+    "description": "Settings › Grok Build: the line under the heading of the agent's section. Grok Build, Cursor and xAI are product names and stay as they are."
+  },
+  "settings-section-grok-build-keywords": "grok grok-build xai cursor cursor-agent api key aanmelden afmelden sign in logout",
+  "@settings-section-grok-build-keywords": {
+    "description": "Settings search: words that find the Grok Build section (formerly Cursor), such as its sign-in. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it. Product names stay as they are."
+  },
+  "cloudflare-connect-grok-build": "Verbind Cloudflare met Grok Build",
+  "@cloudflare-connect-grok-build": {
+    "description": "Cloudflare tab › notice title: connecting Cloudflare's MCP server to Grok Build."
+  },
+  "cloudflare-connect-grok-build-unsupported": "Arakun kan de MCP-server van Cloudflare nog niet met Grok Build verbinden. Voeg hem toe met grok mcp add.",
+  "@cloudflare-connect-grok-build-unsupported": {
+    "description": "Cloudflare tab › notice: Arakun cannot connect the MCP server to Grok Build; grok mcp add is a command."
+  },
+  "menu-model-more": "Meer agents…",
+  "@menu-model-more": {
+    "description": "Composer › model menu: the button at the end of the agent strip that opens the list of agents from the ACP registry."
+  },
+  "agents-more-title": "Meer agents",
+  "@agents-more-title": {
+    "description": "More agents dialog: its title. It lists the agents from the ACP registry."
+  },
+  "agents-more-description": "Agents uit het ACP-register. Arakun installeert er een de eerste keer dat je er een sessie mee start.",
+  "@agents-more-description": {
+    "description": "More agents dialog: the line under the title."
+  },
+  "agents-more-search": "Zoek agents",
+  "@agents-more-search": {
+    "description": "More agents dialog: the placeholder of the search field."
+  },
+  "agents-more-section": "ACP-register",
+  "@agents-more-section": {
+    "description": "More agents dialog: the heading over the list."
+  },
+  "agents-more-count": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@agents-more-count": {
+    "description": "More agents dialog: how many agents the list shows. $count is the number."
+  },
+  "agents-more-current": "In gebruik",
+  "@agents-more-current": {
+    "description": "More agents dialog: the mark beside the agent the composer uses now."
+  },
+  "agents-more-no-license": "Geen licentie vermeld",
+  "@agents-more-no-license": {
+    "description": "More agents dialog: in place of the license, for an agent the registry lists none for."
+  },
+  "agents-more-npx": "npx {package}",
+  "@agents-more-npx": {
+    "description": "More agents dialog: how the agent installs, under its license. $package is the npm package and its version, like @google/gemini-cli@0.72.0; npx is the command, not translated."
+  },
+  "agents-more-empty": "Het ACP-register is nog niet geladen. Arakun haalt het op zodra cdn.agentclientprotocol.com bereikbaar is.",
+  "@agents-more-empty": {
+    "description": "More agents dialog: shown in place of the list before the registry was ever fetched, for example offline."
+  },
+  "agents-more-no-match": "Geen agents gevonden. Probeer een korter woord.",
+  "@agents-more-no-match": {
+    "description": "More agents dialog: shown in place of the list when the search matches none."
+  },
+  "agents-more-hint-use": "Gebruiken",
+  "@agents-more-hint-use": {
+    "description": "More agents dialog: the label after the Enter key in the bottom bar."
+  },
+  "panel-tab-widgets": "Widgets",
+  "@panel-tab-widgets": {
+    "description": "Workspace panel: the tab with the community widgets placed there, shown as an icon; screen readers and its tooltip say this name."
+  },
+  "widget-load-title": "Laad een widget uit een map",
+  "@widget-load-title": {
+    "description": "Load a widget from a folder dialog: its title, first step."
+  },
+  "widget-load-needs-title": "Wat het kan gebruiken",
+  "@widget-load-needs-title": {
+    "description": "Load a widget from a folder dialog: its title on the step that lists what the widget may use."
+  },
+  "widget-load-type-folder": "Typ de map van een widget.",
+  "@widget-load-type-folder": {
+    "description": "Load a widget from a folder dialog: Check was pressed with an empty field."
+  },
+  "widget-load-pick": "Widget laden",
+  "@widget-load-pick": {
+    "description": "Load a widget from a folder dialog › Choose…: the button of the system's folder picker."
+  },
+  "widget-load-about": "Een widget is een map met widget.toml, main.rhai en sample.json, en daarnaast hooguit README.md, LICENSE en icon.svg, samen maximaal 512 KB. Arakun controleert hem, toont wat hij kan gebruiken en tekent hem daarna als Lokaal.",
+  "@widget-load-about": {
+    "description": "Load a widget from a folder dialog: what a widget folder holds. Keep the file names as written; Local is the tag widget-local."
+  },
+  "widget-load-folder": "Map",
+  "@widget-load-folder": {
+    "description": "Load a widget from a folder dialog: the label above the folder field."
+  },
+  "widget-load-choose": "Kies…",
+  "@widget-load-choose": {
+    "description": "Load a widget from a folder dialog: opens the system's folder picker."
+  },
+  "widget-load-cancel": "Annuleren",
+  "@widget-load-cancel": {
+    "description": "Load a widget from a folder dialog: closes it."
+  },
+  "widget-load-check": "Controleren",
+  "@widget-load-check": {
+    "description": "Load a widget from a folder dialog: reads and checks the folder in the field."
+  },
+  "widget-load-back": "Terug",
+  "@widget-load-back": {
+    "description": "Load a widget from a folder dialog: back to the folder field from the step that lists what it may use."
+  },
+  "widget-load-can-nothing": "Teken alleen wat je krijgt",
+  "@widget-load-can-nothing": {
+    "description": "Load a widget from a folder dialog › It can: the widget asks for nothing."
+  },
+  "widget-local": "Lokaal",
+  "@widget-local": {
+    "description": "Tag on a widget loaded from a folder on this computer rather than the Marketplace."
+  },
+  "widget-load-by": "door {author} · {version}",
+  "@widget-load-by": {
+    "description": "Load a widget from a folder dialog: under the widget's name. $author is its author, $version its version."
+  },
+  "widget-load-unreviewed": "Geladen vanaf je computer, dus Arakun heeft hem niet beoordeeld. Hij kan nog steeds alleen doen wat hier staat.",
+  "@widget-load-unreviewed": {
+    "description": "Load a widget from a folder dialog: under the folder's path."
+  },
+  "widget-load-new": "Nieuw sinds je hem toestond",
+  "@widget-load-new": {
+    "description": "Load a widget from a folder dialog: heading over what the widget's files ask for beyond what was allowed before."
+  },
+  "widget-load-allow-load": "Toestaan en laden",
+  "@widget-load-allow-load": {
+    "description": "Load a widget from a folder dialog: loads a widget again that was loaded before."
+  },
+  "widget-load-not-folder": "{path} is geen map",
+  "@widget-load-not-folder": {
+    "description": "Load a widget from a folder dialog: the path in the field is not a folder."
+  },
+  "widget-load-not-utf8": "{name} is geen UTF-8",
+  "@widget-load-not-utf8": {
+    "description": "Load a widget from a folder dialog: a file of the widget is not text. $name is the file's name."
+  },
+  "widget-remove-title": "{name} verwijderen?",
+  "@widget-remove-title": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's title. $name is the widget's name."
+  },
+  "widget-remove-body": "Hij stopt en zijn bestanden verdwijnen van deze computer. Je kunt hem opnieuw toevoegen.",
+  "@widget-remove-body": {
+    "description": "A widget's ⋯ menu › Remove: the confirm's text."
+  },
+  "widget-menu-remove": "Verwijderen",
+  "@widget-menu-remove": {
+    "description": "A widget's ⋯ menu, and its confirm's button: removes the widget and its files."
+  },
+  "widget-reload-new-id": "Zijn id is nu {id}. Laad de map opnieuw om hem als nieuwe widget toe te voegen.",
+  "@widget-reload-new-id": {
+    "description": "A widget loaded from a folder: its files changed its id, so it was not loaded again. $id is the new id, such as mrvn/deploy-board."
+  },
+  "widget-reload-asks": "Zijn bestanden vragen nu om meer: {asks}. Kies Opnieuw laden in zijn menu om het te zien en toe te staan.",
+  "@widget-reload-asks": {
+    "description": "A widget loaded from a folder: its edited files ask for more than was allowed. $asks lists what, joined with commas."
+  },
+  "widget-act-open-title": "Dit adres openen?",
+  "@widget-act-open-title": {
+    "description": "A widget's link or button was clicked: the confirm's title. The address shows under it."
+  },
+  "widget-act-open-body": "{name} wil het openen.",
+  "@widget-act-open-body": {
+    "description": "A widget's link or button was clicked: the confirm's text. $name is the widget's name."
+  },
+  "widget-act-open": "Open",
+  "@widget-act-open": {
+    "description": "A widget's link or button was clicked: the confirm's button, opens the address."
+  },
+  "widget-act-session-title": "Een sessie starten?",
+  "@widget-act-session-title": {
+    "description": "A widget's Start session button was clicked: the confirm's title. The prompt shows under it."
+  },
+  "widget-act-session-body": "{name} wil een sessie starten in {folder} met deze prompt.",
+  "@widget-act-session-body": {
+    "description": "A widget's Start session button was clicked: the confirm's text. $name is the widget's name, $folder the folder it was added to."
+  },
+  "widget-act-session": "Sessie starten",
+  "@widget-act-session": {
+    "description": "A widget's Start session button was clicked: the confirm's button."
+  },
+  "widgets-segment-about": "Kleine live weergaven, getekend door Arakun",
+  "@widgets-segment-about": {
+    "description": "Workspace panel › Widgets: the line at the top when no widget is here."
+  },
+  "widgets-segment-count": "{count, plural, one {# widget in dit project} other {# widgets in dit project}}",
+  "@widgets-segment-count": {
+    "description": "Workspace panel › Widgets: the line at the top, how many widgets this project has."
+  },
+  "widgets-segment-menu": "Widgetmenu",
+  "@widgets-segment-menu": {
+    "description": "Workspace panel › Widgets: the name of the ⋯ button at the top."
+  },
+  "widgets-unreadable": "Arakun kon je widgets niet lezen: {error}",
+  "@widgets-unreadable": {
+    "description": "Workspace panel › Widgets: widgets.toml could not be read. $error says why."
+  },
+  "widgets-empty": "Nog geen widgets hier",
+  "@widgets-empty": {
+    "description": "Workspace panel › Widgets: the empty state's title."
+  },
+  "widgets-empty-body": "Zoek er een in de Widgets van de Marketplace, of laad er een die je zelf maakt uit een map.",
+  "@widgets-empty-body": {
+    "description": "Workspace panel › Widgets: the empty state's text."
+  },
+  "widgets-find": "Zoek widgets",
+  "@widgets-find": {
+    "description": "Workspace panel › Widgets: opens the Marketplace on its Widgets page."
+  },
+  "widgets-in-tabs": "In hun eigen tabbladen",
+  "@widgets-in-tabs": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in a tab of their own."
+  },
+  "widgets-elsewhere": "Elders",
+  "@widgets-elsewhere": {
+    "description": "Workspace panel › Widgets: heading over this project's widgets that show in another place than this panel."
+  },
+  "widget-menu-name": "Menu van {name}",
+  "@widget-menu-name": {
+    "description": "A widget's ⋯ button: its name for screen readers and its tooltip. $name is the widget's name."
+  },
+  "widget-paused": "Gepauzeerd. Hij wordt niet ververst tot je hem weer aanzet.",
+  "@widget-paused": {
+    "description": "A paused widget, in its place."
+  },
+  "widget-in-bar": "Geplaatst in een balk, die deze Arakun nog niet tekent.",
+  "@widget-in-bar": {
+    "description": "A widget placed in a bar, which is not drawn yet."
+  },
+  "widget-starting": "Starten…",
+  "@widget-starting": {
+    "description": "A widget while it starts, before it drew."
+  },
+  "widget-refresh-failed": "Kon niet verversen: {error}. Dit is zijn laatste goede status.",
+  "@widget-refresh-failed": {
+    "description": "A widget whose refresh failed, under what it drew last. $error says why."
+  },
+  "widget-stopped": "Gestopt. {why}",
+  "@widget-stopped": {
+    "description": "A widget that stopped. $why says why, such as a missing token."
+  },
+  "widget-name-place": "{name} · {place}",
+  "@widget-name-place": {
+    "description": "Workspace panel › Widgets › Elsewhere: a widget's name and where it shows."
+  },
+  "widget-open": "Open",
+  "@widget-open": {
+    "description": "Workspace panel › Widgets › In their own tabs: opens the widget's tab."
+  },
+  "widget-tab-removed": "Deze widget is verwijderd.",
+  "@widget-tab-removed": {
+    "description": "A widget's tab after the widget was removed."
+  },
+  "widget-tab-moved": "Hij staat nu in de {place}.",
+  "@widget-tab-moved": {
+    "description": "A widget's tab after the widget moved to another place. $place is the place, such as Workspace panel."
+  },
+  "widgets-load": "Laad een widget uit een map…",
+  "@widgets-load": {
+    "description": "Workspace panel › Widgets › ⋯ menu: opens the dialog that loads a widget from a folder."
+  },
+  "widget-menu-refresh": "Vernieuwen",
+  "@widget-menu-refresh": {
+    "description": "A widget's ⋯ menu: runs it again now."
+  },
+  "widget-menu-wide": "Toon breed",
+  "@widget-menu-wide": {
+    "description": "A widget's ⋯ menu: draws it at the panel's full width."
+  },
+  "widget-menu-small": "Toon klein",
+  "@widget-menu-small": {
+    "description": "A widget's ⋯ menu: draws it at half the panel's width."
+  },
+  "widget-menu-to-tab": "Verplaats naar eigen tabblad",
+  "@widget-menu-to-tab": {
+    "description": "A widget's ⋯ menu: moves it from the Workspace panel to a tab of its own."
+  },
+  "widget-menu-open-tab": "Open zijn tabblad",
+  "@widget-menu-open-tab": {
+    "description": "A widget's ⋯ menu: opens the tab it shows in."
+  },
+  "widget-menu-to-panel": "Verplaats naar het Werkruimtepaneel",
+  "@widget-menu-to-panel": {
+    "description": "A widget's ⋯ menu: moves it from its tab to the Workspace panel."
+  },
+  "widget-menu-reload": "Herlaad vanuit zijn map…",
+  "@widget-menu-reload": {
+    "description": "A widget's ⋯ menu, for one loaded from a folder: reads its folder again."
+  },
+  "extensions-widgets-load": "Laad vanuit een map…",
+  "@extensions-widgets-load": {
+    "description": "Marketplace › Widgets: opens the dialog that loads a widget from a folder on this computer."
+  },
+  "extensions-widgets-load-tip": "Probeer een widget die je zelf maakt: widget.toml, main.rhai en sample.json",
+  "@extensions-widgets-load-tip": {
+    "description": "Marketplace › Widgets › Load from a folder…: its tooltip. Keep the file names as written."
+  },
+  "widget-no-thread": "Hij kon niet starten: {error}",
+  "@widget-no-thread": {
+    "description": "A widget whose thread could not start. $error says why."
+  },
+  "widget-updated-now": "zojuist bijgewerkt",
+  "@widget-updated-now": {
+    "description": "Under a widget: it refreshed less than 10 seconds ago."
+  },
+  "widget-updated-secs": "{count, plural, one {bijgewerkt # s geleden} other {bijgewerkt # s geleden}}",
+  "@widget-updated-secs": {
+    "description": "Under a widget: how many seconds ago it refreshed."
+  },
+  "widget-updated-mins": "{count, plural, one {bijgewerkt # min geleden} other {bijgewerkt # min geleden}}",
+  "@widget-updated-mins": {
+    "description": "Under a widget: how many minutes ago it refreshed."
+  },
+  "widget-updated-hours": "{count, plural, one {bijgewerkt # u geleden} other {bijgewerkt # u geleden}}",
+  "@widget-updated-hours": {
+    "description": "Under a widget: how many hours ago it refreshed."
+  },
+  "widget-store-cant-size": "{name} kan hier geen {size} tekenen",
+  "@widget-store-cant-size": {
+    "description": "A widget's ⋯ menu › Show small or Show wide failed: the widget or its place has no such size. {size} is the size's id (small, wide), kept as written."
+  },
+  "widget-store-from-marketplace": "{name} is geïnstalleerd via de Marketplace. Verwijder het eerst om je eigen versie te laden.",
+  "@widget-store-from-marketplace": {
+    "description": "Loading a widget from a folder failed: a widget with the same id came from the Marketplace."
+  },
+  "onboarding-heard-title": "Waar heb je over Arakun gehoord?",
+  "@onboarding-heard-title": {
+    "description": "Onboarding › Connect: an optional question with a few answers to pick from, shown on the first launch when the download doesn't say."
+  },
+  "onboarding-heard-about": "Optioneel. Wordt meegestuurd met gebruiksaantallen, als die zijn ingeschakeld.",
+  "@onboarding-heard-about": {
+    "description": "Onboarding › Connect: under the question about where the person heard about Arakun."
+  },
+  "onboarding-heard-x": "X",
+  "@onboarding-heard-x": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: the social network X, formerly Twitter."
+  },
+  "onboarding-heard-github": "GitHub",
+  "@onboarding-heard-github": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-search": "Zoeken",
+  "@onboarding-heard-search": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: a search engine."
+  },
+  "onboarding-heard-youtube": "YouTube",
+  "@onboarding-heard-youtube": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-forum": "Reddit of Hacker News",
+  "@onboarding-heard-forum": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an online forum."
+  },
+  "onboarding-heard-friend": "Een vriend of collega",
+  "@onboarding-heard-friend": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: an answer."
+  },
+  "onboarding-heard-other": "Ergens anders",
+  "@onboarding-heard-other": {
+    "description": "Onboarding › Connect › Where did you hear about Arakun: any other place."
+  },
+  "extensions-mixed-all": "Alle {count}",
+  "@extensions-mixed-all": {
+    "description": "Marketplace › a list of every type: the chip that shows all of them, with how many there are."
+  },
+  "extensions-mixed-plugins": "Plug-ins {count}",
+  "@extensions-mixed-plugins": {
+    "description": "Marketplace › a list of every type: the chip that shows only plugins, with how many there are."
+  },
+  "extensions-mixed-servers": "MCP-servers {count}",
+  "@extensions-mixed-servers": {
+    "description": "Marketplace › a list of every type: the chip that shows only MCP servers, with how many there are."
+  },
+  "extensions-mixed-skills": "Vaardigheden {count}",
+  "@extensions-mixed-skills": {
+    "description": "Marketplace › a list of every type: the chip that shows only skills, with how many there are."
+  },
+  "extensions-mixed-widgets": "Widgets {count}",
+  "@extensions-mixed-widgets": {
+    "description": "Marketplace › a list of every type: the chip that shows only widgets, with how many there are."
+  },
+  "extensions-mixed-widget-meta": "Widget · door {author}",
+  "@extensions-mixed-widget-meta": {
+    "description": "Marketplace › a list of every type: the line under a widget. {author} is who made it."
+  },
+  "extensions-category-back": "Terug",
+  "@extensions-category-back": {
+    "description": "Marketplace › Category: goes back to Home."
+  },
+  "extensions-category-loading": "De catalogi worden gelezen…",
+  "@extensions-category-loading": {
+    "description": "Marketplace › Category: shown while the list is still being read."
+  },
+  "extensions-category-empty": "Nog niets in {category}.",
+  "@extensions-category-empty": {
+    "description": "Marketplace › Category: shown when no plugin, MCP server, skill or widget fits the category. {category} is its name."
+  },
+  "extensions-search-start": "Typ om plug-ins, MCP-servers, vaardigheden en widgets te zoeken.",
+  "@extensions-search-start": {
+    "description": "Marketplace › Search: shown while the search box is empty."
+  },
+  "extensions-search-empty": "Niets gevonden voor \"{query}\".",
+  "@extensions-search-empty": {
+    "description": "Marketplace › Search: shown when no plugin, MCP server, skill or widget matches. {query} is what was typed."
   }
 }
