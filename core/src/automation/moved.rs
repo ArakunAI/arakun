@@ -158,11 +158,13 @@ impl OldAutomation {
             },
             None => Step::Run { command: self.body },
         };
-        // An environment that is gone stays named, so its next run says that
-        // it is gone instead of running in the main checkout.
-        let runs_in = self.env.map_or(RunsIn::Main, |env| {
-            project.runs_in(&env).unwrap_or(RunsIn::Environment(env))
-        });
+        // 0.51 ran it in the main checkout when its environment was gone. Only
+        // the move keeps that: later, a run without its environment fails.
+        let runs_in = self
+            .env
+            .filter(|env| env.is_dir())
+            .and_then(|env| project.runs_in(&env))
+            .unwrap_or(RunsIn::Main);
         let checked = match self.checked {
             0 => now,
             checked => checked.min(now),
@@ -385,18 +387,21 @@ mod tests {
 
     #[test]
     fn a_scheduled_agent_goes_on_as_it_was() {
+        let docs = scratch("moved-agent-docs");
         let brief = json!({
             "name": "Morning brief",
             "body": "What waits on me?",
             "agent": "claude",
             "schedule": {"every": "weekdays", "hour": 9, "minute": 0},
             "enabled": true,
-            "env": "/work/docs",
+            "env": docs,
             "checked": NOW - 7200,
             "last_run": NOW - 7199,
             "last_session": "1a2b",
         });
-        let mut old = Old::new("moved-agent", state(json!([brief])), rules(json!([])));
+        let mut state = state(json!([brief]));
+        state["projects"][0]["envs"][1]["path"] = json!(docs);
+        let mut old = Old::new("moved-agent", state, rules(json!([])));
         old.go().unwrap();
         let entry = old.named("Morning brief");
         assert_eq!(
@@ -412,7 +417,7 @@ mod tests {
                     model: None,
                 }],
                 project: Some("/code/arakun".into()),
-                runs_in: RunsIn::Environment("/work/docs".into()),
+                runs_in: RunsIn::Environment(docs.clone()),
                 on: true,
                 if_running: IfRunning::Skip,
                 if_missed: IfMissed::Skip,
@@ -446,6 +451,28 @@ mod tests {
                 }],
             }]
         );
+        let _ = std::fs::remove_dir_all(docs);
+    }
+
+    /// 0.51 ran these in the main checkout, and they must go on running.
+    #[test]
+    fn one_whose_environment_is_gone_runs_in_the_main_checkout() {
+        let unlisted = scratch("moved-gone-unlisted");
+        let in_env = |name: &str, env: &Path| json!({"name": name, "body": "make", "env": env});
+        let automations = json!([
+            // Still in the project's list, but its folder was deleted.
+            in_env("No folder", Path::new("/work/docs")),
+            // Its folder is there, but the project no longer has it.
+            in_env("Not listed", &unlisted),
+        ]);
+        let mut old = Old::new("moved-gone", state(automations), rules(json!([])));
+        old.go().unwrap();
+        for name in ["No folder", "Not listed"] {
+            let automation = &old.named(name).automation;
+            assert_eq!(automation.runs_in, RunsIn::Main, "{name}");
+            assert_eq!(automation.project, Some("/code/arakun".into()));
+        }
+        let _ = std::fs::remove_dir_all(unlisted);
     }
 
     #[test]
