@@ -1870,7 +1870,7 @@ pub fn logo_for(path: &Path) -> (u32, u64) {
 }
 
 /// Folders a web project keeps its favicon in, most likely first.
-const FAVICON_DIRS: &[&str] = &[
+pub const FAVICON_DIRS: &[&str] = &[
     "",
     "public",
     "static",
@@ -1922,13 +1922,25 @@ pub fn store_icon_image(from: &Path, dir: &Path) -> std::io::Result<PathBuf> {
         .map(str::to_ascii_lowercase)
         .filter(|e| ICON_IMAGE_EXTENSIONS.contains(&e.as_str()))
         .ok_or(std::io::ErrorKind::InvalidInput)?;
-    let bytes = std::fs::read(from)?;
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    std::hash::Hash::hash(&bytes, &mut h);
-    let to = dir.join(format!("{:016x}.{ext}", std::hash::Hasher::finish(&h)));
+    store_icon_bytes(&std::fs::read(from)?, &ext, dir)
+}
+
+/// The same for an image that is not a file, such as one that was copied.
+pub fn store_icon_bytes(bytes: &[u8], ext: &str, dir: &Path) -> std::io::Result<PathBuf> {
+    if !ICON_IMAGE_EXTENSIONS.contains(&ext) {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    let to = dir.join(icon_image_name(bytes, ext));
     std::fs::create_dir_all(dir)?;
     std::fs::write(&to, bytes)?;
     Ok(to)
+}
+
+/// The name of an image's copy: the same bytes always give the same one.
+pub fn icon_image_name(bytes: &[u8], ext: &str) -> String {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(bytes, &mut h);
+    format!("{:016x}.{ext}", std::hash::Hasher::finish(&h))
 }
 
 fn splitmix(state: &mut u64) -> u64 {
