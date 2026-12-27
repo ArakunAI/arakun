@@ -529,11 +529,15 @@ moves one way and Reduce motion reaches all of it.
   with `motion::Slide`, and a list that folds under its heading eases its height with
   `motion::Folds`, its arrow drawn by `ui::fold_arrow`. Rows that come, go and change
   places in a list go through `motion::Rows`.
+- **Two lists under a pair of tabs switch together.** `motion::Pages` gives one
+  position for the tabs' fill and both lists, as Work and Chats in the sidebar do: the
+  list left slides out and fades while the other comes in, and a switch back turns
+  around midway.
 - **A fill follows the pick.** `motion::Glide` eases a fill's place and size to what is
   picked now: `ui::segmented_glide` with `segment_in` for a segmented control, or a
   `Glide` of your own for a list's highlight.
 - **Reduce motion is already handled.** gpui draws a one-shot animation at its end
-  when motion is reduced, `Leaving`, `Slide`, `Folds` and `Rows` snap, and
+  when motion is reduced, `Leaving`, `Slide`, `Folds`, `Rows` and `Pages` snap, and
   `looping` draws a still frame. A drawing with a timer of its own checks `cx.reduce_motion()`. Don't add a
   setting or a check of your own.
 - **Nothing redraws while idle.** A loop (a spinner, a shimmer, a pulse) goes through

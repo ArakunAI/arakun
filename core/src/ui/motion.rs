@@ -20,8 +20,10 @@ use gpui::{
 };
 
 mod fold;
+mod pages;
 mod rows;
 pub use fold::{FoldAt, Folds};
+pub use pages::{Pages, PagesAt};
 pub use rows::{RowAt, Rows};
 
 /// Tooltips and small menus: there before the hand has stopped.

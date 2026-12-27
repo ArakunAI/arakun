@@ -12,60 +12,6 @@ use crate::t;
 use crate::tab_layout::{LongTitles, Quiet, Sort, StateMark, TabLayout};
 use crate::ui::Type;
 
-/// How long after a switch the Work and Chats fill still slides. Longer
-/// than its slide, so a late first frame still plays it whole; after it, a
-/// sidebar drawn again (hidden, then shown) doesn't replay it.
-const FILL_HOLD: Duration = Duration::from_millis(crate::ui::motion::FAST.as_millis() as u64 * 2);
-
-/// The fill under the Work and Chats tabs: which tab it was last drawn
-/// under, and its slide from the last switch. 0 is under Work, 1 under Chats.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(super) struct TabsFill {
-    /// The tab picked when last drawn; none before the first draw.
-    chats: Option<bool>,
-    /// Where the slide started.
-    from: f32,
-    since: Option<Instant>,
-    /// Counts switches, so each one starts its animation over.
-    turn: usize,
-}
-
-impl TabsFill {
-    /// Notes that the Chats tab is picked (or not) at `now`. Returns the
-    /// slide to draw, its turn and where it starts, while one plays. The
-    /// first draw doesn't slide: the sidebar arrives with the fill in place.
-    pub(super) fn note(&mut self, chats: bool, now: Instant) -> Option<(usize, f32)> {
-        match self.chats {
-            Some(was) if was != chats => {
-                // Switched back midway, it starts from where it is.
-                self.from = self.at(was, now);
-                self.since = Some(now);
-                self.turn += 1;
-            }
-            _ => {}
-        }
-        self.chats = Some(chats);
-        let since = self.since?;
-        (now.saturating_duration_since(since) < FILL_HOLD).then_some((self.turn, self.from))
-    }
-
-    /// Where the fill is at `now` on its way to the Chats tab, or to Work.
-    fn at(&self, chats: bool, now: Instant) -> f32 {
-        let to = fill_place(chats);
-        let Some(since) = self.since else {
-            return to;
-        };
-        let t = now.saturating_duration_since(since).as_secs_f32()
-            / crate::ui::motion::FAST.as_secs_f32();
-        self.from + (to - self.from) * crate::ui::motion::ease_out(t.clamp(0., 1.))
-    }
-}
-
-/// Where the fill rests under the Chats tab, or under Work.
-fn fill_place(chats: bool) -> f32 {
-    if chats { 1. } else { 0. }
-}
-
 /// The gap between the tree's rows, as a step of `ui::sp`: the one its lists
 /// have, for the rows that move in them.
 const ROW_GAP: f32 = 1.;
@@ -598,7 +544,10 @@ impl Shell {
         // Listed in Needs you instead, so each session shows once. The
         // Sessions menu, which searches, has them all.
         let above: Vec<SharedString> = if query.is_none() {
-            self.needs_rows(cx).into_iter().map(|r| r.id).collect()
+            self.needs_rows_in(false, cx)
+                .into_iter()
+                .map(|r| r.id)
+                .collect()
         } else {
             Vec::new()
         };
@@ -731,12 +680,19 @@ impl Shell {
     /// The sessions in Needs you, in its order. None while the sidebar
     /// doesn't show the list: the tree keeps them then.
     fn needs_rows(&self, cx: &App) -> Vec<Row> {
+        self.needs_rows_in(self.rail.chats_tab, cx)
+    }
+
+    /// The same for the Chats tab, or for Work: a list on its way out after
+    /// a switch still leaves out what its own Needs you had.
+    fn needs_rows_in(&self, chats_tab: bool, cx: &App) -> Vec<Row> {
         // All projects keeps every session in its project.
         if !self.needs_list_shown() || self.index_shown() {
             return Vec::new();
         }
+        let chats = self.chats_apart();
         let mut rows: Vec<Row> = (0..self.projects.len())
-            .filter(|&pi| self.in_picked_tab(pi) && self.in_shown_profile(pi))
+            .filter(|&pi| in_tab(pi, chats, chats_tab) && self.in_shown_profile(pi))
             .flat_map(|pi| self.tree_rows(pi, cx))
             .filter(|r| !r.settled)
             .filter(|r| {
@@ -748,7 +704,10 @@ impl Shell {
             .iter()
             .map(|r| (r.id.clone(), r.state, r.updated))
             .collect();
-        let order = needs_order(&keys, self.rail.needs_held.as_deref());
+        // The rows held are the picked tab's.
+        let held = (self.rail.needs_held.as_deref())
+            .filter(|_| chats.is_none() || chats_tab == self.rail.chats_tab);
+        let order = needs_order(&keys, held);
         let mut picked: Vec<Option<Row>> = rows.drain(..).map(Some).collect();
         order.into_iter().filter_map(|i| picked[i].take()).collect()
     }
@@ -1583,31 +1542,18 @@ impl Shell {
     }
 
     /// Work and Chats, as two tabs the width of the sidebar. One fill sits
-    /// under both and slides to the tab picked, as the tab bar's does.
+    /// under both and slides to the tab picked, together with the lists.
     pub(super) fn render_work_chats_tabs(&self, cx: &mut Context<Self>) -> AnyElement {
         let chats = self.rail.chats_tab;
-        let mut fill = self.rail.chats_fill.get();
-        let slide = fill.note(chats, Instant::now());
-        self.rail.chats_fill.set(fill);
-        let to = fill_place(chats);
-        let place = |d: gpui::Div, at: f32| d.left(relative(at * 0.5));
+        let at = self.rail.motion.tabs(chats).t;
         let under = div()
             .absolute()
             .top_0()
             .bottom_0()
+            .left(relative(at * 0.5))
             .w(relative(0.5))
             .rounded(crate::ui::rad(ui::RADIUS_SM))
             .bg(theme::fill_selected());
-        let under = match slide {
-            Some((turn, from)) => under
-                .with_animation(
-                    ("rail-work-chats-fill", turn),
-                    gpui::Animation::new(ui::motion::FAST).with_easing(ui::motion::ease_out),
-                    move |d, t| place(d, from + (to - from) * t),
-                )
-                .into_any_element(),
-            None => place(under, to).into_any_element(),
-        };
         let tab = |id: &'static str, icon: &'static str, label: SharedString, on: bool| {
             ui::segment(id, Some(icon), label, on)
                 .flex_1()
@@ -1658,7 +1604,7 @@ impl Shell {
         let rows = match chats {
             Some(pi) => {
                 let above: Vec<SharedString> =
-                    self.needs_rows(cx).into_iter().map(|r| r.id).collect();
+                    (self.needs_rows_in(true, cx).into_iter().map(|r| r.id)).collect();
                 let mut rows = self.tree_rows(pi, cx);
                 rows.retain(|r| !above.contains(&r.id));
                 let sort = self.projects[pi].sort.unwrap_or(layout.sort);
@@ -2974,36 +2920,5 @@ mod tests {
         assert_eq!(project_open(quiet, false, false, None), Some(false));
         assert_eq!(project_open(quiet, false, false, Some(true)), Some(true));
         assert_eq!(Open.in_profile(), Open);
-    }
-
-    #[test]
-    fn the_work_chats_fill_slides_only_after_a_switch() {
-        let fast = crate::ui::motion::FAST;
-        let t = Instant::now();
-        let mut fill = TabsFill::default();
-        // The first draw, and drawing again, put it in place.
-        assert_eq!(fill.note(false, t), None);
-        assert_eq!(fill.note(false, t + fast), None);
-        // A switch slides it from Work, and keeps that turn while it plays.
-        assert_eq!(fill.note(true, t + fast), Some((1, 0.)));
-        assert_eq!(fill.note(true, t + fast + fast / 2), Some((1, 0.)));
-        // Long after, a redraw doesn't play it again.
-        assert_eq!(fill.note(true, t + fast * 4), None);
-    }
-
-    #[test]
-    fn the_work_chats_fill_turns_back_from_where_it_is() {
-        let fast = crate::ui::motion::FAST;
-        let t = Instant::now();
-        let mut fill = TabsFill::default();
-        fill.note(false, t);
-        fill.note(true, t);
-        // Halfway to Chats it is most of the way there, as it eases out.
-        let (turn, from) = fill.note(false, t + fast / 2).unwrap();
-        assert_eq!(turn, 2);
-        assert!(
-            (from - crate::ui::motion::ease_out(0.5)).abs() < 1e-4,
-            "{from}"
-        );
     }
 }
