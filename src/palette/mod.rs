@@ -8,13 +8,15 @@
 //! frecency), `query` (prefixes and chips), `clip` (clipboard), `pins`,
 //! `rules` (automations from a sentence), `sources` (files, symbols, memory),
 //! `actions` (what → offers), `answer` (quick answers), `cloud` (work for
-//! the cloud agent).
+//! the cloud agent), `now` (the home: requests, the session on screen,
+//! profiles). `view` draws it, `top` the row it is on.
 
 pub mod actions;
 pub mod answer;
 pub mod clip;
 pub mod cloud;
 pub mod item;
+pub mod now;
 pub mod pins;
 pub mod preview;
 pub mod query;
@@ -23,13 +25,14 @@ pub mod rules;
 pub mod sources;
 pub mod tips;
 pub mod todos;
+mod top;
 mod view;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::{
     App, AppContext as _, ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable,
@@ -51,6 +54,13 @@ gpui::actions!(
         Pinned7, Pinned8, Pinned9
     ]
 );
+
+/// How far left and right move the sidebar's edge, in pixels.
+const WIDTH_STEP: f32 = 10.;
+/// How long a new request takes no click.
+const SETTLE: Duration = Duration::from_millis(400);
+/// Longer than a keyboard waits before a held key repeats.
+const HELD: Duration = Duration::from_millis(700);
 
 /// Numbered lines of a file and how many lines it has.
 pub type Snippet = (Vec<(u32, String)>, usize);
@@ -82,8 +92,32 @@ pub struct Seed {
     pub clipboard: Option<String>,
     /// The local hour, for what the person opens at this time of day.
     pub hour: usize,
+    /// The requests, the session on screen and the profiles.
+    pub now: now::Now,
+    pub look: Look,
     /// arakun-pilot, when its `client.json` exists: "cloud: …" sends it work.
     pub pilot: Option<cloud::PilotSeed>,
+}
+
+/// The color schemes and the sidebar's width, which change in the palette.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    /// The id of the scheme in use.
+    pub scheme: String,
+    pub schemes: Vec<crate::theme::Palette>,
+    pub width: f32,
+    /// The narrowest and the widest.
+    pub widths: (f32, f32),
+}
+
+/// A change shown in the window before it is kept.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tweak {
+    /// A color scheme, by id.
+    Scheme(String),
+    RailWidth(f32),
+    /// The profile the sidebar shows; `None` for All projects.
+    Profile(Option<String>),
 }
 
 /// A failed CI run the palette can offer as context.
@@ -125,6 +159,19 @@ pub enum PaletteEvent {
     /// Work for the cloud agent; the shell answers with `cloud_sent`.
     CloudTask(crate::github::pilot::TaskRequest),
     PinsChanged,
+    /// An answer to what a session waits on: request `call`, its choice.
+    Answer {
+        env: PathBuf,
+        session: SharedString,
+        call: String,
+        choice: usize,
+    },
+    /// Show this in the window, without keeping it.
+    Try(Tweak),
+    /// Undo what was tried.
+    PutBack,
+    /// Keep what was tried.
+    Keep,
     /// `#86` with no such pull request listed: look it up in these repositories.
     FindPull {
         number: u64,
@@ -173,6 +220,10 @@ impl Page {
 /// A card made for what was typed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Card {
+    /// The pile of requests agents wait on, at the one it is on.
+    Need,
+    /// "move maps to harbor".
+    Move(Box<now::Move>),
     Clip(clip::Clip),
     Ask,
     Remember(sources::MemoryHit),
@@ -224,6 +275,15 @@ pub enum Row {
     /// What to type for more, under an empty palette.
     Tips,
     Entry(usize),
+    /// Entries side by side: left and right move in it.
+    Strip(Strip, Range<usize>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Strip {
+    /// What to do with the session on screen.
+    Here,
+    Profiles,
 }
 
 /// The open actions menu (→).
@@ -274,6 +334,17 @@ pub struct Palette {
     rule_task: Option<Task<()>>,
     /// The sentence the model is reading as a rule, while it reads.
     reading_rule: Option<String>,
+    /// Where the pile of requests is.
+    ask_at: usize,
+    /// The answer Enter gives, and the request it was picked on. The first
+    /// Enter picks it, so an answer is never given unseen.
+    armed: Option<(String, usize)>,
+    /// Enter went down on the pile and is not up yet.
+    enter_down: Option<Instant>,
+    /// When the last answer was given.
+    answered: Option<Instant>,
+    /// What the window shows and is not kept.
+    tried: Option<Tweak>,
     /// A merge waiting for Enter.
     confirm: Option<(crate::github::pr::ItemRef, String, String)>,
     /// A line under the list after something ran: "Copied", "Read-only…".
@@ -363,6 +434,11 @@ impl Palette {
             model_rule: None,
             rule_task: None,
             reading_rule: None,
+            ask_at: 0,
+            armed: None,
+            enter_down: None,
+            answered: None,
+            tried: None,
             confirm: None,
             note: None,
             scroll: ScrollHandle::new(),
@@ -392,6 +468,221 @@ impl Palette {
             self.selected = i;
         }
         cx.notify();
+    }
+
+    pub fn now(&self) -> &now::Now {
+        &self.seed.now
+    }
+
+    /// What changed in the window while it is open. The pile stays on its
+    /// request, or goes to the one that took its place.
+    pub fn set_now(&mut self, now: now::Now, items: Vec<Item>, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.seed.now, now);
+        self.ask_at = now::follow(&was.asks, &self.seed.now.asks, self.ask_at);
+        if self
+            .armed
+            .as_ref()
+            .is_some_and(|(call, _)| self.ask().is_none_or(|a| a.call != *call))
+        {
+            self.armed = None;
+        }
+        // The pile is gone with its last request: go on with the next row.
+        let was_on_pile = matches!(self.selected_card(), Some(Card::Need));
+        self.set_items(items, cx);
+        if was_on_pile && !matches!(self.selected_card(), Some(Card::Need)) {
+            self.selected = self.default_selection();
+            cx.notify();
+        }
+    }
+
+    pub fn set_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        self.seed.look = look;
+        cx.notify();
+    }
+
+    /// The request the pile is on.
+    fn ask(&self) -> Option<&now::Ask> {
+        self.seed.now.asks.get(self.ask_at)
+    }
+
+    fn selected_card(&self) -> Option<&Card> {
+        self.selected_entry().and_then(|e| e.card.as_ref())
+    }
+
+    /// The answer picked on the request the pile is on.
+    fn armed(&self) -> Option<usize> {
+        let (call, i) = self.armed.as_ref()?;
+        (self.ask()?.call == *call).then_some(*i)
+    }
+
+    fn arm(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.armed = self.ask().map(|a| (a.call.clone(), i));
+        cx.notify();
+    }
+
+    /// Gives request `call` its choice `i`. The next request comes in under
+    /// the pointer: the second click of a double click is not for it.
+    fn give_answer(&mut self, call: &str, i: usize, cx: &mut Context<Self>) {
+        if self.answered.is_some_and(|t| t.elapsed() < SETTLE) {
+            return;
+        }
+        self.answered = Some(Instant::now());
+        self.armed = None;
+        if let Some(a) = self.seed.now.asks.iter().find(|a| a.call == call) {
+            cx.emit(PaletteEvent::Answer {
+                env: a.env.clone(),
+                session: a.session.clone(),
+                call: a.call.clone(),
+                choice: i,
+            });
+        }
+    }
+
+    /// Enter on the pile: picks the first answer, then gives it. One that is
+    /// held repeats, and must not go through the pile on its own.
+    fn enter_ask(&mut self, cx: &mut Context<Self>) {
+        let before = self.enter_down.replace(Instant::now());
+        // Where the release never arrives, a pause stands for it.
+        if before.is_some_and(|t| t.elapsed() < HELD) {
+            return;
+        }
+        let Some(ask) = self.ask() else { return };
+        if ask.choices.is_empty() {
+            let target = ask.open.clone();
+            cx.emit(PaletteEvent::Run {
+                target,
+                keep: false,
+            });
+            return;
+        }
+        match self.armed.clone() {
+            Some((call, i)) if ask.call == call => self.give_answer(&call, i, cx),
+            _ => self.arm(0, cx),
+        }
+    }
+
+    /// The pile on the request after or before.
+    fn flip(&mut self, by: isize, cx: &mut Context<Self>) {
+        let n = self.seed.now.asks.len() as isize;
+        if n > 0 {
+            self.armed = None;
+            self.ask_at = (self.ask_at as isize + by).rem_euclid(n) as usize;
+            self.refilter_keep(cx);
+            cx.notify();
+        }
+    }
+
+    // ---- trying ------------------------------------------------------------------------
+
+    fn try_out(&mut self, tweak: Tweak, cx: &mut Context<Self>) {
+        self.tried = Some(tweak.clone());
+        cx.emit(PaletteEvent::Try(tweak));
+        cx.notify();
+    }
+
+    /// Undoes what the window shows but was not kept.
+    fn put_back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.tried.take().is_none() {
+            return false;
+        }
+        cx.emit(PaletteEvent::PutBack);
+        cx.notify();
+        true
+    }
+
+    /// Enter keeps it here: a color scheme or a width. A profile opens as its
+    /// row does.
+    fn keeps(&self) -> bool {
+        matches!(self.tried, Some(Tweak::Scheme(_) | Tweak::RailWidth(_)))
+    }
+
+    fn keep(&mut self, cx: &mut Context<Self>) {
+        let note = match self.tried.take() {
+            Some(Tweak::Scheme(id)) => {
+                let name = self
+                    .seed
+                    .look
+                    .schemes
+                    .iter()
+                    .find(|p| p.id == id)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
+                t!("palette-note-scheme", name = name)
+            }
+            Some(Tweak::RailWidth(w)) => t!("palette-note-width", width = w.round() as i64),
+            _ => return,
+        };
+        cx.emit(PaletteEvent::Keep);
+        self.show_note(note, true, cx);
+    }
+
+    /// The scheme and the width the window shows.
+    fn shown_scheme(&self) -> &str {
+        match &self.tried {
+            Some(Tweak::Scheme(id)) => id,
+            _ => &self.seed.look.scheme,
+        }
+    }
+
+    fn shown_width(&self) -> f32 {
+        match &self.tried {
+            Some(Tweak::RailWidth(w)) => *w,
+            _ => self.seed.look.width,
+        }
+    }
+
+    /// Left and right on a row that changes in place. False for any other.
+    fn turn(&mut self, by: isize, cx: &mut Context<Self>) -> bool {
+        match self.selected_entry().map(|e| &e.item.preview) {
+            Some(Preview::Schemes) => {
+                let all = &self.seed.look.schemes;
+                let at = all.iter().position(|p| p.id == self.shown_scheme());
+                if let Some(p) = at
+                    .and_then(|at| at.checked_add_signed(by))
+                    .and_then(|at| all.get(at))
+                {
+                    let id = p.id.clone();
+                    self.try_out(Tweak::Scheme(id), cx);
+                }
+                true
+            }
+            Some(Preview::RailWidth) => {
+                let (min, max) = self.seed.look.widths;
+                let next = (self.shown_width() + WIDTH_STEP * by as f32).clamp(min, max);
+                self.try_out(Tweak::RailWidth(next), cx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    // ---- lines -------------------------------------------------------------------------
+
+    /// The strip the selection is in.
+    fn strip(&self) -> Option<(Strip, Range<usize>)> {
+        self.rows.iter().find_map(|r| match r {
+            Row::Strip(s, range) if range.contains(&self.selected) => Some((*s, range.clone())),
+            _ => None,
+        })
+    }
+
+    /// Left and right in a strip. Going over the profiles shows each in the
+    /// sidebar.
+    fn slide(&mut self, by: isize, cx: &mut Context<Self>) -> bool {
+        let Some((strip, range)) = self.strip() else {
+            return false;
+        };
+        let n = range.len() as isize;
+        let at = (self.selected - range.start) as isize;
+        self.selected = range.start + (at + by).rem_euclid(n) as usize;
+        self.nav = true;
+        if strip == Strip::Profiles
+            && let Some(Target::Profile(id)) = self.selected_entry().map(|e| e.item.target.clone())
+        {
+            self.try_out(Tweak::Profile(id), cx);
+        }
+        cx.notify();
+        true
     }
 
     /// The projects' repositories, once the shell has read them.
@@ -496,6 +787,8 @@ impl Palette {
                 if self.taking {
                     return;
                 }
+                self.put_back(cx);
+                self.armed = None;
                 self.nav = false;
                 if !std::mem::take(&mut self.keep_note) {
                     self.note = None;
@@ -574,22 +867,32 @@ impl Palette {
             cx.notify();
             return;
         }
-        let n = self.entries.len() as isize;
-        if n == 0 {
+        if self.entries.is_empty() {
             return;
         }
         self.nav = true;
-        self.selected = ((self.selected as isize + delta).rem_euclid(n)) as usize;
-        if let Some(row) = self
-            .rows
-            .iter()
-            .position(|r| matches!(r, Row::Entry(i) if *i == self.selected))
-        {
+        self.armed = None;
+        self.put_back(cx);
+        let shown = self.shown_tile();
+        self.selected = next_line(&self.rows, self.selected, delta, shown);
+        if let Some(row) = self.rows.iter().position(|r| match r {
+            Row::Entry(i) => *i == self.selected,
+            Row::Strip(_, range) => range.contains(&self.selected),
+            _ => false,
+        }) {
             // The section label above the first entry scrolls in with it.
             self.scroll
                 .scroll_to_item(if self.selected == 0 { 0 } else { row });
         }
         cx.notify();
+    }
+
+    /// The entry of the profile the sidebar shows, where the strip is entered.
+    fn shown_tile(&self) -> Option<usize> {
+        let shown = self.seed.now.groups.as_ref()?.shown.clone();
+        self.entries
+            .iter()
+            .position(|e| e.item.target == Target::Profile(shown.clone()))
     }
 
     /// The row Enter takes with nothing moved: the first result, not a card,
@@ -604,7 +907,9 @@ impl Palette {
                         | Card::Todo(_)
                         | Card::Confirm(..)
                         | Card::Cloud(_)
-                        | Card::Clip(clip::Clip::Error(_))
+                        | Card::Need
+                        | Card::Move(_)
+                        | Card::Ask
                         | Card::OfferAnswer
                         | Card::OfferRule
                 )
@@ -612,9 +917,17 @@ impl Palette {
         }) {
             return 0;
         }
-        self.entries
-            .iter()
-            .position(|e| e.card.is_none())
+        // A copied error is why the palette was opened.
+        let error = |e: &Entry| matches!(e.card, Some(Card::Clip(clip::Clip::Error(_))));
+        if let Some(i) = self.entries.iter().position(error) {
+            return i;
+        }
+        // The strips are for going to: a row comes first.
+        let row = self.rows.iter().find_map(|r| match r {
+            Row::Entry(i) if self.entries[*i].card.is_none() => Some(*i),
+            _ => None,
+        });
+        row.or_else(|| self.entries.iter().position(|e| e.card.is_none()))
             .unwrap_or(0)
     }
 
@@ -650,12 +963,47 @@ impl Palette {
         }
     }
 
+    /// A click on the entry at `i`.
+    fn click(&mut self, i: usize, cx: &mut Context<Self>) {
+        if i != self.selected {
+            self.put_back(cx);
+            self.selected = i;
+        }
+        self.pick(i, cx);
+    }
+
     /// Enter on the entry at `i`.
     pub fn pick(&mut self, i: usize, cx: &mut Context<Self>) {
         let Some(entry) = self.entries.get(i).cloned() else {
             return;
         };
+        if self.keeps() {
+            self.keep(cx);
+            return;
+        }
         match &entry.card {
+            Some(Card::Need) => {
+                self.enter_ask(cx);
+                return;
+            }
+            Some(Card::Move(m)) => {
+                let note = t!(
+                    "palette-note-moved",
+                    project = m.project.name.to_string(),
+                    profile = m.to.name.to_string()
+                );
+                cx.emit(PaletteEvent::Run {
+                    target: Target::MoveProject {
+                        path: m.project.path.clone(),
+                        profile: m.to.id.clone(),
+                    },
+                    keep: true,
+                });
+                self.keep_note = true;
+                self.input.update(cx, |i, cx| i.set_text("", cx));
+                self.show_note(note, true, cx);
+                return;
+            }
             Some(Card::Answer) => {
                 // Enter on the answer itself: copy it.
                 self.copy_answer(cx);
@@ -756,7 +1104,7 @@ impl Palette {
     }
 
     fn record(&mut self, key: &str, cx: &mut Context<Self>) {
-        if key.is_empty() || key.starts_with("card:") {
+        if key.is_empty() || key.starts_with("card:") || key.starts_with("here:") {
             return;
         }
         self.frecency
@@ -798,7 +1146,7 @@ impl Palette {
     }
 
     fn escape(&mut self, cx: &mut Context<Self>) {
-        if self.menu.take().is_some() {
+        if self.menu.take().is_some() || self.armed.take().is_some() || self.put_back(cx) {
         } else if self.confirm.take().is_some() {
             self.refilter(cx);
         } else if !self.marked.is_empty() {
@@ -817,6 +1165,20 @@ impl Palette {
         if self.cloud_card().is_some() {
             self.toggle_cloud_target(cx);
             return;
+        }
+        match self.selected_card() {
+            Some(Card::Need) => {
+                let n = self.ask().map_or(0, |a| a.choices.len());
+                if n > 0 {
+                    self.arm(self.armed().map_or(0, |i| (i + 1) % n), cx);
+                    return;
+                }
+            }
+            Some(Card::Ask) => {
+                self.next_model(cx);
+                return;
+            }
+            _ => {}
         }
         if let Some(a) = &self.answer
             && !a.text.is_empty()
@@ -840,7 +1202,22 @@ impl Palette {
         }
     }
 
+    /// The next model to ask: the project's own agent, then each model.
+    fn next_model(&mut self, cx: &mut Context<Self>) {
+        let at = self
+            .model_chip()
+            .and_then(|(id, _)| query::MODELS.iter().position(|m| m.1 == id));
+        self.chips.retain(|c| !matches!(c, Chip::Model { .. }));
+        let next = at.map_or(0, |at| at + 1);
+        if let Some((name, _, _)) = query::MODELS.get(next) {
+            self.chips.extend(query::model_of(name));
+        }
+        self.refilter_keep(cx);
+        cx.notify();
+    }
+
     pub fn set_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+        self.put_back(cx);
         self.tab = tab;
         self.refilter(cx);
         self.selected = self.default_selection();
@@ -858,6 +1235,18 @@ impl Palette {
             }
             cx.notify();
             return true;
+        }
+        if self.turn(1, cx) {
+            return true;
+        }
+        if self.query(cx).is_empty() {
+            if self.slide(1, cx) {
+                return true;
+            }
+            if matches!(self.selected_card(), Some(Card::Need)) {
+                self.flip(1, cx);
+                return true;
+            }
         }
         let Some(entry) = self.selected_entry().cloned() else {
             return false;
@@ -894,6 +1283,18 @@ impl Palette {
         if self.menu.take().is_some() {
             cx.notify();
             return true;
+        }
+        if self.input.read(cx).caret_at_end() && self.turn(-1, cx) {
+            return true;
+        }
+        if self.query(cx).is_empty() {
+            if self.slide(-1, cx) {
+                return true;
+            }
+            if matches!(self.selected_card(), Some(Card::Need)) {
+                self.flip(-1, cx);
+                return true;
+            }
         }
         if !self.pages.is_empty() && self.query(cx).is_empty() {
             self.back(cx);
@@ -997,9 +1398,10 @@ impl Palette {
     fn in_page(&self, page: &Page, item: &Item) -> bool {
         match page {
             Page::Project { index, .. } => matches!(
-                item.target,
-                Target::Env(p, _) | Target::Session(p, _, _) if p == *index
-            ),
+                            item.target,
+                            Target::Env(p, _)
+            | Target::Session(p, _, _) if p == *index
+                        ),
             Page::Person { login } => matches!(
                 &item.preview,
                 Preview::Pull { author, .. } if author.eq_ignore_ascii_case(login)
@@ -1476,6 +1878,7 @@ impl Palette {
             }
         });
         let mut scored: Vec<(i32, Item, Vec<Range<usize>>)> = Vec::new();
+        let mut missed: Vec<Item> = Vec::new();
         for item in cands {
             let f = self.frecency.score(&item.key, now, hour);
             if q.is_empty() {
@@ -1486,6 +1889,7 @@ impl Palette {
             let Some(hit) =
                 file_name_hit(&item, &q).or_else(|| rank::score_row(&item.title, &detail, &q))
             else {
+                missed.push(item);
                 continue;
             };
             // The whole title typed out is what the person means.
@@ -1499,6 +1903,14 @@ impl Palette {
                 item,
                 hit.ranges,
             ));
+        }
+        // Nothing as typed: what it is with one slip in a word.
+        if scored.is_empty() {
+            scored.extend(missed.into_iter().filter_map(|item| {
+                let detail = format!("{} {}", item.sub, item.extra);
+                let hit = rank::score_slips(&item.title, &detail, &q)?;
+                Some((hit.score + item.boost, item, hit.ranges))
+            }));
         }
         // Tabs: counts per tab over the matches.
         let mut counts: HashMap<Tab, usize> = HashMap::new();
@@ -1548,17 +1960,61 @@ impl Palette {
         scored.retain(|(_, i, _)| tab == Tab::All || i.tab() == tab);
         scored.sort_by_key(|a| std::cmp::Reverse(a.0));
 
+        let empty_home =
+            q.is_empty() && self.scope.is_none() && self.pages.is_empty() && tab == Tab::All;
+        // A sentence is for an agent, unless it is what a row is called. For
+        // anything else asking comes after what was found.
+        let asks_first = query::is_sentence(&q)
+            && !scored
+                .iter()
+                .any(|(_, i, _)| rank::contains_words(&i.title, &q));
+        let mut cards = cards;
+        let moving = matches!(cards.first(), Some(Card::Move(_)));
+        let ask_last = (!asks_first || moving)
+            .then(|| cards.iter().position(|c| *c == Card::Ask))
+            .flatten()
+            .map(|i| cards.remove(i));
+
         let mut entries: Vec<Entry> = Vec::new();
         let mut rows: Vec<Row> = Vec::new();
-        // Cards first.
+        if empty_home {
+            // What waits on the person: the pile, then the rest of it as rows.
+            let (waiting, rest): (Vec<_>, Vec<_>) = scored
+                .into_iter()
+                // l10n: a tag the shell sets, not shown
+                .partition(|(_, i, _)| i.section == "Needs you");
+            scored = self.home_rest(rest);
+            let pile = self.seed.now.asks.len();
+            let waiting: Vec<Scored> = waiting
+                .into_iter()
+                .filter(|(_, i, _)| !self.seed.now.asks.iter().any(|a| i.target == a.open))
+                .collect();
+            if pile > 0 || !waiting.is_empty() {
+                rows.push(Row::Section {
+                    label: t!("palette-section-needs-you"),
+                    count: match pile {
+                        0 => Some(waiting.len().to_string()),
+                        1 => None,
+                        _ => Some(
+                            t!("palette-need-of", at = self.ask_at + 1, count = pile).to_string(),
+                        ),
+                    },
+                });
+            }
+            if pile > 0 {
+                push(
+                    &mut rows,
+                    &mut entries,
+                    card_item(&Card::Need),
+                    Some(Card::Need),
+                );
+            }
+            for (_, item, _) in waiting.into_iter().take(if pile > 0 { 2 } else { 5 }) {
+                push(&mut rows, &mut entries, item, None);
+            }
+        }
         for card in cards {
-            let item = card_item(&card);
-            rows.push(Row::Entry(entries.len()));
-            entries.push(Entry {
-                item,
-                ranges: Vec::new(),
-                card: Some(card),
-            });
+            push(&mut rows, &mut entries, card_item(&card), Some(card));
         }
         // Under an answer: what to do with it. Under a rule: doing it now instead.
         let lead_card = entries.first().and_then(|e| e.card.clone());
@@ -1585,11 +2041,7 @@ impl Palette {
             }
             return;
         }
-        let empty_home =
-            q.is_empty() && self.scope.is_none() && self.pages.is_empty() && tab == Tab::All;
-        if empty_home && !self.pins.items.is_empty() {
-            rows.push(Row::Pins);
-        }
+
         // A copied error: the file it points at and what Arakun remembers of it.
         if empty_home && let Some(clip::Clip::Error(e)) = &self.clip {
             let mut related = Vec::new();
@@ -1612,13 +2064,14 @@ impl Palette {
                     count: Some(related.len().to_string()),
                 });
                 for item in related {
-                    rows.push(Row::Entry(entries.len()));
-                    entries.push(Entry {
-                        item,
-                        ranges: Vec::new(),
-                        card: None,
-                    });
+                    push(&mut rows, &mut entries, item, None);
                 }
+            }
+        }
+        if empty_home {
+            self.push_strips(&mut rows, &mut entries);
+            if !self.pins.items.is_empty() {
+                rows.push(Row::Pins);
             }
         }
         let groups = if empty_home {
@@ -1649,6 +2102,9 @@ impl Palette {
                 });
             }
         }
+        if let Some(card) = ask_last {
+            push(&mut rows, &mut entries, card_item(&card), Some(card));
+        }
         if empty_home {
             rows.push(Row::Tips);
         }
@@ -1660,6 +2116,71 @@ impl Palette {
         }
         // Skip a leading clipboard card when there is a better first row? No: the
         // card is the point of copying a link. Keep the first entry selected.
+    }
+
+    /// The rows of the home that are not on it already: the session on screen
+    /// and the profiles have a strip.
+    fn home_rest(&self, rows: Vec<Scored>) -> Vec<Scored> {
+        let here = self.seed.now.here.as_ref().map(|h| h.key.as_str());
+        rows.into_iter()
+            .filter(|(_, i, _)| i.kind != Kind::Profile && Some(i.key.as_str()) != here)
+            .collect()
+    }
+
+    /// The strips of the home: what to do with the session on screen, and
+    /// the profiles.
+    fn push_strips(&self, rows: &mut Vec<Row>, entries: &mut Vec<Entry>) {
+        let mut strip = |label: SharedString, strip: Strip, items: Vec<Item>| {
+            let start = entries.len();
+            entries.extend(items.into_iter().map(|item| Entry {
+                item,
+                ranges: Vec::new(),
+                card: None,
+            }));
+            rows.push(Row::Section { label, count: None });
+            rows.push(Row::Strip(strip, start..entries.len()));
+        };
+        if let Some(here) = &self.seed.now.here {
+            let act = |key: &str, title: SharedString, icon: &'static str, target: Target| {
+                Item::new(format!("here:{key}"), Kind::Command, title, target)
+                    .icon(icon, Tint::Neutral)
+            };
+            let mut items = vec![
+                act(
+                    "changes",
+                    t!("palette-here-changes"),
+                    "git-compare",
+                    Target::Changes,
+                ),
+                act(
+                    "terminal",
+                    t!("palette-here-terminal"),
+                    "computer-terminal01",
+                    Target::NewTerminal,
+                ),
+            ];
+            if here.working {
+                items.push(act("stop", t!("palette-here-stop"), "square", Target::Stop));
+            }
+            strip(t!("palette-section-here"), Strip::Here, items);
+        }
+        if let Some(groups) = &self.seed.now.groups {
+            let mut items = vec![Item::new(
+                "here:all-projects",
+                Kind::Profile,
+                t!("profiles-all"),
+                Target::Profile(None),
+            )];
+            items.extend(groups.tiles.iter().map(|t| {
+                Item::new(
+                    format!("profile:{}", t.id),
+                    Kind::Profile,
+                    t.name.clone(),
+                    Target::Profile(Some(t.id.clone())),
+                )
+            }));
+            strip(t!("palette-section-profiles"), Strip::Profiles, items);
+        }
     }
 
     /// Line counts for the files on screen: known ones go on the rows now,
@@ -1773,16 +2294,25 @@ impl Palette {
             out.push(Card::Answer);
             return out;
         }
+        if self.offers()
+            && let Some(groups) = &self.seed.now.groups
+            && let Some((what, to)) = query::move_words(q)
+            && let Some(plan) = groups.plan(&what, &to)
+        {
+            out.push(Card::Move(Box::new(plan)));
+            out.push(Card::Ask);
+            return out;
+        }
         // Offers only: the model hears nothing until Enter on one of these.
         if self.offers() && (self.reading_rule.as_deref() == Some(q) || rules::sounds_like_rule(q))
         {
             out.push(Card::OfferRule);
         }
-        if self.offers() && query::is_question(q) {
-            out.push(Card::OfferAnswer);
-        }
         if self.scope.is_none() && (self.tab == Tab::All || self.tab == Tab::Sessions) {
             out.push(Card::Ask);
+        }
+        if self.offers() && query::is_question(q) {
+            out.push(Card::OfferAnswer);
         }
         if q.chars().count() >= 3
             && self.tab != Tab::Memory
@@ -2343,8 +2873,41 @@ fn clip_target(url: &str, link: &clip::GitHubLink, host: &str) -> Target {
     }
 }
 
+fn push(rows: &mut Vec<Row>, entries: &mut Vec<Entry>, item: Item, card: Option<Card>) {
+    rows.push(Row::Entry(entries.len()));
+    entries.push(Entry {
+        item,
+        ranges: Vec::new(),
+        card,
+    });
+}
+
+/// The entry `delta` lines from the one `selected` is on, wrapping. A strip
+/// is one line, entered at `shown` when that is in it.
+fn next_line(rows: &[Row], selected: usize, delta: isize, shown: Option<usize>) -> usize {
+    let lines: Vec<Range<usize>> = rows
+        .iter()
+        .filter_map(|r| match r {
+            Row::Entry(i) => Some(*i..*i + 1),
+            Row::Strip(_, range) if !range.is_empty() => Some(range.clone()),
+            _ => None,
+        })
+        .collect();
+    if lines.is_empty() {
+        return 0;
+    }
+    let at = lines
+        .iter()
+        .position(|l| l.contains(&selected))
+        .unwrap_or(0);
+    let next = &lines[(at as isize + delta).rem_euclid(lines.len() as isize) as usize];
+    shown.filter(|i| next.contains(i)).unwrap_or(next.start)
+}
+
 fn card_item(card: &Card) -> Item {
     let key = match card {
+        Card::Need => "card:need",
+        Card::Move(_) => "card:move",
         Card::Clip(_) => "card:clip",
         Card::Ask => "card:ask",
         Card::Remember(_) => "card:remember",
@@ -2373,29 +2936,18 @@ fn card_item(card: &Card) -> Item {
 
 type Scored = (i32, Item, Vec<Range<usize>>);
 
-/// The groups with nothing typed: what needs the person, what runs, and
-/// what they reach for at this hour.
+/// The groups under the home's strips: what runs, and what the person
+/// reaches for at this hour.
 fn home_groups(
     scored: Vec<Scored>,
     f: &rank::Frecency,
     now: u64,
     hour: usize,
 ) -> Vec<(Text, Option<usize>, Vec<Scored>)> {
-    let mut needs = Vec::new();
-    let mut running = Vec::new();
-    let mut rest = Vec::new();
-    for s in scored {
-        // The shell's section tags, in English; the headers below are shown.
-        match s.1.section {
-            // l10n: a tag the shell sets, not shown
-            "Needs you" => needs.push(s),
-            "Running" => running.push(s),
-            _ => rest.push(s),
-        }
-    }
-    let needs_n = needs.len();
+    // The shell's section tag, in English; the headers below are shown.
+    let (mut running, rest): (Vec<_>, Vec<_>) =
+        scored.into_iter().partition(|s| s.1.section == "Running");
     let running_n = running.len();
-    needs.truncate(5);
     running.truncate(4);
     // Jump back in: opened before, best frecency first; else the newest sessions.
     let mut back: Vec<Scored> = rest
@@ -2437,7 +2989,6 @@ fn home_groups(
     }
     back.truncate(5);
     vec![
-        (Text::Key("palette-section-needs-you"), Some(needs_n), needs),
         (
             Text::Key("palette-section-running"),
             Some(running_n),
@@ -2459,6 +3010,7 @@ fn kind_label(kind: Kind) -> Text {
         Kind::View => Text::Key("palette-kind-views"),
         Kind::Setting => Text::Key("palette-kind-settings"),
         Kind::Project => Text::Key("palette-kind-projects"),
+        Kind::Profile => Text::Key("palette-section-profiles"),
         Kind::Branch => Text::Key("palette-kind-branches"),
         Kind::Memory => Text::Key("palette-kind-memory"),
         Kind::Rule => Text::Key("palette-kind-automations"),
@@ -2655,18 +3207,43 @@ mod tests {
     }
 
     #[test]
-    fn home_puts_what_needs_you_first() {
+    fn home_puts_what_runs_before_what_was_open() {
         let scored = vec![
-            (0, item("a", Kind::Session, "Running"), vec![]),
-            (0, item("b", Kind::Session, "Needs you"), vec![]),
             (0, item("c", Kind::Session, "Sessions"), vec![]),
+            (0, item("a", Kind::Session, "Running"), vec![]),
         ];
         let g = home_groups(scored, &rank::Frecency::default(), 0, 0);
-        assert_eq!(g[0].0.english(), "Needs you");
-        assert_eq!(g[0].2[0].1.key, "b");
-        assert_eq!(g[1].2[0].1.key, "a");
-        assert_eq!(g[2].0.english(), "Jump back in");
-        assert_eq!(g[2].2[0].1.key, "c");
+        assert_eq!(g[0].2[0].1.key, "a");
+        assert_eq!(g[1].0.english(), "Jump back in");
+        assert_eq!(g[1].2[0].1.key, "c");
+    }
+
+    #[test]
+    fn up_and_down_take_a_strip_as_one_line() {
+        let section = || Row::Section {
+            label: "x".into(),
+            count: None,
+        };
+        // A request, a strip of 3, a strip of 4 and two rows.
+        let rows = [
+            section(),
+            Row::Entry(0),
+            Row::Strip(Strip::Here, 1..4),
+            Row::Strip(Strip::Profiles, 4..8),
+            Row::Tips,
+            Row::Entry(8),
+            Row::Entry(9),
+        ];
+        let go = |from, by| next_line(&rows, from, by, Some(6));
+        assert_eq!(go(0, 1), 1);
+        assert_eq!(go(3, 1), 6, "the profile the sidebar shows");
+        assert_eq!(go(5, 1), 8);
+        assert_eq!(go(8, -1), 6);
+        assert_eq!(go(6, -1), 1);
+        // Round both ends.
+        assert_eq!(go(0, -1), 9);
+        assert_eq!(go(9, 1), 0);
+        assert_eq!(next_line(&[Row::Tips], 0, 1, None), 0);
     }
 
     #[test]
@@ -2679,9 +3256,9 @@ mod tests {
             (0, item("s", Kind::Session, "Sessions"), vec![]),
         ];
         let g = home_groups(scored, &f, 100, 9);
-        assert_eq!(g[2].0.english(), "Suggested now");
-        assert_eq!(g[2].2.len(), 1);
-        assert_eq!(g[2].2[0].1.key, "v");
+        assert_eq!(g[1].0.english(), "Suggested now");
+        assert_eq!(g[1].2.len(), 1);
+        assert_eq!(g[1].2[0].1.key, "v");
     }
 
     #[test]

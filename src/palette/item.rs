@@ -16,6 +16,17 @@ pub enum Target {
     Project(usize),
     Env(usize, usize),
     Session(usize, usize, SharedString),
+    /// The sidebar on this profile, or on All projects.
+    Profile(Option<String>),
+    /// A project to a profile, or out of the one it is in.
+    MoveProject {
+        path: PathBuf,
+        profile: Option<String>,
+    },
+    /// The Changes of the environment on screen.
+    Changes,
+    /// Stops the turn of the session on screen.
+    Stop,
     NewSession,
     NewChat,
     NewEnvironment,
@@ -135,6 +146,7 @@ pub enum Kind {
     View,
     Setting,
     Project,
+    Profile,
     Branch,
     Memory,
     Rule,
@@ -275,6 +287,14 @@ pub enum Preview {
         name: String,
         detail: String,
     },
+    /// Its projects are in `now::Groups`.
+    Profile {
+        id: String,
+    },
+    /// The color schemes, to pick one in place.
+    Schemes,
+    /// How wide the sidebar is, to change in place.
+    RailWidth,
     Memory {
         scope: String,
         id: String,
@@ -418,7 +438,7 @@ impl Item {
             Kind::Command => Tab::Commands,
             Kind::Memory => Tab::Memory,
             Kind::Setting => Tab::Settings,
-            Kind::View | Kind::Project | Kind::Branch => Tab::Views,
+            Kind::View | Kind::Project | Kind::Profile | Kind::Branch => Tab::Views,
             Kind::Rule | Kind::Todo | Kind::Card => Tab::All,
         }
     }

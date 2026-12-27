@@ -62,6 +62,9 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `open-setting` | Opens Settings at one of its rows | `--setting` | plain | — |
 | `select-project` | Shows a project | `--project` | plain | — |
 | `select-env` | Shows an environment | `--env` | plain | — |
+| `show-profile` | Show a profile in the sidebar, or all projects | `--profile` (optional) | plain | — |
+| `move-to-profile` | Move a project to a profile, or out of its own | `--project`, `--profile` (optional) | plain | — |
+| `show-changes` | Open the Changes of the session on screen | — | plain | — |
 | `open-session` | Opens a session in its environment | `--env`, `--session` | plain | — |
 | `project-sessions` | Shows the sessions of project 1–9 in the sidebar | `--n` 1–9 | plain | `Alt+1` … `Alt+9` |
 | `new-session` | A new agent session in the visible environment | — | plain | `Ctrl+T` |

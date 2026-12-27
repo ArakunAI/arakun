@@ -1,45 +1,15 @@
-//! The pane at the right: a hero for each kind of row (a pull request's
-//! checks, a session's state, a file's code, a person's numbers).
+//! What the row the palette is on shows under its title: a pull request's
+//! checks, a session's state, a file's code, a person's numbers.
 
 use gpui::prelude::FluentBuilder as _;
-use gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, ElementId, IntoElement, ParentElement as _,
-    Styled as _, div,
-};
+use gpui::{AnyElement, Context, IntoElement, ParentElement as _, Styled as _, div};
 
 use super::*;
 use crate::model::Status;
 use crate::t;
 use crate::theme;
 use crate::ui::icon;
-use crate::ui::{self as kit};
-
-fn hint(keys: &[&str], label: SharedString) -> AnyElement {
-    div()
-        .flex()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .text_color(theme::text_faint())
-        .child(kit::shortcut(keys))
-        .child(label)
-        .into_any_element()
-}
-
-fn hints(parts: Vec<AnyElement>) -> AnyElement {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(crate::ui::sp(10.))
-        .child(
-            kit::props()
-                .flex_row()
-                .flex_wrap()
-                .gap(crate::ui::sp(10.))
-                .children(parts),
-        )
-        .into_any_element()
-}
+use crate::ui::{self as kit, Type, Typography as _};
 
 fn status_line(
     lead: AnyElement,
@@ -71,51 +41,13 @@ fn status_line(
 }
 
 impl Palette {
-    pub(super) fn render_preview(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let entry = self.entries.get(self.selected).cloned();
-        let key = entry
-            .as_ref()
-            .map(|e| e.item.key.clone())
-            .unwrap_or_default();
-        let body: Vec<AnyElement> = match &entry {
-            None => vec![kit::palette_note(t!("palette-preview-nothing")).into_any_element()],
-            Some(e) => self.preview_body(e, cx),
-        };
-        let id = key
-            .bytes()
-            .fold(7u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64));
-        kit::preview_pane(ElementId::NamedInteger("palette-preview-pane".into(), id))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_none()
-                    .gap(crate::ui::sp(16.))
-                    .children(body)
-                    .with_animation(
-                        ElementId::NamedInteger("palette-preview".into(), id),
-                        Animation::new(crate::ui::motion::FAST),
-                        // A short drift up with the fade, so moving through the
-                        // list reads as turning pages rather than a flicker.
-                        |d, t| {
-                            let (opacity, offset) =
-                                crate::ui::motion::enter_at(t, crate::ui::motion::From::Below, 4.);
-                            d.opacity(0.35 + 0.65 * opacity).mt(gpui::px(offset))
-                        },
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn preview_body(&mut self, e: &Entry, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    pub(super) fn preview_body(&mut self, e: &Entry, cx: &mut Context<Self>) -> Vec<AnyElement> {
         if let Some(card) = &e.card {
             return self.card_preview(card, cx);
         }
         let item = &e.item;
         match &item.preview {
             Preview::Session {
-                place,
-                agent,
                 status,
                 age,
                 doing,
@@ -124,6 +56,7 @@ impl Palette {
                 files,
                 cost,
                 quote,
+                ..
             } => {
                 let (lead, word, color) = match status {
                     Status::Working => (
@@ -147,11 +80,7 @@ impl Palette {
                         theme::text_muted(),
                     ),
                 };
-                let mut out = vec![
-                    kit::preview_eyebrow("message01", place.clone()).into_any_element(),
-                    status_line(lead, word, color, format!("· {age} · {agent}")),
-                    kit::preview_title(item.title.clone()).into_any_element(),
-                ];
+                let mut out = vec![status_line(lead, word, color, format!("· {age}"))];
                 if let Some(q) = quote.clone().or_else(|| doing.clone()) {
                     out.push(kit::quote(format!("“{q}”")).into_any_element());
                 }
@@ -180,8 +109,6 @@ impl Palette {
                 out
             }
             Preview::Pull {
-                repo,
-                number,
                 author,
                 avatar,
                 waiting,
@@ -190,41 +117,45 @@ impl Palette {
                 changes,
                 opened,
                 diff,
+                ..
             } => {
-                let mut out = vec![
-                    kit::preview_eyebrow("git-pull-request", format!("{repo} · #{number}"))
-                        .into_any_element(),
-                ];
-                if !author.is_empty() {
-                    out.push(kit::ringed_avatar(author, avatar.as_deref(), 38.).into_any_element());
+                let mut out = Vec::new();
+                if waiting.is_some() || !opened.is_empty() {
+                    out.push(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(8.))
+                            .when_some(waiting.clone(), |d, (w, on_you)| {
+                                d.child(kit::palette_pill(
+                                    w,
+                                    if on_you {
+                                        theme::accent()
+                                    } else {
+                                        theme::text_subtle()
+                                    },
+                                ))
+                            })
+                            .when(!opened.is_empty(), |d| {
+                                d.child(kit::row_sub(
+                                    t!("palette-pull-opened", when = opened.clone()),
+                                    true,
+                                ))
+                            })
+                            .into_any_element(),
+                    );
                 }
-                out.push(kit::preview_title(item.title.clone()).into_any_element());
-                out.push(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(crate::ui::sp(10.))
-                        .when_some(waiting.clone(), |d, (w, on_you)| {
-                            d.child(kit::palette_pill(
-                                w,
-                                if on_you {
-                                    theme::accent()
-                                } else {
-                                    theme::text_subtle()
-                                },
-                            ))
-                        })
-                        .when(!opened.is_empty(), |d| {
-                            d.child(kit::row_sub(
-                                t!("palette-pull-opened", when = opened.clone()),
-                                true,
-                            ))
-                        })
-                        .into_any_element(),
-                );
                 let mut props = kit::props();
                 if !author.is_empty() {
-                    props = props.child(kit::prop(t!("palette-prop-author"), author.clone()));
+                    props = props.child(kit::prop(
+                        t!("palette-prop-author"),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(crate::ui::sp(6.))
+                            .child(kit::ringed_avatar(author, avatar.as_deref(), 18.))
+                            .child(author.clone()),
+                    ));
                 }
                 if let Some((passed, total, colors)) = checks {
                     let colors: Vec<gpui::Hsla> = colors.iter().map(|t| t.color()).collect();
@@ -275,28 +206,14 @@ impl Palette {
                             .into_any_element(),
                     );
                 }
-                out.push(hints(vec![
-                    hint(&["→"], t!("palette-preview-hint-actions")),
-                    hint(&["↵"], t!("palette-preview-hint-open")),
-                ]));
                 out
             }
             Preview::Person {
-                login,
-                avatar,
                 for_you,
                 you_owe,
                 theirs,
+                ..
             } => vec![
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .gap(crate::ui::sp(8.))
-                    .child(kit::ringed_avatar(login, avatar.as_deref(), 68.))
-                    .child(kit::preview_title(login.clone()))
-                    .child(kit::row_sub(format!("@{login}"), false))
-                    .into_any_element(),
                 kit::stat_grid(&[
                     (
                         for_you.to_string(),
@@ -315,34 +232,28 @@ impl Palette {
                     ),
                 ])
                 .into_any_element(),
-                hints(vec![hint(&["→"], t!("palette-preview-hint-their-pulls"))]),
             ],
             Preview::Run {
-                title,
-                place,
                 state,
                 tint,
                 ago,
                 duration,
                 commit,
                 log,
+                ..
             } => {
-                let mut out = vec![
-                    kit::preview_eyebrow("activity01", place.clone()).into_any_element(),
-                    status_line(
-                        kit::lead_dot(tint.color(), false).into_any_element(),
-                        state.clone(),
-                        tint.color(),
-                        format!(
-                            "· {ago}{}",
-                            duration
-                                .as_ref()
-                                .map(|d| format!(" · {d}"))
-                                .unwrap_or_default()
-                        ),
+                let mut out = vec![status_line(
+                    kit::lead_dot(tint.color(), false).into_any_element(),
+                    state.clone(),
+                    tint.color(),
+                    format!(
+                        "· {ago}{}",
+                        duration
+                            .as_ref()
+                            .map(|d| format!(" · {d}"))
+                            .unwrap_or_default()
                     ),
-                    kit::preview_title(title.clone()).into_any_element(),
-                ];
+                )];
                 if !log.is_empty() {
                     out.push(
                         kit::code_well()
@@ -360,105 +271,45 @@ impl Palette {
                             .into_any_element(),
                     );
                 }
-                let mut props = kit::props();
                 if !commit.is_empty() {
-                    props = props.child(kit::prop(
+                    let commit = kit::prop(
                         t!("palette-prop-commit"),
                         kit::mono(commit.clone(), theme::text()),
-                    ));
+                    );
+                    out.push(kit::props().child(commit).into_any_element());
                 }
-                out.push(props.into_any_element());
-                out.push(hints(vec![hint(
-                    &["→"],
-                    t!("palette-preview-hint-run-actions"),
-                )]));
                 out
             }
-            Preview::File { path, rel, line } => self.file_preview(path, rel, *line, cx),
-            Preview::Command { blurb, keys, cli } => {
-                let mut props = kit::props();
-                if !keys.is_empty() {
-                    props =
-                        props.child(kit::prop(t!("palette-prop-shortcut"), kit::shortcut(keys)));
-                }
-                if let Some(c) = cli {
-                    props = props.child(kit::prop(
-                        t!("palette-prop-cli"),
-                        kit::mono(c.clone(), theme::text()),
-                    ));
-                }
-                vec![
-                    kit::preview_eyebrow("flash", t!("palette-eyebrow-command")).into_any_element(),
-                    kit::preview_title(item.title.clone()).into_any_element(),
-                    kit::preview_text(blurb.clone()).into_any_element(),
-                    props.into_any_element(),
-                ]
+            Preview::File { path, line, .. } => self.file_preview(path, *line, cx),
+            Preview::Command { cli, .. } => cli
+                .iter()
+                .map(|c| {
+                    let cli =
+                        kit::prop(t!("palette-prop-cli"), kit::mono(c.clone(), theme::text()));
+                    kit::props().child(cli).into_any_element()
+                })
+                .collect(),
+            Preview::View { stats, .. } if stats.is_empty() => Vec::new(),
+            Preview::View { stats, .. } => {
+                let cells: Vec<(String, String, Option<gpui::Hsla>)> = stats
+                    .iter()
+                    .take(3)
+                    .map(|(v, l)| (v.clone(), l.clone(), None))
+                    .collect();
+                vec![kit::stat_grid(&cells).into_any_element()]
             }
-            Preview::View { blurb, stats } => {
-                let mut out = vec![
-                    kit::preview_eyebrow(
-                        match item.lead {
-                            Lead::Icon(i, _) => i,
-                            _ => "dashboard-square01",
-                        },
-                        t!("palette-eyebrow-view"),
-                    )
-                    .into_any_element(),
-                    kit::preview_title(item.title.clone()).into_any_element(),
-                ];
-                if !stats.is_empty() {
-                    let cells: Vec<(String, String, Option<gpui::Hsla>)> = stats
-                        .iter()
-                        .take(3)
-                        .map(|(v, l)| (v.clone(), l.clone(), None))
-                        .collect();
-                    out.push(kit::stat_grid(&cells).into_any_element());
-                }
-                out.push(kit::preview_text(blurb.clone()).into_any_element());
-                out.push(hints(vec![
-                    hint(&["↵"], t!("palette-preview-hint-open")),
-                    hint(&["Ctrl", "P"], t!("palette-preview-hint-pin")),
-                ]));
-                out
+            Preview::Setting { blurb, .. } => {
+                vec![kit::preview_text(blurb.clone()).into_any_element()]
             }
-            Preview::Setting { path, blurb, on } => vec![
-                kit::preview_eyebrow("settings01", path.clone()).into_any_element(),
-                kit::preview_title(item.title.clone()).into_any_element(),
-                kit::preview_text(blurb.clone()).into_any_element(),
-                match on {
-                    Some(on) => kit::props()
-                        .child(kit::prop(t!("palette-prop-toggle"), kit::keycap("↵")))
-                        .child(kit::prop(
-                            t!("palette-prop-status"),
-                            div()
-                                .text_color(if *on {
-                                    theme::success().into()
-                                } else {
-                                    theme::text_muted()
-                                })
-                                .child(if *on {
-                                    t!("palette-setting-on")
-                                } else {
-                                    t!("palette-setting-off")
-                                }),
-                        ))
-                        .into_any_element(),
-                    None => kit::props()
-                        .child(kit::prop(
-                            t!("palette-prop-open-in-settings"),
-                            kit::keycap("↵"),
-                        ))
-                        .into_any_element(),
-                },
-            ],
+            Preview::Profile { id } => self.profile_body(id, cx),
+            Preview::Schemes => vec![self.schemes_body(cx)],
+            Preview::RailWidth => vec![self.width_body(cx)],
             Preview::Project {
-                path,
                 branch,
                 envs,
                 sessions,
+                ..
             } => vec![
-                kit::preview_eyebrow("folder01", path.clone()).into_any_element(),
-                kit::preview_title(item.title.clone()).into_any_element(),
                 kit::props()
                     .child(kit::prop(
                         t!("palette-prop-branch"),
@@ -467,35 +318,13 @@ impl Palette {
                     .child(kit::prop(t!("palette-prop-environments"), envs.to_string()))
                     .child(kit::prop(t!("palette-prop-sessions"), sessions.to_string()))
                     .into_any_element(),
-                hints(vec![
-                    hint(&["→"], t!("palette-preview-hint-go-in")),
-                    hint(&["↵"], t!("palette-preview-hint-open")),
-                ]),
-            ],
-            Preview::Branch { name, detail } => vec![
-                kit::preview_eyebrow(
-                    "git-branch",
-                    t!(
-                        "palette-eyebrow-branch",
-                        project = self.seed.project.clone()
-                    ),
-                )
-                .into_any_element(),
-                kit::preview_title(name.clone()).into_any_element(),
-                kit::preview_text(detail.clone()).into_any_element(),
-                hints(vec![
-                    hint(&["↵"], t!("palette-preview-hint-open-in-branches")),
-                    hint(&["→"], t!("palette-preview-hint-actions")),
-                ]),
             ],
             Preview::Memory {
-                scope,
-                id,
                 kind,
                 body,
                 files,
-                age,
                 hits,
+                ..
             } => {
                 let mut props =
                     kit::props().child(kit::prop(t!("palette-prop-kind"), kind.clone()));
@@ -510,17 +339,6 @@ impl Palette {
                     t!("palette-used-times", count = *hits),
                 ));
                 vec![
-                    kit::preview_eyebrow(
-                        "bot",
-                        t!(
-                            "palette-eyebrow-memory",
-                            id = id.clone(),
-                            scope = scope.clone(),
-                            age = age.clone()
-                        ),
-                    )
-                    .into_any_element(),
-                    kit::preview_title(item.title.clone()).into_any_element(),
                     kit::preview_text(body.chars().take(420).collect::<String>())
                         .line_clamp(9)
                         .into_any_element(),
@@ -528,41 +346,21 @@ impl Palette {
                 ]
             }
             Preview::Error(e) => error_preview(e),
-            Preview::None => vec![
-                kit::preview_title(item.title.clone()).into_any_element(),
-                kit::preview_text(item.sub.clone()).into_any_element(),
-            ],
+            Preview::Branch { .. } | Preview::None => Vec::new(),
         }
     }
 
     fn file_preview(
         &mut self,
         path: &std::path::Path,
-        rel: &str,
         line: Option<u32>,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let Some(snip) = self.snippet(path, line, cx) else {
-            return vec![
-                kit::preview_eyebrow("folder01", rel.to_string()).into_any_element(),
-                kit::palette_note(t!("palette-preview-reading")).into_any_element(),
-            ];
+            return vec![kit::palette_note(t!("palette-preview-reading")).into_any_element()];
         };
-        let total = snip.as_ref().map(|(_, n)| *n).unwrap_or(0);
-        let mut out = vec![
-            kit::preview_eyebrow(
-                "folder01",
-                t!(
-                    "palette-eyebrow-file",
-                    path = rel.to_string(),
-                    count = total,
-                    shown = thousands(total)
-                ),
-            )
-            .into_any_element(),
-        ];
         match snip {
-            Some((lines, _)) if !lines.is_empty() => out.push(
+            Some((lines, _)) if !lines.is_empty() => vec![
                 kit::code_well()
                     .children(lines.into_iter().map(|(n, l)| {
                         let at = line == Some(n);
@@ -578,27 +376,17 @@ impl Palette {
                         .when(at, |d| d.text_color(theme::active()))
                     }))
                     .into_any_element(),
-            ),
-            _ => out.push(kit::palette_note(t!("palette-preview-no-file")).into_any_element()),
+            ],
+            _ => vec![kit::palette_note(t!("palette-preview-no-file")).into_any_element()],
         }
-        out.push(hints(vec![
-            hint(
-                &["↵"],
-                if line.is_some() {
-                    t!("palette-preview-hint-open-at-line")
-                } else {
-                    t!("palette-preview-hint-open")
-                },
-            ),
-            hint(&["→"], t!("palette-preview-hint-ask-about")),
-        ]));
-        out
     }
 
     fn card_preview(&mut self, card: &Card, cx: &mut Context<Self>) -> Vec<AnyElement> {
         match card {
+            // Their cards say it all.
+            Card::Need | Card::Move(_) | Card::Remember(_) => Vec::new(),
             Card::Clip(clip::Clip::Error(e)) => error_preview(e),
-            Card::Clip(clip::Clip::GitHub { link, url }) => {
+            Card::Clip(clip::Clip::GitHub { link, .. }) => {
                 let found = self.seed.items.iter().find(|it| match (link, &it.target) {
                     (
                         clip::GitHubLink::Pull { number, repo }
@@ -617,80 +405,48 @@ impl Palette {
                         cx,
                     ),
                     None => vec![
-                        kit::preview_eyebrow("github", link.repo().to_string()).into_any_element(),
-                        kit::preview_title(url.clone()).into_any_element(),
                         kit::preview_text(t!("palette-preview-clip-unknown")).into_any_element(),
                     ],
                 }
             }
-            Card::Ask => {
-                let model = self
-                    .model_chip()
-                    .map(|(_, l)| l)
-                    .unwrap_or_else(|| self.seed.agent.clone());
-                let branch = self
-                    .branch_chip()
-                    .unwrap_or_else(|| self.seed.branch.clone());
-                let mut out = vec![
-                    kit::preview_eyebrow("message01", format!("{} · {branch}", self.seed.project))
+            // The failed run that goes with the question.
+            Card::Ask => match self.failure().filter(|_| self.branch_chip().is_some()) {
+                None => Vec::new(),
+                Some(f) => vec![
+                    div()
+                        .flex()
+                        .gap(crate::ui::sp(4.))
+                        .ty(Type::Label)
+                        .text_color(theme::text_subtle())
+                        .child(t!("palette-ask-with-failure"))
+                        .child(div().text_color(theme::error()).child(f.what.clone()))
                         .into_any_element(),
-                    kit::preview_title(t!("palette-preview-ask-title", model = model.clone()))
+                    kit::code_well()
+                        .children(f.log.iter().take(8).enumerate().map(|(n, l)| {
+                            kit::code_line(
+                                None,
+                                l.clone(),
+                                if n == 0 {
+                                    theme::error().into()
+                                } else {
+                                    theme::text_subtle()
+                                },
+                            )
+                        }))
                         .into_any_element(),
-                    kit::preview_text(t!("palette-preview-ask-text")).into_any_element(),
-                ];
-                if let Some(f) = self.failure().cloned()
-                    && self.branch_chip().is_some()
-                {
-                    out.push(kit::preview_eyebrow("activity01", f.what.clone()).into_any_element());
-                    out.push(
-                        kit::code_well()
-                            .children(f.log.iter().take(8).enumerate().map(|(n, l)| {
-                                kit::code_line(
-                                    None,
-                                    l.clone(),
-                                    if n == 0 {
-                                        theme::error().into()
-                                    } else {
-                                        theme::text_subtle()
-                                    },
-                                )
-                            }))
-                            .into_any_element(),
-                    );
-                }
-                out
-            }
-            Card::Remember(m) => self.preview_body(
-                &Entry {
-                    item: self
-                        .memory_items(&m.memory.title)
-                        .into_iter()
-                        .find(|i| i.key == format!("memory:{}", m.id()))
-                        .unwrap_or_else(|| {
-                            Item::new("", Kind::Memory, m.memory.title.clone(), Target::Memory)
-                        }),
-                    ranges: Vec::new(),
-                    card: None,
-                },
-                cx,
-            ),
+                ],
+            },
             Card::Answer => {
                 let f = self.answer.as_ref().and_then(|a| a.failure.clone());
                 match f.and_then(|what| self.seed.failures.iter().find(|x| x.what == what).cloned())
                 {
                     Some(f) => vec![
-                        kit::preview_eyebrow(
-                            "activity01",
-                            t!("palette-eyebrow-run", id = f.id, branch = f.branch.clone()),
-                        )
-                        .into_any_element(),
                         status_line(
                             kit::lead_dot(theme::error().into(), false).into_any_element(),
                             t!("palette-status-failed"),
                             theme::error().into(),
                             String::new(),
                         ),
-                        kit::preview_title(f.what.clone()).into_any_element(),
                         kit::code_well()
                             .children(f.log.iter().take(10).enumerate().map(|(n, l)| {
                                 kit::code_line(
@@ -705,35 +461,15 @@ impl Palette {
                             }))
                             .into_any_element(),
                     ],
-                    None => vec![
-                        kit::preview_eyebrow(
-                            "sparkles",
-                            t!("palette-eyebrow-quick", model = answer::MODEL_LABEL),
-                        )
-                        .into_any_element(),
-                        kit::preview_text(t!("palette-preview-quick-text")).into_any_element(),
-                    ],
+                    None => {
+                        vec![kit::preview_text(t!("palette-preview-quick-text")).into_any_element()]
+                    }
                 }
             }
-            Card::OfferAnswer => vec![
-                kit::preview_eyebrow(
-                    "sparkles",
-                    t!("palette-eyebrow-quick", model = answer::MODEL_LABEL),
-                )
-                .into_any_element(),
-                kit::preview_title(t!("palette-preview-quick-offer-title")).into_any_element(),
-                kit::preview_text(t!("palette-preview-quick-offer-text")).into_any_element(),
-            ],
+            Card::OfferAnswer => {
+                vec![kit::preview_text(t!("palette-preview-quick-offer-text")).into_any_element()]
+            }
             Card::OfferRule => vec![
-                kit::preview_eyebrow(
-                    "flash",
-                    t!(
-                        "palette-eyebrow-automation-model",
-                        model = answer::MODEL_LABEL
-                    ),
-                )
-                .into_any_element(),
-                kit::preview_title(t!("palette-preview-automation-offer-title")).into_any_element(),
                 kit::preview_text(t!("palette-preview-automation-offer-text")).into_any_element(),
             ],
             Card::Rule(d) => {
@@ -788,24 +524,14 @@ impl Palette {
                     )),
                 };
                 vec![
-                    if matches!(d.trigger, rules::Trigger::At { .. }) {
-                        kit::preview_eyebrow("alarm-clock", t!("palette-eyebrow-reminder-draft"))
-                    } else {
-                        kit::preview_eyebrow("flash", t!("palette-eyebrow-automation-draft"))
-                    }
-                    .into_any_element(),
-                    kit::preview_title(d.title.clone()).into_any_element(),
                     props.into_any_element(),
                     kit::preview_text(t!("palette-preview-automation-text")).into_any_element(),
                 ]
             }
-            Card::Todo(text) => vec![
-                kit::preview_eyebrow("check-list", t!("palette-eyebrow-todo-draft"))
-                    .into_any_element(),
-                kit::preview_title(text.clone()).into_any_element(),
-                kit::preview_text(t!("palette-preview-todo-text")).into_any_element(),
-            ],
-            Card::Cloud(task) => {
+            Card::Todo(_) => {
+                vec![kit::preview_text(t!("palette-preview-todo-text")).into_any_element()]
+            }
+            Card::Cloud(_) => {
                 let pilot = self.seed.pilot.clone().unwrap_or_default();
                 let place = match pilot.pull.as_ref().filter(|_| self.cloud_to_pull) {
                     Some((n, t)) => {
@@ -814,32 +540,13 @@ impl Palette {
                     None => t!("palette-preview-cloud-branch"),
                 };
                 vec![
-                    kit::preview_eyebrow("cloud-upload", t!("palette-eyebrow-cloud"))
-                        .into_any_element(),
-                    kit::preview_title(if task.is_empty() {
-                        t!("palette-cloud-title")
-                    } else {
-                        cloud::title(task).into()
-                    })
-                    .into_any_element(),
                     kit::preview_text(place).into_any_element(),
                     kit::preview_text(t!("palette-preview-cloud-text")).into_any_element(),
                 ]
             }
-            Card::Confirm(item, title, head) => vec![
-                kit::preview_eyebrow(
-                    "git-merge",
-                    format!(
-                        "{} · #{} · {}",
-                        item.repo,
-                        item.number,
-                        super::short_head(head)
-                    ),
-                )
-                .into_any_element(),
-                kit::preview_title(title.clone()).into_any_element(),
-                kit::preview_text(t!("palette-preview-merge-text")).into_any_element(),
-            ],
+            Card::Confirm(..) => {
+                vec![kit::preview_text(t!("palette-preview-merge-text")).into_any_element()]
+            }
         }
     }
 }
@@ -847,11 +554,6 @@ impl Palette {
 fn error_preview(e: &clip::ErrorText) -> Vec<AnyElement> {
     let lines: Vec<&str> = e.text.lines().collect();
     vec![
-        kit::preview_eyebrow(
-            "alert-circle",
-            t!("palette-eyebrow-clipboard", count = lines.len()),
-        )
-        .into_any_element(),
         kit::code_well()
             .children(lines.iter().take(14).enumerate().map(|(n, l)| {
                 kit::code_line(

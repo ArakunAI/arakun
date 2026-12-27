@@ -12,17 +12,6 @@ pub enum GitHubLink {
     Commit { repo: String, sha: String },
 }
 
-impl GitHubLink {
-    pub fn repo(&self) -> &str {
-        match self {
-            GitHubLink::Pull { repo, .. }
-            | GitHubLink::Issue { repo, .. }
-            | GitHubLink::Run { repo, .. }
-            | GitHubLink::Commit { repo, .. } => repo,
-        }
-    }
-}
-
 /// An error message: its first line, where it points (file and line), and
 /// the text itself, trimmed.
 #[derive(Clone, Debug, PartialEq, Eq)]

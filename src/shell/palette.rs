@@ -200,7 +200,16 @@ impl Shell {
                 p.update(cx, |p, cx| p.set_items(items, cx));
             }
         }));
+        // However it closes, what it only showed goes back.
+        cx.observe_release(&palette, |this, _, cx| {
+            if this.palette_tried.any() {
+                this.put_back(cx);
+            }
+        })
+        .detach();
         self.modal = Some((Modal::Palette(palette), sub));
+        self.palette_threads.clear();
+        self.watch_threads(cx);
         cx.notify();
     }
 
@@ -291,6 +300,8 @@ impl Shell {
     /// Closes the palette before what was picked in it runs. An approval
     /// waiting behind it opens after that, so the pick can't close it.
     fn close_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.put_back(cx);
+        self.palette_threads.clear();
         self.modal = None;
         self.focus_after_modal(window, cx);
     }
@@ -334,10 +345,16 @@ impl Shell {
                     crate::telemetry::count(crate::telemetry::Counter::PaletteCommand(name));
                 }
                 if *keep {
+                    let mut now = self.palette_now(cx);
+                    now.asks = palette::now::keep_order(&palette.read(cx).now().asks, now.asks);
                     let items = self.palette_items(cx);
-                    palette.update(cx, |p, cx| p.set_items(items, cx));
+                    palette.update(cx, |p, cx| p.set_now(now, items, cx));
                 }
             }
+            PaletteEvent::Answer { .. }
+            | PaletteEvent::Try(_)
+            | PaletteEvent::PutBack
+            | PaletteEvent::Keep => self.palette_kept_event(palette, ev, cx),
             PaletteEvent::Bulk { op, targets } => {
                 let targets = targets.clone();
                 let op = *op;
@@ -636,6 +653,8 @@ impl Shell {
             .collect();
         Seed {
             items,
+            now: self.palette_now(cx),
+            look: self.palette_look(cx),
             project: if has {
                 self.projects[self.active_project].name.to_string()
             } else {
@@ -744,6 +763,7 @@ impl Shell {
         self.palette_views(&mut items, cx);
         self.palette_commands(&mut items, cx);
         self.palette_settings(&mut items);
+        self.palette_look_items(&mut items);
         // CoderSpace tasks waiting on the person, as the old switcher listed them.
         #[cfg(feature = "coderlabs")]
         if self.has_projects() {
@@ -2534,6 +2554,10 @@ fn act_for(
         Target::MaximizeWindow => Act::MaximizeWindow,
         Target::ToggleFullScreen => Act::FullScreen,
         Target::Quit => Act::Quit,
+        Target::Profile(id) => Act::ShowProfile(id),
+        Target::MoveProject { path, profile } => Act::MoveToProfile { path, profile },
+        Target::Changes => Act::ShowChanges,
+        Target::Stop => Act::Stop,
         Target::Settings => Act::Settings,
         Target::SendFeedback => Act::SendFeedback,
         Target::Runs => Act::OpenRuns { id: None },
@@ -2771,6 +2795,13 @@ mod tests {
             Target::MaximizeWindow,
             Target::ToggleFullScreen,
             Target::Quit,
+            Target::Profile(Some("p".into())),
+            Target::MoveProject {
+                path: "/p".into(),
+                profile: None,
+            },
+            Target::Changes,
+            Target::Stop,
             Target::Settings,
             Target::SendFeedback,
             #[cfg(feature = "coderlabs")]
@@ -2854,6 +2885,10 @@ mod tests {
                     Target::MaximizeWindow => "MaximizeWindow",
                     Target::ToggleFullScreen => "ToggleFullScreen",
                     Target::Quit => "Quit",
+                    Target::Profile(_) => "Profile",
+                    Target::MoveProject { .. } => "MoveProject",
+                    Target::Changes => "Changes",
+                    Target::Stop => "Stop",
                     Target::Settings => "Settings",
                     Target::SendFeedback => "SendFeedback",
                     #[cfg(feature = "coderlabs")]

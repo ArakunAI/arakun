@@ -265,6 +265,18 @@ pub static ACTIONS: &[Def] = &[
     plain("select-project", Text::Key("action-select-project"), Window)
         .takes(&[arg("project", ArgKind::Project)]),
     plain("select-env", Text::Key("action-select-env"), Window).takes(&[arg("env", ArgKind::Env)]),
+    plain("show-profile", Text::Key("action-show-profile"), Window)
+        .takes(&[optional("profile", ArgKind::Text)]),
+    plain(
+        "move-to-profile",
+        Text::Key("action-move-to-profile"),
+        Window,
+    )
+    .takes(&[
+        arg("project", ArgKind::Project),
+        optional("profile", ArgKind::Text),
+    ]),
+    plain("show-changes", Text::Key("action-show-changes"), Window).needs_project(),
     plain("open-session", Text::Key("action-open-session"), Window)
         .takes(&[arg("env", ArgKind::Env), arg("session", ArgKind::Session)]),
     plain(
@@ -603,6 +615,13 @@ pub enum Act {
     SelectEnv {
         env: PathBuf,
     },
+    /// The sidebar on a profile, by id or name, or on All projects.
+    ShowProfile(Option<String>),
+    /// A project to a profile, by id or name, or out of the one it is in.
+    MoveToProfile {
+        path: PathBuf,
+        profile: Option<String>,
+    },
     OpenSession {
         env: PathBuf,
         id: SharedString,
@@ -618,6 +637,8 @@ pub enum Act {
     Onboarding,
     /// "More agents": the ACP registry's agents, to search and pick one.
     MoreAgents,
+    /// The Workspace panel at its Changes tab.
+    ShowChanges,
     /// A new agent session: the prompt, a model id, a branch to work on.
     Ask {
         prompt: String,
@@ -745,6 +766,9 @@ impl Act {
             Act::OpenSetting(_) => "open-setting",
             Act::SelectProject { .. } => "select-project",
             Act::SelectEnv { .. } => "select-env",
+            Act::ShowProfile(_) => "show-profile",
+            Act::MoveToProfile { .. } => "move-to-profile",
+            Act::ShowChanges => "show-changes",
             Act::OpenSession { .. } => "open-session",
             Act::ProjectSessions(_) => "project-sessions",
             Act::NewSession => "new-session",
@@ -1280,6 +1304,12 @@ mod tests {
             Act::OpenSetting(SettingId::Language),
             Act::SelectProject { path: "/p".into() },
             Act::SelectEnv { env: "/p".into() },
+            Act::ShowProfile(None),
+            Act::MoveToProfile {
+                path: "/p".into(),
+                profile: None,
+            },
+            Act::ShowChanges,
             Act::OpenSession {
                 env: "/p".into(),
                 id: "s".into(),
@@ -1400,6 +1430,9 @@ mod tests {
                 | Act::OpenSetting(_)
                 | Act::SelectProject { .. }
                 | Act::SelectEnv { .. }
+                | Act::ShowProfile(_)
+                | Act::MoveToProfile { .. }
+                | Act::ShowChanges
                 | Act::OpenSession { .. }
                 | Act::ProjectSessions(_)
                 | Act::NewSession

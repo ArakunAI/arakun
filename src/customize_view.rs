@@ -94,6 +94,42 @@ pub enum CustomizeTab {
     Sidebar,
 }
 
+/// A color scheme as a small window: its sidebar, its text and its accent.
+pub fn scheme_picture(p: &theme::Palette) -> gpui::Div {
+    let bar = |w: f32, c: gpui::Hsla| div().h(px(3.)).w(gpui::relative(w)).rounded_full().bg(c);
+    // 5 px (padding and border) inside the card's 12 px corner.
+    div()
+        .flex()
+        .h(px(36.))
+        .rounded(ui::nested(ui::RADIUS_LG, 5.))
+        .overflow_hidden()
+        .bg(p.background())
+        .child(
+            div()
+                .w(gpui::relative(0.34))
+                .h_full()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(4.))
+                .p(crate::ui::sp(6.))
+                .rounded_l(ui::nested(ui::RADIUS_LG, 5.))
+                .bg(p.surface(0.07))
+                .child(bar(0.7, p.accent()))
+                .child(bar(0.9, p.content().opacity(0.22))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(4.))
+                .p(crate::ui::sp(6.))
+                .child(bar(0.8, p.content().opacity(0.8)))
+                .child(bar(0.55, p.content().opacity(0.25)))
+                .child(div().size(px(6.)).rounded_full().bg(p.accent())),
+        )
+}
+
 impl CustomizeTab {
     const ALL: [CustomizeTab; 3] = [
         CustomizeTab::Colors,
@@ -248,7 +284,7 @@ impl CustomizeView {
         &self.palettes
     }
 
-    fn use_palette(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub fn use_palette(&mut self, id: &str, cx: &mut Context<Self>) {
         self.palettes.current = id.to_string();
         self.confirm_delete = false;
         self.apply_palette(cx);
@@ -869,39 +905,6 @@ impl CustomizeView {
         let card = |i: usize, p: &theme::Palette, cx: &mut Context<Self>| {
             let on = p.id == active.id;
             let id = p.id.clone();
-            let bar =
-                |w: f32, c: gpui::Hsla| div().h(px(3.)).w(gpui::relative(w)).rounded_full().bg(c);
-            // 5 px (padding and border) inside the card's 12 px corner.
-            let preview = div()
-                .flex()
-                .h(px(36.))
-                .rounded(ui::nested(ui::RADIUS_LG, 5.))
-                .overflow_hidden()
-                .bg(p.background())
-                .child(
-                    div()
-                        .w(gpui::relative(0.34))
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .gap(crate::ui::sp(4.))
-                        .p(crate::ui::sp(6.))
-                        .rounded_l(ui::nested(ui::RADIUS_LG, 5.))
-                        .bg(p.surface(0.07))
-                        .child(bar(0.7, p.accent()))
-                        .child(bar(0.9, p.content().opacity(0.22))),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .flex()
-                        .flex_col()
-                        .gap(crate::ui::sp(4.))
-                        .p(crate::ui::sp(6.))
-                        .child(bar(0.8, p.content().opacity(0.8)))
-                        .child(bar(0.55, p.content().opacity(0.25)))
-                        .child(div().size(px(6.)).rounded_full().bg(p.accent())),
-                );
             div()
                 .id(("palette", i))
                 .flex_1()
@@ -919,7 +922,7 @@ impl CustomizeView {
                 })
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::fill_hover()))
-                .child(preview)
+                .child(scheme_picture(p))
                 .child(
                     div()
                         .flex()

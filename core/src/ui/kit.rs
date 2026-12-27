@@ -1185,19 +1185,19 @@ pub fn avatar_stack(
 }
 
 // ---------------------------------------------------------------------------
-// Command palette (Ctrl+K). One focus at a time: the selected row has a
-// lighter gradient, a 3 px accent bar at the left edge and a white title; no
-// borders on rows, tabs or keys; key caps only on the selected row and in the
-// footer. The accent is kept for what needs the person; matches are white and
-// underlined. Sizes are the palette's own (17 px query, 13.5 px rows).
+// Command palette (Ctrl+K). One focus at a time: the row it is on opens
+// large, with what it shows and changes in place; the others are one line. No
+// borders on rows, tabs or keys; key caps only on that row and in the footer.
+// The accent is kept for what needs the person; matches are in the text color
+// and underlined. Sizes are the palette's own (17 px query, 13.5 px rows).
 
 /// The Canvas home's list of canvases; its preview takes the rest of the width.
 pub const CANVAS_LIST_W: f32 = 340.;
-pub const PALETTE_W: f32 = 1000.;
-pub const PALETTE_PREVIEW_W: f32 = 360.;
-pub const PALETTE_BODY_H: f32 = 458.;
+pub const PALETTE_W: f32 = 760.;
+/// The most the list takes; with less in it the palette is shorter.
+pub const PALETTE_BODY_H: f32 = 540.;
 pub const PALETTE_ROW_H: f32 = 38.;
-/// Room the list keeps on its left, where the selection bar sits.
+/// Room the list keeps at its sides.
 pub const PALETTE_LIST_PAD: f32 = 8.;
 pub const PALETTE_QUERY_TEXT: f32 = 17.;
 const P_ROW: f32 = 13.5;
@@ -1362,26 +1362,8 @@ pub fn palette_row(
         .text_size(px(P_ROW))
         .text_color(theme::text_muted())
         .cursor_pointer()
-        .when(selected, |d| {
-            d.bg(gpui::linear_gradient(
-                90.,
-                gpui::linear_color_stop(theme::fill_hover(), 0.),
-                gpui::linear_color_stop(theme::fill_raised(), 1.),
-            ))
-        })
+        .when(selected, |d| d.bg(theme::fill_selected()))
         .when(!selected, |d| d.hover(|s| s.bg(theme::fill_raised())))
-}
-
-/// The 3 px accent bar at the list's left edge beside the selected row.
-pub fn selection_bar() -> gpui::Div {
-    div()
-        .absolute()
-        .left(px(-PALETTE_LIST_PAD))
-        .top(px(9.))
-        .bottom(px(9.))
-        .w(px(3.))
-        .rounded_r(crate::ui::rad(3.))
-        .bg(theme::active())
 }
 
 /// How a match shows inside a title: the text color, semibold, underlined faintly.
@@ -1575,16 +1557,139 @@ pub fn check_box(on: bool) -> gpui::Div {
         .when(!on, |d| d.border_color(theme::border_strong()))
 }
 
-/// A card at the top of the list (clipboard, ask an agent, an answer).
+/// The row the palette is on, opened: `top_head`, then what it shows. Screen
+/// readers take it as an option of the list, like `palette_row`.
+pub fn palette_top(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .role(Role::ListBoxOption)
+        .aria_label(label)
+        .aria_selected(true)
+        .flex()
+        .flex_col()
+        .flex_none()
+        .gap(crate::ui::sp(12.))
+        .my(px(2.))
+        .p(crate::ui::sp(12.))
+        .rounded(crate::ui::rad(RADIUS_LG))
+        .bg(theme::fill_hover())
+        .border_1()
+        .border_color(theme::border())
+        .cursor_pointer()
+}
+
+/// The first line of an opened row: its tile, its title and one line under
+/// it. The caller adds the end.
+pub fn top_head(tile: impl IntoElement, title: gpui::Div, sub: SharedString) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(12.))
+        .w_full()
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(px(40.))
+                .rounded(crate::ui::rad(10.))
+                .bg(theme::fill_raised())
+                .child(tile),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(top_text(title))
+                .when(!sub.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .truncate()
+                            .text_size(px(P_SMALL))
+                            .line_height(px(18.))
+                            .text_color(theme::text_subtle())
+                            .child(sub),
+                    )
+                }),
+        )
+}
+
+/// The size of an opened row's title and of a request's question.
+pub fn top_text(text: gpui::Div) -> gpui::Div {
+    text.text_size(px(16.))
+        .line_height(px(22.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme::text())
+}
+
+/// An answer to a request, as wide as it is given. `armed` is the one Enter
+/// gives. It takes no focus: the keys stay with the palette's input.
+pub fn answer_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    armed: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let label = label.into();
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .flex()
+        .flex_1()
+        .min_w_0()
+        .items_center()
+        .justify_center()
+        .gap(crate::ui::sp(8.))
+        .h(px(38.))
+        .px(crate::ui::sp(12.))
+        .rounded(crate::ui::rad(RADIUS))
+        .text_size(px(P_ROW))
+        .font_weight(FontWeight::MEDIUM)
+        .cursor_pointer()
+        .map(|d| {
+            if armed {
+                d.bg(theme::content()).text_color(theme::background())
+            } else {
+                d.bg(theme::fill_hover())
+                    .text_color(theme::text())
+                    .hover(|s| s.bg(theme::fill_selected()))
+            }
+        })
+        .child(div().min_w_0().truncate().child(label))
+        .when(armed, |d| d.child("↵"))
+}
+
+/// How far a list of steps got: a thin bar `width` wide, `done` from 0 to 1.
+pub fn step_bar(done: f32, width: f32) -> gpui::Div {
+    div()
+        .flex_none()
+        .w(px(width))
+        .h(px(4.))
+        .rounded_full()
+        .bg(theme::fill_selected())
+        .overflow_hidden()
+        .child(
+            div()
+                .h_full()
+                .w(gpui::relative(done.clamp(0., 1.)))
+                .rounded_full()
+                .bg(theme::text_muted()),
+        )
+}
+
+/// A card at the top of the list (clipboard, a reminder, an answer).
 /// Screen readers take it as an option of the list, like `palette_row`.
 pub fn palette_card(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
-    tint: Tint,
     selected: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    let c = tint.color();
-    let strong = matches!(tint, Tint::Amber | Tint::Violet);
     div()
         .id(id)
         .role(Role::ListBoxOption)
@@ -1602,26 +1707,16 @@ pub fn palette_card(
         .px(crate::ui::sp(16.))
         .rounded(crate::ui::rad(RADIUS_LG))
         .cursor_pointer()
-        .when(strong, |d| {
-            d.bg(gpui::linear_gradient(
-                100.,
-                gpui::linear_color_stop(c.opacity(0.11), 0.),
-                gpui::linear_color_stop(c.opacity(0.024), 0.6),
-            ))
-            .border_1()
-            .border_color(c.opacity(if selected { 0.32 } else { 0.19 }))
+        .bg(if selected {
+            theme::fill_selected()
+        } else {
+            theme::fill_raised()
         })
-        .when(!strong && tint != Tint::Neutral, |d| {
-            d.bg(c.opacity(if selected { 0.09 } else { 0.05 }))
-        })
-        .when(tint == Tint::Neutral, |d| {
-            d.bg(if selected {
-                theme::fill_hover()
-            } else {
-                theme::fill_raised()
-            })
-            .border_1()
-            .border_color(theme::border_subtle())
+        .border_1()
+        .border_color(if selected {
+            theme::border()
+        } else {
+            theme::border_subtle()
         })
 }
 
@@ -1668,52 +1763,6 @@ pub fn card_text(title: impl IntoElement, sub: Option<AnyElement>) -> gpui::Div 
         })
 }
 
-/// The preview pane at the right of the list. It scrolls: a pull request
-/// with its people, checks and diff lines is taller than the palette. Give
-/// each item its own `id`, so a new one starts at the top.
-pub fn preview_pane(id: impl Into<ElementId>) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(px(PALETTE_PREVIEW_W))
-        .h_full()
-        .min_h_0()
-        .gap(crate::ui::sp(16.))
-        .p(crate::ui::sp(22.))
-        .border_l_1()
-        .border_color(theme::border_subtle())
-        .bg(gpui::linear_gradient(
-            180.,
-            gpui::linear_color_stop(theme::mix(0.016), 0.),
-            gpui::linear_color_stop(theme::mix(0.), 1.),
-        ))
-        .overflow_y_scroll()
-}
-
-/// The small line over a preview's title: `ArakunAI/arakun · #61`.
-pub fn preview_eyebrow(icon_name: &str, text: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(crate::ui::sp(6.))
-        .text_size(px(P_META))
-        .line_height(px(16.))
-        .text_color(theme::text_faint())
-        .child(icon(icon_name, 12.).text_color(theme::text_faint()))
-        .child(div().truncate().child(text.into()))
-}
-
-pub fn preview_title(text: impl Into<SharedString>) -> gpui::Div {
-    div()
-        .text_size(px(PALETTE_QUERY_TEXT))
-        .line_height(px(22.))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme::text())
-        .child(text.into())
-}
-
 /// Running text in a preview.
 pub fn preview_text(text: impl Into<SharedString>) -> gpui::Div {
     div()
@@ -1727,8 +1776,9 @@ pub fn preview_text(text: impl Into<SharedString>) -> gpui::Div {
 pub fn props() -> gpui::Div {
     div()
         .flex()
-        .flex_col()
-        .gap(crate::ui::sp(9.))
+        .flex_wrap()
+        .gap_x(crate::ui::sp(24.))
+        .gap_y(crate::ui::sp(6.))
         .text_size(px(P_SMALL))
         .line_height(px(18.))
 }
@@ -1737,7 +1787,7 @@ pub fn prop(label: impl Into<SharedString>, value: impl IntoElement) -> gpui::Di
     div()
         .flex()
         .items_center()
-        .justify_between()
+        .min_w_0()
         .gap(crate::ui::sp(8.))
         .child(
             div()

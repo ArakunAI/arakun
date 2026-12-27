@@ -1162,6 +1162,12 @@ fn act_from(
         "select-env" => Act::SelectEnv {
             env: window.env(named("env"), cwd)?,
         },
+        "show-profile" => Act::ShowProfile(optional("profile")),
+        "move-to-profile" => Act::MoveToProfile {
+            path: window.project(named("project"), cwd)?,
+            profile: optional("profile"),
+        },
+        "show-changes" => Act::ShowChanges,
         "open-session" => {
             let env = window.env(named("env"), cwd)?;
             Act::OpenSession {
