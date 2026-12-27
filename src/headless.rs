@@ -349,8 +349,8 @@ pub fn list() -> Vec<Meta> {
 }
 
 /// One version of a meta file. Every save writes a new file and renames it
-/// over the old one, so a save changes the inode as well as the time, even
-/// where the file system keeps coarse times.
+/// over the old one, so a save changes the file's number as well as the time,
+/// even where times are coarse: on Windows two quick saves can share one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stamp {
     modified: Option<std::time::SystemTime>,
@@ -359,6 +359,7 @@ struct Stamp {
 }
 
 impl Stamp {
+    #[cfg(not(windows))]
     fn of(path: &Path) -> Option<Stamp> {
         let md = std::fs::metadata(path).ok()?;
         #[cfg(unix)]
@@ -369,6 +370,29 @@ impl Stamp {
             modified: md.modified().ok(),
             len: md.len(),
             ino,
+        })
+    }
+
+    #[cfg(windows)]
+    fn of(path: &Path) -> Option<Stamp> {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        use std::os::windows::io::AsRawHandle as _;
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+
+        // Asks for no access, only to look, so it never holds up a save.
+        let file = std::fs::OpenOptions::new().access_mode(0).open(path).ok()?;
+        let md = file.metadata().ok()?;
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: `file` is open for the whole call, and `info` is a struct
+        // of the type the call fills in.
+        let known = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } != 0;
+        let number = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+        Some(Stamp {
+            modified: md.modified().ok(),
+            len: md.len(),
+            ino: if known { number } else { 0 },
         })
     }
 }
