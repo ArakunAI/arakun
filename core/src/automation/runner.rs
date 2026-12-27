@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use super::Automation;
-use super::event::{Event, prompt_with};
+use super::event::{Event, prompt_with, subject_of};
 use super::limits::{Live, Stage};
 use super::run::{Cause, Run, RunState, Skip, StepRun, StepState};
 use super::step::Step;
@@ -178,6 +178,11 @@ impl Active {
     pub fn live(&self) -> Live {
         Live {
             automation: self.automation.id,
+            // By hand it can be about a pull request too.
+            subject: match &self.event {
+                Some(event) => Some(subject_of(&event.key)),
+                None => self.run.cause.subject(),
+            },
             stage: match self.run.state {
                 RunState::WaitingOnYou => Stage::WaitingOnYou,
                 _ => Stage::Running,
@@ -678,6 +683,25 @@ mod tests {
         active.step_ended(0, StepEnd::Done, &mut host, &mut disk, 12);
         assert!(!active.live().agent);
         assert_eq!(active.live().stage, Stage::Running);
+    }
+
+    #[test]
+    fn it_is_about_its_events_subject_by_hand_too() {
+        let pull = PullFacts {
+            repo: "a/b".into(),
+            number: 64,
+            ..Default::default()
+        };
+        let event = Event::pull(EventKind::Opened, &pull);
+        let a = automation(vec![command("make")]);
+        for cause in [event.cause(), Cause::ByHand] {
+            let run = Run::new(1, &a, cause, 5);
+            let mut disk = Disk::default();
+            let active = Active::begin(run, a.clone(), Some(event.clone()), 10, &mut disk).unwrap();
+            assert_eq!(active.live().subject.as_deref(), Some("pull:a/b#64"));
+        }
+        let plain = begun(vec![command("make")], &mut Disk::default());
+        assert_eq!(plain.live().subject, None);
     }
 
     #[test]

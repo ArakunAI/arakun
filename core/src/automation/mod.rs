@@ -120,13 +120,15 @@ pub enum Place {
     Server(String),
 }
 
-/// What happens when it fires while its last run still goes.
+/// What happens when it fires while its last run still goes. For an event
+/// that is the last run on the same pull request, branch or session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IfRunning {
     #[default]
     Skip,
-    /// One run waits at most; a second is skipped.
+    /// One run waits at most (for an event, one for each of those); a second
+    /// is skipped.
     Wait,
 }
 

@@ -255,6 +255,32 @@ impl Event {
     }
 }
 
+impl Cause {
+    /// What the event is about: its pull request, its session or its branch.
+    /// Two runs of one automation on different subjects don't get in each
+    /// other's way. None when it was no event.
+    ///
+    /// It comes from the key, the only part of an event that is saved, so it
+    /// is the same after a restart. An automation watches one branch, so its
+    /// branch and CI events are all about that one.
+    pub fn subject(&self) -> Option<String> {
+        match self {
+            Cause::Event { key, .. } => Some(subject_of(key)),
+            Cause::Schedule | Cause::ByHand | Cause::Command { .. } => None,
+        }
+    }
+}
+
+/// [`Cause::subject`] of the event with this key.
+pub(super) fn subject_of(key: &str) -> String {
+    let mut parts = key.split(':');
+    match (parts.next(), parts.next()) {
+        // The rest says what happened to it.
+        (Some(what @ ("pull" | "session")), Some(which)) => format!("{what}:{which}"),
+        _ => "branch".to_string(),
+    }
+}
+
 /// An agent step's prompt, unchanged, with what is known about the event after it.
 pub fn prompt_with(prompt: &str, event: Option<&Event>) -> String {
     match event {
@@ -329,6 +355,21 @@ mod tests {
                 ("session:1a2b:done", "“Fix the tests” finished"),
             ]
         );
+    }
+
+    #[test]
+    fn events_of_one_pull_request_share_a_subject() {
+        let subjects: Vec<_> = all().iter().map(|e| e.cause().subject()).collect();
+        let pull = Some("pull:arakunai/arakun#64".to_string());
+        assert_eq!(
+            subjects[..4],
+            [pull.clone(), pull.clone(), pull.clone(), pull]
+        );
+        let branch = Some("branch".to_string());
+        assert_eq!(subjects[4..6], [branch.clone(), branch]);
+        assert_eq!(subjects[6].as_deref(), Some("session:1a2b"));
+        assert_eq!(Cause::Schedule.subject(), None);
+        assert_eq!(Cause::ByHand.subject(), None);
     }
 
     #[test]

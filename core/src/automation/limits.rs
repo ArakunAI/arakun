@@ -3,7 +3,7 @@
 //! (`linear::runs`), counted separately.
 
 use super::memory::Memory;
-use super::run::{Cause, Skip};
+use super::run::{Cause, Run, Skip};
 use super::step::Step;
 use super::{Automation, IfRunning};
 use crate::agent::AgentKind;
@@ -23,10 +23,13 @@ pub const NEARLY_USED_PCT: u64 = 90;
 const HOUR: u64 = 3600;
 
 /// A run that has not ended, as the limits see it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Live {
     /// The automation's id.
     pub automation: u64,
+    /// What it is about ([`Cause::subject`]); None is the automation as a
+    /// whole.
+    pub subject: Option<String>,
     pub stage: Stage,
     /// Whether an agent of it is at work or still to come.
     pub agent: bool,
@@ -41,13 +44,20 @@ pub enum Stage {
 }
 
 impl Live {
-    /// A run of `a` that waits in line.
-    pub fn in_line(a: &Automation) -> Self {
+    /// `run` of `a`, which waits in line.
+    pub fn in_line(a: &Automation, run: &Run) -> Self {
         Self {
             automation: a.id,
+            subject: run.cause.subject(),
             stage: Stage::InLine,
             agent: has_agent(a),
         }
+    }
+
+    /// Whether a run about `subject` of `automation` has to do with this one.
+    /// One about no subject stands for the whole automation.
+    fn is_last(&self, automation: u64, subject: Option<&str>) -> bool {
+        self.automation == automation && (subject.is_none() || self.subject.as_deref() == subject)
     }
 
     fn takes_place(&self) -> bool {
@@ -98,9 +108,11 @@ pub fn admit(
     nearly_used: bool,
     now: u64,
 ) -> Admit {
+    let subject = cause.subject();
     let own = |in_line: bool| {
         live.iter()
-            .any(|l| l.automation == a.id && (l.stage == Stage::InLine) == in_line)
+            .filter(|l| l.is_last(a.id, subject.as_deref()))
+            .any(|l| (l.stage == Stage::InLine) == in_line)
     };
     let goes = own(false);
     if own(true) || (goes && a.if_running == IfRunning::Skip) {
@@ -131,14 +143,15 @@ pub fn admit(
 }
 
 /// Which run in line starts now, as its place in `live`, which holds the
-/// ones in line in the order they came. A run that waits for the last one of
-/// its own automation holds up no other.
+/// ones in line in the order they came. A run that waits for the last one on
+/// its subject holds up no other.
 pub fn next_in_line(live: &[Live], at_once: usize) -> Option<usize> {
     let place = places_left(live, at_once) > 0;
     live.iter().position(|run| {
         let last_goes = live
             .iter()
-            .any(|l| l.automation == run.automation && l.stage != Stage::InLine);
+            .filter(|l| l.is_last(run.automation, run.subject.as_deref()))
+            .any(|l| l.stage != Stage::InLine);
         run.stage == Stage::InLine && !last_goes && (place || !run.agent)
     })
 }
@@ -196,8 +209,24 @@ mod tests {
     fn live(automation: u64, stage: Stage) -> Live {
         Live {
             automation,
+            subject: None,
             stage,
             agent: true,
+        }
+    }
+
+    /// A run of automation 9 on pull request `number`.
+    fn on_pull(number: u64, stage: Stage) -> Live {
+        Live {
+            subject: opened(number).subject(),
+            ..live(9, stage)
+        }
+    }
+
+    fn opened(number: u64) -> Cause {
+        Cause::Event {
+            key: format!("pull:a/b#{number}:opened"),
+            line: String::new(),
         }
     }
 
@@ -219,7 +248,7 @@ mod tests {
         // Neither does a session that waits on you, nor a run with no agent.
         let asked = [live(1, Running), live(2, Running), live(3, WaitingOnYou)];
         assert_eq!(admitted(&agent(9), &event(), &asked), Admit::Start);
-        let mut plain = three;
+        let mut plain = three.clone();
         plain[2].agent = false;
         assert_eq!(admitted(&agent(9), &event(), &plain), Admit::Start);
         // A place that just came free belongs to the first in line.
@@ -253,16 +282,77 @@ mod tests {
         let mut a = command(9);
         let still = Admit::Skip(Skip::StillRunning);
         for stage in [InLine, Running, WaitingOnYou] {
-            assert_eq!(admitted(&a, &event(), &[live(9, stage)]), still);
+            assert_eq!(admitted(&a, &Cause::Schedule, &[live(9, stage)]), still);
             assert_eq!(admitted(&a, &Cause::ByHand, &[live(9, stage)]), still);
         }
         a.if_running = IfRunning::Wait;
         for stage in [Running, WaitingOnYou] {
-            assert_eq!(admitted(&a, &event(), &[live(9, stage)]), Admit::Queue);
+            let go = [live(9, stage)];
+            assert_eq!(admitted(&a, &Cause::Schedule, &go), Admit::Queue);
         }
         // One waits at most.
         let line = [live(9, Running), live(9, InLine)];
-        assert_eq!(admitted(&a, &event(), &line), still);
+        assert_eq!(admitted(&a, &Cause::Schedule, &line), still);
+    }
+
+    #[test]
+    fn pull_requests_opened_together_each_get_a_run() {
+        let (mut a, mut m) = (agent(9), Memory::made(NOW));
+        let mut going = Vec::new();
+        for number in 1..=5 {
+            let cause = opened(number);
+            let stage = match admit(&mut a, &mut m, &cause, &going, 3, false, NOW) {
+                Admit::Start => Stage::Running,
+                Admit::Queue => Stage::InLine,
+                other => panic!("#{number}: {other:?}"),
+            };
+            going.push(on_pull(number, stage));
+        }
+        let started: Vec<_> = going.iter().map(|l| l.stage == Stage::Running).collect();
+        assert_eq!(started, [true, true, true, false, false]);
+        // In the order they came.
+        going.remove(0);
+        assert_eq!(next_in_line(&going, 3), Some(2));
+    }
+
+    #[test]
+    fn an_event_waits_only_for_a_run_on_its_own_subject() {
+        use Stage::*;
+        let mut a = command(9);
+        let still = Admit::Skip(Skip::StillRunning);
+        let again = Cause::Event {
+            key: "pull:a/b#1:checks-fail:abc".into(),
+            line: String::new(),
+        };
+        for stage in [InLine, Running, WaitingOnYou] {
+            assert_eq!(admitted(&a, &again, &[on_pull(1, stage)]), still);
+            assert_eq!(admitted(&a, &again, &[on_pull(2, stage)]), Admit::Start);
+            // Another automation's run on the same one is not its last run.
+            let other = Live {
+                automation: 8,
+                ..on_pull(1, stage)
+            };
+            assert_eq!(admitted(&a, &again, &[other]), Admit::Start);
+            // By hand it stands for the whole automation, as a schedule does.
+            assert_eq!(admitted(&a, &Cause::ByHand, &[on_pull(1, stage)]), still);
+            assert_eq!(admitted(&a, &again, &[live(9, stage)]), Admit::Start);
+        }
+        // One waits at most, for each subject.
+        a.if_running = IfRunning::Wait;
+        let line = [on_pull(1, Running), on_pull(2, Running), on_pull(2, InLine)];
+        assert_eq!(admitted(&a, &again, &line), Admit::Queue);
+        let line = [on_pull(1, Running), on_pull(1, InLine)];
+        assert_eq!(admitted(&a, &again, &line), still);
+    }
+
+    #[test]
+    fn in_line_it_waits_only_for_its_own_subject() {
+        use Stage::*;
+        let line = [on_pull(1, Running), on_pull(1, InLine), on_pull(2, InLine)];
+        assert_eq!(next_in_line(&line, 3), Some(2));
+        // By hand it waits for every run of its automation.
+        let line = [on_pull(1, Running), live(9, InLine)];
+        assert_eq!(next_in_line(&line, 3), None);
     }
 
     #[test]
@@ -298,7 +388,10 @@ mod tests {
             assert_eq!(fire(&mut a, &event(), &[], NOW + i), Admit::Start);
         }
         // A skipped one did not run, and a run by hand is no loop.
-        let running = [live(9, Stage::Running)];
+        let running = [Live {
+            subject: event().subject(),
+            ..live(9, Stage::Running)
+        }];
         assert_eq!(
             fire(&mut a, &event(), &running, NOW + 6),
             Admit::Skip(Skip::StillRunning)
@@ -343,7 +436,8 @@ mod tests {
         let own = [live(1, WaitingOnYou), live(1, InLine), live(5, InLine)];
         assert_eq!(next_in_line(&own, 3), Some(2));
         // One without an agent needs no place.
-        let mut plain = [full[0], full[1], full[2], full[3], live(5, InLine)];
+        let mut plain = full.to_vec();
+        plain.push(live(5, InLine));
         plain[4].agent = false;
         assert_eq!(next_in_line(&plain, 3), Some(4));
     }
