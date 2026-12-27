@@ -13,6 +13,11 @@ use crate::keychain::{self as core, Contents, Open, Problem, State};
 /// Over the real server and keyring, or the fixture's.
 pub use crate::keychain::AnyKeychain as Handle;
 
+pub use fixture::environment as pretend_environment;
+
+/// A cloud environment, for [`core::act`] to give secrets.
+pub type There = Box<dyn core::Environment + Send>;
+
 /// Who is signed in, and so whose keychain it is.
 #[derive(Clone, PartialEq, Eq)]
 struct Who {
@@ -27,6 +32,19 @@ impl Who {
             return fixture::handle();
         }
         core::Computer::keychain(&self.base, &self.session.as_str().into(), self.account).boxed()
+    }
+}
+
+impl Who {
+    fn environment(&self, label: &str) -> There {
+        if crate::arakun_teams::fixture().is_some() {
+            return Box::new(fixture::There(label.to_string()));
+        }
+        Box::new(core::Online {
+            base: self.base.clone(),
+            session: self.session.as_str().into(),
+            label: label.to_string(),
+        })
     }
 }
 
@@ -117,6 +135,36 @@ impl KeychainStore {
         if self.environments != list {
             self.environments = list;
             cx.notify();
+        }
+    }
+
+    pub fn environment(&self, label: &str) -> Option<There> {
+        self.who.as_ref().map(|who| who.environment(label))
+    }
+
+    /// Takes the secrets back from every cloud environment of the account,
+    /// for when the keychain goes. The list is asked for first: one that was
+    /// left out would keep its secrets.
+    pub fn lock_every_environment(&self) -> impl FnOnce() -> Result<(), Problem> + Send + 'static {
+        let who = self.who.clone();
+        move || {
+            let Some(who) = who else {
+                return Ok(());
+            };
+            let labels: Vec<String> = if crate::arakun_teams::fixture().is_some() {
+                fixture::unlocked()
+            } else {
+                cloud::cloud_machines(&who.base, &who.session)?
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|m| m.keychain == Some(cloud::Lock::Unlocked))
+                    .map(|m| m.label)
+                    .collect()
+            };
+            for label in labels {
+                core::Environment::lock(&*who.environment(&label))?;
+            }
+            Ok(())
         }
     }
 

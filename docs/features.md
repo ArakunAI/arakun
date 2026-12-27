@@ -545,6 +545,10 @@ sees the project's skills.
   every device; Arakun cannot reset it. Without a connection you can see the last copy
   but not change it. The keychain takes no Claude plan sign-in, because Anthropic does
   not let other apps store one.
+  A cloud environment you make in Arakun gets its secrets during setup, again after a
+  restore, and when you change one. Any other shows **Unlock** on its page in the
+  Computers tab. **Take back** there takes one secret away from that environment, also
+  from sessions that run, and **Lock** takes all of them.
 - **Secrets from a password manager.** On the card, choose **Password manager**
   instead of **Value** and enter a 1Password reference such as
   `op://vault/item/field` (**Copy Secret Reference** on the field in 1Password).

@@ -19,6 +19,7 @@ mod crypto;
 mod home;
 mod known;
 pub mod pretend;
+mod unlock;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -29,6 +30,7 @@ pub use contents::{Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Re
 pub use crypto::{RecoveryCode, new_id};
 pub use home::{Computer, Mine};
 pub use known::{ANTHROPIC, Known, OPENAI, known, plan_sign_in};
+pub use unlock::{Act, Done, Environment, Online, act, differs, print};
 
 use crate::cloud;
 use crate::secret::Secret;

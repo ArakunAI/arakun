@@ -135,6 +135,11 @@ The code that opens the **keychain** when every **approved device** is lost. It 
 once.
 _Avoid_: master password, backup key
 
+**Unlock**:
+To give a **cloud environment** the secrets of the **keychain** that are for it. Until
+then, and after **Lock**, it is **locked**: its agents cannot use them.
+_Avoid_: grant, share, sync
+
 **Action**:
 One thing a person can do in the window, such as splitting the tab area or closing a
 tab, declared once with a stable name. A shortcut, the palette, a button or

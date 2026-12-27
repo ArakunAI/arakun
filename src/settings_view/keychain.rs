@@ -154,18 +154,25 @@ fn hosts_typed(text: &str) -> Vec<String> {
 
 /// Where a secret works, in one line.
 fn works_in(e: &Entry, environments: &[Environment]) -> SharedString {
-    let labels = match &e.cloud {
-        Cloud::Every if e.computers => return t!("keychain-works-every-and-computers"),
-        Cloud::Every => return t!("keychain-works-every"),
-        Cloud::Only(labels) => labels,
-    };
-    let names: Vec<String> = labels
-        .iter()
-        .map(|l| match environments.iter().find(|e| e.label == *l) {
+    let named = |labels: &[String]| -> Vec<String> {
+        let name = |l: &String| match environments.iter().find(|e| e.label == *l) {
             Some(e) => e.name.to_string(),
             None => t!("keychain-works-unknown").to_string(),
-        })
-        .collect();
+        };
+        labels.iter().map(name).collect()
+    };
+    let names = match &e.cloud {
+        Cloud::Every => {
+            let names = named(&e.except).join(", ");
+            return match (names.is_empty(), e.computers) {
+                (true, true) => t!("keychain-works-every-and-computers"),
+                (true, false) => t!("keychain-works-every"),
+                (false, true) => t!("keychain-works-except-and-computers", names = names),
+                (false, false) => t!("keychain-works-except", names = names),
+            };
+        }
+        Cloud::Only(labels) => named(labels),
+    };
     match (names.is_empty(), e.computers) {
         (true, true) => t!("keychain-works-computers"),
         (true, false) => t!("keychain-works-nowhere"),
@@ -475,6 +482,13 @@ impl KeychainPage {
         window.focus(&self.name.focus_handle(cx), cx);
     }
 
+    /// Opens the form for a new secret, if this computer can save one.
+    pub fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.read(cx).editable().is_some() {
+            self.open_form(None, None, window, cx);
+        }
+    }
+
     /// Opens the form with a project's saved secret in it. It leaves the
     /// project once it is saved here.
     pub fn move_here(
@@ -520,16 +534,21 @@ impl KeychainPage {
     /// Fills in the rest for a key that is known by how it starts. What the
     /// person typed stays.
     fn fill_known(&mut self, cx: &mut Context<Self>) {
-        let known = core::known(self.value.read(cx).text());
+        if let Some(known) = core::known(self.value.read(cx).text()) {
+            self.fill_from(known, cx);
+        }
+    }
+
+    fn fill_from(&mut self, known: &'static Known, cx: &mut Context<Self>) {
         let Mode::Form(form) = &mut self.mode else {
             return;
         };
-        if known.is_none() || known == form.filled {
+        if form.filled == Some(known) {
             return;
         }
-        let before = form.filled.replace(known.expect("checked"));
+        let before = form.filled.replace(known);
         let parts = |k: &Known| [k.name.to_string(), k.hosts.join(", "), k.variable.into()];
-        let (new, old) = (parts(known.expect("checked")), before.map(parts));
+        let (new, old) = (parts(known), before.map(parts));
         for (i, field) in [&self.name, &self.hosts, &self.variable]
             .into_iter()
             .enumerate()
@@ -1186,11 +1205,38 @@ impl KeychainPage {
             .flex_col()
             .gap(ui::sp(16.))
             .child(div().ty(Type::Heading).child(title))
+            .children((form.was.is_none() && form.from.is_none()).then(|| self.presets(cx)))
             .child(fields)
             .child(titled(&t!("keychain-places"), places))
             .child(paragraph(t!("keychain-few-permissions")))
             .children(self.note.as_ref().map(note))
             .child(buttons(actions))
+            .into_any_element()
+    }
+
+    /// The agents' own keys, which fill in all but the value.
+    fn presets(&self, cx: &mut Context<Self>) -> AnyElement {
+        let button = |id: &'static str, known: &'static Known, cx: &mut Context<Self>| {
+            // l10n: the names services give their keys.
+            self.button(
+                id,
+                known.name.into(),
+                ButtonKind::Outline,
+                true,
+                cx,
+                move |this, window, cx| {
+                    this.fill_from(known, cx);
+                    window.focus(&this.value.focus_handle(cx), cx);
+                    cx.notify();
+                },
+            )
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(ui::sp(8.))
+            .child(button("keychain-preset-anthropic", &core::ANTHROPIC, cx))
+            .child(button("keychain-preset-openai", &core::OPENAI, cx))
             .into_any_element()
     }
 
@@ -1452,7 +1498,15 @@ impl KeychainPage {
                     true,
                     cx,
                     |this, _, cx| {
-                        this.call(|k| k.delete(), |this, (), cx| this.go(Mode::Main, cx), cx)
+                        let lock = this.store.read(cx).lock_every_environment();
+                        this.call(
+                            move |k| {
+                                lock()?;
+                                k.delete()
+                            },
+                            |this, (), cx| this.go(Mode::Main, cx),
+                            cx,
+                        )
                     },
                 );
                 self.ask(

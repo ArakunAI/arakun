@@ -306,7 +306,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 | `ARAKUN_PILOT_BOARD` | A board file to read instead of the arakun-pilot Worker. |
 | `ARAKUN_TEAMS_FIXTURE` | A stand-in Teams account, to see the Teams views offline. |
 | `ARAKUN_TEAMS_FIXTURE_SIGN_IN` | With the fixture, starts signed out and plays the sign-in to `ok`, `expired` or `denied`. |
-| `ARAKUN_KEYCHAIN_FIXTURE` | With `ARAKUN_TEAMS_FIXTURE`, how the made-up keychain starts: `open` (the default), `none`, `new` (another device has one) or `offline`. |
+| `ARAKUN_KEYCHAIN_FIXTURE` | With `ARAKUN_TEAMS_FIXTURE`, how the made-up keychain starts: `open` (the default), `none`, `new` (another device has one), `offline`, or `ask` (its cloud environments were not made on this computer). |
 | `ARAKUN_TEAMS_E2E` | The account and sessions for the Teams end-to-end test. |
 | `ARAKUN_CANVAS_E2E` | The canvas the `arakun canvas` end-to-end test uses against the real canvas server. |
 | `ARAKUN_CANVAS_TAB_E2E` | `1` runs the Canvas tab's end-to-end test against the real canvas server. |

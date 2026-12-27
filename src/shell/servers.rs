@@ -49,6 +49,7 @@ mod idle;
 mod knock;
 mod mirror;
 mod terms;
+mod unlock;
 
 /// One server: its connection and what it last said it holds.
 struct Conn {
@@ -1387,10 +1388,12 @@ impl Shell {
                 })
             })
             .collect();
+        let mut cloud = self.servers_cloud_row();
+        cloud.keys = self.servers_keys(&cloud, cx);
         let mut state = ServersState {
             servers,
             yours,
-            cloud: self.servers_cloud_row(),
+            cloud,
             pairing: link.pairing.is_some(),
             adding: link.adding.clone(),
             error: link.error.clone(),
@@ -1597,6 +1600,10 @@ impl Shell {
                 self.open_link_github(window, cx);
                 return;
             }
+            ServersEvent::OpenKeychain { add } => {
+                self.open_keychain_settings(*add, window, cx);
+                return;
+            }
             ServersEvent::OpenHere { env, session } => {
                 let found = self
                     .projects
@@ -1619,6 +1626,7 @@ impl Shell {
             | ServersEvent::CloudRunLimit { .. }
             | ServersEvent::CloudDo { .. }
             | ServersEvent::CloudFork { .. }
+            | ServersEvent::CloudKeychain { .. }
             | ServersEvent::CloudReconnect
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. } => {
@@ -1713,12 +1721,14 @@ impl Shell {
             | ServersEvent::CloudRunLimit { .. }
             | ServersEvent::CloudDo { .. }
             | ServersEvent::CloudFork { .. }
+            | ServersEvent::CloudKeychain { .. }
             | ServersEvent::CloudReconnect
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. }
             | ServersEvent::OpenHere { .. }
             | ServersEvent::SignIn
             | ServersEvent::LinkGitHub
+            | ServersEvent::OpenKeychain { .. }
             | ServersEvent::SignIns { .. } => {}
             ServersEvent::Open { server, session } => {
                 let (server, session) = (server.clone(), session.clone());
@@ -3650,6 +3660,9 @@ impl Shell {
                 }
                 // Its sandbox switches can be changed only while it is connected.
                 self.refresh_settings_servers(cx);
+                if back {
+                    self.servers_cloud_back(id, window, cx);
+                }
             }
             Event::Message(msg) => {
                 let kind = msg["type"].as_str().unwrap_or("");

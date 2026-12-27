@@ -1,11 +1,14 @@
 //! A keychain in memory for the made-up account of `ARAKUN_TEAMS_FIXTURE`.
 //! `ARAKUN_KEYCHAIN_FIXTURE` says where this computer starts: `open` (the
-//! default), `none`, `new` (another device has one), or `offline`.
+//! default), `none`, `new` (another device has one), `offline`, or `ask`
+//! (its cloud environments were not made on this computer).
 
+use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use super::Handle;
+use crate::cloud::{self, CloudKeychain, CloudSecret, Lock};
 use crate::keychain::pretend::{ACCOUNT, Drawer, Line};
 use crate::keychain::{self as core, Change, Cloud, Draft, Keychain};
 
@@ -26,6 +29,54 @@ pub fn handle() -> Handle {
     Device::new(ACCOUNT, kept.line.clone(), kept.mine.clone()).boxed()
 }
 
+/// The made-up cloud environments that have their secrets, by label.
+static THERE: Mutex<BTreeMap<String, CloudKeychain>> = Mutex::new(BTreeMap::new());
+
+fn there() -> std::sync::MutexGuard<'static, BTreeMap<String, CloudKeychain>> {
+    THERE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn environment(label: &str) -> CloudKeychain {
+    there().get(label).cloned().unwrap_or(CloudKeychain {
+        state: Lock::Locked,
+        secrets: Vec::new(),
+        at: None,
+    })
+}
+
+pub fn unlocked() -> Vec<String> {
+    there().keys().cloned().collect()
+}
+
+pub struct There(pub String);
+
+/// How long the fixture's service takes, so the steps can be seen.
+const ANSWERS: Duration = Duration::from_millis(1500);
+
+impl core::Environment for There {
+    fn give(&self, secrets: &[&core::Entry]) -> Result<CloudKeychain, cloud::Error> {
+        std::thread::sleep(ANSWERS);
+        let secrets = secrets.iter().map(|s| CloudSecret {
+            name: s.name.clone(),
+            variable: s.variable.clone(),
+            hosts: s.hosts.clone(),
+        });
+        let now = CloudKeychain {
+            state: Lock::Unlocked,
+            secrets: secrets.collect(),
+            at: Some(crate::model::unix_now()),
+        };
+        there().insert(self.0.clone(), now.clone());
+        Ok(now)
+    }
+
+    fn lock(&self) -> Result<CloudKeychain, cloud::Error> {
+        std::thread::sleep(ANSWERS);
+        there().remove(&self.0);
+        Ok(environment(&self.0))
+    }
+}
+
 fn start() -> Pretend {
     let line = Line::default();
     let mine = Drawer::default();
@@ -40,7 +91,11 @@ fn start() -> Pretend {
             made
         }
         other => fill_mine(&device(&mine), &device(&Drawer::default()), &line)
-            .map(|()| line.cut(other == "offline")),
+            .and_then(|()| match other {
+                "ask" => Ok(false),
+                _ => device(&mine).change(&Change::Trust("cloudcloudcloud3".into())),
+            })
+            .map(|_| line.cut(other == "offline")),
     };
     if let Err(e) = made {
         eprintln!("arakun: the keychain fixture did not start: {e}");

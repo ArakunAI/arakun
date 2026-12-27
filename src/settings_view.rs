@@ -1467,6 +1467,14 @@ impl SettingsDialog {
         self.show(Section::Account, cx);
     }
 
+    /// Moves an open dialog to Keychain; its pending edits stay.
+    pub fn show_keychain(&mut self, add: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Section::Keychain, cx);
+        if let Some(page) = self.keychain.clone().filter(|_| add) {
+            page.update(cx, |p, cx| p.add(window, cx));
+        }
+    }
+
     fn show(&mut self, section: Section, cx: &mut Context<Self>) {
         // A search that leaves the section out would show its own empty page.
         if !listed(section, &self.query(cx)) {
