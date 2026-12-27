@@ -2146,6 +2146,7 @@ impl Shell {
                     .map(|p| p.path.clone())
                     .unwrap_or_default();
                 let reveal = path.clone();
+                let (place, places) = self.project_place(pi);
                 // The main checkout is not in the list while no session is
                 // there. A project can have one here and one on each server
                 // that shares its origin: each gets its own entry, by machine.
@@ -2241,13 +2242,33 @@ impl Shell {
                         )),
                     )
                     .child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()))
+                    .when(self.can_group(pi), |d| {
+                        d.child(
+                            ui::menu_item(
+                                "cm-profile",
+                                "folder01",
+                                t!("profiles-move"),
+                                false,
+                                true,
+                            )
+                            // action: none, opens the list of profiles in this menu's place.
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if let Some(m) = &mut this.menu {
+                                        m.target = MenuTarget::ProjectProfile(pi);
+                                    }
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                    })
                     .child(
                         ui::menu_item(
                             "cm-move-up",
                             "arrow-up01",
                             t!("menu-move-up"),
                             false,
-                            pi > 0,
+                            place > 0,
                         )
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.nudge_project(pi, -1, cx)),
@@ -2259,7 +2280,7 @@ impl Shell {
                             "arrow-down01",
                             t!("menu-move-down"),
                             false,
-                            pi + 1 < self.projects.len(),
+                            place + 1 < places,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| this.nudge_project(pi, 1, cx))),
                     )
@@ -2379,6 +2400,9 @@ impl Shell {
             MenuTarget::TaskProject => return self.render_task_project_menu(cx),
             MenuTarget::RailBlock(i, j) => return self.render_rail_block_menu(i, j, cx),
             MenuTarget::RailSection => return self.render_rail_section_menu(cx),
+            MenuTarget::Profile(i) => return self.render_profile_menu(i, cx),
+            MenuTarget::ProfilesPage => return self.render_profiles_page_menu(cx),
+            MenuTarget::ProjectProfile(pi) => return self.render_project_profile_menu(pi, cx),
             MenuTarget::ProjectSwitch => return self.render_project_switch_menu(cx),
             MenuTarget::TreeSession(pi, ei, si) => return self.render_tree_menu(pi, ei, si, cx),
             MenuTarget::Picked => return self.render_pick_menu(cx),

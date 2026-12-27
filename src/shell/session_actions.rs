@@ -140,8 +140,10 @@ impl Render for RenameDialog {
 // ---------------------------------------------------------------------------
 
 pub struct RemoveDialog {
-    title: SharedString,
-    agent: AgentKind,
+    heading: SharedString,
+    /// The session's title; none when several go.
+    title: Option<SharedString>,
+    body: SharedString,
     busy: bool,
     focus: FocusHandle,
 }
@@ -156,12 +158,37 @@ impl RemoveDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let kept = match agent {
+            AgentKind::Droid => t!("session-remove-kept-droid"),
+            AgentKind::Claude
+            | AgentKind::OpenCode
+            | AgentKind::Codex
+            | AgentKind::Devin
+            | AgentKind::GrokBuild
+            | AgentKind::Antigravity
+            | AgentKind::Registry(_) => t!("session-remove-kept", agent = agent.label()),
+            AgentKind::WorkersAi => t!("session-remove-kept-workers"),
+        };
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
-            title,
-            agent,
+            heading: t!("session-remove-title"),
+            title: Some(title),
+            body: t!("session-remove-body", kept = &*kept),
             busy,
+            focus,
+        }
+    }
+
+    /// Asks about `n` archived sessions at once.
+    fn archived(n: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            heading: t!("session-remove-archived-title", count = n),
+            title: None,
+            body: t!("session-remove-archived-body"),
+            busy: false,
             focus,
         }
     }
@@ -175,18 +202,7 @@ impl Focusable for RemoveDialog {
 
 impl Render for RemoveDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let kept = match self.agent {
-            AgentKind::Droid => t!("session-remove-kept-droid"),
-            AgentKind::Claude
-            | AgentKind::OpenCode
-            | AgentKind::Codex
-            | AgentKind::Devin
-            | AgentKind::GrokBuild
-            | AgentKind::Antigravity
-            | AgentKind::Registry(_) => t!("session-remove-kept", agent = self.agent.label()),
-            AgentKind::WorkersAi => t!("session-remove-kept-workers"),
-        };
-        ui::modal_panel("remove-session", 420., t!("session-remove-title"))
+        ui::modal_panel("remove-session", 420., self.heading.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|_, ev: &gpui::KeyDownEvent, _, cx| {
                 match ev.keystroke.key.as_str() {
@@ -196,7 +212,7 @@ impl Render for RemoveDialog {
                 }
             }))
             .child(ui::modal_header(
-                t!("session-remove-title"),
+                self.heading.clone(),
                 None,
                 ui::close_button("remove-session-close")
                     .on_click(cx.listener(|_, _, _, cx| cx.emit(SessionDialogEvent::Dismissed))),
@@ -209,7 +225,7 @@ impl Render for RemoveDialog {
                     .p(crate::ui::sp(16.))
                     .ty(Type::Body)
                     .line_height(px(19.))
-                    .child(
+                    .children(self.title.clone().map(|title| {
                         div()
                             .p(crate::ui::sp(12.))
                             .rounded(crate::ui::rad(12.))
@@ -217,12 +233,12 @@ impl Render for RemoveDialog {
                             .border_color(theme::border())
                             .bg(theme::fill_hover())
                             .text_color(theme::content())
-                            .child(self.title.clone()),
-                    )
+                            .child(title)
+                    }))
                     .child(
                         div()
                             .text_color(theme::text_muted())
-                            .child(t!("session-remove-body", kept = &*kept)),
+                            .child(self.body.clone()),
                     )
                     .when(self.busy, |d| {
                         d.child(
@@ -729,6 +745,41 @@ impl Shell {
             move |this, ev, window, cx| {
                 if let SessionDialogEvent::Remove = ev {
                     this.remove_session(&id, window, cx);
+                }
+            },
+            window,
+            cx,
+        );
+    }
+
+    /// Asks before removing these archived sessions (environment, id).
+    pub(super) fn ask_remove_archived(
+        &mut self,
+        sessions: Vec<(PathBuf, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.menu = None;
+        let one = match sessions.as_slice() {
+            [] => return,
+            [(path, id)] => self.find_env(path).and_then(|env| {
+                let s = env.sessions.get(env.session_index(id)?)?;
+                Some((s.title.clone(), s.agent))
+            }),
+            _ => None,
+        };
+        let n = sessions.len();
+        let dialog = cx.new(|cx| match one {
+            Some((title, agent)) => RemoveDialog::new(title, agent, false, window, cx),
+            None => RemoveDialog::archived(n, window, cx),
+        });
+        self.session_dialog(
+            dialog,
+            move |this, ev, window, cx| {
+                if let SessionDialogEvent::Remove = ev {
+                    this.remove_sessions_at(&sessions, window, cx);
+                    this.drop_pick();
+                    cx.notify();
                 }
             },
             window,

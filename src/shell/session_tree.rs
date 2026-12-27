@@ -2,8 +2,10 @@
 //! session of every project, under its project, each with a mark for its
 //! state. It takes the place of the projects and environments list.
 
+mod archived;
 pub(super) mod folded;
 pub(super) mod keys;
+pub(super) mod profiles;
 
 use super::*;
 use crate::t;
@@ -496,17 +498,20 @@ impl Shell {
         self.tree_rows_with(pi, false, cx)
     }
 
+    fn ids_on_screen(&self) -> Vec<SharedString> {
+        self.sessions_on_screen()
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect()
+    }
+
     /// `tree_rows`, with the folded sessions as rows of their own when
     /// `kids` is set, for a search.
     fn tree_rows_with(&self, pi: usize, kids: bool, cx: &App) -> Vec<Row> {
         let Some(project) = self.projects.get(pi) else {
             return Vec::new();
         };
-        let on_screen: Vec<SharedString> = self
-            .sessions_on_screen()
-            .into_iter()
-            .map(|(_, id)| id)
-            .collect();
+        let on_screen = self.ids_on_screen();
         let mut rows = Vec::new();
         for (ei, env) in project.environments.iter().enumerate() {
             let checks = self.env_checks(pi, ei, cx);
@@ -603,17 +608,32 @@ impl Shell {
         // Finished sessions fold into one line per project, but not in a
         // search, nor the one on screen, which would vanish from under the
         // user, nor a pinned one, which says why it is first.
-        let fold_done = layout.group && query.is_none();
+        // In the Profiles layout, only the projects of what it shows, always
+        // under their headings.
+        let listing = self.profile_listing().filter(|_| query.is_none());
+        let group = layout.group || listing.is_some();
+        let quiet = if listing.is_some() {
+            layout.quiet.in_profile()
+        } else {
+            layout.quiet
+        };
+        let fold_done = group && query.is_none();
         let active = self.active_session_id();
         // Listed in the Chats tab instead (`render_chats`); a search
         // still finds them here.
         let chats = self.chats_apart().filter(|_| query.is_none());
+        // A profile lists its archived sessions under their own line.
+        let apart = listing.is_some() && !self.index_shown();
+        let on_screen = self.ids_on_screen();
         let rows_of = |pi: usize| {
             if chats == Some(pi) {
                 return Vec::new();
             }
             let mut rows = self.tree_rows_with(pi, query.is_some(), cx);
             rows.retain(|r| !above.contains(&r.id));
+            if apart {
+                rows.retain(|r| !r.settled || on_screen.contains(&r.id));
+            }
             if fold_done {
                 for r in &mut rows {
                     r.done = folds_as_done(
@@ -635,7 +655,7 @@ impl Shell {
             }
             rows
         };
-        if !layout.group {
+        if !group {
             let mut rows: Vec<Row> = (0..self.projects.len()).flat_map(rows_of).collect();
             sort_rows(&mut rows, layout.sort, held);
             return vec![TreeProject {
@@ -646,7 +666,9 @@ impl Shell {
             }];
         }
         let mut out = Vec::new();
-        for (pi, project) in self.projects.iter().enumerate() {
+        let listed = listing.unwrap_or_else(|| (0..self.projects.len()).collect());
+        for pi in listed {
+            let project = &self.projects[pi];
             if chats == Some(pi) {
                 continue;
             }
@@ -658,10 +680,13 @@ impl Shell {
             let busy = rows.iter().any(|r| r.state.busy());
             let here = pi == self.active_project;
             let user = self.rail.tree_open.get(&project.path).copied();
-            let open = if query.is_some() {
+            let index_open = self.index_open(pi).filter(|_| query.is_none());
+            let open = if let Some(open) = index_open {
+                open
+            } else if query.is_some() {
                 true
             } else {
-                match project_open(layout.quiet, busy, here, user) {
+                match project_open(quiet, busy, here, user) {
                     Some(open) => open,
                     None => continue,
                 }
@@ -709,11 +734,12 @@ impl Shell {
     /// The sessions in Needs you, in its order. None while the sidebar
     /// doesn't show the list: the tree keeps them then.
     fn needs_rows(&self, cx: &App) -> Vec<Row> {
-        if !self.needs_list_shown() {
+        // All projects keeps every session in its project.
+        if !self.needs_list_shown() || self.index_shown() {
             return Vec::new();
         }
         let mut rows: Vec<Row> = (0..self.projects.len())
-            .filter(|&pi| self.in_picked_tab(pi))
+            .filter(|&pi| self.in_picked_tab(pi) && self.in_shown_profile(pi))
             .flat_map(|pi| self.tree_rows(pi, cx))
             .filter(|r| !r.settled)
             .filter(|r| {
@@ -734,7 +760,7 @@ impl Shell {
     /// and the tree as they are until it leaves, so no row moves from under
     /// it, or let them go.
     pub(super) fn hold_rail_rows(&mut self, over: bool, cx: &App) {
-        if !crate::tab_layout::current().tree() {
+        if !crate::tab_layout::current().tree() && !self.profiles_on() {
             return;
         }
         // Needs you first: what it lists is what the tree leaves out.
@@ -835,7 +861,8 @@ impl Shell {
                     .filter(move |r| shown || r.band != Band::Done)
                     .map(|r| r.id)
             });
-        needs.chain(tree).collect()
+        let archived = self.archived_rows(cx).0.into_iter().map(|r| r.id);
+        needs.chain(tree).chain(archived).collect()
     }
 
     /// Session `d` dropped on the tree's row of session `target`, in the
@@ -1035,6 +1062,7 @@ impl Shell {
         let n = picked.len();
         let (can_archive, can_close) = self.tree_pick_allows(&picked);
         let all_pinned = picked.iter().all(|(_, _, id)| self.is_pinned(id));
+        let removable = self.picked_archived();
         ui::menu_panel("tree-pick-menu", 240.)
             .child(
                 div()
@@ -1093,6 +1121,21 @@ impl Shell {
                     }))
                 }),
             )
+            .when(!removable.is_empty(), |d| {
+                d.child(
+                    ui::menu_item(
+                        "tpm-remove",
+                        "delete02",
+                        t!("session-pick-remove"),
+                        true,
+                        true,
+                    )
+                    // action: none, asks first about the picked sessions.
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.ask_remove_archived(removable.clone(), window, cx)
+                    })),
+                )
+            })
             .into_any_element()
     }
 
@@ -1104,6 +1147,7 @@ impl Shell {
         }
         let n = picked.len();
         let (can_archive, can_close) = self.tree_pick_allows(&picked);
+        let removable = self.picked_archived();
         let pin_bar = crate::tab_layout::current().pinned_bar();
         let all_pinned = picked.iter().all(|(_, _, id)| self.is_pinned(id));
         let action = |id: &'static str, icon_name: &'static str, tip: SharedString, on: bool| {
@@ -1174,6 +1218,22 @@ impl Shell {
                         )
                     }),
                 )
+                .when(!removable.is_empty(), |d| {
+                    d.child(
+                        ui::icon_button(
+                            "tree-pick-remove",
+                            "delete02",
+                            14.,
+                            t!("session-pick-remove"),
+                        )
+                        // action: none, asks first about the picked sessions.
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                this.ask_remove_archived(removable.clone(), window, cx)
+                            },
+                        )),
+                    )
+                })
                 .child(
                     ui::icon_button("tree-pick-clear", "cancel01", 14., t!("session-pick-clear"))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -1227,6 +1287,8 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let layout = crate::tab_layout::current();
+        // The Profiles layout, where a row has its mark at the end.
+        let plain = !menu && self.profiles_on();
         let query = menu
             .then(|| self.rail.tree_filter.read(cx).text().trim().to_lowercase())
             .filter(|q| !q.is_empty());
@@ -1269,7 +1331,7 @@ impl Shell {
                         let project =
                             project.map(|p| (p.open, p.urgent, std::mem::take(&mut p.rows)));
                         project.map_or_else(Vec::new, |(open, urgent, rows)| {
-                            self.render_tree_group(pi, open, urgent, rows, &layout, cx)
+                            self.render_tree_group(pi, open, urgent, rows, (&layout, plain), cx)
                         })
                     }
                     _ => Vec::new(),
@@ -1278,31 +1340,12 @@ impl Shell {
             }
         } else {
             for project in listed {
-                let lines = self.tree_lines(project.rows, 0);
+                let lines = self.tree_lines(project.rows, 0, plain);
                 list = list.children(self.render_rail_rows("tree-flat", lines, None, &layout, cx));
             }
         }
-        // Archived sessions are a click away, as in the projects list.
-        // Those of Chats count in the Chats tab, where they show.
-        let chats = self.chats_apart();
-        let archived = self
-            .projects
-            .iter()
-            .enumerate()
-            .filter(|(pi, _)| chats != Some(*pi))
-            .flat_map(|(_, p)| &p.environments)
-            .flat_map(|e| &e.sessions)
-            .filter(|s| s.settled)
-            .count();
-        if !menu && archived > 0 {
-            list = list.child(
-                super::panel::archived_toggle("tree-archived", archived, "", self.show_settled)
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.show_settled = !this.show_settled;
-                        this.drop_pick();
-                        cx.notify();
-                    })),
-            );
+        if !menu {
+            list = list.children(self.render_archived(&layout, cx));
         }
         // Sessions picked with Ctrl or Shift get the bar that acts on them;
         // not in the Sessions menu, which closes on the first click.
@@ -1311,13 +1354,14 @@ impl Shell {
     }
 
     /// The lines a list of sessions shows: the live ones with a rule between
-    /// their bands, then the line for the `done` finished ones.
-    fn tree_lines(&self, rows: Vec<Row>, done: usize) -> Vec<(SharedString, RailRow)> {
+    /// their bands, then the line for the `done` finished ones. The Profiles
+    /// layout, `plain`, has no rules.
+    fn tree_lines(&self, rows: Vec<Row>, done: usize, plain: bool) -> Vec<(SharedString, RailRow)> {
         let open_id = self.active_session_id();
         let mut lines = Vec::with_capacity(rows.len());
         let mut band = None;
         for row in rows {
-            if band.is_some_and(|b| b != row.band) {
+            if !plain && band.is_some_and(|b| b != row.band) {
                 lines.push((format!("rule-{:?}", row.band).into(), RailRow::Rule));
             }
             band = Some(row.band);
@@ -1339,18 +1383,31 @@ impl Shell {
         open: bool,
         urgent: Option<RowState>,
         rows: Vec<Row>,
-        layout: &TabLayout,
+        (layout, plain): (&TabLayout, bool),
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let path = self.projects[pi].path.display();
         let fold = self.rail.motion.fold(format!("tree-{path}"), open);
         let urgent = urgent.filter(|_| !open);
-        let head = self.render_tree_project(pi, rows.len(), (open, fold.t), urgent, layout, cx);
-        let mut out = vec![head.into_any_element()];
+        let mut out = Vec::new();
+        // The Chats entry of All projects is its project's heading.
+        if !self.rail.index.is_chats(plain) {
+            let head = self.render_tree_project(pi, rows.len(), (open, fold.t), urgent, layout, cx);
+            out.push(head.into_any_element());
+        }
         if fold.drawn() {
+            let (rows, hidden) = if plain {
+                self.shown_rows(Some(pi), rows)
+            } else {
+                (rows, 0)
+            };
             let (done, live): (Vec<Row>, Vec<Row>) =
                 rows.into_iter().partition(|r| r.band == Band::Done);
-            let lines = self.tree_lines(live, done.len());
+            let mut lines = self.tree_lines(live, done.len(), plain);
+            if hidden > 0 {
+                let at = lines.len() - usize::from(!done.is_empty());
+                lines.insert(at, ("more".into(), RailRow::More(pi, hidden)));
+            }
             let list = format!("tree-{path}");
             let rows = self.render_rail_rows(&list, lines, Some((pi, done)), layout, cx);
             out.extend(fold.rows(ROW_GAP, rows));
@@ -1385,6 +1442,9 @@ impl Shell {
                     Some((pi, rows)) => self.render_tree_done_group(pi, *n, rows, layout, cx),
                     None => Vec::new(),
                 },
+                RailRow::More(pi, n) if !line.leaving => {
+                    vec![self.render_more_rows(*pi, *n, cx).into_any_element()]
+                }
                 RailRow::NeedsYou(n) => vec![needs_heading(*n).into_any_element()],
                 RailRow::Extra(i, extra) => vec![self.render_needs_extra(*i, extra.clone(), cx)],
                 // With the gap above it, 8.
@@ -1773,6 +1833,9 @@ impl Shell {
         let logo: Hsla = gpui::rgb(project.logo).into();
         let path = project.path.clone();
         let keyed = self.keys_on(pi, &keys::KeyRow::Project);
+        let plain = self.profiles_on();
+        // In the index only one project is open, and its rows are the tree's.
+        let in_index = self.index_open(pi).is_some();
         let label = t!(
             "session-tree-project-label",
             project = &*project.name,
@@ -1792,15 +1855,17 @@ impl Shell {
             .relative()
             .flex()
             .items_center()
-            .gap(crate::ui::sp(6.))
+            .gap(crate::ui::sp(if plain { 8. } else { 6. }))
             .h(px(ROW_H))
-            .px(crate::ui::sp(4.))
+            .px(crate::ui::sp(if plain { 8. } else { 4. }))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
             .ty(Type::Body)
-            .font_weight(FontWeight::MEDIUM)
+            .when(!plain || open, |d| d.font_weight(FontWeight::MEDIUM))
             .text_color(theme::text())
-            .child(ui::fold_arrow(turn, 12.).text_color(theme::text_faint()))
+            .when(!plain, |d| {
+                d.child(ui::fold_arrow(turn, 12.).text_color(theme::text_faint()))
+            })
             .child(
                 div()
                     .flex()
@@ -1822,15 +1887,21 @@ impl Shell {
                     .truncate()
                     .child(project.name.clone()),
             )
-            .children(urgent.and_then(|s| s.mark(layout.state)))
+            .children(
+                urgent.and_then(|s| s.mark(if plain { StateMark::Icon } else { layout.state })),
+            )
             .child(
-                div()
-                    .flex_none()
-                    .pr(crate::ui::sp(4.))
-                    .ty(Type::Caption)
-                    .text_color(theme::text_faint())
-                    .group_hover("tree-project", |s| s.invisible())
-                    .child(count.to_string()),
+                if plain {
+                    profiles::row_end(count.to_string())
+                } else {
+                    div()
+                        .flex_none()
+                        .pr(crate::ui::sp(4.))
+                        .ty(Type::Caption)
+                        .text_color(theme::text_faint())
+                        .child(count.to_string())
+                }
+                .group_hover("tree-project", |s| s.invisible()),
             )
             // On hover, the count gives way to a + for a session in this project.
             .child(
@@ -1855,7 +1926,11 @@ impl Shell {
                     ),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.rail.tree_open.insert(path.clone(), !open);
+                if in_index {
+                    this.toggle_index_project(pi, !open);
+                } else {
+                    this.rail.tree_open.insert(path.clone(), !open);
+                }
                 cx.notify();
             }))
             .on_mouse_down(
@@ -1993,7 +2068,7 @@ impl Shell {
             pr_ended: _,
             updated,
             can_archive,
-            settled: _,
+            settled,
             tab,
             pinned,
             band: _,
@@ -2005,6 +2080,7 @@ impl Shell {
             headline,
         } = row;
         let env_path = self.projects[pi].environments[ei].path.clone();
+        let plain = self.profiles_on();
         let picked = self.rail.tree_pick.contains(&id);
         let dragged =
             super::drag::DraggedSession::row(env_path.clone(), id.clone(), title.clone(), agent);
@@ -2017,10 +2093,30 @@ impl Shell {
         let archive_shown = can_archive && under_pointer && !cx.has_active_drag();
         // In Needs you, a dismiss button too: the row goes back to the tree.
         let dismiss_shown = needs && under_pointer && !cx.has_active_drag();
-        let buttons = usize::from(archive_shown) + usize::from(dismiss_shown);
+        // An archived one can go for good, but not a server's: it keeps its own.
+        let remove_shown = settled
+            && under_pointer
+            && !cx.has_active_drag()
+            && self.projects[pi].environments[ei].remote.is_none();
+        let buttons =
+            usize::from(archive_shown) + usize::from(dismiss_shown) + usize::from(remove_shown);
+        let remove = remove_shown.then(|| {
+            let session = (env_path.clone(), id.to_string());
+            ui::pointed_icon_button(
+                SharedString::from(format!("tree-remove-{id}")),
+                "delete02",
+                14.,
+                t!("session-row-remove"),
+            )
+            // action: none, asks first, as the row's menu does.
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.ask_remove_archived(vec![session.clone()], window, cx);
+            }))
+        });
         let dismiss = dismiss_shown.then(|| {
             let dismissal = super::needs_extras::Dismissal::session(&id, state, updated);
-            icon_button(
+            ui::pointed_icon_button(
                 SharedString::from(format!("needs-dismiss-{id}")),
                 "cancel01",
                 14.,
@@ -2042,10 +2138,13 @@ impl Shell {
         let (issue, title) = row_title(&title, linear.as_deref());
         // The age shows only under the pointer, so the title has the row's
         // whole width the rest of the time.
-        let age = under_pointer.then(|| model::age(updated));
+        let age = (under_pointer || plain).then(|| model::age(updated));
         // An opener's row ends with its folded sessions' toggle instead.
         let end = if family.is_some() {
             None
+        } else if plain {
+            // The mark beside it says the state.
+            age.clone().map(|a| a.to_string())
         } else if needs {
             match state {
                 RowState::NeedsYou => Some(model::age(updated).to_string()),
@@ -2055,12 +2154,15 @@ impl Shell {
             state.end(layout.state, pr, age.as_deref())
         };
         // In Needs you the project's icon leads instead of a mark.
-        let mark = if needs {
+        let mark = if needs || plain {
             None
         } else {
             state.mark(layout.state)
         };
-        let project_icon = needs || !layout.group;
+        let end_mark = (plain && state != RowState::Idle)
+            .then(|| state.mark(StateMark::Icon))
+            .flatten();
+        let project_icon = !plain && (needs || !layout.group);
         // A session with no tab open is a click away, not in use: its row
         // steps back, unless something runs in it or it wants the user. It
         // comes back under the pointer, to be read before it is opened.
@@ -2068,7 +2170,7 @@ impl Shell {
         let two_lines = layout.titles == LongTitles::TwoLines;
         let lined = headline.is_some();
         let project = &self.projects[pi];
-        if project_icon {
+        if project_icon || (plain && needs) {
             label = format!("{label}, {}", project.name);
         }
         if let Some(line) = &headline {
@@ -2082,6 +2184,59 @@ impl Shell {
         let lifted = self.lifted_session(cx) == Some(&id);
         // Needs you lists the row again: the ring goes on the project's own.
         let keyed = !needs && self.keys_on(pi, &keys::KeyRow::Session(id.clone()));
+        let actions = (buttons > 0).then(|| {
+            div()
+                .absolute()
+                .flex()
+                .items_center()
+                .when(archive_shown, |d| {
+                    d.child(
+                        ui::pointed_icon_button(
+                            SharedString::from(format!("tree-archive-{id}")),
+                            "archive02",
+                            14.,
+                            t!("session-row-archive"),
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.archive_from_row(&env_path, &archives, window, cx);
+                            },
+                        )),
+                    )
+                })
+                .children(dismiss)
+                .children(remove)
+        });
+        // In Profiles the buttons take the place of the age and the mark, in
+        // room kept for them, so the title never wraps anew under the pointer.
+        let (slot, actions) = if plain {
+            let room = ui::ICON_BUTTON * if needs { 2. } else { 1. };
+            let slot = div()
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_end()
+                .min_w(px(room))
+                .min_h(px(ui::ICON_BUTTON))
+                // The button is taller than the text: the row must not grow for it.
+                .my(px(-4.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(crate::ui::sp(6.))
+                        .when(buttons > 0, |d| d.opacity(0.))
+                        .children(end_mark)
+                        .children(end.clone().map(profiles::row_end)),
+                )
+                .children(actions.map(|d| d.right_0()));
+            (Some(slot), None)
+        } else {
+            (None, actions)
+        };
+        let end = end.filter(|_| !plain);
         div()
             .id(SharedString::from(if needs {
                 format!("needs-session-{id}")
@@ -2097,11 +2252,21 @@ impl Shell {
             .min_h(px(ROW_H))
             .when(two_lines || lined, |d| d.py(crate::ui::sp(4.)))
             .ml(px(match (kid, layout.group && !needs) {
+                _ if plain => {
+                    if kid && !needs {
+                        12.
+                    } else {
+                        0.
+                    }
+                }
                 (true, true) => 28.,
                 (true, false) | (false, true) => 14.,
                 (false, false) => 0.,
             }))
             .px(crate::ui::sp(8.))
+            .when(plain && !needs, |d| {
+                d.pl(crate::ui::sp(profiles::SESSION_INDENT))
+            })
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
             .ty(Type::Body)
@@ -2188,7 +2353,10 @@ impl Shell {
                     .gap(crate::ui::sp(6.))
                     // Room for the buttons, so they never cover the end of
                     // the row.
-                    .when(buttons > 0, |d| d.mr(px(ui::ICON_BUTTON * buttons as f32)))
+                    .when(buttons > 0 && !plain, |d| {
+                        d.mr(px(ui::ICON_BUTTON * buttons as f32))
+                    })
+                    .children(slot)
                     .children(end.map(|text| {
                         div()
                             .ty(Type::Caption)
@@ -2222,32 +2390,7 @@ impl Shell {
             )
             // On hover, an archive button comes after what the row ends
             // with, and in Needs you a dismiss button after it.
-            .when(buttons > 0, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .right(crate::ui::sp(4.))
-                        .flex()
-                        .items_center()
-                        .when(archive_shown, |d| {
-                            d.child(
-                                icon_button(
-                                    SharedString::from(format!("tree-archive-{id}")),
-                                    "archive02",
-                                    14.,
-                                    t!("session-row-archive"),
-                                )
-                                .on_click(cx.listener(
-                                    move |this, _, window, cx| {
-                                        cx.stop_propagation();
-                                        this.archive_from_row(&env_path, &archives, window, cx);
-                                    },
-                                )),
-                            )
-                        })
-                        .children(dismiss),
-                )
-            })
+            .children(actions.map(|d| d.right(crate::ui::sp(4.))))
             // The archive button comes and goes with the pointer, as the
             // row's hover background does.
             .child(super::hover::probe(
@@ -2829,6 +2972,11 @@ mod tests {
         assert_eq!(project_open(Folded, false, false, Some(true)), Some(true));
         assert_eq!(project_open(Open, true, false, Some(false)), Some(false));
         assert_eq!(project_open(Hidden, false, false, Some(true)), None);
+        // In a profile it folds instead, and opens with a click.
+        let quiet = Hidden.in_profile();
+        assert_eq!(project_open(quiet, false, false, None), Some(false));
+        assert_eq!(project_open(quiet, false, false, Some(true)), Some(true));
+        assert_eq!(Open.in_profile(), Open);
     }
 
     #[test]

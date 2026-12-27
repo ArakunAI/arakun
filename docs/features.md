@@ -334,7 +334,11 @@ copy of it, rename it back, and start a version that can read it.
   A session's own right-click menu archives just that session, without touching
   GitHub. An "N archived" row at the end of the sidebar's list (and "N archived
   sessions" under the Sessions list) shows them again, a search finds them, and Restore
-  on the right-click menu or a new prompt brings one back. Agents that are idle and not
+  on the right-click menu or a new prompt brings one back. In the Profiles layout they
+  show under that row, even while their project is folded. While they show, the bin on a
+  row removes one, **Remove all…** beside the row removes every one listed, and with some
+  selected (`Ctrl` or `Shift` + click) it removes only those. It asks first, and a
+  server's sessions stay. Agents that are idle and not
   open in a tab stop. One open in a tab stops after 15 minutes off screen with nothing to
   do, and starts again when you show the tab.
 - **Archived after merge.** Once an environment's pull request is merged (Arakun asks
@@ -929,8 +933,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
 - **Notice history.** Every notice Arakun shows (on the island or as a desktop
   notification) also lands in the sidebar's Inbox, under the sessions waiting on you,
   grouped by day. Click one to open what it is about. The Inbox is the button at the end
-  of the search box when it sits next to Search in the sidebar (as in every preset), and
-  a row of its own anywhere else. Its badge counts the unread ones (9+ past nine); they
+  of the search box when it sits next to Search in the sidebar, a button at the top in
+  the Profiles preset, and a row of its own anywhere else. Its badge counts the unread ones (9+ past nine); they
   count as read when you close it. Arakun keeps the last 300. `arakun notices [--unseen]` prints them.
 - **Recap when you come back.** When an agent finishes or asks while you are in another
   session or app, a divider marks the first turn you have not seen ("3 updates since you
@@ -1538,6 +1542,19 @@ Arakun starts, any draft that has not changed for 90 days goes.
   room. Right-click a title for Ungroup, which removes the segment and keeps its
   pieces in the one above. In Customize › Sidebar, a segment can be set to start
   folded or not to say what is inside; a new one is born titled and collapsible.
+- **Profiles.** Group your projects by client, team or topic. Pick the Profiles layout in
+  Customize › Sidebar, or turn on Group in profiles for the Projects piece of your own
+  layout. **All projects** lists each profile with what needs you, its number of
+  sessions and its projects' icons. Click a profile to open it in place, and a project
+  in it to see its sessions; one profile is open at a time. The row of icons at the
+  bottom shows a single profile, with its own Needs you above its projects, and a dot
+  marks a profile where something runs or needs you. **+** makes a profile: give it a
+  name and pick its projects. **Suggest profiles…** in All projects groups the projects
+  in none by GitHub owner, or by folder, for you to correct before they are made. To
+  move a project, drag it to a profile, its icon or the +, or right-click it and pick
+  Move to profile…. Right-click a profile to add projects, edit or remove it. A project is in one
+  profile at most, those in none are under Other projects, and removing a profile keeps
+  its projects. Profiles are saved in `profiles.json`.
 - **Artifacts.** Pages an agent makes for you to look at, keep and share: a diagram, a
   chart, a small tool, a report. An artifact is one HTML file in the project's
   `artifacts/` folder, and the tab shows the one you pick in Arakun's browser. Agents
@@ -1860,7 +1877,7 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   None, Default, Wide). The defaults (100%, 100%, 8 px) look as before and are kept in
   `palettes.json` too. Text size and Glass are here as well. Reset shape goes back to
   the defaults.
-- **Sidebar.** Start from a preset (Needs you first, Switcher, View strip); it lays
+- **Sidebar.** Start from a preset (Needs you first, Switcher, View strip, Profiles); it lays
   out the pieces and keeps the style you chose. A sidebar saved as one of the presets
   Arakun had before (Focused, Developer, Notion, Icons, Everything) moves to Needs you
   first, with its style kept, so one saved as Icons stays narrowed to icons. Needs you first, the default, puts Search and the Inbox on top, then Needs you

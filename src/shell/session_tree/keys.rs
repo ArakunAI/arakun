@@ -194,7 +194,8 @@ impl Shell {
             }
             if p.open {
                 out.extend(
-                    p.rows
+                    self.shown_rows(p.pi, p.rows)
+                        .0
                         .into_iter()
                         .filter(|r| r.pi == pi)
                         .map(|r| KeyRow::Session(r.id)),
@@ -243,7 +244,9 @@ impl Shell {
 
     /// Opens (`open`) or folds project `pi` in the tree.
     fn fold_tree_project(&mut self, pi: usize, open: bool) {
-        if let Some(path) = self.projects.get(pi).map(|p| p.path.clone()) {
+        if self.index_open(pi).is_some() {
+            self.toggle_index_project(pi, open);
+        } else if let Some(path) = self.projects.get(pi).map(|p| p.path.clone()) {
             self.rail.tree_open.insert(path, open);
         }
     }

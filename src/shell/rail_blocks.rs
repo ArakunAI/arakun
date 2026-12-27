@@ -193,15 +193,7 @@ impl Shell {
     fn tile_detail(&self, piece: &Piece, cx: &App) -> Option<SharedString> {
         let count = |items: &[InboxItem], s| items.iter().filter(|i| i.status == s).count();
         let line = match piece {
-            Piece::Usage { .. } | Piece::View { view: View::Usage } => {
-                let seats = crate::agent::plan::latest_seats();
-                usage_card::usage_summary(
-                    self.account.read(cx),
-                    seats.as_ref(),
-                    crate::agent::opencode_plan::latest().as_ref(),
-                    crate::agent::devin_plan::latest().as_ref(),
-                )
-            }
+            Piece::View { view: View::Usage } => self.usage_now(cx).map(|u| u.summary()),
             Piece::Sessions => {
                 let items = self.inbox_items();
                 sessions_line(
@@ -367,7 +359,7 @@ impl Shell {
     /// Whether the tree's sessions that need the user go up to Needs you,
     /// the Active piece in the tree's layout: as for `active_list_shown`.
     pub(super) fn needs_list_shown(&self) -> bool {
-        crate::tab_layout::current().tree() && self.active_piece_listed()
+        self.profiles_on() || crate::tab_layout::current().tree() && self.active_piece_listed()
     }
 
     fn active_piece_listed(&self) -> bool {
@@ -413,22 +405,29 @@ impl Shell {
     pub(super) fn render_rail_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out: Vec<AnyElement> = Vec::new();
         let mut run: Vec<AnyElement> = Vec::new();
-        let flush = |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>| {
-            if run.is_empty() {
-                return;
-            }
-            out.push(
-                div()
-                    .id(("rail-scroll", out.len()))
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h(px(RAIL_SCROLL_MIN_H))
-                    .overflow_y_scroll()
-                    .children(std::mem::take(run))
-                    .into_any_element(),
-            );
-        };
+        let flush =
+            |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>, shell: &mut Context<Self>| {
+                if run.is_empty() {
+                    return;
+                }
+                out.push(
+                    div()
+                        .id(("rail-scroll", out.len()))
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h(px(RAIL_SCROLL_MIN_H))
+                        .overflow_y_scroll()
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            shell.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                this.open_page_menu(ev.position, cx)
+                            }),
+                        )
+                        .children(std::mem::take(run))
+                        .into_any_element(),
+                );
+            };
         for (si, section) in self.sidebar.sections.iter().enumerate() {
             // Arranging, no segment hides: its title is how it is reached.
             if !self.arranging() && self.rail_section_hidden(section, cx) {
@@ -442,11 +441,11 @@ impl Shell {
             if section.scrolls() {
                 run.push(el);
             } else {
-                flush(&mut run, &mut out);
+                flush(&mut run, &mut out, cx);
                 out.push(div().flex_none().child(el).into_any_element());
             }
         }
-        flush(&mut run, &mut out);
+        flush(&mut run, &mut out, cx);
         // Nothing scrolls: the fixed segments still split top from bottom at
         // the first one past the middle, so the last sits at the bottom.
         if !self.sidebar.sections.iter().any(Section::scrolls) && out.len() > 1 {
@@ -498,6 +497,8 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
+        // Arranging, or narrowed to icons, a row lists its pieces as the others do.
+        let tiles = section.mode == Mode::Row && !narrow && !arranging;
         let fold = self.rail.motion.fold(format!("section-{si}"), !folded);
         // Arranging, a folded segment is open and still says it folds.
         let turn = if arranging && section.collapsed {
@@ -507,10 +508,23 @@ impl Shell {
         };
         let mut body = div()
             .flex()
-            .flex_col()
+            .when(!tiles, |d| d.flex_col())
+            .when(tiles, |d| d.items_center())
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
-        if fold.drawn() {
+        if fold.drawn() && tiles {
+            // Plan usage and the account at the end, as at a strip's foot.
+            let foot = section
+                .items
+                .iter()
+                .position(|i| matches!(i.piece, Piece::Usage { .. } | Piece::User));
+            for (ii, item) in section.items.iter().enumerate() {
+                if Some(ii) == foot {
+                    body = body.child(div().flex_1());
+                }
+                body = body.children(self.render_item((si, ii), item, true, cx));
+            }
+        } else if fold.drawn() {
             // Narrowed, every piece is one icon, so Inbox keeps its own.
             let pair = if narrow || arranging {
                 None
@@ -743,9 +757,18 @@ impl Shell {
             Piece::View { view } => self.subnav_view() == Some(view),
             _ => false,
         };
-        let name = item.name();
+        // The builder tells the card from the line; here both are plan usage.
+        let name = match &item.piece {
+            Piece::Usage { .. } => t!("usage-rail").to_string(),
+            _ => item.name(),
+        };
         // The chrome stays a step under the content: small, faint icons.
-        let lead = icon(item.piece.icon(), 15.).text_color(theme::text_faint());
+        let lead = match &item.piece {
+            // Beside other icons, usage shows its number next to a gauge.
+            Piece::Usage { .. } if in_row => icon("gauge", 15.),
+            piece => icon(piece.icon(), 15.),
+        }
+        .text_color(theme::text_faint());
         let row_id = SharedString::from(match &item.piece {
             Piece::View { view } => view_id(*view).to_string(),
             _ => format!("rail-item-{}-{}", path.0, path.1),
@@ -774,6 +797,10 @@ impl Shell {
             (!narrow && item.piece == Piece::Settings && self.help_beside_settings(path.0))
                 .then(|| self.help_button(cx));
         let detail = narrow.then(|| self.tile_detail(&item.piece, cx)).flatten();
+        // Plan usage has more to say than a line.
+        let usage = matches!(item.piece, Piece::Usage { .. })
+            .then(|| self.usage_now(cx))
+            .flatten();
         // A plain row: icon, name, then what goes at its end.
         let row = |end: Option<AnyElement>| {
             div()
@@ -797,9 +824,21 @@ impl Shell {
                     crate::ui::rad(8.),
                 ))
                 .when(narrow, |d| {
-                    d.justify_center()
-                        .px(crate::ui::sp(0.))
-                        .tooltip(ui::tip_detail(name.clone(), detail.clone()))
+                    let d = d.justify_center().px(crate::ui::sp(0.));
+                    if let Some(usage) = usage.clone() {
+                        return ui::pointed(d, move |_| usage_card::tip(&usage));
+                    }
+                    if in_row {
+                        let keys = piece_shortcut(&item.piece).filter(|_| style.shortcuts);
+                        return ui::pointed_name(
+                            d,
+                            match keys {
+                                Some(keys) => format!("{name} ({keys})"),
+                                None => name.clone(),
+                            },
+                        );
+                    }
+                    d.tooltip(ui::tip_detail(name.clone(), detail.clone()))
                 })
                 .child(lead)
                 .when(!narrow, |d| {
@@ -963,6 +1002,7 @@ impl Shell {
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
+                .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
                 .ty(Type::Body)
                 .text_color(theme::text())
                 .cursor_pointer()
@@ -979,9 +1019,11 @@ impl Shell {
                         .font_weight(FontWeight::MEDIUM)
                 })
                 .when(narrow, |d| {
-                    d.justify_center()
-                        .px(crate::ui::sp(0.))
-                        .tooltip(ui::tip_text(t!("sidebar-sign-in")))
+                    let d = d.justify_center().px(crate::ui::sp(0.));
+                    if in_row {
+                        return ui::pointed_name(d, t!("sidebar-sign-in"));
+                    }
+                    d.tooltip(ui::tip_text(t!("sidebar-sign-in")))
                 })
                 .child(icon("user", 15.).text_color(theme::text_muted()))
                 .when(!narrow, |d| {
@@ -1036,7 +1078,11 @@ impl Shell {
                         crate::ui::rad(8.),
                     ))
                     .when(narrow, |d| {
-                        d.justify_center().tooltip(ui::tip_text(shown.clone()))
+                        let d = d.justify_center();
+                        if in_row {
+                            return ui::pointed_name(d, shown.clone());
+                        }
+                        d.tooltip(ui::tip_text(shown.clone()))
                     })
                     .child(ui::avatar_image(
                         &shown,
@@ -1104,7 +1150,11 @@ impl Shell {
                         crate::ui::rad(8.),
                     ))
                     .when(narrow, |d| {
-                        d.justify_center().tooltip(ui::tip_text(shown.clone()))
+                        let d = d.justify_center();
+                        if in_row {
+                            return ui::pointed_name(d, shown.clone());
+                        }
+                        d.tooltip(ui::tip_text(shown.clone()))
                     })
                     .child(avatar(&shown, if narrow { 26. } else { 28. }))
                     .when(!narrow, |d| {
@@ -1148,8 +1198,27 @@ impl Shell {
             }
             // Narrowed, plan usage is a tile whose tooltip says it.
             Piece::Usage { .. } if narrow => {
-                detail.as_ref()?;
+                let percent = {
+                    let now = usage.as_ref()?;
+                    in_row.then(|| now.first_percent())
+                };
                 row(None)
+                    .when_some(percent, |d, pct| {
+                        d.w_auto()
+                            .px(crate::ui::sp(6.))
+                            .gap(crate::ui::sp(6.))
+                            .child(
+                                div()
+                                    .ty(Type::Caption)
+                                    .font_family(theme::FONT_MONO)
+                                    .text_color(if pct >= 70. {
+                                        usage_card::bar_color(pct)
+                                    } else {
+                                        theme::text_subtle()
+                                    })
+                                    .child(format!("{:.0}%", pct.ceil())),
+                            )
+                    })
                     .on_click(cx.listener(|this, _, window, cx| this.open_usage_tab(window, cx)))
                     .into_any_element()
             }
@@ -1199,9 +1268,12 @@ impl Shell {
                 envs,
                 changes,
                 only_open,
+                profiles,
             } => {
                 if narrow {
                     self.render_project_tiles(cx)
+                } else if *profiles {
+                    self.render_profiles(cx)
                 } else if self.work_chats_tabs_drawn() {
                     let titled = self
                         .sidebar
@@ -1237,8 +1309,11 @@ impl Shell {
                         .into_any_element()
                 }
             }
+            Piece::ProfileBar if narrow || !self.sidebar.profiles() => return None,
+            Piece::ProfileBar => self.render_profile_bar(cx),
             Piece::Active => {
-                if narrow {
+                // The Profiles layout has Needs you under the profile's name.
+                if narrow || self.profiles_on() {
                     return None;
                 }
                 // With the tree, what runs stays in its project: only what
@@ -1352,6 +1427,30 @@ impl Shell {
         )
     }
 
+    /// The Inbox in the bar at the top, with a dot while it has something.
+    pub(super) fn render_bar_inbox(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let badge = self
+            .view_badge(View::Inbox, cx)
+            .filter(|b| self.sidebar.style.badges && b.count > 0);
+        let ground = self.rail_ground();
+        ui::pointed_icon_button("rail-inbox", "inbox", 14., t!("sidebar-view-inbox"))
+            .children(badge.map(|b| {
+                div()
+                    .absolute()
+                    .top(px(1.))
+                    .right(px(1.))
+                    .size(px(9.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(ground)
+                    .bg(b.color())
+            }))
+            // action: none, it opens the Inbox beside this button; the action has no place for it.
+            .on_click(cx.listener(|this, ev: &gpui::ClickEvent, window, cx| {
+                this.open_view(View::Inbox, ev.position(), window, cx)
+            }))
+    }
+
     /// The Inbox button's badge: a filled count on its top-right corner,
     /// ringed in the rail's ground so it stands off the button.
     fn inbox_mark(&self, b: Badge) -> gpui::Div {
@@ -1405,6 +1504,15 @@ impl Shell {
                     });
                 }
             },
+        )
+    }
+
+    fn usage_now(&self, cx: &App) -> Option<usage_card::Now> {
+        usage_card::now(
+            self.account.read(cx),
+            crate::agent::plan::latest_seats().as_ref(),
+            crate::agent::opencode_plan::latest().as_ref(),
+            crate::agent::devin_plan::latest().as_ref(),
         )
     }
 

@@ -4003,6 +4003,10 @@
   "@onboarding-preset-view-strip": {
     "description": "Onboarding › Look: the line under the \"View strip\" sidebar layout."
   },
+  "onboarding-preset-profiles": "Projects in groups",
+  "@onboarding-preset-profiles": {
+    "description": "Onboarding › Look: the line under the \"Profiles\" sidebar layout."
+  },
   "onboarding-github-connected": "Connected",
   "@onboarding-github-connected": {
     "description": "Onboarding › Connect › GitHub: the tag when the GitHub CLI is signed in."
@@ -9795,6 +9799,10 @@
   "@sidebar-piece-active": {
     "description": "Sidebar builder: the name of the piece that lists what is live in every project."
   },
+  "sidebar-piece-profile-bar": "Profiles",
+  "@sidebar-piece-profile-bar": {
+    "description": "Sidebar builder: the name of the piece with an icon for each profile (a group of projects)."
+  },
   "sidebar-piece-user": "User",
   "@sidebar-piece-user": {
     "description": "Sidebar builder: the name of the piece that shows who is signed in, with the account menu."
@@ -9851,6 +9859,14 @@
   "@sidebar-preset-view-strip-blurb": {
     "description": "Sidebar layouts: what the View strip layout holds."
   },
+  "sidebar-preset-profiles": "Profiles",
+  "@sidebar-preset-profiles": {
+    "description": "Sidebar layouts: the name of the layout that groups projects in profiles."
+  },
+  "sidebar-preset-profiles-blurb": "Projects in groups, one shown at a time or all as an index",
+  "@sidebar-preset-profiles-blurb": {
+    "description": "Sidebar layouts: what the Profiles layout holds."
+  },
   "sidebar-segment-top": "Top",
   "@sidebar-segment-top": {
     "description": "Sidebar: the title of the segment at the top, with the search box and Inbox."
@@ -9882,6 +9898,10 @@
   "sidebar-segment-new": "New",
   "@sidebar-segment-new": {
     "description": "Sidebar: the title of the segment with the New session button."
+  },
+  "sidebar-segment-profiles": "Profiles",
+  "@sidebar-segment-profiles": {
+    "description": "Sidebar: the row of icons that picks which profile (group of projects) shows."
   },
   "sidebar-new-session-tip": "A session in its own environment. Alt+click to pick the branch",
   "@sidebar-new-session-tip": {
@@ -10162,6 +10182,10 @@
   "sidebar-option-only-open": "Only the open project (others in a dropdown)",
   "@sidebar-option-only-open": {
     "description": "Customize › Sidebar, options of the Projects piece: lists only the open project."
+  },
+  "sidebar-option-profiles": "Group in profiles",
+  "@sidebar-option-profiles": {
+    "description": "Customize › Sidebar, options of the Projects piece: shows the projects in profiles (groups the person makes)."
   },
   "sidebar-option-usage-line": "One line (5h, a bar, the percentage)",
   "@sidebar-option-usage-line": {
@@ -15403,6 +15427,10 @@
   "@usage-rail": {
     "description": "Sidebar › usage line: its tooltip, and its screen reader name when no limit is known."
   },
+  "usage-tip-resets-in": "resets in",
+  "@usage-tip-resets-in": {
+    "description": "Sidebar › plan usage tooltip: the heading, in small letters, over the time left until each limit starts over, such as 2h 14m."
+  },
   "usage-rail-name": "Plan usage, {window} {percent}%",
   "@usage-rail-name": {
     "description": "Sidebar › usage line: its screen reader name. {window} is a limit's short name such as 5h or Week; {percent} is how much of it is used, a whole number."
@@ -17023,6 +17051,14 @@
   "@session-remove-body": {
     "description": "Remove session dialog: what removing does. {kept} is the sentence on what the agent keeps."
   },
+  "session-remove-archived-title": "{count, plural, one {Remove # archived session?} other {Remove # archived sessions?}}",
+  "@session-remove-archived-title": {
+    "description": "Remove session dialog, for several archived sessions at once: its title. count is how many."
+  },
+  "session-remove-archived-body": "They leave the sessions list and Arakun's saved transcripts are deleted. Agents such as Claude Code keep their own copies.",
+  "@session-remove-archived-body": {
+    "description": "Remove session dialog, for several archived sessions at once: what removing does."
+  },
   "session-remove-busy": "The agent is still working; removing stops it.",
   "@session-remove-busy": {
     "description": "Remove session dialog: warning when the session is working."
@@ -17186,6 +17222,122 @@
   "session-tree-done": "{count} done",
   "@session-tree-done": {
     "description": "Sessions list › the line under a project that holds its finished sessions. {count} is how many."
+  },
+  "profiles-all": "All projects",
+  "@profiles-all": {
+    "description": "Sidebar, Profiles layout: the page that lists every profile, and its button."
+  },
+  "profiles-new": "New profile",
+  "@profiles-new": {
+    "description": "Sidebar, Profiles layout: the button and dialog that make a profile, a group of projects."
+  },
+  "profiles-edit": "Edit profile",
+  "@profiles-edit": {
+    "description": "Sidebar, Profiles layout: the menu item and dialog that change a profile."
+  },
+  "profiles-remove": "Remove profile",
+  "@profiles-remove": {
+    "description": "Sidebar, Profiles layout: the menu item that removes a profile."
+  },
+  "profiles-remove-tip": "Its projects stay in Arakun",
+  "@profiles-remove-tip": {
+    "description": "Sidebar, Profiles layout: the tooltip of Remove profile."
+  },
+  "profiles-name": "Name",
+  "@profiles-name": {
+    "description": "Sidebar, Profiles layout: the placeholder of a profile's name."
+  },
+  "profiles-pick": "Projects",
+  "@profiles-pick": {
+    "description": "Sidebar, Profiles layout: the heading of the list of projects to pick in the profile dialog."
+  },
+  "profiles-create": "Create",
+  "@profiles-create": {
+    "description": "Sidebar, Profiles layout: the button that makes the profile."
+  },
+  "profiles-save": "Save",
+  "@profiles-save": {
+    "description": "Sidebar, Profiles layout: the button that keeps the changes to a profile."
+  },
+  "profiles-intro": "Group projects in profiles and see one group at a time.",
+  "@profiles-intro": {
+    "description": "Sidebar, Profiles layout: shown in All projects before the first profile."
+  },
+  "profiles-none-yet": "No projects yet. Add some here, or drag a project to this profile's icon.",
+  "@profiles-none-yet": {
+    "description": "Sidebar, Profiles layout: shown in a profile with no projects, above the Add projects button. The icon is the profile's, in the row at the bottom of the sidebar."
+  },
+  "profiles-add-projects": "Add projects…",
+  "@profiles-add-projects": {
+    "description": "Sidebar, Profiles layout: the button and row in a profile that open the dialog to pick its projects."
+  },
+  "profiles-move": "Move to profile…",
+  "@profiles-move": {
+    "description": "Sidebar, right-click menu of a project: opens the list of profiles (groups of projects) it can move to."
+  },
+  "profiles-take-out": "Remove from profile",
+  "@profiles-take-out": {
+    "description": "Sidebar, menu of the profiles a project can move to: takes it out of the profile it is in. The project stays in Arakun."
+  },
+  "profiles-suggest": "Suggest profiles…",
+  "@profiles-suggest": {
+    "description": "Sidebar, Profiles layout: opens a dialog with profiles Arakun suggests for the projects in none."
+  },
+  "profiles-suggest-title": "Suggested profiles",
+  "@profiles-suggest-title": {
+    "description": "Sidebar, Profiles layout: the title of the dialog with the profiles Arakun suggests."
+  },
+  "profiles-suggest-why": "Grouped by GitHub owner, or by folder. Change a name, or untick a project to leave it out.",
+  "@profiles-suggest-why": {
+    "description": "Sidebar, Profiles layout: under the title of the dialog with the suggested profiles."
+  },
+  "profiles-suggest-none": "No two of these projects share a GitHub owner or a folder.",
+  "@profiles-suggest-none": {
+    "description": "Sidebar, Profiles layout: in the dialog of suggested profiles, when Arakun has none to suggest."
+  },
+  "profiles-suggest-create": "{count, plural, one {Create # profile} other {Create # profiles}}",
+  "@profiles-suggest-create": {
+    "description": "Sidebar, Profiles layout: the button that makes the suggested profiles. {count} is how many."
+  },
+  "profiles-others": "Other projects",
+  "@profiles-others": {
+    "description": "Sidebar, Profiles layout: the entry with the projects that are in no profile."
+  },
+  "profiles-projects": "{count, plural, one {# project} other {# projects}}",
+  "@profiles-projects": {
+    "description": "Sidebar, Profiles layout: how many projects a profile has. {count} is how many."
+  },
+  "profiles-count": "{count, plural, one {# profile} other {# profiles}}",
+  "@profiles-count": {
+    "description": "Sidebar, Profiles layout: how many profiles there are. {count} is how many."
+  },
+  "profiles-want-you": "{count, plural, one {# thing needs you} other {# things need you}}",
+  "@profiles-want-you": {
+    "description": "Sidebar, Profiles layout: after the number of profiles: sessions that wait or failed. {count} is how many."
+  },
+  "profiles-needs": "{count, plural, one {# needs you} other {# need you}}",
+  "@profiles-needs": {
+    "description": "Sidebar, Profiles layout: sessions of a profile that wait on the person. {count} is how many."
+  },
+  "profiles-failed": "{count} failed",
+  "@profiles-failed": {
+    "description": "Sidebar, Profiles layout: sessions of a profile that failed or whose checks failed. {count} is how many."
+  },
+  "profiles-working": "{count} working",
+  "@profiles-working": {
+    "description": "Sidebar, Profiles layout: sessions of a profile that run now. {count} is how many."
+  },
+  "profiles-quiet": "Last active: {age}",
+  "@profiles-quiet": {
+    "description": "Sidebar, Profiles layout: a profile where nothing runs. {age} is a short age, such as 2d."
+  },
+  "profiles-no-sessions": "No sessions yet",
+  "@profiles-no-sessions": {
+    "description": "Sidebar, Profiles layout: a profile whose projects have no sessions."
+  },
+  "profiles-more": "Show {count} more",
+  "@profiles-more": {
+    "description": "Sidebar, Profiles layout: shows the rest of a project's sessions. {count} is how many."
   },
   "session-row-pinned": "Pinned",
   "@session-row-pinned": {
@@ -18426,6 +18578,22 @@
   "panel-hide-archived": "Hide archived",
   "@panel-hide-archived": {
     "description": "Sidebar and Workspace panel: the row under a list that hides its archived items again."
+  },
+  "panel-archived-remove-all": "Remove all…",
+  "@panel-archived-remove-all": {
+    "description": "Sidebar, beside Hide archived: asks before it removes every archived session listed there."
+  },
+  "panel-archived-remove-picked": "Remove {count} selected…",
+  "@panel-archived-remove-picked": {
+    "description": "Sidebar, beside Hide archived, in place of Remove all while archived sessions are picked: asks before it removes those. {count} is how many."
+  },
+  "session-row-remove": "Remove…",
+  "@session-row-remove": {
+    "description": "Sidebar › archived session row: tooltip on the button that asks before it removes the session."
+  },
+  "session-pick-remove": "Remove archived…",
+  "@session-pick-remove": {
+    "description": "Sessions list › picked sessions bar and menu: asks before it removes the archived ones among them."
   },
   "panel-archived": "{count} archived",
   "@panel-archived": {

@@ -417,7 +417,12 @@ pub enum Piece {
         /// Only the open project, the others a click away in a dropdown.
         #[serde(default)]
         only_open: bool,
+        /// Grouped in profiles (`crate::profiles`), one shown at a time.
+        #[serde(default)]
+        profiles: bool,
     },
+    /// A row of icons that picks the profile shown.
+    ProfileBar,
     /// What is live in every project: sessions that wait on the user or
     /// failed, then those that run.
     Active,
@@ -454,6 +459,17 @@ impl Piece {
             envs: true,
             changes: true,
             only_open: false,
+            profiles: false,
+        }
+    }
+
+    /// Projects grouped in profiles.
+    pub fn profiles() -> Self {
+        Piece::Projects {
+            envs: true,
+            changes: true,
+            only_open: false,
+            profiles: true,
         }
     }
 
@@ -501,6 +517,7 @@ impl Piece {
             Piece::WorkChats => t!("sidebar-piece-work-chats"),
             Piece::View { view } => view.label(),
             Piece::Projects { .. } => t!("sidebar-piece-projects"),
+            Piece::ProfileBar => t!("sidebar-piece-profile-bar"),
             Piece::Active => t!("sidebar-piece-active"),
             Piece::User => t!("sidebar-piece-user"),
             Piece::Usage { line: false } => t!("sidebar-piece-usage-card"),
@@ -522,6 +539,7 @@ impl Piece {
             Piece::WorkChats => "chatting01",
             Piece::View { view } => view.icon(),
             Piece::Projects { .. } => "folder01",
+            Piece::ProfileBar => "folder-tree",
             Piece::Active => "clock01",
             Piece::User => "user",
             Piece::Usage { .. } => "dashboard-square01",
@@ -564,6 +582,8 @@ pub enum Mode {
     /// A thin column of tiles at the window's edge, beside the other
     /// segments. Ctrl+B hides the others and leaves it.
     Strip,
+    /// One row of tiles in the panel; plan usage and the account at its end.
+    Row,
 }
 
 /// A segment. Layouts saved before had more options here (a row of icons,
@@ -598,6 +618,14 @@ impl Section {
             collapsed: false,
             peek: true,
             items: pieces.into_iter().map(Item::new).collect(),
+        }
+    }
+
+    /// One row of tiles.
+    pub fn row(title: &str, pieces: Vec<Piece>) -> Self {
+        Section {
+            mode: Mode::Row,
+            ..Section::new(title, pieces)
         }
     }
 
@@ -678,6 +706,7 @@ fn preset_title(saved: &str) -> Option<Text> {
         "Strip" => Text::Key("sidebar-segment-strip"),
         "Sessions" => Text::Key("sidebar-segment-sessions"),
         "New" => Text::Key("sidebar-segment-new"),
+        "Profiles" => Text::Key("sidebar-segment-profiles"),
         _ => return None,
     })
 }
@@ -695,16 +724,25 @@ pub enum Preset {
     Switcher,
     /// Views as tiles in a thin strip, the sessions in a panel beside it.
     ViewStrip,
+    /// Projects in groups, one shown at a time or all as an index; the
+    /// groups and the views as rows of icons at the bottom.
+    Profiles,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 3] = [Preset::NeedsYou, Preset::Switcher, Preset::ViewStrip];
+    pub const ALL: [Preset; 4] = [
+        Preset::NeedsYou,
+        Preset::Switcher,
+        Preset::ViewStrip,
+        Preset::Profiles,
+    ];
 
     pub fn label(self) -> SharedString {
         match self {
             Preset::NeedsYou => t!("sidebar-preset-needs-you"),
             Preset::Switcher => t!("sidebar-preset-switcher"),
             Preset::ViewStrip => t!("sidebar-preset-view-strip"),
+            Preset::Profiles => t!("sidebar-preset-profiles"),
         }
     }
 
@@ -713,6 +751,7 @@ impl Preset {
             Preset::NeedsYou => t!("sidebar-preset-needs-you-blurb"),
             Preset::Switcher => t!("sidebar-preset-switcher-blurb"),
             Preset::ViewStrip => t!("sidebar-preset-view-strip-blurb"),
+            Preset::Profiles => t!("sidebar-preset-profiles-blurb"),
         }
     }
 
@@ -783,6 +822,7 @@ impl Preset {
                         envs: true,
                         changes: true,
                         only_open: true,
+                        profiles: false,
                     }],
                 ),
                 // The most used views by name; the rest wait in More views.
@@ -835,6 +875,21 @@ impl Preset {
                 active(),
                 Section::new("Sessions", vec![Piece::WorkChats, Piece::projects()]),
                 Section::new("New", vec![Piece::NewSession]),
+            ],
+            // Search and Inbox are in the bar at the top (`render_rail_card`),
+            // and Needs you is under the profile's name.
+            Preset::Profiles => vec![
+                Section::new("Projects", vec![Piece::profiles()]),
+                Section::new("Profiles", vec![Piece::ProfileBar]),
+                Section::row(
+                    "Views",
+                    [
+                        vec![Piece::Settings],
+                        views(&[View::Runs, View::Branches]),
+                        vec![Piece::MoreViews, Piece::usage_line(), Piece::User],
+                    ]
+                    .concat(),
+                ),
             ],
         };
         Sidebar {
@@ -1077,6 +1132,7 @@ fn icon_grid_switcher() -> Vec<Section> {
                 envs: true,
                 changes: true,
                 only_open: true,
+                profiles: false,
             }],
         ),
         account(vec![Piece::usage(), Piece::User]),
@@ -1281,6 +1337,13 @@ impl Sidebar {
                 .position(|i| i.piece.same(piece))
                 .map(|i| (s, i))
         })
+    }
+
+    /// Whether the projects are grouped in profiles.
+    pub fn profiles(&self) -> bool {
+        self.find(&Piece::projects())
+            .and_then(|at| self.get(at))
+            .is_some_and(|i| matches!(i.piece, Piece::Projects { profiles: true, .. }))
     }
 
     pub fn has(&self, piece: &Piece) -> bool {
@@ -2103,7 +2166,8 @@ mod tests {
 
     #[test]
     fn every_preset_saved_before_chats_is_still_that_preset() {
-        for preset in Preset::ALL {
+        // Profiles came after them, and lists Chats in All projects.
+        for preset in Preset::ALL.into_iter().filter(|p| *p != Preset::Profiles) {
             let mut old = preset.layout();
             let at = old.find(&Piece::WorkChats).unwrap();
             old.remove(at);

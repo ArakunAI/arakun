@@ -17,7 +17,7 @@ use super::*;
 /// drop projects while it is in the air, and an index would then name another.
 #[derive(Clone)]
 pub(super) struct DraggedProject {
-    path: PathBuf,
+    pub(super) path: PathBuf,
     /// Where it was when lifted, only to draw the drop line on the side it
     /// moves to.
     from: usize,
@@ -78,17 +78,50 @@ impl Shell {
         if self.arranging() {
             return row;
         }
+        let onto = project.path.clone();
+        let place = self.project_place(pi).0;
+        self.project_lift(row, pi, cx)
+            // It takes the place of the row it is dropped on, so the line is on
+            // the side it comes from: below when it moves down.
+            .drag_over::<DraggedProject>(move |s, d, _, _| {
+                let s = s.border_color(theme::active());
+                match d.from.cmp(&place) {
+                    std::cmp::Ordering::Less => s.border_b_2(),
+                    std::cmp::Ordering::Greater => s.border_t_2(),
+                    std::cmp::Ordering::Equal => s,
+                }
+            })
+            .on_drop(cx.listener(move |this, d: &DraggedProject, _, cx| {
+                cx.stop_propagation();
+                this.lifted_project = None;
+                this.place_project(&d.path, &onto, cx);
+                cx.notify();
+            }))
+    }
+
+    /// Lets project `pi` be lifted from `row`.
+    pub(super) fn project_lift(
+        &self,
+        row: Stateful<Div>,
+        pi: usize,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let Some(project) = self.projects.get(pi) else {
+            return row;
+        };
+        if self.arranging() {
+            return row;
+        }
         let lifted = self.lifted_project(cx) == Some(project.path.as_path());
         let dragged = DraggedProject {
             path: project.path.clone(),
-            from: pi,
+            from: self.project_place(pi).0,
             name: project.name.clone(),
             icon: project.icon,
             image: project.icon_file().map(Path::to_path_buf),
             logo: project.logo,
         };
         let shell = cx.entity().downgrade();
-        let onto = project.path.clone();
         row.on_drag(dragged, move |d, _, _, cx| {
             let _ = shell.update(cx, |this, cx| {
                 this.lifted_project = Some(d.path.clone());
@@ -97,24 +130,6 @@ impl Shell {
             });
             cx.new(|_| d.clone())
         })
-        // It takes the place of the row it is dropped on, so the line is on
-        // the side it comes from: below when it moves down.
-        .drag_over::<DraggedProject>(move |s, d, _, _| {
-            let s = s.border_color(theme::active());
-            match d.from.cmp(&pi) {
-                std::cmp::Ordering::Less => s.border_b_2(),
-                std::cmp::Ordering::Greater => s.border_t_2(),
-                std::cmp::Ordering::Equal => s,
-            }
-        })
-        .on_drop(cx.listener(move |this, d: &DraggedProject, _, cx| {
-            cx.stop_propagation();
-            this.lifted_project = None;
-            if let Some(to) = this.projects.iter().position(|p| p.path == onto) {
-                this.move_project(&d.path, to, cx);
-            }
-            cx.notify();
-        }))
         .when(lifted, |d| d.opacity(0.5))
     }
 
@@ -131,6 +146,10 @@ impl Shell {
         let Some(path) = self.projects.get(pi).map(|p| p.path.clone()) else {
             return;
         };
+        if self.nudge_in_profile(pi, by) {
+            cx.notify();
+            return;
+        }
         if let Some(to) = pi
             .checked_add_signed(by)
             .filter(|&to| to < self.projects.len())

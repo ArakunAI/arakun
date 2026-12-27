@@ -105,6 +105,7 @@ mod posthog;
 mod posthog_view;
 mod pr_writer;
 mod profile_dialog;
+mod profiles;
 mod prompts;
 mod repeats;
 mod running;

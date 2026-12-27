@@ -59,6 +59,16 @@ pub enum Quiet {
     Hidden,
 }
 
+impl Quiet {
+    /// The same in a profile, whose projects the person picked: none hides.
+    pub fn in_profile(self) -> Self {
+        match self {
+            Self::Hidden => Self::Folded,
+            other => other,
+        }
+    }
+}
+
 /// The order of the sessions in the sidebar tree, within each project or,
 /// without project headings, across all of them. The state file keeps the
 /// names these orders had first: a build that meets a name it doesn't know

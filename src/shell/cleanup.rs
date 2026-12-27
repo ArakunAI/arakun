@@ -161,31 +161,10 @@ impl Shell {
         if old.is_empty() {
             return;
         }
-        let mut removed = Vec::new();
-        let mut pids = Vec::new();
-        for (path, id) in &old {
-            pids.push(self.phone_id(path, id).to_string());
-            if let Some(env) = self.find_env_mut(path)
-                && let Some(i) = env.session_index(id)
-            {
-                removed.push(env.sessions.remove(i));
-            }
-        }
-        if removed.is_empty() {
+        let n = self.remove_sessions_at(&old, window, cx);
+        if n == 0 {
             return;
         }
-        self.forget_phone_sessions(&pids);
-        // A session still listed may continue one that goes: its files stay.
-        let kept: std::collections::HashSet<String> = self
-            .projects
-            .iter()
-            .flat_map(|p| &p.environments)
-            .flat_map(|e| &e.sessions)
-            .flat_map(super::sessions::session_file_ids)
-            .collect();
-        let n = removed.len();
-        self.forget_sessions_keeping(removed, &kept, window, cx);
-        self.save(cx);
         let title = t!("cleanup-removed-sessions", count = n);
         let body = t!(
             "cleanup-removed-sessions-body",
@@ -199,6 +178,45 @@ impl Shell {
             cx,
         );
         cx.notify();
+    }
+
+    /// Takes these sessions (environment, id) off their lists, closing their
+    /// tabs, and deletes their files. Returns how many went.
+    pub(super) fn remove_sessions_at(
+        &mut self,
+        sessions: &[(PathBuf, String)],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> usize {
+        let mut removed = Vec::new();
+        let mut pids = Vec::new();
+        for (path, id) in sessions {
+            while let Some(i) = self.strip.session_tab(id) {
+                self.discard_tab(i, window, cx);
+            }
+            pids.push(self.phone_id(path, id).to_string());
+            if let Some(env) = self.find_env_mut(path)
+                && let Some(i) = env.session_index(id)
+            {
+                removed.push(env.sessions.remove(i));
+            }
+        }
+        if removed.is_empty() {
+            return 0;
+        }
+        self.forget_phone_sessions(&pids);
+        // A session still listed may continue one that goes: its files stay.
+        let kept: std::collections::HashSet<String> = self
+            .projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .flat_map(|e| &e.sessions)
+            .flat_map(super::sessions::session_file_ids)
+            .collect();
+        let n = removed.len();
+        self.forget_sessions_keeping(removed, &kept, window, cx);
+        self.save(cx);
+        n
     }
 
     /// (environment, session) of each archived session of this computer past

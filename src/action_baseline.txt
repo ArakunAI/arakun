@@ -111,7 +111,7 @@ src/shell/rail_blocks.rs 21
 src/shell/rail_pick.rs 7
 src/shell/running.rs 4
 src/shell/session_actions.rs 17
-src/shell/session_tree.rs 15
+src/shell/session_tree.rs 14
 src/shell/session_tree/folded.rs 4
 src/shell/sidebar_builder.rs 5
 src/shell/subagents.rs 5
