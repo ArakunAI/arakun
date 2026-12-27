@@ -14,6 +14,7 @@ pub mod limits;
 mod memory;
 mod moved;
 mod run;
+mod runner;
 mod runs;
 pub mod sentence;
 mod step;
@@ -30,6 +31,7 @@ pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionF
 pub use memory::{KEYS_KEPT, Memory};
 pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};
+pub use runner::{Active, Job, Journal, Runner, Started, StepEnd};
 pub use runs::Runs;
 pub use step::Step;
 pub use store::{Entry, Store};

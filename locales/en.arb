@@ -19709,6 +19709,18 @@
   "@automations-turned-off": {
     "description": "Automations: the notice when an automation started too often and Arakun switched it off. $name is the automation's name."
   },
+  "automations-exit-code": "exit code {code}",
+  "@automations-exit-code": {
+    "description": "Automations › History: why a command step failed, after `Step 2:`. $code is the command's exit code."
+  },
+  "automations-failed-step": "Step {number}: {why}",
+  "@automations-failed-step": {
+    "description": "Automations › History: why a run failed. $number is the step it stopped at and $why the reason."
+  },
+  "automations-run-not-saved": "Its history couldn't be saved: {why}",
+  "@automations-run-not-saved": {
+    "description": "Automations › History: why a run stopped: Arakun can't write what the run does, so it starts no more steps. $why is the system's error."
+  },
   "automations-invalid-name": "Give it a name",
   "@automations-invalid-name": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet."
