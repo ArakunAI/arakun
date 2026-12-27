@@ -11,6 +11,7 @@
 
 use super::*;
 use crate::cloud::{self, CloudAct};
+use crate::keychain_store::Environment;
 use crate::servers_view::{
     CLOUD_WORK, CloudCall, CloudDo, CloudFailed, CloudMore, CloudRow, CloudState, ServersState,
     Setup, SignInAgent,
@@ -565,6 +566,19 @@ impl Shell {
             // What was shown stays, under the reason it could not be asked.
             Err(e) => cloud.row.error = Some(e.to_string()),
         }
+        // A secret of the keychain can be for some of them.
+        let environments = match &cloud.row.state {
+            CloudState::Ready { machines, .. } => machines
+                .iter()
+                .map(|m| Environment {
+                    label: m.label.clone(),
+                    name: m.name.clone().into(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        self.keychain
+            .update(cx, |k, cx| k.set_environments(environments, cx));
         let woke = settle(&mut cloud.row, &mut cloud.pending, Instant::now());
         let again = starting(&cloud.row.state) || !cloud.pending.is_empty();
         // Drawn first: that is where the setups learn where they stand.

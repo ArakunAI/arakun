@@ -531,6 +531,20 @@ sees the project's skills.
   an environment variable (such as `STRIPE_KEY`) that the project's agents start
   with, sandboxed or not, so tools that read it work without the value passing
   through the chat. The agent's commands can read it, as they can a file.
+  **Move to keychain** makes one work in your other projects and devices too.
+- **Keychain.** Settings › Keychain keeps secrets for your Arakun account, for all your
+  computers and [cloud environments](privacy.md#keychain). It is encrypted on your
+  computer before it leaves, and only a device you approved can open it. Each secret
+  has a name, the hosts it works at, the variable agents find it in, and where it works:
+  your computers, every cloud environment, or the ones you pick. A key Arakun knows by
+  how it starts, such as Anthropic's or Stripe's, fills in the rest. No screen shows a
+  value again.
+  A new device asks to join. Both devices then show the same six numbers, and it is let
+  in once you say on both that they match. **Remove** on a device makes a new key and a
+  new recovery code. The recovery code is shown once and opens the keychain if you lose
+  every device; Arakun cannot reset it. Without a connection you can see the last copy
+  but not change it. The keychain takes no Claude plan sign-in, because Anthropic does
+  not let other apps store one.
 - **Secrets from a password manager.** On the card, choose **Password manager**
   instead of **Value** and enter a 1Password reference such as
   `op://vault/item/field` (**Copy Secret Reference** on the field in 1Password).

@@ -313,7 +313,7 @@ const RESERVED: &[&str] = &[
     "NO_PROXY",
 ];
 
-fn check_variable(name: &str) -> Result<(), Refused> {
+pub(super) fn check_variable(name: &str) -> Result<(), Refused> {
     let mut chars = name.chars();
     let shaped = chars.next().is_some_and(|c| c.is_ascii_uppercase())
         && chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
@@ -348,14 +348,13 @@ fn check_value(value: &Secret) -> Result<Secret, Refused> {
     if !v.bytes().all(|b| (0x20..0x7f).contains(&b)) {
         return Err(Refused::ValueNotOneLine);
     }
-    // Anthropic does not let others keep a plan's sign-in.
-    if v.starts_with("sk-ant-oat") {
+    if super::plan_sign_in(v) {
         return Err(Refused::PlanSignIn);
     }
     Ok(Secret::new(v))
 }
 
-fn check_hosts(given: &[String]) -> Result<Vec<String>, Refused> {
+pub(super) fn check_hosts(given: &[String]) -> Result<Vec<String>, Refused> {
     let mut hosts: Vec<String> = Vec::new();
     for h in given {
         let host = h.trim().trim_end_matches('.').to_ascii_lowercase();

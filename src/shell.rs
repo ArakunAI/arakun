@@ -583,6 +583,7 @@ pub struct Shell {
     _account: Subscription,
     /// The Teams sign-in, and whether the server lets this account in.
     teams: Entity<crate::arakun_teams::Teams>,
+    keychain: Entity<crate::keychain_store::KeychainStore>,
     teams_view: Entity<crate::arakun_teams::view::TeamsView>,
     _teams: [Subscription; 3],
     /// Who commits here, read again each time the window comes back, so a
@@ -1012,6 +1013,7 @@ impl Shell {
             this.phone_usage_changed(cx);
         });
         let teams = cx.new(crate::arakun_teams::Teams::new);
+        let keychain = cx.new(|cx| crate::keychain_store::KeychainStore::new(teams.clone(), cx));
         let teams_view = cx.new(|cx| crate::arakun_teams::view::TeamsView::new(teams.clone(), cx));
         let teams_hub = teams_view.read(cx).hub();
         let teams_subs = [
@@ -1225,6 +1227,7 @@ impl Shell {
             account,
             _account: account_sub,
             teams,
+            keychain,
             teams_view,
             _teams: teams_subs,
             git_identity: Default::default(),
@@ -3472,6 +3475,9 @@ impl Shell {
             d.github = Some(github);
             d.set_connections(page, cx);
         });
+        let keychain = self.keychain.clone();
+        dialog.update(cx, |d, cx| d.set_keychain(keychain, window, cx));
+        self.servers_name_cloud(window, cx);
         self.push_linear_host(cx);
         let sub = cx.subscribe_in(
             &dialog,

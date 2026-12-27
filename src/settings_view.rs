@@ -2,6 +2,8 @@
 //! Arakun's own and the agents', and the chosen section on the right as
 //! captioned cards of rows.
 
+mod keychain;
+
 use crate::ui::Type;
 use crate::ui::Typography as _;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -367,6 +369,8 @@ pub struct SettingsDialog {
     confirm_mark_all: bool,
     /// Settings › Connections, which the shell gives with `set_connections`.
     connections: Option<Entity<crate::connections_view::Page>>,
+    keychain: Option<Entity<keychain::KeychainPage>>,
+    keychain_store: Option<Entity<crate::keychain_store::KeychainStore>>,
     _subs: Vec<Subscription>,
 }
 
@@ -610,6 +614,8 @@ impl SettingsDialog {
             github: None,
             confirm_mark_all: false,
             connections: None,
+            keychain: None,
+            keychain_store: None,
             confirm_nightly: false,
             pane_scroll: gpui::ScrollHandle::new(),
             _subs: vec![
@@ -956,6 +962,10 @@ impl SettingsDialog {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut rows: Vec<AnyElement> = Vec::new();
+        let can_move = self
+            .keychain_store
+            .as_ref()
+            .is_some_and(|k| k.read(cx).editable().is_some());
         if project.secrets.is_empty() {
             rows.push(
                 row(
@@ -1004,12 +1014,13 @@ impl SettingsDialog {
                 None => {
                     let (rename, replace, remove, env) =
                         (s.id.clone(), s.id.clone(), s.id.clone(), s.id.clone());
-                    let (reference, check) = (s.id.clone(), s.id.clone());
+                    let (reference, check, moved) = (s.id.clone(), s.id.clone(), s.id.clone());
                     div()
                         .flex()
-                        .flex_none()
+                        .flex_wrap()
                         .items_center()
-                        .gap(crate::ui::sp(6.))
+                        // The plain ones bring their own space.
+                        .gap_y(crate::ui::sp(6.))
                         .child(
                             ui::button(
                                 ("set-secret-rename", i),
@@ -1068,6 +1079,20 @@ impl SettingsDialog {
                                 },
                             )),
                         )
+                        .when(can_move && s.reference.is_none(), |d| {
+                            d.child(
+                                ui::button(
+                                    ("set-secret-move", i),
+                                    t!("settings-secrets-move"),
+                                    ButtonKind::Ghost,
+                                    true,
+                                )
+                                // action: none, it acts on one row of this page.
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| this.move_secret(&moved, window, cx),
+                                )),
+                            )
+                        })
                         .child(
                             ui::button(
                                 ("set-secret-replace", i),
@@ -1079,6 +1104,7 @@ impl SettingsDialog {
                                 ButtonKind::Outline,
                                 true,
                             )
+                            .ml(crate::ui::sp(6.))
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     this.edit_secret(
@@ -1096,6 +1122,7 @@ impl SettingsDialog {
                                 ButtonKind::Danger,
                                 true,
                             )
+                            .ml(crate::ui::sp(6.))
                             .on_click(
                                 cx.listener(move |this, _, _, cx| this.remove_secret(&remove, cx)),
                             ),
@@ -1115,7 +1142,10 @@ impl SettingsDialog {
                 (Some(var), _) => t!("settings-secrets-env-note", kept = &*kept, var = var),
                 (None, _) => kept,
             };
-            rows.push(row(s.name.clone(), hint, control.into_any_element()).into_any_element());
+            // Its buttons are too many to share a line with the text.
+            rows.push(
+                stacked_row(s.name.clone(), hint, control.into_any_element()).into_any_element(),
+            );
         }
         if project.secrets.iter().any(|s| s.reference.is_some()) {
             rows.push(
@@ -1323,6 +1353,48 @@ impl SettingsDialog {
         ));
         self.connections = Some(page);
         self.query_connections(cx);
+    }
+
+    /// Gives Settings › Keychain its page.
+    pub fn set_keychain(
+        &mut self,
+        store: Entity<crate::keychain_store::KeychainStore>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let scroll = self.pane_scroll.clone();
+        let page = cx.new(|cx| keychain::KeychainPage::new(store.clone(), scroll, window, cx));
+        self._subs.push(cx.subscribe(
+            &page,
+            |this, _, ev: &keychain::KeychainEvent, cx| match ev {
+                keychain::KeychainEvent::SignIn => cx.emit(SettingsEvent::OpenProfile),
+                keychain::KeychainEvent::Close => cx.emit(SettingsEvent::Dismissed),
+                keychain::KeychainEvent::Moved { project, id } => {
+                    if this.project.as_ref().is_some_and(|p| p.path == *project) {
+                        this.remove_secret(id, cx);
+                    }
+                }
+            },
+        ));
+        // Move to keychain shows once there is one to move to.
+        self._subs.push(cx.observe(&store, |_, _, cx| cx.notify()));
+        store.update(cx, |s, cx| s.refresh(cx));
+        self.keychain_store = Some(store);
+        self.keychain = Some(page);
+        cx.notify();
+    }
+
+    /// Takes a project's saved secret to the keychain's form.
+    fn move_secret(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(project), Some(page)) = (&self.project, self.keychain.clone()) else {
+            return;
+        };
+        let Some(saved) = project.secrets.iter().find(|s| s.id == id).cloned() else {
+            return;
+        };
+        let path = project.path.clone();
+        self.show(Section::Keychain, cx);
+        page.update(cx, |p, cx| p.move_here(path, saved, window, cx));
     }
 
     /// Passes the search on to the Connections page, which keeps the rows
@@ -1809,6 +1881,12 @@ impl SettingsDialog {
                     .text_color(theme::text_subtle())
                     .child(s.description()),
             );
+        // A page inside the keychain has its own title.
+        let own_title = s == Section::Keychain
+            && self
+                .keychain
+                .as_ref()
+                .is_some_and(|k| k.read(cx).has_title());
         let q = self.query(cx);
         let new_sessions = s
             .agent()
@@ -2298,6 +2376,10 @@ impl SettingsDialog {
                 Some(page) => gpui::AnyView::from(page.clone()).into_any_element(),
                 None => div().into_any_element(),
             },
+            Section::Keychain => match &self.keychain {
+                Some(page) => gpui::AnyView::from(page.clone()).into_any_element(),
+                None => div().into_any_element(),
+            },
             Section::GitHub => self.render_github(cx),
             Section::Linear => match &self.linear {
                 // The view scrolls on its own; the pane gives it room.
@@ -2364,7 +2446,7 @@ impl SettingsDialog {
                     .flex()
                     .flex_col()
                     .gap(crate::ui::sp(24.))
-                    .child(head)
+                    .children((!own_title).then_some(head))
                     .child(body)
                     .children(new_sessions),
                 "settings",
@@ -4115,6 +4197,11 @@ pub(crate) fn row(
     hint: impl Into<SharedString>,
     control: AnyElement,
 ) -> gpui::Div {
+    row_frame().child(label_block(title, hint)).child(control)
+}
+
+/// `row` before its text and control are in it.
+fn row_frame() -> gpui::Div {
     div()
         .flex()
         .items_center()
@@ -4122,8 +4209,6 @@ pub(crate) fn row(
         .px(crate::ui::sp(14.))
         .py(crate::ui::sp(12.))
         .hover(|s| s.bg(theme::fill_raised()))
-        .child(label_block(title, hint))
-        .child(control)
 }
 
 /// One setting that turns on and off: `row` with a switch, clickable as a
@@ -4211,6 +4296,10 @@ impl Render for SettingsDialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let q = self.query(cx);
         let shown = self.shown(cx);
+        if let Some(page) = &self.keychain {
+            let on = self.section == Section::Keychain && !shown.is_empty();
+            page.update(cx, |p, cx| p.show(on, cx));
+        }
 
         // Filled and borderless, like the rail's search, so it reads as part
         // of the list it filters.

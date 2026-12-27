@@ -280,6 +280,25 @@ remote you push to, where everyone who can read the repository can read them, an
 `arakun vcs share off` stops it (notes already sent stay on the remote). `git update-ref -d refs/notes/ai` deletes them
 all; `"checkpoints": false` stops new ones.
 
+## Keychain
+
+Settings › Keychain keeps secrets for your account. Your device encrypts them before
+they leave it, with a key that only your approved devices and your recovery code can
+open. Arakun's cloud keeps the result and cannot read it: not the values, and not the
+names, hosts or variables of the secrets.
+
+What Arakun's cloud can read is each device's name, its public keys, when it asked to
+join and whether it is approved, and when the keychain last changed. All of it is kept
+until you delete the keychain or your account. Your device keeps its own keys in the
+keyring, and the last encrypted copy in a file.
+
+A cloud environment is different, because its requests are sent while your devices are
+off. When you unlock one, your device gives it the secrets you chose for it. Arakun's
+cloud can read those until you take them back or remove the environment. It keeps the
+values encrypted under a key of its own, and their names, variables and hosts as they
+are. It puts a value in a request on its way to one of the secret's hosts. The agents
+and the disk have only a stand-in.
+
 ## Cloud environments
 
 <!--

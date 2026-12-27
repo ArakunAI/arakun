@@ -124,6 +124,11 @@ impl Public {
     }
 }
 
+/// The id of the device with these public keys.
+pub(super) fn id_for(sig_pub: &str, enc_pub: &str) -> Result<String, Unopened> {
+    Ok(id_of(&unb64(sig_pub)?, &unb64(enc_pub)?))
+}
+
 fn id_of(sig: &[u8], enc: &[u8]) -> String {
     let digest = sha2::Sha256::new()
         .chain_update(sig)

@@ -2082,7 +2082,7 @@ const MONTHS: [&str; 12] = [
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /// "Oct 25".
-fn short_date(t: u64) -> String {
+pub(crate) fn short_date(t: u64) -> String {
     crate::platform::local_time(t)
         .map(|l| format!("{} {}", MONTHS[l.month.clamp(0, 11) as usize], l.day))
         .unwrap_or_default()
