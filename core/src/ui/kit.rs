@@ -2258,13 +2258,116 @@ fn slider_with(
     pin: Option<gpui::ScrollHandle>,
     on_change: impl Fn(f32, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
-    const H: f32 = 20.;
     const KNOB: f32 = 18.;
+    slider_base(id, KNOB / 2., pin, on_change)
+        .child(
+            div()
+                .absolute()
+                .left(px(KNOB / 2. - 4.))
+                .right(px(KNOB / 2. - 4.))
+                .top(px((SLIDER_H - SLIDER_TRACK_H) / 2.))
+                .h(px(SLIDER_TRACK_H))
+                .rounded_full()
+                .overflow_hidden()
+                .flex()
+                // A dark gradient on a dark panel needs an edge to read as a track.
+                .border_1()
+                .border_color(theme::border())
+                .child(track),
+        )
+        .child(
+            div()
+                .absolute()
+                .top(px((SLIDER_H - KNOB) / 2.))
+                // At 0 the knob's left edge meets the track's start, at 1 its
+                // right edge meets the end.
+                .left(relative(value.clamp(0., 1.)))
+                .ml(px(-KNOB * value.clamp(0., 1.)))
+                .size(px(KNOB))
+                .rounded_full()
+                .border_2()
+                .border_color(theme::text())
+                .bg(knob)
+                .shadow_sm(),
+        )
+}
+
+/// How opaque the first segment of a [`step_slider`] is when it is filled:
+/// light, and still apart from an empty one.
+const STEP_FAINTEST: f32 = 0.3;
+
+/// How opaque segment `i` of `steps` is when it is filled: each one more than
+/// the one before it, up to the full color.
+fn step_opacity(i: usize, steps: usize) -> f32 {
+    let last = steps.saturating_sub(1);
+    if last == 0 {
+        return 1.;
+    }
+    STEP_FAINTEST + (1. - STEP_FAINTEST) * i.min(last) as f32 / last as f32
+}
+
+/// The segment of `steps` under `v`, a place on the track from 0 to 1.
+fn step_at(v: f32, steps: usize) -> usize {
+    ((v * steps as f32) as usize).min(steps.saturating_sub(1))
+}
+
+/// A slider with a segment per step, for a few levels that run from less to
+/// more. The first `filled` segments are filled with `color`, each more
+/// opaque than the one before it; a part of one is filled in part, so a
+/// [`motion::Glide`] can move the fill between steps. `on_pick` gets the
+/// segment under the pointer, on a click and while it drags.
+///
+/// It has no knob: that would sit on the picked segment and hide its fill.
+pub fn step_slider(
+    id: impl Into<ElementId>,
+    steps: usize,
+    filled: f32,
+    color: Hsla,
+    on_pick: impl Fn(usize, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    slider_base(id, 0., None, move |v, window, cx| {
+        on_pick(step_at(v, steps), window, cx)
+    })
+    .flex()
+    .items_center()
+    .gap(super::sp(2.))
+    .children((0..steps).map(move |i| {
+        let part = (filled - i as f32).clamp(0., 1.);
+        div()
+            .flex_1()
+            .h(px(SLIDER_TRACK_H))
+            .rounded_full()
+            .bg(theme::fill_selected())
+            .when(part > 0., |d| {
+                d.child(
+                    div()
+                        .h_full()
+                        .w(relative(part))
+                        .rounded_full()
+                        .bg(color.opacity(step_opacity(i, steps))),
+                )
+            })
+    }))
+}
+
+/// How high a slider is to the pointer, and how high its track is drawn.
+const SLIDER_H: f32 = 20.;
+const SLIDER_TRACK_H: f32 = 8.;
+
+/// What every slider does with the pointer, without how it looks. The value
+/// runs from 0 to 1 between `inset` from each end: half a knob, for a slider
+/// that has one.
+fn slider_base(
+    id: impl Into<ElementId>,
+    inset: f32,
+    pin: Option<gpui::ScrollHandle>,
+    on_change: impl Fn(f32, &mut gpui::Window, &mut gpui::App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
     let bounds = std::rc::Rc::new(std::cell::Cell::new(gpui::Bounds::<gpui::Pixels>::default()));
     let on_change = std::rc::Rc::new(on_change);
-    let at = |b: gpui::Bounds<gpui::Pixels>, x: gpui::Pixels| -> f32 {
-        let w = (b.size.width - px(KNOB)).as_f32().max(1.);
-        ((x - b.origin.x - px(KNOB / 2.)).as_f32() / w).clamp(0., 1.)
+    let at = move |b: gpui::Bounds<gpui::Pixels>, x: gpui::Pixels| -> f32 {
+        let w = (b.size.width - px(2. * inset)).as_f32().max(1.);
+        ((x - b.origin.x - px(inset)).as_f32() / w).clamp(0., 1.)
     };
     let seen = bounds.clone();
     let down_b = bounds;
@@ -2274,7 +2377,7 @@ fn slider_with(
     div()
         .id(id)
         .relative()
-        .h(px(H))
+        .h(px(SLIDER_H))
         .w_full()
         .cursor_pointer()
         .child(
@@ -2310,36 +2413,6 @@ fn slider_with(
             )
             .absolute()
             .size_full(),
-        )
-        .child(
-            div()
-                .absolute()
-                .left(px(KNOB / 2. - 4.))
-                .right(px(KNOB / 2. - 4.))
-                .top(px((H - 8.) / 2.))
-                .h(px(8.))
-                .rounded_full()
-                .overflow_hidden()
-                .flex()
-                // A dark gradient on a dark panel needs an edge to read as a track.
-                .border_1()
-                .border_color(theme::border())
-                .child(track),
-        )
-        .child(
-            div()
-                .absolute()
-                .top(px((H - KNOB) / 2.))
-                // At 0 the knob's left edge meets the track's start, at 1 its
-                // right edge meets the end.
-                .left(relative(value.clamp(0., 1.)))
-                .ml(px(-KNOB * value.clamp(0., 1.)))
-                .size(px(KNOB))
-                .rounded_full()
-                .border_2()
-                .border_color(theme::text())
-                .bg(knob)
-                .shadow_sm(),
         )
         .on_mouse_down(gpui::MouseButton::Left, move |ev, window, cx| {
             cx.stop_propagation();
@@ -2588,6 +2661,27 @@ mod tests {
         assert_eq!(slider_drags(&tint, true), None);
         // Pressing the button off any slider starts no drag.
         assert_eq!(slider_drags(&bg, true), None);
+    }
+
+    #[test]
+    fn each_step_is_more_opaque_than_the_one_before() {
+        for steps in 2..=9 {
+            let all: Vec<f32> = (0..steps).map(|i| step_opacity(i, steps)).collect();
+            assert!(all.windows(2).all(|w| w[0] < w[1]), "{all:?}");
+            assert_eq!((all[0], all[steps - 1]), (STEP_FAINTEST, 1.));
+        }
+        assert_eq!(step_opacity(0, 1), 1.);
+    }
+
+    #[test]
+    fn a_step_slider_picks_the_segment_under_the_pointer() {
+        assert_eq!(step_at(0., 5), 0);
+        assert_eq!(step_at(0.19, 5), 0);
+        assert_eq!(step_at(0.21, 5), 1);
+        assert_eq!(step_at(0.5, 5), 2);
+        // The far end is still the last segment, not one past it.
+        assert_eq!(step_at(1., 5), 4);
+        assert_eq!(step_at(1., 0), 0);
     }
 
     #[test]

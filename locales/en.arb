@@ -15321,6 +15321,10 @@
   "@gallery-specimen-segmented": {
     "description": "Design system tab › Controls: the label above the sample segmented control."
   },
+  "gallery-specimen-step-slider": "Step slider",
+  "@gallery-specimen-step-slider": {
+    "description": "Design system tab › Controls: the label above the sample slider with a segment per step."
+  },
   "gallery-specimen-chips": "Chips",
   "@gallery-specimen-chips": {
     "description": "Design system tab › Controls: the label above the sample filter chips."

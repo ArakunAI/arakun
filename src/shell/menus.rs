@@ -16,13 +16,15 @@ const SETUP_TRACK_W: f32 = SETUP_MENU_W - 28.;
 /// levels fits before it is drawn.
 const SEGMENT_LETTER_W: f32 = 6.5;
 
-/// The fills of the setup menu's segmented rows and of its strip of agents.
+/// The fills of the setup menu's segmented rows, of its strip of agents and
+/// of the reasoning slider.
 #[derive(Default)]
 pub(super) struct SetupGlides {
     focus: ui::SegmentGlide<crate::agent::Focus>,
     mode: ui::SegmentGlide<String>,
     autonomy: ui::SegmentGlide<String>,
     agents: ui::SegmentGlide<AgentKind>,
+    effort: ui::motion::Glide<(AgentKind, String)>,
 }
 
 impl SetupGlides {
@@ -1252,7 +1254,7 @@ impl Shell {
         });
 
         let effort_row = effort.map(|(now, options)| {
-            self.render_effort_row(shown, &now, options, on(&MenuKey::Effort(shown)), cx)
+            self.render_effort_row(shown, now, options, on(&MenuKey::Effort(shown)), window, cx)
         });
 
         // Fast mode and reset share a row: both are small and rarely used.
@@ -1812,19 +1814,38 @@ impl Shell {
         rows
     }
 
-    /// The reasoning level as a slider with a stop per level, in the agent's
-    /// order, and the level's name at its end.
+    /// The reasoning level as a slider with a segment per level, in the
+    /// agent's order, and the level's name at its end. The segments fill up
+    /// to the picked one, each more opaque than the one before it.
     fn render_effort_row(
         &self,
         agent: AgentKind,
-        now: &str,
+        now: String,
         options: Vec<crate::agent::SettingOption>,
         focused: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         use crate::agent::Setting;
         let picked = options.iter().position(|o| o.id == now);
         let label = picked.map(|i| effort_short(&options[i].id, &options[i].name));
+        let filled = picked.map_or(0., |i| i as f32 + 1.);
+        let fill = self.setup_glides.borrow_mut().effort.track(
+            (agent, now),
+            filled,
+            0.,
+            ui::motion::FAST,
+            window,
+        );
+        let name = t!("menu-model-reasoning");
+        let slider = ui::step_slider(
+            "model-effort",
+            options.len(),
+            fill.pos,
+            theme::active(),
+            Self::pick_level(agent, Setting::Effort, &options, picked, cx),
+        );
+        let said = level_said(&name, &options, picked);
         div()
             .flex()
             .items_center()
@@ -1836,17 +1857,12 @@ impl Shell {
             .text_color(theme::text())
             .when(focused, |d| d.bg(theme::fill_hover()))
             .child(icon("ai-idea", 13.).text_color(theme::text_subtle()))
-            .child(div().flex_none().child(t!("menu-model-reasoning")))
-            .child(div().flex_1().child(self.level_slider(
-                "model-effort",
-                agent,
-                Setting::Effort,
-                t!("menu-model-reasoning"),
-                &options,
-                picked,
-                false,
-                cx,
-            )))
+            .child(div().flex_none().child(name))
+            .child(
+                div()
+                    .flex_1()
+                    .child(ui::labelled(slider, gpui::Role::Slider, said)),
+            )
             .child(
                 div()
                     .flex_none()
@@ -1886,37 +1902,46 @@ impl Shell {
             .flex()
             .bg(theme::fill_selected())
             .child(div().h_full().w(gpui::relative(value)).bg(fill));
-        let stops: Vec<(String, bool)> = options
-            .iter()
-            .map(|o| (o.id.clone(), o.disabled.is_none()))
-            .collect();
-        let shell = cx.weak_entity();
-        let said = match picked.and_then(|i| options.get(i)) {
-            Some(o) => format!("{name}: {}", o.name),
-            None => name.to_string(),
-        };
+        let pick = Self::pick_level(agent, s, options, picked, cx);
+        let said = level_said(&name, options, picked);
         let slider = ui::slider(
             id,
             value,
             track,
             theme::background(),
-            move |v, window, cx| {
-                let i = (v * last).round() as usize;
-                // A stop that can't be picked, or the one in use: nothing to do.
-                let Some((id, true)) = stops.get(i).cloned() else {
-                    return;
-                };
-                if Some(i) == picked {
-                    return;
-                }
-                shell
-                    .update(cx, |this, cx| {
-                        this.menu_run(MenuKey::Choice(agent, s, id, true), window, cx)
-                    })
-                    .ok();
-            },
+            move |v, window, cx| pick((v * last).round() as usize, window, cx),
         );
         ui::labelled(slider, gpui::Role::Slider, said)
+    }
+
+    /// Picks the level of `agent`'s setting `s` at an index of `options`, for
+    /// a slider over them.
+    fn pick_level(
+        agent: AgentKind,
+        s: crate::agent::Setting,
+        options: &[crate::agent::SettingOption],
+        picked: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(usize, &mut Window, &mut App) + use<> {
+        let stops: Vec<(String, bool)> = options
+            .iter()
+            .map(|o| (o.id.clone(), o.disabled.is_none()))
+            .collect();
+        let shell = cx.weak_entity();
+        move |i, window, cx| {
+            // A stop that can't be picked, or the one in use: nothing to do.
+            let Some((id, true)) = stops.get(i).cloned() else {
+                return;
+            };
+            if Some(i) == picked {
+                return;
+            }
+            shell
+                .update(cx, |this, cx| {
+                    this.menu_run(MenuKey::Choice(agent, s, id, true), window, cx)
+                })
+                .ok();
+        }
     }
 
     /// `agent`'s choices of a setting as radio rows; `offset` is where they
@@ -2598,6 +2623,18 @@ impl Shell {
             }
         }
         panel.into_any_element()
+    }
+}
+
+/// What screen readers call a slider over `options`: its name and the level.
+fn level_said(
+    name: &str,
+    options: &[crate::agent::SettingOption],
+    picked: Option<usize>,
+) -> String {
+    match picked.and_then(|i| options.get(i)) {
+        Some(o) => format!("{name}: {}", o.name),
+        None => name.to_string(),
     }
 }
 

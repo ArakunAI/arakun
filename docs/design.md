@@ -171,8 +171,9 @@ says "Uses Codex", or "Continues with Codex" in a running session. Focus and the
 to the pick, each with a line that says what the pick means, and pointing at a
 segment previews its meaning there. Levels whose names do not fit side by side show
 as a row each. Reasoning and Droid's Autonomy run from less to more, so each is a
-slider with a stop per level: a click or a drag picks the nearest one, and Autonomy
-names its stops under the track. Each row starts with an icon, and each focus has
+slider: a click or a drag picks a level. Reasoning has a segment per level, filled up
+to the pick, each more opaque than the one before it, and no knob. Autonomy has a
+knob and names its stops under the track. Each row starts with an icon, and each focus has
 its own. Swarm is one switch, "Lead a swarm", with a line that says what it does. While another agent's models show, the permissions are dimmed: they
 are the levels of the agent in use. Where the bar is short of room the chip keeps its
 icons, and its tooltip and name say the rest.
