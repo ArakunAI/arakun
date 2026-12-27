@@ -1203,6 +1203,14 @@ Arakun starts, any draft that has not changed for 90 days goes.
   session started from Linear shows its issue's identifier before its title in the
   sidebar and the Inbox.
 
+  *Mentions on a pull request.* You can also mention Arakun on a pull request in
+  Linear. It needs a linked issue: the work starts as if you had mentioned Arakun
+  on that issue, in the project its team is mapped to, with what you asked on the
+  pull request. While that pull request is open, the session works on its branch,
+  also when the issue has other open pull requests. With several linked issues,
+  Arakun takes one the pull request closes. Without a linked issue nothing starts,
+  and the session in Linear asks you to link one.
+
   *Who can start what.* Anyone who can assign issues to Arakun in the workspace
   only starts work on their own computer: the server routes by who delegated the
   issue. One gap: a Linear automation that delegates an issue assigned to you is

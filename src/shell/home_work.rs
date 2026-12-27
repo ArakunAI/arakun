@@ -187,7 +187,7 @@ impl Shell {
                         .background_spawn(crate::guard::task(async move {
                             let mut last = Err(crate::linear::ApiError::SignedOut);
                             for s in &sessions {
-                                last = crate::linear::issues::detail(s, &id, None);
+                                last = crate::linear::issues::detail(s, &id, None, None);
                                 if last.is_ok() {
                                     break;
                                 }

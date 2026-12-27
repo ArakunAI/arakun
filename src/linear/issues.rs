@@ -15,9 +15,16 @@ pub fn assigned(s: &Session) -> Result<Assigned, ApiError> {
 }
 
 /// One issue in full, comments oldest first. `mention` is the comment that
-/// mentioned Arakun, when a mention started the session.
-pub fn detail(s: &Session, id: &str, mention: Option<&str>) -> Result<Detail, ApiError> {
-    shared::detail(|q, v| graphql(s, q, v), id, mention)
+/// mentioned Arakun, when a mention started the session. `agent_session` is
+/// the session Linear started, when it is read for one: the mention may be on
+/// a pull request of the issue.
+pub fn detail(
+    s: &Session,
+    id: &str,
+    mention: Option<&str>,
+    agent_session: Option<&str>,
+) -> Result<Detail, ApiError> {
+    shared::detail(|q, v| graphql(s, q, v), id, mention, agent_session)
 }
 
 /// The keys of the teams the signed-in user can see.

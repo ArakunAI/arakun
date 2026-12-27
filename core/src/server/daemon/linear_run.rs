@@ -208,6 +208,7 @@ impl Daemon {
     fn linear_read(&mut self, mut start: Start, key: String, cx: &mut Context<Self>) {
         let issue = start.issue.clone();
         let mention = start.comment.clone();
+        let agent_session = start.agent_session.clone();
         let repository = start.repository.clone();
         let places = self.linear_places();
         cx.spawn(async move |this, cx| {
@@ -216,7 +217,8 @@ impl Daemon {
                 .background_spawn(crate::guard::task_or(
                     async move {
                         let q = |q: &str, v| crate::linear::call(&key, q, v);
-                        let read = issues::detail(q, &issue, mention.as_deref());
+                        let read =
+                            issues::detail(q, &issue, mention.as_deref(), Some(&agent_session));
                         // The Worker's word is not enough: the repository
                         // must be one of the places here.
                         let picked = repository

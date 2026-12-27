@@ -295,6 +295,47 @@ export async function issuePlace(env: Env, organizationId: string, issueId: stri
   return { teamId, projectId };
 }
 
+/// Where a session's work belongs: its issue's id, team and project.
+export interface IssuePlace {
+  issueId: string;
+  teamId: string;
+  projectId: string | null;
+}
+
+/// The best link first: the issue the pull request closes, then one it only
+/// contributes to. Any other kind comes last.
+const LINK_KINDS = ["closes", "contributes"];
+
+/// The issue linked to the pull request a session was started on.
+/// `unlinked` is a pull request without one; `none` is a session on no pull
+/// request. Linear's published schema has neither `pullRequest` nor
+/// `issueLinks`, so an answer of another shape is refused, never guessed at.
+export async function pullRequestIssue(env: Env, organizationId: string, agentSessionId: string): Promise<IssuePlace | "unlinked" | "none"> {
+  const data = await asApp<{ agentSession?: { pullRequest?: { issueLinks?: unknown } | null } | null }>(
+    env,
+    organizationId,
+    "query($id: String!) { agentSession(id: $id) { pullRequest { issueLinks { type issue { id team { id } project { id } } } } } }",
+    { id: agentSessionId },
+  );
+  const pullRequest = data.agentSession?.pullRequest;
+  if (pullRequest === null) return "none";
+  const links = pullRequest?.issueLinks;
+  if (!Array.isArray(links)) throw new LinearRefused("Linear sent an unusable pull request answer", 502);
+  const rank = (type: unknown) => {
+    const i = LINK_KINDS.indexOf(String(type));
+    return i < 0 ? LINK_KINDS.length : i;
+  };
+  type IssueLink = { type?: unknown; issue?: { id?: unknown; team?: { id?: unknown } | null; project?: { id?: unknown } | null } | null };
+  const best = (links as IssueLink[]).sort((a, b) => rank(a.type) - rank(b.type))[0];
+  if (!best) return "unlinked";
+  const issueId = best.issue?.id;
+  const teamId = best.issue?.team?.id;
+  const projectId = best.issue?.project?.id ?? null;
+  if (typeof issueId !== "string" || !UUID.test(issueId) || typeof teamId !== "string" || (projectId !== null && typeof projectId !== "string"))
+    throw new LinearRefused("Linear sent an unusable pull request answer", 502);
+  return { issueId, teamId, projectId };
+}
+
 /// The type of an issue's workflow state: `triage`, `backlog`, `unstarted`,
 /// `started`, `completed` or `canceled`. A duplicate is `canceled`. Linear's
 /// status notification does not carry it.

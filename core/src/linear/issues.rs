@@ -386,6 +386,7 @@ pub fn detail(
     q: impl Fn(&str, Value) -> Result<Value, ApiError>,
     id: &str,
     mention: Option<&str>,
+    agent_session: Option<&str>,
 ) -> Result<Detail, ApiError> {
     // l10n: a GraphQL query for Linear.
     let linked = "identifier title state { name }";
@@ -417,7 +418,95 @@ pub fn detail(
             d.comments.retain(|c| c.id != m.id);
         }
     }
+    if let Some(agent_session) = agent_session.filter(|_| d.mention.is_none()) {
+        from_pull_request(&q, &mut d, mention, agent_session)?;
+    }
     Ok(d)
+}
+
+/// Arakun was mentioned on a pull request linked to the issue: puts what was
+/// asked there in `d.mention`, and that pull request first in `d.links`, so
+/// it is the one worked on. A session on the issue itself changes nothing.
+///
+/// Fails when the request can't be read: the session would otherwise work on
+/// the issue as if that had been asked.
+fn from_pull_request(
+    q: impl Fn(&str, Value) -> Result<Value, ApiError>,
+    d: &mut Detail,
+    comment: Option<&str>,
+    agent_session: &str,
+) -> Result<(), ApiError> {
+    // `last` gives the oldest activities: the request, not the replies to it.
+    // l10n: a GraphQL query for Linear.
+    let query = "query($id: String!) { agentSession(id: $id) { issue { id } \
+                 comment { id body createdAt user { name app } } \
+                 activities(last: 5) { nodes { id createdAt user { name app } \
+                 content { __typename ... on AgentActivityPromptContent { body } } } } } }";
+    // As before pull requests: a delegation starts without this read.
+    let Ok(data) = q(query, json!({ "id": agent_session })) else {
+        return Ok(());
+    };
+    let session = &data["agentSession"];
+    if !session.is_object() || session["issue"].is_object() {
+        return Ok(());
+    }
+    // Not in Linear's published schema, as the query after it: each may fail.
+    let pull_request_comment = || {
+        // l10n: a GraphQL query for Linear.
+        let query = "query($id: String!) { pullRequestComment(id: $id) \
+                     { id body createdAt user { name app } } }";
+        let data = q(query, json!({ "id": comment? })).ok()?;
+        by_person(&data["pullRequestComment"])
+    };
+    let asked = first_prompt(session)
+        .or_else(pull_request_comment)
+        .or_else(|| by_person(&session["comment"]));
+    d.mention = Some(asked.ok_or_else(|| {
+        ApiError::Failed(
+            // l10n: posted on the Linear issue.
+            "it didn't send what was asked on the pull request. Mention Arakun on the issue instead"
+                .into(),
+        )
+    })?);
+    // l10n: a GraphQL query for Linear.
+    let query = "query($id: String!) { agentSession(id: $id) { pullRequest { url } } }";
+    if let Ok(data) = q(query, json!({ "id": agent_session }))
+        && let Some(url) = data["agentSession"]["pullRequest"]["url"].as_str()
+    {
+        let link = match d.links.iter().position(|l| l.url == url) {
+            Some(i) => d.links.remove(i),
+            None => Link {
+                // l10n: the agent's prompt.
+                title: "Pull request".into(),
+                url: url.into(),
+            },
+        };
+        d.links.insert(0, link);
+    }
+    Ok(())
+}
+
+/// The first message a person wrote in a session, which started it.
+fn first_prompt(session: &Value) -> Option<Comment> {
+    let mut prompts: Vec<Comment> = nodes(&session["activities"])
+        .iter()
+        .filter(|a| a["content"]["__typename"] == "AgentActivityPromptContent")
+        .filter_map(|a| {
+            let mut said = a.clone();
+            said["body"] = a["content"]["body"].clone();
+            by_person(&said)
+        })
+        .collect();
+    prompts.sort_by_key(|p| p.at);
+    prompts.into_iter().next()
+}
+
+/// A comment with text that a person wrote. Linear and its apps write some
+/// of their own, such as the one a session's thread starts with.
+fn by_person(c: &Value) -> Option<Comment> {
+    let person = c["user"].is_object() && c["user"]["app"] != true;
+    let text = c["body"].as_str().is_some_and(|b| !b.trim().is_empty());
+    (person && text).then(|| parse_comment(c))
 }
 
 /// The text of a follow-up from its agent activity, when only the prompt
@@ -646,7 +735,7 @@ mod tests {
     fn the_mention_is_read_and_left_out_of_the_comments() {
         let c = json!({"comment": {"id": "c2", "body": "@Arakun go", "createdAt": "2026-11-25T11:00:00.000Z",
             "user": {"name": "Bo"}, "issue": {"id": "1"}}});
-        let d = detail(answers(Ok(c)), "1", Some("c2")).unwrap();
+        let d = detail(answers(Ok(c)), "1", Some("c2"), None).unwrap();
         assert_eq!(
             d.mention
                 .as_ref()
@@ -668,7 +757,7 @@ mod tests {
             Ok(json!({"comment": null})),
             Err(ApiError::Failed("gone".into())),
         ] {
-            let d = detail(answers(answer), "1", Some("c2")).unwrap();
+            let d = detail(answers(answer), "1", Some("c2"), None).unwrap();
             assert_eq!(d.mention, None);
             assert_eq!(d.comments.len(), 2);
         }
@@ -677,9 +766,110 @@ mod tests {
             answers(Err(ApiError::Failed("not asked".into()))),
             "1",
             None,
+            None,
         )
         .unwrap();
         assert_eq!((d.mention, d.comments.len()), (None, 2));
+    }
+
+    /// A Linear stand-in for a session on a pull request: the issue, no
+    /// comment of the issue, then the session and what the other queries say.
+    fn on_pull_request(
+        session: Value,
+        comment: Option<Value>,
+        url: Option<&str>,
+    ) -> impl Fn(&str, Value) -> Result<Value, ApiError> {
+        let unknown = || Err(ApiError::Failed("Cannot query field".into()));
+        move |query: &str, vars: Value| {
+            if query.contains("issue(id:") {
+                let mut n = node("1", "started", "2026-11-25T10:00:00.000Z");
+                n["attachments"] =
+                    json!({"nodes": [{"title": "Old", "url": "https://github.com/a/b/pull/1"}]});
+                Ok(json!({"issue": n}))
+            } else if query.contains("pullRequestComment(") {
+                comment
+                    .clone()
+                    .map_or_else(unknown, |c| Ok(json!({"pullRequestComment": c})))
+            } else if query.contains("pullRequest {") {
+                assert_eq!(vars["id"], "s1");
+                url.map_or_else(unknown, |u| {
+                    Ok(json!({"agentSession": {"pullRequest": {"url": u}}}))
+                })
+            } else if query.contains("agentSession(") {
+                Ok(json!({"agentSession": session}))
+            } else {
+                Ok(json!({"comment": null}))
+            }
+        }
+    }
+
+    fn said(body: &str, app: bool) -> Value {
+        json!({"id": "x", "body": body, "createdAt": "2026-12-26T21:22:00.000Z",
+            "user": {"name": "Bo", "app": app}})
+    }
+
+    fn prompt(body: &str, at: &str) -> Value {
+        json!({"id": "a", "createdAt": at, "user": {"name": "Bo", "app": false},
+            "content": {"__typename": "AgentActivityPromptContent", "body": body}})
+    }
+
+    #[test]
+    fn a_mention_on_a_pull_request_is_read_and_its_pull_request_comes_first() {
+        let url = "https://github.com/a/b/pull/7";
+        let session = json!({"issue": null, "comment": said("This thread is for Arakun", true),
+            "activities": {"nodes": [
+                {"id": "t", "createdAt": "2026-12-26T21:20:00.000Z", "user": {"name": "Arakun", "app": true},
+                 "content": {"__typename": "AgentActivityThoughtContent"}},
+                prompt("then the docs", "2026-12-26T21:30:00.000Z"),
+                prompt("fix checks", "2026-12-26T21:22:00.000Z")]}});
+        let asked = |d: Detail| d.mention.map(|m| (m.author, m.body));
+        let bo = |body: &str| Some(("Bo".to_string(), body.to_string()));
+
+        // The first prompt is what started it. Linear may drop the rest.
+        let q = on_pull_request(session.clone(), None, Some(url));
+        let d = detail(q, "1", Some("c9"), Some("s1")).unwrap();
+        let links: Vec<_> = d.links.iter().map(|l| l.url.as_str()).collect();
+        assert_eq!(links, [url, "https://github.com/a/b/pull/1"]);
+        assert_eq!(asked(d), bo("fix checks"));
+        let d = detail(on_pull_request(session, None, None), "1", None, Some("s1")).unwrap();
+        assert_eq!((d.links.len(), asked(d)), (1, bo("fix checks")));
+
+        // Else the pull request's comment.
+        let bare = json!({"issue": null, "comment": said("This thread is for Arakun", true)});
+        let linked = Some("https://github.com/a/b/pull/1");
+        let q = on_pull_request(bare, Some(said("@Arakun review", false)), linked);
+        let d = detail(q, "1", Some("c9"), Some("s1")).unwrap();
+        // A pull request the issue links already is not listed twice.
+        assert_eq!((d.links.len(), asked(d)), (1, bo("@Arakun review")));
+
+        // Else the comment the session hangs on, when a person wrote it.
+        let root = json!({"issue": null, "comment": said("@Arakun go", false)});
+        let d = detail(on_pull_request(root, None, None), "1", None, Some("s1")).unwrap();
+        assert_eq!(asked(d), bo("@Arakun go"));
+    }
+
+    #[test]
+    fn a_request_on_a_pull_request_that_cannot_be_read_starts_nothing() {
+        let session = json!({"issue": null, "comment": said("This thread is for Arakun", true)});
+        let q = on_pull_request(session, None, Some("https://github.com/a/b/pull/7"));
+        assert!(detail(q, "1", None, Some("s1")).is_err());
+    }
+
+    #[test]
+    fn a_session_on_the_issue_itself_needs_no_mention() {
+        let session =
+            json!({"issue": {"id": "1"}, "comment": said("This thread is for Arakun", true)});
+        for session in [session, Value::Null] {
+            let q = on_pull_request(session, None, Some("https://github.com/a/b/pull/7"));
+            let d = detail(q, "1", None, Some("s1")).unwrap();
+            assert_eq!((d.mention, d.links.len()), (None, 1));
+        }
+        // Linear does not answer for the session: the delegation still starts.
+        let q = |query: &str, _: Value| match query.contains("issue(id:") {
+            true => Ok(json!({"issue": node("1", "started", "2026-11-25T10:00:00.000Z")})),
+            false => Err(ApiError::Failed("timed out".into())),
+        };
+        assert_eq!(detail(q, "1", None, Some("s1")).unwrap().mention, None);
     }
 
     #[test]
