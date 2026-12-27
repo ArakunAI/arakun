@@ -82,6 +82,8 @@ pub enum Target {
     Pull(crate::github::pr::ItemRef),
     /// A to-do: Enter ticks it off, or opens it again.
     Todo(u64),
+    /// An automation, by id.
+    Automation(u64),
     /// A run in the Runs tab of the project at `root`.
     Run {
         root: PathBuf,

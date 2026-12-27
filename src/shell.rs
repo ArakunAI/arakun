@@ -635,8 +635,8 @@ pub struct Shell {
     profiles: crate::profiles::Profiles,
     /// What the person pinned from the palette (`pins.json`).
     pins: crate::palette::pins::Pins,
-    /// Automations made from a sentence in the palette (`rules.json`).
-    rules: crate::palette::rules::Rules,
+    /// Every automation of this computer, and its runs.
+    automations: automations::Automations,
     session_query: Entity<TextInput>,
     session_filter: Option<AgentKind>,
     /// The sessions list shows the ones settled after a merge too.
@@ -1258,7 +1258,7 @@ impl Shell {
             arcade: layout.arcade,
             profiles: crate::profiles::Profiles::load(),
             pins,
-            rules: crate::palette::rules::Rules::load(),
+            automations: automations::Automations::load(cx),
             session_query,
             session_filter: None,
             show_settled: false,
@@ -1422,7 +1422,6 @@ impl Shell {
         this.watch_headless(window, cx);
         this.start_scheduler(window, cx);
         this.start_pr_watch(window, cx);
-        this.start_rule_ticker(window, cx);
         this.restore_phone(window, cx);
         this.restore_servers(window, cx);
         this.start_updates(window, cx);

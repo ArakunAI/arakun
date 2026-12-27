@@ -172,8 +172,8 @@ More about some of them:
   Arakun is closed rings, marked as missed, the next time it opens. "to-do: …" (or a
   reminder with no time) adds a to-do, and typing "to-do" lists them,
   `Enter` ticking one off. Pins (with the links, commands and files pinned with Arrange
-  sidebar) are kept in `pins.json`, rules (reminders too) in
-  `rules.json`, to-dos in `todos.json` and what you open in `palette-frecency.json`,
+  sidebar) are kept in `pins.json`, automations (reminders too) in
+  `automations.json`, to-dos in `todos.json` and what you open in `palette-frecency.json`,
   next to the state file.
 - `Ctrl+=` / `Ctrl+-` / `Ctrl+0` zoom the whole interface (in a browser tab, the page);
   Settings › Appearance › Zoom does it too

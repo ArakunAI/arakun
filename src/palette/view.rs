@@ -460,7 +460,7 @@ impl Palette {
                 let mut well = kit::rule_well().child(kit::rule_line(
                     t!("palette-card-when"),
                     d.trigger.icon(),
-                    d.trigger.describe(),
+                    trigger_text(&d.trigger),
                 ));
                 for (n, s) in d.steps.iter().enumerate() {
                     well = well.child(kit::rule_line(
@@ -470,7 +470,7 @@ impl Palette {
                             t!("palette-card-then")
                         },
                         s.icon(),
-                        s.describe(),
+                        step_text(s),
                     ));
                 }
                 div()
@@ -483,7 +483,7 @@ impl Palette {
                             .items_center()
                             .gap(crate::ui::sp(10.))
                             .child(kit::glow_tile(
-                                if matches!(d.trigger, rules::Trigger::At { .. }) {
+                                if matches!(d.trigger, automation::Trigger::At { .. }) {
                                     "alarm-clock"
                                 } else {
                                     "flash"
@@ -491,7 +491,7 @@ impl Palette {
                                 Tint::Violet,
                             ))
                             .child(kit::card_text(
-                                if matches!(d.trigger, rules::Trigger::At { .. }) {
+                                if matches!(d.trigger, automation::Trigger::At { .. }) {
                                     t!("palette-automation-reminder")
                                 } else {
                                     t!("palette-automation-create")
@@ -499,9 +499,9 @@ impl Palette {
                                 Some(
                                     div()
                                         .child(match &d.trigger {
-                                            rules::Trigger::At { at } => t!(
+                                            automation::Trigger::At { at } => t!(
                                                 "palette-automation-rings",
-                                                time = rules::clock(*at)
+                                                time = sentence::clock(*at)
                                             ),
                                             _ => t!("palette-automation-understood"),
                                         })
@@ -523,7 +523,7 @@ impl Palette {
                     t!("palette-add-todo", text = text.clone()),
                     Some(
                         div()
-                            .child(if rules::timeless_reminder(&self.query(cx)).is_some() {
+                            .child(if sentence::timeless_reminder(&self.query(cx)).is_some() {
                                 t!("palette-add-todo-no-time")
                             } else {
                                 t!("palette-add-todo-sub")
@@ -1416,6 +1416,35 @@ fn cursor_blink(t: f32) -> f32 {
 /// more than nine, and only the first nine have a key.
 fn last_pin_key(pins: usize) -> &'static str {
     ["1", "2", "3", "4", "5", "6", "7", "8", "9"][pins.clamp(1, 9) - 1]
+}
+
+/// A step on the card. A sentence's notice has no text of its own to show.
+fn step_text(step: &automation::Step) -> String {
+    match step {
+        automation::Step::Notify { .. } => t!("palette-rule-step-notify").to_string(),
+        other => other.describe(),
+    }
+}
+
+/// What starts an automation, after the word "When".
+fn trigger_text(trigger: &automation::Trigger) -> String {
+    use automation::Trigger;
+    match trigger {
+        Trigger::PrChecksPass { number, .. } => {
+            t!("palette-rule-trigger-checks-pass", number = *number)
+        }
+        Trigger::PrMerged { number, .. } => t!("palette-rule-trigger-merged", number = *number),
+        Trigger::CiFailed { branch, .. } => {
+            t!("palette-rule-trigger-ci-failed", branch = branch.as_str())
+        }
+        Trigger::SessionDone { title, .. } => {
+            t!("palette-rule-trigger-session", title = title.as_str())
+        }
+        Trigger::At { at } => t!("palette-rule-trigger-at", time = sentence::clock(*at)),
+        // No sentence makes the others.
+        other => return other.describe(),
+    }
+    .to_string()
 }
 
 #[cfg(test)]

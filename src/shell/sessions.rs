@@ -771,6 +771,7 @@ impl Shell {
             };
             self.notify_desktop(env_path, id, thread, ev, window, cx);
             self.linear_thread_event(id, thread, ev, window, cx);
+            self.automation_thread_event(id, thread, ev, window, cx);
         }
         match ev {
             ThreadEvent::Forked(meta) => {
@@ -1926,7 +1927,9 @@ impl Shell {
         if self.linear_runs.repoint(&old_id, &id) {
             self.linear_save();
         }
+        self.automation_session_goes_on(&old_id, &id);
         let mut session = Session::new(id.clone(), old.title.clone(), agent);
+        session.by_run = old.by_run;
         (session.added, session.removed) = (old.added, old.removed);
         session.ci_run = old.ci_run;
         session.watch = old.watch.clone();
@@ -2957,6 +2960,7 @@ impl Shell {
         self.openings
             .retain(|o| !removed.iter().any(|id| *id == *o.id));
         self.linear_sessions_removed(&removed, window, cx);
+        self.automation_sessions_removed(&removed, window, cx);
         for live in sessions.iter().filter_map(|s| s.live.as_ref()) {
             report_failure(&live.thread, true, cx);
             live.thread.update(cx, |t, _| t.shutdown());

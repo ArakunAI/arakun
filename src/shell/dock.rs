@@ -351,7 +351,31 @@ impl Shell {
             let cmd = crate::platform::run_then_shell(command);
             self.spawn_terminal_in(env_path, Some(cmd), focus, window, cx)?
         };
-        let tab = self.find_env_mut(env_path)?.terminals.get_mut(i)?;
+        self.runs_command(env_path, i, command)
+    }
+
+    /// [`Self::run_in_terminal`] on this computer, with `env` added to the
+    /// command's environment, which writes its exit code to `code_file`
+    /// (`automation::ExitFile`).
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn run_and_tell(
+        &mut self,
+        env_path: &std::path::Path,
+        command: &str,
+        env: Vec<(String, String)>,
+        code_file: &std::path::Path,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        self.prune_finished_runs(env_path, command, cx);
+        let cmd = crate::platform::run_then_shell_telling(command, code_file);
+        let i = self.spawn_terminal_with_env(env_path, Some(cmd), env, focus, window, cx)?;
+        self.runs_command(env_path, i, command)
+    }
+
+    fn runs_command(&mut self, env: &std::path::Path, i: usize, command: &str) -> Option<usize> {
+        let tab = self.find_env_mut(env)?.terminals.get_mut(i)?;
         tab.command = Some(command.into());
         Some(i)
     }

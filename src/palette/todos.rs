@@ -1,7 +1,7 @@
 //! The person's to-dos, added from the palette ("to-do: call Dani",
 //! "add buy milk to my todos") and ticked off there with Enter.
 //! Kept in `todos.json` next to the state. A to-do with a time is a reminder
-//! instead (see `rules`).
+//! instead (see `automation::sentence`).
 
 use std::path::{Path, PathBuf};
 

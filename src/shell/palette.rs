@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use gpui::{App, ClipboardItem, Context, SharedString, Window};
 
-use super::island::Open;
 use super::*;
 use crate::github::pilot;
 use crate::github::pr::{self, ItemRef};
@@ -77,7 +76,7 @@ impl SlugsRead {
 
 /// What a merge that GitHub took says: only a merged pull request is called
 /// merged, and a stack names the pull requests that went with it.
-fn merge_text(merged: &pr::Merge, item: &ItemRef) -> String {
+pub(super) fn merge_text(merged: &pr::Merge, item: &ItemRef) -> String {
     let number = item.number.to_string();
     let below = merged.stack.as_ref().map_or(0, |s| s.below);
     match merged.outcome {
@@ -99,43 +98,6 @@ fn merge_text(merged: &pr::Merge, item: &ItemRef) -> String {
         pr::MergeOutcome::Sent => t!("palette-cmd-merge-sent", number = number),
     }
     .to_string()
-}
-
-/// How a rule's merge went: the notice, and whether the rule goes on. Only a
-/// merged pull request lets the next steps run: a deploy after a merge that
-/// is still in the queue would ship without it.
-fn rule_merge(
-    sent: Result<pr::Merge, crate::github::Error>,
-    item: &ItemRef,
-) -> (AlertKind, String, Result<(), String>) {
-    match sent {
-        Ok(merged) if merged.outcome == pr::MergeOutcome::Merged => {
-            (AlertKind::Success, merge_text(&merged, item), Ok(()))
-        }
-        Ok(merged) => (
-            AlertKind::Info,
-            merge_text(&merged, item),
-            Err(t!(
-                "palette-cmd-rule-not-merged",
-                number = item.number.to_string()
-            )
-            .to_string()),
-        ),
-        Err(p) if pr::refused_read_only(&p) => (
-            AlertKind::Warning,
-            t!("palette-cmd-rule-read-only").to_string(),
-            Err(t!("palette-cmd-rule-read-only-why").to_string()),
-        ),
-        Err(p) => {
-            let text = t!(
-                "palette-cmd-rule-merge-failed",
-                number = item.number.to_string(),
-                reason = p.text()
-            )
-            .to_string();
-            (AlertKind::Failure, text.clone(), Err(text))
-        }
-    }
 }
 
 fn local_hour() -> usize {
@@ -406,55 +368,9 @@ impl Shell {
                 }
             }
             PaletteEvent::AddRule(draft) => {
-                let dir = self.has_projects().then(|| self.env().path.clone());
-                // A CI rule watches the project it was made in, the same one
-                // its commands run in.
-                let mut draft = draft.clone();
-                if let palette::rules::Trigger::CiFailed { project, .. } = &mut draft.trigger {
-                    *project = self.has_projects().then(|| self.project().path.clone());
-                }
-                let draft = &draft;
-                let now = crate::memory::now();
-                // The same rule twice would act twice: keep the one already waiting.
-                let twin = self
-                    .rules
-                    .waiting()
-                    .any(|r| r.trigger == draft.trigger && r.steps == draft.steps);
-                let id = if twin {
-                    0
-                } else {
-                    self.rules.add(draft.clone(), dir, now)
-                };
-                // Unsaved, it still waits here, but it can't run until it is saved.
-                let _ = self.save_rules(cx);
+                let draft = draft.clone();
                 self.close_palette(window, cx);
-                self.notify_from(
-                    AlertKind::Info,
-                    &if matches!(draft.trigger, palette::rules::Trigger::At { .. }) {
-                        t!("palette-cmd-reminder-set")
-                    } else {
-                        t!("palette-cmd-automation-on")
-                    },
-                    &match draft.trigger {
-                        palette::rules::Trigger::At { at } => t!(
-                            "palette-cmd-rule-at",
-                            title = draft.title.clone(),
-                            time = palette::rules::clock(at)
-                        ),
-                        _ => t!(
-                            "palette-cmd-rule-expires",
-                            title = draft.title.clone(),
-                            hours = draft.hours
-                        ),
-                    },
-                    None,
-                    None,
-                    "arakun",
-                    cx,
-                );
-                let _ = id;
-                self.check_rules(window, cx);
-                self.refresh_automations(cx);
+                self.add_draft(&draft, window, cx);
             }
             // The result shows in the palette, which is still open on its confirm.
             PaletteEvent::Merge { item, head } => {
@@ -761,6 +677,7 @@ impl Shell {
         self.palette_runs(cx, &mut items);
         self.palette_places(cx, &mut items);
         self.palette_views(&mut items, cx);
+        self.palette_automations(&mut items);
         self.palette_commands(&mut items, cx);
         self.palette_settings(&mut items);
         self.palette_look_items(&mut items);
@@ -787,6 +704,32 @@ impl Shell {
             }
         }
         items
+    }
+
+    /// Every automation of this computer; Enter opens it.
+    fn palette_automations(&self, items: &mut Vec<Item>) {
+        let now = crate::memory::now();
+        for entry in self.automations() {
+            let a = &entry.automation;
+            let trigger = a.trigger.describe();
+            let when = super::automations::when_line(entry, now);
+            let mut item = Item::new(
+                format!("automation:{}", a.id),
+                Kind::Rule,
+                a.name.clone(),
+                Target::Automation(a.id),
+            )
+            .icon(a.trigger.icon(), Tint::Violet)
+            .section("Automations")
+            .boost(-10);
+            // A single moment is all its trigger says already.
+            if when != trigger && !matches!(a.trigger, crate::automation::Trigger::At { .. }) {
+                item = item.meta(when);
+            }
+            item = item.sub(trigger);
+            item.dim = !a.on;
+            items.push(item);
+        }
     }
 
     fn palette_sessions(&self, cx: &App, items: &mut Vec<Item>) {
@@ -1933,428 +1876,6 @@ impl Shell {
         cx.notify();
     }
 
-    // ---- rules ---------------------------------------------------------------------------
-
-    /// What the rules check against, from GitHub's last poll, CI and the sessions.
-    fn rule_facts(&self, cx: &App) -> palette::rules::Facts {
-        let gh = self.github.read(cx);
-        let me = gh.me().unwrap_or("").to_string();
-        let mut facts = palette::rules::Facts::default();
-        for rule in self.rules.waiting() {
-            if let palette::rules::Trigger::PrChecksPass { repo, number }
-            | palette::rules::Trigger::PrMerged { repo, number } = &rule.trigger
-            {
-                let r = ItemRef {
-                    repo: repo.clone(),
-                    number: *number,
-                    kind: pr::ItemKind::Pull,
-                };
-                if let Some(crate::github::queue::Details::Pull(p)) = gh.details(&r) {
-                    let checks = match pr::checks_summary(p).overall() {
-                        Some(pr::CheckState::Passed) => palette::rules::Checks::Passed,
-                        Some(pr::CheckState::Failed) => palette::rules::Checks::Failed,
-                        Some(pr::CheckState::Running) => palette::rules::Checks::Running,
-                        _ => palette::rules::Checks::Unknown,
-                    };
-                    facts.pulls.push(palette::rules::PullFacts {
-                        repo: repo.clone(),
-                        number: *number,
-                        checks,
-                        merged: p.merged(),
-                        open: p.open(),
-                        mergeable: p.mergeable.clone(),
-                        review: p.review_decision.clone(),
-                        reviewers: match pr::waiting_on(p, &me) {
-                            pr::WaitingOn::Reviewers(w) => w,
-                            _ => Vec::new(),
-                        },
-                        ..Default::default()
-                    });
-                }
-            }
-        }
-        let ci = self.ci.read(cx);
-        for p in &self.projects {
-            if let Some(repo) = ci.repo(&p.path) {
-                for run in &repo.runs {
-                    if run.state() == crate::ci::State::Failed {
-                        facts.failed_runs.push(palette::rules::FailedRun {
-                            project: p.path.clone(),
-                            branch: run.head_branch.clone(),
-                            id: run.id,
-                            at: crate::ci::parse_time(&run.updated_at).unwrap_or(0),
-                            ..Default::default()
-                        });
-                    }
-                }
-            }
-        }
-        for e in self.projects.iter().flat_map(|p| p.environments.iter()) {
-            for s in &e.sessions {
-                facts.sessions.push(palette::rules::SessionFacts {
-                    id: s.id.to_string(),
-                    working: s.status == Status::Working,
-                    by: None,
-                });
-            }
-        }
-        facts
-    }
-
-    /// Asks GitHub about the pull requests rules wait on, when it has not yet.
-    fn fetch_rule_pulls(&mut self, cx: &mut Context<Self>) {
-        let refs: Vec<ItemRef> = self
-            .rules
-            .waiting()
-            .filter_map(|r| match &r.trigger {
-                palette::rules::Trigger::PrChecksPass { repo, number }
-                | palette::rules::Trigger::PrMerged { repo, number } => Some(ItemRef {
-                    repo: repo.clone(),
-                    number: *number,
-                    kind: pr::ItemKind::Pull,
-                }),
-                _ => None,
-            })
-            .collect();
-        for r in refs {
-            self.github.update(cx, |g, cx| g.fetch_item(r, cx));
-        }
-    }
-
-    /// Checks every waiting rule and runs those whose moment came.
-    pub(super) fn check_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A save that failed earlier (a cancel, a finish) is tried again here.
-        if self.rules.unsaved && self.save_rules(cx).is_ok() {
-            self.refresh_automations(cx);
-        }
-        if self.rules.waiting().next().is_none() {
-            return;
-        }
-        let facts = self.rule_facts(cx);
-        let now = crate::memory::now();
-        let mut fire = Vec::new();
-        let mut failed = Vec::new();
-        let mut changed = false;
-        for rule in self.rules.items.iter_mut() {
-            if rule.state != palette::rules::State::Waiting {
-                continue;
-            }
-            let before = rule.note.clone();
-            match palette::rules::check(rule, &facts, now) {
-                palette::rules::Outcome::Fire => {
-                    changed = true;
-                    match palette::rules::workdir(rule, |d| d.exists()) {
-                        Ok(dir) => {
-                            // Done or Failed once its steps ended (`run_rule`);
-                            // running, it isn't checked again.
-                            rule.state = palette::rules::State::Running;
-                            fire.push((rule.clone(), dir));
-                        }
-                        Err(why) => {
-                            rule.note = why.clone();
-                            rule.state = palette::rules::State::Failed(why);
-                            failed.push(rule.clone());
-                        }
-                    }
-                }
-                palette::rules::Outcome::Expired => {
-                    rule.state = palette::rules::State::Expired;
-                    changed = true;
-                }
-                palette::rules::Outcome::Wait(_) => changed |= rule.note != before,
-            }
-        }
-        self.rules.tidy(now);
-        if changed {
-            let ids: Vec<u64> = fire.iter().map(|(r, _)| r.id).collect();
-            let was_unsaved = self.rules.unsaved;
-            if let Err(why) = self.rules.save_fired(&ids) {
-                // Running is not on disk, so nothing runs: after a restart the
-                // file would say Waiting and run the steps a second time. The
-                // rules stay waiting and the next check tries again.
-                fire.clear();
-                if !was_unsaved {
-                    self.rules_not_saved(&why, cx);
-                }
-            }
-            self.refresh_automations(cx);
-        }
-        for rule in failed {
-            self.notify_from(
-                AlertKind::Failure,
-                &rule.title,
-                &t!("palette-cmd-rule-did-not-run", reason = rule.note.clone()),
-                None,
-                None,
-                "arakun",
-                cx,
-            );
-        }
-        for (rule, dir) in fire {
-            self.run_rule(rule, dir, window, cx);
-        }
-    }
-
-    /// Saves the rules, and says so the first time saving fails (the 15 s
-    /// checks retry it and would repeat the alert).
-    pub(super) fn save_rules(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
-        let was_unsaved = self.rules.unsaved;
-        let done = self.rules.save();
-        if let Err(why) = &done
-            && !was_unsaved
-        {
-            self.rules_not_saved(why, cx);
-        }
-        done
-    }
-
-    fn rules_not_saved(&self, why: &str, cx: &mut Context<Self>) {
-        self.notify_from(
-            AlertKind::Failure,
-            &t!("palette-cmd-rules-not-saved"),
-            &t!("palette-cmd-rules-not-saved-body", reason = why.to_string()),
-            None,
-            None,
-            "arakun",
-            cx,
-        );
-    }
-
-    /// The head commit GitHub last showed for a pull request, if it was read.
-    fn pull_head(&self, item: &ItemRef, cx: &App) -> Option<String> {
-        match self.github.read(cx).details(item) {
-            Some(crate::github::queue::Details::Pull(p)) if !p.head_ref_oid.is_empty() => {
-                Some(p.head_ref_oid.clone())
-            }
-            _ => None,
-        }
-    }
-
-    /// Runs a fired rule's steps in order. A merge is awaited before the
-    /// next step starts, and a step that fails stops the rest: a command
-    /// after a merge must not run when the merge didn't happen. The rule is
-    /// marked done or failed from how the steps went.
-    fn run_rule(
-        &mut self,
-        rule: palette::rules::Rule,
-        // From `rules::workdir`: the rule's own folder, checked to exist.
-        dir: Option<PathBuf>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let pull = match &rule.trigger {
-            palette::rules::Trigger::PrChecksPass { repo, number }
-            | palette::rules::Trigger::PrMerged { repo, number } => Some(ItemRef {
-                repo: repo.clone(),
-                number: *number,
-                kind: pr::ItemKind::Pull,
-            }),
-            _ => None,
-        };
-        // The head whose checks just passed, read in the same moment as the
-        // check: a push after that is not merged.
-        let head = pull.as_ref().and_then(|p| self.pull_head(p, cx));
-        cx.spawn_in(window, async move |this, cx| {
-            // Err holds why it stopped, and whether that was already told.
-            let mut result: Result<(), (String, bool)> = Ok(());
-            for step in &rule.steps {
-                let done = match step {
-                    palette::rules::Step::Merge { method } => {
-                        match (pull.clone(), head.clone()) {
-                            (None, _) => Err((t!("palette-cmd-rule-no-pull").to_string(), false)),
-                            (Some(_), None) => {
-                                Err((t!("palette-cmd-rule-not-loaded").to_string(), false))
-                            }
-                            (Some(item), Some(head)) => {
-                                let method = match method.as_str() {
-                                    "merge" => pr::MergeMethod::Merge,
-                                    "rebase" => pr::MergeMethod::Rebase,
-                                    _ => pr::MergeMethod::Squash,
-                                };
-                                let it = item.clone();
-                                let sent = cx
-                                    .background_spawn(crate::guard::task(async move {
-                                        pr::merge(&it, method, &head, None)
-                                    }))
-                                    .await;
-                                // A merge that GitHub refused was already told.
-                                this.update(cx, |this, cx| {
-                                    this.merged_by_rule(&rule, &item, sent, cx)
-                                })
-                                .unwrap_or_else(|_| {
-                                    Err(t!("palette-cmd-rule-app-closed").to_string())
-                                })
-                                .map_err(|why| (why, true))
-                            }
-                        }
-                    }
-                    step => this
-                        .update_in(cx, |this, window, cx| {
-                            this.run_rule_step(
-                                &rule,
-                                step,
-                                dir.as_deref(),
-                                pull.is_some(),
-                                window,
-                                cx,
-                            )
-                        })
-                        .unwrap_or_else(|_| Err(t!("palette-cmd-rule-app-closed").to_string()))
-                        .map_err(|why| (why, false)),
-                };
-                if let Err(stop) = done {
-                    result = Err(stop);
-                    break;
-                }
-            }
-            let _ = this.update(cx, |this, cx| {
-                if let Err((why, false)) = &result {
-                    this.notify_from(
-                        AlertKind::Failure,
-                        &rule.title,
-                        &t!("palette-cmd-rule-stopped", reason = why.clone()),
-                        pull.as_ref().map(|_| Open::GitHub(None)),
-                        None,
-                        "arakun",
-                        cx,
-                    );
-                }
-                if this.rules.finish(rule.id, result.map_err(|(why, _)| why)) {
-                    // Unsaved, the file still says Running: after a restart the
-                    // rule shows as cut short and is not run again.
-                    let _ = this.save_rules(cx);
-                    this.refresh_automations(cx);
-                }
-            });
-        })
-        .detach();
-    }
-
-    /// Says how a rule's merge went and reads the pull request again.
-    /// Ok only when GitHub merged it; Err says why it didn't.
-    fn merged_by_rule(
-        &mut self,
-        rule: &palette::rules::Rule,
-        item: &ItemRef,
-        sent: Result<pr::Merge, crate::github::Error>,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        let notify = rule
-            .steps
-            .iter()
-            .any(|s| matches!(s, palette::rules::Step::Notify { .. }));
-        let (kind, text, done) = rule_merge(sent, item);
-        // A merge says how it went itself.
-        if notify || kind != AlertKind::Success {
-            self.notify_from(
-                kind,
-                &rule.title,
-                &text,
-                Some(Open::GitHub(None)),
-                None,
-                "github",
-                cx,
-            );
-        }
-        self.github
-            .update(cx, |g, cx| g.fetch_item(item.clone(), cx));
-        done
-    }
-
-    /// One step of a rule other than a merge. Err when it could not start.
-    fn run_rule_step(
-        &mut self,
-        rule: &palette::rules::Rule,
-        step: &palette::rules::Step,
-        dir: Option<&Path>,
-        has_pull: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<(), String> {
-        match step {
-            palette::rules::Step::Merge { .. } => Ok(()),
-            palette::rules::Step::Notify { text } => {
-                // A merge says how it went itself.
-                if !rule
-                    .steps
-                    .iter()
-                    .any(|s| matches!(s, palette::rules::Step::Merge { .. }))
-                {
-                    // A reminder's title already holds its text.
-                    let title = match rule.trigger {
-                        palette::rules::Trigger::At { at } => {
-                            palette::rules::reminder_title(at, crate::memory::now())
-                        }
-                        _ => rule.title.clone(),
-                    };
-                    self.notify_from(
-                        AlertKind::Info,
-                        &title,
-                        text,
-                        has_pull.then_some(Open::GitHub(None)),
-                        None,
-                        "arakun",
-                        cx,
-                    );
-                }
-                Ok(())
-            }
-            palette::rules::Step::Run { command } => {
-                let d = dir.ok_or_else(|| t!("palette-cmd-rule-no-folder-run").to_string())?;
-                self.run_in_terminal(d, command, false, window, cx)
-                    .map(|_| ())
-                    .ok_or_else(|| {
-                        t!("palette-cmd-rule-no-terminal", command = command.clone()).to_string()
-                    })
-            }
-            palette::rules::Step::Agent { prompt } => {
-                let d = dir.ok_or_else(|| t!("palette-cmd-rule-no-folder-agent").to_string())?;
-                let agent = self
-                    .find_env(d)
-                    .map(|e| e.agent)
-                    .unwrap_or(AgentKind::Claude);
-                self.start_session_in(
-                    d,
-                    agent,
-                    head(prompt, 60).into(),
-                    prompt.clone(),
-                    false,
-                    window,
-                    cx,
-                )
-                .map(|_| ())
-                .ok_or_else(|| t!("palette-cmd-rule-agent-failed").to_string())
-            }
-        }
-    }
-
-    /// The rule ticker: rules wait on GitHub and CI, which poll on their own;
-    /// this looks at what they found every few seconds.
-    pub(super) fn start_rule_ticker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.spawn_in(window, async move |this, cx| {
-            let mut n = 0u32;
-            loop {
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(15))
-                    .await;
-                n += 1;
-                let ok = this
-                    .update_in(cx, |this, window, cx| {
-                        // Every two minutes, read the watched pull requests again.
-                        if n % 8 == 1 && this.rules.waiting().next().is_some() {
-                            this.fetch_rule_pulls(cx);
-                        }
-                        this.check_rules(window, cx);
-                    })
-                    .is_ok();
-                if !ok {
-                    break;
-                }
-            }
-        })
-        .detach();
-    }
-
     /// The Pinned block at the top of the sidebar.
     pub(super) fn render_pinned_block(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
         use crate::ui::Typography as _;
@@ -2585,6 +2106,7 @@ fn act_for(
         Target::View(v) => Act::OpenView(v),
         Target::Pull(item) => Act::OpenPull(item),
         Target::Todo(id) => Act::ToggleTodo(id),
+        Target::Automation(id) => Act::OpenAutomation(id),
         // The Runs tab lists every project's runs: the root only says whose.
         Target::Run { id, .. } => Act::OpenRuns { id: Some(id) },
         Target::File { path, line } => Act::OpenFile { path, line },
@@ -2724,31 +2246,6 @@ mod tests {
             merge_text(&stacked(pr::MergeOutcome::Queued, 0), &pr),
             "Added #7 to the merge queue"
         );
-        let (kind, text, done) = rule_merge(Ok(stacked(pr::MergeOutcome::Queued, 2)), &pr);
-        assert_eq!(kind, AlertKind::Info);
-        assert!(text.contains("2 pull requests below it"));
-        assert!(done.is_err());
-    }
-
-    #[test]
-    fn a_rule_goes_on_only_after_a_real_merge() {
-        let pr = pull();
-        let merged = rule_merge(Ok(alone(pr::MergeOutcome::Merged)), &pr);
-        assert_eq!((merged.0, merged.2), (AlertKind::Success, Ok(())));
-        // A deploy step after the merge must not run while main lacks it.
-        for waiting in [
-            pr::MergeOutcome::Queued,
-            pr::MergeOutcome::QueuedWhenChecksPass,
-            pr::MergeOutcome::Sent,
-        ] {
-            let (kind, text, done) = rule_merge(Ok(alone(waiting)), &pr);
-            assert_eq!(kind, AlertKind::Info);
-            assert_eq!(text, merge_text(&alone(waiting), &pr));
-            assert_eq!(done, Err("#7 is not merged yet".to_string()));
-        }
-        let refused = rule_merge(Err(crate::github::Error::Other("no".into())), &pr);
-        assert_eq!(refused.0, AlertKind::Failure);
-        assert!(refused.2.is_err());
     }
 
     fn pull() -> ItemRef {
@@ -2834,6 +2331,7 @@ mod tests {
             Target::View(View::Inbox),
             Target::Pull(pull()),
             Target::Todo(1),
+            Target::Automation(1),
             Target::Run {
                 root: "/p".into(),
                 id: 1,
@@ -2922,6 +2420,7 @@ mod tests {
                     Target::View(_) => "View",
                     Target::Pull(_) => "Pull",
                     Target::Todo(_) => "Todo",
+                    Target::Automation(_) => "Automation",
                     Target::Run { .. } => "Run",
                     Target::File { .. } => "File",
                     Target::Url(_) => "Url",
@@ -3002,6 +2501,7 @@ mod tests {
         );
         assert_eq!(act(Target::Runs), Some(Act::OpenRuns { id: None }));
         assert_eq!(act(Target::Todo(9)), Some(Act::ToggleTodo(9)));
+        assert_eq!(act(Target::Automation(9)), Some(Act::OpenAutomation(9)));
         let Some(Act::Ask {
             prompt,
             model: None,

@@ -75,8 +75,8 @@ pub struct Seen {
     pub visible: bool,
     /// An agent is working or waiting for an answer.
     pub busy: bool,
-    /// An automation that is on runs here. Without the environment it would
-    /// run in the main checkout instead.
+    /// An automation that is on names it, or a run in line will work here.
+    /// Without the environment its runs would fail.
     pub scheduled: bool,
     /// A process started from it still runs, such as a dev server.
     pub running: bool,

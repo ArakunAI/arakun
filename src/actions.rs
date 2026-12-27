@@ -421,6 +421,18 @@ pub static ACTIONS: &[Def] = &[
             max: u32::MAX,
         },
     )]),
+    plain(
+        "open-automation",
+        Text::Key("action-open-automation"),
+        Window,
+    )
+    .takes(&[arg(
+        "automation",
+        ArgKind::Number {
+            min: 1,
+            max: u32::MAX,
+        },
+    )]),
     // CI and GitHub
     def("rerun-ci", Text::Key("action-rerun-ci"), Irreversible, Env).takes(RUN),
     plain("fix-run", Text::Key("action-fix-run"), Env).takes(RUN),
@@ -709,6 +721,8 @@ pub enum Act {
     #[cfg(feature = "canvas")]
     CanvasOpen,
     ToggleTodo(u64),
+    /// An automation, by id, with its settings and its last run.
+    OpenAutomation(u64),
     RerunCi {
         root: PathBuf,
         id: u64,
@@ -826,6 +840,7 @@ impl Act {
             #[cfg(feature = "canvas")]
             Act::CanvasOpen => "canvas-open",
             Act::ToggleTodo(_) => "toggle-todo",
+            Act::OpenAutomation(_) => "open-automation",
             Act::RerunCi { .. } => "rerun-ci",
             Act::FixRun { .. } => "fix-run",
             Act::OpenPull(_) => "open-pull",
@@ -1378,6 +1393,7 @@ mod tests {
             #[cfg(feature = "canvas")]
             Act::CanvasOpen,
             Act::ToggleTodo(1),
+            Act::OpenAutomation(1),
             Act::RerunCi {
                 root: "/p".into(),
                 id: 1,
@@ -1488,6 +1504,7 @@ mod tests {
                 | Act::OpenGitHub
                 | Act::OpenMemory
                 | Act::ToggleTodo(_)
+                | Act::OpenAutomation(_)
                 | Act::RerunCi { .. }
                 | Act::FixRun { .. }
                 | Act::OpenPull(_)

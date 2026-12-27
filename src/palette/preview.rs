@@ -474,7 +474,7 @@ impl Palette {
             ],
             Card::Rule(d) => {
                 let pull = match &d.trigger {
-                    rules::Trigger::PrChecksPass { number, repo } | rules::Trigger::PrMerged { number, repo } => self
+                    automation::Trigger::PrChecksPass { number, repo } | automation::Trigger::PrMerged { number, repo } => self
                         .seed
                         .items
                         .iter()
@@ -496,7 +496,7 @@ impl Palette {
                     if let Some((w, _)) = waiting
                         && d.steps
                             .iter()
-                            .any(|s| matches!(s, rules::Step::Merge { .. }))
+                            .any(|s| matches!(s, automation::Step::Merge { .. }))
                     {
                         props = props.child(kit::prop(
                             t!("palette-prop-needs"),
@@ -504,10 +504,10 @@ impl Palette {
                         ));
                     }
                 }
-                if let Some(rules::Step::Merge { method }) = d
+                if let Some(automation::Step::Merge { method }) = d
                     .steps
                     .iter()
-                    .find(|s| matches!(s, rules::Step::Merge { .. }))
+                    .find(|s| matches!(s, automation::Step::Merge { .. }))
                 {
                     props = props.child(kit::prop(
                         t!("palette-prop-merge-method"),
@@ -515,8 +515,8 @@ impl Palette {
                     ));
                 }
                 props = match &d.trigger {
-                    rules::Trigger::At { at } => {
-                        props.child(kit::prop(t!("palette-prop-rings"), rules::clock(*at)))
+                    automation::Trigger::At { at } => {
+                        props.child(kit::prop(t!("palette-prop-rings"), sentence::clock(*at)))
                     }
                     _ => props.child(kit::prop(
                         t!("palette-prop-expires"),

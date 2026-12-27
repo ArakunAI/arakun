@@ -279,6 +279,13 @@ impl Shell {
             }
             Act::OpenUrl(url) => self.open_url(url, window, cx),
             Act::OpenView(View::Automations) => self.open_automations(false, window, cx),
+            Act::OpenAutomation(id) => {
+                if self.automation(id).is_none() {
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    return Err(Refusal::NotFound(format!("there is no automation {id}")));
+                }
+                self.open_automation(id, window, cx);
+            }
             Act::OpenView(v) => {
                 self.open_view(v, gpui::point(gpui::px(0.), gpui::px(0.)), window, cx)
             }
@@ -428,7 +435,8 @@ impl Shell {
             Act::OpenRuns { id: Some(id) }
             | Act::RerunCi { id, .. }
             | Act::FixRun { id, .. }
-            | Act::ToggleTodo(id) => id.to_string(),
+            | Act::ToggleTodo(id)
+            | Act::OpenAutomation(id) => id.to_string(),
             Act::RevealBranch(name) => name.clone(),
             #[cfg(feature = "canvas")]
             Act::OpenCanvas(Some(at)) => [Some(&at.canvas), at.page.as_ref(), at.frame.as_ref()]

@@ -75,7 +75,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring) | `~/.local/share/arakun/widgets/` |
 | Automations: their triggers, steps and where they run | `~/.local/share/arakun/automations.json` |
 | Each automation's last runs, and the runs that wait in line | `~/.local/share/arakun/automation-runs.json` |
-| `Ctrl+K` rules | `~/.local/share/arakun/rules.json` |
+| The automations made in the palette up to 0.51. The first start after it moves them to `automations.json` | `~/.local/share/arakun/rules.json` |
 | Pins: rows of the palette (`Alt+P`), and links, commands and files from Arrange sidebar | `~/.local/share/arakun/pins.json` |
 | Profiles: the groups of projects of the sidebar's Profiles layout | `~/.local/share/arakun/profiles.json` |
 | Your to-dos, added from the palette | `~/.local/share/arakun/todos.json` |

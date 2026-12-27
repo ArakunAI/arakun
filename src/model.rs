@@ -105,8 +105,10 @@ pub enum TabKind {
     Team,
 }
 
-/// A saved task of a project: a shell command run in a terminal, or a prompt
-/// an agent works on in a new session; by hand or on a schedule.
+/// A saved task of a project in 0.51 and before. It only passes through
+/// `state.json` now, so an older Arakun still finds it: the first start moved
+/// it to `automations.json` (`crate::automation::move_old`), and nothing here
+/// runs any more.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Automation {
     pub name: String,
@@ -134,25 +136,6 @@ pub struct Automation {
 
 fn yes() -> bool {
     true
-}
-
-/// A run missed by less than this (arakun was closed, the laptop asleep) still
-/// happens once arakun notices; older ones are skipped.
-pub const GRACE_SECS: u64 = 3600;
-
-impl Automation {
-    pub fn agent(&self) -> Option<AgentKind> {
-        self.agent.as_deref().map(AgentKind::from_id)
-    }
-
-    /// The next scheduled run, if it is scheduled and enabled.
-    pub fn next_run(&self, now: u64) -> Option<u64> {
-        if !self.enabled {
-            return None;
-        }
-        self.schedule
-            .next_after(self.checked.max(now.saturating_sub(GRACE_SECS)))
-    }
 }
 
 /// Read-only text shown by file and diff tabs, loaded off the main thread.
@@ -329,6 +312,8 @@ pub struct Session {
     /// The session whose agent started this one with `arakun agent`: its
     /// opener, which watches it.
     pub opened_by: Option<SharedString>,
+    /// The run of an automation that started it.
+    pub by_run: Option<crate::automation::ByRun>,
     /// Its opener gets its last message when a turn ends (`--report`).
     pub reports: bool,
     /// Its Claude goes without the tools a worker rarely needs (`--lean`).
@@ -403,6 +388,7 @@ impl Session {
             settled_at: 0,
             unread: false,
             opened_by: None,
+            by_run: None,
             reports: false,
             lean: false,
             captain: false,

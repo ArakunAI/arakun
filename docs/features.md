@@ -1710,7 +1710,13 @@ Arakun starts, any draft that has not changed for 90 days goes.
   connector Claude Code has for the service, or else opens the Marketplace on a plugin
   or MCP server for it with its install form, or else asks the agent to request the key
   through a private card. The card never asks for a key itself.
-- **Automations.** Scheduled shell commands or agent prompts per project.
+- **Automations.** Shell commands or agent prompts of a project, by hand or on a
+  schedule, and what a sentence in the palette sets up: a reminder, or steps that wait
+  for a pull request, CI or a session. Each run is recorded with how it ended and a
+  command's exit code. A run that fails shows a notice with the step it stopped at. At
+  most 3 agents of automations work at once; more runs wait in line. An automation that
+  an event started 6 times in an hour turns itself off, and one whose environment is
+  gone fails instead of running in the main checkout.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:
