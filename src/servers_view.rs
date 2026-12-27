@@ -169,14 +169,14 @@ pub struct AgentRow {
     pub problem: Option<String>,
 }
 
-/// The agents signed in, from a `usage` message (`wire::plan_usage`).
+/// The agents signed in, from a `usage` message (`wire::plan_usage`): those
+/// with limits to show, then the others by name.
 pub fn agents_of(usage: &Value) -> Vec<AgentRow> {
-    let Some(cards) = usage["agents"].as_array() else {
-        return Vec::new();
+    let cards = || {
+        let all = usage["agents"].as_array().into_iter().flatten();
+        all.filter(|c| c["signed_in"] == true)
     };
-    cards
-        .iter()
-        .filter(|c| c["signed_in"] == true)
+    let mut rows: Vec<AgentRow> = cards()
         .map(|c| AgentRow {
             name: c["name"].as_str().unwrap_or("").to_string(),
             plan: c["plan"].as_str().unwrap_or("").to_string(),
@@ -197,7 +197,26 @@ pub fn agents_of(usage: &Value) -> Vec<AgentRow> {
                 .flatten(),
         })
         .filter(|a| !a.name.is_empty())
-        .collect()
+        .collect();
+    for agent in signed_in_of(usage).unwrap_or_default() {
+        if !cards().any(|c| c["agent"] == agent.id()) {
+            rows.push(AgentRow {
+                name: agent.name().to_string(),
+                plan: String::new(),
+                limits: Vec::new(),
+                problem: None,
+            });
+        }
+    }
+    rows
+}
+
+/// The agents a `usage` message says have a sign-in on that server. `None`
+/// from a server that does not say, or has not read it yet.
+pub fn signed_in_of(usage: &Value) -> Option<Vec<SignInAgent>> {
+    let ids = usage["signed_in"].as_array()?;
+    let has = |a: &SignInAgent| ids.iter().any(|i| i == a.id());
+    Some(SignInAgent::ALL.into_iter().filter(has).collect())
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -217,6 +236,9 @@ pub struct ServerRow {
     pub seen: Option<u64>,
     /// Its agents, from its last `usage` message.
     pub agents: Vec<AgentRow>,
+    /// The agents with a sign-in there. `None` until it says so, which an
+    /// older server never does.
+    pub signed_in: Option<Vec<SignInAgent>>,
     /// This app copies its MCP sign-ins there.
     pub sign_ins: bool,
     /// The server last said it holds some this app copied.
@@ -357,8 +379,18 @@ pub struct KeyRow {
     /// The secret's id, on a computer that can open the keychain.
     pub id: Option<String>,
     pub name: String,
+    /// The environment variable agents get it in.
+    pub variable: String,
     pub hosts: String,
     pub taken_back: bool,
+}
+
+impl Keys {
+    /// Whether the environment has a key `agent` runs on in place of a sign-in.
+    fn cover(&self, agent: SignInAgent) -> bool {
+        let covers = |r: &KeyRow| !r.taken_back && agent.keys().contains(&r.variable.as_str());
+        self.unlocked && self.rows.iter().any(covers)
+    }
 }
 
 /// Why the last thing a card asked for failed.
@@ -456,6 +488,22 @@ pub enum SignInAgent {
 impl SignInAgent {
     pub const ALL: [SignInAgent; 2] = [SignInAgent::Claude, SignInAgent::Codex];
 
+    /// What a server calls it.
+    fn id(self) -> &'static str {
+        match self {
+            SignInAgent::Claude => "claude",
+            SignInAgent::Codex => "codex",
+        }
+    }
+
+    /// The variables that hold a key it runs on.
+    fn keys(self) -> &'static [&'static str] {
+        match self {
+            SignInAgent::Claude => &["ANTHROPIC_API_KEY"],
+            SignInAgent::Codex => &["OPENAI_API_KEY", "CODEX_API_KEY"],
+        }
+    }
+
     /// What the terminal runs. The bare name: a session's sign-in uses the
     /// full path its server found, which is not known before a session.
     pub fn line(self) -> &'static str {
@@ -489,7 +537,7 @@ pub struct Setup {
     /// running.
     pub since: [Option<Instant>; 4],
     /// The agents a sign-in terminal was opened for, last one last.
-    pub signed_in: Vec<SignInAgent>,
+    pub opened: Vec<SignInAgent>,
     /// The person skipped the sign-in.
     pub skipped: bool,
     /// Every step was done: the card shows its usual line again, with the
@@ -523,6 +571,17 @@ pub struct SetupSeen<'a> {
     pub waking: bool,
     /// The server has the folder the sign-in terminal opens in.
     pub work: bool,
+    /// The agents with a sign-in there.
+    pub signed_in: &'a [SignInAgent],
+    /// What it has from the keychain.
+    pub keys: Option<&'a Keys>,
+}
+
+impl SetupSeen<'_> {
+    /// Whether sessions with `agent` answer there without signing it in.
+    fn ready(&self, agent: SignInAgent) -> bool {
+        self.signed_in.contains(&agent) || self.keys.is_some_and(|k| k.cover(agent))
+    }
 }
 
 /// What a failed start's reason code from the service says.
@@ -590,7 +649,11 @@ pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 4] {
         return running(1);
     }
     match seen.reach {
-        Some(Reach::Connected) if setup.skipped || !setup.signed_in.is_empty() => {
+        Some(Reach::Connected)
+            if setup.skipped
+                || !setup.opened.is_empty()
+                || SignInAgent::ALL.iter().any(|a| seen.ready(*a)) =>
+        {
             [Done, Done, Done, Done]
         }
         Some(Reach::Connected) => [Done, Done, Done, Asking],
@@ -623,6 +686,10 @@ pub fn setup_seen<'a>(state: &'a ServersState, setup: &Setup) -> SetupSeen<'a> {
         reach: server.map(|s| &s.reach),
         waking: state.cloud.acting_on(label) == Some(crate::cloud::CloudAct::Wake),
         work: server.is_some_and(|s| s.places.iter().any(|p| p.path == CLOUD_WORK)),
+        signed_in: server
+            .and_then(|s| s.signed_in.as_deref())
+            .unwrap_or_default(),
+        keys: state.cloud.keys.get(label),
     }
 }
 
@@ -744,13 +811,13 @@ pub fn setup_running(state: &ServersState) -> bool {
         .any(|s| setup_steps(s, setup_seen(state, s)).contains(&StepState::Running))
 }
 
-/// What the sign-in step offers now: the agents to sign in, or why it
+/// What the sign-in step offers now: the agents not signed in yet, or why it
 /// cannot, or nothing. It is offered while the step asks, and after setup
 /// for the rest of this app session, so the other agent can be signed in,
 /// or one after a skip. Only while this app is connected to the server.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SignInOffer {
-    Agents,
+    Agents(Vec<SignInAgent>),
     /// The server has no folder for sessions yet, so no terminal opens.
     NoFolder,
 }
@@ -762,24 +829,39 @@ pub fn sign_in_offer(steps: &[StepState; 4], seen: SetupSeen) -> Option<SignInOf
     if seen.reach != Some(&Reach::Connected) {
         return None;
     }
-    Some(if seen.work {
-        SignInOffer::Agents
-    } else {
-        SignInOffer::NoFolder
-    })
+    let mut left = SignInAgent::ALL.to_vec();
+    left.retain(|a| !seen.ready(*a));
+    match (left.is_empty(), seen.work) {
+        (true, _) => None,
+        (_, true) => Some(SignInOffer::Agents(left)),
+        (_, false) => Some(SignInOffer::NoFolder),
+    }
 }
 
-/// The line under a finished setup: which agent to finish signing in, or
-/// that none is and a session will ask.
-pub fn sign_in_closing_line(setup: &Setup) -> Option<String> {
+/// The line under a finished setup: which agent to finish signing in, else
+/// which one is ready, or that none is and a session will ask.
+pub fn sign_in_closing_line(setup: &Setup, seen: SetupSeen) -> Option<String> {
     if !setup.over {
         return None;
     }
-    Some(match setup.signed_in.last() {
-        Some(agent) => t!("computers-cloud-sign-in-finish", agent = agent.name()).to_string(),
-        None if setup.skipped => t!("computers-cloud-sign-in-skipped").to_string(),
-        None => return None,
-    })
+    if let Some(agent) = setup.opened.last().filter(|a| !seen.ready(**a)) {
+        return Some(t!("computers-cloud-sign-in-finish", agent = agent.name()).to_string());
+    }
+    let keyed = |a: &SignInAgent| seen.keys.is_some_and(|k| k.cover(*a));
+    let line = match seen.signed_in {
+        [first, second, ..] => t!(
+            "computers-cloud-sign-in-both",
+            first = first.name(),
+            second = second.name()
+        ),
+        [agent] => t!("computers-cloud-sign-in-done", agent = agent.name()),
+        [] => match SignInAgent::ALL.into_iter().find(keyed) {
+            Some(agent) => t!("computers-cloud-sign-in-key", agent = agent.name()),
+            None if setup.skipped => t!("computers-cloud-sign-in-skipped"),
+            None => return None,
+        },
+    };
+    Some(line.to_string())
 }
 
 /// A step's running time as a clock: "0:42", "2:05".
@@ -2468,8 +2550,12 @@ impl ServersView {
         };
         let offer = sign_in_offer(&steps, seen);
         let asking = steps[3] == StepState::Asking;
-        let buttons = (offer == Some(SignInOffer::Agents)).then(|| {
-            SignInAgent::ALL.map(|agent| {
+        let left = match &offer {
+            Some(SignInOffer::Agents(left)) => left.as_slice(),
+            _ => &[],
+        };
+        let buttons = (!left.is_empty()).then(|| {
+            left.iter().map(|&agent| {
                 let label = label.clone();
                 let id = match agent {
                     SignInAgent::Claude => "computers-cloud-sign-in-claude",
@@ -2520,7 +2606,7 @@ impl ServersView {
             .when(asking, |d| {
                 d.child(caption(t!("computers-cloud-sign-in-ask").to_string()))
             })
-            .when_some(sign_in_closing_line(setup), |d, line| {
+            .when_some(sign_in_closing_line(setup, seen), |d, line| {
                 d.child(caption(line))
             })
             .when(offer == Some(SignInOffer::NoFolder), |d| {
@@ -5150,6 +5236,7 @@ mod tests {
             since: None,
             seen: None,
             agents: Vec::new(),
+            signed_in: None,
             sign_ins: false,
             holds_sign_ins: false,
             cloud: false,
@@ -5347,6 +5434,13 @@ mod tests {
             }]
         );
         assert!(agents_of(&json!({ "type": "usage" })).is_empty());
+        // One with a sign-in and no limits to show is there by name, once.
+        let mut more = usage.clone();
+        more["signed_in"] = json!(["claude", "codex", "someday"]);
+        let names: Vec<_> = agents_of(&more).into_iter().map(|a| a.name).collect();
+        assert_eq!(names, ["Claude Code", "Codex"]);
+        assert_eq!(signed_in_of(&more), Some(SignInAgent::ALL.to_vec()));
+        assert_eq!(signed_in_of(&usage), None);
         // Signed in, but its account can't be read: it says why.
         let broken = json!({ "agents": [
             { "name": "Droid", "signed_in": true, "plan": "", "rows": [], "tone": "danger",
@@ -5379,7 +5473,7 @@ mod tests {
             online,
             reach,
             waking: false,
-            work: false,
+            ..Default::default()
         }
     }
 
@@ -5720,6 +5814,7 @@ mod tests {
         let row = |name: &str, taken_back| KeyRow {
             id: Some(name.into()),
             name: name.into(),
+            variable: String::new(),
             hosts: "api.example.com".into(),
             taken_back,
         };
@@ -5755,6 +5850,82 @@ mod tests {
         assert_eq!(keychain_line(&steps, None), None);
     }
 
+    fn both() -> Option<SignInOffer> {
+        Some(SignInOffer::Agents(SignInAgent::ALL.to_vec()))
+    }
+
+    /// How the setup `made()` ends in `state`: its closing line and what is
+    /// still offered, or `None` while it goes on.
+    fn ended(state: &mut ServersState, setup: Setup) -> Option<(String, Option<SignInOffer>)> {
+        state.cloud.setups = vec![setup];
+        track_setups(state, Instant::now());
+        let setup = &state.cloud.setups[0];
+        let seen = setup_seen(state, setup);
+        let offer = sign_in_offer(&setup_steps(setup, seen), seen);
+        Some((sign_in_closing_line(setup, seen)?, offer))
+    }
+
+    #[test]
+    fn an_agent_signed_in_there_ends_setup_and_is_not_offered() {
+        use SignInAgent::*;
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        state.servers[0].signed_in = Some(vec![]);
+        assert_eq!(ended(&mut state, made()), None);
+        state.servers[0].signed_in = Some(vec![Claude]);
+        let codex = Some(SignInOffer::Agents(vec![Codex]));
+        let claude_done = "Setup is done. Claude is signed in.".to_string();
+        assert_eq!(
+            ended(&mut state, made()),
+            Some((claude_done, codex.clone()))
+        );
+        // Its terminal opened, and it is not signed in yet.
+        let opened = Setup {
+            opened: vec![Codex],
+            ..made()
+        };
+        let finish = "Setup is done. Finish signing in to Codex in the terminal.".to_string();
+        assert_eq!(ended(&mut state, opened.clone()), Some((finish, codex)));
+        state.servers[0].signed_in = Some(vec![Claude, Codex]);
+        let done = "Setup is done. Claude and Codex are signed in.".to_string();
+        assert_eq!(ended(&mut state, opened), Some((done, None)));
+    }
+
+    #[test]
+    fn a_key_from_the_keychain_stands_in_for_a_sign_in() {
+        use SignInAgent::*;
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        let mut keys = Keys {
+            state: KeysState::Unlocked,
+            unlocked: true,
+            rows: vec![KeyRow {
+                id: None,
+                name: "Anthropic API key".into(),
+                variable: "ANTHROPIC_API_KEY".into(),
+                hosts: "api.anthropic.com".into(),
+                taken_back: false,
+            }],
+            busy: false,
+            offline: false,
+            failed: None,
+        };
+        let mut with = |keys: &Keys| {
+            state.cloud.keys = [(MADE.to_string(), keys.clone())].into();
+            ended(&mut state, made())
+        };
+        let line = "Setup is done. Claude uses the API key from your keychain.".to_string();
+        let codex = Some(SignInOffer::Agents(vec![Codex]));
+        assert_eq!(with(&keys), Some((line, codex)));
+        // Not there yet, taken back, or another agent's: the step asks.
+        keys.unlocked = false;
+        assert_eq!(with(&keys), None);
+        keys.unlocked = true;
+        keys.rows[0].taken_back = true;
+        assert_eq!(with(&keys), None);
+        keys.rows[0].taken_back = false;
+        keys.rows[0].variable = "STRIPE_API_KEY".into();
+        assert_eq!(with(&keys), None);
+    }
+
     #[test]
     fn the_last_step_asks_to_sign_an_agent_in_once_connected() {
         let state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
@@ -5762,7 +5933,7 @@ mod tests {
         assert!(seen.work);
         let steps = setup_steps(&made(), seen);
         assert_eq!(steps[3], StepState::Asking);
-        assert_eq!(sign_in_offer(&steps, seen), Some(SignInOffer::Agents));
+        assert_eq!(sign_in_offer(&steps, seen), both());
         // Not connected: the step is not offered.
         let away = connected_state(Reach::Connecting, vec![place(CLOUD_WORK)]);
         let seen = setup_seen(&away, &made());
@@ -5787,23 +5958,23 @@ mod tests {
         track_setups(&mut state, Instant::now());
         let setup = &state.cloud.setups[0];
         assert!(setup.over);
-        assert!(setup.signed_in.is_empty());
+        assert!(setup.opened.is_empty());
         assert_eq!(
-            sign_in_closing_line(setup).as_deref(),
+            sign_in_closing_line(setup, setup_seen(&state, setup)).as_deref(),
             Some("Setup is done. No agent is signed in. A session there will offer the sign-in.")
         );
         // Both agents are still offered after it.
         let seen = setup_seen(&state, setup);
         let steps = setup_steps(setup, seen);
         assert_eq!(steps[3], StepState::Done);
-        assert_eq!(sign_in_offer(&steps, seen), Some(SignInOffer::Agents));
+        assert_eq!(sign_in_offer(&steps, seen), both());
     }
 
     #[test]
     fn a_sign_in_terminal_ends_setup_saying_to_finish_there() {
         let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
         state.cloud.setups = vec![Setup {
-            signed_in: vec![SignInAgent::Codex, SignInAgent::Claude],
+            opened: vec![SignInAgent::Codex, SignInAgent::Claude],
             ..made()
         }];
         track_setups(&mut state, Instant::now());
@@ -5811,11 +5982,11 @@ mod tests {
         assert!(setup.over);
         // The last one opened.
         assert_eq!(
-            sign_in_closing_line(setup).as_deref(),
+            sign_in_closing_line(setup, setup_seen(&state, setup)).as_deref(),
             Some("Setup is done. Finish signing in to Claude in the terminal.")
         );
         // A setup under way has no closing line yet.
-        assert_eq!(sign_in_closing_line(&made()), None);
+        assert_eq!(sign_in_closing_line(&made(), SetupSeen::default()), None);
         assert_eq!(SignInAgent::Claude.line(), "claude /login");
         assert_eq!(SignInAgent::Codex.line(), "codex login");
     }

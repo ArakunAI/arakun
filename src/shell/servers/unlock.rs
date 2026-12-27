@@ -63,6 +63,7 @@ fn keys(
         let row = |s: &cloud::CloudSecret| KeyRow {
             id: None,
             name: s.name.clone(),
+            variable: s.variable.clone(),
             hosts: s.hosts.join(", "),
             taken_back: false,
         };
@@ -79,6 +80,7 @@ fn keys(
                 move |s: &crate::keychain::Entry| KeyRow {
                     id: Some(s.id.clone()),
                     name: s.name.clone(),
+                    variable: s.variable.clone(),
                     hosts: s.hosts.join(", "),
                     taken_back,
                 }

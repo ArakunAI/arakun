@@ -21,9 +21,11 @@ and says so when it takes longer than usual; a step that fails says why, with **
 again** or **Connect again**. The last step offers **Sign in to Claude** and **Sign in to
 Codex**, which open a terminal in the environment's `/work` with `claude /login` or
 `codex login`, and **Skip**. The sign-in stays on the environment's own disk: nothing is
-copied from this computer. Skipped, a session there offers the sign-in when it needs one.
-The buttons stay on the card until the app restarts, so you can sign the other agent in
-too. After an app restart the card shows one line again. The free plan gives 3,
+copied from this computer. The card says when an agent is signed in there, and its button
+goes. The step ends by itself when one already is, as after making the environment from a
+checkpoint, or when your keychain gave the environment an API key for one. Skipped, a
+session there offers the sign-in when it needs one. The button for the other agent stays
+on the card until the app restarts. After an app restart the card shows one line again. The free plan gives 3,
 named Cloud, Cloud 2 and Cloud 3. The section lists
 each by name, whether it is awake and why it stopped, with **Wake**, **Stop** and
 **Remove**, and the hours left this month: 20 hours a month, which your cloud
