@@ -216,7 +216,7 @@ function Open({ keychain, state }: { keychain: PhoneKeychain; state: Extract<Sta
             <Row
               key={s.id}
               title={s.name}
-              detail={`${s.hosts.join(", ")} · ${worksIn(s, environments)}`}
+              detail={[s.hosts.join(", "), worksIn(s, environments)].filter(Boolean).join(" · ")}
               chevron
               onPress={() => router.push({ pathname: "/settings/secret", params: { id: s.id } })}
             />

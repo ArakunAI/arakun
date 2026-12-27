@@ -987,11 +987,14 @@ impl KeychainPage {
             rows.push(line(
                 ("keychain-secret", i),
                 e.name.clone().into(),
-                t!(
-                    "keychain-secret-hint",
-                    hosts = e.hosts.join(", "),
-                    place = works_in(e, &environments).to_string()
-                ),
+                match works_in(e, &environments) {
+                    place if e.hosts.is_empty() => place,
+                    place => t!(
+                        "keychain-secret-hint",
+                        hosts = e.hosts.join(", "),
+                        place = place.to_string()
+                    ),
+                },
                 self.button(
                     ("keychain-edit", i),
                     t!("keychain-edit"),

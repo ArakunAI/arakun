@@ -50,36 +50,41 @@ pub fn takes(label: Option<&str>) -> bool {
     matches!(open(), Ok(Some(o)) if !o.offline && label.is_none_or(|l| o.contents.trusts(l)))
 }
 
-/// Saves a secret, and returns what the agent that waits for it gets: the
-/// value here, or its placeholder in the cloud environment `label`. After an
-/// error the same draft can be saved again.
-pub fn save(draft: Draft, label: Option<&str>) -> Result<Secret, Problem> {
+/// Saves the secrets of one card, all or none, and returns what the agent
+/// that waits gets for each: its value here, or its placeholder in the cloud
+/// environment `label`. After an error the same drafts can be saved again.
+pub fn save(drafts: Vec<Draft>, label: Option<&str>) -> Result<Vec<Secret>, Problem> {
     let reach = reach().ok_or(Problem::NotOpen)?;
     let k = reach.keychain();
     if !takes(label) {
         return Err(Problem::NotOpen);
     }
-    let (id, variable) = (draft.id.clone(), draft.variable.trim().to_string());
-    k.change(&Change::Save(draft))?;
+    let ids: Vec<String> = drafts.iter().map(|d| d.id.clone()).collect();
+    k.change(&Change::SaveAll(drafts))?;
     let State::Open(open) = k.state()? else {
         return Err(Problem::NotOpen);
     };
-    let saved = |s: &&Entry| s.id == id;
     let Some(label) = label else {
-        let entry = open.contents.secrets.iter().find(saved);
-        return entry.map(|s| s.value.clone()).ok_or(Problem::NotOpen);
+        let secrets = &open.contents.secrets;
+        let value = |id: &String| {
+            let entry = secrets.iter().find(|s| s.id == *id);
+            entry.map(|s| s.value.clone()).ok_or(Problem::NotOpen)
+        };
+        return ids.iter().map(value).collect();
     };
     let secrets = open.contents.for_cloud(label);
     // Another secret can have the same variable there and go first.
-    if !secrets.iter().any(saved) {
-        return Err(Problem::NotGiven);
-    }
-    let mut given = reach.environment(label).give(&secrets)?;
-    given
-        .placeholders
-        .remove(&variable)
-        .map(Secret::new)
-        .ok_or(Problem::NotGiven)
+    let variables = ids
+        .iter()
+        .map(|id| secrets.iter().find(|s| s.id == *id).map(|s| &s.variable))
+        .collect::<Option<Vec<_>>>()
+        .ok_or(Problem::NotGiven)?;
+    let given = reach.environment(label).give(&secrets)?;
+    let placeholder = |v| given.placeholders.get(v).map(|p| Secret::new(p.clone()));
+    variables
+        .into_iter()
+        .map(|v| placeholder(v).ok_or(Problem::NotGiven))
+        .collect()
 }
 
 #[cfg(test)]
@@ -192,15 +197,22 @@ pub(crate) mod tests {
         let (_held, me) = signed_in();
         me.keychain().make("Laptop").unwrap();
         let d = draft("Stripe", "STRIPE_API_KEY", true);
-        assert_eq!(save(d.clone(), None).unwrap().expose(), "value of Stripe");
+        let got = save(vec![d.clone()], None).unwrap();
+        assert_eq!(got[0].expose(), "value of Stripe");
         // A second try of the same card is not a second secret.
-        save(d, None).unwrap();
+        save(vec![d], None).unwrap();
         assert_eq!(names(), ["Stripe"]);
         assert!(matches!(
-            save(draft("stripe", "OTHER", true), None),
+            save(vec![draft("stripe", "OTHER", true)], None),
             Err(Problem::Refused(_))
         ));
         assert!(me.given.lock().unwrap().is_empty());
+
+        // The fields of a card come back in its order.
+        let pair = ["Password", "Login"].map(|n| draft(n, &n.to_uppercase(), true));
+        let got = save(pair.to_vec(), None).unwrap();
+        let got: Vec<&str> = got.iter().map(Secret::expose).collect();
+        assert_eq!(got, ["value of Password", "value of Login"]);
     }
 
     #[test]
@@ -211,12 +223,14 @@ pub(crate) mod tests {
         let there = Some("cloudcloudcloud1");
         assert!(!takes(there));
         let d = draft("Stripe", "STRIPE_API_KEY", true);
-        assert!(matches!(save(d.clone(), there), Err(Problem::NotOpen)));
+        let first = save(vec![d.clone()], there);
+        assert!(matches!(first, Err(Problem::NotOpen)));
         assert!(me.given.lock().unwrap().is_empty());
 
         k.change(&Change::Trust("cloudcloudcloud1".into())).unwrap();
         assert!(takes(there));
-        assert_eq!(save(d, there).unwrap().expose(), "stand-in for Stripe");
+        let got = save(vec![d], there).unwrap();
+        assert_eq!(got[0].expose(), "stand-in for Stripe");
         assert_eq!(*me.given.lock().unwrap(), ["STRIPE_API_KEY"]);
 
         // One chosen for the environment has the variable already.
@@ -224,6 +238,6 @@ pub(crate) mod tests {
         chosen.cloud = Cloud::Only(vec!["cloudcloudcloud1".into()]);
         k.change(&Change::Save(chosen)).unwrap();
         let every = draft("Every", "NPM_TOKEN", true);
-        assert!(matches!(save(every, there), Err(Problem::NotGiven)));
+        assert!(matches!(save(vec![every], there), Err(Problem::NotGiven)));
     }
 }
