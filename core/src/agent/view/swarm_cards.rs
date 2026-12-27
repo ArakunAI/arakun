@@ -622,6 +622,21 @@ mod tests {
     }
 
     #[test]
+    fn the_outline_names_a_report_by_its_worker() {
+        // Compared with the catalog, so the machine's language does not matter.
+        let named = |title: &str| t!("swarm-outline-report", name = title).to_string();
+        let done = swarm::report_text("w1", "Billing routes", Ok("Moved."));
+        assert_eq!(reports_line(&done), Some(named("Billing routes")));
+        let failed = swarm::report_text("w2", "Docs", Err("The usage limit was reached"));
+        assert_eq!(
+            reports_line(&format!("{done}\n\n{failed}")),
+            Some(format!("{} · {}", named("Billing routes"), named("Docs")))
+        );
+        // A message of the person's that quotes a report reads as their message.
+        assert_eq!(reports_line(&format!("See this:\n{done}")), None);
+    }
+
+    #[test]
     fn a_stopped_worker_is_not_done() {
         let mut w = worker("w1", Status::Idle);
         assert_eq!(w.standing(), Standing::Done);
