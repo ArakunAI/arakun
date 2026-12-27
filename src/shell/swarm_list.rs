@@ -10,7 +10,7 @@ use super::agent_cli::cli_status;
 use super::subagents::{SessionSection, row_heard, row_layout, row_words};
 use super::*;
 use crate::agent::subagent_list::{self, Kind, Line, Standing};
-use crate::agent::{Entry, Thread, open_step, permission_asks, swarm};
+use crate::agent::{Entry, SwarmSeen, Thread, WorkerSeen, open_step, permission_asks, swarm};
 use crate::model::{Session, Status};
 use crate::t;
 use crate::ui::motion;
@@ -98,18 +98,26 @@ fn ask_of(t: &Thread) -> Option<Ask> {
     })
 }
 
-/// Session `s` as a worker of the swarm on screen, and what it asks.
-fn worker_of(s: &Session, held: bool, now: u64, cx: &App) -> (swarm::Worker, Option<Ask>) {
+/// What session `s` does as a swarm lists it, and the Unix second its turn
+/// started, or ended once it rests.
+fn standing_of(s: &Session, now: u64, cx: &App) -> (Status, u64) {
     let live = s.live.as_ref().map(|l| l.thread.read(cx));
     let status = live.map_or(s.status, |t| cli_status(t).listed(t.in_background()));
-    let ask = live
-        .filter(|_| status == Status::NeedsInput)
-        .and_then(ask_of);
     let turn = live.and_then(|t| t.turn_elapsed());
     let since = match (status, turn) {
         (Status::Working | Status::NeedsInput, Some(turn)) => now.saturating_sub(turn.as_secs()),
         _ => s.updated,
     };
+    (status, since)
+}
+
+/// Session `s` as a worker of the swarm on screen, and what it asks.
+fn worker_of(s: &Session, held: bool, now: u64, cx: &App) -> (swarm::Worker, Option<Ask>) {
+    let live = s.live.as_ref().map(|l| l.thread.read(cx));
+    let (status, since) = standing_of(s, now, cx);
+    let ask = live
+        .filter(|_| status == Status::NeedsInput)
+        .and_then(ask_of);
     // A worker nobody looks at lets its agent go once it failed.
     let error = (status == Status::Error)
         .then(|| s.failed.as_ref().map(|e| e.to_string()))
@@ -137,7 +145,7 @@ fn worker_of(s: &Session, held: bool, now: u64, cx: &App) -> (swarm::Worker, Opt
 
 impl Shell {
     /// Every session, with where it is.
-    fn all_sessions(&self) -> Vec<(usize, usize, &Session)> {
+    pub(super) fn all_sessions(&self) -> Vec<(usize, usize, &Session)> {
         let mut out = Vec::new();
         for (pi, p) in self.projects.iter().enumerate() {
             for (ei, e) in p.environments.iter().enumerate() {
@@ -151,6 +159,14 @@ impl Shell {
     /// started and the ones those started, the oldest first. An archived
     /// worker is off the list; an archived captain keeps its swarm.
     fn workers_of(&self, captain: &str) -> Vec<(usize, usize, &Session)> {
+        let mut workers = self.started_below(captain);
+        workers.retain(|(_, _, s)| !s.settled);
+        workers
+    }
+
+    /// Every session `captain` started and the ones those started, archived
+    /// ones too, the oldest first.
+    fn started_below(&self, captain: &str) -> Vec<(usize, usize, &Session)> {
         let all = self.all_sessions();
         let links: Vec<swarm::Link> = all
             .iter()
@@ -163,7 +179,7 @@ impl Shell {
             return Vec::new();
         };
         let mut workers: Vec<(usize, usize, &Session)> = (0..all.len())
-            .filter(|&i| !all[i].2.settled && swarm::line_of(&links, i).contains(&at))
+            .filter(|&i| swarm::line_of(&links, i).contains(&at))
             .map(|i| all[i])
             .collect();
         // An id starts with the time its session was made.
@@ -181,6 +197,39 @@ impl Shell {
             found.map(|(_, _, s)| s.title.to_string())
         };
         self.start_queue.starts(in_swarm, title)
+    }
+
+    /// The swarm below session `id` as its transcript draws it: in its start
+    /// cards, where an archived worker keeps its line, and in the line above
+    /// its input.
+    pub(super) fn swarm_seen(&self, id: &str, now: u64, cx: &App) -> SwarmSeen {
+        let (tickets, tickets_since) = self.start_queue.tickets();
+        let all = self.all_sessions();
+        // Most sessions started none: they are not looked up further.
+        let started = |(_, _, s): &(usize, usize, &Session)| s.opened_by.as_deref() == Some(id);
+        let home = all.iter().find(|(_, _, s)| s.id.as_ref() == id);
+        let workers = match home.filter(|_| all.iter().any(started)) {
+            Some(&(pi, ei, _)) => (self.started_below(id).into_iter())
+                .map(|(wpi, wei, s)| {
+                    let (status, since) = standing_of(s, now, cx);
+                    let env = &self.projects[wpi].environments[wei];
+                    WorkerSeen {
+                        id: s.id.to_string(),
+                        title: s.title.to_string(),
+                        branch: ((wpi, wei) != (pi, ei)).then(|| env.branch.to_string()),
+                        status,
+                        stopped: s.stopped.is_some(),
+                        since,
+                    }
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        SwarmSeen {
+            workers,
+            tickets,
+            tickets_since,
+        }
     }
 
     /// The Swarm section of session `captain`; `None` when it has none: it

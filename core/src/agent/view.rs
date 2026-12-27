@@ -57,6 +57,7 @@ mod jump;
 mod live_work;
 mod note_box;
 mod outline;
+mod swarm_cards;
 mod tool_rows;
 mod unread;
 
@@ -68,6 +69,7 @@ pub use cards::permission_asks;
 use cards::*;
 use diffs::*;
 use jump::Goal;
+pub use swarm_cards::{SwarmSeen, TicketNow, WorkerSeen, standing_mark};
 use tool_rows::*;
 
 const COLUMN_W: f32 = 896.;
@@ -151,13 +153,16 @@ fn waiting_on(content: &[Arc<Entry>], cwd: &Path) -> Option<(String, Option<Stri
 }
 
 /// Whether the view redraws on a timer: the session works or waits, or
-/// work that is to end runs on. A dev server left in the background would
-/// otherwise keep it redrawing for as long as it runs.
-fn ticks_for(status: &ThreadStatus, work: &[super::LiveWork]) -> bool {
+/// work that is to end runs on, a worker's turn (`workers`) too. A dev server
+/// left in the background would otherwise keep it redrawing for as long as
+/// it runs.
+fn ticks_for(status: &ThreadStatus, work: &[super::LiveWork], workers: bool) -> bool {
     matches!(
         status,
         ThreadStatus::Working | ThreadStatus::NeedsInput | ThreadStatus::Connecting
     ) || work.iter().any(|w| !w.open_ended)
+        // The line above the input counts their time.
+        || workers
 }
 
 fn fmt_clock(unix: u64) -> String {
@@ -380,6 +385,9 @@ pub enum ThreadViewEvent {
     },
     /// An Agent call's subagent was asked for, by its id; `None` asks for the list.
     OpenSubagent(Option<String>),
+    /// A session this one started, or one that reported to it, was asked
+    /// for by its id.
+    OpenSession(String),
     /// Connect on a service's card in a plan or ```connect block.
     Connect { service: String },
     /// "Tell us what happened" under an agent's error: the report sent for it,
@@ -495,6 +503,10 @@ pub struct ThreadView {
     folds: HashSet<usize>,
     /// Turns whose changes are shown under their "Worked for" line, by first entry.
     changes_open: HashSet<usize>,
+    /// The swarm around this session, as the shell last handed it over.
+    swarm: SwarmSeen,
+    /// Turns whose start card lists every worker, by first entry.
+    starts_open: HashSet<usize>,
     focus: FocusHandle,
     restore_focus: Option<FocusHandle>,
     following: bool,
@@ -652,6 +664,8 @@ impl ThreadView {
             revealed: HashSet::new(),
             folds,
             changes_open: HashSet::new(),
+            swarm: SwarmSeen::default(),
+            starts_open: HashSet::new(),
             focus: cx.focus_handle(),
             restore_focus: None,
             following: true,
@@ -755,13 +769,15 @@ impl ThreadView {
             || (t.is_busy() && turn + 1 == self.turns.len() && t.turn_entry().is_none())
     }
 
-    /// A prompt's text, its secrets hidden until clicked.
-    fn user_text(&self, ix: usize, shown: String, cx: &Context<Self>) -> AnyElement {
+    /// A prompt's text, its secrets hidden until clicked. `skip`: how many of
+    /// the entry's search matches are painted above this text, when the entry
+    /// is drawn in parts.
+    fn user_text(&self, ix: usize, shown: String, skip: usize, cx: &Context<Self>) -> AnyElement {
         let (shown, hidden) = match crate::redact::in_chat(&shown) {
             Some(m) => (m.text, m.hidden.into_iter().map(|h| h.value).collect()),
             None => (shown, Vec::new()),
         };
-        let text = self.user_text_found(ix, shown);
+        let text = self.user_text_found(ix, shown, skip);
         if hidden.is_empty() || crate::redact::on() {
             return text;
         }
@@ -772,7 +788,7 @@ impl ThreadView {
     }
 
     /// A prompt's text, its code in mono and the search matches painted.
-    fn user_text_found(&self, ix: usize, shown: String) -> AnyElement {
+    fn user_text_found(&self, ix: usize, shown: String, skip: usize) -> AnyElement {
         let (shown, code) = prompt_text(&shown);
         let styled = |text: SharedString| {
             let styled = StyledText::new(text.clone());
@@ -806,7 +822,11 @@ impl ThreadView {
             theme::mix(0.08),
             theme::mix(0.5),
         )
-        .hits(hits, find.current, find.spot)
+        .hits(
+            hits,
+            find.current.and_then(|c| c.checked_sub(skip)),
+            find.spot,
+        )
         .into_any_element()
     }
 
@@ -947,7 +967,8 @@ impl ThreadView {
 
     fn is_busy_for_tick(&self, cx: &App) -> bool {
         let t = self.thread.read(cx);
-        t.is_starting() || ticks_for(&t.status(), &t.live_work())
+        let workers = self.live_workers().next().is_some();
+        t.is_starting() || ticks_for(&t.status(), &t.live_work(), workers)
     }
 
     pub fn mascot(&self) -> Entity<Mascot> {
@@ -2310,8 +2331,12 @@ impl ThreadView {
             && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
             let rewind = t.can_rewind(range.start) && t.rewind_plan().is_none();
-            let bubble = self.user_bubble(range.start, text, *at, rewind, cx);
-            col = col.child(self.arrive(range.start, bubble, cx));
+            // A worker's report came as a prompt, and is no word of the person's.
+            let prompt = match self.report_cards(range.start, text, *at, cx) {
+                Some(cards) => cards,
+                None => self.user_bubble(range.start, text, *at, rewind, cx),
+            };
+            col = col.child(self.arrive(range.start, prompt, cx));
             if let Some(plan) = t.rewind_plan().filter(|p| p.entry == range.start) {
                 col = col.child(self.rewind_card(plan, &cwd, cx));
             }
@@ -2606,6 +2631,15 @@ impl ThreadView {
             }
         }
 
+        // The workers this turn started, under its reply.
+        let began = match entries.first().map(Arc::as_ref) {
+            Some(Entry::User { at, .. } | Entry::AutoTurn { at, .. }) => Some(*at),
+            _ => None,
+        };
+        if let Some(card) = self.start_card((ix, range.start), began, content, cx) {
+            col = col.child(card);
+        }
+
         // The pages this turn made or changed, under its reply. A command's
         // writes are known once the turn ends.
         let shell = match entries.first().map(Arc::as_ref) {
@@ -2768,7 +2802,9 @@ impl ThreadView {
                             .text_size(px(MdStyle::reply().size))
                             .line_height(px(20.))
                             .text_color(theme::content())
-                            .when(!text.is_empty(), |d| d.child(self.user_text(ix, shown, cx)))
+                            .when(!text.is_empty(), |d| {
+                                d.child(self.user_text(ix, shown, 0, cx))
+                            })
                             .when(!images.is_empty(), |d| {
                                 d.child(
                                     div()
@@ -4133,15 +4169,21 @@ mod tests {
             subagent: None,
             open_ended,
         };
-        assert!(!ticks_for(&ThreadStatus::Idle, &[]));
-        assert!(ticks_for(&ThreadStatus::Working, &[]));
-        assert!(ticks_for(&ThreadStatus::NeedsInput, &[]));
-        assert!(ticks_for(&ThreadStatus::Idle, &[work(false)]));
+        assert!(!ticks_for(&ThreadStatus::Idle, &[], false));
+        assert!(ticks_for(&ThreadStatus::Working, &[], false));
+        assert!(ticks_for(&ThreadStatus::NeedsInput, &[], false));
+        assert!(ticks_for(&ThreadStatus::Idle, &[work(false)], false));
+        // A worker's time counts on in the line above the input.
+        assert!(ticks_for(&ThreadStatus::Idle, &[], true));
         assert!(
-            !ticks_for(&ThreadStatus::Idle, &[work(true)]),
+            !ticks_for(&ThreadStatus::Idle, &[work(true)], false),
             "a dev server in the background"
         );
-        assert!(ticks_for(&ThreadStatus::Idle, &[work(true), work(false)]));
+        assert!(ticks_for(
+            &ThreadStatus::Idle,
+            &[work(true), work(false)],
+            false
+        ));
     }
 
     #[test]

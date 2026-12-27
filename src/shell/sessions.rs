@@ -567,6 +567,7 @@ impl Shell {
                 ThreadViewEvent::OpenSubagent(subagent) => {
                     this.open_subagent(sid_for_notes.clone(), subagent.clone(), window, cx)
                 }
+                ThreadViewEvent::OpenSession(id) => this.open_session_anywhere(id, window, cx),
                 ThreadViewEvent::Connect { service } => this.connect_service(
                     &env,
                     Some(thread_for_feedback.clone()),

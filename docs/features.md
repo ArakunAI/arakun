@@ -128,6 +128,19 @@ copy of it, rename it back, and start a version that can read it.
   secret file or a question gets "Open to answer". While the captain may still answer,
   the row reads "Waiting on the captain". The line under the list opens the two limits
   in Settings. In the sidebar a captain's row carries a helm.
+  In the captain's transcript the workers a turn started show as one card under its
+  reply: "Started 6 workers", then a line for each with its state's mark, its title, and
+  its branch when it works in an environment of its own. Three lines show and "and 3
+  more" opens the rest. A start that waits for a place says "Queued", and a line opens
+  its worker. A worker's report shows as a card, not as a message of yours: "Billing
+  routes reported" or "Billing routes failed", the time, and the first lines of its
+  message, which Show more opens. Its heading opens the worker. Find reads the reports,
+  and the outline names one "Report: Billing routes". The line above the input names the
+  workers that work or ask, with the subagents and the one that needs you first; a name
+  opens that worker, and a narrow pane shows fewer names and counts the rest. A worker's
+  session has a bar above its transcript, "Worker of" and the title of the session that
+  started it, which opens that session. An empty composer says "Message the captain" in
+  a captain's session and "Message this worker" in a worker's.
   Stop all, at the end of the section's heading (the action `stop-swarm`), stops the
   swarm: the queued starts are taken out first and answer
   `error  stopped before it started`, then the turn of each worker that works or waits

@@ -543,7 +543,11 @@ impl Composer {
             div()
                 .relative()
                 .text_color(theme::text_subtle())
-                .child(placeholder(self.frame.agent, self.frame.busy))
+                .child(placeholder(
+                    self.frame.agent,
+                    self.frame.busy,
+                    self.frame.part,
+                ))
                 .into_any_element()
         } else {
             let sel = draft.selection();

@@ -910,19 +910,19 @@
   },
   "agent-view-live-work": "Still running: {names}",
   "@agent-view-live-work": {
-    "description": "Chat › above the composer: what screen readers say of the line of subagents and background commands that still run. {names} is their names, comma-separated."
+    "description": "Chat › above the composer: what screen readers say of the line of subagents, background commands and workers that still run. A worker is a session this one started. {names} is their names, comma-separated."
   },
   "agent-view-live-work-needs-you": "needs you",
   "@agent-view-live-work-needs-you": {
-    "description": "Chat › above the composer: after the name of a subagent that waits for an answer, in lower case as it continues the name."
+    "description": "Chat › above the composer: after the name of a subagent or a worker that waits for an answer, in lower case as it continues the name."
   },
   "agent-view-live-work-open": "Open {name}",
   "@agent-view-live-work-open": {
-    "description": "Chat › above the composer: the name screen readers hear for a running subagent's name, which opens its transcript. {name} is the subagent's name."
+    "description": "Chat: the name screen readers hear for a button that opens a subagent's transcript or a worker's session: a name above the composer, a line of the card of started workers, the heading of a worker's report. {name} is the subagent's name or the worker's title."
   },
   "agent-view-live-work-more": "{count, plural, one {# more} other {# more}}",
   "@agent-view-live-work-more": {
-    "description": "Chat › above the composer: after three names, how many more subagents and background commands run. Opens the list."
+    "description": "Chat › above the composer: after the names shown, three at most, how many more subagents, background commands and workers run. Opens the list."
   },
   "agent-view-live-work-unnamed": "Background work",
   "@agent-view-live-work-unnamed": {
@@ -1935,6 +1935,46 @@
   "@swarm-reports-wait": {
     "description": "Session tab › Swarm, under the list: how many reports of workers wait in the queue of the captain, which the person stopped. A report is the message a worker sends its captain when it finishes."
   },
+  "swarm-started-one": "Started a worker",
+  "@swarm-started-one": {
+    "description": "Session › transcript: the heading of the card for a turn in which the captain started one worker. A worker is a session another session started."
+  },
+  "swarm-started": "{count, plural, one {Started # worker} other {Started # workers}}",
+  "@swarm-started": {
+    "description": "Session › transcript: the heading of the card for a turn in which the captain started {count} workers, two or more. The workers are listed under it."
+  },
+  "swarm-started-more": "{count, plural, one {and # more} other {and # more}}",
+  "@swarm-started-more": {
+    "description": "Session › transcript › card of started workers: a button after the first three workers, which shows the {count} others."
+  },
+  "swarm-started-queued": "Queued",
+  "@swarm-started-queued": {
+    "description": "Session › transcript › card of started workers: at the end of the line of a start that waits for a place, so it is no session yet."
+  },
+  "swarm-started-dropped": "Not started",
+  "@swarm-started-dropped": {
+    "description": "Session › transcript › card of started workers: at the end of the line of a start that waited for a place and was taken out of the queue, or failed, before it became a session."
+  },
+  "swarm-reported": "{name} reported",
+  "@swarm-reported": {
+    "description": "Session › transcript: the heading of the card that shows the message a worker sent its captain when it finished. A button that opens the worker. {name} is the worker's title, such as \"Billing routes\"."
+  },
+  "swarm-report-failed": "{name} failed",
+  "@swarm-report-failed": {
+    "description": "Session › transcript: the heading of the card that shows the error a worker's turn ended with. A button that opens the worker. {name} is the worker's title, such as \"Billing routes\"."
+  },
+  "swarm-outline-report": "Report: {name}",
+  "@swarm-outline-report": {
+    "description": "Session › outline beside the transcript: what the mark of a worker's report says when the pointer is on it, where a message of the person shows its first words. {name} is the worker's title."
+  },
+  "swarm-worker-of": "Worker of {name}",
+  "@swarm-worker-of": {
+    "description": "Session › bar above a worker's transcript, after an arrow and the helm icon: which session started this one. {name} is that session's title, such as \"Split the billing work\"."
+  },
+  "swarm-open-captain": "Open the captain, {name}",
+  "@swarm-open-captain": {
+    "description": "Session › bar above a worker's transcript: the name screen readers hear for the bar, a button that opens the session that started this one. {name} is that session's title."
+  },
   "swarm-captain": "Captain",
   "@swarm-captain": {
     "description": "Sidebar: what screen readers and the tooltip call the helm icon at the end of the row of a session that leads a swarm."
@@ -2126,6 +2166,14 @@
   "composer-placeholder-working": "Queue a follow-up",
   "@composer-placeholder-working": {
     "description": "Composer: the placeholder of an empty composer while the agent works. A message sent then waits until the agent's turn ends."
+  },
+  "composer-captain-placeholder": "Message the captain",
+  "@composer-captain-placeholder": {
+    "description": "Composer: the placeholder of an empty composer in a session that leads a swarm. The captain is that session's agent, which starts worker sessions and hears their reports."
+  },
+  "composer-worker-placeholder": "Message this worker",
+  "@composer-worker-placeholder": {
+    "description": "Composer: the placeholder of an empty composer in a session another session started. A worker is such a session."
   },
   "composer-hint-commands": "commands",
   "@composer-hint-commands": {

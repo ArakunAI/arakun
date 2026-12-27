@@ -67,9 +67,13 @@ impl ThreadView {
             let n = match &**e {
                 Entry::User { text, .. } => {
                     // Counted in the text as it is drawn, or the n-th hit
-                    // would not be the one the prompt paints.
-                    let typed = crate::agent::attach::split_pastes(text).0;
-                    search::find_all(&super::prompt_text(&typed).0, query).len()
+                    // would not be the one the prompt paints: a report's
+                    // cards draw its messages.
+                    let drawn = |t: &str| search::find_all(&super::prompt_text(t).0, query).len();
+                    match crate::agent::swarm::reports(text).as_slice() {
+                        [] => drawn(&crate::agent::attach::split_pastes(text).0),
+                        reports => reports.iter().map(|r| drawn(r.message)).sum(),
+                    }
                 }
                 Entry::Agent { text } | Entry::Thought { text } => {
                     let doc = self.markdown_for(ix, text);
@@ -266,7 +270,11 @@ impl ThreadView {
         match &*entries[k] {
             Entry::User { text, .. } => {
                 let (typed, _) = crate::agent::attach::split_pastes(text);
-                row = typed.lines().count() > 8 || typed.len() > 700;
+                // A report's card folds its message as a prompt folds.
+                row = match crate::agent::swarm::reports(text).as_slice() {
+                    [] => super::prompt_is_long(&typed),
+                    reports => reports.iter().any(|r| super::prompt_is_long(r.message)),
+                };
             }
             _ => {
                 let live = self.is_live(turn, t);

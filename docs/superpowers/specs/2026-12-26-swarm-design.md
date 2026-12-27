@@ -235,23 +235,26 @@ Subagents list: the same mark, two lines and a time (`subagent_list`).
 
 ### The transcript
 
-- **A start.** A run of `arakun agent start` calls in one turn folds into one card:
-  the helm, "Started 6 workers", then a line per worker with its mark, title and
-  branch. The first three show, "and 3 more" opens the rest. A line opens its worker.
-  One start reads "Started a worker". A queued start's line reads "Queued". A start
-  that failed stays the shell call it is, with its error.
+- **A start.** The workers a turn started with `arakun agent start` show as one card
+  under the turn's reply: the helm, "Started 6 workers", then a line per worker with
+  its mark, title and, when it works in an environment of its own, its branch. A
+  finished worker's mark is a tick. The first three show, "and 3 more" opens the rest.
+  A line opens its worker. One start reads "Started a worker". A queued start's line
+  reads "Queued", and "Not started" once it was taken out of the queue. The calls stay
+  rows of the turn's work, so a start that failed is the shell call it is, with its
+  error. An archived worker keeps its line.
 - **A report.** A prompt that is a worker's report shows as a card, not as a message
   from the person: "{title} reported" or "{title} failed", the time, and the first
-  lines of the message, which a click opens in full. The title opens the worker.
-  Reports that arrived together show as one card each. The outline and Find list a
-  report as "Report: {title}".
+  lines of the message, which Show more opens in full. The heading opens the worker.
+  Reports that arrived together show as one card each. Find reads the message, and the
+  outline names a report "Report: {title}". A report card has no copy or rewind.
 
 ### The line above the input
 
 Workers that work or ask show there with the subagents: the one that needs you
-first, three at most, then "N more", which opens the Session tab's Swarm section. A
-name opens that worker's session. With the panel closed or the window narrow, this
-line is how the swarm shows.
+first, three at most, then "N more", which opens the Session tab. A narrow pane shows
+two names or one, so that no name is cut to nothing. A name opens that worker's
+session. With the panel closed or the window narrow, this line is how the swarm shows.
 
 ### The sidebar
 
@@ -403,9 +406,10 @@ New keys in `locales/en.arb`, each with its `"@key"`, drafted with `ui-copy`:
 | `swarm-worker-of` | Worker of {name} |
 | `swarm-open-captain` | Open the captain, {name} |
 | `swarm-started-one` | Started a worker |
-| `swarm-started` | Started {count} workers |
-| `swarm-started-more` | and {count} more |
+| `swarm-started` | {count, plural, one {Started # worker} other {Started # workers}} |
+| `swarm-started-more` | {count, plural, one {and # more} other {and # more}} |
 | `swarm-started-queued` | Queued |
+| `swarm-started-dropped` | Not started |
 | `swarm-reported` | {name} reported |
 | `swarm-report-failed` | {name} failed |
 | `swarm-outline-report` | Report: {name} |

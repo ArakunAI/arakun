@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::EventEmitter;
 
+use super::swarm::Part;
 use super::*;
 use crate::agent::notes::ChatNote;
 use crate::t;
@@ -30,14 +31,16 @@ pub(super) use coach::{Coach, ContextDialog};
 use completion::{Completion, Kind};
 pub(super) use completion::{SkillIndex, host_skills_reach};
 
-/// What an empty composer says: the agent's name, or, while it works, that a
-/// message sent now waits for the turn to end (docs/design.md, "Composer").
-/// The setup's preview of the window shows it too.
-pub(super) fn placeholder(agent: AgentKind, busy: bool) -> SharedString {
-    if busy {
-        t!("composer-placeholder-working")
-    } else {
-        t!("composer-placeholder-agent", agent = agent.label())
+/// What an empty composer says: while the agent works, that a message sent
+/// now waits for the turn to end; in a swarm, which part the session has;
+/// else the agent's name (docs/design.md, "Composer"). The setup's preview
+/// of the window shows it too.
+pub(super) fn placeholder(agent: AgentKind, busy: bool, part: Option<Part>) -> SharedString {
+    match part {
+        _ if busy => t!("composer-placeholder-working"),
+        Some(Part::Captain) => t!("composer-captain-placeholder"),
+        Some(Part::Worker) => t!("composer-worker-placeholder"),
+        None => t!("composer-placeholder-agent", agent = agent.label()),
     }
 }
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
@@ -119,6 +122,8 @@ pub(super) struct Frame {
     pub in_session: bool,
     /// The id of that session.
     pub session: Option<SharedString>,
+    /// What that session is in a swarm, if it is in one.
+    pub part: Option<Part>,
     /// The environment is on a server, where this computer's secrets are not.
     pub remote: bool,
     pub busy: bool,
@@ -153,6 +158,7 @@ impl Default for Frame {
             agent: AgentKind::Claude,
             in_session: false,
             session: None,
+            part: None,
             remote: false,
             busy: false,
             model_label: None,
@@ -976,6 +982,7 @@ impl Shell {
             room: (!home).then(|| self.pane_height.get()).filter(|h| *h > 0.),
             agent,
             in_session: session_id.is_some(),
+            part: session_id.as_ref().and_then(|id| self.part_of(id)),
             session: session_id,
             remote,
             busy: thread
@@ -1491,14 +1498,26 @@ mod tests {
         // Compared with the catalog, not English, so the language this
         // machine's settings pick does not change the outcome.
         assert_eq!(
-            placeholder(AgentKind::Codex, false),
+            placeholder(AgentKind::Codex, false, None),
             t!("composer-placeholder-agent", agent = "Codex")
         );
-        assert!(placeholder(AgentKind::Claude, false).contains("Claude Code"));
+        assert!(placeholder(AgentKind::Claude, false, None).contains("Claude Code"));
         assert_eq!(
-            placeholder(AgentKind::Codex, true),
+            placeholder(AgentKind::Codex, true, None),
             t!("composer-placeholder-working")
         );
+    }
+
+    #[test]
+    fn the_placeholder_says_which_part_of_a_swarm_the_session_has() {
+        let says = |busy, part| placeholder(AgentKind::Claude, busy, Some(part));
+        assert_eq!(
+            says(false, Part::Captain),
+            t!("composer-captain-placeholder")
+        );
+        assert_eq!(says(false, Part::Worker), t!("composer-worker-placeholder"));
+        // A message sent while it works still waits for the turn to end.
+        assert_eq!(says(true, Part::Worker), t!("composer-placeholder-working"));
     }
 
     #[test]
