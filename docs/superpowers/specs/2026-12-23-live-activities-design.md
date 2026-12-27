@@ -78,7 +78,8 @@ an older computer leaves that out, and the app then ends the activity.
 `apns-live-sandbox`, with the checks and limit the other routes have. It sends
 `apns-push-type: liveactivity` to the topic `<APNS_TOPIC>.push-type.liveactivity`. The
 event (`update` or `end`) and urgency come in headers, the only things it learns.
-Priority 5, which does not use Apple's budget; 10 for needs you, failed and the end.
+Priority 5, which does not use Apple's budget; 10 for needs you and failed, for the
+update that takes either away, and for the end.
 Stale after 30 minutes. This part is PolyForm-licensed; no code crosses over.
 
 **Phone**: `modules/live` (start, update, end, the token stream, the key),

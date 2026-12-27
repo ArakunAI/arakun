@@ -60,7 +60,8 @@ pub struct Update {
     pub sub: push::Subscription,
     pub payload: String,
     pub event: push::LiveEvent,
-    /// Worth waking the phone for: it needs the person, or it is over.
+    /// Worth waking the phone for: it needs the person, it no longer does,
+    /// or it is over. iOS may hold back any other.
     pub urgent: bool,
 }
 
@@ -79,6 +80,8 @@ struct Phone {
     seen: BTreeMap<String, Option<u64>>,
     /// The last state sent, without its time.
     last: Option<Value>,
+    /// The phone may still say that a session needs the person.
+    waits: bool,
     /// When the last one went, and how long after it the next may.
     sent: Option<(Instant, Duration)>,
     /// One is on its way: the next waits, so they can't arrive swapped.
@@ -117,6 +120,7 @@ impl Sender {
                     sub: sub.clone(),
                     seen: BTreeMap::new(),
                     last: None,
+                    waits: false,
                     sent: None,
                     flying: false,
                 });
@@ -127,11 +131,13 @@ impl Sender {
             if phone.flying || !phone.due(&state, now) {
                 continue;
             }
+            let waits = state["waiting"] != json!(0);
             let urgent = event == push::LiveEvent::End
-                || (phone.last.as_ref() != Some(&state) && state["waiting"] != json!(0));
+                || (phone.last.as_ref() != Some(&state) && (waits || phone.waits));
             let mut payload = state.clone();
             payload["at"] = unix.into();
             phone.last = Some(state);
+            phone.waits = waits;
             phone.sent = Some((now, GAP));
             phone.flying = true;
             out.push(Update {
@@ -155,6 +161,7 @@ impl Sender {
         p.flying = false;
         if outcome == Outcome::Failed {
             p.last = None;
+            p.waits |= update.urgent;
             p.sent = Some((now, RETRY));
         }
     }
@@ -387,6 +394,37 @@ mod tests {
         let (u, says) = desk.at(25 * 60, &asks).unwrap();
         assert!(!u.urgent);
         assert_eq!(says["at"], 1000 + 25 * 60);
+    }
+
+    #[test]
+    fn taking_needs_you_away_is_as_urgent_as_showing_it() {
+        let working = [row("a", Status::Working, 900)];
+        for waits in [Status::NeedsInput, Status::Error] {
+            let mut desk = Desk::new();
+            let other = row("b", Status::Working, 950);
+            assert!(!desk.at(0, &working).unwrap().0.urgent);
+            let asks = [row("a", waits, 900), other.clone()];
+            assert!(desk.at(10, &asks).unwrap().0.urgent);
+            let (u, says) = desk.at(20, &working).unwrap();
+            assert_eq!((&says["status"], u.urgent), (&json!("working"), true));
+            // Work that only changes is quiet again.
+            let both = [working[0].clone(), other];
+            assert!(!desk.at(30, &both).unwrap().0.urgent);
+        }
+    }
+
+    #[test]
+    fn taking_needs_you_away_stays_urgent_when_it_has_to_go_again() {
+        let (mut sender, devices, start) = (Sender::default(), [phone(Some("a"))], Instant::now());
+        let at = |s| start + Duration::from_secs(s);
+        let asks = [row("a", Status::NeedsInput, 900)];
+        let first = sender.tick(&devices, &asks, 1000, at(0)).pop().unwrap();
+        sender.told(&first, Outcome::Sent, at(0));
+        let working = [row("a", Status::Working, 900)];
+        let lost = sender.tick(&devices, &working, 1010, at(10)).pop().unwrap();
+        sender.told(&lost, Outcome::Failed, at(10));
+        let again = sender.tick(&devices, &working, 1070, at(70)).pop().unwrap();
+        assert!(again.urgent);
     }
 
     #[test]
