@@ -80,6 +80,7 @@ mod notes;
 mod onboarding;
 pub(crate) mod pages;
 mod palette;
+mod palette_now;
 mod panel;
 mod panel_artifacts;
 mod panel_issue;
@@ -289,7 +290,8 @@ enum Modal {
 struct ShownModal {
     view: gpui::AnyView,
     center: bool,
-    palette: bool,
+    /// How dark the app behind it is.
+    dim: f32,
 }
 
 /// What each closing surface `Shell` draws was last, for `ui::motion::Leaving`.
@@ -496,6 +498,10 @@ pub struct Shell {
     survey: survey_card::CardState,
     /// Refreshes the open palette when GitHub brings in more.
     palette_watch: Option<Subscription>,
+    /// The running sessions the open palette hears, by their thread.
+    palette_threads: Vec<(gpui::EntityId, Subscription)>,
+    /// What the open palette changed to show it, to put back.
+    palette_tried: palette_now::Tried,
     /// Each project's `owner/name` on GitHub (None when it has none), by
     /// directory. Read in the background: finding it runs `git`, and the
     /// palette asks for it on every GitHub update.
@@ -1182,6 +1188,8 @@ impl Shell {
             survey: survey_card::CardState::new(Instant::now()),
             approvals: Vec::new(),
             palette_watch: None,
+            palette_threads: Vec::new(),
+            palette_tried: Default::default(),
             repo_slugs: Default::default(),
             repo_slugs_read: Default::default(),
             menu: None,
@@ -4097,7 +4105,12 @@ impl Shell {
         )
     }
 
+    /// Shows the Workspace panel at its Changes tab, in Customize's place if
+    /// that is open.
     fn show_changes(&mut self, cx: &mut Context<Self>) {
+        if self.panel.customize.is_some() {
+            self.close_customize(cx);
+        }
         self.set_panel_tab(PanelTab::Changes, cx);
         if !self.panel.open {
             self.panel.open = true;
@@ -5013,20 +5026,12 @@ enum Layer {
     Leaving(f32),
 }
 
-fn modal_layer(
-    modal: AnyElement,
-    key: u64,
-    center: bool,
-    palette: bool,
-    layer: Layer,
-) -> AnyElement {
+fn modal_layer(modal: AnyElement, key: u64, center: bool, dim: f32, layer: Layer) -> AnyElement {
     let id = if matches!(layer, Layer::Leaving(_)) {
         "modal-backdrop-out"
     } else {
         "modal-backdrop"
     };
-    // The palette dims the app further: gpui has no backdrop blur.
-    let dim = if palette { 0.62 } else { 0.4 };
     let dialog = div()
         .flex()
         .flex_col()
@@ -5306,8 +5311,14 @@ impl Render for Shell {
         };
 
         let update_dialog = self.update_dialog.as_ref().map(|(d, _)| d.clone());
-        // The palette and the image viewer dim the app further.
-        let dark_modal = matches!(self.modal, Some((Modal::Palette(_) | Modal::Image(_), _)));
+        let dim = match self.modal {
+            // It shows a change on the app behind it: nothing in the way.
+            Some((Modal::Palette(_), _)) if self.palette_tried.any() => 0.15,
+            // The palette and the image viewer dim the app further: gpui has
+            // no backdrop blur.
+            Some((Modal::Palette(_) | Modal::Image(_), _)) => 0.62,
+            _ => 0.4,
+        };
         // Dialogs sit in the middle, like the system's own. Lists that filter
         // as you type stay near the top, so they don't jump as their height changes.
         let center_modal = !matches!(
@@ -5320,7 +5331,7 @@ impl Render for Shell {
         let shown_modal = self.modal.as_ref().map(|(m, _)| ShownModal {
             view: m.view(),
             center: center_modal,
-            palette: dark_modal,
+            dim,
         });
         let leaving_modal = self.leaving.modal.track(shown_modal.as_ref(), window);
         let modal: Option<(AnyElement, u64)> = shown_modal.map(|m| {
@@ -5731,7 +5742,7 @@ impl Render for Shell {
                     m.view.into_any_element(),
                     key,
                     m.center,
-                    m.palette,
+                    m.dim,
                     Layer::Leaving(t),
                 ))
             })
@@ -5747,7 +5758,7 @@ impl Render for Shell {
                     modal,
                     key,
                     center_modal,
-                    dark_modal,
+                    dim,
                     Layer::Open(Box::new(on_backdrop)),
                 ))
             })

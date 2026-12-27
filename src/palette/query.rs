@@ -154,9 +154,60 @@ pub fn is_question(text: &str) -> bool {
     t.split_whitespace().count() >= 3 && ASK.contains(&first.as_str())
 }
 
+/// Whether the words read as something to ask an agent rather than a search.
+pub fn is_sentence(text: &str) -> bool {
+    is_question(text) || text.split_whitespace().count() > 3
+}
+
+/// "move maps to harbor": the project's name and the profile's. English and
+/// Spanish verbs, as those are typed.
+pub fn move_words(text: &str) -> Option<(String, String)> {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let is = |w: &str, any: &[&str]| any.contains(&w.to_lowercase().as_str());
+    // l10n: matches what is typed
+    if !is(words.first()?, &["move", "put", "mueve", "mover", "pon"]) {
+        return None;
+    }
+    // The last one, so a project named "back to school" keeps its name.
+    // l10n: matches what is typed
+    let at = words
+        .iter()
+        .rposition(|w| is(w, &["to", "in", "into", "a", "en"]))?;
+    let (what, to) = (words[1..at.max(1)].join(" "), words[at + 1..].join(" "));
+    (!what.is_empty() && !to.is_empty()).then_some((what, to))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_names_a_project_and_a_profile() {
+        let m = |t: &str| move_words(t);
+        assert_eq!(
+            m("move maps to harbor"),
+            Some(("maps".into(), "harbor".into()))
+        );
+        assert_eq!(
+            m("mueve maps a Side projects"),
+            Some(("maps".into(), "Side projects".into()))
+        );
+        assert_eq!(
+            m("put back to school in Studio"),
+            Some(("back to school".into(), "Studio".into()))
+        );
+        for t in ["move", "move to harbor", "move maps to", "remove maps to x"] {
+            assert_eq!(m(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn four_words_or_a_question_is_for_an_agent() {
+        assert!(is_sentence("why is it slow?"));
+        assert!(is_sentence("fix the login redirect"));
+        assert!(!is_sentence("toggle side bar"));
+        assert!(!is_sentence("harbor"));
+    }
 
     fn branches() -> Vec<String> {
         vec!["main".into(), "phone-local".into(), "lab-knobs".into()]

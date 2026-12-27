@@ -136,6 +136,18 @@ More about some of them:
 - The palette (`Ctrl+K` or `Ctrl+P`): sessions of every project, GitHub, runs, files and
   symbols, views, commands, settings and memory in one search. Start with `>` for
   commands, `/` for files, `:` for settings, `@` for people or `#` for pull requests.
+  With nothing typed it shows what waits on you: each request of an agent, one at a
+  time, with what it wants to run or change. A click on an answer gives it; with the
+  keyboard the first `Enter` picks an answer, `Tab` picks another and a second `Enter`
+  gives it. `→` goes to the next request. Under it are the session on screen (its
+  progress, See changes, Terminal and Stop) and, with the Profiles sidebar, your
+  profiles: `←` and `→` show each one in the sidebar and `Enter` stays on it.
+  The selected result opens in place with its details: a file shows its code, and the
+  color scheme and the sidebar's width change right there with `←` and `→` (`Enter`
+  keeps the change, `Esc` puts it back). "move maps to harbor" moves a project to
+  another profile and shows from where to where first. Any other sentence starts a
+  session with it: `Tab` changes the model. One wrong, missing or swapped letter in a
+  word still finds the row.
   `@` followed by a model name (`@opus fix the build`) asks that model instead. With
   nothing typed, the palette ends with these and the sentences below, each with an
   example; a click types its start. Every command of the macOS menu bar is in the

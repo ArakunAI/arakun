@@ -235,6 +235,84 @@ pub fn score_row(title: &str, detail: &str, query: &str) -> Option<Hit> {
     fuzzy(title, query)
 }
 
+/// `a` and `b` are one typing slip apart: a letter missing, extra, wrong, or
+/// two next to each other swapped. Lower-cased by the caller.
+fn slip(a: &[char], b: &[char]) -> bool {
+    let start = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    let (a, b) = (&a[start..], &b[start..]);
+    match (a, b) {
+        ([], []) => true,
+        ([x, y, a @ ..], [p, q, b @ ..]) if x == q && y == p && a == b => true,
+        ([_, a @ ..], [_, b @ ..]) if a == b => true,
+        ([_, a @ ..], b) if a == b => true,
+        (a, [_, b @ ..]) => a == b,
+        _ => false,
+    }
+}
+
+/// The range of the word of `hay` that `needle` starts with one slip in it.
+fn slipped(hay: &str, needle: &str) -> Option<Range<usize>> {
+    let want: Vec<char> = needle.to_lowercase().chars().collect();
+    let chars: Vec<(usize, char)> = hay.char_indices().collect();
+    (0..chars.len())
+        .filter(|&i| {
+            chars[i].1.is_alphanumeric()
+                && is_boundary(i.checked_sub(1).map(|p| chars[p].1), chars[i].1)
+        })
+        .find_map(|i| {
+            let word: Vec<char> = chars[i..]
+                .iter()
+                .map(|(_, c)| *c)
+                .take_while(|c| c.is_alphanumeric())
+                .map(|c| c.to_lowercase().next().unwrap_or(c))
+                .collect();
+            let n = want.len();
+            [n, n + 1, n - 1]
+                .into_iter()
+                .filter(|len| *len <= word.len())
+                .find(|len| slip(&word[..*len], &want))
+                .map(|len| {
+                    let end = chars.get(i + len).map_or(hay.len(), |(at, _)| *at);
+                    chars[i].0..end
+                })
+        })
+}
+
+/// `score_row` for what was mistyped: each word may have one slip, when it
+/// has four letters or more. For when nothing matches as typed.
+pub fn score_slips(title: &str, detail: &str, query: &str) -> Option<Hit> {
+    let mut hit = Hit {
+        score: 0,
+        ranges: Vec::new(),
+    };
+    for w in query.split_whitespace() {
+        if let Some(h) = substring(title, w) {
+            hit.score += h.score;
+            hit.ranges.extend(h.ranges);
+            continue;
+        }
+        if let Some(h) = substring(detail, w) {
+            hit.score += h.score / 3;
+            continue;
+        }
+        if w.chars().count() < 4 {
+            return None;
+        }
+        match slipped(title, w) {
+            Some(r) => {
+                hit.score += 60;
+                hit.ranges.push(r);
+            }
+            None => {
+                slipped(detail, w)?;
+                hit.score += 20;
+            }
+        }
+    }
+    hit.ranges = merge(hit.ranges);
+    Some(hit)
+}
+
 /// Every word of `query` is in `hay` as typed (any case).
 pub fn contains_words(hay: &str, query: &str) -> bool {
     let h = hay.to_lowercase();
@@ -342,6 +420,34 @@ fn file() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_slip_in_a_word_still_finds_it() {
+        let at = |title: &str, q: &str| {
+            score_slips(title, "", q).map(|h| {
+                h.ranges
+                    .iter()
+                    .map(|r| title[r.clone()].to_string())
+                    .collect::<Vec<_>>()
+            })
+        };
+        // Missing, extra, wrong and swapped.
+        for q in ["chekout", "checkkout", "chackout", "chekcout"] {
+            assert_eq!(
+                at("Fix Checkout retries", q),
+                Some(vec!["Checkout".to_string()]),
+                "{q}"
+            );
+        }
+        // The start of a word is enough, as it is while typing.
+        assert_eq!(at("Checkout", "chekou"), Some(vec!["Checkou".to_string()]));
+        // Two slips, or a short word, is another word.
+        assert_eq!(at("Checkout", "chkot"), None);
+        assert_eq!(at("Tab", "tb"), None);
+        assert_eq!(at("Añadir proyecto", "añdir"), Some(vec!["Añadir".into()]));
+        // Every word counts.
+        assert_eq!(at("Checkout retries", "chekout nothing"), None);
+    }
 
     #[test]
     fn substring_at_start_beats_middle() {

@@ -177,6 +177,15 @@ impl Shell {
                 let (pi, ei) = self.env_position(&env).ok_or_else(|| not_found_env(&env))?;
                 self.select_env(pi, ei, window, cx)
             }
+            Act::ShowProfile(name) => {
+                let id = self.profile_named(name.as_deref())?;
+                self.show_profile(id.as_deref(), cx);
+            }
+            Act::MoveToProfile { path, profile } => {
+                let id = self.profile_named(profile.as_deref())?;
+                self.group_project(&path, id.as_deref(), cx);
+            }
+            Act::ShowChanges => self.show_changes(cx),
             Act::OpenSession { env, id } => {
                 let (pi, ei) = self.env_position(&env).ok_or_else(|| not_found_env(&env))?;
                 if self.projects[pi].environments[ei]

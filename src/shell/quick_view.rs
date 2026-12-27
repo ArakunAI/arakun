@@ -34,16 +34,16 @@ pub enum QuickViewEvent {
 
 /// What the session waits on, as the view shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Waits {
+pub(super) struct Waits {
     /// The request's id: a choice answers only the request it was drawn for.
-    call: String,
-    asks: String,
-    answer: Answer,
+    pub call: String,
+    pub asks: String,
+    pub answer: Answer,
 }
 
 /// How the view can answer what the session waits on.
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Answer {
+pub(super) enum Answer {
     /// A permission's option ids and names.
     Permission(Vec<(String, String)>),
     /// The choices of a single question.
@@ -57,7 +57,7 @@ enum Answer {
 }
 
 impl Waits {
-    fn choices(&self) -> Vec<String> {
+    pub fn choices(&self) -> Vec<String> {
         match &self.answer {
             Answer::Permission(options) => options.iter().map(|(_, n)| n.clone()).collect(),
             Answer::Question(options) => options.clone(),
@@ -100,7 +100,7 @@ fn question_waits(call: &str, questions: &[Question]) -> Option<Waits> {
 }
 
 /// In the order the session's cards come: a permission, a secret, a question.
-fn waits(t: &Thread) -> Option<Waits> {
+pub(super) fn waits(t: &Thread) -> Option<Waits> {
     if let Some(p) = t.pending_permission() {
         return Some(permission_waits(
             &p.tool_call_id,
@@ -125,6 +125,29 @@ fn waits(t: &Thread) -> Option<Waits> {
 /// request that came after it.
 fn still_first(drawn: &str, now: Option<&Waits>) -> bool {
     now.is_some_and(|w| w.call == drawn)
+}
+
+/// Answers request `call` of `thread` with its choice `i`, as the card in the
+/// session would. False when the session no longer waits on it.
+pub(super) fn answer(thread: &Entity<Thread>, call: &str, i: usize, cx: &mut App) -> bool {
+    let now = waits(thread.read(cx));
+    let Some(waits) = now.filter(|w| still_first(call, Some(w))) else {
+        return false;
+    };
+    thread.update(cx, |t, cx| match waits.answer {
+        Answer::Permission(options) => {
+            if let Some((id, _)) = options.get(i) {
+                t.respond_permission(id, cx);
+            }
+        }
+        Answer::Question(options) => {
+            if let Some(answer) = options.get(i) {
+                t.answer_question(vec![answer.clone()], cx);
+            }
+        }
+        Answer::InSession | Answer::Secret => {}
+    });
+    true
 }
 
 /// What Enter does with the reply box holding `text`, given what the session
@@ -243,31 +266,15 @@ impl QuickView {
         }
     }
 
-    /// Answers request `call` with its choice `i`, as the card in the
-    /// session would. The view stays, to show what comes next.
+    /// Answers request `call` with its choice `i`. The view stays, to show
+    /// what comes next.
     fn choose(&mut self, call: &str, i: usize, cx: &mut Context<Self>) {
         let Some(thread) = self.thread.clone() else {
             return;
         };
-        let now = self.waits(cx);
-        let Some(waits) = now.filter(|w| still_first(call, Some(w))) else {
-            cx.notify();
-            return;
-        };
-        self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
-        thread.update(cx, |t, cx| match waits.answer {
-            Answer::Permission(options) => {
-                if let Some((id, _)) = options.get(i) {
-                    t.respond_permission(id, cx);
-                }
-            }
-            Answer::Question(options) => {
-                if let Some(answer) = options.get(i) {
-                    t.answer_question(vec![answer.clone()], cx);
-                }
-            }
-            Answer::InSession | Answer::Secret => {}
-        });
+        if answer(&thread, call, i, cx) {
+            self.input.update(cx, |i, cx| i.set_text(String::new(), cx));
+        }
         cx.notify();
     }
 

@@ -4,6 +4,7 @@
 
 use super::super::project_order::DraggedProject;
 use super::*;
+use crate::actions::Refusal;
 use crate::profiles::Profile;
 
 /// Sessions a project lists before "Show N more".
@@ -126,7 +127,7 @@ impl Shell {
     }
 
     /// The projects of `profile` that are still here, in the profile's order.
-    fn profile_projects(&self, profile: &Profile) -> Vec<usize> {
+    pub(in crate::shell) fn profile_projects(&self, profile: &Profile) -> Vec<usize> {
         profile
             .projects
             .iter()
@@ -237,7 +238,12 @@ impl Shell {
     }
 
     /// Puts the project at `path` in profile `id`, or in none.
-    fn group_project(&mut self, path: &std::path::Path, id: Option<&str>, cx: &mut Context<Self>) {
+    pub(in crate::shell) fn group_project(
+        &mut self,
+        path: &std::path::Path,
+        id: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
         self.lifted_project = None;
         if path != crate::model::chats_root() {
@@ -349,6 +355,38 @@ impl Shell {
         self.rail.keys = None;
         self.profiles.show(id);
         self.profiles.save();
+        self.hold_rows_anew(cx);
+        cx.notify();
+    }
+
+    /// The id of the profile a command names, by its id or its name. `None`
+    /// is All projects, or no profile.
+    pub(in crate::shell) fn profile_named(
+        &self,
+        name: Option<&str>,
+    ) -> Result<Option<String>, Refusal> {
+        if !self.sidebar.profiles() {
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            return Err(Refusal::NotNow("the sidebar shows no profiles".into()));
+        }
+        let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) else {
+            return Ok(None);
+        };
+        self.profiles
+            .get(name)
+            .or_else(|| {
+                let same = |p: &&Profile| p.name.to_lowercase() == name.to_lowercase();
+                self.profiles.list.iter().find(same)
+            })
+            .map(|p| Some(p.id.clone()))
+            // l10n: CLI reply to `arakun action`, printed in a terminal.
+            .ok_or_else(|| Refusal::NotFound(format!("no profile {name}")))
+    }
+
+    /// Shows a profile without keeping it: the palette does, while the
+    /// person goes over them.
+    pub(in crate::shell) fn peek_profile(&mut self, id: Option<&str>, cx: &mut Context<Self>) {
+        self.profiles.show(id);
         self.hold_rows_anew(cx);
         cx.notify();
     }

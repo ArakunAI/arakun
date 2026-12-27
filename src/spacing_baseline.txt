@@ -14,7 +14,7 @@ core/src/browser/home.rs 2
 core/src/terminal/view.rs 1
 core/src/ui.rs 3
 core/src/ui/chart.rs 2
-core/src/ui/kit.rs 14
+core/src/ui/kit.rs 12
 src/arakun_teams/bot_view.rs 1
 src/arakun_teams/sign_in.rs 1
 src/arakun_teams/view.rs 12
@@ -46,7 +46,7 @@ src/linear_view/delegation.rs 6
 src/linear_view/list.rs 4
 src/linear_view/sheet.rs 2
 src/memory_view.rs 3
-src/palette/preview.rs 4
+src/palette/preview.rs 1
 src/palette/view.rs 4
 src/phone_view.rs 1
 src/posthog_view.rs 3
