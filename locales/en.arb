@@ -4579,6 +4579,14 @@
   "@palette-rule-error-unknown-trigger": {
     "description": "Command palette: the model's rule waits for something unknown. $kind is the model's word for it, in quotes."
   },
+  "palette-rule-error-schedule": "a schedule needs how often, or days and a time",
+  "@palette-rule-error-schedule": {
+    "description": "Command palette: the model's schedule lacks a part, such as its time, or has one that can't be."
+  },
+  "palette-rule-error-branch": "a branch name has no spaces",
+  "@palette-rule-error-branch": {
+    "description": "Command palette: the model's automation watches a branch whose name can't be one."
+  },
   "palette-rule-error-steps-list": "steps must be a list",
   "@palette-rule-error-steps-list": {
     "description": "Command palette: the model's answer had no list of steps."

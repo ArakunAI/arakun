@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Repeat, Step, Trigger};
+use super::{Automation, Repeat, Step, Trigger};
 use crate::lowered::Lowered;
 use crate::model::unix_now;
 use crate::schedule::{self, Days, Schedule};
@@ -1807,26 +1807,49 @@ fn command_steps(typed: &str, trigger: &Trigger) -> Option<Vec<Step>> {
 
 // ---- the model's JSON ------------------------------------------------------------------
 
-/// The JSON schema the small model must answer with (structured output).
+/// The JSON schema the small model must answer with (structured output). The
+/// descriptions say what the prompt around it leaves out.
 pub fn schema() -> Value {
+    // l10n: the schema for the model
+    let number = "The pull request; the count of every minutes or hours; the day of every month";
+    // l10n: the schema for the model
+    let branch = "For ci_failed and branch_moves; empty for the default branch";
+    // l10n: the schema for the model
+    let every = "For schedule: every number minutes, every number hours, on days at time, or on day number of the month at time";
+    // l10n: the schema for the model
+    let days = "For every days: the chosen days, all seven for daily";
+    // l10n: the schema for the model
+    let time = "HH:MM, 24 hours, for every days and every month";
+    // l10n: the schema for the model
+    let others = "For pr_opened: false only when the user's own pull requests count too";
+    // l10n: the schema for the model
+    let hours = "How long it waits: 24 for once, 0 for every_time, unless the sentence says";
     json!({
         "type": "object",
         "additionalProperties": false,
-        "required": ["understood", "trigger", "steps", "hours"],
+        "required": ["understood", "trigger", "repeat", "steps", "hours"],
         "properties": {
             "understood": {"type": "boolean"},
             "trigger": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["type", "number", "branch", "session", "minutes"],
+                "required": ["type", "number", "branch", "session", "minutes", "every", "days", "time", "by_others"],
                 "properties": {
-                    "type": {"type": "string", "enum": ["pr_checks_pass", "pr_merged", "ci_failed", "session_finished", "at"]},
+                    "type": {"type": "string", "enum": [
+                        "pr_checks_pass", "pr_merged", "ci_failed", "session_finished", "at",
+                        "schedule", "pr_opened", "checks_fail_on_mine", "branch_moves"
+                    ]},
                     "minutes": {"type": "integer"},
-                    "number": {"type": "integer"},
-                    "branch": {"type": "string"},
-                    "session": {"type": "string"}
+                    "number": {"type": "integer", "description": number},
+                    "branch": {"type": "string", "description": branch},
+                    "session": {"type": "string"},
+                    "every": {"type": "string", "enum": ["", "minutes", "hours", "days", "month"], "description": every},
+                    "days": {"type": "array", "items": {"type": "string", "enum": DAY_NAMES}, "description": days},
+                    "time": {"type": "string", "description": time},
+                    "by_others": {"type": "boolean", "description": others}
                 }
             },
+            "repeat": {"type": "string", "enum": ["once", "every_time"]},
             "steps": {
                 "type": "array",
                 "items": {
@@ -1839,14 +1862,44 @@ pub fn schema() -> Value {
                     }
                 }
             },
-            "hours": {"type": "integer"}
+            "hours": {"type": "integer", "description": hours}
         }
+    })
+}
+
+/// The model's schedule. None when a part it needs is missing or can't be.
+fn schedule_from(tr: &Value) -> Option<Schedule> {
+    let number = tr["number"].as_u64()?;
+    let time = || schedule::parse_time(tr["time"].as_str()?);
+    Some(match tr["every"].as_str()? {
+        "minutes" => Schedule::Minutes {
+            count: number.try_into().ok()?,
+        },
+        "hours" => every_hours(number)?,
+        "days" => {
+            let days = tr["days"]
+                .as_array()?
+                .iter()
+                .map(|d| DAY_NAMES.iter().position(|n| d == n).map(|n| n as u8))
+                .collect::<Option<Days>>()?;
+            let (hour, minute) = time()?;
+            on_days(days, hour, minute)
+        }
+        "month" => {
+            let (hour, minute) = time()?;
+            Schedule::Monthly {
+                day: number.try_into().ok().filter(|d| (1..=31).contains(d))?,
+                hour,
+                minute,
+            }
+        }
+        _ => return None,
     })
 }
 
 /// Checks the model's answer and turns it into a draft. Anything off (an
 /// unknown type, a merge without a pull request, a session that does not
-/// exist, an empty command) refuses the whole answer.
+/// exist, an empty command, what `validate` refuses) refuses the whole answer.
 pub fn from_json(
     v: &Value,
     repo: Option<&str>,
@@ -1857,12 +1910,14 @@ pub fn from_json(
     }
     let tr = &v["trigger"];
     let number = tr["number"].as_u64().filter(|n| *n > 0);
+    let on_github = || {
+        repo.map(str::to_string)
+            .ok_or_else(|| t!("palette-rule-error-no-repo").to_string())
+    };
     let trigger = match tr["type"].as_str().unwrap_or("") {
         kind @ ("pr_checks_pass" | "pr_merged") => {
             let n = number.ok_or_else(|| t!("palette-rule-error-pull-number").to_string())?;
-            let repo = repo
-                .ok_or_else(|| t!("palette-rule-error-no-repo").to_string())?
-                .to_string();
+            let repo = on_github()?;
             if kind == "pr_merged" {
                 Trigger::PrMerged { repo, number: n }
             } else {
@@ -1899,6 +1954,24 @@ pub fn from_json(
                 .ok_or_else(|| t!("palette-rule-error-reminder-minutes").to_string())?;
             Trigger::At {
                 at: unix_now() + m * 60,
+            }
+        }
+        "schedule" => Trigger::Schedule(
+            schedule_from(tr).ok_or_else(|| t!("palette-rule-error-schedule").to_string())?,
+        ),
+        "pr_opened" => Trigger::PrOpened {
+            repo: on_github()?,
+            by_others: tr["by_others"].as_bool().unwrap_or(true),
+        },
+        "checks_fail_on_mine" => Trigger::ChecksFailOnMine { repo: on_github()? },
+        "branch_moves" => {
+            let b = tr["branch"].as_str().unwrap_or("").trim();
+            if b.contains(char::is_whitespace) {
+                return Err(t!("palette-rule-error-branch").to_string());
+            }
+            Trigger::BranchMoves {
+                repo: on_github()?,
+                branch: (!b.is_empty()).then(|| b.to_string()),
             }
         }
         other => {
@@ -1949,16 +2022,33 @@ pub fn from_json(
     if steps.is_empty() || steps.len() > 4 {
         return Err(t!("palette-rule-error-step-count").to_string());
     }
-    let hours = v["hours"]
-        .as_u64()
-        .unwrap_or(DEFAULT_HOURS)
-        .clamp(1, 24 * 7);
-    Ok(Draft {
-        title: title_for(&trigger, &steps),
-        repeat: trigger.default_repeat(),
+    let repeat = match v["repeat"].as_str() {
+        None => trigger.default_repeat(),
+        Some("once") => Repeat::Once,
+        Some("every_time") => Repeat::EveryTime,
+        Some(_) => return Err(t!("palette-rule-error-not-automation").to_string()),
+    };
+    let hours = v["hours"].as_u64();
+    let hours = match repeat {
+        Repeat::Once => hours.unwrap_or(DEFAULT_HOURS).max(1),
+        Repeat::EveryTime => hours.unwrap_or(0),
+    };
+    let made = Automation {
+        name: title_for(&trigger, &steps),
         trigger,
+        repeat,
         steps,
-        hours,
+        // Which project is the caller's to say, not the model's.
+        project: Some(Default::default()),
+        ..Default::default()
+    };
+    made.validate().map_err(|why| why.describe())?;
+    Ok(Draft {
+        title: made.name,
+        trigger: made.trigger,
+        repeat: made.repeat,
+        steps: made.steps,
+        hours: hours.min(24 * 7),
     })
 }
 
@@ -2960,5 +3050,190 @@ mod tests {
         assert!(sounds_like_rule("every time I push, run the tests"));
         assert!(!sounds_like_rule("check every file in src"));
         assert!(!sounds_like_rule("is the build red every day at 9?"));
+    }
+
+    /// The model's answer with every field, as the schema makes it.
+    fn answer(trigger: Value, repeat: &str) -> Value {
+        let mut v = json!({
+            "understood": true,
+            "trigger": {
+                "type": "", "number": 0, "branch": "", "session": "", "minutes": 0,
+                "every": "", "days": [], "time": "", "by_others": true
+            },
+            "repeat": repeat,
+            "steps": [{"type": "agent", "text": "Look it over"}],
+            "hours": 0
+        });
+        for (key, value) in trigger.as_object().unwrap() {
+            v["trigger"][key] = value.clone();
+        }
+        v
+    }
+
+    #[test]
+    fn the_schema_names_every_field_the_answer_has() {
+        let s = schema();
+        let full = answer(json!({}), "every_time");
+        for (schema, value) in [(&s, &full), (&s["properties"]["trigger"], &full["trigger"])] {
+            let mut required: Vec<_> = schema["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|k| k.as_str().unwrap())
+                .collect();
+            required.sort_unstable();
+            let keys = |v: &Value| -> Vec<String> {
+                let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+                keys.sort();
+                keys
+            };
+            assert_eq!(keys(&schema["properties"]), required);
+            assert_eq!(keys(value), required);
+            assert_eq!(schema["additionalProperties"], json!(false));
+        }
+    }
+
+    #[test]
+    fn the_models_schedules_and_events_are_read() {
+        let repo = || REPO.to_string();
+        for (trigger, want) in [
+            (
+                json!({"type": "schedule", "every": "minutes", "number": 30}),
+                Trigger::Schedule(Schedule::Minutes { count: 30 }),
+            ),
+            (
+                json!({"type": "schedule", "every": "hours", "number": 2}),
+                Trigger::Schedule(Schedule::Hours { count: 2 }),
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "days": ["mon", "tue", "wed", "thu", "fri"], "time": "09:00"}),
+                Trigger::Schedule(Schedule::Weekdays { hour: 9, minute: 0 }),
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "days": ["mon", "thu"], "time": "17:30"}),
+                Trigger::Schedule(Schedule::Days {
+                    days: [1, 4].into_iter().collect(),
+                    hour: 17,
+                    minute: 30,
+                }),
+            ),
+            (
+                json!({"type": "schedule", "every": "month", "number": 15, "time": "12:00"}),
+                Trigger::Schedule(Schedule::Monthly {
+                    day: 15,
+                    hour: 12,
+                    minute: 0,
+                }),
+            ),
+            (
+                json!({"type": "pr_opened", "by_others": false}),
+                Trigger::PrOpened {
+                    repo: repo(),
+                    by_others: false,
+                },
+            ),
+            (
+                json!({"type": "checks_fail_on_mine"}),
+                Trigger::ChecksFailOnMine { repo: repo() },
+            ),
+            (
+                json!({"type": "branch_moves"}),
+                Trigger::BranchMoves {
+                    repo: repo(),
+                    branch: None,
+                },
+            ),
+            (
+                json!({"type": "branch_moves", "branch": "release"}),
+                Trigger::BranchMoves {
+                    repo: repo(),
+                    branch: Some("release".into()),
+                },
+            ),
+        ] {
+            let d = from_json(&answer(trigger, "every_time"), Some(REPO), &[]).unwrap();
+            assert_eq!(d.trigger, want);
+            assert_eq!((d.repeat, d.hours), (Repeat::EveryTime, 0), "{want:?}");
+        }
+        let ci = json!({"type": "ci_failed", "branch": "main"});
+        let d = from_json(&answer(ci.clone(), "once"), None, &[]).unwrap();
+        assert_eq!(d.repeat, Repeat::Once);
+        let d = from_json(&answer(ci, "every_time"), None, &[]).unwrap();
+        assert_eq!((d.repeat, d.hours), (Repeat::EveryTime, 0));
+    }
+
+    #[test]
+    fn the_models_answer_is_refused_where_validate_would() {
+        let every = "every_time";
+        for (trigger, repeat) in [
+            (json!({"type": "schedule"}), every),
+            (
+                json!({"type": "schedule", "every": "minutes", "number": 2}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "minutes", "number": 90000}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "hours", "number": 0}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "hours", "number": 300}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "time": "09:00"}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "days": ["mon", "someday"], "time": "09:00"}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "days": ["mon"], "time": "9am"}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "days", "days": ["mon"]}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "month", "number": 32, "time": "09:00"}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "month", "time": "09:00"}),
+                every,
+            ),
+            (
+                json!({"type": "schedule", "every": "hours", "number": 2}),
+                "once",
+            ),
+            (json!({"type": "pr_opened"}), "once"),
+            (json!({"type": "branch_moves", "branch": "a b"}), every),
+            (json!({"type": "pr_merged", "number": 64}), every),
+            (json!({"type": "ci_failed", "branch": "main"}), "sometimes"),
+        ] {
+            let got = from_json(&answer(trigger.clone(), repeat), Some(REPO), &[]);
+            assert!(got.is_err(), "{trigger} {repeat}: {got:?}");
+        }
+        for kind in ["pr_opened", "checks_fail_on_mine", "branch_moves"] {
+            let v = answer(json!({"type": kind}), every);
+            assert!(
+                from_json(&v, None, &[]).is_err(),
+                "{kind} needs a repository"
+            );
+        }
+        let mut merge = answer(json!({"type": "pr_opened"}), every);
+        merge["steps"] = json!([{"type": "merge", "text": ""}]);
+        assert!(from_json(&merge, Some(REPO), &[]).is_err());
+        // It says why, as the editor would.
+        let short = json!({"type": "schedule", "every": "minutes", "number": 2});
+        assert_eq!(
+            from_json(&answer(short, every), None, &[]).unwrap_err(),
+            Invalid::TooOften.describe()
+        );
     }
 }
