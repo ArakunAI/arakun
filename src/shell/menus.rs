@@ -549,6 +549,9 @@ impl Shell {
                 if self.setup_focus().is_some() {
                     keys.push(MenuKey::FocusRow);
                 }
+                if self.setup_swarm().is_some() {
+                    keys.push(MenuKey::Swarm(self.swarm_on()));
+                }
                 // The levels are the composer's agent's: while another
                 // agent's models show they are out of reach.
                 if agent == current {
@@ -654,8 +657,32 @@ impl Shell {
                 }
             }
             MenuKey::FocusRow => self.step_focus(true, cx),
+            // Refused where a session can't lead one: the row says why.
+            MenuKey::Swarm(_) => {
+                let _ = self.run_action(
+                    crate::actions::Act::LeadSwarm,
+                    crate::actions::Caller::Person,
+                    None,
+                    window,
+                    cx,
+                );
+            }
             MenuKey::LevelRow(agent, s) => self.step_level(agent, s, true, window, cx),
         }
+    }
+
+    /// The Swarm switch of the setup menu: whether a session here can't lead
+    /// one, which dims it. None on a server, whose sessions can't yet at all.
+    fn setup_swarm(&self) -> Option<bool> {
+        if !self.has_projects() {
+            return None;
+        }
+        let env = self.env();
+        if env.remote.is_some() || self.project().is_remote() {
+            return None;
+        }
+        // One that leads already can always stop.
+        Some(!self.swarm_on() && super::swarm::cant_lead(false, &env.path).is_some())
     }
 
     /// What the next session here is for, while it can still be picked: not
@@ -1410,6 +1437,46 @@ impl Shell {
             )
         });
 
+        let swarm_row = self.setup_swarm().map(|blocked| {
+            let swarm_on = self.swarm_on();
+            let line = if blocked {
+                t!("menu-setup-swarm-sandboxed")
+            } else {
+                t!(
+                    "menu-setup-swarm-line",
+                    count = crate::agent::swarm::limits().at_once
+                )
+            };
+            let row = ui::switch_row("setup-swarm", &t!("menu-setup-swarm-lead"), swarm_on)
+                // gpui has no disabled state to give screen readers: the
+                // line says why the switch is out of reach.
+                .aria_description(line.clone())
+                // Enter on a dimmed switch gets here too: the action refuses.
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let _ = this.run_action(
+                        crate::actions::Act::LeadSwarm,
+                        crate::actions::Caller::Person,
+                        None,
+                        window,
+                        cx,
+                    );
+                }));
+            let row = if blocked {
+                ui::motion::inert(row.opacity(0.45))
+            } else {
+                row.into_any_element()
+            };
+            setup_section(
+                "setup-swarm-meaning",
+                "steering",
+                false,
+                t!("menu-setup-swarm"),
+                Some(line),
+                on(&MenuKey::Swarm(swarm_on)),
+                row,
+            )
+        });
+
         let sections = self.permission_sections(cx);
         let one_section = sections.len() == 1;
         let mut level_rows: Vec<AnyElement> = Vec::new();
@@ -1689,7 +1756,7 @@ impl Shell {
                 })
         });
 
-        let below = focus_row.is_some() || levels.is_some();
+        let below = focus_row.is_some() || swarm_row.is_some() || levels.is_some();
         // In a window too short for it the menu scrolls.
         ui::menu_panel("setup-menu", SETUP_MENU_W)
             .min_h_0()
@@ -1712,6 +1779,7 @@ impl Shell {
             })
             .when(below, |d| d.child(ui::menu_divider()))
             .children(focus_row)
+            .children(swarm_row)
             .children(levels)
             .when_some(agent_strip, |d, strip| {
                 d.child(ui::menu_divider()).child(strip)
@@ -2607,6 +2675,7 @@ fn same_action(a: &MenuKey, b: &MenuKey) -> bool {
         }
         (MenuKey::Fast(a1, _), MenuKey::Fast(a2, _)) => a1 == a2,
         (MenuKey::Default(a1, _), MenuKey::Default(a2, _)) => a1 == a2,
+        (MenuKey::Swarm(_), MenuKey::Swarm(_)) => true,
         _ => a == b,
     }
 }
@@ -2901,5 +2970,8 @@ mod tests {
             &MenuKey::Fast(c, false)
         ));
         assert!(!same_action(&MenuKey::Effort(c), &MenuKey::Reset(c)));
+        // Enter on the Swarm switch flips it: the cursor stays on its row.
+        assert!(same_action(&MenuKey::Swarm(true), &MenuKey::Swarm(false)));
+        assert!(!same_action(&MenuKey::Swarm(true), &MenuKey::FocusRow));
     }
 }

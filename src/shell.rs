@@ -410,6 +410,8 @@ enum MenuKey {
     Focus(crate::agent::Focus),
     /// The focus row of the setup menu; ← and → step through the focuses.
     FocusRow,
+    /// The Swarm switch of the setup menu, with whether it is on now.
+    Swarm(bool),
     /// A permissions row of the setup menu; ← and → step through its levels.
     LevelRow(AgentKind, crate::agent::Setting),
 }

@@ -384,6 +384,9 @@ pub struct EnvState {
     /// The focus picked on the New session tab (`Environment::focus`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<crate::agent::Focus>,
+    /// Swarm is on for the next session from the composer (`Environment::captain_next`).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub captain_next: bool,
     /// Claude Code settings for the next session, as (key, value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claude_settings: Vec<(String, String)>,
@@ -1298,6 +1301,7 @@ pub fn snapshot_with(
                             used: e.used,
                             agent: Some(e.agent.id().into()),
                             focus: e.focus,
+                            captain_next: e.captain_next,
                             settings: e
                                 .draft_settings
                                 .iter()
@@ -1520,6 +1524,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                         env.agent = AgentKind::from_id(&agent);
                     }
                     env.focus = e.focus;
+                    env.captain_next = e.captain_next;
                     env.draft_settings = e
                         .settings
                         .into_iter()
@@ -2434,6 +2439,19 @@ mod tests {
         let env = &projects[0].environments[0];
         assert_eq!(env.focus, Some(Focus::Write));
         assert_eq!(env.sessions[0].focus, Focus::Research);
+    }
+
+    #[test]
+    fn swarm_picked_for_the_next_session_survives_a_restart() {
+        let mut space = new_space(Path::new("/tmp/arakun-swarm-next-test"));
+        space.environments[0].captain_next = true;
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        assert!(projects[0].environments[0].captain_next);
+        // Off writes nothing, as older files have.
+        space.environments[0].captain_next = false;
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        assert!(!String::from_utf8_lossy(&bytes).contains("captain_next"));
     }
 
     #[test]

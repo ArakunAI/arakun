@@ -171,6 +171,8 @@ pub(super) struct QueuedPrompt {
     tab: Option<u64>,
     agent: AgentKind,
     focus: Option<crate::agent::Focus>,
+    /// Swarm was on in the composer: the session it starts leads one.
+    captain: bool,
     draft_settings: Vec<(Setting, String)>,
     claude_settings: Vec<(Setting, String)>,
     opencode_settings: Vec<(Setting, String)>,
@@ -227,6 +229,7 @@ impl QueuedPrompt {
     pub(super) fn settle_in(self, env: &mut model::Environment) -> (String, PathBuf) {
         env.agent = self.agent;
         env.focus = self.focus;
+        env.captain_next = self.captain;
         env.draft_settings = self.draft_settings;
         env.claude_settings = self.claude_settings;
         env.opencode_settings = self.opencode_settings;
@@ -1175,7 +1178,9 @@ impl Shell {
             .filter(|t| matches!(t.kind, TabKind::NewSession) && t.is_in(&prompt.from))
             .map(|t| t.id);
         // They went with the prompt.
-        spend_picks(self.env_mut(), prompt.agent);
+        let env = self.env_mut();
+        spend_picks(env, prompt.agent);
+        env.captain_next = false;
         prompt
     }
 
@@ -1235,6 +1240,7 @@ impl Shell {
             return;
         };
         // What was picked for it comes back too, unless picked again since.
+        env.captain_next |= p.captain;
         if model_default::picks_are_spent(env, p.agent) {
             let picks = agent_draft_mut(env, p.agent);
             if !picks.iter().any(|(s, _)| *s == Setting::Model) {
@@ -1748,8 +1754,11 @@ impl Shell {
         session.focus = focus;
         env.sessions.insert(0, session);
         let making = env.making;
-        if show {
-            let prompt = queued_from(env, text.clone());
+        // Read before the start takes the Swarm pick: called off, the prompt
+        // goes back to the composer with it.
+        let written = show.then(|| queued_from(env, text.clone()));
+        let leads = take_swarm_pick(env, show);
+        if let Some(prompt) = written {
             self.openings.push(super::preparing::Opening {
                 env: env_path.to_path_buf(),
                 id: id.clone(),
@@ -1783,6 +1792,11 @@ impl Shell {
         }
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
+        // The project may have been sandboxed since the pick: its agent
+        // could then start no worker.
+        if leads && super::swarm::cant_lead(false, &env_path).is_none() {
+            self.lead_swarm(&env_path, &id, true, cx);
+        }
         self.save(cx);
         cx.notify();
         Some(id)
@@ -2135,10 +2149,15 @@ impl Shell {
     }
 
     pub(super) fn composer_in_session(&self) -> bool {
-        matches!(
-            self.strip.tabs.get(self.composer_tab()).map(|t| &t.kind),
-            Some(TabKind::Session { .. })
-        )
+        self.composer_session_id().is_some()
+    }
+
+    /// The session the composer writes to, once it has one.
+    pub(super) fn composer_session_id(&self) -> Option<SharedString> {
+        match self.strip.tabs.get(self.composer_tab()).map(|t| &t.kind) {
+            Some(TabKind::Session { id, .. }) => Some(id.clone()),
+            _ => None,
+        }
     }
 
     /// A setting's value and choices: the running session's, or what the next
@@ -3353,6 +3372,13 @@ pub(super) fn next_picks(env: &model::Environment, agent: AgentKind) -> Vec<(Set
     offered_draft(&picks, &options)
 }
 
+/// Whether a session starting in `env` leads a swarm. One started on screen
+/// takes the composer's Swarm pick, for that start only. One started in the
+/// background (a worker, an automation, from the phone) leaves it.
+fn take_swarm_pick(env: &mut model::Environment, show: bool) -> bool {
+    show && std::mem::take(&mut env.captain_next)
+}
+
 /// After a session of `agent` took `env`'s picks: the next one starts on the
 /// agent's default model, if it has one.
 pub(super) fn spend_picks(env: &mut model::Environment, agent: AgentKind) {
@@ -3478,6 +3504,7 @@ pub(super) fn queued_from(env: &model::Environment, text: String) -> QueuedPromp
         tab: None,
         agent: env.agent,
         focus: env.focus,
+        captain: env.captain_next,
         draft_settings: env.draft_settings.clone(),
         claude_settings: env.claude_settings.clone(),
         // What it uses now: one it inherits could change while it waits.
@@ -3690,6 +3717,27 @@ mod tests {
         let mut worktree = model::Environment::new("/tmp/arakun-q-2".into(), None, false);
         prompt.settle_in(&mut worktree);
         assert_eq!(worktree.focus, Some(crate::agent::Focus::Plan));
+    }
+
+    #[test]
+    fn a_worker_started_where_swarm_is_picked_is_not_a_captain() {
+        let mut env = model::Environment::new("/tmp/arakun-lead".into(), None, false);
+        env.captain_next = true;
+        // A session an agent starts runs in the background.
+        assert!(!take_swarm_pick(&mut env, false));
+        assert!(env.captain_next, "the pick waits for the composer's start");
+        assert!(take_swarm_pick(&mut env, true));
+        assert!(!take_swarm_pick(&mut env, true), "for that one start only");
+    }
+
+    #[test]
+    fn a_queued_prompt_takes_the_swarm_pick_to_the_new_worktree() {
+        let mut main = model::Environment::new("/tmp/arakun-lead-q".into(), None, true);
+        main.captain_next = true;
+        let prompt = queued_from(&main, "move the API to v2".into());
+        let mut worktree = model::Environment::new("/tmp/arakun-lead-q-2".into(), None, false);
+        prompt.settle_in(&mut worktree);
+        assert!(take_swarm_pick(&mut worktree, true));
     }
 
     #[test]

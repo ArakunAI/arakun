@@ -126,6 +126,10 @@ impl Render for Composer {
         let focused = self.focus.is_focused(window);
         let here = self.here();
         let ready = !here.text.bare().trim().is_empty() || here.has_extras();
+        self.swarm_out = self
+            .swarm_leaving
+            .track(self.frame.swarm.then_some(&()), window)
+            .map(|(_, t)| t);
         // The list over the card: open, or fading out for a moment after it
         // closed (gpui drops an element the frame it leaves the tree).
         let gone = self
@@ -976,7 +980,14 @@ impl Composer {
             None => model.clone(),
         }];
         said.extend(f.focus.map(|(focus, _)| focus_label(focus).to_string()));
+        said.extend(f.swarm.then(|| t!("composer-setup-swarm").to_string()));
         said.extend(f.permissions.iter().map(|(level, _)| level.clone()));
+        let swarm_part = || {
+            div()
+                .flex_none()
+                .child(icon("steering", 12.).text_color(theme::text_subtle()))
+                .when(words, |d| d.child(t!("composer-setup-swarm")))
+        };
         let part = |id: &'static str, value: u64, el: gpui::Div| {
             ui::motion::enter(
                 el.flex().items_center().gap(crate::ui::sp(4.)),
@@ -1037,6 +1048,22 @@ impl Composer {
                     .flex_none()
                     .child(icon(focus_icon(focus), 12.).text_color(theme::text_subtle()))
                     .when(words, |d| d.child(label)),
+            ))
+        })
+        .when(f.swarm, |d| {
+            d.child(part("composer-setup-swarm", 0, swarm_part()))
+        })
+        // Turned off, it goes back down the way it rose in.
+        .when_some(self.swarm_out, |d, t| {
+            let (opacity, offset) = ui::motion::leave_at(t, ui::motion::From::Below, 3.);
+            d.child(ui::motion::inert(
+                swarm_part()
+                    .flex()
+                    .items_center()
+                    .gap(crate::ui::sp(4.))
+                    .relative()
+                    .top(px(offset))
+                    .opacity(opacity),
             ))
         })
         .when_some(f.permissions.clone(), |d, (level, risky)| {

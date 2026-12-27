@@ -139,19 +139,40 @@ impl Shell {
         cx.notify();
     }
 
-    /// `lead-swarm`: the session in front starts or stops leading.
+    /// Whether Swarm is on in the composer: its session leads one, or the
+    /// session it starts next will.
+    pub(super) fn swarm_on(&self) -> bool {
+        if !self.has_projects() {
+            return false;
+        }
+        let env = self.env();
+        match self.composer_session_id() {
+            Some(id) => env.sessions.iter().any(|s| s.id == id && s.captain),
+            None => env.captain_next,
+        }
+    }
+
+    /// `lead-swarm`: the composer's session starts or stops leading. Before
+    /// the first prompt the pick waits for the session the composer starts.
     pub(super) fn toggle_lead_here(&mut self, cx: &mut Context<Self>) -> Result<(), Refusal> {
-        let Some(id) = self.active_session_id() else {
+        if !self.has_projects() {
             // l10n: CLI reply to `arakun action`, printed in a terminal.
             return Err(Refusal::NotNow("no session is in front".into()));
-        };
-        let on = !self.leads_here();
+        }
+        let on = !self.swarm_on();
         let env = self.env();
         let path = env.path.clone();
         if on && let Some(why) = cant_lead(env.remote.is_some(), &path) {
             return Err(Refusal::NotNow(why.into()));
         }
-        self.lead_swarm(&path, &id, on, cx);
+        match self.composer_session_id() {
+            Some(id) => self.lead_swarm(&path, &id, on, cx),
+            None => {
+                self.env_mut().captain_next = on;
+                self.save(cx);
+                cx.notify();
+            }
+        }
         Ok(())
     }
 
