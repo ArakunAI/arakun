@@ -16619,10 +16619,6 @@
   "@menu-setup-swarm-line": {
     "description": "Composer › setup menu: after the label Swarm, what the session does while the switch is on. {count} is how many worker sessions may run at once, from Settings: 2, 4, 8 or 16."
   },
-  "menu-setup-swarm-sandboxed": "Not in a sandboxed project yet",
-  "@menu-setup-swarm-sandboxed": {
-    "description": "Composer › setup menu: after the label Swarm, in place of what the switch does, while the switch is dimmed: a session in a project with the sandbox on can't lead a swarm yet."
-  },
   "focus-code": "Code",
   "@focus-code": {
     "description": "A session's focus: changing and running code. Shown on the composer's focus chip and in its menu."

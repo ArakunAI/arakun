@@ -101,9 +101,10 @@ copy of it, rename it back, and start a version that can read it.
   "Stop leading the swarm" tells it to start no more workers; the ones it started stay
   its workers. A captain's workers report to it without `--report`, and a session that
   reports is told with its first prompt who started it and that its last message is all
-  that session sees. A session on a server or in a sandboxed project can't lead yet: its
-  agent can't run `arakun agent` there. The switch is dimmed in a sandboxed project and
-  left out on a server.
+  that session sees. A session on a server can't lead yet: its agent can't run
+  `arakun agent` there, and the switch is left out. In a sandboxed project a captain's
+  workers stay in that project and its sandbox; see
+  [Sandboxed agents](headless.md#sandboxed-agents).
   A swarm is counted from its first opener down, the workers its workers start too,
   whether or not that session was told to lead. At most 4 of its workers work or wait on
   an answer at once. A start past that prints `queued  q3  waiting-place` in place of an

@@ -83,6 +83,24 @@ impl Shell {
                     });
                     continue;
                 }
+                // A sandboxed agent's `arakun agent` is held to its own swarm
+                // and project before anything acts on it.
+                let req = if req.cmd == "agent" && req.sandboxed {
+                    match this.update(cx, |this, cx| this.sandboxed_agent(req, cx)) {
+                        Ok(Ok(req)) => req,
+                        Ok(Err(why)) => {
+                            let _ = done.send(Reply::err(why));
+                            continue;
+                        }
+                        Err(_) => {
+                            // l10n: CLI reply to `arakun <command>`, printed in a terminal.
+                            let _ = done.send(Reply::err("the window is gone"));
+                            continue;
+                        }
+                    }
+                } else {
+                    req
+                };
                 // A new worktree is made off the window thread, so it answers later.
                 if req.cmd == "agent"
                     && req.args.first().is_some_and(|a| a == "new")

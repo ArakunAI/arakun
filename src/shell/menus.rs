@@ -549,7 +549,7 @@ impl Shell {
                 if self.setup_focus().is_some() {
                     keys.push(MenuKey::FocusRow);
                 }
-                if self.setup_swarm().is_some() {
+                if self.setup_swarm() {
                     keys.push(MenuKey::Swarm(self.swarm_on()));
                 }
                 // The levels are the composer's agent's: while another
@@ -671,18 +671,10 @@ impl Shell {
         }
     }
 
-    /// The Swarm switch of the setup menu: whether a session here can't lead
-    /// one, which dims it. None on a server, whose sessions can't yet at all.
-    fn setup_swarm(&self) -> Option<bool> {
-        if !self.has_projects() {
-            return None;
-        }
-        let env = self.env();
-        if env.remote.is_some() || self.project().is_remote() {
-            return None;
-        }
-        // One that leads already can always stop.
-        Some(!self.swarm_on() && super::swarm::cant_lead(false, &env.path).is_some())
+    /// Whether the setup menu has the Swarm switch: not on a server, whose
+    /// sessions can't lead one yet.
+    fn setup_swarm(&self) -> bool {
+        self.has_projects() && self.env().remote.is_none() && !self.project().is_remote()
     }
 
     /// What the next session here is for, while it can still be picked: not
@@ -1437,21 +1429,14 @@ impl Shell {
             )
         });
 
-        let swarm_row = self.setup_swarm().map(|blocked| {
+        let swarm_row = self.setup_swarm().then(|| {
             let swarm_on = self.swarm_on();
-            let line = if blocked {
-                t!("menu-setup-swarm-sandboxed")
-            } else {
-                t!(
-                    "menu-setup-swarm-line",
-                    count = crate::agent::swarm::limits().at_once
-                )
-            };
+            let line = t!(
+                "menu-setup-swarm-line",
+                count = crate::agent::swarm::limits().at_once
+            );
             let row = ui::switch_row("setup-swarm", &t!("menu-setup-swarm-lead"), swarm_on)
-                // gpui has no disabled state to give screen readers: the
-                // line says why the switch is out of reach.
                 .aria_description(line.clone())
-                // Enter on a dimmed switch gets here too: the action refuses.
                 .on_click(cx.listener(|this, _, window, cx| {
                     let _ = this.run_action(
                         crate::actions::Act::LeadSwarm,
@@ -1461,11 +1446,6 @@ impl Shell {
                         cx,
                     );
                 }));
-            let row = if blocked {
-                ui::motion::inert(row.opacity(0.45))
-            } else {
-                row.into_any_element()
-            };
             setup_section(
                 "setup-swarm-meaning",
                 "steering",
