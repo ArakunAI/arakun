@@ -9,6 +9,8 @@
 //! uncommitted, untracked or git-ignored files (build output aside), and every
 //! commit is in the pull request.
 
+pub mod size;
+
 use std::path::Path;
 use std::time::Duration;
 
@@ -153,7 +155,7 @@ fn contains(dir: &Path, commit: &str, pr_head: &str) -> bool {
 
 /// Ignored folders a build or package manager makes again, so losing them is
 /// fine. Anything else ignored, like a `.env`, keeps the environment.
-const REBUILDABLE: &[&str] = &[
+pub(crate) const REBUILDABLE: &[&str] = &[
     "target",
     "node_modules",
     "dist",
@@ -175,7 +177,7 @@ const JUNK: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
 
 /// Whether one line of `git ls-files --others --ignored --directory` is safe
 /// to lose: a whole rebuildable folder, or system junk.
-fn expendable(entry: &str) -> bool {
+pub(crate) fn expendable(entry: &str) -> bool {
     let (path, is_dir) = match entry.strip_suffix('/') {
         Some(dir) => (dir, true),
         None => (entry, false),
