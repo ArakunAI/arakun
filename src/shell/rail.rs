@@ -73,9 +73,6 @@ pub(super) struct Rail {
     /// The Chats tab of the Work and Chats tabs is picked: the projects
     /// piece lists the sessions of the Chats space.
     pub chats_tab: bool,
-    /// Where the Work and Chats tabs' fill was drawn, and its slide. Noted
-    /// while drawing, which only borrows the shell.
-    pub chats_fill: std::cell::Cell<session_tree::TabsFill>,
     /// The search of the Sessions menu.
     pub tree_filter: Entity<TextInput>,
     _tree_filter: Subscription,
@@ -92,6 +89,10 @@ pub(super) struct RailMotion {
     /// The rail is being drawn, at its full width. The Sessions menu and the
     /// flyout draw the same rows, and theirs stay still.
     drawing: std::cell::Cell<bool>,
+    /// The Work and Chats tabs, and where they are in this drawing: their
+    /// fill, the heading and the list all move by it.
+    tabs: std::cell::RefCell<ui::motion::Pages>,
+    tabs_at: std::cell::RefCell<Option<ui::motion::PagesAt>>,
     folds: std::cell::RefCell<ui::motion::Folds>,
     rows: std::cell::RefCell<ui::motion::Rows<RailRow>>,
 }
@@ -128,6 +129,12 @@ pub(super) enum RailRow {
 }
 
 impl RailMotion {
+    /// Where the Work and Chats tabs are, now that `chats` is picked or not.
+    pub fn tabs(&self, chats: bool) -> ui::motion::PagesAt {
+        let at = self.tabs_at.borrow().clone();
+        at.unwrap_or_else(|| ui::motion::PagesAt::still(chats))
+    }
+
     /// Where the rail's fold `key` is, now that it is `open` or not.
     pub fn fold(&self, key: impl Into<SharedString>, open: bool) -> FoldAt {
         if self.drawing.get() {
@@ -154,15 +161,23 @@ impl RailMotion {
     /// Lets go of where everything was, while the rail is out of sight or
     /// drawn another way: what changes then is not played later.
     pub fn forget(&self) {
+        self.tabs.borrow_mut().forget();
         self.folds.borrow_mut().forget();
         self.rows.borrow_mut().forget();
     }
 
     /// Runs `draw`, the drawing of the rail, with what it lists moving.
-    fn play<R>(&self, window: &Window, draw: impl FnOnce() -> R) -> R {
+    /// `chats` says whether the Chats tab is picked, while the tabs show.
+    fn play<R>(&self, chats: Option<bool>, window: &Window, draw: impl FnOnce() -> R) -> R {
+        let tabs = chats.map(|chats| self.tabs.borrow_mut().track(chats, window));
+        if tabs.is_none() {
+            self.tabs.borrow_mut().forget();
+        }
+        self.tabs_at.replace(tabs);
         self.drawing.set(true);
         let drawn = draw();
         self.drawing.set(false);
+        self.tabs_at.replace(None);
         self.folds.borrow_mut().drawn(window);
         self.rows.borrow_mut().drawn(window);
         drawn
@@ -206,7 +221,6 @@ impl Rail {
             more: Default::default(),
             keys: None,
             chats_tab: false,
-            chats_fill: Default::default(),
             slide: Default::default(),
             motion: Default::default(),
             tree_filter,
@@ -638,7 +652,8 @@ impl Shell {
             self.rail.motion.forget();
             return self.render_rail_parts(window, cx);
         }
-        (self.rail.motion).play(window, || self.render_rail_parts(window, cx))
+        let chats = self.work_chats_tabs_drawn().then_some(self.rail.chats_tab);
+        (self.rail.motion).play(chats, window, || self.render_rail_parts(window, cx))
     }
 
     fn render_rail_parts(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {

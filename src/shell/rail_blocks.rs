@@ -626,14 +626,13 @@ impl Shell {
                 .any(|i| matches!(i.piece, Piece::Projects { .. }));
         let new_button = section.has_new_button();
         // In the Chats tab the projects' segment holds the chats instead.
-        let chats_here = new_button && self.chats_tab_shown();
-        let holds_tree = holds_tree && !chats_here;
-        let shown_title = if chats_here {
-            t!("sidebar-tab-chats")
-        } else {
-            crate::sidebar::shown_title(&section.title)
-        };
-        let title = (section.show_title && !narrow).then(|| {
+        let title_of = |chats_here: bool, cx: &mut Context<Self>| {
+            let holds_tree = holds_tree && !chats_here;
+            let shown_title = if chats_here {
+                t!("sidebar-tab-chats")
+            } else {
+                crate::sidebar::shown_title(&section.title)
+            };
             let collapsible = section.collapsible;
             div()
                 .id(("rail-section", si))
@@ -735,6 +734,15 @@ impl Shell {
                         cx.notify();
                     }),
                 )
+                .into_any_element()
+        };
+        let title = (section.show_title && !narrow).then(|| {
+            if new_button && self.work_chats_tabs_drawn() {
+                let tabs = self.rail.motion.tabs(self.rail.chats_tab);
+                tabs.draw(format!("rail-title-{si}"), |chats| title_of(chats, cx))
+            } else {
+                title_of(false, cx)
+            }
         });
         div()
             .flex()
@@ -1323,22 +1331,17 @@ impl Shell {
                         .sections
                         .get(path.0)
                         .is_some_and(|s| s.show_title || self.arranging());
-                    // The list of the tab picked comes in from its side.
-                    let (list, key, index) = if self.rail.chats_tab {
-                        (self.render_chats(!titled, cx), "chats", 1)
-                    } else if crate::tab_layout::current().tree() {
-                        (self.render_session_tree(false, !titled, cx), "work", 0)
-                    } else {
-                        let list = self.render_projects_block(*envs, *changes, *only_open, cx);
-                        (list.into_any_element(), "work", 0)
-                    };
-                    crate::subnav::page(
-                        div().min_w_0().child(list),
-                        "rail-work-chats",
-                        key,
-                        index,
-                        crate::subnav::Run::Across,
-                    )
+                    let tabs = self.rail.motion.tabs(self.rail.chats_tab);
+                    tabs.draw("rail-list", |chats| {
+                        if chats {
+                            self.render_chats(!titled, cx)
+                        } else if crate::tab_layout::current().tree() {
+                            self.render_session_tree(false, !titled, cx)
+                        } else {
+                            self.render_projects_block(*envs, *changes, *only_open, cx)
+                                .into_any_element()
+                        }
+                    })
                 } else if crate::tab_layout::current().tree() {
                     // A segment that shows its title heads the tree already.
                     let titled = self
