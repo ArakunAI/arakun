@@ -473,13 +473,15 @@ fn from_pull_request(
     if let Ok(data) = q(query, json!({ "id": agent_session }))
         && let Some(url) = data["agentSession"]["pullRequest"]["url"].as_str()
     {
-        d.links.insert(
-            0,
-            Link {
+        let link = match d.links.iter().position(|l| l.url == url) {
+            Some(i) => d.links.remove(i),
+            None => Link {
+                // l10n: the agent's prompt.
                 title: "Pull request".into(),
                 url: url.into(),
             },
-        );
+        };
+        d.links.insert(0, link);
     }
     Ok(())
 }
@@ -834,9 +836,11 @@ mod tests {
 
         // Else the pull request's comment.
         let bare = json!({"issue": null, "comment": said("This thread is for Arakun", true)});
-        let q = on_pull_request(bare, Some(said("@Arakun review", false)), Some(url));
+        let linked = Some("https://github.com/a/b/pull/1");
+        let q = on_pull_request(bare, Some(said("@Arakun review", false)), linked);
         let d = detail(q, "1", Some("c9"), Some("s1")).unwrap();
-        assert_eq!(asked(d), bo("@Arakun review"));
+        // A pull request the issue links already is not listed twice.
+        assert_eq!((d.links.len(), asked(d)), (1, bo("@Arakun review")));
 
         // Else the comment the session hangs on, when a person wrote it.
         let root = json!({"issue": null, "comment": said("@Arakun go", false)});
