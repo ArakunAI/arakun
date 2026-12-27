@@ -1951,15 +1951,15 @@ impl Shell {
                 };
                 if let Some(crate::github::queue::Details::Pull(p)) = gh.details(&r) {
                     let checks = match pr::checks_summary(p).overall() {
-                        Some(pr::CheckState::Passed) => "passed",
-                        Some(pr::CheckState::Failed) => "failed",
-                        Some(pr::CheckState::Running) => "running",
-                        _ => "",
+                        Some(pr::CheckState::Passed) => palette::rules::Checks::Passed,
+                        Some(pr::CheckState::Failed) => palette::rules::Checks::Failed,
+                        Some(pr::CheckState::Running) => palette::rules::Checks::Running,
+                        _ => palette::rules::Checks::Unknown,
                     };
                     facts.pulls.push(palette::rules::PullFacts {
                         repo: repo.clone(),
                         number: *number,
-                        checks: checks.into(),
+                        checks,
                         merged: p.merged(),
                         open: p.open(),
                         mergeable: p.mergeable.clone(),
@@ -1968,6 +1968,7 @@ impl Shell {
                             pr::WaitingOn::Reviewers(w) => w,
                             _ => Vec::new(),
                         },
+                        ..Default::default()
                     });
                 }
             }
@@ -1982,6 +1983,7 @@ impl Shell {
                             branch: run.head_branch.clone(),
                             id: run.id,
                             at: crate::ci::parse_time(&run.updated_at).unwrap_or(0),
+                            ..Default::default()
                         });
                     }
                 }
@@ -1989,9 +1991,11 @@ impl Shell {
         }
         for e in self.projects.iter().flat_map(|p| p.environments.iter()) {
             for s in &e.sessions {
-                facts
-                    .sessions
-                    .push((s.id.to_string(), s.status == Status::Working));
+                facts.sessions.push(palette::rules::SessionFacts {
+                    id: s.id.to_string(),
+                    working: s.status == Status::Working,
+                    by: None,
+                });
             }
         }
         facts

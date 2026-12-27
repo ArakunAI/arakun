@@ -6,6 +6,10 @@
 //! them are saved, so a field added later needs a default: a file from an
 //! older Arakun must still load.
 
+mod check;
+mod event;
+mod facts;
+mod keys;
 mod memory;
 mod moved;
 mod run;
@@ -19,6 +23,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use check::{Firing, GRACE_SECS, Outcome, check, merge_blocker};
+pub use event::{Event, EventKind, prompt_with};
+pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};
 pub use memory::{KEYS_KEPT, Memory};
 pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};

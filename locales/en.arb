@@ -19673,6 +19673,38 @@
   "@automations-skipped-environment-gone": {
     "description": "Automations › History: why a run was skipped. An environment is a checkout to work in, and this one was removed."
   },
+  "automations-wait-github": "Needs GitHub",
+  "@automations-wait-github": {
+    "description": "Automations: what an automation that is on waits for, under its name. Its trigger needs GitHub, which is signed out or not read yet."
+  },
+  "automations-wait-opened": "Waiting for a new pull request",
+  "@automations-wait-opened": {
+    "description": "Automations: what an automation that is on waits for, under its name."
+  },
+  "automations-wait-checks-fail": "Watching checks on your pull requests",
+  "@automations-wait-checks-fail": {
+    "description": "Automations: what an automation that is on waits for, under its name. It starts when they fail."
+  },
+  "automations-wait-branch": "Waiting for new commits on {branch}",
+  "@automations-wait-branch": {
+    "description": "Automations: what an automation that is on waits for, under its name. $branch is a Git branch."
+  },
+  "automations-wait-default-branch": "Waiting for new commits on the default branch",
+  "@automations-wait-default-branch": {
+    "description": "Automations: what an automation that is on waits for, under its name. The default branch is GitHub's, such as main."
+  },
+  "automations-event-opened": "#{number} opened",
+  "@automations-event-opened": {
+    "description": "Automations › History: what started a run. $number is a pull request's."
+  },
+  "automations-event-checks-failed": "#{number}: checks failed",
+  "@automations-event-checks-failed": {
+    "description": "Automations › History: what started a run. $number is a pull request's."
+  },
+  "automations-event-branch": "New commits on {branch}",
+  "@automations-event-branch": {
+    "description": "Automations › History: what started a run. $branch is a Git branch."
+  },
   "automations-invalid-name": "Give it a name",
   "@automations-invalid-name": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet."

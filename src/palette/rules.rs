@@ -3,17 +3,18 @@
 //! there. A rule waits for its trigger, runs its steps once, and expires.
 //! The shell checks them where the data already arrives (GitHub's poll, CI
 //! runs, sessions); this file is the pure part: the shapes as `rules.json`
-//! keeps them, the checks and the store. The sentence parser and the JSON a
-//! model may answer with are in core (`automation::sentence`).
+//! keeps them and the store. The checks, the sentence parser and the JSON a
+//! model may answer with are in core (`automation`).
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::automation::{self, sentence};
+use crate::automation::{self, Automation, Memory, Repeat, sentence};
 use crate::t;
 
+pub use crate::automation::{Checks, Facts, FailedRun, PullFacts, SessionFacts};
 #[cfg(test)]
 pub use sentence::Clock;
 pub use sentence::{clock, pr_number, reminder_title, schema, sounds_like_rule, timeless_reminder};
@@ -159,51 +160,6 @@ pub struct Rule {
     pub seen_busy: bool,
 }
 
-/// A pull request as the GitHub entity last read it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PullFacts {
-    pub repo: String,
-    pub number: u64,
-    /// "passed", "failed", "running" or "" when unknown.
-    pub checks: String,
-    pub merged: bool,
-    pub open: bool,
-    /// GitHub's `mergeable`: MERGEABLE, CONFLICTING, UNKNOWN.
-    pub mergeable: String,
-    /// GitHub's `reviewDecision`: APPROVED, REVIEW_REQUIRED, CHANGES_REQUESTED, "".
-    pub review: String,
-    /// Who it waits on for a review, to say so.
-    pub reviewers: Vec<String>,
-}
-
-/// A failed CI run as a rule sees it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct FailedRun {
-    /// The project whose CI ran it.
-    pub project: PathBuf,
-    pub branch: String,
-    pub id: u64,
-    /// Unix seconds it finished.
-    pub at: u64,
-}
-
-/// What the app knows right now, gathered by the shell each check.
-#[derive(Clone, Debug, Default)]
-pub struct Facts {
-    pub pulls: Vec<PullFacts>,
-    pub failed_runs: Vec<FailedRun>,
-    /// Sessions: (id, working).
-    pub sessions: Vec<(String, bool)>,
-}
-
-impl Facts {
-    fn pull(&self, repo: &str, number: u64) -> Option<&PullFacts> {
-        self.pulls
-            .iter()
-            .find(|p| p.number == number && p.repo.eq_ignore_ascii_case(repo))
-    }
-}
-
 /// What a check of one rule decided.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -219,91 +175,29 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
     if rule.state != State::Waiting {
         return Outcome::Wait(rule.note.clone());
     }
-    // A reminder never expires unrung: if the app was closed at its moment, it
-    // rings on the first check after and says it was missed.
-    if now >= rule.expires && !matches!(rule.trigger, Trigger::At { .. }) {
-        return Outcome::Expired;
-    }
-    let merges = rule.steps.iter().any(|s| matches!(s, Step::Merge { .. }));
-    let outcome = match &rule.trigger {
-        Trigger::PrChecksPass { repo, number } => match facts.pull(repo, *number) {
-            None => {
-                Outcome::Wait(t!("palette-rule-wait-pull-loading", number = *number).to_string())
-            }
-            Some(p) if p.merged => {
-                Outcome::Wait(t!("palette-rule-wait-already-merged", number = *number).to_string())
-            }
-            Some(p) if !p.open => {
-                Outcome::Wait(t!("palette-rule-wait-closed", number = *number).to_string())
-            }
-            Some(p) if p.checks == "failed" => {
-                Outcome::Wait(t!("palette-rule-wait-checks-failed").to_string())
-            }
-            Some(p) if p.checks != "passed" => {
-                Outcome::Wait(t!("palette-rule-wait-checks").to_string())
-            }
-            Some(p) if merges => match merge_blocker(p) {
-                Some(why) => Outcome::Wait(why),
-                None => Outcome::Fire,
-            },
-            Some(_) => Outcome::Fire,
-        },
-        Trigger::PrMerged { number, repo } => match facts.pull(repo, *number) {
-            Some(p) if p.merged => Outcome::Fire,
-            _ => Outcome::Wait(t!("palette-rule-wait-merge", number = *number).to_string()),
-        },
-        Trigger::CiFailed {
-            project: None,
-            branch,
-        } => {
-            Outcome::Wait(t!("palette-rule-wait-no-project", branch = branch.as_str()).to_string())
-        }
-        Trigger::CiFailed {
-            project: Some(project),
-            branch,
-        } => {
-            let failed = facts
-                .failed_runs
-                .iter()
-                .any(|r| &r.project == project && &r.branch == branch && r.at >= rule.created);
-            if failed {
-                Outcome::Fire
-            } else {
-                Outcome::Wait(t!("palette-rule-wait-ci", branch = branch.as_str()).to_string())
-            }
-        }
-        Trigger::SessionFinished { id, .. } => match facts.sessions.iter().find(|(s, _)| s == id) {
-            Some((_, true)) => {
-                rule.seen_busy = true;
-                Outcome::Wait(t!("palette-rule-wait-session-working").to_string())
-            }
-            Some((_, false)) if rule.seen_busy => Outcome::Fire,
-            Some((_, false)) => Outcome::Wait(t!("palette-rule-wait-session-start").to_string()),
-            None => Outcome::Wait(t!("palette-rule-wait-session-missing").to_string()),
-        },
-        Trigger::At { at } if now >= *at => Outcome::Fire,
-        Trigger::At { at } => {
-            Outcome::Wait(t!("palette-rule-wait-rings", time = clock(*at)).to_string())
-        }
+    let automation = Automation {
+        trigger: rule.trigger.to_core(),
+        repeat: Repeat::Once,
+        steps: rule.steps.iter().map(Step::to_core).collect(),
+        ends: Some(rule.expires),
+        made: rule.created,
+        ..Default::default()
     };
-    if let Outcome::Wait(note) = &outcome {
-        rule.note = note.clone();
-    }
-    outcome
-}
-
-/// Why a pull request can't be merged yet, if it can't.
-pub fn merge_blocker(p: &PullFacts) -> Option<String> {
-    if p.mergeable == "CONFLICTING" {
-        return Some(t!("palette-rule-blocker-conflicts").to_string());
-    }
-    match p.review.as_str() {
-        "REVIEW_REQUIRED" => Some(match p.reviewers.first() {
-            Some(who) => t!("palette-rule-blocker-review-from", name = who.as_str()).to_string(),
-            None => t!("palette-rule-blocker-review").to_string(),
-        }),
-        "CHANGES_REQUESTED" => Some(t!("palette-rule-blocker-changes").to_string()),
-        _ => None,
+    let mut memory = Memory {
+        seen_working: rule.seen_busy,
+        ..Memory::made(rule.created)
+    };
+    let outcome = automation::check(&automation, &mut memory, facts, now);
+    rule.seen_busy = memory.seen_working;
+    match outcome {
+        automation::Outcome::Fire(_) => Outcome::Fire,
+        automation::Outcome::Ended => Outcome::Expired,
+        automation::Outcome::Wait(note) => {
+            rule.note = note.clone();
+            Outcome::Wait(note)
+        }
+        // Only a schedule skips, and no rule has one.
+        automation::Outcome::Skip { .. } => Outcome::Wait(rule.note.clone()),
     }
 }
 
@@ -332,6 +226,22 @@ impl Draft {
 }
 
 impl Trigger {
+    fn to_core(&self) -> automation::Trigger {
+        match self.clone() {
+            Trigger::PrChecksPass { repo, number } => {
+                automation::Trigger::PrChecksPass { repo, number }
+            }
+            Trigger::PrMerged { repo, number } => automation::Trigger::PrMerged { repo, number },
+            Trigger::CiFailed { branch, project } => {
+                automation::Trigger::CiFailed { branch, project }
+            }
+            Trigger::SessionFinished { id, title } => {
+                automation::Trigger::SessionDone { id, title }
+            }
+            Trigger::At { at } => automation::Trigger::At { at },
+        }
+    }
+
     fn from_core(t: automation::Trigger) -> Option<Self> {
         Some(match t {
             automation::Trigger::PrChecksPass { repo, number } => {
@@ -351,6 +261,19 @@ impl Trigger {
 }
 
 impl Step {
+    fn to_core(&self) -> automation::Step {
+        match self.clone() {
+            Step::Merge { method } => automation::Step::Merge { method },
+            Step::Notify { text } => automation::Step::Notify { text },
+            Step::Run { command } => automation::Step::Run { command },
+            Step::Agent { prompt } => automation::Step::Agent {
+                prompt,
+                agent: None,
+                model: None,
+            },
+        }
+    }
+
     fn from_core(s: automation::Step) -> Self {
         match s {
             automation::Step::Merge { method } => Step::Merge { method },
@@ -603,11 +526,11 @@ mod tests {
 
     const REPO: &str = "ArakunAI/arakun";
 
-    fn pr(checks: &str) -> PullFacts {
+    fn pr(checks: Checks) -> PullFacts {
         PullFacts {
             repo: REPO.into(),
             number: 64,
-            checks: checks.into(),
+            checks,
             open: true,
             mergeable: "MERGEABLE".into(),
             review: "APPROVED".into(),
@@ -643,12 +566,12 @@ mod tests {
         );
         let mut facts = Facts::default();
         assert!(matches!(check(&mut r, &facts, 1001), Outcome::Wait(_)));
-        facts.pulls.push(pr("running"));
+        facts.pulls.push(pr(Checks::Running));
         assert_eq!(
             check(&mut r, &facts, 1001),
             Outcome::Wait("Waiting for checks".into())
         );
-        facts.pulls[0].checks = "passed".into();
+        facts.pulls[0].checks = Checks::Passed;
         facts.pulls[0].review = "REVIEW_REQUIRED".into();
         facts.pulls[0].reviewers = vec!["rikvisser-dev".into()];
         assert_eq!(
@@ -657,22 +580,6 @@ mod tests {
         );
         assert_eq!(r.note, "Needs rikvisser-dev's approval");
         facts.pulls[0].review = "APPROVED".into();
-        assert_eq!(check(&mut r, &facts, 1001), Outcome::Fire);
-    }
-
-    #[test]
-    fn a_notify_only_rule_does_not_wait_for_approval() {
-        let mut r = rule(
-            Trigger::PrChecksPass {
-                repo: REPO.into(),
-                number: 64,
-            },
-            vec![Step::Notify { text: "x".into() }],
-        );
-        let mut facts = Facts::default();
-        let mut p = pr("passed");
-        p.review = "REVIEW_REQUIRED".into();
-        facts.pulls.push(p);
         assert_eq!(check(&mut r, &facts, 1001), Outcome::Fire);
     }
 
@@ -696,6 +603,7 @@ mod tests {
             branch: branch.into(),
             id,
             at,
+            ..Default::default()
         }
     }
 
@@ -862,13 +770,16 @@ mod tests {
             vec![],
         );
         let mut facts = Facts {
-            sessions: vec![("s".into(), false)],
+            sessions: vec![SessionFacts {
+                id: "s".into(),
+                ..Default::default()
+            }],
             ..Default::default()
         };
         assert!(matches!(check(&mut r, &facts, 1001), Outcome::Wait(_)));
-        facts.sessions[0].1 = true;
+        facts.sessions[0].working = true;
         assert!(matches!(check(&mut r, &facts, 1001), Outcome::Wait(_)));
-        facts.sessions[0].1 = false;
+        facts.sessions[0].working = false;
         assert_eq!(check(&mut r, &facts, 1001), Outcome::Fire);
     }
 
