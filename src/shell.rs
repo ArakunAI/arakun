@@ -1624,6 +1624,10 @@ impl Shell {
                     keychain: p.keychain,
                 })
         }));
+        if let Some((Modal::Settings(dialog), _)) = &self.modal {
+            let projects = self.key_projects();
+            dialog.update(cx, |d, cx| d.set_projects(projects, cx));
+        }
         let envs: std::collections::HashSet<&std::path::Path> = self
             .projects
             .iter()
@@ -2900,6 +2904,18 @@ impl Shell {
         }
     }
 
+    /// The projects on this computer, for Settings › Keychain.
+    fn key_projects(&self) -> Vec<crate::settings_view::KeyProject> {
+        let here = self.projects.iter().filter(|p| !p.is_remote());
+        here.map(|p| crate::settings_view::KeyProject {
+            path: p.path.clone(),
+            name: p.name.clone(),
+            secrets: p.secrets.clone(),
+            keychain: p.keychain,
+        })
+        .collect()
+    }
+
     /// Opens Settings on Keychain, with the form for a new secret when `add`.
     pub(super) fn open_keychain_settings(
         &mut self,
@@ -3543,7 +3559,11 @@ impl Shell {
             d.set_connections(page, cx);
         });
         let keychain = self.keychain.clone();
-        dialog.update(cx, |d, cx| d.set_keychain(keychain, window, cx));
+        let projects = self.key_projects();
+        dialog.update(cx, |d, cx| {
+            d.set_keychain(keychain, window, cx);
+            d.set_projects(projects, cx);
+        });
         self.servers_name_cloud(window, cx);
         self.push_linear_host(cx);
         let sub = cx.subscribe_in(

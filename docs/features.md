@@ -575,13 +575,18 @@ sees the project's skills.
   with, sandboxed or not, so tools that read it work without the value passing
   through the chat. The agent's commands can read it, as they can a file.
   **Move to keychain** makes one work in your other projects and devices too.
+  Settings › Keychain › **Saved in projects** lists those of every project on this
+  computer, each with **Move**, and has one button to move them all. That button leaves
+  out one your agents start with in a variable, since a move ends that, and one a password
+  manager keeps. A secret leaves its project only once the keychain has it. If the
+  keychain has another one with its name, the moved one is named after its project too.
 - **Keychain.** Settings › Keychain keeps secrets for your Arakun account, for all your
   computers and [cloud environments](privacy.md#keychain). It is encrypted on your
   computer before it leaves, and only a device you approved can open it. Each secret
-  has a name, the hosts it works at, the variable agents find it in, and where it works:
-  your computers, every cloud environment, or the ones you pick. A key Arakun knows by
-  how it starts, such as Anthropic's or Stripe's, fills in the rest. No screen shows a
-  value again.
+  has a name and where it works: your computers, every cloud environment, or the ones you
+  pick. One that a cloud environment gets also has the hosts it works at and the variable
+  agents find it in. A key Arakun knows by how it starts, such as Anthropic's or Stripe's,
+  fills in the rest. No screen shows a value again.
   A new device asks to join. Both devices then show the same six numbers, and it is let
   in once you say on both that they match. **Remove** on a device makes a new key and a
   new recovery code. The recovery code is shown once and opens the keychain if you lose
@@ -597,7 +602,9 @@ sees the project's skills.
   its session asks to **Allow in this project**. That lets every agent of the project
   use them, and their commands can read the values. Only you can answer, in the session,
   not `arakun agent approve`, a notice or the quick view. **Decline** holds until that agent starts
-  again, and Settings › Project › **Use the keychain** changes the answer. In a cloud
+  again, and Settings › Project › **Use the keychain** changes the answer. Settings ›
+  Keychain › **Projects that may use it** lists every project you allowed, and **Stop**
+  takes it back, also from sessions that run. In a cloud
   environment agents don't ask: the secrets you gave it are in their variables.
   **Keychain** under **Keep it** on a secret's card saves what you type there. A key
   Arakun knows works at its own hosts, on your computers and in every cloud environment.

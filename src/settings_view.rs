@@ -18,6 +18,7 @@ use gpui::{
 use crate::agent::AgentKind;
 use crate::agent::claude_auth;
 use crate::agent::plan::{self, PlanUsage};
+use crate::agent::saved_secret::Saved;
 use crate::cleanup::build_output;
 use crate::env_name;
 use crate::input::{InputEvent, TextInput};
@@ -27,6 +28,8 @@ use crate::theme;
 use crate::ui::{self, ButtonKind, icon};
 #[cfg(feature = "voice")]
 use crate::voice::{self, Tone};
+
+pub use keychain::KeyProject;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccountAction {
@@ -1381,11 +1384,14 @@ impl SettingsDialog {
             |this, _, ev: &keychain::KeychainEvent, cx| match ev {
                 keychain::KeychainEvent::SignIn => cx.emit(SettingsEvent::OpenProfile),
                 keychain::KeychainEvent::Close => cx.emit(SettingsEvent::Dismissed),
-                keychain::KeychainEvent::Moved { project, id } => {
-                    if this.project.as_ref().is_some_and(|p| p.path == *project) {
-                        this.remove_secret(id, cx);
-                    }
+                keychain::KeychainEvent::Moved { project, saved } => {
+                    this.secret_moved(project, saved, cx)
                 }
+                // The project's own switch follows with `set_projects`.
+                keychain::KeychainEvent::Stop(project) => cx.emit(SettingsEvent::ProjectKeychain {
+                    project: project.clone(),
+                    on: false,
+                }),
             },
         ));
         // Move to keychain shows once there is one to move to.
@@ -1394,6 +1400,45 @@ impl SettingsDialog {
         self.keychain_store = Some(store);
         self.keychain = Some(page);
         cx.notify();
+    }
+
+    /// Takes in how this computer's projects are, whenever one changes: a
+    /// session can save a secret or let a project use the keychain meanwhile.
+    pub fn set_projects(&mut self, list: Vec<KeyProject>, cx: &mut Context<Self>) {
+        let mine = self.project.as_mut();
+        if let Some(mine) = mine
+            && let Some(now) = list.iter().find(|p| p.path == mine.path)
+        {
+            mine.keychain = now.keychain;
+            mine.secrets.clone_from(&now.secrets);
+            let edited = self.secret_edit.as_ref();
+            if edited.is_some_and(|e| !now.secrets.iter().any(|s| s.id == e.id())) {
+                self.cancel_secret_edit(cx);
+            }
+            cx.notify();
+        }
+        if let Some(page) = &self.keychain {
+            page.update(cx, |p, cx| p.set_projects(list, cx));
+        }
+    }
+
+    /// The keychain has a project's secret now, so the project lets it go.
+    fn secret_moved(&mut self, project: &std::path::Path, saved: &Saved, cx: &mut Context<Self>) {
+        if self.project.as_ref().is_some_and(|p| p.path == project) {
+            self.remove_secret(&saved.id, cx);
+            // It was moved, so "Removed" would mislead.
+            self.secret_note = None;
+            return;
+        }
+        cx.emit(SettingsEvent::ProjectSecretRemove {
+            project: project.to_path_buf(),
+            id: saved.id.clone(),
+        });
+        let saved = saved.clone();
+        cx.background_spawn(crate::guard::task(async move {
+            crate::agent::saved_secret::remove(&saved);
+        }))
+        .detach();
     }
 
     /// Takes a project's saved secret to the keychain's form.

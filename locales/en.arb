@@ -22966,6 +22966,74 @@
   "@keychain-add": {
     "description": "Settings › Keychain: the button that opens the form for a new secret."
   },
+  "keychain-saved": "Saved in projects",
+  "@keychain-saved": {
+    "description": "Settings › Keychain: the caption above the secrets that projects on this computer keep outside the keychain."
+  },
+  "keychain-saved-here": "{project}, on this computer",
+  "@keychain-saved-here": {
+    "description": "Settings › Keychain › Saved in projects: under a secret's name. {project} is the project that has it."
+  },
+  "keychain-saved-variable": "{project}. Its agents start with it in {variable}, which a move ends",
+  "@keychain-saved-variable": {
+    "description": "Settings › Keychain › Saved in projects: under a secret's name. {project} is the project that has it, {variable} an environment variable such as MAPS_KEY. A move is what the button Move does."
+  },
+  "keychain-saved-manager": "{project}. Your password manager keeps it",
+  "@keychain-saved-manager": {
+    "description": "Settings › Keychain › Saved in projects: under a secret's name. {project} is the project that has it. It has no Move button."
+  },
+  "keychain-move": "Move",
+  "@keychain-move": {
+    "description": "Settings › Keychain › Saved in projects: the button that takes a project's secret to the keychain."
+  },
+  "keychain-move-named": "Move {name} from {project} to your keychain",
+  "@keychain-move-named": {
+    "description": "Settings › Keychain › Saved in projects: the Move button as a screen reader says it. {name} is the secret's name, {project} the project that has it."
+  },
+  "keychain-moving": "Moving…",
+  "@keychain-moving": {
+    "description": "Settings › Keychain › Saved in projects: a Move button while it works."
+  },
+  "keychain-move-all": "Move {count, plural, one {# secret} other {# secrets}}",
+  "@keychain-move-all": {
+    "description": "Settings › Keychain › Saved in projects: the button that takes all of them to the keychain."
+  },
+  "keychain-move-all-leaves": "Those in a variable or a password manager stay in their project.",
+  "@keychain-move-all-leaves": {
+    "description": "Settings › Keychain › Saved in projects: next to the button Move 2 secrets, when it leaves some out. Those are secrets."
+  },
+  "keychain-moved": "Moved {count, plural, one {# secret} other {# secrets}} to your keychain.",
+  "@keychain-moved": {
+    "description": "Settings › Keychain › Saved in projects: the line after a move."
+  },
+  "keychain-moved-renamed": "The keychain already had a secret named {name}, so the moved one is now {new}.",
+  "@keychain-moved-renamed": {
+    "description": "Settings › Keychain › Saved in projects: a line after a move. {name} is the name it had, {new} the one it got."
+  },
+  "keychain-move-stayed": "{names} stayed where {count, plural, one {it was} other {they were}}. {why}",
+  "@keychain-move-stayed": {
+    "description": "Settings › Keychain › Saved in projects: a line after a move that failed for some. {names} lists secrets with their project, such as Stripe (brave-otter). {count} is how many. {why} is a sentence that says why."
+  },
+  "keychain-move-no-value": "Arakun could not read the value on this computer.",
+  "@keychain-move-no-value": {
+    "description": "Settings › Keychain › Saved in projects: why a secret did not move, at the end of a line."
+  },
+  "keychain-projects": "Projects that may use it",
+  "@keychain-projects": {
+    "description": "Settings › Keychain: the caption above the projects whose agents may use the keychain."
+  },
+  "keychain-project-hint": "Its agents can use the secrets for your computers",
+  "@keychain-project-hint": {
+    "description": "Settings › Keychain › Projects that may use it: under a project's name."
+  },
+  "keychain-project-stop": "Stop",
+  "@keychain-project-stop": {
+    "description": "Settings › Keychain › Projects that may use it: the button that ends that for one project."
+  },
+  "keychain-project-stop-named": "Stop {name} from using your keychain",
+  "@keychain-project-stop-named": {
+    "description": "Settings › Keychain › Projects that may use it: the Stop button as a screen reader says it. {name} is the project's name."
+  },
   "keychain-devices": "Approved devices",
   "@keychain-devices": {
     "description": "Settings › Keychain: the caption above the devices that can open the keychain."
@@ -23140,7 +23208,11 @@
   },
   "keychain-place-every-hint": "Also the ones you make later. Agents there cannot read it.",
   "@keychain-place-every-hint": {
-    "description": "Settings › Keychain › Add a secret: under the switch Every cloud environment. It is the secret."
+    "description": "Settings › Keychain › Add a secret: under the switch Every cloud environment while it is on. It is the secret."
+  },
+  "keychain-place-every-needs": "Needs the hosts it may be sent to",
+  "@keychain-place-every-needs": {
+    "description": "Settings › Keychain › Add a secret: under the switch Every cloud environment while it is off. It is the secret."
   },
   "keychain-place-cloud": "Cloud environment",
   "@keychain-place-cloud": {
