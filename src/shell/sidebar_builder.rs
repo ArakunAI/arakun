@@ -430,6 +430,7 @@ impl Shell {
             envs,
             changes,
             only_open,
+            profiles,
         } = item.piece
         {
             out = out
@@ -473,6 +474,21 @@ impl Shell {
                                 }) = s.get_mut(p)
                                 {
                                     *only_open = !*only_open;
+                                }
+                            })
+                        })),
+                )
+                .child(
+                    ui::switch_row("sb-profiles", &t!("sidebar-option-profiles"), profiles)
+                        // action: none, an option of the piece picked here.
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.change_sidebar(cx, |s| {
+                                if let Some(Item {
+                                    piece: Piece::Projects { profiles, .. },
+                                    ..
+                                }) = s.get_mut(p)
+                                {
+                                    *profiles = !*profiles;
                                 }
                             })
                         })),

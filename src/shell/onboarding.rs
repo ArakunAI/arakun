@@ -1564,6 +1564,7 @@ fn preset_blurb(p: Preset) -> SharedString {
         Preset::NeedsYou => t!("onboarding-preset-needs-you"),
         Preset::Switcher => t!("onboarding-preset-switcher"),
         Preset::ViewStrip => t!("onboarding-preset-view-strip"),
+        Preset::Profiles => t!("onboarding-preset-profiles"),
     }
 }
 

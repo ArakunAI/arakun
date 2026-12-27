@@ -486,7 +486,44 @@ impl Shell {
             return self.session_menu_items(si, panel, cx).into_any_element();
         }
         let path = env.path.clone();
-        let can_archive = !s.settled && s.status != Status::Working;
+        if s.settled {
+            let (at, back) = (path.clone(), id.clone());
+            return panel
+                .child(
+                    ui::menu_item(
+                        "tree-restore",
+                        "undo",
+                        t!("session-menu-restore"),
+                        false,
+                        true,
+                    )
+                    // action: none, the same Restore as the session's own menu.
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.menu = None;
+                        this.restore_sessions(&at, Some(&back), cx);
+                    })),
+                )
+                .when(env.remote.is_none(), |d| {
+                    d.child(
+                        ui::menu_item(
+                            "tree-remove",
+                            "delete02",
+                            t!("session-menu-remove"),
+                            true,
+                            true,
+                        )
+                        // action: none, asks first.
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                let session = (path.clone(), id.to_string());
+                                this.ask_remove_archived(vec![session], window, cx)
+                            },
+                        )),
+                    )
+                })
+                .into_any_element();
+        }
+        let can_archive = s.status != Status::Working;
         panel
             .child(
                 ui::menu_item(

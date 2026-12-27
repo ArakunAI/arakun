@@ -117,24 +117,37 @@ fn first_window(
     now: u64,
 ) -> Option<(String, f32)> {
     usage_windows(account, seats, go, devin, now)?
+        .1
         .into_iter()
         .next()
+        .map(|w| (w.label, w.percent))
 }
 
-/// Every window of the first provider the usage card would show, each as a
-/// short name and its percentage.
+/// A plan limit: its short name, how full it is, and when it starts over.
+#[derive(Clone, Debug)]
+struct PlanWindow {
+    label: String,
+    percent: f32,
+    resets: Option<u64>,
+}
+
+/// The first provider the usage card would show, and every window of it.
 fn usage_windows(
     account: &Account,
     seats: Option<&Seats>,
     go: Option<&PlanUsage>,
     devin: Option<&PlanUsage>,
     now: u64,
-) -> Option<Vec<(String, f32)>> {
+) -> Option<(AgentKind, Vec<PlanWindow>)> {
     let plan_windows = |p: &PlanUsage| {
-        let ws: Vec<(String, f32)> = p
+        let ws: Vec<_> = p
             .windows
             .iter()
-            .map(|w| (short_label(w), w.percent as f32))
+            .map(|w| PlanWindow {
+                label: short_label(w),
+                percent: w.percent as f32,
+                resets: w.resets_at,
+            })
             .collect();
         (!ws.is_empty()).then_some(ws)
     };
@@ -142,6 +155,7 @@ fn usage_windows(
         rail_shows(AgentKind::Claude)
             .then(|| seats.and_then(Seats::active).and_then(plan_windows))
             .flatten()
+            .map(|ws| (AgentKind::Claude, ws))
     };
     let droid = || {
         let limits = account.limits().filter(|_| rail_shows(AgentKind::Droid))?;
@@ -149,17 +163,22 @@ fn usage_windows(
             UsageMode::DroidCore => limits.core.or(limits.standard),
             _ => limits.standard,
         }?;
-        let ws: Vec<(String, f32)> = pool
+        let ws: Vec<_> = pool
             .buckets()
             .into_iter()
-            .map(|(label, b)| (label.to_string(), b.current(now)))
+            .map(|(label, b)| PlanWindow {
+                label: label.to_string(),
+                percent: b.current(now),
+                resets: b.window_end,
+            })
             .collect();
-        (!ws.is_empty()).then_some(ws)
+        (!ws.is_empty()).then_some((AgentKind::Droid, ws))
     };
     let other = |agent, p: Option<&PlanUsage>| {
         rail_shows(agent)
             .then(|| p.and_then(plan_windows))
             .flatten()
+            .map(|ws| (agent, ws))
     };
     claude()
         .or_else(droid)
@@ -167,23 +186,157 @@ fn usage_windows(
         .or_else(|| other(AgentKind::Devin, devin))
 }
 
-/// Plan usage in a few words, for a tooltip: "5h 46% · 7d 21%".
-pub fn usage_summary(
+/// The plan the sidebar shows now: whose it is, and its windows.
+#[derive(Clone, Debug)]
+pub struct Now {
+    agent: AgentKind,
+    windows: Vec<PlanWindow>,
+    at: u64,
+}
+
+pub fn now(
     account: &Account,
     seats: Option<&Seats>,
     go: Option<&PlanUsage>,
     devin: Option<&PlanUsage>,
-) -> Option<String> {
-    let windows = usage_windows(account, seats, go, devin, account::unix_now())?;
-    Some(summary_line(&windows))
+) -> Option<Now> {
+    let at = account::unix_now();
+    let (agent, windows) = usage_windows(account, seats, go, devin, at)?;
+    Some(Now { agent, windows, at })
 }
 
-fn summary_line(windows: &[(String, f32)]) -> String {
-    windows
+impl Now {
+    /// The first window's percentage, for a tile with room for one number.
+    pub fn first_percent(&self) -> f32 {
+        self.windows.first().map_or(0., |w| w.percent)
+    }
+
+    /// In a few words, for a plain tooltip: "5h 46% · 7d 21%".
+    pub fn summary(&self) -> String {
+        self.windows
+            .iter()
+            .map(|w| format!("{} {:.0}%", w.label, w.percent.ceil()))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+}
+
+/// Marks in a tooltip's bar.
+const TICKS: usize = 20;
+
+/// How many of a bar's marks are filled. Any use fills one, and only a
+/// window used up fills them all.
+fn ticks(percent: f32) -> usize {
+    if percent <= 0. {
+        return 0;
+    }
+    if percent >= 100. {
+        return TICKS;
+    }
+    ((percent / 100. * TICKS as f32).round() as usize).clamp(1, TICKS - 1)
+}
+
+/// Plan usage in a tooltip: whose plan, then for each window a bar, its
+/// percentage and when it starts over.
+pub fn tip(now: &Now) -> gpui::Div {
+    // Longer names than "Week" set the column for all of them.
+    let longest = now
+        .windows
         .iter()
-        .map(|(label, pct)| format!("{label} {:.0}%", pct.ceil()))
-        .collect::<Vec<_>>()
-        .join(" · ")
+        .map(|w| w.label.chars().count())
+        .max()
+        .unwrap_or(0);
+    let label_w = (longest as f32 * 7.).clamp(32., 112.);
+    let row = |w: &PlanWindow| {
+        let color: Hsla = if w.percent >= 90. {
+            theme::error().into()
+        } else if w.percent >= 70. {
+            theme::warn().into()
+        } else {
+            theme::content()
+        };
+        let filled = ticks(w.percent);
+        let left = w.resets.filter(|&at| at > now.at);
+        div()
+            .flex()
+            .items_center()
+            .h(px(20.))
+            .gap(crate::ui::sp(8.))
+            .font_weight(FontWeight::NORMAL)
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(label_w))
+                    .truncate()
+                    .text_color(theme::text_subtle())
+                    .child(w.label.clone()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(crate::ui::sp(2.))
+                    .children((0..TICKS).map(|i| {
+                        div().w(px(2.)).h(px(9.)).rounded_full().bg(if i < filled {
+                            color
+                        } else {
+                            theme::fill_selected()
+                        })
+                    })),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .justify_end()
+                    .w(px(34.))
+                    .font_family(theme::FONT_MONO)
+                    .ty(Type::Caption)
+                    .text_color(color)
+                    .child(format!("{:.0}%", w.percent.ceil())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .justify_end()
+                    .min_w(px(56.))
+                    .font_family(theme::FONT_MONO)
+                    .ty(Type::Caption)
+                    .text_color(theme::text_faint())
+                    .children(left.map(|at| reset_in(at, now.at))),
+            )
+    };
+    let resets = now
+        .windows
+        .iter()
+        .any(|w| w.resets.is_some_and(|at| at > now.at));
+    div()
+        .flex()
+        .flex_col()
+        .px(crate::ui::sp(12.))
+        .pt(crate::ui::sp(8.))
+        .pb(crate::ui::sp(6.))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(crate::ui::sp(6.))
+                .h(px(18.))
+                .mb(crate::ui::sp(4.))
+                .child(now.agent.icon(13.))
+                .child(div().flex_1().child(now.agent.label()))
+                .when(resets, |d| {
+                    d.child(
+                        div()
+                            .ty(Type::Caption)
+                            .font_weight(FontWeight::NORMAL)
+                            .text_color(theme::text_faint())
+                            .child(t!("usage-tip-resets-in")),
+                    )
+                }),
+        )
+        .children(now.windows.iter().map(row))
 }
 
 /// Plan usage as one rail row: the first window's name, a bar and the
@@ -602,7 +755,26 @@ mod tests {
 
     #[test]
     fn the_usage_summary_lists_each_window() {
-        let windows = [("5h".to_string(), 45.2), ("7d".to_string(), 21.)];
-        assert_eq!(summary_line(&windows), "5h 46% · 7d 21%");
+        let window = |label: &str, percent| PlanWindow {
+            label: label.into(),
+            percent,
+            resets: None,
+        };
+        let now = Now {
+            agent: AgentKind::Claude,
+            windows: vec![window("5h", 45.2), window("7d", 21.)],
+            at: 0,
+        };
+        assert_eq!(now.summary(), "5h 46% · 7d 21%");
+        assert_eq!(now.first_percent(), 45.2);
+    }
+
+    #[test]
+    fn a_bar_is_full_only_when_the_window_is_used_up() {
+        assert_eq!(ticks(0.), 0);
+        assert_eq!(ticks(0.4), 1);
+        assert_eq!(ticks(50.), 10);
+        assert_eq!(ticks(99.6), 19);
+        assert_eq!(ticks(100.), 20);
     }
 }

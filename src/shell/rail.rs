@@ -24,6 +24,8 @@ pub(super) struct Rail {
     /// one clicked last, where Shift starts.
     pub tree_pick: Vec<SharedString>,
     pub tree_pick_anchor: Option<SharedString>,
+    /// Every archived session of the profile shows, past the first ones.
+    pub archived_all: bool,
     /// Projects the user folded (false) or opened (true) in the tree of
     /// sessions, over what `tab_layout::Quiet` does by itself.
     pub tree_open: std::collections::HashMap<std::path::PathBuf, bool>,
@@ -63,6 +65,10 @@ pub(super) struct Rail {
     pub held_asks: std::collections::HashSet<(std::path::PathBuf, SharedString)>,
     /// The folded sidebar's project whose sessions show beside its tile.
     pub flyout: session_tree::folded::Flyout,
+    /// What is open in All projects, in the Profiles layout.
+    pub index: session_tree::profiles::Index,
+    /// Projects of the Profiles layout that show every session.
+    pub more: std::collections::HashSet<std::path::PathBuf>,
     /// The row Alt+1 to Alt+9 put the keys on, in the flyout or the tree.
     pub keys: Option<session_tree::keys::KeyCursor>,
     /// The Chats tab of the Work and Chats tabs is picked: the projects
@@ -107,6 +113,8 @@ pub(super) enum RailRow {
     Rule,
     /// A project's finished sessions, folded under how many there are.
     Done(usize),
+    /// How many more sessions a project has than its list shows.
+    More(usize, usize),
     /// Room under a list.
     Space,
     /// A heading of the Active list, with its count.
@@ -180,6 +188,7 @@ impl Rail {
             pick_anchor: None,
             tree_pick: Vec::new(),
             tree_pick_anchor: None,
+            archived_all: false,
             tree_open: std::collections::HashMap::new(),
             tree_hover: None,
             tree_held: None,
@@ -194,6 +203,8 @@ impl Rail {
             rows: Default::default(),
             held_asks: Default::default(),
             flyout: Default::default(),
+            index: Default::default(),
+            more: Default::default(),
             keys: None,
             chats_tab: false,
             chats_fill: Default::default(),
@@ -730,6 +741,21 @@ impl Shell {
                         d.window_control_area(WindowControlArea::Drag)
                     }),
             )
+            // The Profiles layout has no row for them.
+            .when(self.profiles_on(), |d| {
+                d.child(
+                    ui::pointed_icon_button(
+                        "rail-search",
+                        "search01",
+                        14.,
+                        t!("sidebar-search-tip"),
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let _ = this.run_action(Act::OpenPalette, Caller::Person, None, window, cx);
+                    })),
+                )
+                .child(self.render_bar_inbox(cx))
+            })
             .children(
                 [
                     (
@@ -745,6 +771,8 @@ impl Shell {
                         false,
                     ),
                 ]
+                .into_iter()
+                .filter(|_| !self.profiles_on())
                 .map(|(id, name, enabled, go_back)| {
                     if enabled {
                         icon_button(
@@ -776,8 +804,8 @@ impl Shell {
             )
             .when(self.has_projects(), |d| {
                 d.child(
-                    icon_button("rail-hide", "sidebar-left", 14., t!("sidebar-hide")).on_click(
-                        cx.listener(|this, _, window, cx| {
+                    ui::pointed_icon_button("rail-hide", "sidebar-left", 14., t!("sidebar-hide"))
+                        .on_click(cx.listener(|this, _, window, cx| {
                             let _ = this.run_action(
                                 Act::ToggleSidebar,
                                 Caller::Person,
@@ -785,8 +813,7 @@ impl Shell {
                                 window,
                                 cx,
                             );
-                        }),
-                    ),
+                        })),
                 )
             });
 

@@ -64,9 +64,11 @@ mod chart;
 pub mod contrast;
 mod kit;
 pub mod motion;
+mod tip;
 
 pub use chart::{AreaChart, Format, Series, sparkline};
 pub use kit::*;
+pub use tip::{pointed, pointed_name};
 
 pub fn icon(name: &str, size: f32) -> Svg {
     svg()
@@ -427,10 +429,35 @@ pub fn icon_button(
 ) -> gpui::Stateful<gpui::Div> {
     let label = label.into();
     let tooltip = tip_text(crate::platform::shortcut_label(&label));
+    labelled(
+        bare_icon_button(id, name, icon_size).tooltip(tooltip),
+        Role::Button,
+        label,
+    )
+}
+
+/// `icon_button` whose tooltip points at it (`pointed`).
+pub fn pointed_icon_button(
+    id: impl Into<ElementId>,
+    name: &str,
+    icon_size: f32,
+    label: impl Into<SharedString>,
+) -> gpui::Stateful<gpui::Div> {
+    let label = label.into();
+    labelled(
+        pointed_name(bare_icon_button(id, name, icon_size), label.clone()),
+        Role::Button,
+        label,
+    )
+}
+
+fn bare_icon_button(
+    id: impl Into<ElementId>,
+    name: &str,
+    icon_size: f32,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
-        .map(|d| labelled(d, Role::Button, label))
-        .tooltip(tooltip)
         .flex()
         .flex_none()
         .items_center()

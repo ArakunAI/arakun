@@ -93,6 +93,8 @@ mod pinned;
 mod posthog;
 mod pr_watch;
 mod preparing;
+mod profile_editor;
+mod profile_groups;
 mod project_icon;
 mod project_order;
 mod quick_view;
@@ -339,6 +341,12 @@ enum MenuTarget {
     RailSection,
     /// Every project, to switch to, from the rail's open project.
     ProjectSwitch,
+    /// A profile of the sidebar, by its place in `profiles.json`.
+    Profile(usize),
+    /// The empty part of the sidebar's All projects page.
+    ProfilesPage,
+    /// The profiles a project can move to.
+    ProjectProfile(usize),
     /// A session of the sidebar's tree: project, environment, session.
     TreeSession(usize, usize, usize),
     /// Several rows of the projects list picked at once (`rail_pick`).
@@ -610,6 +618,8 @@ pub struct Shell {
     /// it, a switch to a session that already has one does not.
     branch_pr_seen: Option<(SharedString, bool)>,
     arcade: bool,
+    /// The sidebar's groups of projects (`profiles.json`).
+    profiles: crate::profiles::Profiles,
     /// What the person pinned from the palette (`pins.json`).
     pins: crate::palette::pins::Pins,
     /// Automations made from a sentence in the palette (`rules.json`).
@@ -1226,6 +1236,7 @@ impl Shell {
             settings_linear_events: None,
             branch_pr_seen: None,
             arcade: layout.arcade,
+            profiles: crate::profiles::Profiles::load(),
             pins,
             rules: crate::palette::rules::Rules::load(),
             session_query,
@@ -4282,6 +4293,7 @@ impl Shell {
         self.mark_visible_used();
         self.avoid_env_being_removed(index);
         self.active_project = index;
+        self.follow_profile(index);
         self.env_menu_open = false;
         self.after_switch(window, cx);
     }

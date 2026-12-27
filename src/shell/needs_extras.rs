@@ -214,7 +214,25 @@ impl Shell {
                 .into_iter()
                 .filter(|e| !self.dismissals_of(e).iter().any(|d| dismissed.contains(d))),
         );
+        out.retain(|e| self.extra_in_profile(e));
         out
+    }
+
+    /// Whether `extra` is of the profile the sidebar shows. A review request
+    /// has no project here, so it waits in the Inbox while one shows.
+    fn extra_in_profile(&self, extra: &Extra) -> bool {
+        if !self.profiles_on() || self.profiles.active().is_none() {
+            return true;
+        }
+        match extra {
+            Extra::Review { .. } | Extra::MoreReviews(_) => false,
+            Extra::RedBranch { project, .. } => self.in_shown_profile(*project),
+            Extra::Terminal { env, .. } => self
+                .projects
+                .iter()
+                .position(|p| p.environments.iter().any(|e| e.path == *env))
+                .is_some_and(|pi| self.in_shown_profile(pi)),
+        }
     }
 
     /// Forgets the dismissals whose row changed or went, so the row shows
