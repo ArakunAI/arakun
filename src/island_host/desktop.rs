@@ -88,7 +88,7 @@ fn card(msg: &Value, apps: &[String]) -> Option<Alert> {
     if !apps.iter().any(from) {
         return None;
     }
-    let (title, body) = (sender(text(3)), super::brief(text(4)));
+    let (title, body) = (sender(text(3)), super::brief(&plain(text(4))));
     if title.is_empty() && body.is_empty() {
         return None;
     }
@@ -107,6 +107,29 @@ fn card(msg: &Value, apps: &[String]) -> Option<Alert> {
         brand: Default::default(),
         ask: None,
     })
+}
+
+/// The text of a notification's body, which is markup: swaync says it reads it, so
+/// apps escape what they send. Only the tags the specification has are dropped, so
+/// a bare `<` from an app that does not escape stays.
+fn plain(body: &str) -> String {
+    let mut text = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(at) = rest.find('<') {
+        text.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let tag = rest.find('>').filter(|&end| {
+            let name = rest[1..end].trim_matches('/').split_whitespace().next();
+            matches!(name, Some("b" | "i" | "u" | "a" | "img"))
+        });
+        let skip = tag.map_or(1, |end| end + 1);
+        if tag.is_none() {
+            text.push('<');
+        }
+        rest = &rest[skip..];
+    }
+    text.push_str(rest);
+    crate::artifact::unescape(&text)
 }
 
 /// The name a sender shows, without where they wrote: Discord titles a
@@ -204,6 +227,23 @@ mod tests {
         assert!(!alert.buttons());
         assert!(card(&notify("Screenshot", "Captura", "guardada"), &apps).is_none());
         assert!(card(&notify("Discord", "", ""), &apps).is_none());
+    }
+
+    #[test]
+    fn a_body_is_markup_and_a_title_is_not() {
+        let apps = vec!["discord".to_string()];
+        let shown = |title: &str, body: &str| {
+            let alert = card(&notify("discord", title, body), &apps).unwrap();
+            (alert.title.to_string(), alert.subtitle.to_string())
+        };
+        assert_eq!(
+            shown("R&amp;D", "But that&apos;s nice! &lt;b&gt; &amp;amp; 1 < 2"),
+            ("R&amp;D".into(), "But that's nice! <b> &amp; 1 < 2".into())
+        );
+        assert_eq!(
+            shown("Dani", r#"<a href="https://x.dev">x.dev</a> <b>ya</b> <3"#).1,
+            "x.dev ya <3"
+        );
     }
 
     #[test]
