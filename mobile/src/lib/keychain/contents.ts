@@ -18,7 +18,7 @@ export type Where = "every" | { only: string[] };
 export interface Entry {
   id: string;
   name: string;
-  /** The environment variable agents get it in. */
+  /** The environment variable agents get it in. Can be empty when no cloud environment gets it, and so can the hosts. */
   variable: string;
   /** Where a cloud environment may send it: `api.stripe.com`, or `*.example.com` for every name below one. */
   hosts: string[];
@@ -66,6 +66,8 @@ export interface Draft {
 /** One edit, made on the newest contents, again when another device saved in between. */
 export type Change =
   | { save: Draft }
+  /** All of them or none, such as the user name and password of one card. */
+  | { saveAll: Draft[] }
   | { delete: string }
   /** This cloud environment gets its secrets without asking from now on, or asks first again. */
   | { trust: string }
@@ -123,6 +125,14 @@ export function applied(c: Contents, change: Change, now: number): { contents: C
   const environments = (list: string[]) => ({ contents: { ...c, environments: list }, clash: false });
   const without = (list: readonly string[], label: string) => list.filter((l) => l !== label);
   if ("save" in change) return save(c, change.save, now);
+  if ("saveAll" in change) {
+    let all = { contents: c, clash: false };
+    for (const d of change.saveAll) {
+      const next = save(all.contents, d, now);
+      all = { contents: next.contents, clash: all.clash || next.clash };
+    }
+    return all;
+  }
   if ("delete" in change) return { contents: { ...c, secrets: c.secrets.filter((s) => s.id !== change.delete) }, clash: false };
   if ("trust" in change) return environments([...without(c.environments, change.trust), change.trust]);
   if ("distrust" in change) return environments(without(c.environments, change.distrust));
@@ -149,17 +159,22 @@ function withExcept(s: Entry, except: string[]): Entry {
   return except.length ? { ...rest, except } : rest;
 }
 
+/** The secret as it is, to change a part of it. Its value stays. */
+export const draftOf = (s: Entry): Draft => ({ id: s.id, name: s.name, variable: s.variable, hosts: s.hosts, value: null, cloud: s.cloud, computers: s.computers ?? true, was: s.changed });
+
 function save(c: Contents, d: Draft, now: number): { contents: Contents; clash: boolean } {
   const had = c.secrets.find((s) => s.id === d.id);
   const value = d.value ?? had?.value;
   if (value === undefined) throw new Refused("Enter the secret.");
+  // Only a cloud environment is held to the hosts and has the variable.
+  const local = d.cloud !== "every" && !d.cloud.only.length;
   const entry: Entry = withExcept(
     {
       ...had,
       id: d.id,
       name: d.name.trim(),
       variable: d.variable.trim(),
-      hosts: checkHosts(d.hosts),
+      hosts: local && !d.hosts.some((h) => h.trim()) ? [] : checkHosts(d.hosts),
       value: checkValue(value),
       cloud: d.cloud,
       computers: d.computers,
@@ -167,7 +182,7 @@ function save(c: Contents, d: Draft, now: number): { contents: Contents; clash: 
     },
     d.cloud === "every" ? (had?.except ?? []) : [],
   );
-  checkVariable(entry.variable);
+  if (!local || entry.variable) checkVariable(entry.variable);
   if (!entry.name) throw new Refused("Give it a name.");
   if ([...entry.name].length > MAX_NAME || /\p{Cc}/u.test(entry.name)) throw new Refused(`A name is one line of at most ${MAX_NAME} characters.`);
   for (const s of c.secrets) {

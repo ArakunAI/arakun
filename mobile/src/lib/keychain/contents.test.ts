@@ -1,4 +1,4 @@
-import { applied, checkHosts, checkVariable, type Contents, type Draft, forCloud, MAX_SECRETS, parseContents, Refused, takenBack, trusts } from "./contents";
+import { applied, checkHosts, checkVariable, type Contents, type Draft, draftOf, forCloud, MAX_SECRETS, parseContents, Refused, takenBack, trusts } from "./contents";
 import { KNOWN, known } from "./known";
 
 const EMPTY: Contents = { secrets: [], devices: [], environments: [], code_made: 0 };
@@ -26,6 +26,30 @@ test("a secret is checked before it is saved", () => {
   expect(contents.secrets[1]).toMatchObject({ value: "v", hosts: ["api.stripe.com", "*.example.com"], changed: 10 });
   const full = { ...EMPTY, secrets: Array.from({ length: MAX_SECRETS }, (_, i) => ({ ...contents.secrets[1], id: `${i}`, name: `${i}`, variable: `V${i}` })) };
   expect(() => save(full, draft("a"))).toThrow(/full/);
+});
+
+test("a secret for the computers only needs no host and no variable", () => {
+  const local = (id: string, over: Partial<Draft> = {}) => draft(id, { variable: "", hosts: [], cloud: { only: [] }, ...over });
+  const c = save(save(EMPTY, local("a")).contents, local("b")).contents;
+  expect(c.secrets.map((s) => [s.variable, s.hosts])).toEqual([["", []], ["", []]]);
+  expect(forCloud(c, "lumen")).toEqual([]);
+  // What it has is still checked, and a cloud environment gets it only with both.
+  for (const over of [{ variable: "PATH" }, { hosts: ["localhost"] }]) expect(() => save(c, local("d", over))).toThrow(Refused);
+  const clouds: Draft["cloud"][] = ["every", { only: ["lumen"] }];
+  for (const cloud of clouds) {
+    expect(() => save(c, local("a", { cloud }))).toThrow(/Add a host/);
+    expect(() => save(c, local("a", { cloud, hosts: ["api.example.com"] }))).toThrow(/variable/);
+  }
+});
+
+test("several are saved together or not at all, and one can get a new value", () => {
+  const all = (drafts: Draft[]) => applied(EMPTY, { saveAll: drafts }, 1);
+  expect(() => all([draft("a"), draft("b", { name: "Key a", variable: "B" })])).toThrow(/already has/);
+  const { contents } = all([draft("a"), draft("b", { variable: "B" })]);
+  expect(contents.secrets).toHaveLength(2);
+  const next = applied(contents, { saveAll: [{ ...draftOf(contents.secrets[0]), value: "newer" }] }, 2);
+  expect(next.clash).toBe(false);
+  expect(next.contents.secrets[0]).toEqual({ ...contents.secrets[0], value: "newer", changed: 2 });
 });
 
 test("an edit keeps the value, and the later of two edits wins", () => {

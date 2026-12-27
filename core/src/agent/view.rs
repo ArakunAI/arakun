@@ -1845,7 +1845,9 @@ impl ThreadView {
         state.error = None;
         cx.spawn(async move |this, cx| {
             let saved = cx
-                .background_spawn(async move { keychain::agents::save(draft, label.as_deref()) })
+                .background_spawn(
+                    async move { keychain::agents::save(vec![draft], label.as_deref()) },
+                )
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.thread
@@ -1855,7 +1857,10 @@ impl ThreadView {
                 };
                 state.reading = false;
                 match saved {
-                    Ok(v) => this.finish_secret(id, vec![v.expose().to_string()], None, cx),
+                    Ok(got) => {
+                        let values = got.iter().map(|v| v.expose().to_string()).collect();
+                        this.finish_secret(id, values, None, cx)
+                    }
                     Err(e) => state.error = Some(e.to_string().into()),
                 }
                 this.remeasure_last();

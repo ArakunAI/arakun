@@ -60,7 +60,8 @@ impl Approved {
 pub struct Entry {
     pub id: String,
     pub name: String,
-    /// The environment variable agents get it in.
+    /// The environment variable agents get it in. Can be empty when no cloud
+    /// environment gets it, and so can the hosts.
     pub variable: String,
     /// Where it may be sent from a cloud environment: `api.stripe.com`, or
     /// `*.example.com` for every name below one.
@@ -84,6 +85,20 @@ fn yes() -> bool {
 }
 
 impl Entry {
+    /// The secret as it is, to change a part of it. Its value stays.
+    pub fn draft(&self) -> Draft {
+        Draft {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            variable: self.variable.clone(),
+            hosts: self.hosts.clone(),
+            value: None,
+            cloud: self.cloud.clone(),
+            computers: self.computers,
+            was: Some(self.changed),
+        }
+    }
+
     fn takes_back(&self, label: &str) -> bool {
         self.except.iter().any(|l| l == label)
     }
@@ -104,6 +119,11 @@ impl Cloud {
             Cloud::Every => true,
             Cloud::Only(labels) => labels.iter().any(|l| l == label),
         }
+    }
+
+    /// Whether no environment gets it.
+    pub fn is_none(&self) -> bool {
+        matches!(self, Cloud::Only(labels) if labels.is_empty())
     }
 
     /// Whether one environment could get both.
@@ -138,6 +158,8 @@ pub struct Draft {
 #[derive(Clone, Debug)]
 pub enum Change {
     Save(Draft),
+    /// All of them or none, such as the user name and password of one card.
+    SaveAll(Vec<Draft>),
     Delete(String),
     /// This cloud environment gets its secrets without asking from now on.
     Trust(String),
@@ -238,6 +260,15 @@ impl Contents {
     pub fn apply(&mut self, change: &Change, now: u64) -> Result<bool, Refused> {
         match change {
             Change::Save(draft) => self.save(draft, now),
+            Change::SaveAll(drafts) => {
+                let mut next = self.clone();
+                let mut clash = false;
+                for draft in drafts {
+                    clash |= next.save(draft, now)?;
+                }
+                *self = next;
+                Ok(clash)
+            }
             Change::Delete(id) => {
                 self.secrets.retain(|s| s.id != *id);
                 Ok(false)
@@ -289,11 +320,16 @@ impl Contents {
             (None, Some(had)) => had.value.clone(),
             (None, None) => return Err(Refused::ValueEmpty),
         };
+        // Only a cloud environment is held to the hosts and has the variable.
+        let local = d.cloud.is_none();
         let entry = Entry {
             id: d.id.clone(),
             name: d.name.trim().to_string(),
             variable: d.variable.trim().to_string(),
-            hosts: check_hosts(&d.hosts)?,
+            hosts: match check_hosts(&d.hosts) {
+                Err(Refused::NoHosts) if local => Vec::new(),
+                hosts => hosts?,
+            },
             value: check_value(&value)?,
             cloud: d.cloud.clone(),
             except: match (&d.cloud, had) {
@@ -304,7 +340,9 @@ impl Contents {
             changed: now,
             more: had.map(|h| h.more.clone()).unwrap_or_default(),
         };
-        check_variable(&entry.variable)?;
+        if !(local && entry.variable.is_empty()) {
+            check_variable(&entry.variable)?;
+        }
         if entry.name.is_empty() {
             return Err(Refused::NameEmpty);
         }
@@ -438,6 +476,19 @@ fn check_value(value: &Secret) -> Result<Secret, Refused> {
     Ok(Secret::new(v))
 }
 
+/// The hosts and the variable an agent suggests for a secret, without what a
+/// secret cannot have.
+pub fn suggested(variable: &str, hosts: &[String]) -> (Option<String>, Vec<String>) {
+    let variable = Some(variable.trim()).filter(|v| check_variable(v).is_ok());
+    let mut good: Vec<String> = Vec::new();
+    for h in hosts {
+        let host = check_hosts(std::slice::from_ref(h)).unwrap_or_default();
+        good.extend(host.into_iter().filter(|h| !good.contains(h)));
+    }
+    good.truncate(MAX_HOSTS);
+    (variable.map(str::to_string), good)
+}
+
 pub(super) fn check_hosts(given: &[String]) -> Result<Vec<String>, Refused> {
     let mut hosts: Vec<String> = Vec::new();
     for h in given {
@@ -558,6 +609,85 @@ pub(super) mod tests {
             assert_eq!(said, Refused::VariableReserved(v.into()));
         }
         assert!(c.secrets.is_empty());
+    }
+
+    #[test]
+    fn a_secret_for_the_computers_only_needs_no_host_and_no_variable() {
+        let mut c = Contents::default();
+        let local = |id: &str| Draft {
+            hosts: Vec::new(),
+            cloud: Cloud::Only(Vec::new()),
+            ..draft(id, "")
+        };
+        save(&mut c, local("a")).unwrap();
+        save(&mut c, local("b")).unwrap();
+        assert!(c.secrets.iter().all(|s| s.hosts.is_empty()));
+        assert!(c.for_cloud("lumen").is_empty());
+
+        // What it has is still checked.
+        let mut bad = local("d");
+        bad.variable = "PATH".into();
+        assert!(matches!(
+            save(&mut c, bad),
+            Err(Refused::VariableReserved(_))
+        ));
+        let mut bad = local("d");
+        bad.hosts = vec!["localhost".into()];
+        assert!(matches!(save(&mut c, bad), Err(Refused::Host(_))));
+
+        // A cloud environment gets it only with both.
+        let one = Cloud::Only(vec!["lumen".into()]);
+        for cloud in [Cloud::Every, one] {
+            let mut d = local("a");
+            d.cloud = cloud;
+            assert_eq!(save(&mut c, d.clone()), Err(Refused::NoHosts));
+            d.hosts = vec!["api.example.com".into()];
+            assert_eq!(save(&mut c, d), Err(Refused::Variable("".into())));
+        }
+    }
+
+    #[test]
+    fn several_are_saved_together_or_not_at_all() {
+        let mut c = Contents::default();
+        let taken = Draft {
+            name: "Key a".into(),
+            ..draft("b", "B")
+        };
+        let all = Change::SaveAll(vec![draft("a", "A"), taken]);
+        assert_eq!(c.apply(&all, 1), Err(Refused::NameTaken("Key a".into())));
+        assert!(c.secrets.is_empty());
+        let all = Change::SaveAll(vec![draft("a", "A"), draft("b", "B")]);
+        assert_eq!(c.apply(&all, 1), Ok(false));
+        assert_eq!(c.secrets.len(), 2);
+
+        // One of them gets a new value and keeps the rest.
+        let new = Draft {
+            value: Some("newer".into()),
+            ..c.secrets[0].draft()
+        };
+        let before = c.secrets[0].clone();
+        assert_eq!(c.apply(&Change::SaveAll(vec![new]), 2), Ok(false));
+        assert_eq!(c.secrets[0].value.expose(), "newer");
+        assert_eq!(c.secrets[0].hosts, before.hosts);
+        assert_eq!(c.secrets[0].cloud, before.cloud);
+    }
+
+    #[test]
+    fn a_suggestion_keeps_only_what_a_secret_can_have() {
+        let hosts = [
+            "API.example.com",
+            "localhost",
+            "github.com",
+            "api.example.com",
+        ];
+        let hosts: Vec<String> = hosts.iter().map(|h| h.to_string()).collect();
+        assert_eq!(
+            suggested(" NPM_TOKEN ", &hosts),
+            (Some("NPM_TOKEN".into()), vec!["api.example.com".into()])
+        );
+        for none in ["", "PATH", "npm token"] {
+            assert_eq!(suggested(none, &[]), (None, Vec::new()), "{none}");
+        }
     }
 
     #[test]

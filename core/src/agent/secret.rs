@@ -121,6 +121,11 @@ pub struct SecretRequest {
     pub fields: Vec<Field>,
     pub timeout: Duration,
     pub deliver: Deliver,
+    /// The variable the agent suggests for the keychain.
+    pub variable: Option<String>,
+    /// The hosts it suggests. A person has to accept them: an agent that was
+    /// tricked could have the secret sent to one.
+    pub hosts: Vec<String>,
 }
 
 impl SecretRequest {
@@ -199,6 +204,13 @@ impl SecretRequest {
                 .clamp(MIN_TIMEOUT, MAX_TIMEOUT),
         };
         let deliver = Deliver::parse(&args["deliver"])?;
+        // Only suggestions, so a wrong one is left out and not an error.
+        let hosts = args["hosts"].as_array().into_iter().flatten();
+        let hosts: Vec<String> = hosts
+            .filter_map(|h| h.as_str().map(str::to_string))
+            .collect();
+        let (variable, hosts) =
+            crate::keychain::suggested(args["variable"].as_str().unwrap_or_default(), &hosts);
         Ok(Self {
             id: 0,
             label,
@@ -207,6 +219,8 @@ impl SecretRequest {
             fields,
             timeout,
             deliver,
+            variable,
+            hosts,
         })
     }
 }
@@ -230,6 +244,8 @@ impl SecretRequest {
             "url": self.url,
             "fields": self.fields.iter().map(|f| json!({"name": f.name, "label": f.label})).collect::<Vec<_>>(),
             "timeout_secs": self.timeout.as_secs(),
+            "variable": self.variable,
+            "hosts": self.hosts,
             "private": private,
         })
     }
@@ -1309,6 +1325,10 @@ fn tools() -> Value {
                     // l10n: the MCP tool's schema, read by the agent
                     "deliver": {"type": "string", "enum": ["handle", "file"], "description": "\"handle\" (the default) for a one-use handle, or \"file\" for a private file your commands read with \"$(cat <path>)\" or `< <path>`. The card tells the user which."},
                     // l10n: the MCP tool's schema, read by the agent
+                    "variable": {"type": "string", "description": "The environment variable programs read the secret from, such as \"STRIPE_API_KEY\". Suggested to the user when they save it to their keychain."},
+                    // l10n: the MCP tool's schema, read by the agent
+                    "hosts": {"type": "array", "items": {"type": "string"}, "description": "The API hosts the secret is sent to, such as \"api.stripe.com\". Suggested to the user, who decides, when they save it for cloud environments."},
+                    // l10n: the MCP tool's schema, read by the agent
                     "timeout_secs": {"type": "integer", "description": "How long the card stays open, in seconds. 600 when left out."}
                 },
                 "required": ["label", "reason"]
@@ -1491,9 +1511,12 @@ fn run_tool_with(
             });
             let theirs = got["keychain"].as_array().into_iter().flatten();
             let theirs = theirs.filter_map(|s| {
-                let (name, var) = (s["name"].as_str()?, s["variable"].as_str()?);
-                // l10n: goes to the agent
-                Some(format!("- {name} (for ${var}, not set)"))
+                let name = s["name"].as_str()?;
+                Some(match s["variable"].as_str().filter(|v| !v.is_empty()) {
+                    // l10n: goes to the agent
+                    Some(var) => format!("- {name} (for ${var}, not set)"),
+                    None => format!("- {name}"),
+                })
             });
             let set = stand_ins.iter().map(|s| format!("- {}", s.text()));
             let here = format!(
@@ -1766,6 +1789,14 @@ mod tests {
             base(json!({"timeout_secs": 999_999})).unwrap().timeout,
             MAX_TIMEOUT
         );
+        // A suggestion that cannot be used does not stop the card.
+        for odd in [
+            json!({"variable": "PATH", "hosts": ["localhost", 3]}),
+            json!({"variable": 1, "hosts": "api.example.com"}),
+        ] {
+            let r = base(odd).unwrap();
+            assert_eq!((r.variable, r.hosts), (None, Vec::new()));
+        }
     }
 
     #[test]
@@ -1797,9 +1828,11 @@ mod tests {
         let mut r = SecretRequest::parse(&json!({
             "label": "Login", "reason": "To deploy.", "url": "https://example.com",
             "fields": [{"name": "user", "label": "User"}, {"name": "pw"}],
-            "timeout_secs": 120,
+            "timeout_secs": 120, "variable": "DEPLOY_TOKEN", "hosts": ["api.example.com"],
         }))
         .unwrap();
+        assert_eq!(r.variable.as_deref(), Some("DEPLOY_TOKEN"));
+        assert_eq!(r.hosts, ["api.example.com"]);
         r.id = 7;
         assert_eq!(
             SecretRequest::from_wire(&r.to_wire(true)),

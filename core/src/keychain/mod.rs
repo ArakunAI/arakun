@@ -28,7 +28,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 
 pub use contents::{
-    Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Refused, hosts_typed, variable_for,
+    Approved, Change, Cloud, Contents, Draft, Entry, MAX_NAME, Refused, hosts_typed, suggested,
+    variable_for,
 };
 pub use crypto::{RecoveryCode, new_id};
 pub use home::{Computer, Mine};
