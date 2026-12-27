@@ -5,7 +5,7 @@
 use super::memory::Memory;
 use super::run::{Cause, Run, Skip};
 use super::step::Step;
-use super::{Automation, IfRunning};
+use super::{Automation, IfRunning, Repeat};
 use crate::agent::AgentKind;
 use crate::t;
 
@@ -33,6 +33,8 @@ pub struct Live {
     pub stage: Stage,
     /// Whether an agent of it is at work or still to come.
     pub agent: bool,
+    /// In line until its plan has room again; others go before it.
+    pub held: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,13 +46,15 @@ pub enum Stage {
 }
 
 impl Live {
-    /// `run` of `a`, which waits in line.
-    pub fn in_line(a: &Automation, run: &Run) -> Self {
+    /// `run` of `a`, which waits in line. `nearly_used` is about the plan its
+    /// agent uses, as for [`admit`], and as it is now.
+    pub fn in_line(a: &Automation, run: &Run, nearly_used: bool) -> Self {
         Self {
             automation: a.id,
             subject: run.cause.subject(),
             stage: Stage::InLine,
             agent: has_agent(a),
+            held: a.repeat == Repeat::Once && by_itself(a, &run.cause, nearly_used),
         }
     }
 
@@ -88,8 +92,15 @@ pub fn nearly_used(agent: AgentKind, five_hour: Option<u64>) -> bool {
 }
 
 /// Whether a run of `a` for `cause` is left out because the plan its agent
-/// uses is `nearly_used`. One a person asked for is not.
+/// uses is `nearly_used`. One a person asked for is not, and one that runs
+/// once waits in line instead: it gets no second event.
 pub fn usage_skips(a: &Automation, cause: &Cause, nearly_used: bool) -> bool {
+    a.repeat == Repeat::EveryTime && by_itself(a, cause, nearly_used)
+}
+
+/// Whether it would start an agent with nobody asking, on a plan that is
+/// `nearly_used`.
+fn by_itself(a: &Automation, cause: &Cause, nearly_used: bool) -> bool {
     nearly_used && has_agent(a) && matches!(cause, Cause::Schedule | Cause::Event { .. })
 }
 
@@ -135,7 +146,8 @@ pub fn admit(
     let no_place = has_agent(a)
         && (places_left(live, at_once) == 0
             || next_in_line(live, at_once).is_some_and(|i| live[i].agent));
-    if goes || no_place {
+    // Only a run that is made once gets here on a plan with no room.
+    if goes || no_place || by_itself(a, cause, nearly_used) {
         Admit::Queue
     } else {
         Admit::Start
@@ -144,7 +156,7 @@ pub fn admit(
 
 /// Which run in line starts now, as its place in `live`, which holds the
 /// ones in line in the order they came. A run that waits for the last one on
-/// its subject holds up no other.
+/// its subject, or for its plan, holds up no other.
 pub fn next_in_line(live: &[Live], at_once: usize) -> Option<usize> {
     let place = places_left(live, at_once) > 0;
     live.iter().position(|run| {
@@ -152,7 +164,7 @@ pub fn next_in_line(live: &[Live], at_once: usize) -> Option<usize> {
             .iter()
             .filter(|l| l.is_last(run.automation, run.subject.as_deref()))
             .any(|l| l.stage != Stage::InLine);
-        run.stage == Stage::InLine && !last_goes && (place || !run.agent)
+        run.stage == Stage::InLine && !run.held && !last_goes && (place || !run.agent)
     })
 }
 
@@ -212,6 +224,7 @@ mod tests {
             subject: None,
             stage,
             agent: true,
+            held: false,
         }
     }
 
@@ -353,6 +366,34 @@ mod tests {
         // By hand it waits for every run of its automation.
         let line = [on_pull(1, Running), live(9, InLine)];
         assert_eq!(next_in_line(&line, 3), None);
+    }
+
+    #[test]
+    fn a_once_run_waits_until_the_plan_has_room() {
+        let mut a = agent(9);
+        a.repeat = Repeat::Once;
+        for cause in [event(), Cause::Schedule] {
+            let mut m = Memory::made(NOW);
+            assert_eq!(
+                admit(&mut a, &mut m, &cause, &[], 3, true, NOW),
+                Admit::Queue
+            );
+            let run = Run::new(1, &a, cause, NOW);
+            let held = Live::in_line(&a, &run, true);
+            // It holds up no other, in line or new.
+            let line = [held.clone(), live(8, Stage::InLine)];
+            assert_eq!(next_in_line(&line, 3), Some(1));
+            assert_eq!(admitted(&agent(7), &event(), &[held]), Admit::Start);
+            let free = Live::in_line(&a, &run, false);
+            assert_eq!(next_in_line(&[free], 3), Some(0));
+        }
+        // One a person started waits for no plan.
+        let by_hand = Run::new(1, &a, Cause::ByHand, NOW);
+        assert!(!Live::in_line(&a, &by_hand, true).held);
+        // One that runs every time is skipped when its turn comes.
+        let every = agent(9);
+        assert!(usage_skips(&every, &event(), true));
+        assert!(!usage_skips(&a, &event(), true));
     }
 
     #[test]

@@ -183,6 +183,7 @@ impl Active {
                 Some(event) => Some(subject_of(&event.key)),
                 None => self.run.cause.subject(),
             },
+            held: false,
             stage: match self.run.state {
                 RunState::WaitingOnYou => Stage::WaitingOnYou,
                 _ => Stage::Running,
