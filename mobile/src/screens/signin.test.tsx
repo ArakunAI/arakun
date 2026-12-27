@@ -8,8 +8,10 @@ import { AccountClient, type Request } from "../account/client";
 import { ACCOUNT_HOST } from "../account/host";
 import { AccountSession, type SessionStore } from "../account/session";
 import RootLayout from "../app/_layout";
+import { onTestDevice } from "../../modules/testlab";
 import { SignIn } from "./SignIn";
 
+jest.mock("../../modules/testlab", () => ({ onTestDevice: jest.fn(() => false) }));
 jest.mock("../ui/fonts", () => ({ useKitFonts: () => true }));
 // The gate reads the stored session through the real layout; the other tests pass their own.
 jest.mock("../account/store", () => ({
@@ -188,6 +190,17 @@ describe("signing in with a mailed code", () => {
     expect(screen.getByText("We sent a six-digit code to rik@example.com. Type it here.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Use another address" }));
     expect(screen.getByLabelText("Email address")).toBeTruthy();
+  });
+
+  it("asks for no code on one of Google's test devices", async () => {
+    jest.mocked(onTestDevice).mockReturnValueOnce(true);
+    const host = sessionOn({ [`${ACCOUNT_HOST}/auth/email`]: [204, ""] });
+    await signInRoutes(host.open);
+    await ready();
+    await fireEvent.changeText(screen.getByLabelText("Email address"), "rik@example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a code" }));
+    expect(await until(() => screen.getByRole("alert"))).toHaveTextContent("This is a Google test device, so no code was sent.");
+    expect(host.asked).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import Constants from "expo-constants";
 import { useCallback, useRef, useState } from "react";
 import { Platform } from "react-native";
 
+import { onTestDevice } from "../../modules/testlab";
 import { AccountError, type Clock, type DeviceCode } from "./client";
 import type { AccountSession } from "./session";
 
@@ -75,6 +76,12 @@ export function useSignIn(session: AccountSession, done: () => void, clock: (can
     async (address: string) => {
       const to = address.trim();
       if (!to) return;
+      // Google Play's robot presses the button after each release, and the
+      // codes reach whoever owns the address it typed.
+      if (onTestDevice()) {
+        setError("This is a Google test device, so no code was sent.");
+        return;
+      }
       const mine = ++run.current;
       setError("");
       setStep({ k: "mailing", address: to });
