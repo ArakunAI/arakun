@@ -19605,6 +19605,114 @@
   "@automations-schedule-monthly": {
     "description": "Automations tab: an automation's schedule, once a month. {day} is the day of the month, 1 to 31; {time} is a 24-hour time, as in 09:00."
   },
+  "automations-trigger-by-hand": "By hand",
+  "@automations-trigger-by-hand": {
+    "description": "Automations: what starts an automation that has no schedule and waits for nothing: only you do."
+  },
+  "automations-trigger-at": "Once, {when}",
+  "@automations-trigger-at": {
+    "description": "Automations: what starts an automation. {when} is a moment, like \"tomorrow 09:00\"."
+  },
+  "automations-trigger-checks-pass": "When checks pass on #{number}",
+  "@automations-trigger-checks-pass": {
+    "description": "Automations: what starts an automation. {number} is a pull request's number; its checks are GitHub's."
+  },
+  "automations-trigger-merged": "When #{number} is merged",
+  "@automations-trigger-merged": {
+    "description": "Automations: what starts an automation. {number} is a pull request's number."
+  },
+  "automations-trigger-session": "When “{title}” finishes",
+  "@automations-trigger-session": {
+    "description": "Automations: what starts an automation. {title} is the title of an agent session."
+  },
+  "automations-trigger-ci-failed": "When CI fails on {branch}",
+  "@automations-trigger-ci-failed": {
+    "description": "Automations: what starts an automation. {branch} is a git branch name."
+  },
+  "automations-trigger-opened": "When a pull request is opened",
+  "@automations-trigger-opened": {
+    "description": "Automations: what starts an automation: a new pull request in the project's repository, by anyone."
+  },
+  "automations-trigger-opened-by-others": "When someone else opens a pull request",
+  "@automations-trigger-opened-by-others": {
+    "description": "Automations: what starts an automation: a new pull request in the project's repository that you did not open."
+  },
+  "automations-trigger-checks-fail": "When checks fail on a pull request of yours",
+  "@automations-trigger-checks-fail": {
+    "description": "Automations: what starts an automation. The checks are GitHub's."
+  },
+  "automations-trigger-branch": "When {branch} moves",
+  "@automations-trigger-branch": {
+    "description": "Automations: what starts an automation: a git branch gets new commits on GitHub. {branch} is its name."
+  },
+  "automations-trigger-default-branch": "When the default branch moves",
+  "@automations-trigger-default-branch": {
+    "description": "Automations: what starts an automation: the repository's default branch, often main, gets new commits on GitHub."
+  },
+  "automations-step-ask": "Ask {agent}: {prompt}",
+  "@automations-step-ask": {
+    "description": "Automations: a step that starts an agent session. {agent} is the agent's name, like Claude Code; {prompt} is what it is asked."
+  },
+  "automations-step-notice": "Show a notice: {text}",
+  "@automations-step-notice": {
+    "description": "Automations: a step that shows a notice. {text} is what the notice says."
+  },
+  "automations-skipped-closed": "Arakun was closed",
+  "@automations-skipped-closed": {
+    "description": "Automations › History: why a run was skipped."
+  },
+  "automations-skipped-still-running": "The last run was still going",
+  "@automations-skipped-still-running": {
+    "description": "Automations › History: why a run was skipped."
+  },
+  "automations-skipped-usage": "The plan's limit is nearly used",
+  "@automations-skipped-usage": {
+    "description": "Automations › History: why a run was skipped. The limit is the usage limit of the agent's subscription."
+  },
+  "automations-skipped-environment-gone": "Its environment is gone",
+  "@automations-skipped-environment-gone": {
+    "description": "Automations › History: why a run was skipped. An environment is a checkout to work in, and this one was removed."
+  },
+  "automations-invalid-name": "Give it a name",
+  "@automations-invalid-name": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet."
+  },
+  "automations-invalid-steps": "Add a step",
+  "@automations-invalid-steps": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. A step is one thing it does."
+  },
+  "automations-invalid-empty-step": "Step {number} is empty",
+  "@automations-invalid-empty-step": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. The step has no prompt, command or text. {number} counts from 1."
+  },
+  "automations-invalid-merge": "A merge step needs a trigger that waits for a pull request's checks to pass",
+  "@automations-invalid-merge": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. A trigger is what starts it."
+  },
+  "automations-invalid-pull-request": "Only a pull request trigger can run in the pull request's environment",
+  "@automations-invalid-pull-request": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. A trigger is what starts it; an environment is a checkout to work in."
+  },
+  "automations-invalid-project": "Choose a project",
+  "@automations-invalid-project": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet."
+  },
+  "automations-invalid-once": "This trigger can't run once",
+  "@automations-invalid-once": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. What starts it, such as a schedule, always repeats."
+  },
+  "automations-invalid-every-time": "This trigger runs only once",
+  "@automations-invalid-every-time": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. What starts it, such as one pull request's merge, happens once."
+  },
+  "automations-invalid-days": "Choose at least one day",
+  "@automations-invalid-days": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. Its schedule runs on chosen days of the week."
+  },
+  "automations-invalid-too-often": "{count, plural, one {Every minute is the most often} other {Every # minutes is the most often}}",
+  "@automations-invalid-too-often": {
+    "description": "Automations › editor: beside Save, why the automation can't be saved yet. {count} is the shortest time between two runs, 5 minutes."
+  },
   "automations-title": "Automations",
   "@automations-title": {
     "description": "Automations dialog: the dialog's title over the list."

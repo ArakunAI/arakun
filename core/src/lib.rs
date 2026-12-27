@@ -7,6 +7,7 @@ pub mod account;
 pub mod agent;
 pub mod artifact;
 pub mod assets;
+pub mod automation;
 pub mod browser;
 pub mod caret;
 pub mod cli;
