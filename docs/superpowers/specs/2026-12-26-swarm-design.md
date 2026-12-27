@@ -76,14 +76,15 @@ and "Orchestrator" as it is; it is not in releases.
 
 ### Starting one
 
-- **The switch.** One row in the session's setup panel, under Focus: the label
-  "Swarm", "Lead a swarm" with the line "Splits the work and starts up to 4 workers",
-  and a switch. On, the chip shows the helm and "Swarm" between the focus and the
-  permissions. It can be turned on before the first prompt and in a running session,
+- **The switch.** One section in the session's setup panel, under Focus: the label
+  "Swarm" with the line "Splits the work and starts up to 4 workers", and under it the
+  switch "Lead a swarm". A click or Enter flips it and the panel stays open. On, the
+  chip shows the helm and "Swarm" between the focus and the permissions. It can be turned on before the first prompt and in a running session,
   and off again. The panel is the one from the session setup picker
   (ARAKUN-1551), so this row is built on it.
-- **The action** `lead-swarm` does the same for the session on screen: the palette
-  shows it as "Lead a swarm", or "Stop leading the swarm" when it is on. No shortcut.
+- **The action** `lead-swarm` does the same for the session on screen, and before the
+  first prompt for the session the composer starts: the palette shows it as "Lead a
+  swarm", or "Stop leading the swarm" when it is on. No shortcut.
 - **The command line.** `arakun agent start --captain <goal>` starts a captain.
 - **Which sessions.** Any agent in the window. The row is left out for a server's
   session. In a sandboxed project it is dimmed with "Not in a sandboxed project yet"
@@ -93,7 +94,9 @@ and "Orchestrator" as it is; it is not in releases.
 
 The pick before the first prompt is kept for that one start. It is not a pick of the
 environment as the focus is: a worker started in the same environment must not become
-a captain by it.
+a captain by it. The next session started on screen there takes it, as it takes the
+model picked beside it. It goes with a prompt that waits for its new environment, comes
+back with the prompt when that start is called off, and survives a restart.
 
 ### What the captain is told
 
