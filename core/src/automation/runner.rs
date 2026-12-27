@@ -2,11 +2,15 @@
 //! what happened and it starts the next step, so the app's tick and the
 //! server's loop can both drive it.
 //!
-//! 1. [`Active::begin`] writes the run as Running; when that fails, nothing
-//!    ran and nothing may.
-//! 2. The host finds or makes the folder the steps run in and calls
+//! 1. The host saves what `check` and `limits::admit` changed: the automation
+//!    and its memory. If Arakun closes after that, the event is lost, but
+//!    nothing runs twice.
+//! 2. [`Active::begin`] writes the run as Running. When that fails, nothing
+//!    ran and nothing may: the host puts the old memory back and saves it, so
+//!    the next check fires again.
+//! 3. The host finds or makes the folder the steps run in and calls
 //!    [`Active::start`].
-//! 3. A step that takes time ends later: [`Active::step_ended`], and for an
+//! 4. A step that takes time ends later: [`Active::step_ended`], and for an
 //!    agent that asks something, [`Active::waits_on_you`].
 
 use std::path::{Path, PathBuf};
@@ -358,6 +362,7 @@ mod tests {
     use super::*;
     use crate::automation::event::EventKind;
     use crate::automation::facts::PullFacts;
+    use crate::automation::{Facts, Memory, Outcome, Repeat, Trigger, check};
 
     /// A host that writes down what it was asked, and answers from a script.
     #[derive(Default)]
@@ -497,6 +502,36 @@ mod tests {
         let run = Run::new(1, &a, Cause::ByHand, 5);
         let begun = Active::begin(run, a, None, 10, &mut disk);
         assert_eq!(begun.err().as_deref(), Some("disk full"));
+    }
+
+    #[test]
+    fn a_run_that_never_began_fires_again_with_the_memory_put_back() {
+        let a = Automation {
+            trigger: Trigger::At { at: 10 },
+            repeat: Repeat::Once,
+            ..automation(vec![notice("Stand up")])
+        };
+        let facts = Facts::default();
+        let old = Memory::made(5);
+        let mut memory = old.clone();
+        let Outcome::Fire(mut fired) = check(&a, &mut memory, &facts, 10) else {
+            panic!("it is due");
+        };
+        // The host saves the memory first. From here on nothing fires twice,
+        // even if Arakun closes before the run is written.
+        assert_eq!(check(&a, &mut memory.clone(), &facts, 11), Outcome::Ended);
+        let mut full = Disk {
+            full_after: Some(0),
+            ..Default::default()
+        };
+        let firing = fired.remove(0);
+        let run = Run::new(1, &a, firing.cause, 10);
+        assert!(Active::begin(run, a.clone(), firing.event, 10, &mut full).is_err());
+        memory = old;
+        assert!(matches!(
+            check(&a, &mut memory, &facts, 11),
+            Outcome::Fire(_)
+        ));
     }
 
     #[test]

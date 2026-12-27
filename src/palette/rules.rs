@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::automation::{self, Automation, Memory, Repeat, sentence};
+use crate::automation::{self, Automation, IfMissed, Memory, Repeat, sentence};
 use crate::t;
 
 pub use crate::automation::{Checks, Facts, FailedRun, PullFacts, SessionFacts};
@@ -179,6 +179,8 @@ pub fn check(rule: &mut Rule, facts: &Facts, now: u64) -> Outcome {
         trigger: rule.trigger.to_core(),
         repeat: Repeat::Once,
         steps: rule.steps.iter().map(Step::to_core).collect(),
+        // A reminder rings however late.
+        if_missed: IfMissed::RunOnce,
         ends: Some(rule.expires),
         made: rule.created,
         ..Default::default()

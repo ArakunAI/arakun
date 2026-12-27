@@ -70,8 +70,8 @@ pub fn check(a: &Automation, memory: &mut Memory, facts: &Facts, now: u64) -> Ou
     if a.repeat == Repeat::Once && !memory.fired.is_empty() {
         return Outcome::Ended;
     }
-    // A reminder never ends unrung: if Arakun was closed at its moment, it
-    // rings on the first check after and says it was missed.
+    // A moment never ends unseen: if Arakun was closed then, the first check
+    // after fires or says it was missed.
     if a.ends.is_some_and(|end| now >= end) && !matches!(a.trigger, Trigger::At { .. }) {
         return Outcome::Ended;
     }
@@ -80,7 +80,7 @@ pub fn check(a: &Automation, memory: &mut Memory, facts: &Facts, now: u64) -> Ou
         Trigger::Schedule(schedule) => on_schedule(a, schedule, memory, now),
         Trigger::At { at } if now >= *at => {
             memory.remember(moment(*at));
-            Outcome::Fire(vec![Firing::schedule()])
+            due(a, *at, now.saturating_sub(*at) <= GRACE_SECS)
         }
         Trigger::At { at } => wait(t!("palette-rule-wait-rings", time = clock(*at))),
         _ => match happened(a, memory, facts) {
@@ -112,12 +112,18 @@ fn on_schedule(a: &Automation, schedule: &Schedule, memory: &mut Memory, now: u6
     // the latest can be recent enough.
     let recent = from.max(now.saturating_sub(GRACE_SECS + 1));
     let in_grace = schedule.next_after(recent).is_some_and(|at| at <= now);
+    due(a, first, in_grace)
+}
+
+/// The time `at` came. Missed by more than the grace, it fires only when `a`
+/// makes up for missed runs, as a reminder does.
+fn due(a: &Automation, at: u64, in_grace: bool) -> Outcome {
     if in_grace || a.if_missed == IfMissed::RunOnce {
         Outcome::Fire(vec![Firing::schedule()])
     } else {
         Outcome::Skip {
             why: Skip::ArakunClosed,
-            at: first,
+            at,
         }
     }
 }
@@ -590,6 +596,7 @@ mod tests {
     #[test]
     fn a_moment_rings_once_even_long_after() {
         let mut a = automation(Trigger::At { at: MADE + 300 });
+        a.if_missed = IfMissed::RunOnce;
         a.ends = Some(MADE + 600);
         let (mut m, f) = (memory(), Facts::default());
         assert!(matches!(
@@ -599,6 +606,24 @@ mod tests {
         // Closed at its moment and for ten days after.
         let late = MADE + 10 * 86_400;
         assert_eq!(check(&a, &mut m, &f, late), by_schedule());
+        assert_eq!(check(&a, &mut m, &f, late), Outcome::Ended);
+    }
+
+    #[test]
+    fn a_moment_missed_by_over_an_hour_is_skipped_unless_asked() {
+        let at = MADE + 300;
+        let a = automation(Trigger::At { at });
+        let f = Facts::default();
+        assert_eq!(check(&a, &mut memory(), &f, at + GRACE_SECS), by_schedule());
+        let mut m = memory();
+        let late = at + GRACE_SECS + 1;
+        assert_eq!(
+            check(&a, &mut m, &f, late),
+            Outcome::Skip {
+                why: Skip::ArakunClosed,
+                at
+            }
+        );
         assert_eq!(check(&a, &mut m, &f, late), Outcome::Ended);
     }
 
