@@ -383,7 +383,7 @@ picking one opens the editor filled in:
 | Waiting on you | the waiting mark, `Waiting on you`, **Open session** |
 | Turned off by a limit | `Turned off: ran 6 times in an hour` under the name, and the switch to turn it on again |
 | Its environment is gone | `Its environment is gone` on the row; the editor opens on Where |
-| Server unreachable | its automations greyed under `{server} · can't be reached`, read only, with **Try again** |
+| Server unreachable | its automations stay in their project, greyed, each saying `{server} · can't be reached`; read only, with **Try again** |
 | Could not save | the notice `Automations not saved`, and a line in the tab's header until a save works; nothing runs meanwhile |
 | GitHub signed out or read-only | event triggers that need GitHub say `Needs GitHub` on the row and wait; a merge step is refused in the editor |
 | Narrow window, large text | under 620 wide the detail replaces the list, with Back; rows wrap to two lines before they cut |
