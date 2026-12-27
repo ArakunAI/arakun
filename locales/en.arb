@@ -19585,6 +19585,26 @@
   "@automations-schedule-weekly": {
     "description": "Automations tab: an automation's schedule, once a week. {day} picks the day of the week; {time} is a 24-hour time, as in 09:00."
   },
+  "automations-schedule-minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
+  "@automations-schedule-minutes": {
+    "description": "Automations tab: an automation's schedule, as in \"Every 30 minutes\". {count} is 5 or more."
+  },
+  "automations-schedule-hours": "{count, plural, one {Every hour} other {Every # hours}}",
+  "@automations-schedule-hours": {
+    "description": "Automations tab: an automation's schedule, as in \"Every 4 hours\"."
+  },
+  "automations-schedule-days": "{days} at {time}",
+  "@automations-schedule-days": {
+    "description": "Automations tab: an automation's schedule on two or more days of the week, as in \"Mon, Thu at 09:00\". {days} is a list of short day names; {time} is a 24-hour time."
+  },
+  "automations-schedule-day": "{day, select, monday {Mon} tuesday {Tue} wednesday {Wed} thursday {Thu} friday {Fri} saturday {Sat} sunday {Sun} other {{day}}}",
+  "@automations-schedule-day": {
+    "description": "Automations tab: a short day name in an automation's schedule, as in \"Mon, Thu at 09:00\"."
+  },
+  "automations-schedule-monthly": "Monthly on day {day} at {time}",
+  "@automations-schedule-monthly": {
+    "description": "Automations tab: an automation's schedule, once a month. {day} is the day of the month, 1 to 31; {time} is a 24-hour time, as in 09:00."
+  },
   "automations-title": "Automations",
   "@automations-title": {
     "description": "Automations dialog: the dialog's title over the list."
