@@ -338,6 +338,7 @@ impl Shell {
             };
             self.profiles.show(id.as_deref());
             self.profiles.save();
+            self.settle_look();
             if id.is_some() {
                 return;
             }
@@ -355,6 +356,7 @@ impl Shell {
         self.rail.keys = None;
         self.profiles.show(id);
         self.profiles.save();
+        self.settle_look();
         self.hold_rows_anew(cx);
         cx.notify();
     }
@@ -387,6 +389,7 @@ impl Shell {
     /// person goes over them.
     pub(in crate::shell) fn peek_profile(&mut self, id: Option<&str>, cx: &mut Context<Self>) {
         self.profiles.show(id);
+        self.settle_look();
         self.hold_rows_anew(cx);
         cx.notify();
     }
@@ -595,7 +598,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .h(px(ROW_H))
+            .h(px(self.sidebar.style.list_row_h()))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -927,7 +930,7 @@ impl Shell {
             .map(ui::focusable)
             .flex()
             .items_center()
-            .h(px(ROW_H))
+            .h(px(self.sidebar.style.list_row_h()))
             .pl(crate::ui::sp(SESSION_INDENT))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()
@@ -944,7 +947,13 @@ impl Shell {
 
     /// The row of icons: All projects, each profile, and + for a new one. A
     /// dot marks a profile out of sight where something runs or needs you.
-    pub(in crate::shell) fn render_profile_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::shell) fn render_profile_bar(
+        &self,
+        item: &crate::sidebar::Item,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use crate::sidebar::Opt;
+        let named = item.shows(Opt::Names);
         let shown = self.profiles.active().map(|p| p.id.clone());
         let mut bar = div()
             .id("profile-bar")
@@ -967,7 +976,19 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(28.))
+                    .h(px(28.))
+                    .when(!named, |d| d.w(px(28.)))
+                    .when(named, |d| {
+                        d.max_w_full()
+                            .gap(crate::ui::sp(6.))
+                            .px(crate::ui::sp(8.))
+                            .ty(Type::Label)
+                            .text_color(if on {
+                                theme::text()
+                            } else {
+                                theme::text_subtle()
+                            })
+                    })
                     .rounded_full()
                     .border_1()
                     .border_color(if on { color } else { gpui::transparent_black() })
@@ -975,22 +996,28 @@ impl Shell {
                     .cursor_pointer()
                     .hover(|s| s.bg(theme::fill_selected()))
                     // It would cover the right-click menu.
-                    .when(self.menu.is_none(), |d| ui::pointed_name(d, name))
+                    .when(self.menu.is_none() && !named, |d| {
+                        ui::pointed_name(d, name.clone())
+                    })
                     .child(glyph)
+                    .when(named, |d| d.child(div().min_w_0().truncate().child(name)))
             };
-        bar = bar.child(
-            round(
-                "profile-all".into(),
-                t!("profiles-all"),
-                shown.is_none(),
-                theme::text(),
-                icon("dashboard-square01", 14.)
-                    .text_color(theme::text_muted())
-                    .into_any_element(),
-            )
-            // action: none, switches what this list shows.
-            .on_click(cx.listener(|this, _, _, cx| this.show_profile(None, cx))),
-        );
+        // While All projects shows, its icon stays: nothing else would be marked.
+        if item.shows(Opt::AllProjects) || shown.is_none() {
+            bar = bar.child(
+                round(
+                    "profile-all".into(),
+                    t!("profiles-all"),
+                    shown.is_none(),
+                    theme::text(),
+                    icon("dashboard-square01", 14.)
+                        .text_color(theme::text_muted())
+                        .into_any_element(),
+                )
+                // action: none, switches what this list shows.
+                .on_click(cx.listener(|this, _, _, cx| this.show_profile(None, cx))),
+            );
+        }
         let ground = self.rail_ground();
         for (i, p) in self.profiles.list.iter().enumerate() {
             let projects = self.profile_projects(p);
@@ -1069,11 +1096,13 @@ impl Shell {
         at: gpui::Point<gpui::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        if !self.profiles_on() || self.arranging() {
+        if self.arranging() {
             return;
         }
         let shown = self.profiles.active().map(|p| p.id.clone());
-        let target = match shown.and_then(|id| self.profiles.list.iter().position(|p| p.id == id)) {
+        let place = shown.and_then(|id| self.profiles.list.iter().position(|p| p.id == id));
+        let target = match place {
+            _ if !self.profiles_on() => MenuTarget::RailSection,
             Some(i) => MenuTarget::Profile(i),
             None => MenuTarget::ProfilesPage,
         };
@@ -1108,6 +1137,8 @@ impl Shell {
                 // action: none, opens this layout's dialog.
                 .on_click(cx.listener(|this, _, window, cx| this.suggest_profiles(window, cx))),
             )
+            .child(ui::menu_divider())
+            .children(self.rail_menu_rows(cx))
             .into_any_element()
     }
 
@@ -1228,11 +1259,14 @@ impl Shell {
                     this.menu = None;
                     this.profiles.remove(&remove);
                     this.profiles.save();
+                    this.settle_look();
                     this.rail.index = Index::default();
                     this.hold_rows_anew(cx);
                     cx.notify();
                 })),
             )
+            .child(ui::menu_divider())
+            .children(self.rail_menu_rows(cx))
             .into_any_element()
     }
 }

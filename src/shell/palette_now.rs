@@ -470,7 +470,7 @@ impl Shell {
             }
         }
         if tried.width.is_some() {
-            self.save(cx);
+            self.save_width(cx);
         }
         cx.notify();
         scheme

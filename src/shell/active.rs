@@ -7,8 +7,6 @@ use super::*;
 use crate::t;
 use crate::ui::Type;
 
-const ROW_H: f32 = 28.;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Group {
     /// Waiting for an answer, or failed.
@@ -275,7 +273,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .h(px(ROW_H))
+            .h(px(self.sidebar.style.small_row_h()))
             .px(crate::ui::sp(8.))
             .when(row.kid, |d| d.ml(crate::ui::sp(16.)))
             .rounded(crate::ui::rad(8.))

@@ -96,9 +96,9 @@
   "@app-menu-customize": {
     "description": "Menu bar › View: opens Customize."
   },
-  "app-menu-customize-sidebar": "Customize Sidebar…",
+  "app-menu-customize-sidebar": "Arrange Sidebar",
   "@app-menu-customize-sidebar": {
-    "description": "Menu bar › View: opens the sidebar's part of Customize."
+    "description": "Menu bar › View: starts arranging the sidebar where it is."
   },
   "app-menu-toggle-workspace-panel": "Toggle Workspace Panel",
   "@app-menu-toggle-workspace-panel": {
@@ -4603,13 +4603,13 @@
   "@palette-cmd-customize-blurb": {
     "description": "Command palette: help text in the preview of \"Customize\"."
   },
-  "palette-cmd-customize-sidebar": "Customize sidebar…",
+  "palette-cmd-customize-sidebar": "Arrange sidebar",
   "@palette-cmd-customize-sidebar": {
-    "description": "Command palette: the command that opens Customize on what the sidebar shows."
+    "description": "Command palette: the command that starts arranging the sidebar where it is."
   },
   "palette-cmd-customize-sidebar-blurb": "Which views and blocks the sidebar shows, and in what order.",
   "@palette-cmd-customize-sidebar-blurb": {
-    "description": "Command palette: help text in the preview of \"Customize sidebar…\"."
+    "description": "Command palette: help text in the preview of \"Arrange sidebar\"."
   },
   "palette-cmd-show-island": "Show the island",
   "@palette-cmd-show-island": {
@@ -9067,9 +9067,9 @@
   "@settings-row-sidebar-look-title": {
     "description": "Settings › Appearance › Customize: the name of a setting."
   },
-  "settings-row-sidebar-look-description": "Which views and blocks the sidebar shows, and in what order, edited in the Customize panel.",
+  "settings-row-sidebar-look-description": "Which views and blocks the sidebar shows, and in what order. Right-click the sidebar to arrange it.",
   "@settings-row-sidebar-look-description": {
-    "description": "Settings › Appearance › Customize: the help text under Sidebar. Customize is the name of the panel beside the app."
+    "description": "Settings › Appearance › Customize: the help text under Sidebar."
   },
   "settings-row-sidebar-look-keywords": "rail blocks order collapse icons",
   "@settings-row-sidebar-look-keywords": {
@@ -9979,9 +9979,9 @@
   "@sidebar-switcher-trying-title": {
     "description": "Sidebar › card offering the new layout, while you try it: its title."
   },
-  "sidebar-switcher-trying-body": "Change it any time in Customize sidebar.",
+  "sidebar-switcher-trying-body": "Change it any time with Arrange sidebar.",
   "@sidebar-switcher-trying-body": {
-    "description": "Sidebar › card offering the new layout, while you try it: the line under the title. Customize sidebar is a menu item."
+    "description": "Sidebar › card offering the new layout, while you try it: the line under the title. Arrange sidebar is a menu item."
   },
   "sidebar-switcher-keep": "Keep it",
   "@sidebar-switcher-keep": {
@@ -10075,10 +10075,6 @@
   "@sidebar-menu-hide": {
     "description": "Sidebar › right-click menu of a row: hides the row."
   },
-  "sidebar-menu-customize": "Customize sidebar…",
-  "@sidebar-menu-customize": {
-    "description": "Sidebar › right-click menu of a row or a segment's title: opens Customize at the Sidebar tab."
-  },
   "sidebar-delete-remote": "{title} (on {machine})",
   "@sidebar-delete-remote": {
     "description": "Sidebar › delete picked environments, a line in the dialog: one on a server. $title is the session's title, $machine the server's name."
@@ -10145,47 +10141,325 @@
   },
   "sidebar-pin-url-placeholder": "https://… then Enter",
   "@sidebar-pin-url-placeholder": {
-    "description": "Customize › Sidebar, pinning a link: the placeholder of the box. Keep https:// and Enter as written."
+    "description": "Arrange sidebar, pinning a link: the placeholder of the box. Keep https:// and Enter as written."
   },
   "sidebar-pin-command-placeholder": "npm run dev… then Enter",
   "@sidebar-pin-command-placeholder": {
-    "description": "Customize › Sidebar, pinning a command: the placeholder of the box. npm run dev is an example command; keep it and Enter as written."
+    "description": "Arrange sidebar, pinning a command: the placeholder of the box. npm run dev is an example command; keep it and Enter as written."
   },
   "sidebar-pin-already": "“{label}” is pinned already",
   "@sidebar-pin-already": {
-    "description": "Customize › Sidebar: the note when what you pin is pinned already. $label is its name."
+    "description": "Arrange sidebar: the note when what you pin is pinned already. $label is its name."
   },
   "sidebar-pin-full": "Nine pins at most: unpin one first",
   "@sidebar-pin-full": {
-    "description": "Customize › Sidebar: the note when nine pins are there already."
+    "description": "Arrange sidebar: the note when nine pins are there already."
   },
   "sidebar-pin-added": "Pinned “{label}” in the sidebar",
   "@sidebar-pin-added": {
-    "description": "Customize › Sidebar: the note after pinning something. $label is its name."
+    "description": "Arrange sidebar: the note after pinning something. $label is its name."
   },
   "sidebar-option-envs": "Show environments",
   "@sidebar-option-envs": {
-    "description": "Customize › Sidebar, options of the Projects piece: shows each project's environments."
+    "description": "Arrange sidebar, options of the Projects piece: shows each project's environments."
   },
-  "sidebar-option-changes": "Show changes (+/−)",
+  "sidebar-option-changes": "Show changes",
   "@sidebar-option-changes": {
-    "description": "Customize › Sidebar, options of the Projects piece: shows lines added and removed."
+    "description": "Arrange sidebar, options of the Projects piece: shows lines added and removed."
   },
-  "sidebar-option-only-open": "Only the open project (others in a dropdown)",
+  "sidebar-option-only-open": "Only the open project",
   "@sidebar-option-only-open": {
-    "description": "Customize › Sidebar, options of the Projects piece: lists only the open project."
+    "description": "Arrange sidebar, options of the Projects piece: lists only the open project."
   },
   "sidebar-option-profiles": "Group in profiles",
   "@sidebar-option-profiles": {
-    "description": "Customize › Sidebar, options of the Projects piece: shows the projects in profiles (groups the person makes)."
+    "description": "Arrange sidebar, options of the Projects piece: shows the projects in profiles (groups the person makes)."
   },
-  "sidebar-option-usage-line": "One line (5h, a bar, the percentage)",
-  "@sidebar-option-usage-line": {
-    "description": "Customize › Sidebar, options of the Usage piece: shows plan usage in one row. 5h is five hours."
+  "sidebar-opt-sessions": "Show sessions",
+  "@sidebar-opt-sessions": {
+    "description": "Sidebar popover, projects list: an option. On, every session is listed under its project."
   },
-  "sidebar-option-remove": "Remove from the sidebar",
-  "@sidebar-option-remove": {
-    "description": "Customize › Sidebar, options of a piece: the button that takes it out."
+  "sidebar-opt-two-lines": "Long titles on two lines",
+  "@sidebar-opt-two-lines": {
+    "description": "Sidebar popover, projects list: an option. Off, a long session title is cut."
+  },
+  "sidebar-opt-names": "Show names",
+  "@sidebar-opt-names": {
+    "description": "Sidebar popover, profile icons: an option. On, each icon has its profile's name beside it."
+  },
+  "sidebar-opt-all-projects": "Show All projects",
+  "@sidebar-opt-all-projects": {
+    "description": "Sidebar popover, profile icons: an option for the icon that lists every project."
+  },
+  "sidebar-opt-shortcut": "Show shortcut",
+  "@sidebar-opt-shortcut": {
+    "description": "Sidebar popover: an option for the keys at the end of a row, such as Ctrl+K."
+  },
+  "sidebar-opt-count": "Show count",
+  "@sidebar-opt-count": {
+    "description": "Sidebar popover: an option for the number at the end of a row, such as how many runs failed."
+  },
+  "sidebar-opt-dot": "Show a dot for news",
+  "@sidebar-opt-dot": {
+    "description": "Sidebar popover, More views: an option for the dot that says a tab in the menu has something new."
+  },
+  "sidebar-opt-card": "Show as a card",
+  "@sidebar-opt-card": {
+    "description": "Sidebar popover, plan usage: an option. Off, usage is one line."
+  },
+  "sidebar-opt-five-hour": "5-hour limit",
+  "@sidebar-opt-five-hour": {
+    "description": "Sidebar popover, plan usage: an option for the plan limit that resets every five hours."
+  },
+  "sidebar-opt-weekly": "Weekly limit",
+  "@sidebar-opt-weekly": {
+    "description": "Sidebar popover, plan usage: an option for the plan limit that resets every week."
+  },
+  "sidebar-opt-picture": "Picture",
+  "@sidebar-opt-picture": {
+    "description": "Sidebar popover, account: an option for the account's picture."
+  },
+  "sidebar-opt-name": "Name",
+  "@sidebar-opt-name": {
+    "description": "Sidebar popover, account: an option for the account's name."
+  },
+  "sidebar-opt-sign-in": "How you signed in",
+  "@sidebar-opt-sign-in": {
+    "description": "Sidebar popover, account: an option for the line under the name, such as Signed in with GitHub."
+  },
+  "sidebar-opt-icons": "In a row of icons",
+  "@sidebar-opt-icons": {
+    "description": "Sidebar popover: an option. On, this row and its neighbors are icons side by side instead of rows with names."
+  },
+  "sidebar-tint-none": "None",
+  "@sidebar-tint-none": {
+    "description": "Sidebar look: no color."
+  },
+  "sidebar-tint-gold": "Gold",
+  "@sidebar-tint-gold": {
+    "description": "Sidebar look: a color."
+  },
+  "sidebar-tint-purple": "Purple",
+  "@sidebar-tint-purple": {
+    "description": "Sidebar look: a color."
+  },
+  "sidebar-tint-cyan": "Cyan",
+  "@sidebar-tint-cyan": {
+    "description": "Sidebar look: a color."
+  },
+  "sidebar-tint-green": "Green",
+  "@sidebar-tint-green": {
+    "description": "Sidebar look: a color."
+  },
+  "sidebar-tint-red": "Red",
+  "@sidebar-tint-red": {
+    "description": "Sidebar look: a color."
+  },
+  "sidebar-look": "Look",
+  "@sidebar-look": {
+    "description": "Sidebar: the name of the popover for the whole sidebar's look, and of the button that opens it."
+  },
+  "sidebar-look-blurb": "How the whole sidebar sits",
+  "@sidebar-look-blurb": {
+    "description": "Sidebar look: the line under its name."
+  },
+  "sidebar-look-rows": "Row height",
+  "@sidebar-look-rows": {
+    "description": "Sidebar look: a slider, in pixels."
+  },
+  "sidebar-look-color": "Color",
+  "@sidebar-look-color": {
+    "description": "Sidebar look: the heading over the colors."
+  },
+  "sidebar-look-left": "Left",
+  "@sidebar-look-left": {
+    "description": "Sidebar look: the side of the window the sidebar is on."
+  },
+  "sidebar-look-right": "Right",
+  "@sidebar-look-right": {
+    "description": "Sidebar look: the side of the window the sidebar is on."
+  },
+  "sidebar-look-flush": "Flush",
+  "@sidebar-look-flush": {
+    "description": "Sidebar look: a style. The sidebar has no card and lies on the window."
+  },
+  "sidebar-look-card": "Card",
+  "@sidebar-look-card": {
+    "description": "Sidebar look: a style. The sidebar is a card."
+  },
+  "sidebar-look-floating": "Floating",
+  "@sidebar-look-floating": {
+    "description": "Sidebar look: a style. The sidebar is a card with a shadow."
+  },
+  "sidebar-look-hides": "Hides",
+  "@sidebar-look-hides": {
+    "description": "Sidebar look: what Ctrl+B does. The sidebar goes away."
+  },
+  "sidebar-look-icons": "Icons",
+  "@sidebar-look-icons": {
+    "description": "Sidebar look: what Ctrl+B does. The sidebar narrows to icons."
+  },
+  "sidebar-look-never": "Never",
+  "@sidebar-look-never": {
+    "description": "Sidebar look: what Ctrl+B does. The sidebar stays."
+  },
+  "sidebar-look-all": "All",
+  "@sidebar-look-all": {
+    "description": "Arrange sidebar › Look: the first tab, the sidebar every profile shares. The other tabs are the profiles' names. Short: it sits under an icon."
+  },
+  "sidebar-look-whose": "Profile",
+  "@sidebar-look-whose": {
+    "description": "Arrange sidebar › Look: what screen readers call the row of tabs that says whose sidebar is changed."
+  },
+  "sidebar-look-has-own": "Has its own sidebar",
+  "@sidebar-look-has-own": {
+    "description": "Arrange sidebar › Look: what screen readers say of a profile's tab with a dot."
+  },
+  "sidebar-look-shared": "For every profile without its own",
+  "@sidebar-look-shared": {
+    "description": "Arrange sidebar › Look: under the tabs, while All is picked. Its own is a sidebar of its own."
+  },
+  "sidebar-look-own": "Only {name} looks like this",
+  "@sidebar-look-own": {
+    "description": "Arrange sidebar › Look: under the tabs, while a profile with a sidebar of its own is picked. {name} is the profile's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebar-look-not-own": "{name} uses the shared one. Change something and it gets its own",
+  "@sidebar-look-not-own": {
+    "description": "Arrange sidebar › Look: under the tabs, while a profile without a sidebar of its own is picked. The shared one is the sidebar under All. {name} is the profile's name.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebar-look-use-shared": "Use the shared one",
+  "@sidebar-look-use-shared": {
+    "description": "Arrange sidebar › Look: the footer button that drops a profile's own sidebar for the one under All."
+  },
+  "sidebar-look-reset": "Reset",
+  "@sidebar-look-reset": {
+    "description": "Sidebar look: the button that puts back the sidebar Arakun comes with."
+  },
+  "sidebar-look-paste": "Import",
+  "@sidebar-look-paste": {
+    "description": "Sidebar look: the button that uses a sidebar copied from another Arakun."
+  },
+  "sidebar-look-paste-tip": "Use the sidebar on your clipboard",
+  "@sidebar-look-paste-tip": {
+    "description": "Sidebar look: tooltip of Import."
+  },
+  "sidebar-look-paste-none": "There is no sidebar on your clipboard. Copy one with Export first.",
+  "@sidebar-look-paste-none": {
+    "description": "Sidebar look: shown after Import when the clipboard holds something else."
+  },
+  "sidebar-look-copy": "Export",
+  "@sidebar-look-copy": {
+    "description": "Sidebar look: the button that copies this sidebar to share it."
+  },
+  "sidebar-look-copy-tip": "Copy this sidebar to share it",
+  "@sidebar-look-copy-tip": {
+    "description": "Sidebar look: tooltip of Export."
+  },
+  "sidebar-look-copied": "Copied. Import it in another Arakun.",
+  "@sidebar-look-copied": {
+    "description": "Sidebar look: shown after Export."
+  },
+  "sidebar-menu-list": "Options for this list",
+  "@sidebar-menu-list": {
+    "description": "Sidebar right-click menu: opens the options of the list of projects."
+  },
+  "sidebar-hide-name": "Hide sidebar",
+  "@sidebar-hide-name": {
+    "description": "Sidebar right-click menu: hides the sidebar. The shortcut is beside it."
+  },
+  "sidebar-pop-plans": "Plans",
+  "@sidebar-pop-plans": {
+    "description": "Sidebar popover, plan usage: the heading over the agents whose plans it can show."
+  },
+  "sidebar-pop-sample-env": "new-checkout",
+  "@sidebar-pop-sample-env": {
+    "description": "Sidebar popover: a made-up branch name in the picture of the projects list."
+  },
+  "sidebar-pop-sample-title": "Add the billing",
+  "@sidebar-pop-sample-title": {
+    "description": "Sidebar popover: the first line of a made-up session title in the picture of the projects list. It goes on in sidebar-pop-sample-rest."
+  },
+  "sidebar-pop-sample-rest": "migration",
+  "@sidebar-pop-sample-rest": {
+    "description": "Sidebar popover: the second line of the made-up session title in sidebar-pop-sample-title."
+  },
+  "sidebar-pop-sample-name": "Your name",
+  "@sidebar-pop-sample-name": {
+    "description": "Sidebar popover: stands for the account's name in its picture."
+  },
+  "sidebar-pop-sample-sign-in": "Signed in with GitHub",
+  "@sidebar-pop-sample-sign-in": {
+    "description": "Sidebar popover: stands for how the person signed in, in the account's picture."
+  },
+  "sidebar-piece-usage": "Plan usage",
+  "@sidebar-piece-usage": {
+    "description": "Sidebar popover: the name of the piece that shows plan usage, as a card or a line."
+  },
+  "sidebar-piece-search-blurb": "Opens the palette",
+  "@sidebar-piece-search-blurb": {
+    "description": "Sidebar popover: what Search is."
+  },
+  "sidebar-piece-sessions-blurb": "Shows or hides the panel beside the strip",
+  "@sidebar-piece-sessions-blurb": {
+    "description": "Sidebar popover: what Sessions is."
+  },
+  "sidebar-piece-new-session-blurb": "Starts a session in the open project",
+  "@sidebar-piece-new-session-blurb": {
+    "description": "Sidebar popover: what New session is."
+  },
+  "sidebar-piece-work-chats-blurb": "The Work and Chats tabs",
+  "@sidebar-piece-work-chats-blurb": {
+    "description": "Sidebar popover: what Work and Chats is."
+  },
+  "sidebar-piece-projects-blurb": "Your projects and what runs in them",
+  "@sidebar-piece-projects-blurb": {
+    "description": "Sidebar popover: what Projects is."
+  },
+  "sidebar-piece-profile-bar-blurb": "One icon per profile",
+  "@sidebar-piece-profile-bar-blurb": {
+    "description": "Sidebar popover: what the row of profile icons is."
+  },
+  "sidebar-piece-active-blurb": "Sessions that run or wait for you",
+  "@sidebar-piece-active-blurb": {
+    "description": "Sidebar popover: what Active is."
+  },
+  "sidebar-piece-user-blurb": "Who is signed in",
+  "@sidebar-piece-user-blurb": {
+    "description": "Sidebar popover: what User is."
+  },
+  "sidebar-piece-usage-blurb": "How much of your plan is used",
+  "@sidebar-piece-usage-blurb": {
+    "description": "Sidebar popover: what plan usage is."
+  },
+  "sidebar-piece-more-views-blurb": "A menu of the tabs without a row here",
+  "@sidebar-piece-more-views-blurb": {
+    "description": "Sidebar popover: what More views is."
+  },
+  "sidebar-piece-help-blurb": "Feedback and the docs",
+  "@sidebar-piece-help-blurb": {
+    "description": "Sidebar popover: what Help is."
+  },
+  "sidebar-piece-running-blurb": "Local servers that run now",
+  "@sidebar-piece-running-blurb": {
+    "description": "Sidebar popover: what Running is."
+  },
+  "sidebar-piece-settings-blurb": "Opens Settings",
+  "@sidebar-piece-settings-blurb": {
+    "description": "Sidebar popover: what Settings is."
+  },
+  "sidebar-piece-mascot-blurb": "The raccoon, which follows your agents",
+  "@sidebar-piece-mascot-blurb": {
+    "description": "Sidebar popover: what Mascot is."
   },
   "telemetry-point-crashes": "Crashes with their stack trace, and the kind of error when an agent stops. A crash's message loses paths, links and keys; its other words are sent.",
   "@telemetry-point-crashes": {
@@ -14993,11 +15267,11 @@
   },
   "customize-choice-compact": "Compact",
   "@customize-choice-compact": {
-    "description": "Customize › Shape › Spacing and Customize › Sidebar › Rows: a choice with less space, and its name in the shape's summary (Compact spacing)."
+    "description": "Customize › Shape › Spacing: a choice with less space, and its name in the shape's summary (Compact spacing)."
   },
   "customize-choice-roomy": "Roomy",
   "@customize-choice-roomy": {
-    "description": "Customize › Shape › Spacing and Customize › Sidebar › Rows: a choice with more space, and its name in the shape's summary (Roomy spacing)."
+    "description": "Customize › Shape › Spacing: a choice with more space, and its name in the shape's summary (Roomy spacing)."
   },
   "customize-choice-none": "None",
   "@customize-choice-none": {
@@ -15009,39 +15283,39 @@
   },
   "customize-choice-card": "Card",
   "@customize-choice-card": {
-    "description": "Customize › Sidebar › Style: the sidebar as a card, and its name in the sidebar's summary."
+    "description": "Arrange sidebar › Style: the sidebar as a card, and its name in the sidebar's summary."
   },
   "customize-choice-flush": "Flush",
   "@customize-choice-flush": {
-    "description": "Customize › Sidebar › Style: the sidebar flush with the window's edge, and its name in the sidebar's summary."
+    "description": "Arrange sidebar › Style: the sidebar flush with the window's edge, and its name in the sidebar's summary."
   },
   "customize-choice-floating": "Floating",
   "@customize-choice-floating": {
-    "description": "Customize › Sidebar › Style: the sidebar floating over the window, and its name in the sidebar's summary."
+    "description": "Arrange sidebar › Style: the sidebar floating over the window, and its name in the sidebar's summary."
   },
   "customize-choice-normal": "Normal",
   "@customize-choice-normal": {
-    "description": "Customize › Sidebar › Rows: rows of the usual height."
+    "description": "Arrange sidebar › Rows: rows of the usual height."
   },
   "customize-choice-left": "Left",
   "@customize-choice-left": {
-    "description": "Customize › Sidebar › Side: the sidebar on the left."
+    "description": "Arrange sidebar › Side: the sidebar on the left."
   },
   "customize-choice-right": "Right",
   "@customize-choice-right": {
-    "description": "Customize › Sidebar › Side: the sidebar on the right."
+    "description": "Arrange sidebar › Side: the sidebar on the right."
   },
   "customize-choice-hides": "Hides",
   "@customize-choice-hides": {
-    "description": "Customize › Sidebar › When hidden: the sidebar goes away entirely."
+    "description": "Arrange sidebar › When hidden: the sidebar goes away entirely."
   },
   "customize-choice-icons": "Icons",
   "@customize-choice-icons": {
-    "description": "Customize › Sidebar › When hidden: the sidebar shrinks to its icons."
+    "description": "Arrange sidebar › When hidden: the sidebar shrinks to its icons."
   },
   "customize-choice-never": "Never",
   "@customize-choice-never": {
-    "description": "Customize › Sidebar › When hidden: the sidebar never hides."
+    "description": "Arrange sidebar › When hidden: the sidebar never hides."
   },
   "customize-choice-light": "Light",
   "@customize-choice-light": {
@@ -15061,7 +15335,7 @@
   },
   "customize-sidebar": "Sidebar",
   "@customize-sidebar": {
-    "description": "Customize: the Sidebar tab's name, and the Sidebar row of the Export and Import cards."
+    "description": "Customize: the Sidebar row of the Export and Import cards."
   },
   "customize-import-placeholder": "Paste a look, a color scheme or a sidebar layout",
   "@customize-import-placeholder": {
@@ -15293,31 +15567,23 @@
   },
   "customize-start-from": "Start from",
   "@customize-start-from": {
-    "description": "Customize › Sidebar: the heading over the sidebar's preset layouts."
+    "description": "Arrange sidebar: the heading over the sidebar's preset layouts."
   },
   "customize-arranged-by-you": "Arranged by you",
   "@customize-arranged-by-you": {
-    "description": "Customize › Sidebar: the note beside Start from when the layout is no preset."
+    "description": "Arrange sidebar: the note beside Start from when the layout is no preset."
   },
   "customize-style": "Style",
   "@customize-style": {
-    "description": "Customize › Sidebar: the choice of Card, Flush or Floating."
-  },
-  "customize-rows": "Rows",
-  "@customize-rows": {
-    "description": "Customize › Sidebar: the choice of how tall its rows are."
+    "description": "Arrange sidebar: the choice of Card, Flush or Floating."
   },
   "customize-width": "Width",
   "@customize-width": {
-    "description": "Customize › Sidebar: the slider for its width."
-  },
-  "customize-side": "Side",
-  "@customize-side": {
-    "description": "Customize › Sidebar: the choice of left or right."
+    "description": "Arrange sidebar: the slider for its width."
   },
   "customize-when-hidden": "When hidden",
   "@customize-when-hidden": {
-    "description": "Customize › Sidebar: the choice of what the sidebar does when hidden. Ctrl+B, which hides it, shows beside it."
+    "description": "Arrange sidebar: the choice of what the sidebar does when hidden. Ctrl+B, which hides it, shows beside it."
   },
   "customize-preview-title": "See it on every component",
   "@customize-preview-title": {
@@ -15338,10 +15604,6 @@
   "customize-reset-shape": "Reset shape",
   "@customize-reset-shape": {
     "description": "Customize › Shape: the footer button that puts the shape back as it came."
-  },
-  "customize-reset-sidebar": "Reset sidebar",
-  "@customize-reset-sidebar": {
-    "description": "Customize › Sidebar: the footer button that puts the sidebar back as it came."
   },
   "customize-export": "Export…",
   "@customize-export": {
@@ -16635,14 +16897,6 @@
   "@menu-droid-spec": {
     "description": "Composer › permissions chip: Droid plans first (Spec mode), then works at this autonomy. {autonomy} is the autonomy label."
   },
-  "menu-rail-usage-heading": "Show in sidebar",
-  "@menu-rail-usage-heading": {
-    "description": "Sidebar › usage card menu: heading over the switches for which providers the card shows."
-  },
-  "menu-rail-usage-open": "Open Usage",
-  "@menu-rail-usage-open": {
-    "description": "Sidebar › usage card menu: opens the Usage tab."
-  },
   "menu-setup-search": "Search the models of every agent",
   "@menu-setup-search": {
     "description": "Composer › setup menu: the placeholder of the search field over the models."
@@ -16921,11 +17175,11 @@
   },
   "menu-move-up": "Move up",
   "@menu-move-up": {
-    "description": "Project and title bar pin right-click menus: moves the item one place up."
+    "description": "Project and title bar pin right-click menus, and a sidebar piece's options: moves the item one place up."
   },
   "menu-move-down": "Move down",
   "@menu-move-down": {
-    "description": "Project and title bar pin right-click menus: moves the item one place down."
+    "description": "Project and title bar pin right-click menus, and a sidebar piece's options: moves the item one place down."
   },
   "menu-project-remove": "Remove from Arakun",
   "@menu-project-remove": {
@@ -18403,10 +18657,6 @@
   "@cleanup-branches-some-deleted": {
     "description": "Alert text after cleanup-removed-environments-body: several environments went and some of their branches too. count is how many branches were deleted."
   },
-  "panel-rail-summary": "{pieces, plural, one {# piece} other {# pieces}} in {segments, plural, one {# segment} other {# segments}}, {style, select, card {Card} flush {Flush} other {Floating}}, {side, select, left {on the left} other {on the right}}",
-  "@panel-rail-summary": {
-    "description": "Customize › Sidebar: what the sidebar holds now. pieces and segments are counts, style is the sidebar's style (Card, Flush or Floating) and side the window side it is on."
-  },
   "panel-workspace": "Workspace",
   "@panel-workspace": {
     "description": "Workspace panel: its title in the main checkout, where there is no branch name to show."
@@ -18489,19 +18739,19 @@
   },
   "shell-sidebar-imported": "Sidebar layout imported",
   "@shell-sidebar-imported": {
-    "description": "Customize sidebar: a short note after a sidebar layout was imported."
+    "description": "Arrange sidebar, Look: a short note after a sidebar layout was imported."
   },
   "shell-sidebar-imported-without-pins": "{count, plural, one {Sidebar layout imported without its # pin} other {Sidebar layout imported without its # pins}}",
   "@shell-sidebar-imported-without-pins": {
-    "description": "Customize sidebar: a short note after a sidebar layout was imported, but its pins in the old format were left out."
+    "description": "Arrange sidebar, Look: a short note after a sidebar layout was imported, but its pins in the old format were left out."
   },
   "shell-sidebar-import-unreadable": "That sidebar layout could not be read",
   "@shell-sidebar-import-unreadable": {
-    "description": "Customize sidebar: a short note when the imported file is not a sidebar layout."
+    "description": "Arrange sidebar, Look: a short note when the imported file is not a sidebar layout."
   },
-  "shell-sidebar-always-shows": "The sidebar always shows: Customize sidebar → When hidden.",
+  "shell-sidebar-always-shows": "The sidebar always shows: Arrange sidebar › Look › When hidden.",
   "@shell-sidebar-always-shows": {
-    "description": "A short note when the key to hide the sidebar is pressed but the sidebar is set to always show. \"Customize sidebar → When hidden\" is where to change it."
+    "description": "A short note when the key to hide the sidebar is pressed but the sidebar is set to always show. \"Arrange sidebar › Look › When hidden\" is where to change it."
   },
   "shell-opening-page": "Opening page…",
   "@shell-opening-page": {
@@ -18771,13 +19021,49 @@
   "@dock-no-terminals": {
     "description": "Dock: shown when the environment has no terminal."
   },
-  "arrange-arranging": "Arranging",
-  "@arrange-arranging": {
-    "description": "Sidebar › arranging bar: says the sidebar is being arranged (Customize is open on its Sidebar tab)."
-  },
   "arrange-done": "Done",
   "@arrange-done": {
     "description": "Sidebar › arranging bar: button that stops arranging and closes Customize."
+  },
+  "arrange-sidebar": "Arrange sidebar",
+  "@arrange-sidebar": {
+    "description": "Sidebar right-click menu: starts moving, adding and removing its pieces."
+  },
+  "arrange-undo": "Undo (Ctrl+Z)",
+  "@arrange-undo": {
+    "description": "Arranging the sidebar: tooltip of a button."
+  },
+  "arrange-redo": "Redo (Ctrl+Shift+Z)",
+  "@arrange-redo": {
+    "description": "Arranging the sidebar: tooltip of a button."
+  },
+  "arrange-add-title": "Add to the sidebar",
+  "@arrange-add-title": {
+    "description": "Arranging the sidebar: the name of the list of pieces it does not have yet."
+  },
+  "arrange-add-blurb": "Enter adds it. Drag it to choose where",
+  "@arrange-add-blurb": {
+    "description": "Arranging the sidebar: the line under the list's name."
+  },
+  "arrange-find": "Search",
+  "@arrange-find": {
+    "description": "Arranging the sidebar: placeholder of the search over what can be added."
+  },
+  "arrange-find-none": "Nothing with that name",
+  "@arrange-find-none": {
+    "description": "Arranging the sidebar: shown when the search finds nothing to add."
+  },
+  "arrange-link-blurb": "A page, pinned at the top",
+  "@arrange-link-blurb": {
+    "description": "Arranging the sidebar: what Link adds."
+  },
+  "arrange-command-blurb": "Runs in a terminal with a click",
+  "@arrange-command-blurb": {
+    "description": "Arranging the sidebar: what Command adds."
+  },
+  "arrange-more-blurb": "Turn on GitHub, Notes and others",
+  "@arrange-more-blurb": {
+    "description": "Arranging the sidebar: what More in Settings offers."
   },
   "arrange-remove": "Remove from the sidebar",
   "@arrange-remove": {
@@ -18785,35 +19071,23 @@
   },
   "arrange-add": "Add",
   "@arrange-add": {
-    "description": "Customize › Sidebar: heading over the pieces that can be added to the sidebar."
-  },
-  "arrange-add-to": "to {section}",
-  "@arrange-add-to": {
-    "description": "Customize › Sidebar › Add: note beside the heading saying where added pieces go. {section} is the name of a sidebar segment."
+    "description": "Arrange sidebar: heading over the pieces that can be added to the sidebar."
   },
   "arrange-link": "Link…",
   "@arrange-link": {
-    "description": "Customize › Sidebar › Add: chip that asks for a link to pin."
+    "description": "Arrange sidebar › Add: chip that asks for a link to pin."
   },
   "arrange-command": "Command…",
   "@arrange-command": {
-    "description": "Customize › Sidebar › Add: chip that asks for a command to pin."
+    "description": "Arrange sidebar › Add: chip that asks for a command to pin."
   },
   "arrange-this-tab": "This tab",
   "@arrange-this-tab": {
-    "description": "Customize › Sidebar › Add: chip that pins the tab that is open now."
+    "description": "Arrange sidebar › Add: chip that pins the tab that is open now."
   },
   "arrange-more": "More in Settings › Tabs…",
   "@arrange-more": {
-    "description": "Customize › Sidebar › Add: chip that opens the Tabs page of Settings."
-  },
-  "arrange-selected": "Selected",
-  "@arrange-selected": {
-    "description": "Customize › Sidebar: heading over the options of the selected piece."
-  },
-  "arrange-hint": "Click a piece in the sidebar to see its options, and drag it to move it. Pieces in Add also drag onto the sidebar; Link and Command are added with a click.",
-  "@arrange-hint": {
-    "description": "Customize › Sidebar › Selected: shown when no piece is selected. \"Add\", \"Link\" and \"Command\" name the heading and chips above."
+    "description": "Arrange sidebar › Add: chip that opens the Tabs page of Settings."
   },
   "automations-main-checkout": "Main checkout",
   "@automations-main-checkout": {

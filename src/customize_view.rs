@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::input::{InputEvent, TextInput};
-use crate::sidebar::{Collapse, Density, Preset, Side, Style, Variant};
+use crate::sidebar::{Side, Variant};
 use crate::t;
 use crate::theme::{self, DiffPalette, Grays};
 use crate::ui::{self, ButtonKind, TypeScale, icon};
@@ -46,15 +46,6 @@ pub enum CustomizeEvent {
     DiffPalette(DiffPalette),
     Glass(bool),
     Contrast(theme::Contrast),
-    /// The sidebar is the window's: these ask it to change and save it.
-    SidebarStyle(Style),
-    SidebarPreset(Preset),
-    RailWidth(f32),
-    ResetSidebar,
-    /// The panel moved to another tab.
-    Tab(CustomizeTab),
-    /// Undo the last sidebar change, or redo it with `true`.
-    UndoSidebar(bool),
     /// Copy `look` as a line, with the window's sidebar when `sidebar`.
     CopyLook {
         look: crate::look::Look,
@@ -64,34 +55,10 @@ pub enum CustomizeEvent {
     ImportLayout(serde_json::Value),
 }
 
-/// What the Sidebar tab shows of the window's sidebar, handed over by the
-/// window as it draws the panel.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RailLook {
-    pub style: Style,
-    pub width: f32,
-    /// The preset the pieces are laid out as, if they still are.
-    pub preset: Option<Preset>,
-    pub can_undo: bool,
-    pub can_redo: bool,
-    /// What the last import or export did.
-    pub note: Option<SharedString>,
-    /// "17 pieces in 6 segments, Flush, on the left".
-    pub summary: SharedString,
-}
-
-/// Draws the Sidebar tab's Add and Selected parts: the sidebar and its
-/// editing are the window's, so the window hands this over.
-pub type ArrangeSlot = std::rc::Rc<dyn Fn(&mut Window, &mut App) -> Option<AnyElement>>;
-
-/// The widths the Sidebar tab offers.
-const RAIL_WIDTHS: [f32; 4] = [180., 200., 240., 280.];
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CustomizeTab {
     Colors,
     Shape,
-    Sidebar,
 }
 
 /// A color scheme as a small window: its sidebar, its text and its accent.
@@ -131,17 +98,12 @@ pub fn scheme_picture(p: &theme::Palette) -> gpui::Div {
 }
 
 impl CustomizeTab {
-    const ALL: [CustomizeTab; 3] = [
-        CustomizeTab::Colors,
-        CustomizeTab::Shape,
-        CustomizeTab::Sidebar,
-    ];
+    const ALL: [CustomizeTab; 2] = [CustomizeTab::Colors, CustomizeTab::Shape];
 
     fn label(self) -> SharedString {
         match self {
             CustomizeTab::Colors => t!("customize-colors"),
             CustomizeTab::Shape => t!("customize-shape"),
-            CustomizeTab::Sidebar => t!("customize-sidebar"),
         }
     }
 
@@ -149,7 +111,6 @@ impl CustomizeTab {
         match self {
             CustomizeTab::Colors => "color-picker",
             CustomizeTab::Shape => "square",
-            CustomizeTab::Sidebar => "sidebar-left",
         }
     }
 }
@@ -192,9 +153,6 @@ pub struct CustomizeView {
     /// The panel's scroll, so a slider that moves the layout can stay under
     /// the pointer.
     scroll: gpui::ScrollHandle,
-    /// The window's sidebar, as last handed over.
-    rail: Option<RailLook>,
-    arrange: Option<ArrangeSlot>,
     _subs: [Subscription; 4],
 }
 
@@ -243,8 +201,6 @@ impl CustomizeView {
             palette_dirty: false,
             palette_writing: None,
             scroll: gpui::ScrollHandle::new(),
-            rail: None,
-            arrange: None,
             _subs: [
                 share_sub,
                 name_sub,
@@ -259,22 +215,9 @@ impl CustomizeView {
         }
     }
 
-    /// The window's sidebar as it is now; redraws only when it changed.
-    pub fn sync_rail(&mut self, look: RailLook, cx: &mut Context<Self>) {
-        if self.rail.as_ref() != Some(&look) {
-            self.rail = Some(look);
-            cx.notify();
-        }
-    }
-
-    pub fn set_arrange(&mut self, slot: ArrangeSlot) {
-        self.arrange = Some(slot);
-    }
-
     pub fn set_tab(&mut self, tab: CustomizeTab, cx: &mut Context<Self>) {
         if self.tab != tab {
             self.tab = tab;
-            cx.emit(CustomizeEvent::Tab(tab));
         }
         cx.notify();
     }
@@ -498,7 +441,6 @@ impl CustomizeView {
     /// The Export or Import card, above the tab's settings.
     fn render_sheet(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let sheet = self.sheet.as_ref()?;
-        let rail = self.rail.as_ref();
         let colors_note = if self.palettes.light {
             t!(
                 "customize-export-colors-light",
@@ -516,9 +458,7 @@ impl CustomizeView {
         }
         .to_string();
         let shape_note = Summary::shape_of(&self.palettes);
-        let sidebar_note: SharedString = rail
-            .map(|r| r.summary.clone())
-            .unwrap_or_else(|| t!("customize-export-sidebar"));
+        let sidebar_note = t!("customize-export-sidebar");
         let row = |id: &'static str,
                    on: bool,
                    enabled: bool,
@@ -812,32 +752,6 @@ impl CustomizeView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::text())
                     .child("Customize"),
-            )
-            .when_some(
-                self.rail
-                    .as_ref()
-                    .filter(|_| self.tab == CustomizeTab::Sidebar)
-                    .map(|l| (l.can_undo, l.can_redo)),
-                |d, (undo, redo)| {
-                    d.child(
-                        ui::icon_button("customize-undo", "undo", 14., "Undo")
-                            .when(!undo, |b| b.opacity(0.4))
-                            .when(undo, |b| {
-                                b.on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(CustomizeEvent::UndoSidebar(false))
-                                }))
-                            }),
-                    )
-                    .child(
-                        ui::icon_button("customize-redo", "arrow-turn-forward", 14., "Redo")
-                            .when(!redo, |b| b.opacity(0.4))
-                            .when(redo, |b| {
-                                b.on_click(cx.listener(|_, _, _, cx| {
-                                    cx.emit(CustomizeEvent::UndoSidebar(true))
-                                }))
-                            }),
-                    )
-                },
             )
             .child(
                 ui::icon_button("customize-close", "cancel01", 14., "Close")
@@ -1421,176 +1335,6 @@ impl CustomizeView {
         ]
     }
 
-    fn render_sidebar(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some(look) = self.rail.clone() else {
-            return Vec::new();
-        };
-        let arranged = self.arrange.clone().and_then(|slot| slot(window, cx));
-        let style = look.style;
-        fn choices<T: Copy + PartialEq + 'static>(
-            id: &'static str,
-            current: T,
-            opts: &[(T, &'static str)],
-            set: fn(&mut Style, T),
-            style: Style,
-            cx: &mut Context<CustomizeView>,
-        ) -> AnyElement {
-            let mut seg = ui::segmented().w_full();
-            for (i, (v, label)) in opts.iter().copied().enumerate() {
-                seg = seg.child(
-                    wide(ui::segment((id, i), None, choice(label), current == v)).on_click(
-                        cx.listener(move |_, _, _, cx| {
-                            let mut s = style;
-                            set(&mut s, v);
-                            cx.emit(CustomizeEvent::SidebarStyle(s));
-                        }),
-                    ),
-                );
-            }
-            seg.into_any_element()
-        }
-        let presets = div()
-            .flex()
-            .flex_wrap()
-            .gap(crate::ui::sp(4.))
-            .children(Preset::ALL.into_iter().enumerate().map(|(i, p)| {
-                ui::segment(("cz-preset", i), None, p.label(), look.preset == Some(p))
-                    .border_1()
-                    .border_color(theme::border_subtle())
-                    .tooltip(ui::tip_text(p.blurb()))
-                    .on_click(
-                        cx.listener(move |_, _, _, cx| cx.emit(CustomizeEvent::SidebarPreset(p))),
-                    )
-            }))
-            .into_any_element();
-        let width = {
-            let mut seg = ui::segmented().w_full();
-            for (i, w) in RAIL_WIDTHS.into_iter().enumerate() {
-                seg = seg.child(
-                    wide(ui::segment(
-                        ("cz-rail-width", i),
-                        None,
-                        format!("{w:.0}"),
-                        (look.width - w).abs() < 1.,
-                    ))
-                    .on_click(
-                        cx.listener(move |_, _, _, cx| cx.emit(CustomizeEvent::RailWidth(w))),
-                    ),
-                );
-            }
-            seg.into_any_element()
-        };
-        let switch = |id: &'static str, title: &'static str, on: bool, flip: fn(&mut Style)| {
-            div()
-                .id(id)
-                .map(|d| ui::as_switch(d, title, on))
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(crate::ui::sp(12.))
-                .cursor_pointer()
-                .child(name_label(title))
-                .child(ui::switch(on))
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    let mut s = style;
-                    flip(&mut s);
-                    cx.emit(CustomizeEvent::SidebarStyle(s));
-                }))
-                .into_any_element()
-        };
-
-        let switches = div()
-            .flex()
-            .flex_col()
-            .gap(crate::ui::sp(12.))
-            .child(switch("cz-badges", "Counters", style.badges, |s| {
-                s.badges = !s.badges
-            }))
-            .child(switch("cz-shortcuts", "Shortcuts", style.shortcuts, |s| {
-                s.shortcuts = !s.shortcuts
-            }))
-            .into_any_element();
-        let mut parts: Vec<AnyElement> = look
-            .note
-            .clone()
-            .map(|n| hint_label(n).into_any_element())
-            .into_iter()
-            .chain(arranged)
-            .collect();
-        parts.extend([
-            stacked(
-                t!("customize-start-from"),
-                look.preset
-                    .is_none()
-                    .then(|| t!("customize-arranged-by-you")),
-                presets,
-            ),
-            stacked(
-                t!("customize-style"),
-                None,
-                choices(
-                    "cz-variant",
-                    style.variant,
-                    &[
-                        (Variant::Card, "Card"),
-                        (Variant::Flush, "Flush"),
-                        (Variant::Floating, "Floating"),
-                    ],
-                    |s, v| s.variant = v,
-                    style,
-                    cx,
-                ),
-            ),
-            stacked(
-                t!("customize-rows"),
-                None,
-                choices(
-                    "cz-density",
-                    style.density,
-                    &[
-                        (Density::Compact, "Compact"),
-                        (Density::Normal, "Normal"),
-                        (Density::Roomy, "Roomy"),
-                    ],
-                    |s, v| s.density = v,
-                    style,
-                    cx,
-                ),
-            ),
-            stacked(t!("customize-width"), None, width),
-            stacked(
-                t!("customize-side"),
-                None,
-                choices(
-                    "cz-side",
-                    style.side,
-                    &[(Side::Left, "Left"), (Side::Right, "Right")],
-                    |s, v| s.side = v,
-                    style,
-                    cx,
-                ),
-            ),
-            stacked(
-                t!("customize-when-hidden"),
-                Some("Ctrl+B".into()),
-                choices(
-                    "cz-collapse",
-                    style.collapse,
-                    &[
-                        (Collapse::Hide, "Hides"),
-                        (Collapse::Icons, "Icons"),
-                        (Collapse::Never, "Never"),
-                    ],
-                    |s, v| s.collapse = v,
-                    style,
-                    cx,
-                ),
-            ),
-            switches,
-        ]);
-        parts
-    }
-
     /// The card at the foot of Colors and Shape: the colors in use, live, and
     /// the way into the Design system tab, which shows every component. Only a
     /// build with that tab has the card.
@@ -1667,7 +1411,6 @@ impl CustomizeView {
                     match tab {
                         CustomizeTab::Colors => t!("customize-reset-colors"),
                         CustomizeTab::Shape => t!("customize-reset-shape"),
-                        CustomizeTab::Sidebar => t!("customize-reset-sidebar"),
                     },
                     ButtonKind::Ghost,
                     true,
@@ -1675,7 +1418,6 @@ impl CustomizeView {
                 .on_click(cx.listener(move |this, _, _, cx| match tab {
                     CustomizeTab::Colors => this.reset_colors(cx),
                     CustomizeTab::Shape => this.reset_shape(cx),
-                    CustomizeTab::Sidebar => cx.emit(CustomizeEvent::ResetSidebar),
                 })),
             )
             .child(div().flex_1())
@@ -1705,7 +1447,7 @@ impl CustomizeView {
                     this.sheet = Some(Sheet::Export(Parts {
                         colors: true,
                         shape: true,
-                        sidebar: tab == CustomizeTab::Sidebar,
+                        sidebar: false,
                     }));
                     this.palette_note = None;
                     cx.notify();
@@ -1715,11 +1457,10 @@ impl CustomizeView {
 }
 
 impl Render for CustomizeView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let parts = match self.tab {
             CustomizeTab::Colors => self.render_colors(cx),
             CustomizeTab::Shape => self.render_shape(cx),
-            CustomizeTab::Sidebar => self.render_sidebar(window, cx),
         };
         let note = self.palette_note.clone().map(|(note, bad)| {
             div()
@@ -1768,16 +1509,12 @@ impl Render for CustomizeView {
                             })),
                     ),
             );
-        // The sidebar is beside the panel already; the card shows colors.
         // Export and Import need the room more than it does.
         #[cfg(feature = "gallery")]
-        let page = page.when(
-            self.tab != CustomizeTab::Sidebar && self.sheet.is_none(),
-            |d| {
-                d.child(self.render_preview(cx))
-                    .child(div().h(px(8.)).flex_none())
-            },
-        );
+        let page = page.when(self.sheet.is_none(), |d| {
+            d.child(self.render_preview(cx))
+                .child(div().h(px(8.)).flex_none())
+        });
         page.child(self.render_footer(cx))
     }
 }

@@ -31,7 +31,7 @@ src/canvas_view/elements.rs 3
 src/canvas_view/present.rs 5
 src/cloudflare_view.rs 18
 src/cloudflare_view/overview.rs 15
-src/customize_view.rs 28
+src/customize_view.rs 22
 src/dialogs.rs 13
 src/doop_view.rs 12
 src/doop_view/accounts.rs 7
@@ -82,7 +82,7 @@ src/servers_view.rs 38
 src/settings_view.rs 47
 src/shell.rs 2
 src/shell/active.rs 2
-src/shell/arrange.rs 8
+src/shell/arrange.rs 1
 src/shell/beta_card.rs 2
 src/shell/composer/coach.rs 11
 src/shell/composer/secret.rs 3
@@ -93,7 +93,7 @@ src/shell/drag.rs 2
 src/shell/git_actions.rs 19
 src/shell/home.rs 6
 src/shell/inbox.rs 4
-src/shell/menus.rs 45
+src/shell/menus.rs 43
 src/shell/new_dialog.rs 3
 src/shell/next_step.rs 1
 src/shell/notes.rs 1
@@ -107,13 +107,12 @@ src/shell/panes.rs 10
 src/shell/pinned.rs 6
 src/shell/project_icon.rs 9
 src/shell/rail.rs 16
-src/shell/rail_blocks.rs 21
+src/shell/rail_blocks.rs 18
 src/shell/rail_pick.rs 7
 src/shell/running.rs 4
 src/shell/session_actions.rs 17
 src/shell/session_tree.rs 14
 src/shell/session_tree/folded.rs 4
-src/shell/sidebar_builder.rs 5
 src/shell/subagents.rs 5
 src/shell/survey_card.rs 2
 src/shell/titlebar.rs 8

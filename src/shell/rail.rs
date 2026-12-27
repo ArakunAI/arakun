@@ -6,8 +6,7 @@ use crate::servers_view::Reach;
 use crate::t;
 use crate::ui::Type;
 
-/// Height of an environment row under its project, and the space between rows.
-const ENV_ROW_H: f32 = 28.;
+/// The space between environment rows.
 const ENV_GAP: f32 = 2.;
 
 /// The rail's own state: whether it is open, its width, the rows picked in
@@ -382,13 +381,13 @@ pub(super) fn heading_icon_button(
 
 /// An environment whose worktree is still being made: there at once, with a
 /// spinner, so a click on + answers right away.
-fn pending_env_row(id: usize, name: String) -> gpui::Stateful<gpui::Div> {
+fn pending_env_row(id: usize, name: String, row_h: f32) -> gpui::Stateful<gpui::Div> {
     div()
         .id(("env-pending", id))
         .flex()
         .items_center()
         .gap(crate::ui::sp(8.))
-        .h(px(ENV_ROW_H))
+        .h(px(row_h))
         .px(crate::ui::sp(8.))
         .rounded(crate::ui::rad(8.))
         .ty(Type::Body)
@@ -818,7 +817,12 @@ impl Shell {
             });
 
         let narrow = self.rail_narrow();
-        let card = self.side_card();
+        let card = self
+            .side_card()
+            .when(self.sidebar.style.tint.is_some(), |d| {
+                d.rounded(crate::ui::rad(ui::RADIUS_LG))
+                    .bg(self.rail_ground())
+            });
         let width = self.rail_card_width();
         card.id("rail-card")
             .map(ui::stop_window_move)
@@ -830,9 +834,9 @@ impl Shell {
             .when(narrow, |d| {
                 d.child(self.render_rail_narrow_header(window, cx))
             })
-            .when(!narrow, |d| d.child(header))
+            .when(!narrow && !self.arranging(), |d| d.child(header))
             .when(!narrow && self.arranging(), |d| {
-                d.child(self.render_arranging_bar(cx))
+                d.child(self.render_arranging_bar(window, cx))
             })
             .child(
                 // Below the header everything scrolls together once the
@@ -851,6 +855,15 @@ impl Shell {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                            this.open_page_menu(ev.position, cx)
+                        }),
+                    )
+                    .relative()
+                    .child(self.builder.inspector.body_mark())
+                    .when(self.arranging(), |d| d.child(super::arrange::empty_marks()))
                     .when(!narrow, |d| d.children(self.render_switcher_offer(cx)))
                     .when(!narrow, |d| d.children(self.render_beta_card(cx)))
                     .children(self.render_pinned_block(cx))
@@ -861,6 +874,7 @@ impl Shell {
             .when(!narrow && !self.arranging(), |d| {
                 d.children(self.render_removed_note(cx))
             })
+            .when(self.arranging(), |d| self.arrange_rail(d, cx))
     }
 
     /// Offers the Switcher to someone whose layout predates it, once: "Try it"
@@ -1077,7 +1091,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
-                    .h(px(32.))
+                    .h(px(self.sidebar.style.row_h()))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
@@ -1192,11 +1206,12 @@ impl Shell {
                     (format!("pending-{}", p.name).into(), row)
                 }));
                 let list = format!("envs-{}", project.path.display());
+                let row_h = self.sidebar.style.small_row_h();
                 for row in self.rail.motion.rows(list, rows) {
                     // One that was deleted has nothing left to draw.
                     let parts = match &row.row {
                         RailRow::PendingEnv(id, name) => {
-                            Some(pending_env_row(*id, name.clone()).into_any_element())
+                            Some(pending_env_row(*id, name.clone(), row_h).into_any_element())
                         }
                         RailRow::Env(path) => {
                             let ei = project.environments.iter().position(|e| e.path == *path);
@@ -1238,7 +1253,7 @@ impl Shell {
                             .flex()
                             .items_center()
                             .gap(crate::ui::sp(8.))
-                            .h(px(ENV_ROW_H))
+                            .h(px(self.sidebar.style.small_row_h()))
                             .pl(crate::ui::sp(8.))
                             .pr(crate::ui::sp(8.))
                             .rounded(crate::ui::rad(8.))
@@ -1487,7 +1502,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
-                    .h(px(ENV_ROW_H))
+                    .h(px(self.sidebar.style.small_row_h()))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
@@ -1629,7 +1644,7 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(8.))
-                    .h(px(ENV_ROW_H))
+                    .h(px(self.sidebar.style.small_row_h()))
                     .px(crate::ui::sp(8.))
                     .rounded(crate::ui::rad(8.))
                     .cursor_pointer()
@@ -1836,7 +1851,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(crate::ui::sp(8.))
-            .h(px(ENV_ROW_H))
+            .h(px(self.sidebar.style.small_row_h()))
             .px(crate::ui::sp(8.))
             .rounded(crate::ui::rad(8.))
             .cursor_pointer()

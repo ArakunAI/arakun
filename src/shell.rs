@@ -60,6 +60,7 @@ mod home_work;
 mod housekeep;
 mod hover;
 mod inbox;
+mod inspector;
 mod island;
 mod limits;
 mod linear;
@@ -97,6 +98,7 @@ mod pr_watch;
 mod preparing;
 mod profile_editor;
 mod profile_groups;
+mod profile_look;
 mod project_icon;
 mod project_order;
 mod quick_view;
@@ -322,8 +324,6 @@ enum MenuTarget {
     /// The composer's chip: the model, reasoning and fast mode of an agent,
     /// what the session is for, and what the agent may do without asking.
     Setup,
-    /// Which providers the rail's usage card shows.
-    RailUsage,
     /// Sessions across all projects that want attention, and past notices.
     Inbox,
     /// A session of the visible environment, by index, from its row or tab.
@@ -338,9 +338,7 @@ enum MenuTarget {
     /// Which project a CoderSpace task should be worked on in (`Shell::task_start`).
     #[cfg(feature = "coderlabs")]
     TaskProject,
-    /// An item of the rail by its segment and place, or the segment itself.
-    RailBlock(usize, Option<usize>),
-    /// A segment of the rail, from its title.
+    /// The rail itself, from a segment's title or its empty part.
     RailSection,
     /// Every project, to switch to, from the rail's open project.
     ProjectSwitch,
@@ -409,8 +407,6 @@ enum MenuKey {
     /// Switches the composer to the agent, with the settings it remembers.
     Agent(AgentKind),
     /// Shows or hides a provider in the rail's usage card.
-    Rail(AgentKind),
-    OpenUsage,
     /// Puts the tree's sessions in this order.
     TreeSort(crate::tab_layout::Sort),
     /// Whether each project heads its own sessions in the tree.
@@ -1388,6 +1384,7 @@ impl Shell {
                 cx.on_release(|this, cx| this.save_transcripts(cx)),
             ],
         };
+        this.settle_look();
         for pi in 0..this.projects.len() {
             this.refresh_project(pi, cx);
         }
@@ -1707,7 +1704,7 @@ impl Shell {
             dock_height: self.dock_height,
             rail_open: self.rail.open,
             panel_open: self.panel.open,
-            rail_w: self.rail.width,
+            rail_w: self.shared_width(),
             panel_w: self.panel.width,
             arcade: self.arcade,
             changes_tree: self.panel.changes_tree,
@@ -2924,7 +2921,7 @@ impl Shell {
             // so Undo in Customize must not get a step for it.
             self.sidebar.place_after_search(View::Teams);
             self.sidebar.known.push(View::Teams);
-            self.sidebar.save();
+            self.save_sidebar();
         }
         // The User row shows the account's GitHub picture.
         let login = self.teams.read(cx).me().map(|m| m.login.clone());
@@ -3459,7 +3456,7 @@ impl Shell {
                 cx,
             )
         });
-        let rail_w = self.rail.width;
+        let rail_w = self.shared_width();
         let linear = cx.new(|cx| crate::linear_view::LinearView::for_settings(window, cx));
         let linear_events = cx.subscribe_in(&linear, window, |this, _, ev, window, cx| {
             this.on_linear_event(ev, window, cx)
@@ -3490,8 +3487,8 @@ impl Shell {
                     this.apply_tab_layout(*layout, *preset, cx)
                 }
                 SettingsEvent::SidebarWidth(w) => {
-                    this.rail.width = w.clamp(RAIL_W_RANGE.start, RAIL_W_RANGE.end);
-                    this.save(cx);
+                    let w = w.clamp(RAIL_W_RANGE.start, RAIL_W_RANGE.end);
+                    this.set_shared_width(w, cx);
                     cx.notify();
                 }
                 SettingsEvent::SidebarView(view, on) => {
@@ -3678,7 +3675,6 @@ impl Shell {
         self.menu = None;
         if let Some((view, _)) = &self.panel.customize {
             view.update(cx, |v, cx| v.set_tab(tab, cx));
-            self.panel.customize_tab = tab;
         } else {
             let view = cx.new(|cx| CustomizeView::new(tab, window, cx));
             let sub =
@@ -3687,10 +3683,6 @@ impl Shell {
                     window,
                     |this, _, ev: &CustomizeEvent, window, cx| match ev {
                         CustomizeEvent::Close => this.close_customize(cx),
-                        CustomizeEvent::Tab(tab) => {
-                            this.panel.customize_tab = *tab;
-                            cx.notify();
-                        }
                         #[cfg(feature = "gallery")]
                         CustomizeEvent::OpenGallery => this.open_gallery_tab(window, cx),
                         CustomizeEvent::Grays(g) => {
@@ -3722,25 +3714,6 @@ impl Shell {
                             this.save(cx);
                             crate::ui::contrast::apply(cx);
                         }
-                        CustomizeEvent::SidebarStyle(style) => {
-                            let style = *style;
-                            this.change_sidebar(cx, |s| s.style = style);
-                        }
-                        CustomizeEvent::SidebarPreset(p) => {
-                            this.apply_sidebar_preset(*p, cx);
-                        }
-                        CustomizeEvent::RailWidth(w) => {
-                            this.rail.width = *w;
-                            this.save(cx);
-                            cx.notify();
-                        }
-                        CustomizeEvent::ResetSidebar => {
-                            this.change_sidebar(cx, |s| *s = crate::sidebar::Sidebar::default());
-                            this.clear_builder_selection();
-                            this.rail.width = crate::state::RAIL_W;
-                            this.save(cx);
-                        }
-                        CustomizeEvent::UndoSidebar(redo) => this.undo_sidebar(*redo, cx),
                         CustomizeEvent::CopyLook { look, sidebar } => {
                             let mut look = look.clone();
                             if *sidebar {
@@ -3751,40 +3724,9 @@ impl Shell {
                                 gpui::ClipboardItem::new_string(look.encode()),
                             );
                         }
-                        CustomizeEvent::ImportLayout(layout) => {
-                            match crate::sidebar::Sidebar::parse(layout.to_string().as_bytes()) {
-                                Some(s) => {
-                                    // Pins are the person's own, in `pins.json`: one
-                                    // in a layout from an older Arakun is left out,
-                                    // as a command there would run on a click.
-                                    let dropped =
-                                        crate::sidebar::old_pins(layout.to_string().as_bytes())
-                                            .len();
-                                    this.change_sidebar(cx, |cur| *cur = s);
-                                    this.clear_builder_selection();
-                                    this.builder.flash = Some(if dropped == 0 {
-                                        t!("shell-sidebar-imported")
-                                    } else {
-                                        t!("shell-sidebar-imported-without-pins", count = dropped)
-                                    });
-                                }
-                                None => {
-                                    this.builder.flash = Some(t!("shell-sidebar-import-unreadable"))
-                                }
-                            }
-                            cx.notify();
-                        }
+                        CustomizeEvent::ImportLayout(layout) => this.import_sidebar(layout, cx),
                     },
                 );
-            let shell = cx.entity().downgrade();
-            view.update(cx, |v, _| {
-                v.set_arrange(std::rc::Rc::new(move |window, cx| {
-                    shell
-                        .upgrade()
-                        .map(|s| s.update(cx, |s, cx| s.render_arrange_panel(window, cx)))
-                }))
-            });
-            self.panel.customize_tab = tab;
             self.panel.customize = Some((view, sub));
         }
         cx.notify();
@@ -3796,16 +3738,6 @@ impl Shell {
         // Nothing takes its place: it slides out as it is.
         if !self.panel_wanted() {
             self.panel.leaving_customize = closed.map(|(view, _)| view);
-        }
-        // The views the Add chips marked new have been seen, except Teams
-        // while the server keeps the account out: it stays new until it shows.
-        let hidden: &[crate::sidebar::View] = if self.teams.read(cx).enabled() {
-            &[]
-        } else {
-            &[crate::sidebar::View::Teams]
-        };
-        if self.sidebar.mark_known(hidden) {
-            self.sidebar.save();
         }
         cx.notify();
     }
@@ -5009,6 +4941,11 @@ fn types_tab(contexts: &[gpui::KeyContext]) -> bool {
     })
 }
 
+/// Whether focus is in something that types.
+fn typing(contexts: &[gpui::KeyContext]) -> bool {
+    types_tab(contexts) || contexts.iter().any(|c| c.contains("TextInput"))
+}
+
 /// A context menu held at its anchor, over everything but dialogs.
 fn anchored_menu(at: gpui::Point<Pixels>, above: bool, menu: AnyElement) -> impl IntoElement {
     gpui::deferred(
@@ -5356,6 +5293,7 @@ impl Render for Shell {
             .menu
             .as_ref()
             .map(|m| self.render_menu_layer(m, viewport_h, None, window, cx));
+        let sidebar_pop = self.render_pop(window, cx);
         let leaving_menu = self
             .leaving
             .menu
@@ -5440,8 +5378,10 @@ impl Render for Shell {
                     .on_mouse_up(
                         MouseButton::Left,
                         cx.listener(|this, _, _, cx| {
-                            this.side_drag = None;
-                            this.save(cx);
+                            match this.side_drag.take() {
+                                Some(SideDrag::Rail) => this.save_width(cx),
+                                _ => this.save(cx),
+                            }
                             cx.notify();
                         }),
                     )
@@ -5666,6 +5606,22 @@ impl Render for Shell {
                     cx.stop_propagation();
                     return;
                 }
+                // The Add list takes the arrows while its search types.
+                if this.modal.is_none() && !k.modifiers.modified() && this.pop_key(&k.key, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
+                // Arranging, undo is the sidebar's unless something else types.
+                if this.arranging()
+                    && this.modal.is_none()
+                    && k.modifiers.secondary(cx)
+                    && k.key == "z"
+                    && !typing(&window.context_stack())
+                {
+                    this.undo_sidebar(k.modifiers.shift, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 if ev.keystroke.key == "escape" {
                     if this.cancel_session_drag(window, cx) {
                         cx.stop_propagation();
@@ -5674,9 +5630,16 @@ impl Render for Shell {
                         // A dialog over the flyout (the quick view) closes first.
                         || (this.modal.is_none() && this.rail.flyout.close())
                         || this.drop_pick()
+                        || this.close_pop(cx)
                     {
                         cx.stop_propagation();
                         cx.notify();
+                    } else if this.arranging()
+                        && this.modal.is_none()
+                        && !typing(&window.context_stack())
+                    {
+                        this.stop_arranging(cx);
+                        cx.stop_propagation();
                     }
                 }
             }))
@@ -5743,6 +5706,7 @@ impl Render for Shell {
                 )
                 .child(anchored_menu(at, above, menu))
             })
+            .children(sidebar_pop)
             .when_some(leaving_menu, |d, (at, above, menu)| {
                 d.child(anchored_menu(at, above, menu))
             })

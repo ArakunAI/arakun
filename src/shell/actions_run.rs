@@ -357,7 +357,7 @@ impl Shell {
             Act::ToggleSetting(s) => self.flip_setting(s, window, cx),
             Act::ToggleRedacted => self.toggle_redacted(cx),
             Act::Customize => self.open_customize(CustomizeTab::Colors, window, cx),
-            Act::CustomizeSidebar => self.open_customize(CustomizeTab::Sidebar, window, cx),
+            Act::CustomizeSidebar => self.start_arranging(window, cx),
             Act::ShowIsland => self.reveal_island(),
             Act::ZoomIn => self.zoom_to(crate::ui_zoom::next(crate::ui_zoom::pct(), 1), window, cx),
             Act::ZoomOut => {

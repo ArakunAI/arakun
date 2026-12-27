@@ -175,8 +175,8 @@ copy of it, rename it back, and start a version that can read it.
 - **Active.** The top of the sidebar lists the sessions of every project that need
   you (waiting for an answer, or failed), then the ones running. A click opens the
   session in its project. It stays the same whichever project is open. The open
-  project's list below holds the rest, so nothing shows twice. Move or remove it from
-  Customize › Sidebar.
+  project's list below holds the rest, so nothing shows twice. Move or remove it with
+  **Arrange sidebar**.
 - **One session, one worktree.** **New session** at the top of the sidebar's list, or
   `Ctrl+T`, opens a composer at once and gives the session its own worktree on a random
   branch when you send the first prompt, which names the branch. An open worktree is used only while it has no session yet; `Alt`+click
@@ -203,7 +203,7 @@ copy of it, rename it back, and start a version that can read it.
   Chats, a space Arakun keeps in its own data folder, so a quick question needs no
   project. Chats is made the first time; its sessions start as Talk. Two tabs at the
   top of the sidebar, **Work** and **Chats**, switch its list between the projects and
-  the chats; New chat opens the Chats tab. Take the tabs out in Customize › Sidebar
+  the chats; New chat opens the Chats tab. Take the tabs out with Arrange sidebar
   and Chats is listed with the projects instead. Removed from the sidebar, it comes
   back with the next New chat, with its files still there.
 - **Focus.** The chip beside the agent in the composer says what a new session is for:
@@ -391,8 +391,8 @@ copy of it, rename it back, and start a version that can read it.
   agent, or something outside Arakun whose folder is in an environment), its memory
   and how long it has run. Under the pointer a row can open the port in the browser,
   show its terminal or stop it. Stopping ends that process and what it started,
-  never the terminal's shell or the agent. The **Running** piece (Customize ›
-  Sidebar) opens the same list from the sidebar, with the count on its icon.
+  never the terminal's shell or the agent. The **Running** piece (Arrange
+  sidebar › +) opens the same list from the sidebar, with the count on its icon.
 - **Built-in browser.** Browser tabs based on CEF (Chromium Embedded Framework). Agents can drive pages on localhost with `arakun page`, and links you click open in a
   tab. See [Browser tabs](browser.md).
 
@@ -1512,7 +1512,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   Builtin plugins come with Claude Code and have neither. In Settings › Tabs you turn on the tabs the sidebar shows besides Inbox, Runs, Branches and Marketplace: GitHub, Notes,
   Memory, Usage, Cloudflare, PostHog, Linear, Doop, Artifacts, Phone, Computers and
   Automations. The
-  palette and Customize › Sidebar list only the tabs that are on. Every tab that is on
+  palette and Arrange sidebar list only the tabs that are on. Every tab that is on
   and has no row of its own in the sidebar is in **More views**, a row that opens them
   in a menu by name, with their counts. A new install starts
   with none on, except what you set up in the first-run setup: GitHub once the GitHub
@@ -1540,11 +1540,10 @@ Arakun starts, any draft that has not changed for 90 days goes.
   folded next time. Folded, it says how many pieces it holds, with a dot when one of
   them wants you (red for a failure or something waiting), so the projects get the
   room. Right-click a title for Ungroup, which removes the segment and keeps its
-  pieces in the one above. In Customize › Sidebar, a segment can be set to start
-  folded or not to say what is inside; a new one is born titled and collapsible.
+  pieces in the one above.
 - **Profiles.** Group your projects by client, team or topic. Pick the Profiles layout in
-  Customize › Sidebar, or turn on Group in profiles for the Projects piece of your own
-  layout. **All projects** lists each profile with what needs you, its number of
+  Arrange sidebar › Look, or right-click the projects, choose Options for this list and
+  turn on Group in profiles. **All projects** lists each profile with what needs you, its number of
   sessions and its projects' icons. Click a profile to open it in place, and a project
   in it to see its sessions; one profile is open at a time. The row of icons at the
   bottom shows a single profile, with its own Needs you above its projects, and a dot
@@ -1877,7 +1876,46 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   None, Default, Wide). The defaults (100%, 100%, 8 px) look as before and are kept in
   `palettes.json` too. Text size and Glass are here as well. Reset shape goes back to
   the defaults.
-- **Sidebar.** Start from a preset (Needs you first, Switcher, View strip, Profiles); it lays
+- **Sidebar.** It is changed where it is, without a settings page. Right-click a piece
+  (Settings, a view, plan usage, your account, the row of profiles) to open its options
+  beside it: a drawing of the piece in parts, with a chip for each part. Point at a part or a chip to
+  see which goes with which, and click either to show or hide it. A view can hide its
+  count, More views its dot, and Search and Settings their shortcut; plan usage is a
+  card or a line, with the 5-hour and weekly limits you pick; the account shows its
+  picture, its name and how you signed in, or not. In a row of icons puts a group of small
+  pieces on one row, or gives each a row. The button in the corner takes the piece out.
+  For the projects, right-click the empty part of the sidebar and choose Options for this
+  list.
+
+  **Arrange sidebar** (that same menu, the palette, or View › Arrange Sidebar on macOS)
+  outlines every piece. Click one for its options, drag it to another place, or take it
+  out with its ×. Between two pieces, a line shows where it lands; in the empty part, an
+  outline does, and the piece stays at that height, in steps of one mark. In a short
+  window the empty room gives way first. `Esc` leaves the piece where it was. The arrows
+  in a piece's options move it a step up or down without dragging. The bar on top has undo and redo (`Ctrl+Z`, `Ctrl+Shift+Z`), **+** for what the
+  sidebar does not hold yet, **Look** for the sidebar as a whole, and Done (or `Esc`).
+  + is a list with a search: `Enter` or a click adds the row to the group of the
+  selected piece, or to the one that holds the most views, and a row can be dragged to its place.
+  A link, a command and the tab on screen can be added too: they are pins, which show in
+  the Pinned list at the top with what you pinned in the palette (`Alt+P`), and are kept
+  in `pins.json`. Right-click a pin to move it or unpin it. A command pin runs in a new
+  terminal of the open environment.
+
+  With profiles, each one can look its own way. The tabs at the top of Look say whose
+  sidebar is changed: All is the one the profiles share, and a change made on a profile's
+  tab is that profile's alone. A dot marks the profiles with their own. Only what differs is
+  kept, so a later change to the shared sidebar reaches them in everything else, and
+  "Use the shared one" drops it. A profile with its own sidebar is what Arrange sidebar
+  and a right-click change while it shows. The side and what `Ctrl+B` leaves are the same for all.
+
+  Look has the side, the width (also typed), the height of the rows, a layout to start
+  from, the style (Flush, Card, Floating), what `Ctrl+B` leaves and a color for the
+  sidebar's ground. Reset goes back to the default layout and width. Export copies the
+  layout as text, and Import reads one from the clipboard. When a right-click
+  hides a piece outside Arrange sidebar, a note at the foot says so for ten seconds, with
+  an Undo button; it stays while the pointer is on it.
+
+  The layouts to start from are Needs you first, Switcher, View strip and Profiles; one lays
   out the pieces and keeps the style you chose. A sidebar saved as one of the presets
   Arakun had before (Focused, Developer, Notion, Icons, Everything) moves to Needs you
   first, with its style kept, so one saved as Icons stays narrowed to icons. Needs you first, the default, puts Search and the Inbox on top, then Needs you
@@ -1886,17 +1924,14 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   three views (Runs, Branches and GitHub), then More views for the rest, and puts plan
   usage on one line (5h, a bar, the percentage) above Settings. The Switcher is the same
   with only the open project and its environments. Which
-  views get a row is yours: add a view from the chips, or remove its row and it moves
-  to More views. Select Usage to switch between the card and the line. Clicking the
-  card or the line opens the Usage tab; right-click it (or the card's ⋯) to pick which
-  plans it shows. With every plan hidden the line still reads Usage. A sidebar saved
+  views get a row is yours: add a view with +, or remove its row and it moves
+  to More views. Clicking the usage card or line opens the Usage tab; its options (a
+  right-click, or the card's ⋯) also pick which plans it shows. With every plan hidden the line still reads Usage. A sidebar saved
   on the Switcher, the default before, moves to Needs you first once, with its style
   kept; a layout you arranged yourself stays as it is, and the preset is a click away.
   A sidebar saved on the old Switcher with its row of view icons moves too. Every preset holds
   the User row, where you sign in; a layout saved without it gets it once,
-  next to Help. Style (Card, Flush,
-  Floating), Rows, Width, Side, what Ctrl+B does, Counters and Shortcuts change the whole
-  sidebar. When Ctrl+B folds it to icons, the sidebar shows one tile per project, with
+  next to Help. When Ctrl+B folds it to icons, the sidebar shows one tile per project, with
   a dot for its worst state (amber needs you, red failed, blue working) and a marker on
   the open one. Point at a tile to see that project's sessions and New session beside
   it; a click on a session opens it, and Esc or moving the pointer away closes the list.
@@ -1912,24 +1947,8 @@ are made on POEditor (see `docs/adr/0004-arb-and-poeditor.md`).
   Beside it a panel holds only the sessions, the full height, with New session at its
   foot. Point at a tile to see its name and a live line under it (Usage: 5h 46% · 7d
   21%; Sessions and Inbox: how many need you, failed or work). Ctrl+B, or the Sessions
-  tile, hides the panel and keeps the strip. While this tab is open the sidebar is
-  being arranged: it shows in full, every segment opens as a list with its outline,
-  and a click on a piece selects it instead of opening it. The segments come from the
-  preset. The tab shows the selected piece's options (the projects' environments and
-  changes, the usage card or line) and chips to add what the sidebar does not hold
-  yet, into the segment of the selected piece with a click (with nothing selected,
-  into the segment that holds the most views), and selects what it added.
-  Link…, Command… and This tab (the page or file on screen) pin it instead: pins show in
-  the Pinned list at the top of the sidebar, with what you pinned in the palette (`Alt+P`),
-  and are kept in `pins.json`. Right-click a pin there to move it or unpin it. A command
-  pin runs in a new terminal of the open environment. The pieces among them can also be
-  dragged onto the sidebar where they should go. Pieces drag into another order on the
-  sidebar itself, and the button on a piece takes it out. The panel's header has undo
-  and redo for these changes. Done closes the panel, and "Customize sidebar…" in the
-  palette or the sidebar's right-click menu opens this tab. After that menu hides a
-  piece, a note at the foot of the sidebar says so for ten seconds, with an Undo
-  button; it stays while the pointer is on it. Reset sidebar goes back to the default
-  layout and width.
+  tile, hides the panel and keeps the strip. While you
+  arrange the sidebar, the strip shows as a list like the rest.
 - **Share a look.** Export… at the foot of the panel, on any tab, copies the colors,
   the shape or the sidebar, the ones you tick, as one line (`arakun:look/v1:…`).
   Import reads a look line and asks again which parts to use; the sidebar is off until

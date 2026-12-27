@@ -6,7 +6,7 @@ use crate::ui::Type;
 use gpui::Point;
 
 use super::*;
-use crate::sidebar::{Collapse, Item, Mode, Piece, Section, View};
+use crate::sidebar::{Collapse, Item, Mode, Opt, Piece, Section, View};
 use crate::t;
 
 /// A count on a rail row. Most counts are plain gray numbers; a failure or
@@ -142,6 +142,10 @@ fn piece_shortcut(piece: &Piece) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// How much of its color the rail's ground takes: enough to tell a profile
+/// by, and little enough that every text on it still reads.
+const TINT: f32 = 0.1;
 
 /// A short title for a pinned link: its host, without `www.`.
 pub(super) fn url_title(url: &str) -> String {
@@ -405,6 +409,22 @@ impl Shell {
     pub(super) fn render_rail_sections(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out: Vec<AnyElement> = Vec::new();
         let mut run: Vec<AnyElement> = Vec::new();
+        // Each piece drawn from here on notes its place again.
+        self.builder.inspector.forget_spots();
+        out.push(self.builder.inspector.top_mark());
+        // Room the user left gives way before a list has to scroll, so the
+        // list is as tall as what it holds rather than all that is free.
+        let roomy = self
+            .sidebar
+            .sections
+            .iter()
+            .any(|s| s.above > 0 || s.below > 0);
+        let air = |h: u16| {
+            let mut d = div().h(px(f32::from(h))).min_h_0();
+            d.style().flex_shrink = Some(1000.);
+            (h > 0).then(|| d.into_any_element())
+        };
+        let mut last = 0;
         let flush =
             |run: &mut Vec<AnyElement>, out: &mut Vec<AnyElement>, shell: &mut Context<Self>| {
                 if run.is_empty() {
@@ -416,11 +436,13 @@ impl Shell {
                         .flex()
                         .flex_col()
                         .flex_1()
+                        .when(roomy, |d| d.flex_auto())
                         .min_h(px(RAIL_SCROLL_MIN_H))
                         .overflow_y_scroll()
                         .on_mouse_down(
                             MouseButton::Right,
                             shell.listener(|this, ev: &gpui::MouseDownEvent, _, cx| {
+                                cx.stop_propagation();
                                 this.open_page_menu(ev.position, cx)
                             }),
                         )
@@ -438,20 +460,28 @@ impl Shell {
                 continue;
             }
             let el = self.render_section(si, section, cx);
+            let el = self.builder.inspector.segment(si, el);
             if section.scrolls() {
+                if run.is_empty() {
+                    out.extend(air(section.above));
+                } else if section.above > 0 {
+                    let h = px(f32::from(section.above));
+                    run.push(div().flex_none().h(h).into_any_element());
+                }
                 run.push(el);
             } else {
                 flush(&mut run, &mut out, cx);
-                out.push(div().flex_none().child(el).into_any_element());
+                last = out.len();
+                out.extend(air(section.above));
+                out.push(el);
+                out.extend(air(section.below));
             }
         }
         flush(&mut run, &mut out, cx);
-        // Nothing scrolls: the fixed segments still split top from bottom at
-        // the first one past the middle, so the last sits at the bottom.
-        if !self.sidebar.sections.iter().any(Section::scrolls) && out.len() > 1 {
-            let last = out.pop().expect("len > 1");
-            out.push(div().flex_1().into_any_element());
-            out.push(last);
+        // Nothing scrolls: the last of the fixed segments, when there are
+        // more, sits at the bottom. The mark of the top is before them all.
+        if !self.sidebar.sections.iter().any(Section::scrolls) && last > 1 {
+            out.insert(last, div().flex_1().into_any_element());
         }
         out
     }
@@ -497,8 +527,8 @@ impl Shell {
         let narrow = self.rail_narrow();
         let arranging = self.arranging();
         let folded = section.collapsible && section.collapsed && !narrow && !arranging;
-        // Arranging, or narrowed to icons, a row lists its pieces as the others do.
-        let tiles = section.mode == Mode::Row && !narrow && !arranging;
+        // Narrowed to icons, a row lists its pieces as the others do.
+        let tiles = section.mode == Mode::Row && !narrow;
         let fold = self.rail.motion.fold(format!("section-{si}"), !folded);
         // Arranging, a folded segment is open and still says it folds.
         let turn = if arranging && section.collapsed {
@@ -509,21 +539,43 @@ impl Shell {
         let mut body = div()
             .flex()
             .when(!tiles, |d| d.flex_col())
-            .when(tiles, |d| d.items_center())
+            // In a narrow sidebar the last ones go to a second row.
+            .when(tiles, |d| d.items_center().flex_wrap())
             .gap(crate::ui::sp(1.))
             .px(crate::ui::sp(8.));
         if fold.drawn() && tiles {
             // Plan usage and the account at the end, as at a strip's foot.
-            let foot = section
-                .items
-                .iter()
-                .position(|i| matches!(i.piece, Piece::Usage { .. } | Piece::User));
+            // Together, so in a narrow sidebar both go to the second row.
+            let foot = section.foot().unwrap_or(section.items.len());
+            let mut end = Vec::new();
             for (ii, item) in section.items.iter().enumerate() {
-                if Some(ii) == foot {
-                    body = body.child(div().flex_1());
+                let el = self.render_item((si, ii), item, true, cx).or_else(|| {
+                    (arranging && self.rail_shows(&item.piece, cx))
+                        .then(|| self.arrange_placeholder(item, true))
+                });
+                let Some(el) = el.map(|el| self.spot((si, ii), el)) else {
+                    continue;
+                };
+                let el = if arranging {
+                    self.arrange_target((si, ii), el, true, cx)
+                } else {
+                    el
+                };
+                if ii < foot {
+                    body = body.child(el);
+                } else {
+                    end.push(el);
                 }
-                body = body.children(self.render_item((si, ii), item, true, cx));
             }
+            body = body.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .ml_auto()
+                    .gap(crate::ui::sp(2.))
+                    .children(end),
+            );
         } else if fold.drawn() {
             // Narrowed, every piece is one icon, so Inbox keeps its own.
             let pair = if narrow || arranging {
@@ -550,8 +602,9 @@ impl Shell {
                 // still gets a row, so it can be selected and moved.
                 let el = el.or_else(|| {
                     (arranging && self.rail_shows(&item.piece, cx))
-                        .then(|| self.arrange_placeholder(item))
+                        .then(|| self.arrange_placeholder(item, false))
                 });
+                let el = el.map(|el| self.spot((si, ii), el));
                 if let Some(el) = el {
                     body = body.child(if arranging {
                         self.arrange_target((si, ii), el, narrow, cx)
@@ -683,30 +736,15 @@ impl Shell {
                     }),
                 )
         });
-        let end = (arranging && !folded).then(|| self.arrange_end(si, section.items.len(), cx));
         div()
             .flex()
             .flex_col()
             .py(crate::ui::sp(4.))
-            // Arranging, each segment shows where it starts and ends.
-            .when(arranging, |d| {
-                d.mx(crate::ui::sp(4.))
-                    .my(crate::ui::sp(2.))
-                    .rounded(crate::ui::rad(10.))
-                    // Clear, so the drawn outline keeps the same room.
-                    .border_1()
-                    .border_color(gpui::transparent_black())
-                    .relative()
-            })
+            // Arranging, the pieces have their own outlines, and a gap where
+            // the line of a drag goes.
+            .when(arranging, |d| d.py(crate::ui::sp(2.)))
             .children(title)
             .children(fold.rows(0., vec![body.into_any_element()]))
-            .children(end)
-            .when(arranging, |d| {
-                d.child(super::arrange::dashed_outline(
-                    theme::text_faint(),
-                    crate::ui::rad(10.),
-                ))
-            })
             .into_any_element()
     }
 
@@ -748,8 +786,11 @@ impl Shell {
         // In a row, a piece is drawn as it is when the rail is narrowed: its icon alone.
         let narrow = self.rail_narrow() || in_row;
         let style = self.sidebar.style;
+        let shortcuts = style.shortcuts && item.shows(Opt::Shortcut);
         let badge = match &item.piece {
-            Piece::View { view } if style.badges => self.view_badge(*view, cx),
+            Piece::View { view } if style.badges && item.shows(Opt::Count) => {
+                self.view_badge(*view, cx)
+            }
             _ => None,
         };
         // The view of the focused tab, which its row shows as selected.
@@ -780,7 +821,7 @@ impl Shell {
                 let more = self.more_views(cx);
                 let badges: Vec<Badge> = more
                     .iter()
-                    .filter(|_| style.badges)
+                    .filter(|_| style.badges && item.shows(Opt::Dot))
                     .filter_map(|v| self.view_badge(*v, cx))
                     .filter(|b| b.count > 0)
                     .collect();
@@ -810,11 +851,11 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .h(px(style.density.row_h()))
+                .h(px(style.row_h()))
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
-                .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
+                .when(in_row, |d| d.w(px(style.row_h())).flex_none())
                 .ty(Type::Body)
                 .text_color(theme::text_subtle())
                 .cursor_pointer()
@@ -829,7 +870,7 @@ impl Shell {
                         return ui::pointed(d, move |_| usage_card::tip(&usage));
                     }
                     if in_row {
-                        let keys = piece_shortcut(&item.piece).filter(|_| style.shortcuts);
+                        let keys = piece_shortcut(&item.piece).filter(|_| shortcuts);
                         return ui::pointed_name(
                             d,
                             match keys {
@@ -849,11 +890,7 @@ impl Shell {
                     MouseButton::Right,
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        this.menu = Some(ContextMenu {
-                            target: MenuTarget::RailBlock(path.0, Some(path.1)),
-                            at: ev.position,
-                        });
-                        cx.notify();
+                        this.inspect(path, ev.position, cx);
                     }),
                 )
         };
@@ -866,17 +903,24 @@ impl Shell {
             .saturating_sub(RAIL_SHORTCUT_LABEL_CHARS) as f32;
         let roomy = self.rail_width() >= RAIL_SHORTCUT_MIN_W + longer * RAIL_SHORTCUT_CHAR_W;
         let shortcut = |p: &Piece| {
-            piece_shortcut(p)
-                .filter(|_| style.shortcuts && roomy)
-                .map(|s| {
-                    div()
-                        .ty(Type::Caption)
-                        .font_weight(FontWeight::NORMAL)
-                        .text_color(theme::text_faint())
-                        .child(crate::platform::shortcut_label(s))
-                        .into_any_element()
-                })
+            piece_shortcut(p).filter(|_| shortcuts && roomy).map(|s| {
+                div()
+                    .ty(Type::Caption)
+                    .font_weight(FontWeight::NORMAL)
+                    .text_color(theme::text_faint())
+                    .child(crate::platform::shortcut_label(s))
+                    .into_any_element()
+            })
         };
+        let limits = usage_card::Limits {
+            five_hour: item.shows(Opt::FiveHour),
+            weekly: item.shows(Opt::Weekly),
+        };
+        let (picture_on, name_on, via_on) = (
+            item.shows(Opt::Picture) || narrow,
+            item.shows(Opt::Name) && !narrow,
+            item.shows(Opt::SignIn),
+        );
         let el = match &item.piece {
             Piece::View { view } => {
                 let view = *view;
@@ -918,6 +962,7 @@ impl Shell {
                 .into_any_element(),
             Piece::Running => {
                 let (count, _) = self.running_total();
+                let count = if item.shows(Opt::Count) { count } else { 0 };
                 let open = self.running_open();
                 let end = (count > 0).then(|| {
                     ui::text(
@@ -998,11 +1043,11 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap(crate::ui::sp(8.))
-                .h(px(style.density.row_h()))
+                .h(px(style.row_h()))
                 .px(crate::ui::sp(8.))
                 .rounded(crate::ui::rad(8.))
                 .w_full()
-                .when(in_row, |d| d.w(px(style.density.row_h())).flex_none())
+                .when(in_row, |d| d.w(px(style.row_h())).flex_none())
                 .ty(Type::Body)
                 .text_color(theme::text())
                 .cursor_pointer()
@@ -1017,6 +1062,10 @@ impl Shell {
                     d.border_1()
                         .border_color(theme::border())
                         .font_weight(FontWeight::MEDIUM)
+                })
+                // Arranging, every piece has an outline already.
+                .when(self.arranging(), |d| {
+                    d.border_color(gpui::transparent_black())
                 })
                 .when(narrow, |d| {
                     let d = d.justify_center().px(crate::ui::sp(0.));
@@ -1041,11 +1090,7 @@ impl Shell {
                     MouseButton::Right,
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        this.menu = Some(ContextMenu {
-                            target: MenuTarget::RailBlock(path.0, Some(path.1)),
-                            at: ev.position,
-                        });
-                        cx.notify();
+                        this.inspect(path, ev.position, cx);
                     }),
                 )
                 .into_any_element(),
@@ -1084,12 +1129,14 @@ impl Shell {
                         }
                         d.tooltip(ui::tip_text(shown.clone()))
                     })
-                    .child(ui::avatar_image(
-                        &shown,
-                        picture.as_deref(),
-                        if narrow { 26. } else { 28. },
-                    ))
-                    .when(!narrow, |d| {
+                    .when(picture_on, |d| {
+                        d.child(ui::avatar_image(
+                            &shown,
+                            picture.as_deref(),
+                            if narrow { 26. } else { 28. },
+                        ))
+                    })
+                    .when(name_on, |d| {
                         d.child(
                             div()
                                 .flex()
@@ -1103,13 +1150,15 @@ impl Shell {
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .ty(Type::Caption)
-                                        .text_color(theme::text_faint())
-                                        .child(via),
-                                ),
+                                .when(via_on, |d| {
+                                    d.child(
+                                        div()
+                                            .truncate()
+                                            .ty(Type::Caption)
+                                            .text_color(theme::text_faint())
+                                            .child(via),
+                                    )
+                                }),
                         )
                         .child(icon("unfold-more", 12.).text_color(theme::text_subtle()))
                     })
@@ -1118,11 +1167,7 @@ impl Shell {
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            this.menu = Some(ContextMenu {
-                                target: MenuTarget::RailBlock(path.0, Some(path.1)),
-                                at: ev.position,
-                            });
-                            cx.notify();
+                            this.inspect(path, ev.position, cx);
                         }),
                     )
                     .into_any_element()
@@ -1156,8 +1201,10 @@ impl Shell {
                         }
                         d.tooltip(ui::tip_text(shown.clone()))
                     })
-                    .child(avatar(&shown, if narrow { 26. } else { 28. }))
-                    .when(!narrow, |d| {
+                    .when(picture_on, |d| {
+                        d.child(avatar(&shown, if narrow { 26. } else { 28. }))
+                    })
+                    .when(name_on, |d| {
                         d.child(
                             div()
                                 .flex()
@@ -1171,7 +1218,7 @@ impl Shell {
                                         .font_weight(FontWeight::MEDIUM)
                                         .child(shown.clone()),
                                 )
-                                .when(!email.is_empty(), |d| {
+                                .when(via_on && !email.is_empty(), |d| {
                                     d.child(
                                         div()
                                             .truncate()
@@ -1187,11 +1234,7 @@ impl Shell {
                         MouseButton::Right,
                         cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                             cx.stop_propagation();
-                            this.menu = Some(ContextMenu {
-                                target: MenuTarget::RailBlock(path.0, Some(path.1)),
-                                at: ev.position,
-                            });
-                            cx.notify();
+                            this.inspect(path, ev.position, cx);
                         }),
                     )
                     .into_any_element()
@@ -1222,7 +1265,7 @@ impl Shell {
                     .on_click(cx.listener(|this, _, window, cx| this.open_usage_tab(window, cx)))
                     .into_any_element()
             }
-            Piece::Usage { line: true } => self.render_usage_line(cx)?,
+            Piece::Usage { line: true } => self.render_usage_line(path, limits, cx)?,
             Piece::MoreViews => {
                 let dot = more_dot?;
                 let mark = || div().size(px(7.)).rounded_full().flex_none();
@@ -1262,7 +1305,7 @@ impl Shell {
             }
             Piece::Usage { line: false } => div()
                 .mt(px(4.))
-                .children(self.render_usage_block(cx))
+                .children(self.render_usage_block(path, limits, cx))
                 .into_any_element(),
             Piece::Projects {
                 envs,
@@ -1310,7 +1353,7 @@ impl Shell {
                 }
             }
             Piece::ProfileBar if narrow || !self.sidebar.profiles() => return None,
-            Piece::ProfileBar => self.render_profile_bar(cx),
+            Piece::ProfileBar => self.render_profile_bar(item, cx),
             Piece::Active => {
                 // The Profiles layout has Needs you under the profile's name.
                 if narrow || self.profiles_on() {
@@ -1368,7 +1411,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let style = self.sidebar.style;
-        let badge = if style.badges {
+        let badge = if style.badges && item.shows(Opt::Count) {
             self.view_badge(View::Inbox, cx)
         } else {
             None
@@ -1396,7 +1439,7 @@ impl Shell {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(style.density.row_h()))
+                .size(px(style.row_h()))
                 .rounded(crate::ui::rad(8.))
                 .bg(if open {
                     theme::fill_selected()
@@ -1416,11 +1459,7 @@ impl Shell {
                     MouseButton::Right,
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, _, cx| {
                         cx.stop_propagation();
-                        this.menu = Some(ContextMenu {
-                            target: MenuTarget::RailBlock(path.0, Some(path.1)),
-                            at: ev.position,
-                        });
-                        cx.notify();
+                        this.inspect(path, ev.position, cx);
                     }),
                 )
                 .into_any_element(),
@@ -1482,26 +1521,34 @@ impl Shell {
 
     /// The rail's own color, which a mark on a corner is ringed in.
     pub(super) fn rail_ground(&self) -> Hsla {
-        match self.sidebar.style.variant {
+        let ground = match self.sidebar.style.variant {
             crate::sidebar::Variant::Flush => theme::window_bg(),
             _ => theme::sidebar(),
+        };
+        match self.sidebar.style.tint {
+            Some(tint) => ui::motion::mix(ground, tint.color(), TINT),
+            None => ground,
         }
     }
 
-    pub(super) fn render_usage_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_usage_block(
+        &self,
+        path: crate::sidebar::Path,
+        limits: usage_card::Limits,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
         usage_card::rail_card(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
             crate::agent::devin_plan::latest().as_ref(),
+            limits,
             cx.listener(|this, _, window, cx| this.open_usage_tab(window, cx)),
             {
                 let shell = cx.entity().downgrade();
                 move |at, _, cx| {
-                    let _ = shell.update(cx, |this, cx| {
-                        this.open_composer_menu(MenuTarget::RailUsage, at, cx)
-                    });
+                    let _ = shell.update(cx, |this, cx| this.inspect(path, at, cx));
                 }
             },
         )
@@ -1517,21 +1564,25 @@ impl Shell {
     }
 
     /// Plan usage as one row, for beside Settings.
-    fn render_usage_line(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_usage_line(
+        &self,
+        path: crate::sidebar::Path,
+        limits: usage_card::Limits,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let seats = crate::agent::plan::latest_seats();
         usage_card::rail_line(
             self.account.read(cx),
             seats.as_ref(),
             crate::agent::opencode_plan::latest().as_ref(),
             crate::agent::devin_plan::latest().as_ref(),
-            self.sidebar.style.density.row_h(),
+            limits,
+            self.sidebar.style.row_h(),
             cx.listener(|this, _, window, cx| this.open_usage_tab(window, cx)),
             {
                 let shell = cx.entity().downgrade();
                 move |at, _, cx| {
-                    let _ = shell.update(cx, |this, cx| {
-                        this.open_composer_menu(MenuTarget::RailUsage, at, cx)
-                    });
+                    let _ = shell.update(cx, |this, cx| this.inspect(path, at, cx));
                 }
             },
         )
@@ -1578,55 +1629,57 @@ impl Shell {
         panel.into_any_element()
     }
 
-    /// The right-click menu of a rail item.
-    pub(super) fn render_rail_block_menu(
-        &self,
-        s: usize,
-        i: Option<usize>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let mut panel = ui::menu_panel("rail-block-menu", 220.);
-        if let Some(i) = i {
-            panel = panel.child(
-                ui::menu_item("rbm-hide", "view-off", t!("sidebar-menu-hide"), false, true)
-                    .on_click(cx.listener(move |this, _, _, cx| this.hide_rail_item((s, i), cx))),
-            );
-        }
-        panel
-            .child(ui::menu_divider())
-            .child(
-                ui::menu_item(
-                    "rbm-customize",
-                    "paint-board",
-                    t!("sidebar-menu-customize"),
-                    false,
-                    true,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.menu = None;
-                    this.open_customize(CustomizeTab::Sidebar, window, cx)
-                })),
-            )
+    /// The menu of the rail itself, from a segment's title or its empty part.
+    pub(super) fn render_rail_section_menu(&self, cx: &mut Context<Self>) -> AnyElement {
+        ui::menu_panel("rail-section-menu", 220.)
+            .children(self.rail_menu_rows(cx))
             .into_any_element()
     }
 
-    /// The right-click menu of a segment's title.
-    pub(super) fn render_rail_section_menu(&self, cx: &mut Context<Self>) -> AnyElement {
-        ui::menu_panel("rail-section-menu", 220.)
-            .child(
+    /// What a right-click on the rail offers wherever it lands.
+    pub(super) fn rail_menu_rows(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let at = self.menu.as_ref().map_or_else(Point::default, |m| m.at);
+        let mut rows = Vec::new();
+        if self.sidebar.has(&Piece::projects()) {
+            rows.push(
+                ui::menu_item("rsm-list", "folder01", t!("sidebar-menu-list"), false, true)
+                    // action: none, opens the options of this list, beside it.
+                    .on_click(cx.listener(move |this, _, _, cx| this.inspect_projects(at, cx)))
+                    .into_any_element(),
+            );
+        }
+        rows.push(
+            ui::menu_item(
+                "rsm-arrange",
+                "drag-drop-vertical",
+                t!("arrange-sidebar"),
+                false,
+                true,
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.menu = None;
+                let _ = this.run_action(Act::CustomizeSidebar, Caller::Person, None, window, cx);
+            }))
+            .into_any_element(),
+        );
+        if self.has_projects() && self.sidebar.style.collapse != Collapse::Never {
+            rows.push(
                 ui::menu_item(
-                    "rsm-customize",
-                    "paint-board",
-                    t!("sidebar-menu-customize"),
+                    "rsm-hide",
+                    "sidebar-left",
+                    t!("sidebar-hide-name"),
                     false,
                     true,
                 )
+                .child(ui::shortcut(&["Ctrl", "B"]))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.menu = None;
-                    this.open_customize(CustomizeTab::Sidebar, window, cx)
-                })),
-            )
-            .into_any_element()
+                    let _ = this.run_action(Act::ToggleSidebar, Caller::Person, None, window, cx);
+                }))
+                .into_any_element(),
+            );
+        }
+        rows
     }
 }
 
