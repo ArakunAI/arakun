@@ -81,9 +81,14 @@ impl Store {
         store
     }
 
-    /// Whether the automations and rules of 0.51 were moved here.
+    /// Whether the automations and rules of 0.51 were moved here
+    /// ([`super::move_old`]).
     pub fn moved(&self) -> bool {
         self.moved
+    }
+
+    pub(super) fn set_moved(&mut self) {
+        self.moved = true;
     }
 
     /// Writes the file. After an error the caller runs nothing: what is on

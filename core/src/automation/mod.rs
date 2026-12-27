@@ -7,6 +7,7 @@
 //! older Arakun must still load.
 
 mod memory;
+mod moved;
 mod run;
 mod runs;
 mod step;
@@ -18,6 +19,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use memory::{KEYS_KEPT, Memory};
+pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};
 pub use runs::Runs;
 pub use step::Step;
