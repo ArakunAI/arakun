@@ -1,8 +1,8 @@
 # Automations: one model, with triggers, steps and a history
 
-Status: scope ("the full design, in phases") and approach A of three ("one engine in
-core") approved on 2026-12-27. The screens and the choices marked *My call* below are
-**not approved yet**. Mockups: `artifacts/automations.html`. Plan:
+Status: scope ("the full design, in phases"), approach A of three ("one engine in
+core"), the screens and the choices marked *My call* below were approved on
+2026-12-27, with the outcomes under "Decided with the mockups". Mockups: `artifacts/automations.html`. Plan:
 `docs/superpowers/plans/2026-12-27-automations.md`. Decision record:
 `docs/adr/0015-automations-are-one-engine-in-core.md`. Design issue: ARAKUN-1598, in the
 Linear project "Automations".
@@ -432,6 +432,27 @@ name, the WHEN / DO / THEN box, where it runs, and **Allow** and **Don't allow**
 the phone it is a permission like any other. The automation then says `Made by
 {session}` in its detail.
 
+## Decided with the mockups
+
+Approved with the screens on 2026-12-27. Where one of these differs from the text
+above, this wins.
+
+- **Header.** One header spans both panes, with the filter on top of the list.
+- **New automation** first asks how to start: a sentence, a template or empty.
+- **Rows have no switch** on the desktop. Space flips the switch of the picked
+  automation, which is drawn in the detail. Phone rows have one.
+- **A branch "gets new commits"**; it does not "move".
+- **A moment** is in the editor under On a schedule, as `Once`.
+- **The approval card shows the prompt in full**, on the phone too. The phone's list
+  and History still get no prompts or commands.
+- **Run now on an event trigger** asks which pull request. A trigger about one pull
+  request uses that one; a branch trigger uses the branch's current head.
+- **A run that waits on you counts as still running** for "If it is still running".
+  It still does not count toward the sessions at once.
+- **A server's automations** sit under their project, marked with the server's name.
+- **WHEN / DO / THEN in light**: the violet is darkened to reach 4.5:1 against its
+  background, as a token change with part 6.
+
 ## Privacy
 
 To add to `docs/privacy.md`:
@@ -443,7 +464,8 @@ To add to `docs/privacy.md`:
   and title).
 - An automation put on a server is sent to that server, which is yours.
 - The phone gets names, triggers, states and reasons, over the connection it has.
-  Prompts and commands are not sent to it.
+  Prompts and commands are not sent to it, except in an approval card, which shows
+  what would be saved so it can be allowed there.
 - Reading a sentence with Claude sends the sentence and the session titles, after the
   offer, as the palette does today.
 
