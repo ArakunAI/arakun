@@ -357,6 +357,9 @@ export const linearFake = {
   /// Issue id → its team and project, and for `startIssue` its state type
   /// (`unstarted` when not given) and delegate.
   issues: new Map<string, { teamId: string; projectId: string | null; stateType?: string; delegateId?: string }>(),
+  /// Agent session id → the linked issues of the pull request it was started
+  /// on, by kind of link. A session that is not here is on no pull request.
+  pullRequests: new Map<string, { type: string; issueId: string }[]>(),
   /// What `issueRepositorySuggestions` answers, whatever it was asked.
   suggestions: [] as { repositoryFullName: string; hostname: string; confidence: number }[],
   /// Team id → its `started` states, in any order.
@@ -454,6 +457,7 @@ function resetLinear(): void {
   linearFake.rotated.clear();
   linearFake.grace = true;
   linearFake.issues.clear();
+  linearFake.pullRequests.clear();
   linearFake.startedStates.clear();
   linearFake.suggestions = [];
   linearFake.calls = [];
@@ -528,6 +532,14 @@ async function linearReply(req: Request): Promise<Response> {
   if (query.includes("issueUpdate")) return Response.json({ data: { issueUpdate: { success: true } } });
   if (query.includes("issueRepositorySuggestions"))
     return Response.json({ data: { issueRepositorySuggestions: { suggestions: linearFake.suggestions } } });
+  if (query.includes("agentSession(")) {
+    const links = linearFake.pullRequests.get((variables as { id: string }).id);
+    const issueLinks = links?.map(({ type, issueId }) => {
+      const issue = linearFake.issues.get(issueId)!;
+      return { type, issue: { id: issueId, team: { id: issue.teamId }, project: issue.projectId ? { id: issue.projectId } : null } };
+    });
+    return Response.json({ data: { agentSession: { pullRequest: issueLinks ? { issueLinks } : null } } });
+  }
   if (query.includes("issue(")) {
     const issue = linearFake.issues.get((variables as { id: string }).id);
     if (!issue) return Response.json({ errors: [{ message: "Entity not found", extensions: { code: "INVALID_INPUT" } }] });

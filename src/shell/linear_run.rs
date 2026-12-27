@@ -219,6 +219,7 @@ impl Shell {
     ) {
         let issue = start.issue.clone();
         let mention = start.comment.clone();
+        let agent_session = start.agent_session.clone();
         let repository = start.repository.clone();
         let local = self.linear_local();
         cx.spawn_in(window, async move |this, cx| {
@@ -226,7 +227,12 @@ impl Shell {
                 // A panic's text could hold anything; Linear gets a fixed reason.
                 .background_spawn(crate::guard::task_or(
                     async move {
-                        let read = issues::detail(&sign_in, &issue, mention.as_deref());
+                        let read = issues::detail(
+                            &sign_in,
+                            &issue,
+                            mention.as_deref(),
+                            Some(&agent_session),
+                        );
                         // The relay's word is not enough: the repository
                         // must be one of the projects here.
                         let picked = repository

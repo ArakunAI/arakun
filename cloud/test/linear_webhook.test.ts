@@ -379,9 +379,9 @@ describe("Linear's webhook", () => {
   it.each([
     ["no creator", created({ creatorId: null, issueId: ISSUE, agentSessionId: SESSION }), "Arakun starts work only for a person. Delegate this issue yourself."],
     [
-      "no issue",
+      "neither an issue nor a pull request",
       created({ creatorId: LU, issueId: null, agentSessionId: SESSION }),
-      "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.",
+      "Arakun works on issues and on pull requests with a linked issue. Mention it on one of those.",
     ],
     [
       "an unlinked creator",
@@ -397,6 +397,67 @@ describe("Linear's webhook", () => {
     await linkedComputerWithRoute();
     expect((await send(signedWebhook(b))).status).toBe(200);
     expect(linearFake.activities()).toEqual([{ agentSessionId: SESSION, type: "error", body: text }]);
+    expect(await count("linear_deliveries")).toBe(0);
+  });
+
+  /// Arakun mentioned on a pull request: a session with no issue.
+  const onPullRequest = created({ creatorId: LU, issueId: null, agentSessionId: SESSION, comment: { id: COMMENT } });
+
+  it("sends a mention on a pull request to the computer as its linked issue", async () => {
+    const { pc } = await linkedComputerWithRoute();
+    linearFake.pullRequests.set(SESSION, [{ type: "closes", issueId: ISSUE }]);
+    expect((await send(signedWebhook(onPullRequest))).status).toBe(200);
+    expect(await pc.inbox.control()).toMatchObject({ kind: "created", agent_session: SESSION, issue: ISSUE, comment: COMMENT });
+    expect(linearFake.activities()).toEqual([{ agentSessionId: SESSION, type: "thought", body: "Sent to Desk. A session starts there now." }]);
+    // A retry finds the same delivery.
+    expect((await send(signedWebhook(onPullRequest))).status).toBe(200);
+    expect(await deliveries()).toMatchObject([{ agent_session_id: SESSION, issue_id: ISSUE, team_id: TEAM }]);
+  });
+
+  it("takes the issue a pull request closes over the others linked to it", async () => {
+    await linkedComputerWithRoute();
+    linearFake.pullRequests.set(SESSION, [
+      { type: "links", issueId: UNMAPPED },
+      { type: "contributes", issueId: UNMAPPED },
+      { type: "closes", issueId: ISSUE },
+    ]);
+    await send(signedWebhook(onPullRequest));
+    expect(await deliveries()).toMatchObject([{ issue_id: ISSUE }]);
+  });
+
+  it("says a pull request needs a linked issue, and stores nothing", async () => {
+    await linkedComputerWithRoute();
+    linearFake.pullRequests.set(SESSION, []);
+    expect((await send(signedWebhook(onPullRequest))).status).toBe(200);
+    expect(linearFake.activities()).toEqual([
+      {
+        agentSessionId: SESSION,
+        type: "error",
+        body: "This pull request has no linked issue, and Arakun needs one to start. Link an issue to it, then mention Arakun again.",
+      },
+    ]);
+    expect(await count("linear_deliveries")).toBe(0);
+  });
+
+  it.each([400, 403])("says so when Linear will not tell a pull request's issue: %i", async (status) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    await linkedComputerWithRoute();
+    linearFake.refuse = status;
+    linearFake.refuseOnly = "pullRequest";
+    expect((await send(signedWebhook(onPullRequest))).status).toBe(200);
+    expect(linearFake.activities()).toEqual([
+      { agentSessionId: SESSION, type: "error", body: "Arakun could not read this pull request's linked issue from Linear. Mention it on the issue instead." },
+    ]);
+    expect(log.mock.calls).toEqual([[{ message: "a Linear pull request's issue could not be read", status }]]);
+    expect(await count("linear_deliveries")).toBe(0);
+  });
+
+  it("answers 500 so Linear retries when it fails to tell a pull request's issue", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await linkedComputerWithRoute();
+    linearFake.refuse = 503;
+    linearFake.refuseOnly = "pullRequest";
+    expect((await send(signedWebhook(onPullRequest))).status).toBe(500);
     expect(await count("linear_deliveries")).toBe(0);
   });
 
@@ -417,7 +478,7 @@ describe("Linear's webhook", () => {
       [
         {
           message: "a Linear session has no issue",
-          fields: "comment,commentId,creatorId,id,issue,issueId,sourceMetadata",
+          fields: "creatorId,id,sourceMetadata",
           source: "note:string,pullRequest.draft:boolean,pullRequest.id:uuid,pullRequest.number:number,pullRequest.title:string,tags:array,type:string",
           sourceType: "pullRequest",
         },

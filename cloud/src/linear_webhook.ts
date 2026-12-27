@@ -12,7 +12,7 @@
 
 import { wakeForWork } from "./cloud_machines";
 import { offeredFor, routeFor, FLAG, UUID } from "./linear";
-import { issuePlace, issueStateType, LinearRefused, postActivity, rankRepositories, TokenUnopened } from "./linear_api";
+import { issuePlace, issueStateType, LinearRefused, postActivity, pullRequestIssue, rankRepositories, TokenUnopened, type IssuePlace } from "./linear_api";
 import { deliver, QueueFull, type Delivery, type GuidanceRule, type StopReason } from "./machines";
 import { bodyText, error, GITHUB_ID_OF, hex, isObject, now, sha256, type Env } from "./util";
 import { log } from "./telemetry";
@@ -24,7 +24,9 @@ const MAX_SKEW_MS = 60_000;
 const SIGNATURE = /^[0-9a-f]{64}$/i;
 
 const NO_CREATOR = "Arakun starts work only for a person. Delegate this issue yourself.";
-const NO_ISSUE = "Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.";
+const NO_ISSUE = "Arakun works on issues and on pull requests with a linked issue. Mention it on one of those.";
+const NO_LINKED_ISSUE = "This pull request has no linked issue, and Arakun needs one to start. Link an issue to it, then mention Arakun again.";
+const PULL_REQUEST_UNREAD = "Arakun could not read this pull request's linked issue from Linear. Mention it on the issue instead.";
 const NOT_LINKED =
   'The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".';
 const NO_GITHUB =
@@ -146,9 +148,9 @@ async function handle(env: Env, ctx: ExecutionContext, event: string | null, par
 const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
 /// What a session with no issue holds, without its values: a mention on a
-/// pull request starts one, and Linear documents nothing of where the pull
-/// request is in it. Its field names, and `sourceMetadata`'s two levels deep
-/// with each value's kind. Only `sourceMetadata.type` is kept as it is, when
+/// pull request starts one, and Linear documents nothing of what is in it.
+/// The names of the fields that are set, and `sourceMetadata`'s two levels
+/// deep with each value's kind. Only `sourceMetadata.type` is kept as it is, when
 /// it reads as a name.
 export function shapeOf(session: Record<string, unknown>): { fields: string; source: string | null; sourceType: string | null } {
   const names = (o: Record<string, unknown>) => Object.keys(o).filter((k) => FIELD.test(k)).sort();
@@ -168,7 +170,8 @@ export function shapeOf(session: Record<string, unknown>): { fields: string; sou
     const type = meta["type"];
     sourceType = typeof type === "string" && FIELD.test(type) ? type : null;
   }
-  return { fields: names(session).join(","), source, sourceType };
+  const set = names(session).filter((k) => session[k] !== null);
+  return { fields: set.join(","), source, sourceType };
 }
 
 /// Whether a retry of the webhook would fail the same way.
@@ -375,12 +378,12 @@ interface Row {
   cloud: number;
 }
 
-/// An issue delegated to Arakun, or Arakun mentioned on one: find the
-/// delegator's computer, hand it the ids, and say so in the session.
+/// An issue delegated to Arakun, or Arakun mentioned on one or on a pull
+/// request linked to one: find the delegator's computer, hand it the ids,
+/// and say so in the session.
 async function delegated(env: Env, ctx: ExecutionContext, hook: Hook, guidance: GuidanceRule[] | null): Promise<Response> {
   const say = (type: "thought" | "error", body: string) => postActivity(env, hook.organizationId, hook.agentSessionId, type, body);
   if (!hook.creatorId) return (await say("error", NO_CREATOR), ok());
-  if (!hook.issueId) return (await say("error", NO_ISSUE), ok());
   // A blocked account, or one that lost the flag, is as good as unlinked.
   const link = await env.DB.prepare(
     `SELECT l.account_id AS account_id, ${GITHUB_ID_OF("l.account_id")} IS NOT NULL AS github FROM linear_links l
@@ -394,17 +397,38 @@ async function delegated(env: Env, ctx: ExecutionContext, hook: Hook, guidance: 
   // Like asking for cloud access (access_requests.ts): an account made with an
   // address alone costs nothing to make again.
   if (link.github !== 1) return (await say("error", NO_GITHUB), ok());
-  let place: Awaited<ReturnType<typeof issuePlace>>;
+  const place = hook.issueId ? await placeOf(env, hook, hook.issueId) : await placeOfPullRequest(env, hook);
+  if (typeof place === "string") return (await say("error", place), ok());
+  const route = await routeFor(env, link.account_id, hook.organizationId, place);
+  if (!route) return ask(env, hook, place.issueId, link.account_id, place.teamId);
+  return send(env, ctx, hook, { issueId: place.issueId, accountId: link.account_id, label: route.label, machine: route.machine, teamId: place.teamId, repository: null }, guidance);
+}
+
+/// The place of the session's issue, or the error its session gets.
+async function placeOf(env: Env, hook: Hook, issueId: string): Promise<IssuePlace | string> {
   try {
-    place = await issuePlace(env, hook.organizationId, hook.issueId);
+    return { issueId, ...(await issuePlace(env, hook.organizationId, issueId)) };
   } catch (e) {
     // An issue the app cannot see will not appear on a retry.
-    if (e instanceof LinearRefused && e.status === 404) return (await say("error", NO_ROUTE), ok());
+    if (e instanceof LinearRefused && e.status === 404) return NO_ROUTE;
     throw e;
   }
-  const route = await routeFor(env, link.account_id, hook.organizationId, place);
-  if (!route) return ask(env, hook, hook.issueId, link.account_id, place.teamId);
-  return send(env, ctx, hook, { issueId: hook.issueId, accountId: link.account_id, label: route.label, machine: route.machine, teamId: place.teamId, repository: null }, guidance);
+}
+
+/// The place of the issue linked to the session's pull request, or the error
+/// its session gets.
+async function placeOfPullRequest(env: Env, hook: Hook): Promise<IssuePlace | string> {
+  try {
+    const place = await pullRequestIssue(env, hook.organizationId, hook.agentSessionId);
+    if (place === "none") return NO_ISSUE;
+    return place === "unlinked" ? NO_LINKED_ISSUE : place;
+  } catch (e) {
+    // Linear answers 400 to a field it no longer has and to an issue the app
+    // cannot see, and 403 to one it keeps from apps. A retry gets the same.
+    if (!(e instanceof LinearRefused) || (e.status !== 400 && e.status !== 403)) throw e;
+    log.error("a Linear pull request's issue could not be read", { status: e.status });
+    return PULL_REQUEST_UNREAD;
+  }
 }
 
 /// Where a delegation goes: a computer, and the repository picked for it

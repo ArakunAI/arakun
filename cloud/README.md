@@ -2066,8 +2066,8 @@ workspace id as additional data, so a token copied to another workspace's row do
 open. The Worker stores and logs no issue text, prompt or progress text: only ids,
 times, labels and repository names. Repository names are kept with the routes and
 never logged. A session with no issue, which a mention on a pull request starts, logs
-its field names and the kinds of the values in `sourceMetadata`, so pull requests can
-be supported once that shape is known; no values, except `sourceMetadata.type` when it
+the names of its fields that are set and the kinds of the values in `sourceMetadata`,
+as Linear documents neither; no values, except `sourceMetadata.type` when it
 reads as a name. A follow-up's text is passed on only to a connected computer, in one
 frame, and is never stored (see "The relay side"). A user's own Linear token, sent to
 link, is used for one call and dropped.
@@ -2135,6 +2135,14 @@ to (not blocked, with the `linear` flag), the issue's team and project (asked fr
 Linear), and the computer whose routes take it. It saves a `created` delivery, hands it
 to the computer's relay, and says in the session where it went. Every refusal below is
 an activity in the session and an empty `200` to Linear.
+
+A mention on a pull request starts a session with no issue. The Worker then asks Linear
+for the session's pull request and the issues linked to it, and goes on with one of
+them: the first the pull request closes, else one it contributes to, else any other.
+The delivery is the same as for a mention on that issue. The computer sees that the
+session has no issue, and reads what was asked and on which pull request from Linear
+itself. `pullRequest` and its `issueLinks` are not in Linear's published schema. When
+Linear answers 400 or 403 to them, that status is logged and the session says so.
 
 When the computer is a cloud machine that sleeps, the session hears "Waking <name>"
 instead of "offline", and the Worker wakes it after answering Linear, as a device at
@@ -2214,7 +2222,9 @@ name, or `this computer` if its row is gone (`This computer` in the expiry one).
 | Type       | When                                                                        | Text                                                                                                                                                         |
 | ---------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `error`    | the session has no creator                                                  | `Arakun starts work only for a person. Delegate this issue yourself.`                                                                                        |
-| `error`    | no issue in the session, such as a mention on a pull request                | `Arakun works on issues, not yet on pull requests. Mention it on the pull request's linked issue instead.`                                                   |
+| `error`    | the session has no issue and no pull request                                | `Arakun works on issues and on pull requests with a linked issue. Mention it on one of those.`                                                               |
+| `error`    | a mention on a pull request with no linked issue                            | `This pull request has no linked issue, and Arakun needs one to start. Link an issue to it, then mention Arakun again.`                                      |
+| `error`    | Linear refuses to tell the pull request's linked issue (400 or 403)         | `Arakun could not read this pull request's linked issue from Linear. Mention it on the issue instead.`                                                       |
 | `error`    | the creator is not linked, or the account is blocked or lacks the flag      | `The person who delegated this has not connected Linear in Arakun. In Arakun, open the Linear tab and turn on "Let Linear start sessions on this computer".` |
 | `error`    | no route takes the issue's team or project, or the app cannot see the issue | `No computer is set up for this team. In Arakun's Linear tab, map the team or its project to a project on your computer.`                                    |
 | `thought`  | delivered and the computer is connected, or it had taken it already         | `Sent to <computer>. A session starts there now.`                                                                                                            |
