@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::store::{VERSION, each_value, read_each, write};
-use super::{Run, RunState, StepState};
+use super::{Journal, Run, RunState, StepState};
 
 /// The most runs kept of one automation.
 const KEPT: usize = 50;
@@ -188,6 +188,12 @@ impl Runs {
     }
 }
 
+impl Journal for Runs {
+    fn put(&mut self, run: &Run) -> Result<(), String> {
+        Runs::put(self, run.clone())
+    }
+}
+
 /// Started and not over.
 fn at_work(state: &RunState) -> bool {
     matches!(state, RunState::Running | RunState::WaitingOnYou)
@@ -198,7 +204,7 @@ mod tests {
     use serde_json::json;
 
     use super::super::store::tests::{NOW, break_folder, mend_folder};
-    use super::super::{Cause, StepRun};
+    use super::super::{Active, Automation, Cause, StepRun};
     use super::*;
     use crate::stored::tests::scratch;
 
@@ -237,6 +243,25 @@ mod tests {
         assert_eq!(again.get(1).unwrap().ended, Some(NOW + 60));
         assert_eq!(again.next_id(), 2);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn it_keeps_what_the_driver_writes() {
+        let dir = scratch("runs-journal");
+        let mut runs = Runs::load_from(dir.join("automation-runs.json"));
+        let a = Automation {
+            id: 7,
+            ..Default::default()
+        };
+        let new = Run::new(runs.next_id(), &a, Cause::ByHand, NOW);
+        let active = Active::begin(new.clone(), a.clone(), None, NOW, &mut runs).unwrap();
+        assert_eq!(runs.get(1), Some(active.run()));
+        assert_eq!(active.run().state, RunState::Running);
+        break_folder(&dir);
+        let new = Run { id: 2, ..new };
+        assert!(Active::begin(new, a, None, NOW, &mut runs).is_err());
+        assert!(runs.get(2).is_none());
+        let _ = std::fs::remove_file(dir);
     }
 
     #[test]
