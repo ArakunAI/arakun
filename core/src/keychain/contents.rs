@@ -482,8 +482,11 @@ pub fn suggested(variable: &str, hosts: &[String]) -> (Option<String>, Vec<Strin
     let variable = Some(variable.trim()).filter(|v| check_variable(v).is_ok());
     let mut good: Vec<String> = Vec::new();
     for h in hosts {
-        let host = check_hosts(std::slice::from_ref(h)).unwrap_or_default();
-        good.extend(host.into_iter().filter(|h| !good.contains(h)));
+        for host in check_hosts(std::slice::from_ref(h)).unwrap_or_default() {
+            if !good.contains(&host) {
+                good.push(host);
+            }
+        }
     }
     good.truncate(MAX_HOSTS);
     (variable.map(str::to_string), good)

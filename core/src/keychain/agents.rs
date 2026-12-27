@@ -66,16 +66,11 @@ pub fn save(drafts: Vec<Draft>, label: Option<&str>) -> Result<Vec<Secret>, Prob
     };
     let Some(label) = label else {
         let secrets = &open.contents.secrets;
-        let value = |id| {
-            secrets
-                .iter()
-                .find(|s| s.id == *id)
-                .map(|s| s.value.clone())
+        let value = |id: &String| {
+            let entry = secrets.iter().find(|s| s.id == *id);
+            entry.map(|s| s.value.clone()).ok_or(Problem::NotOpen)
         };
-        return ids
-            .iter()
-            .map(|id| value(id).ok_or(Problem::NotOpen))
-            .collect();
+        return ids.iter().map(value).collect();
     };
     let secrets = open.contents.for_cloud(label);
     // Another secret can have the same variable there and go first.
