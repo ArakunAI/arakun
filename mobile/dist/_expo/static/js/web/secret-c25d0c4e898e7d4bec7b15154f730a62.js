@@ -1,0 +1,2 @@
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"default",{enumerable:!0,get:function(){return t}});var t=r(d[0]).SecretScreen},784,[1217]);
+__d(function(g,r,i,a,m,e,d){"use strict";Object.defineProperty(e,'__esModule',{value:!0}),Object.defineProperty(e,"SecretScreen",{enumerable:!0,get:function(){return c}});var t=r(d[0]),n=r(d[1]);const c=()=>(0,n.jsx)(t.Redirect,{href:"/settings/keychain"})},1217,[845,13]);

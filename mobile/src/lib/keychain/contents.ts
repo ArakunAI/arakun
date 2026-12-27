@@ -225,6 +225,20 @@ function checkValue(value: string): string {
   return v;
 }
 
+/** The hosts typed in one field, split at commas and spaces. */
+export const hostsTyped = (text: string) => text.split(/[\s,]+/).filter(Boolean);
+
+/** A variable for a secret called `name`: `GITHUB_TOKEN` for "GitHub token". Empty when the name gives none. */
+export function variableFor(name: string): string {
+  const variable = name.split(/[^a-z0-9]+/i).filter(Boolean).join("_").toUpperCase();
+  try {
+    checkVariable(variable);
+    return variable;
+  } catch {
+    return "";
+  }
+}
+
 export function checkHosts(given: readonly string[]): string[] {
   const hosts: string[] = [];
   for (const h of given) {

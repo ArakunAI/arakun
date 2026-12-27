@@ -51,6 +51,12 @@ export interface CloudKeychain {
   at: number | null;
 }
 
+/** The answer to giving an environment its secrets. */
+export interface CloudGiven extends CloudKeychain {
+  /** By variable, what an agent there has in place of each secret. */
+  placeholders: Record<string, string>;
+}
+
 export interface CloudMachine {
   label: string;
   name: string;

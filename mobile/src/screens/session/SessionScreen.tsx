@@ -235,7 +235,8 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
 
   // An answer only counts once the computer has it: offline it stays, and says why.
   const stillLinked = () => {
-    if (connected) return true;
+    // Asked now: a secret that went to the keychain first answers some time after its tap.
+    if (link.getState().connected) return true;
     feel("error");
     toast("Not connected. Try again once it reconnects.");
     return false;

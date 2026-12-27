@@ -9,6 +9,7 @@ import { LinkContext } from "../../lib/link";
 import type { Session } from "../../lib/model";
 import { lastToast, toast } from "../../ui";
 import { heldLink, type HeldLink } from "../demo";
+import { testAccount } from "../test-account";
 import { SessionScreen } from "./SessionScreen";
 
 // The permission scenarios of phone/src/routes/session.test.tsx, with the
@@ -55,12 +56,16 @@ afterEach(async () => {
 });
 
 async function show(link: HeldLink) {
+  // Nobody is signed in: the secret card still answers.
+  const { Provider } = testAccount({}, null);
   shown = await renderRouter(
     {
       _layout: () => (
-        <LinkContext.Provider value={link}>
-          <Stack screenOptions={{ headerShown: false }} />
-        </LinkContext.Provider>
+        <Provider>
+          <LinkContext.Provider value={link}>
+            <Stack screenOptions={{ headerShown: false }} />
+          </LinkContext.Provider>
+        </Provider>
       ),
       index: () => <Text>the list</Text>,
       "s/[session]": SessionScreen,

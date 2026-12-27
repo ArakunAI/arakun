@@ -6,14 +6,13 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { type PhoneKeychain, useKeychainReads, useKeychainView, usePhoneKeychain } from "../../account/keychain";
-import { MAX_NAME, type Entry } from "../../lib/keychain/contents";
+import { type Entry, hostsTyped, MAX_NAME } from "../../lib/keychain/contents";
 import { newId } from "../../lib/keychain/crypto";
 import { known, type Known } from "../../lib/keychain/known";
 import { useTheme } from "../../theme";
-import { ask, Button, Empty, Group, Loading, Row, Text, Toggle, toast } from "../../ui";
+import { ask, Button, Empty, Fold, Group, Loading, Row, Text, Toggle, toast } from "../../ui";
 import { Field } from "../CloudEnvironment";
 import { Page, Problem, useEnvironments, useRun } from "./page";
-import { hostsTyped } from "./words";
 
 export function SecretScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -43,9 +42,11 @@ function Form({ keychain, entry }: { keychain: PhoneKeychain; entry?: Entry }) {
   const [hosts, setHosts] = useState(entry?.hosts.join(", ") ?? "");
   const [variable, setVariable] = useState(entry?.variable ?? "");
   const [computers, setComputers] = useState(entry?.computers ?? true);
-  const [every, setEvery] = useState(!entry || entry.cloud === "every");
+  const [every, setEvery] = useState(entry?.cloud === "every");
   const [only, setOnly] = useState<string[]>(entry && entry.cloud !== "every" ? entry.cloud.only : []);
   const [filled, setFilled] = useState<Known | null>(null);
+  // Only a cloud environment is held to the hosts and has the variable.
+  const clouds = every || only.length > 0;
 
   // A key Arakun knows fills in what is empty, or what the last one filled in.
   const typed = (text: string) => {
@@ -56,12 +57,16 @@ function Form({ keychain, entry }: { keychain: PhoneKeychain; entry?: Entry }) {
     if (free(name, filled?.name)) setName(k.name);
     if (free(hosts, filled?.hosts.join(", "))) setHosts(k.hosts.join(", "));
     if (free(variable, filled?.variable)) setVariable(k.variable);
+    // With its hosts known, nothing is left to fill in for the cloud environments.
+    if (!entry && !filled && !only.length) setEvery(true);
     setFilled(k);
   };
   const back = () => (router.canGoBack() ? router.back() : router.replace("/settings/keychain"));
   const save = async () => {
     let clash = false;
-    const draft = { id, name, variable, hosts: hostsTyped(hosts), value: entry && !value.trim() ? null : value, cloud: every ? ("every" as const) : { only }, computers, was: entry?.changed ?? null };
+    // What is folded away is not saved; what the secret had stays.
+    const at = clouds ? { variable, hosts: hostsTyped(hosts) } : { variable: entry?.variable ?? "", hosts: entry?.hosts ?? [] };
+    const draft = { id, name, ...at, value: entry && !value.trim() ? null : value, cloud: every ? ("every" as const) : { only }, computers, was: entry?.changed ?? null };
     if (!(await run("save", async () => (clash = await keychain.change({ save: draft }))))) return;
     if (clash) toast(`Another device changed ${name.trim()} at the same time. What you saved replaced it.`);
     back();
@@ -92,16 +97,6 @@ function Form({ keychain, entry }: { keychain: PhoneKeychain; entry?: Entry }) {
         <Field label="Value" placeholder="Paste the key or token" value={value} onChange={typed} secret editable={editable} />,
       )}
       {field("Name", "", <Field label="Name" placeholder="Stripe test key" value={name} onChange={setName} maxLength={MAX_NAME} editable={editable} />)}
-      {field(
-        "Works at these hosts",
-        "Cloud environments send it nowhere else. Separate hosts with a comma. *.example.com covers every name under it.",
-        <Field label="Works at these hosts" placeholder="api.stripe.com" value={hosts} onChange={setHosts} inputMode="url" editable={editable} />,
-      )}
-      {field(
-        "Variable",
-        "Agents in cloud environments find it in this environment variable.",
-        <Field label="Variable" placeholder="STRIPE_API_KEY" value={variable} onChange={setVariable} autoCapitalize="characters" editable={editable} />,
-      )}
       <Group label="Where it works">
         <Toggle title="Your computers" detail="Agents ask once in each project. Commands there can read it." on={computers} onChange={setComputers} disabled={!editable} />
         <Toggle title="Every cloud environment" detail="Also the ones you make later. Agents there cannot read it." on={every} onChange={setEvery} disabled={!editable} />
@@ -111,9 +106,21 @@ function Form({ keychain, entry }: { keychain: PhoneKeychain; entry?: Entry }) {
               <Toggle key={m.label} title={m.name} on={only.includes(m.label)} onChange={(on) => setOnly(on ? [...only, m.label] : only.filter((l) => l !== m.label))} disabled={!editable} />
             ))}
       </Group>
-      <Text variant="callout" tone="textSubtle">
-        An agent can do anything this key allows at these hosts. Use one with few permissions.
-      </Text>
+      <Fold open={clouds} gap={theme.space.xxl}>
+        {field(
+          "Works at these hosts",
+          "Cloud environments send it nowhere else. Separate hosts with a comma. *.example.com covers every name under it.",
+          <Field label="Works at these hosts" placeholder="api.stripe.com" value={hosts} onChange={setHosts} inputMode="url" editable={editable} />,
+        )}
+        {field(
+          "Variable",
+          "Agents in cloud environments find it in this environment variable.",
+          <Field label="Variable" placeholder="STRIPE_API_KEY" value={variable} onChange={setVariable} autoCapitalize="characters" editable={editable} />,
+        )}
+        <Text variant="callout" tone="textSubtle">
+          An agent can do anything this key allows at these hosts. Use one with few permissions.
+        </Text>
+      </Fold>
       <Problem why={failed} />
       <Button label={busy === "save" ? "Saving…" : "Save"} busy={busy === "save"} disabled={!!busy} onPress={() => void save()} />
       {entry ? (
