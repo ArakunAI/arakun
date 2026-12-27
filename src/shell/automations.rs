@@ -1177,7 +1177,7 @@ fn from_draft(draft: &Draft, place: Option<(PathBuf, Option<PathBuf>)>, now: u64
     let reminder = matches!(trigger, Trigger::At { .. });
     let mut a = Automation {
         name: draft.title.clone(),
-        repeat: Repeat::Once,
+        repeat: draft.repeat,
         trigger,
         steps: draft.steps.clone(),
         // A reminder rings however late: nobody wants it dropped.
@@ -1349,6 +1349,7 @@ mod tests {
         let draft = |trigger, steps, hours| Draft {
             title: "Name".into(),
             trigger,
+            repeat: Repeat::Once,
             steps,
             hours,
         };

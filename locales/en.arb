@@ -4491,6 +4491,22 @@
   "@palette-rule-notice-session": {
     "description": "Notice when a rule fires: the agent session finished. $title is the session's title."
   },
+  "palette-rule-notice-opened": "A pull request was opened",
+  "@palette-rule-notice-opened": {
+    "description": "The text of a notice an automation shows: a pull request was opened in the project's repository."
+  },
+  "palette-rule-notice-checks-failed": "Checks failed on a pull request of yours",
+  "@palette-rule-notice-checks-failed": {
+    "description": "The text of a notice an automation shows: checks failed on a pull request the user wrote."
+  },
+  "palette-rule-notice-branch": "New commits on {branch}",
+  "@palette-rule-notice-branch": {
+    "description": "The text of a notice an automation shows: a branch got new commits on GitHub. $branch is its name."
+  },
+  "palette-rule-notice-default-branch": "New commits on the default branch",
+  "@palette-rule-notice-default-branch": {
+    "description": "The text of a notice an automation shows: the repository's default branch got new commits on GitHub."
+  },
   "palette-rule-reminder": "Reminder",
   "@palette-rule-reminder": {
     "description": "Reminders: the title of a reminder's notice and of a reminder without a message."
