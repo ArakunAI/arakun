@@ -167,6 +167,19 @@ impl Sketch {
     /// prompt shows its first lines until it is `open`.
     fn prompt(&mut self, text: &str, first: bool, open: bool) {
         self.y += if first { LINE } else { TURN_GAP };
+        // A worker's report: a card as wide as the column for each.
+        let reports = crate::agent::swarm::reports(text);
+        if !reports.is_empty() {
+            let mut h = 0.;
+            for r in &reports {
+                let shown = folded_prompt(r.message, open);
+                let lines = measure(shown.as_deref().unwrap_or(r.message), self.cpl);
+                let more = if prompt_is_long(r.message) { 26. } else { 0. };
+                h += 36. + lines * LINE + more + 8.;
+            }
+            self.prompt = Some((self.y, h));
+            return self.put(h, BLOCK_GAP);
+        }
         let cpl = ((BUBBLE_W.min(self.col_w) - 24.) / CHAR_W).max(20.);
         let (typed, pastes) = crate::agent::attach::split_pastes(text);
         let shown = folded_prompt(&typed, open);
@@ -1083,7 +1096,11 @@ impl ThreadView {
             })
             .count()
             + 1;
-        let (shown, _) = crate::redact::chat_text(text);
+        // A worker's report is named, not read out as the prompt it came as.
+        let shown = match swarm_cards::reports_line(text) {
+            Some(line) => line,
+            None => crate::redact::chat_text(text).0.into_owned(),
+        };
         let mut line: String = shown.split_whitespace().collect::<Vec<_>>().join(" ");
         if let Some((cut, _)) = line.char_indices().nth(200) {
             line.truncate(cut);

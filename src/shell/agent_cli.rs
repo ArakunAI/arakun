@@ -12,7 +12,7 @@ use super::sessions::{next_picks, status_of};
 use super::{PendingEnv, Shell};
 use crate::agent::log::{head, render_log};
 use crate::agent::swarm::{self, HANDOFF_MAX_BYTES, REPORT_START, report_text};
-use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, plan, workers_ai};
+use crate::agent::{AgentKind, Entry, Setting, Thread, ThreadStatus, TicketNow, plan, workers_ai};
 use crate::control::{self, Reply, Request};
 use crate::island::AlertKind;
 use crate::model::{self, Status};
@@ -71,6 +71,8 @@ pub(super) struct Queue {
     issued: u32,
     /// How many starts got a name in `making`.
     made: u32,
+    /// The Unix second it began: tickets count from `q1` again with it.
+    since: u64,
 }
 
 /// A start whose environment is being made.
@@ -91,8 +93,8 @@ struct Making {
 /// What became of a start that left the queue.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Left {
-    /// Its environment is being made.
-    Starting,
+    /// Its environment is being made, under this title.
+    Starting(SharedString),
     Session(SharedString),
     Failed(String),
 }
@@ -107,6 +109,35 @@ enum Ticketed {
 }
 
 impl Queue {
+    /// An empty queue, begun at the Unix second `now`.
+    pub(super) fn begun(now: u64) -> Self {
+        Self {
+            since: now,
+            ..Self::default()
+        }
+    }
+
+    /// Every ticket it gave out and what each names now, for the start
+    /// cards in a transcript, with the second the tickets count from.
+    pub(super) fn tickets(&self) -> (Vec<(String, TicketNow)>, u64) {
+        let waiting = (self.chains.iter())
+            .map(|c| (&c.ticket, TicketNow::Waiting(title_of(&c.req).to_string())));
+        let left = self.left.iter().map(|(ticket, left)| {
+            let now = match left {
+                Left::Starting(title) => TicketNow::Waiting(title.to_string()),
+                Left::Session(id) => TicketNow::Session(id.to_string()),
+                Left::Failed(_) => TicketNow::Dropped,
+            };
+            (ticket, now)
+        });
+        let mut all: Vec<(String, TicketNow)> = (waiting.chain(left))
+            .map(|(ticket, now)| (ticket.to_string(), now))
+            .collect();
+        // In the order they were given out, the same on every draw.
+        all.sort_by_key(|(ticket, _)| (ticket.len(), ticket.clone()));
+        (all, self.since)
+    }
+
     /// Queues a start and returns the ticket that names it.
     fn push(&mut self, why: Wait, root: Option<SharedString>, req: Request) -> SharedString {
         self.issued += 1;
@@ -126,7 +157,7 @@ impl Queue {
         }
         Some(match self.left.get(ticket)? {
             // l10n: a reply to `arakun agent`, printed in the terminal.
-            Left::Starting => Ticketed::Waiting("starting".into()),
+            Left::Starting(_) => Ticketed::Waiting("starting".into()),
             Left::Session(id) => Ticketed::Session(id.clone()),
             Left::Failed(why) => Ticketed::Failed(why.clone()),
         })
@@ -955,7 +986,8 @@ impl Shell {
             return;
         }
         let ticket = chain.ticket;
-        self.start_queue.left.insert(ticket.clone(), Left::Starting);
+        let starting = Left::Starting(title_of(&chain.req));
+        self.start_queue.left.insert(ticket.clone(), starting);
         self.start_cli_session(
             chain.req,
             Stage::Placed,
@@ -2070,17 +2102,27 @@ mod tests {
         assert_eq!(queue.named("w1"), None);
         // Out of the queue: starting, then the session it became or why not.
         queue.chains.remove(0);
-        queue.left.insert(first.clone(), Left::Starting);
+        queue
+            .left
+            .insert(first.clone(), Left::Starting("Docs".into()));
         assert_eq!(
             queue.named("q1"),
             Some(Ticketed::Waiting("starting".into()))
         );
+        // A start card reads the same: it waits until its session is there.
+        let waiting = |title: &str| TicketNow::Waiting(title.into());
+        let (tickets, _) = queue.tickets();
+        assert_eq!(tickets[0], ("q1".to_string(), waiting("Docs")));
+        assert_eq!(tickets[1].0, "q2");
         queue.left.insert(first, Left::Session("w9".into()));
         assert_eq!(queue.named("q1"), Some(Ticketed::Session("w9".into())));
         queue
             .left
             .insert(second, Left::Failed("no such model".into()));
         queue.chains.clear();
+        let now = [TicketNow::Session("w9".into()), TicketNow::Dropped];
+        let named = ["q1", "q2"].map(String::from).into_iter().zip(now);
+        assert_eq!(queue.tickets().0, named.collect::<Vec<_>>());
         assert_eq!(
             queue.named("q2"),
             Some(Ticketed::Failed("no such model".into()))

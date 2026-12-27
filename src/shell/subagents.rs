@@ -192,31 +192,6 @@ pub(super) struct SubagentView {
     _events: Subscription,
 }
 
-/// The mark of a subagent's row, as sessions have it: a pulsing ring while
-/// it works, an amber dot when it needs you, a red one when it failed, a
-/// dashed ring while it is queued, and none once it is done or stopped.
-fn standing_mark(standing: Standing) -> AnyElement {
-    let dot = |color: gpui::Hsla| {
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(px(10.))
-            .child(div().size(px(7.)).rounded_full().bg(color))
-            .into_any_element()
-    };
-    match standing {
-        Standing::Working => ui::working_ring(true),
-        Standing::NeedsYou => dot(theme::needs_you()),
-        Standing::Failed => dot(theme::failed().into()),
-        Standing::Queued => icon("circle-dashed", 10.)
-            .text_color(theme::text_faint())
-            .into_any_element(),
-        Standing::Stopped | Standing::Done => div().flex_none().size(px(10.)).into_any_element(),
-    }
-}
-
 /// The right of a row: how long it has run, or how it ended and when.
 fn standing_time(line: &Line, now: u64) -> String {
     let ago = || crate::account::ago(line.ended.unwrap_or(now), now);
@@ -309,7 +284,7 @@ pub(super) fn row_layout(
             div()
                 .flex_none()
                 .pt(crate::ui::sp(4.))
-                .child(standing_mark(line.standing)),
+                .child(crate::agent::standing_mark(line.standing, true)),
         )
         .child(
             div()
@@ -522,6 +497,7 @@ impl Shell {
                 ThreadViewEvent::OpenSubagent(id) => {
                     this.open_subagent(sid.clone(), id.clone(), window, cx)
                 }
+                ThreadViewEvent::OpenSession(id) => this.open_session_anywhere(id, window, cx),
                 ThreadViewEvent::AddNote { .. } => {}
                 // Only a session's own view gets the unread divider.
                 ThreadViewEvent::Recap { .. } | ThreadViewEvent::EditUnsent => {}
@@ -643,7 +619,7 @@ impl Shell {
                             this.close_subagent(window, cx);
                         })),
                 )
-                .child(standing_mark(line.standing))
+                .child(crate::agent::standing_mark(line.standing, true))
                 .child(
                     div()
                         .flex_1()

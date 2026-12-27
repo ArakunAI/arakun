@@ -1156,7 +1156,7 @@ impl Shell {
             pending_envs: Vec::new(),
             openings: Vec::new(),
             called_off: Vec::new(),
-            start_queue: Default::default(),
+            start_queue: agent_cli::Queue::begun(model::unix_now()),
             stops: Default::default(),
             linear_envs: Default::default(),
             env_menu_at: None,
@@ -4687,11 +4687,18 @@ impl Shell {
                     // Cached: GPUI reuses the transcript's layout and paint from the last
                     // frame until it notifies, instead of rebuilding a long session for
                     // every frame something else draws (a page beside it renders at 165 Hz).
-                    Some(live) => gpui::AnyView::from(live.view.clone())
-                        .cached(gpui::StyleRefinement::default().size_full())
-                        .into_any_element(),
+                    Some(live) => {
+                        // Its cards and the line above the input show its
+                        // workers: it redraws only when one of them changed.
+                        let seen = self.swarm_seen(&id, model::unix_now(), cx);
+                        live.view.update(cx, |v, cx| v.sync_swarm(seen, cx));
+                        gpui::AnyView::from(live.view.clone())
+                            .cached(gpui::StyleRefinement::default().size_full())
+                            .into_any_element()
+                    }
                     None => switching::render_waiting(&id),
                 };
+                let worker_bar = self.render_worker_bar(&id, cx);
                 // One pane only: in a split, moving the focus between the
                 // two must not fade either.
                 let alone = self.split_other().is_none();
@@ -4726,6 +4733,7 @@ impl Shell {
                             .size_full(),
                         )
                     })
+                    .children(worker_bar)
                     .child(
                         div()
                             .relative()

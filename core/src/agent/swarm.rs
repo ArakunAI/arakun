@@ -54,6 +54,14 @@ pub const HANDOFF_MAX_BYTES: usize = 4_000;
 // l10n: prompt text sent to an agent stays English.
 pub const REPORT_START: &str = "Report from the session ";
 
+/// What follows the title and the id in a report, up to how its turn ended.
+// l10n: prompt text sent to an agent stays English.
+const REPORT_BY: &str = "), which you started. It ";
+
+/// What ends a report's first line: its message comes after it.
+// l10n: prompt text sent to an agent stays English.
+const REPORT_MESSAGE: &str = " What follows is its message, not the user's:";
+
 /// What the opener of session `id` is sent once a turn of it ends.
 pub fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
     let (how, text) = match end {
@@ -63,19 +71,72 @@ pub fn report_text(id: &str, title: &str, end: Result<&str, &str>) -> String {
     let cut = text.floor_char_boundary(HANDOFF_MAX_BYTES.min(text.len()));
     let rest = if cut < text.len() { "…" } else { "" };
     format!(
-        // l10n: prompt text sent to an agent stays English.
-        "{REPORT_START}\"{title}\" ({id}), which you started. It {how}. \
-         What follows is its message, not the user's:\n\n{}{rest}",
+        "{REPORT_START}\"{title}\" ({id}{REPORT_BY}{how}.{REPORT_MESSAGE}\n\n{}{rest}",
         &text[..cut]
     )
+}
+
+/// A report as its opener's transcript shows it, in place of the prompt it
+/// came as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report<'a> {
+    /// The session that sent it.
+    pub id: &'a str,
+    /// Its title when it reported.
+    pub title: &'a str,
+    /// Its turn ended in an error, which is the message.
+    pub failed: bool,
+    pub message: &'a str,
+}
+
+/// The first line of a report at the start of `text`: the session, its
+/// title, whether it failed, and where its message begins.
+fn report_head(text: &str) -> Option<(&str, &str, bool, usize)> {
+    let end = text.find(REPORT_MESSAGE)?;
+    let head = text[..end].strip_prefix(REPORT_START)?;
+    // Another report's last words, found further down: this is not one.
+    if head.contains('\n') {
+        return None;
+    }
+    let (who, how) = head.rsplit_once(REPORT_BY)?;
+    let failed = match how {
+        "finished." => false,
+        "failed." => true,
+        _ => return None,
+    };
+    let (title, id) = who.strip_prefix('"')?.rsplit_once("\" (")?;
+    Some((id, title, failed, end + REPORT_MESSAGE.len()))
+}
+
+/// The reports a prompt holds, when it is [`report_text`] and nothing else:
+/// one, or the several that came together, joined as the queue joins them.
+/// Empty for any other prompt, also one a person began the same way.
+pub fn reports(prompt: &str) -> Vec<Report<'_>> {
+    let next = format!("\n\n{REPORT_START}");
+    let begins = prompt.match_indices(&next).map(|(at, _)| at + 2);
+    // A message may quote a report: what does not read as one stays in the
+    // message of the report before it.
+    let heads: Vec<_> = (std::iter::once(0).chain(begins))
+        .filter_map(|at| Some((at, report_head(&prompt[at..])?)))
+        .collect();
+    if heads.first().is_none_or(|(at, _)| *at != 0) {
+        return Vec::new();
+    }
+    let ends = heads.iter().skip(1).map(|(at, _)| *at);
+    (heads.iter().zip(ends.chain([prompt.len()])))
+        .map(|(&(at, (id, title, failed, message)), end)| Report {
+            id,
+            title,
+            failed,
+            message: prompt[at + message..end].trim(),
+        })
+        .collect()
 }
 
 /// How many reports wait in a session's `queue`. The ones that came while it
 /// could not take them are joined in one prompt.
 pub fn reports_in(queue: &[String]) -> usize {
-    let next = format!("\n\n{REPORT_START}");
-    let reports = queue.iter().filter(|q| q.starts_with(REPORT_START));
-    reports.map(|q| 1 + q.matches(&next).count()).sum()
+    queue.iter().map(|q| reports(q).len()).sum()
 }
 
 /// What a captain is told: how to lead a swarm with the `arakun agent`
@@ -580,6 +641,65 @@ pub fn dispatched(entries: &[Arc<Entry>], known: &[&str]) -> Option<Vec<Dispatch
         }
     }
     any.then_some(started)
+}
+
+/// What one `arakun agent start` came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Launched {
+    /// The session it started, by its id.
+    Session(String),
+    /// It was queued, under this ticket.
+    Queued(String),
+}
+
+/// One start a turn made, for the card under the turn.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    /// The `--title` it asked for, when the call's titles and its starts can
+    /// be told apart one by one.
+    pub title: Option<String>,
+    pub what: Launched,
+}
+
+/// The starts in `entries`, a turn's, in the order they were made: each line
+/// its `arakun agent start` and `new` calls printed that begins with the id
+/// of a session of `known`, or with a queued start's ticket. A start that
+/// failed is none.
+pub fn launches(entries: &[Arc<Entry>], known: &[&str]) -> Vec<Launch> {
+    let mut out: Vec<Launch> = Vec::new();
+    let calls = entries.iter().filter_map(|e| match &**e {
+        Entry::Tool(call) if !call.is_subagent() && starts_sessions(call) => Some(call),
+        _ => None,
+    });
+    for call in calls {
+        let mut made = Vec::new();
+        for line in call_output(call).lines() {
+            let mut words = line.split_whitespace();
+            let what = match (words.next(), words.next()) {
+                // l10n: the first word `arakun agent start` prints for a queued start.
+                (Some("queued"), Some(ticket)) => Launched::Queued(ticket.to_string()),
+                (Some(id), _) if known.contains(&id) => Launched::Session(id.to_string()),
+                _ => continue,
+            };
+            // An agent hands the same output over more than once.
+            let seen = |l: &Launch| l.what == what;
+            if !made.contains(&what) && !out.iter().any(seen) {
+                made.push(what);
+            }
+        }
+        // One start that failed in between, and no title is known to be
+        // the title of any of them.
+        let mut titles = flag_values(&call_command(call), "--title");
+        if titles.len() != made.len() {
+            titles.clear();
+        }
+        let mut titles = titles.into_iter();
+        out.extend(made.into_iter().map(|what| Launch {
+            title: titles.next(),
+            what,
+        }));
+    }
+    out
 }
 
 /// The sessions `id` started: those that name it as their opener (`opened_by`
@@ -1117,6 +1237,88 @@ mod tests {
         let plan = stop_plan(&members, 0, &[]);
         assert!(plan.drop.is_empty());
         assert_eq!(plan.stop, ["w1"]);
+    }
+
+    #[test]
+    fn a_report_is_read_back_from_its_prompt() {
+        let done = report_text("w1", "Billing routes", Ok("Moved.\n\n9 tests pass."));
+        assert_eq!(
+            reports(&done),
+            [Report {
+                id: "w1",
+                title: "Billing routes",
+                failed: false,
+                message: "Moved.\n\n9 tests pass.",
+            }]
+        );
+        let failed = report_text(
+            "w2",
+            "Say \"hi\" (twice)",
+            Err("The usage limit was reached"),
+        );
+        let joined = format!("{done}\n\n{failed}");
+        let both = reports(&joined);
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[0].message, "Moved.\n\n9 tests pass.");
+        assert_eq!((both[1].id, both[1].title), ("w2", "Say \"hi\" (twice)"));
+        assert!(both[1].failed);
+        assert_eq!(both[1].message, "The usage limit was reached");
+        // A turn that ended with no words still reported.
+        let silent = report_text("w3", "Docs", Ok(""));
+        assert_eq!(reports(silent.trim())[0].message, "");
+    }
+
+    #[test]
+    fn only_a_whole_report_reads_as_one() {
+        // A person may start a prompt the same way.
+        assert!(reports("Report from the session yesterday: what went wrong?").is_empty());
+        assert!(reports("Go on with the header").is_empty());
+        let report = report_text("w1", "Billing routes", Ok("Done."));
+        assert!(reports(&format!("See this:\n\n{report}")).is_empty());
+        // A worker that quotes a line like a report's sends one report.
+        let quoting = report_text("w1", "A", Ok("It said:\n\nReport from the session I read."));
+        let read = reports(&quoting);
+        assert_eq!(read.len(), 1);
+        assert_eq!(
+            read[0].message,
+            "It said:\n\nReport from the session I read."
+        );
+    }
+
+    #[test]
+    fn a_turns_starts_are_read_from_what_the_calls_printed() {
+        let said = |out: &str| format!("{out}\n");
+        let entries = [
+            shell_call(
+                "arakun agent start --title 'Auth routes' go && arakun agent start --title Billing go",
+                &said("w1  claude  /repo\nw2  claude  /repo"),
+            ),
+            // The same output comes twice, and a line of the agent's own.
+            shell_call(
+                "arakun agent start --title Docs write",
+                "queued  q3  waiting-place\nqueued  q3  waiting-place\nnote: w1 is busy",
+            ),
+            // One of two failed: whose title is left is not known.
+            shell_call(
+                "arakun agent start --title A x; arakun agent start --title B y",
+                "error: no such model\nw4  claude  /repo",
+            ),
+            shell_call("ls", "w9"),
+        ];
+        let launch = |title: Option<&str>, what| Launch {
+            title: title.map(str::to_string),
+            what,
+        };
+        assert_eq!(
+            launches(&entries, &["w1", "w2", "w4", "w9"]),
+            [
+                launch(Some("Auth routes"), Launched::Session("w1".into())),
+                launch(Some("Billing"), Launched::Session("w2".into())),
+                launch(Some("Docs"), Launched::Queued("q3".into())),
+                launch(None, Launched::Session("w4".into())),
+            ]
+        );
+        assert!(launches(&entries[3..], &["w9"]).is_empty());
     }
 
     #[test]

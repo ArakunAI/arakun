@@ -83,7 +83,9 @@ pub use thread::{
     acp_setting_options, apply_setting, edited_files, effort_name, fmt_cost, fmt_count,
     last_turn_ms, open_step, setting_label, setting_options, staged_notice,
 };
-pub use view::{ThreadView, ThreadViewEvent, permission_asks};
+pub use view::{
+    SwarmSeen, ThreadView, ThreadViewEvent, TicketNow, WorkerSeen, permission_asks, standing_mark,
+};
 
 /// The variable that tells an agent's tools which Arakun session they run
 /// in. `arakun agent new` sends it, and the session it starts remembers it

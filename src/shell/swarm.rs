@@ -3,15 +3,114 @@
 
 use std::path::Path;
 
-use gpui::{Context, SharedString};
+use gpui::prelude::*;
+use gpui::{AnyElement, Context, Role, SharedString, Window, div, px};
 
 use super::Shell;
 use super::agent_cli::cli_status;
 use crate::actions::Refusal;
 use crate::agent::swarm::StoppedBy;
-use crate::model::Status;
+use crate::model::{Session, Status};
+use crate::ui::{self, Type, Typography, icon};
+use crate::{t, theme};
+
+/// What a session is in a swarm, as its empty composer says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Part {
+    Captain,
+    Worker,
+}
 
 impl Shell {
+    /// The session that started session `id`, when it is still there, and
+    /// where it is.
+    fn opener_of(&self, id: &str) -> Option<(usize, usize, &Session)> {
+        let all = self.all_sessions();
+        let (_, _, s) = all.iter().find(|(_, _, s)| s.id.as_ref() == id)?;
+        let opener = s.opened_by.as_deref()?;
+        all.iter()
+            .find(|(_, _, s)| s.id.as_ref() == opener)
+            .copied()
+    }
+
+    /// What session `id` is in a swarm: a worker when the session that
+    /// started it is still there, else a captain when Swarm is on for it or
+    /// it started a session.
+    pub(super) fn part_of(&self, id: &str) -> Option<Part> {
+        if self.opener_of(id).is_some() {
+            return Some(Part::Worker);
+        }
+        (self.all_sessions().iter())
+            .any(|(_, _, s)| {
+                (s.id.as_ref() == id && s.captain) || s.opened_by.as_deref() == Some(id)
+            })
+            .then_some(Part::Captain)
+    }
+
+    /// Opens session `id` in whichever environment holds it.
+    pub(super) fn open_session_anywhere(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok((path, id)) = self.find_session(id) else {
+            return;
+        };
+        if let Some((pi, ei)) = self.env_position(&path) {
+            self.open_session_at(pi, ei, id, window, cx);
+        }
+    }
+
+    /// The bar above a worker's transcript: one button that opens the
+    /// session that started it. `None` for a session nothing started.
+    pub(super) fn render_worker_bar(&self, id: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (pi, ei, opener) = self.opener_of(id)?;
+        let (open, name) = (opener.id.clone(), opener.title.clone());
+        // An icon takes no color from the text around it.
+        let mark = |name| icon(name, 12.).flex_none().text_color(theme::text_subtle());
+        let button = ui::labelled(
+            div().id("swarm-worker-bar"),
+            Role::Button,
+            t!("swarm-open-captain", name = name.as_ref()),
+        );
+        let button = ui::focusable(button)
+            .flex()
+            .items_center()
+            .gap(ui::sp(6.))
+            .min_w_0()
+            .h(px(ui::CONTROL_H))
+            .px(ui::sp(6.))
+            .rounded(ui::rad(ui::RADIUS_SM))
+            .cursor_pointer()
+            .text_color(theme::text_muted())
+            .hover(|d| d.bg(theme::fill_hover()).text_color(theme::text()))
+            .child(mark("arrow-left01"))
+            .child(mark("steering"))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .ty(Type::Label)
+                    .child(t!("swarm-worker-of", name = name.as_ref())),
+            )
+            // action: none, opens the session that started this one.
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_session_at(pi, ei, open.clone(), window, cx);
+            }));
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .px(ui::sp(8.))
+                .py(ui::sp(4.))
+                .border_b_1()
+                .border_color(theme::border_subtle())
+                .child(button)
+                .into_any_element(),
+        )
+    }
+
     /// Whether the session in front leads a swarm.
     pub(super) fn leads_here(&self) -> bool {
         let Some(id) = self.active_session_id() else {
