@@ -10,6 +10,7 @@ mod memory;
 mod moved;
 mod run;
 mod runs;
+pub mod sentence;
 mod step;
 mod store;
 mod trigger;

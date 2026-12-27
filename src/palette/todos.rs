@@ -103,7 +103,7 @@ pub fn parse(text: &str) -> Option<String> {
     // Offsets below come from the lower case, where some letters change
     // length (the Kelvin sign shrinks, `İ` grows): map them back to cut the
     // typed text, so the task keeps its case.
-    let low = super::rank::Lowered::new(trimmed);
+    let low = crate::lowered::Lowered::new(trimmed);
     let lower = low.text.as_str();
     const HEADS: &[&str] = &[
         "to-do:",
