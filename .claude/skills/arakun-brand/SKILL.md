@@ -1,103 +1,133 @@
 ---
 name: arakun-brand
-description: Apply Arakun's brand book (B&W + amber, raccoon logo/mascot, Geist, plain voice) to docs, README, site, release notes, marketing visuals, and user-facing copy.
+description: Apply Arakun's brand (near-black + amber, raccoon logo, Geist, plain voice) to docs, README, site, release notes, social posts and user-facing copy, and make graphics with the arakun-brand MCP server.
 ---
 
 # The Arakun brand
 
-The brand book is the Doop canvas
-[Brandbook](https://doop.arakun.dev/c/bnj8ZjYM5d): eleven pages, in a dark
-book and a light one. Its style guide `arakun-brand` and its tokens are the
-source of truth. This skill is a copy of them; if the two disagree, the canvas
-is right, and this file needs an update.
+The source of truth is https://brand.arakun.ai: the
+[guidelines](https://brand.arakun.ai/guidelines), the brandbook and the studio
+that draws the graphics. Agents reach it through its MCP server,
+`arakun-brand`. This skill is a short copy of the guidelines. If the two
+disagree, the server is right, and this file needs an update.
 
-To read the canvas, use the Doop MCP tools: `get_guidelines` (name
-`arakun-brand`), `get_tokens`, `get_frame_screenshot`. Its HTTP API needs a
-login, but the asset and render URLs below are public.
+The site and the server need an ArakunAI sign-in. Without one, work from this
+file and `reference.md`, and say that you could not check the server.
 
 In the app itself, colors and sizes come from `core/src/theme.rs` and `core/src/ui.rs`;
 follow the `ui-change` skill there. This skill covers everything around the app,
 and the words in it.
 
-## Color: black, white and one lamp
+## The MCP server
+
+| Tool | For |
+| --- | --- |
+| `get_brand_guidelines` | Every rule. Read it before you design something. |
+| `get_design_options` | The templates, sizes and app screenshots |
+| `check_copy` | Checks your text against the writing rules |
+| `create_design` | Draws a graphic from a template, a size and your text |
+| `get_logo` | The SVG of a mark |
+| `list_history`, `get_history_item` | Earlier designs and their settings |
+
+If its tools are missing, add the server from the project's folder:
+
+```sh
+claude mcp add --transport http arakun-brand https://brand.arakun.ai/mcp
+```
+
+The user signs in with `claude mcp login arakun-brand`. A running session does
+not load a new server, so ask the user to start a new one.
+
+## Make a graphic
+
+Don't draw one by hand; the studio keeps every graphic the same.
+
+1. Read `get_brand_guidelines` and `get_design_options`.
+2. Pick the template (`release` for a version, `feature` for one feature,
+   `launch` for an announcement) and the size of the place it goes, such as
+   `x-post` or `linkedin-post`. Make one design per size; don't scale one.
+3. Run `check_copy` on the text and fix what it finds.
+4. Call `create_design`. Set every text field you want to change, because the
+   others keep the template's own text. Pass `inline: "file"` when you need the
+   file: it returns the full PNG, while the links in the result need a sign-in.
+   The default is a preview.
+5. Look at the image before you hand it over, and give the user the `edit` link.
+
+Write alt text that says everything the graphic says.
+
+## Color: near-black, light text and one amber
 
 | Role | Hex | Use |
 | --- | --- | --- |
-| Black | `#0B0B0B` | The dark ground: pages, the site, social cards, docs. |
-| White | `#FFFFFF` | The light ground, and text on black. |
-| Amber | `#FFB547` | The one accent. |
-| Amber as text on white | `#995C00` | Amber text or thin lines on a light ground (5.4:1). |
-| Ink | `#151515` | Logo only: the icon tile and the mask. |
-| Paper | `#F1EFE8` | Logo only: the raccoon's fur. |
+| Ground | `#0b0b0b` | The background of dark designs, and most of every one |
+| Text | `#f2f2f2` | Headlines and body on dark |
+| Muted | `#a3a3a3` | Lead text and secondary copy on dark |
+| Line | `#2b2b2b` | Borders and hairlines on dark |
+| Amber | `#ffb547` | The one accent: the install URL, the button, a version or a number |
+| Amber text | `#995c00` | Amber as text on white |
+| Ink | `#151515` | The raccoon's mask, ears and nose, the icon tile, text on an amber button |
+| Cream | `#f1efe8` | The raccoon's face. Never a page color. |
 
-- Grounds are neutral. No blue, warm or green tint in black or white.
-- Amber is the raccoon's eyes, the active item, a live dot and the one primary
-  button in a view. Keep it under about 10% of a surface. On a page, black is
-  about 70%, white 24% and amber 6%.
-- On white, amber may be a fill. As text or a thin line it becomes `#995C00`.
-- Text on an amber fill is `#151515`.
-- Status colors (passed, failed, running, merged, draft) and the dark and light
-  surface grays are in `reference.md`. Use them for status only, never as
-  decoration.
+- Dark first. About 70% ground, 18% text, 7% lines and 5% amber.
+- Amber marks one thing per design.
+- Light designs use a `#ffffff` ground and `#0b0b0b` text.
+- Status, chart and light surface colors are in `reference.md`. Use status
+  colors for status only, never as decoration.
 
-## Logo: four ways to show it
+## Logo
 
-The logo, the app icon and the mascot share one face: paper fur, an ink mask
-with a thin forehead stripe, amber eyes and an ink nose.
+The raccoon is the logo. Use the files as they are, and never redraw the mark.
+Get the SVG with `get_logo`.
 
-| Version | Where | File |
-| --- | --- | --- |
-| App icon | Default, anywhere it fits | https://doop.arakun.dev/a/ECUeF5YPUV.svg |
-| App icon below 48 px | Favicons, tabs | https://doop.arakun.dev/a/GToC69rXx3.svg |
-| Paper mark, dark ground | Bare raccoon on black or ink | https://doop.arakun.dev/a/aLt0-FPXqF.svg |
-| Paper mark, light ground | Bare raccoon on white, ink ear insides | https://doop.arakun.dev/a/fz3FLHr1cD.svg |
+| Mark | Where |
+| --- | --- |
+| `raccoon-light` | The default. Works on any ground. |
+| `raccoon-dark` | Dark grounds only: the mask is cut out, so the ground shows through |
+| `app-icon` | The raccoon on its ink tile: avatars, favicons, the dock, small sizes on light grounds |
 
-- On a light ground the raccoon stands straight on white, or sits on its ink
-  tile where it needs weight (favicons, print, invoices).
-- Lockup: the icon, then "Arakun" in Geist SemiBold at -4% tracking. The gap is
-  a quarter of the icon.
-- Clear space: a quarter of the tile width on every side.
-- One raccoon per composition. Never a small mark next to a big one, on a
-  cover, a social card or a footer.
-- Don't: recolor the fur, mask or tile; use an ink raccoon as the logo on
-  light; stretch or squash it; add glows, gradients, outlines, bevels or
-  shadows; invent a fifth version.
+- Lockup: the mark, then "Arakun" in Geist SemiBold at -0.045em tracking. The
+  gap is a third of the mark's width. On light grounds, use the app icon.
+- Clear space: at least half the mark's height on every side.
+- The raccoon is at least 24 px wide on screen and 8 mm in print. Below that,
+  use the app icon, down to 16 px.
+- Don't stretch, rotate or recolor it, add shadows or glows, put
+  `raccoon-dark` on white, or place the logo on a busy picture.
 
-The files in `assets/brand/` are older drawings and do not match the book yet.
-Use the URLs above for new work. Don't change `assets/brand/` or
-`tools/brand-logo.py` unless the user asks.
+`assets/brand/` holds the files the app, the installers and the README use.
+`tools/brand-logo.py` draws the icons there. Don't change either unless the user
+asks.
 
-## Mascot and imagery
+## What a design is made of
 
-- Mascot: https://doop.arakun.dev/a/mHmDydeYcl.svg. The same raccoon as a
-  character: white fur on dark grounds, ink fur on light pages. No tile or
-  panel. In the app it can blink, sleep and spell itself in ASCII; on pages it
-  stays still.
-- Screenshots are real captures of the real app, always inside a window frame
-  (the `AppWindow` component on the canvas). Never mock the UI.
-- Illustrations are line-iso drawings: thin ink outlines, three flat tones per
-  solid, one amber part for what moves. No gradients, shadows or glows. Use the
-  `arakun-artifacts` skill to make them: its `scenes.md` has the style.
+A flat ground, large type and the app. No glows, gradients, dot grids, pills or
+cards. The only other pieces:
+
+- The app window, as wide as the margins, running off the bottom edge, with the
+  raccoon looking over it. Use real screenshots, large enough to read. Never
+  mock the UI.
+- The raccoon alone, large, looking over the bottom edge, where a window would
+  be too small to read. On white it turns ink with a cream mask. That version is
+  never the logo.
+- The install line, with the URL in amber:
+  `curl -fsSL https://arakun.ai/install | sh`.
+- A ruled list with hairlines, for agent names or release notes.
+- One amber button with ink text.
+
+Brand graphics have no illustrations. Artifacts are not brand graphics: their
+diagrams and line-iso scenes follow the `arakun-artifacts` skill.
+
+No GitHub or shield badges, in the README or on the site. State a platform's
+status in plain text.
 
 ## Type
 
-- Geist 400, 500 and 600 for everything people read.
-- Geist Mono for commands, paths, hex values and uppercase eyebrows, with +8%
-  tracking on the eyebrows.
-- Titles in SemiBold at -3% tracking. Sizes: 72 px display, 40 px section
-  titles, 28 px subheads, 16 px body on pages and docs.
-
-## UI and icons outside the app
-
-- Line icons from `assets/icons`: outlined, 1.75 stroke, rounded caps on a
-  24 px grid, drawn at 16-20 px. Never filled, never two-tone.
-- Icons sit in the muted text color and turn to the text color on hover. Amber
-  only for the active item or a live dot (`#995C00` on white). Never carry
-  meaning by color alone; a state is a dot plus a word.
-- Corners: 4 px chips, 8 px buttons and inputs, 12 px cards, 16 px dialogs.
-- One primary (amber) button per view.
-- No GitHub or shield badges, in the README or on the site. State a platform's
-  status in plain text.
+- Geist for everything people read. Geist Mono for commands, versions, the URL
+  and code.
+- Display: Geist 600, -0.04em tracking, line height 1.
+- Lead: Geist 400, muted, line height 1.35. Label: Geist Mono 400, muted.
+- Sentence case everywhere, and nothing in capitals. No italics or underlines.
+- A headline has two or three lines of about equal length and at most 60
+  characters. Highlight three words at most in amber.
 
 ## Voice: say what happened, then stop
 
@@ -105,49 +135,39 @@ The same rules cover the app, the docs, notifications and the site.
 
 - **Plain words.** Write for someone reading their third language at 2 a.m.
   No jargon you can drop, no idioms.
-- **Short sentences.** One idea each. If a sentence needs a semicolon, make it
-  two.
+- **Short sentences.** One idea each. No semicolons, no dashes between clauses
+  and no exclamation marks. Use a period.
 - **Facts before feelings.** Who did what, where, and what the user can do
-  now. No cheering, no vague apologies.
+  now. No cheering, no vague apologies, no emoji.
 - **Name the thing.** Real names: `Opus 5.5`, `env/brave-otter`,
-  `arakun open`. Never "your AI" or "the thing".
+  `arakun open`. Never "your AI" or "the thing". Spell agent names the way their
+  makers do: Claude Code, Codex, Grok Build, OpenCode.
+- **Claims you can check.** Say what it does and what it is, not what it is not.
+  A measured number comes with how it was measured. Skip hype words:
+  revolutionary, seamless, supercharge, unlock, elevate, magic.
+
+The name is Arakun, with a capital A. The site is arakun.ai, in lowercase. The
+promise is "One native window for your coding agents."
 
 | Do | Don't |
 | --- | --- |
 | Opus 5.5 finished in env/brave-otter. 3 files changed. | Awesome!! Your AI agent has successfully completed its amazing task! |
 | The relay is offline. Your phone reconnects when it is back. | Oops! Something went wrong. Please try again later. |
+| Runs eight agents side by side | Supercharges your workflow |
 | Open pull request | Let's ship it! |
 
 A button label names the action it does. A notification says agent, place and
 what it needs. For the words in the app itself (labels, tooltips, errors, empty
 states, notices), follow the `ui-copy` skill.
 
-## Applications
-
-Every one comes in dark and light.
-
-- **Social card, 1200 x 630.** Black (or white) ground, "Arakun" as the title,
-  the one line "One native window for your coding agents.", the bare raccoon
-  cropped at the right edge. Nothing else.
-- **README header.** Centred icon, the name, the one line. Nothing else.
-- **Install line.** Mono, a faint `$` prompt, the URL in amber, one copyable
-  line: `curl -fsSL https://arakun.ai/install | sh`.
-- **Phone notification.** The icon carries the brand; the text follows the
-  voice: "Opus 5.5 needs an answer in env/brave-otter."
-- **Favicon and tab.** The below-48 px icon: wider eyes, chunkier parts.
-
 ## Check your work
 
-Before you hand over a visual, look at it (a screenshot, `get_frame_screenshot`,
-or the rendered file) and check:
+Look at the visual (the image from `create_design`, a screenshot or the rendered
+file) and check:
 
-1. One raccoon, one of the four logo versions, unchanged.
-2. Black or white ground, no tint. Amber only on the one active or primary
-   thing, and `#995C00` for amber text on white.
-3. Geist and Geist Mono only, at the sizes above.
-4. Real screenshots in a window frame, no mocked UI, no badges.
-5. Every sentence passes the voice rules.
-
-To compare with the book, open the page renders:
-`https://doop.arakun.dev/i/<frame-id>.png`. Frame ids are listed in
-`reference.md`.
+1. The logo is one of the three marks, unchanged, with its clear space.
+2. The ground is `#0b0b0b` or white. Amber is on one thing, and is `#995c00` as
+   text on white.
+3. Geist and Geist Mono only, in sentence case.
+4. Screenshots are real and readable. No illustrations, badges or glows.
+5. `check_copy` finds nothing, and every claim is true of the version it names.

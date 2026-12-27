@@ -5,12 +5,11 @@ description: Write or review user-facing strings (labels, tooltips, errors, noti
 
 # Write the words in the interface
 
-The voice comes from page 03 of the brand book, the Doop canvas
-[Brandbook](https://doop.arakun.dev/c/bnj8ZjYM5d?frame=HGDvd7_Fke):
-"Say what happened. Then stop." If this file and the canvas disagree, the
-canvas is right; read it with `get_frame` on frame `HGDvd7_Fke` and update
-this file. For logos, colors and pages outside the app, use the `arakun-brand`
-skill. For how a view looks, use `ui-change`.
+The voice is the brand's: "Say what happened. Then stop." The writing rules in
+the [brand guidelines](https://brand.arakun.ai/guidelines) are the source of
+truth (`get_brand_guidelines` on the `arakun-brand` MCP server); this file
+applies them to the interface. For logos, colors and pages outside the app, use
+the `arakun-brand` skill. For how a view looks, use `ui-change`.
 
 ## The four rules
 
