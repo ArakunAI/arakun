@@ -48,6 +48,9 @@ cloud/
                         the account's sign-in methods, added and removed while signed in
   src/account.ts        GET /me/export and DELETE /me: a copy of the account's data,
                         and its deletion; DELETE /admin/users/<account_id> for the operator
+  src/keychain.ts       GET|PUT|DELETE /keychain, POST /keychain/devices and
+                        DELETE /keychain/devices/<id>: the account's keychain, sealed by
+                        its own devices
   src/disposable.ts     the throwaway mail domains that get no code
   src/admin.ts          PUT /admin/github/<github_id>,
                         PUT|DELETE /admin/users/<account_id>/flags/<flag>,
@@ -295,9 +298,10 @@ linked address and GitHub's verified one. A blocked account gets a `403`.
 `GET /me/export` answers, as a JSON file, everything the server keeps about the
 account: the account, its sign-in methods and their changes, sessions, flags,
 devices, teams, invites and requests, machines and cloud environments, cloud use,
-access requests, shared artifacts, notices, Linear links and what the operator
-changed on it. Tokens and other people's details stay out. Team messages are not in
-it: the server holds them sealed with keys it does not have.
+access requests, shared artifacts, notices, Linear links, the size and devices of its
+keychain and what the operator changed on it. Tokens and other people's details stay
+out. Team messages and the keychain's secrets are not in it: the server holds them
+sealed with keys it does not have.
 
 `DELETE /me` with `{"confirm": "<login or address>"}` deletes the account at once,
 with no way back. `confirm` is the GitHub login or an address the account signs in
@@ -315,6 +319,29 @@ the account made passes to another person linked in that workspace, or goes. A b
 account gets a `403`; the operator deletes it with `DELETE /admin/users/<account_id>`,
 which answers the same `409` and writes `account.delete` to the log. The log itself
 keeps its rows about the account.
+
+### The keychain
+
+An account has at most one keychain: the secrets a person saved for their agents
+(`src/keychain.ts`, [ADR 0014](../docs/adr/0014-the-keychain-is-sealed-and-a-key-in-use-is-not.md)).
+The person's devices seal it. The Worker keeps one blob of at most 257 KB, the
+devices' public keys, and for each approved device the keychain key sealed to it. It
+has no key to any of it, and a cloud environment's own session gets a `401`.
+
+- `GET /keychain` answers `{account_id, keychain, devices}`. `keychain` is null until
+  a device makes one.
+- `PUT /keychain` with `{revision, generation, sealed, recovery?, envelopes?}` saves it.
+  `revision` is one more than the one the device read; anything else gets
+  `409 {error, revision, generation}`, and the device reads, merges and tries again.
+  `envelopes` maps device ids to sealed keys. In the same generation it approves
+  devices that wait. A save with the next generation names every device that stays,
+  has a new `recovery`, and removes the approved devices it leaves out.
+- `DELETE /keychain` throws it away with its devices.
+- `POST /keychain/devices` with `{sig_pub, enc_pub, name}` asks to join and answers
+  `{id}`, a hash of the keys. At most 20 devices; a request older than 7 days goes when
+  another device asks. `DELETE /keychain/devices/<id>` takes a request back.
+
+### Account IDs
 
 An account has an ID of its own, a number. GitHub is one identity linked to it, by the
 numeric GitHub ID, which stays when the person renames their GitHub account: a sign-in

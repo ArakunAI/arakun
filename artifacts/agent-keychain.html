@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent keychain</title>
+<meta name="description" content="Mockups of the agent keychain: settings, devices, cloud environments and the phone.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 13px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 48px 0 4px; }
+  p.lead { font-size: 15px; color: var(--mute); max-width: 70ch; margin: 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 32px 28px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { margin-top: 10px; color: var(--mute); } figcaption b { display: block; color: var(--ink); }
+  .win { background: var(--sheet); border: 1px solid var(--border); border-radius: 14px; padding: 20px; color: var(--text); }
+  .hd { display: flex; gap: 14px; align-items: center; } .ic { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
+  .nm { font-size: 20px; } .st { margin-left: 8px; } .dot { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--faint); margin-right: 6px; } .dot.ok { background: #3fb950; }
+  .h { font-size: 14px; font-weight: 600; margin: 20px 0 8px; } .h span { font-weight: 400; font-size: 12px; color: var(--subtle); margin-left: 8px; }
+  .card { border: 1px solid var(--b-subtle); border-radius: 12px; padding: 4px 14px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 10px 0; } .row + .row, .row + .cmd, .cmd + .cmd { border-top: 1px solid var(--b-subtle); }
+  .grow { flex: 1; min-width: 0; } .t { font-weight: 500; } .soft .t { color: var(--subtle); font-weight: 400; } .s { font-size: 12px; color: var(--subtle); } .pad { padding-bottom: 10px; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 4px 11px; font-weight: 500; white-space: nowrap; } .btn.ghost { border-color: transparent; padding: 4px 7px; } .btn.main { background: var(--text); color: var(--bg); } .btn.off { opacity: .4; }
+  .field { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--sunk); } .field i { font-style: normal; color: var(--subtle); margin-right: 6px; } .ph2 { color: var(--faint); }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--b-strong); position: relative; } .sw::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 9px; background: var(--text); top: 2px; left: 2px; } .sw.on { background: var(--accent); } .sw.on::after { left: 14px; background: var(--on-accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px; } .chips span { font: 12px/1 "Geist Mono", ui-monospace, monospace; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; } .chips .add { color: var(--subtle); border-style: dashed; }
+  .tabs { display: flex; gap: 4px; background: var(--raised); border-radius: 8px; padding: 3px; } .tabs span { padding: 4px 11px; border-radius: 6px; color: var(--subtle); } .tabs .on { background: var(--b-subtle); color: var(--text); }
+  .cmd { display: flex; gap: 10px; padding: 9px 0; } .cmd code { font: 12px/1.4 "Geist Mono", ui-monospace, monospace; } .mk { width: 14px; font-weight: 700; } .mk.ok { color: var(--add); } .mk.bad { color: var(--error); } .mk.un { color: var(--accent-ink); }
+  .phone { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 30px; padding: 26px 18px; font-size: 15px; } .phone .s { font-size: 13px; } .phone .btn { padding: 9px 14px; } .phone .big { font-size: 26px; font-weight: 600; } .phone .row { padding: 13px 0; } .chev { color: var(--faint); }
+  ul { color: var(--mute); max-width: 74ch; padding-left: 18px; } ul b { color: var(--ink); }
+
+  .steps { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 12px; margin-top: 20px; } .step { border: 1px solid var(--line); border-radius: 12px; padding: 14px; } .step b { display: block; margin: 4px 0; font-size: 14px; } .step .n { font: 12px/1 "Geist Mono", ui-monospace, monospace; color: var(--accent-ink); } .step p { margin: 0; color: var(--mute); }
+  table { border-collapse: collapse; margin-top: 20px; width: 100%; max-width: 900px; } th, td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--mute); font-weight: 500; }
+  .code { font: 15px/1.9 "Geist Mono", ui-monospace, monospace; background: var(--sunk); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; text-align: center; letter-spacing: .04em; margin: 12px 0; }
+  .lbl { font-size: 12px; color: var(--subtle); margin: 12px 0 4px; } .acts { display: flex; gap: 6px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap; } .win p.s { margin: 0 0 10px; } .warn { color: var(--accent-ink); } .mono { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px; } .row.top { align-items: flex-start; } .ti { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+  .row { flex-wrap: wrap; } .row .grow { min-width: 130px; } .win { overflow-wrap: anywhere; } @media (max-width: 560px) { body { padding: 24px 14px 56px; } figure { width: 100% !important; } }
+</style>
+<main>
+<h1>Agent keychain</h1>
+<p class="lead">Save a secret once. Agents use it on your computers and in cloud environments. In a cloud environment they cannot read it. Mockups with made-up data.</p>
+
+<h2>What happens to a secret in a cloud environment</h2>
+<div class="steps">
+<div class="step"><span class="n">1</span><b>You save it</b><p>Your device encrypts it. Arakun stores something it cannot open.</p></div>
+<div class="step"><span class="n">2</span><b>A device unlocks an environment</b><p>It sends only the secrets that cloud environment may have.</p></div>
+<div class="step"><span class="n">3</span><b>The agent gets a placeholder</b><p>It looks like a key and is worth nothing anywhere else.</p></div>
+<div class="step"><span class="n">4</span><b>Arakun swaps it on the way out</b><p>Only for the hosts you chose, over HTTPS.</p></div>
+</div>
+
+<h2>Who can read it</h2>
+<table><tr><th>Who</th><th>Can read a secret</th></tr>
+<tr><td>Your approved devices</td><td>Yes</td></tr>
+<tr><td>Arakun’s database and backups</td><td>No</td></tr>
+<tr><td>Arakun, for a secret no cloud environment was given</td><td>No</td></tr>
+<tr><td>Arakun, for a secret a cloud environment was given</td><td><b>Yes, while that environment has it.</b> Its web traffic passes through Arakun’s server.</td></tr>
+<tr><td>An agent in a cloud environment</td><td>No, but it can use it at the hosts you chose</td></tr>
+<tr><td>An agent on your own computer</td><td><b>Its commands can,</b> once you allow the project. The hosts are not enforced there.</td></tr></table>
+
+<h2>Settings › Keychain</h2>
+<div class="grid">
+<figure style="width:520px"><div class="win"><div class="ti">Keychain</div><p class="s ">Secrets your agents can use, on your computers and in cloud environments.</p><div class="h">Secrets<span>4</span></div><div class="card"><div class="row "><div class="grow"><div class="t">Anthropic API key</div><div class="s">api.anthropic.com · every cloud environment</div></div><span class="btn ghost">Edit</span></div><div class="row "><div class="grow"><div class="t">Stripe test key</div><div class="s">api.stripe.com · lumen, and my computers</div></div><span class="btn ghost">Edit</span></div><div class="row "><div class="grow"><div class="t">npm publish token</div><div class="s">registry.npmjs.org · my computers only</div></div><span class="btn ghost">Edit</span></div><div class="row "><div class="grow"><div class="t">Sentry</div><div class="s">sentry.io, *.sentry.io · every cloud environment</div></div><span class="btn ghost">Edit</span></div></div><div class="acts"><span class="btn main">Add a secret</span></div><div class="h">Approved devices<span>3</span></div><div class="card"><div class="row "><div class="grow"><div class="t">Studio Mac</div><div class="s">This computer</div></div></div><div class="row "><div class="grow"><div class="t">Work laptop</div><div class="s">Approved 12 Dec</div></div><span class="btn ghost">Remove</span></div><div class="row "><div class="grow"><div class="t">iPhone</div><div class="s">Approved 20 Dec</div></div><span class="btn ghost">Remove</span></div></div><div class="h">Recovery<span></span></div><div class="card"><div class="row "><div class="grow"><div class="t">Recovery code</div><div class="s">Made 12 Dec. The only way back if you lose every device.</div></div><span class="btn ">Make a new one</span></div></div></div><figcaption><b>Normal</b>A value is never shown again. Edit replaces it.</figcaption></figure>
+<figure style="width:420px"><div class="win"><div class="ti">Add a secret</div><div class="lbl">Name</div><div class="field ">Stripe test key</div><div class="lbl">Value</div><div class="field ">••••••••••••••••••••</div><div class="lbl">Works at these hosts</div><div class="field ">api.stripe.com</div><div class="lbl">Variable</div><div class="field "><span class="mono">STRIPE_API_KEY</span></div><div class="h">Where it works<span></span></div><div class="card"><div class="row "><div class="grow"><div class="t">My computers</div><div class="s">Asks once per project. Commands there can read it.</div></div><span class="sw on"></span></div><div class="row "><div class="grow"><div class="t">Every cloud environment</div><div class="s">Also the ones you make later</div></div><span class="sw "></span></div><div class="row "><div class="grow"><div class="t">lumen</div><div class="s">Cloud environment</div></div><span class="sw on"></span></div></div><div style="height:12px"></div><p class="s ">An agent can do anything this key allows at these hosts. Use one with few permissions.</p><div class="acts"><span class="btn ghost">Cancel</span><span class="btn main">Save</span></div></div><figcaption><b>Add a secret</b>Known keys, such as Anthropic’s and Stripe’s, fill in the hosts and the variable.</figcaption></figure>
+</div>
+
+<h2>The first time, and another device</h2>
+<div class="grid"><figure style="width:340px"><div class="win"><div class="ti">Keychain</div><p class="s ">Save an API key once. Your agents can use it on your computers and in cloud environments.</p><p class="s ">It is encrypted on this device before it leaves.</p><div class="acts"><span class="btn main">Make a keychain</span></div></div><figcaption><b>None yet</b>Your project’s saved secrets keep working without one.</figcaption></figure>
+<figure style="width:340px"><div class="win"><div class="ti">Save your recovery code</div><p class="s ">If you lose every approved device, only this code opens your keychain. Arakun cannot reset it.</p><div class="code">K7QM 2XWP 9DRA T4HN<br>B3VC 8LJE 5YFS 6GUZ</div><div class="acts"><span class="btn ghost">Copy</span><span class="btn ">Save as a file</span><span class="btn off">Done</span></div></div><figcaption><b>Recovery code</b>Shown once. Done works after you copy or save it.</figcaption></figure>
+<figure style="width:340px"><div class="win"><div class="ti">Approve Work laptop?</div><p class="s ">Check that Work laptop shows the same numbers.</p><div class="code">40918 27365 11804<br>66271 09453 82190</div><p class="s ">If they differ, decline. Someone may be trying to read your keychain.</p><div class="acts"><span class="btn ghost">Decline</span><span class="btn main">They match</span></div></div><figcaption><b>On an approved device</b>The numbers come from both devices’ keys.</figcaption></figure>
+<figure style="width:340px"><div class="win"><div class="ti">Approve this device</div><p class="s ">Open Arakun on Studio Mac or iPhone and check these numbers.</p><div class="code">40918 27365 11804<br>66271 09453 82190</div><div class="acts"><span class="btn ">Use the recovery code</span></div></div><figcaption><b>On the new device</b>It opens by itself once approved.</figcaption></figure>
+<figure style="width:340px"><div class="win"><div class="ti">Remove Work laptop?</div><p class="s ">It can no longer open your keychain. It could read your secrets until now, so replace the ones that matter at their services.</p><div class="acts"><span class="btn ghost">Keep</span><span class="btn main">Remove</span></div></div><figcaption><b>Remove a device</b>Everything is encrypted again without it.</figcaption></figure>
+<figure style="width:340px"><div class="win"><div class="ti">Add a secret</div><div class="lbl">Name</div><div class="field ">Claude plan</div><div class="lbl">Value</div><div class="field ">••••••••••••••••••••</div><div style="height:10px"></div><p class="s warn">This is a sign-in to a Claude plan. Anthropic does not let other apps keep one. Sign in on the environment instead, or add an API key.</p><div class="acts"><span class="btn ghost">Cancel</span><span class="btn off">Save</span></div></div><figcaption><b>A plan sign-in</b>Refused, with the way that works.</figcaption></figure></div>
+
+<h2>A cloud environment</h2>
+<div class="grid"><figure style="width:380px"><div class="win"><div class="ti">Setting up lumen</div><div class="card"><div class="row "><div class="grow"><div class="t"><span class="mk ok">✓</span> Started</div><div class="s">18 seconds</div></div></div><div class="row "><div class="grow"><div class="t"><span class="mk ok">✓</span> Connected</div><div class="s">This computer</div></div></div><div class="row "><div class="grow"><div class="t"><span class="mk ok">✓</span> Keychain unlocked</div><div class="s">Anthropic API key, Sentry</div></div></div></div><div class="acts"><span class="btn main">Start a session</span></div></div><figcaption><b>New, with an API key</b>No sign-in step: Claude Code runs on the key.</figcaption></figure>
+<figure style="width:380px"><div class="win"><div class="ti">Setting up lumen</div><div class="card"><div class="row "><div class="grow"><div class="t"><span class="mk ok">✓</span> Started</div><div class="s">18 seconds</div></div></div><div class="row "><div class="grow"><div class="t"><span class="mk ok">✓</span> Keychain unlocked</div><div class="s">Sentry</div></div></div><div class="row "><div class="grow"><div class="t">Sign in to Claude</div><div class="s">Finish in the terminal that opened. This step closes by itself.</div></div><span class="btn ghost">Skip</span></div></div></div><figcaption><b>New, on a plan</b>The one step that stays, once per environment.</figcaption></figure>
+<figure style="width:380px"><div class="win"><div class="h" style="margin-top:0">Keychain<span>unlocked</span></div><div class="card"><div class="row "><div class="grow"><div class="t">Anthropic API key</div><div class="s">api.anthropic.com</div></div><span class="btn ghost">Take back</span></div><div class="row "><div class="grow"><div class="t">Sentry</div><div class="s">sentry.io, *.sentry.io</div></div><span class="btn ghost">Take back</span></div></div><div style="height:10px"></div><p class="s ">Stays unlocked while it sleeps.</p></div><figcaption><b>Unlocked</b>Take back works at once, also in a session that runs.</figcaption></figure>
+<figure style="width:380px"><div class="win"><div class="h" style="margin-top:0">Keychain<span>locked</span></div><div class="card"><div class="row "><div class="grow"><div class="t">New to your keychain</div><div class="s">Agents here cannot use your secrets until you unlock it. Unlock it only if you made it.</div></div><span class="btn main">Unlock</span></div></div></div><figcaption><b>Locked</b>You see this only for an environment none of your devices made. The others unlock by themselves.</figcaption></figure></div>
+
+<h2>The phone</h2>
+<div class="grid"><figure style="width:320px"><div class="phone"><div class="big">Keychain</div><div class="row "><div class="grow"><div class="t">Anthropic API key</div><div class="s">Every cloud environment</div></div><span class="chev">›</span></div><div class="row "><div class="grow"><div class="t">Stripe test key</div><div class="s">lumen, and my computers</div></div><span class="chev">›</span></div><div class="row "><div class="grow"><div class="t">Sentry</div><div class="s">Every cloud environment</div></div><span class="chev">›</span></div><div class="acts"><span class="btn main">Add a secret</span></div></div><figcaption><b>The same keychain</b>The iPhone and Android apps only, not the web app.</figcaption></figure>
+<figure style="width:320px"><div class="phone"><div class="big">lumen</div><p class="s ">Cloud environment · awake</p><div class="row "><div class="grow"><div class="t">Keychain</div><div class="s">Unlocked just now</div></div><span class="mk ok">✓</span></div><div class="row "><div class="grow"><div class="t">Network</div><div class="s">Any website</div></div><span class="chev">›</span></div></div><figcaption><b>From a notice</b>“lumen needs your keychain” opens this, after a restore for example. Opening it is enough.</figcaption></figure>
+<figure style="width:320px"><div class="phone"><div class="big">Stripe key</div><p class="s ">The agent in lumen needs it to run the checkout tests.</p><div class="lbl">Value</div><div class="field ph2">Paste it here</div><div class="lbl">Works at these hosts</div><div class="field ">api.stripe.com</div><div class="row "><div class="grow"><div class="t">Save to keychain</div><div class="s">For next time</div></div><span class="sw on"></span></div><div class="acts"><span class="btn ghost">Decline</span><span class="btn main">Give it</span></div></div><figcaption><b>An agent asks</b>The agent gets a placeholder that works at once.</figcaption></figure></div>
+
+<h2>Left out for now</h2>
+<ul><li><b>AWS keys and database passwords.</b> They cannot be swapped on the way out.</li><li><b>Website user names and passwords.</b></li><li><b>Secrets shared with a team,</b> and servers you run yourself.</li></ul>
+</main>
+</html>
