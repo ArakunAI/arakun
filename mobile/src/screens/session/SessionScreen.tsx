@@ -17,7 +17,7 @@ import { useListPrefs } from "../../lib/listPrefs";
 import { setMuted, useCanMute, useMuted } from "../../lib/mute";
 import { offlineLine, offlineSince } from "../../lib/offline";
 import { agentName } from "../../lib/places";
-import { listed, needsYou } from "../../lib/sessions";
+import { listed, needsYou, waiting } from "../../lib/sessions";
 import { sendShot, type Shot } from "../../lib/shots";
 import { openSession } from "../../lib/start";
 import { useOnScreen } from "../../push/onScreen";
@@ -35,6 +35,7 @@ import { usePictures } from "./pictures";
 import { CutsSheets, type CutsOpen } from "./Shortcuts";
 import { usageSummary } from "./StopRow";
 import { BackgroundLine, SubagentContext } from "./Subagents";
+import { SwarmLinks } from "./Swarm";
 import { Transcript, type TranscriptHandle } from "./Transcript";
 
 // The session this screen shows, while it is mounted. Leaving closes the
@@ -191,8 +192,10 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
   const inbox = useLink((st) => st.inbox);
   const pins = useListPrefs(host).pins;
   const others = useMemo(() => {
-    const rest = listed(inbox).filter((r) => r.id !== s.id);
-    return [...rest.filter(needsYou), ...rest.filter((r) => !needsYou(r) && pins?.includes(r.id))];
+    // What the list has under Needs you, so a worker that failed is not one of them.
+    const needs = waiting(inbox).filter((r) => r.id !== s.id);
+    const pinned = listed(inbox).filter((r) => r.id !== s.id && !needsYou(r) && pins?.includes(r.id));
+    return [...needs, ...pinned];
   }, [inbox, pins, s.id]);
   const [jumping, setJumping] = useState(false);
   const jump = (id: string) => {
@@ -391,6 +394,7 @@ function SessionView({ link, s }: { link: Link; s: Session }) {
         </View>
         <EntryContext.Provider value={opens.handlers}>
           {chip && !side ? <View style={{ paddingHorizontal: theme.space.xl, paddingVertical: theme.space.sm }}>{chip}</View> : null}
+          <SwarmLinks id={s.id} onOpen={jump} />
           <SubagentContext.Provider value={opens.inSession}>
             <Transcript ref={transcript} session={s} gutter={gutter} loadingOlder={loadingOlder} onLoadOlder={loadOlder} pending={pendingNode} onHoldBubble={keepAsCut} />
           </SubagentContext.Provider>

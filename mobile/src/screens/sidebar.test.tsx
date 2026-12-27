@@ -63,6 +63,28 @@ describe("the sidebar", () => {
     expect(screen.getByRole("button", { name: /^t-c,/ })).toBeTruthy();
   });
 
+  it("folds a swarm's workers under their captain, and leaves one that asks its own row", async () => {
+    const swarm = [
+      row("cap", "idle", { captain: true }),
+      row("w1", "working", { opener: "cap" }),
+      row("w2", "needs_input", { opener: "cap", asks: { kind: "permission", text: "npm test" } }),
+      row("w3", "idle", { opener: "w1" }),
+      row("lone", "working", { captain: true }),
+    ] as LinkState["inbox"];
+    await show(heldLink({ inbox: swarm, host: "mbp", connected: true }));
+    // The captain rests, and counts as working until its workers have finished.
+    expect(headers()).toEqual(["Needs you · 1", "Working"]);
+    expect(screen.getByRole("button", { name: "t-cap, Working, 3 workers · 1 needs you · 1 working · Claude Code · web" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^t-w2, Needs you, Run: npm test/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^t-w1,/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^t-w3,/ })).toBeNull();
+    // A captain with no worker yet says so.
+    expect(screen.getByRole("button", { name: "t-lone, Working, Captain, Claude Code · web" })).toBeTruthy();
+    // A search finds a worker on a row of its own.
+    await fireEvent.changeText(screen.getByLabelText("Search sessions"), "t-w1");
+    expect(screen.getByRole("button", { name: /^t-w1, Working/ })).toBeTruthy();
+  });
+
   it("keeps a pinned session under Pinned", async () => {
     await show(heldLink({ inbox, host: "mbp", connected: true }));
     await fireEvent(screen.getByRole("button", { name: /^t-e,/ }), "longPress");

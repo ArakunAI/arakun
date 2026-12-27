@@ -69,12 +69,18 @@ export function demoLink(): HeldLink {
     { id: "c", title: "Phone tab empty state", agent: "claude", status: "working", project: "arakun", env: "env/quiet-heron", updated: now - 5, added: 24, removed: 6 },
     { id: "d", title: "Deploy the relay worker", agent: "droid", status: "working", project: "relay", env: "main", updated: now - 20 },
     { id: "e", title: "Windows ISO build", agent: "codex", status: "idle", project: "iso", env: "main", updated: now - 3600, added: 3, removed: 1 },
+    // A swarm: a captain and the workers it started, one of which asks.
+    { id: "f", title: "Rate limit POST /shorten", agent: "claude", status: "working", project: "shortener", env: "main", updated: now - 30, captain: true },
+    { id: "f1", title: "Sliding window counter", agent: "claude", status: "working", project: "shortener", env: "env/calm-finch", updated: now - 12, added: 41, removed: 3, opener: "f" },
+    { id: "f2", title: "Limiter tests", agent: "claude", status: "needs_input", project: "shortener", env: "env/keen-lark", updated: now - 45, opener: "f", asks: { kind: "permission", text: "npm test -- --watch=false", call: "p2" } },
+    { id: "f3", title: "Docs for the limit", agent: "codex", status: "idle", project: "shortener", env: "env/mild-wren", updated: now - 300, added: 18, opener: "f" },
   ] as InboxSession[];
   const places: Place[] = [
     { path: "/w/arakun", project: "arakun", env: "arakun", agent: "claude" },
     { path: "/w/arakun-otter", project: "arakun", env: "env/brave-otter", branch: "env/brave-otter", agent: "claude" },
     { path: "/w/relay", project: "relay", env: "relay", agent: "droid" },
     { path: "/w/iso", project: "iso", env: "iso", agent: "codex" },
+    { path: "/w/shortener", project: "shortener", env: "shortener", agent: "claude" },
   ];
   const link = heldLink({ host: "studio", inbox, places });
   // An opened session comes at once, with a short made-up turn.

@@ -2188,6 +2188,12 @@ impl Shell {
                         Some(r) => super::servers::phone_session_id(&r.server, &s.id),
                         None => s.id.to_string(),
                     };
+                    // An opener is a session of the same computer: named as
+                    // this one is.
+                    let opener = s.opened_by.as_deref().map(|o| match &e.remote {
+                        Some(r) => super::servers::phone_session_id(&r.server, o).into(),
+                        None => std::borrow::Cow::Borrowed(o),
+                    });
                     session(wire::InboxSession {
                         id: &id,
                         title: &s.title,
@@ -2202,6 +2208,8 @@ impl Shell {
                         pr: s.meta.as_ref().and_then(|m| m.pr.as_deref()),
                         asks: s.live.as_ref().and_then(|l| wire::asks(l.thread.read(cx))),
                         settled: s.settled,
+                        opener: opener.as_deref(),
+                        captain: s.captain,
                     });
                 }
             }

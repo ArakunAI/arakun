@@ -2989,6 +2989,9 @@ impl Daemon {
                         .get(&s.id)
                         .and_then(|l| wire::asks(l.thread.read(cx))),
                     settled: s.settled,
+                    // A server keeps no opener: its sessions lead no swarm yet.
+                    opener: None,
+                    captain: false,
                 })
             })
             .collect();

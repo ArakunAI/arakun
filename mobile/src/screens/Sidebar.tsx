@@ -16,7 +16,8 @@ import type { InboxSession } from "../lib/model";
 import { useMuted } from "../lib/mute";
 import { agentName } from "../lib/places";
 import { setListPrefs, useListPrefs } from "../lib/listPrefs";
-import { asksLine, inboxGroups, listed, narrow, needsYou, shown } from "../lib/sessions";
+import { asksLine, inboxGroups, narrow, needsYou, shown } from "../lib/sessions";
+import { asRow, folded, leads, workersLine, type Swarm } from "../lib/swarm";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
 import { Button, Group, Icon, Loading, Row, Sheet, StatusMark, Text, toast, useFinePointer, type IconName, type SessionState, type PressState } from "../ui";
@@ -151,13 +152,26 @@ function lineOf(s: InboxSession): string {
   return [s.settled ? "Archived" : "", agoText(s.updated ?? 0), place].filter(Boolean).join(" · ");
 }
 
-function Session({ s, on, muted, onOpen, onHold }: { s: InboxSession; on: boolean; muted: boolean; onOpen: (id: string) => void; onHold: (s: InboxSession) => void }) {
+interface SessionProps {
+  s: InboxSession;
+  on: boolean;
+  muted: boolean;
+  onOpen: (id: string) => void;
+  onHold: (s: InboxSession) => void;
+  /** The workers folded under it, when it leads a swarm. */
+  swarm?: Swarm;
+}
+
+function Session({ s, on, muted, onOpen, onHold, swarm }: SessionProps) {
   const theme = useTheme();
   const title = s.title || "Untitled session";
-  const line = lineOf(s);
-  const state = STATE[s.status ?? "idle"];
+  // A captain's row is in its swarm's state, and counts its workers first.
+  const shown = asRow(s, swarm);
+  const captain = leads(s, swarm);
+  const line = [swarm ? workersLine(swarm.workers) : "", lineOf(shown)].filter(Boolean).join(" · ");
+  const state = STATE[shown.status ?? "idle"];
   // "Failed" is in the line already.
-  const label = [title, state === "failed" ? "" : WORD[state], line, muted ? "Muted" : "", changeWords(s)].filter(Boolean).join(", ");
+  const label = [title, state === "failed" ? "" : WORD[state], captain && !swarm ? "Captain" : "", line, muted ? "Muted" : "", changeWords(s)].filter(Boolean).join(", ");
   return (
     <Item label={label} on={on} onPress={() => onOpen(s.id)} onHold={() => onHold(s)}>
       <View style={styles.mark}>
@@ -170,6 +184,7 @@ function Session({ s, on, muted, onOpen, onHold }: { s: InboxSession; on: boolea
             {title}
           </Text>
           {muted ? <Icon name="notification-off01" size={12} tone="textFaint" /> : null}
+          {captain ? <Icon name="steering" size={12} tone="textFaint" /> : null}
           <Counts added={s.added} removed={s.removed} />
         </View>
         <Text variant="caption" tone="textSubtle" numberOfLines={1}>
@@ -219,13 +234,18 @@ export function Sidebar() {
   const host = useLink((s) => s.host);
   const { project, pins = NO_PINS } = useListPrefs(host);
   const [holding, setHolding] = useState<InboxSession | null>(null);
-  const filters = useMemo(() => narrow(listed(inbox), (s) => ({ name: s.project, s }), project), [inbox, project]);
+  // Workers go under their captain's row, which counts in its swarm's state.
+  const fold = useMemo(() => folded(inbox), [inbox]);
+  const filters = useMemo(() => narrow(fold.rows, (s) => ({ name: s.project, s: asRow(s, fold.swarms.get(s.id)) }), project), [fold, project]);
   const { sections, older } = useMemo(() => {
+    // A search finds a worker too, on a row of its own.
+    const status = (s: InboxSession) => (searching ? s : asRow(s, fold.swarms.get(s.id))).status;
+    const waits = (s: InboxSession) => needsYou({ status: status(s) });
     // A search looks through every project. Without one, what needs you shows whatever project is picked: nothing here says a hidden one waits.
-    const rows = searching ? shown(inbox, query) : filters.scope ? listed(inbox).filter((s) => needsYou(s) || s.project === filters.scope) : filters.rows;
+    const rows = searching ? shown(inbox, query) : filters.scope ? fold.rows.filter((s) => waits(s) || s.project === filters.scope) : filters.rows;
     // A pinned session that does not need you is under Pinned, however old.
-    const pinned = rows.filter((s) => !needsYou(s) && pins.includes(s.id));
-    const { needs, working, recent, older } = inboxGroups(rows.filter((s) => !pinned.includes(s)));
+    const pinned = rows.filter((s) => !waits(s) && pins.includes(s.id));
+    const { needs, working, recent, older } = inboxGroups(rows.filter((s) => !pinned.includes(s)), status);
     return {
       // What a search finds always shows, however old.
       sections: [
@@ -236,7 +256,7 @@ export function Sidebar() {
       ].filter((g) => g.data.length),
       older: searching ? 0 : older.length,
     };
-  }, [inbox, query, searching, unfolded, filters, pins]);
+  }, [inbox, fold, query, searching, unfolded, filters, pins]);
 
   const onOpen = (id: string) => {
     if (link) openSession(link, id);
@@ -285,7 +305,9 @@ export function Sidebar() {
               </Text>
             );
           }}
-          renderItem={({ item }) => <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} onHold={setHolding} />}
+          renderItem={({ item }) => (
+            <Session s={item} on={item.id === openId} muted={muted.includes(item.id)} onOpen={onOpen} onHold={setHolding} swarm={searching ? undefined : fold.swarms.get(item.id)} />
+          )}
           ListEmptyComponent={searching ? quiet(`No sessions match “${query.trim()}”`) : older ? undefined : heard ? quiet("No sessions yet") : <Loading what="Reading sessions" />}
           ListFooterComponent={
             older ? <Button label={unfolded ? "Show fewer" : `Show ${older} older`} kind="ghost" small onPress={() => setUnfolded(!unfolded)} /> : undefined

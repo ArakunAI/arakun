@@ -3,6 +3,7 @@
 import type { Show } from "./listPrefs";
 import type { InboxSession } from "./model";
 import { pickedMachine } from "./account";
+import { folded } from "./swarm";
 import { mode } from "./start";
 import { clock } from "./format";
 
@@ -21,20 +22,26 @@ export function shown(inbox: InboxSession[], query = ""): InboxSession[] {
   return query.trim() ? inbox.filter((s) => matches(s, query)) : listed(inbox);
 }
 
+/** The sessions that wait on the person, as the lists count them: a worker that failed is under its captain's row, and its captain's to see. */
+export function waiting(inbox: InboxSession[]): InboxSession[] {
+  return folded(inbox).rows.filter(needsYou);
+}
+
 // How far back the finished sessions of the inbox reach, in seconds.
 const RECENT = 24 * 3600;
 
 /**
  * The inbox split as the lists show it: what waits on you first (a failed run
  * too), then what runs, then what ended lately. `older` is the rest,
- * folded until asked for.
+ * folded until asked for. `status` is the state a row counts in, its own
+ * unless the list says otherwise: a captain's is its swarm's.
  */
-export function inboxGroups(inbox: InboxSession[], now = Date.now() / 1000) {
-  const finished = inbox.filter((s) => s.status === "idle");
+export function inboxGroups(inbox: InboxSession[], status: (s: InboxSession) => InboxSession["status"] = (s) => s.status, now = Date.now() / 1000) {
+  const finished = inbox.filter((s) => status(s) === "idle");
   const recent = finished.filter((s) => (s.updated ?? 0) >= now - RECENT).slice(0, 12);
   return {
-    needs: inbox.filter(needsYou),
-    working: inbox.filter((s) => s.status === "working"),
+    needs: inbox.filter((s) => needsYou({ status: status(s) })),
+    working: inbox.filter((s) => status(s) === "working"),
     recent,
     older: finished.filter((s) => !recent.includes(s)),
   };

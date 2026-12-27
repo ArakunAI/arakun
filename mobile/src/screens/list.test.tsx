@@ -439,6 +439,68 @@ describe("a permission in the list", () => {
   });
 });
 
+describe("a swarm in the list", () => {
+  // A captain that rests while its workers go on: one works, one asks, one failed, and one a worker started is done.
+  const swarm = [
+    row("cap", "idle", { captain: true }),
+    row("w1", "working", { opener: "cap" }),
+    row("w2", "needs_input", { opener: "cap", asks: { kind: "permission", text: "npm test", call: "c1" } }),
+    row("w3", "error", { opener: "cap" }),
+    row("w4", "idle", { opener: "w1" }),
+    row("e", "idle"),
+  ] as LinkState["inbox"];
+
+  it("folds the workers under their captain's row, which counts them and works while they do", async () => {
+    await show(heldLink({ inbox: swarm, host: "mbp" }));
+    expect(groups()).toEqual([
+      ["Needs you · 1", "t-w2"],
+      ["Working · 1", "t-cap"],
+      [DONE, "t-e"],
+    ]);
+    expect(rowOf("cap").props.accessibilityLabel).toBe("t-cap, Working · Claude Code · web, 4 workers · 1 needs you · 1 working · 1 failed");
+    expect(within(rowOf("cap")).getByText("4 workers · 1 needs you · 1 working · 1 failed")).toBeTruthy();
+    // The filters count rows, so a folded worker is in none.
+    expect(screen.getByRole("radio", { name: /^All · 3$/ })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: /^Working · 1$/ })).toBeTruthy();
+  });
+
+  it("keeps a worker that asks on a row of its own, with its answers", async () => {
+    await show(heldLink({ inbox: swarm, host: "mbp" }));
+    expect(screen.getByRole("button", { name: "Deny, t-w2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hold to allow, or press twice, t-w2" })).toBeTruthy();
+  });
+
+  it("gives a worker a row of its own in a search", async () => {
+    await show(heldLink({ inbox: swarm, host: "mbp" }));
+    await fireEvent.changeText(screen.getByLabelText("Search sessions"), "t-w");
+    expect(groups()).toEqual([
+      ["Needs you · 2", "t-w2", "t-w3"],
+      ["Working · 1", "t-w1"],
+      [DONE, "t-w4"],
+    ]);
+  });
+
+  it("counts a finished swarm on its captain's line", async () => {
+    await show(heldLink({ inbox: [row("cap", "idle"), row("w1", "idle", { opener: "cap" }), row("w2", "idle", { opener: "cap" })] as LinkState["inbox"], host: "mbp" }));
+    expect(groups()).toEqual([[DONE, "t-cap"]]);
+    expect(rowOf("cap").props.accessibilityLabel).toContain(", 2 workers");
+    expect(within(rowOf("cap")).getByText("2 workers")).toBeTruthy();
+  });
+
+  it("says a session leads before it has a worker", async () => {
+    await show(heldLink({ inbox: [row("cap", "working", { captain: true }), row("a", "working")] as LinkState["inbox"], host: "mbp" }));
+    expect(rowOf("cap").props.accessibilityLabel).toBe("t-cap, Working · Claude Code · web, Captain");
+    expect(rowOf("a").props.accessibilityLabel).toBe("t-a, Working · Claude Code · web");
+  });
+
+  it("archives a resting captain while its workers go on", async () => {
+    await show(heldLink({ inbox: swarm.map((s) => ({ ...s, place: "/w/web" })), host: "mbp", archives: true }));
+    await fireEvent(rowOf("cap"), "longPress");
+    // The row shows the swarm at work; the captain itself has stopped.
+    expect(screen.getByRole("button", { name: /^Archive, Leaves the list/ }).props.accessibilityState).toMatchObject({ disabled: false });
+  });
+});
+
 describe("a long list", () => {
   it("draws only the rows near the screen", async () => {
     const many = Array.from({ length: 500 }, (_, i) => row(`n${i}`, "idle")) as LinkState["inbox"];

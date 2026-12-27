@@ -26,6 +26,10 @@ export interface InboxSession {
   pr?: string | null;
   /** Archived on the computer: left out of the lists. Missing from an older computer. */
   settled?: boolean;
+  /** The session whose agent started it: a worker's captain, or the worker that started it. Only a session an agent started has one. */
+  opener?: string;
+  /** It was told to lead a swarm. */
+  captain?: boolean;
   [k: string]: unknown;
 }
 

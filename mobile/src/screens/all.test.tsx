@@ -152,4 +152,22 @@ describe("the groups", () => {
       ["Air", "Last seen 1d ago"],
     ]);
   });
+
+  it("folds each computer's workers under their captain, and lets a search find them", () => {
+    // The two computers have a session of one id: a swarm is its own computer's.
+    const places: Place[] = [
+      { computer: studio, state: state({ inbox: [row("cap", "idle"), row("w1", "working", { opener: "cap" }), row("w2", "idle", { opener: "cap" })] }) },
+      { computer: box, state: state({ inbox: [row("cap", "idle"), row("x", "idle", { opener: "gone" })] }) },
+    ];
+    const rows = allRows(places).rows.map((r) => [r.computer.name, r.s.id, r.swarm?.workers.length ?? 0, r.swarm?.status]);
+    expect(rows).toEqual([
+      ["Studio", "cap", 2, "working"],
+      ["Build box", "cap", 0, undefined],
+      ["Build box", "x", 0, undefined],
+    ]);
+    expect(allRows(places, "t-w").rows.map((r) => [r.s.id, r.swarm])).toEqual([
+      ["w1", undefined],
+      ["w2", undefined],
+    ]);
+  });
 });
