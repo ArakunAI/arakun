@@ -427,12 +427,18 @@ comments.
 Part 9. The phone sees a swarm and answers its workers; it does not start one.
 
 - The inbox row of a session carries its opener (`wire::InboxSession`, mapped through
-  `phone_id` as session ids are) and whether it is a captain.
+  `phone_id` as session ids are) and whether it is a captain. A session of no swarm
+  has neither field.
 - The session list folds workers under their captain's row: "6 workers · 1 needs
   you". A worker that needs you keeps its own row with Deny and "Hold to allow", as
-  every session that asks.
+  every session that asks. The captain is the first session of a worker's line of
+  openers, as in the computer's sidebar, whether or not it was told to lead. Its row
+  counts as working until its workers have finished, and a search lists every worker
+  on a row of its own.
 - The captain's session screen lists its workers with the cards the subagents use,
   and a worker's screen names its captain.
+- The phone folds whatever Settings › Appearance says about the computer's sidebar:
+  that setting is the look of one window.
 - `docs/privacy.md` needs no new line: it lists what the watch, the widgets and the
   Live Activity get, and none of them shows this.
 
