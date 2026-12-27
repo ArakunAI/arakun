@@ -117,6 +117,9 @@ pub struct General {
     /// Windows: the island is hidden until then, in Unix seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub island_hidden_until: Option<u64>,
+    /// Windows: what the island shows no cards for.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub island_muted: Vec<crate::island::Muted>,
     /// Windows: an `island::Show` id picked in the island's own menu while no
     /// app was connected. The app takes it over when it starts.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -152,6 +155,7 @@ impl Default for General {
             island_size: IslandSize::Normal,
             island_place: None,
             island_hidden_until: None,
+            island_muted: Vec::new(),
             island_picked: None,
             language: None,
         }

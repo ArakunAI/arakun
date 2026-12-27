@@ -358,7 +358,9 @@ Manager (Windows Credentials, Generic Credentials).
   that off). With **Shrink the island over maximized windows** on, it is a thin line
   there, in the color of what is most urgent, until the pointer rests on it.
   Sessions that finish almost together share one card, with a row to open each; what
-  needs you comes before them, on its own card.
+  needs you comes before them, on its own card. The bell on a row of the list mutes that
+  session (an hour, until it finishes, always) or its whole project: it stays in the list
+  without cards, and the same bell brings them back.
   Settings › General › **Island size** makes it 25% larger. Arakun starts
   `arakun island-host` when it opens, and the island closes a few
   seconds after Arakun does. Settings › General › **Keep the island after Arakun
