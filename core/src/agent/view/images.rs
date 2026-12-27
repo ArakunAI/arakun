@@ -30,6 +30,14 @@ pub(super) fn session_images(
     for entry in entries {
         match entry.as_ref() {
             Entry::User { text, .. } => {
+                // A worker's report draws as a reply; one that failed, as it is.
+                let reports = crate::agent::swarm::reports(text);
+                if !reports.is_empty() {
+                    for r in reports.iter().filter(|r| !r.failed) {
+                        reply_images(&markdown::parse(r.message), cwd, fetched, &mut out);
+                    }
+                    continue;
+                }
                 let (typed, _) = super::super::attach::split_pastes(text);
                 let images = match fetched {
                     Some(fetched) => {
@@ -186,6 +194,21 @@ mod tests {
                 .all(|i| i.source != ImageRef::File(dir.join("tool.png")))
         );
         assert_eq!(hidden.len(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_workers_report_shows_its_images_as_a_reply_does() {
+        let dir = scratch("session-images-report");
+        let says = "See ![the chart](docs/chart.png)";
+        let of = |end| crate::agent::swarm::report_text("w1", "Charts", end);
+        let entries = vec![user(&of(Ok(says)))];
+        let got = session_images(&entries, &dir, None, |_| false);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].source, ImageRef::File(dir.join("docs/chart.png")));
+        // An error is not read as Markdown.
+        let failed = vec![user(&of(Err(says)))];
+        assert!(session_images(&failed, &dir, None, |_| false).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

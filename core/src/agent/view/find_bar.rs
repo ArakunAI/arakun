@@ -3,6 +3,15 @@
 use super::*;
 use crate::ui::Type;
 
+/// How many matches of `query` a surface of `blocks` paints.
+pub(super) fn hits_in(blocks: &[Block], query: &str) -> usize {
+    let mut pieces = Vec::new();
+    markdown::pieces(blocks, &mut pieces);
+    (pieces.iter())
+        .map(|p| search::find_all(p, query).len())
+        .sum()
+}
+
 impl ThreadView {
     /// Opens the search bar, or focuses it again. A one-line selection is
     /// what gets searched.
@@ -69,20 +78,18 @@ impl ThreadView {
                     // Counted in the text as it is drawn, or the n-th hit
                     // would not be the one the prompt paints: a report's
                     // cards draw its messages.
-                    let drawn = |t: &str| search::find_all(&super::prompt_text(t).0, query).len();
                     match crate::agent::swarm::reports(text).as_slice() {
-                        [] => drawn(&crate::agent::attach::split_pastes(text).0),
-                        reports => reports.iter().map(|r| drawn(r.message)).sum(),
+                        [] => {
+                            let (typed, _) = crate::agent::attach::split_pastes(text);
+                            search::find_all(&super::prompt_text(&typed).0, query).len()
+                        }
+                        reports => (reports.iter().enumerate())
+                            .map(|(k, r)| hits_in(&self.report_doc(ix, k, r).blocks, query))
+                            .sum(),
                     }
                 }
                 Entry::Agent { text } | Entry::Thought { text } => {
-                    let doc = self.markdown_for(ix, text);
-                    let mut pieces = Vec::new();
-                    markdown::pieces(&doc.blocks, &mut pieces);
-                    pieces
-                        .iter()
-                        .map(|p| search::find_all(p, query).len())
-                        .sum()
+                    hits_in(&self.markdown_for(ix, text).blocks, query)
                 }
                 _ => 0,
             };

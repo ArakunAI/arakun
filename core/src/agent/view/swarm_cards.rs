@@ -10,6 +10,9 @@ use crate::model::Status;
 /// How many workers a start card lists before it counts the rest.
 const LISTED: usize = 3;
 
+/// About how many lines a long report shows until it is opened.
+const REPORT_LINES: usize = 6;
+
 /// A session below this one in its swarm, as the shell knows it now.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorkerSeen {
@@ -412,10 +415,19 @@ impl ThreadView {
         .into_any_element()
     }
 
+    /// The message of `r`, the `k`-th report in entry `ix`, as its card draws
+    /// it: a worker's words are Markdown, an error is not.
+    pub(super) fn report_doc(&mut self, ix: usize, k: usize, r: &swarm::Report) -> Rc<Doc> {
+        if r.failed {
+            return Rc::new(Doc::plain(r.message));
+        }
+        self.markdown_for(report_surface(ix, k), r.message)
+    }
+
     /// The prompt of entry `ix` as the reports it holds, one card each;
     /// `None` when a person wrote it, which draws as their bubble.
     pub(super) fn report_cards(
-        &self,
+        &mut self,
         ix: usize,
         text: &str,
         at: u64,
@@ -425,15 +437,21 @@ impl ThreadView {
         if reports.is_empty() {
             return None;
         }
+        let docs: Vec<Rc<Doc>> = (reports.iter().enumerate())
+            .map(|(k, r)| self.report_doc(ix, k, r))
+            .collect();
         let open = self.open.contains(&ix);
         // Find counts its matches down the cards: what the ones above hold.
         let mut above = 0;
-        let query = self.find_for(ix).map(|f| f.query.to_string());
-        let cards = reports.iter().enumerate().map(|(k, r)| {
-            let skip = above;
-            if let Some(q) = &query {
-                above += search::find_all(&prompt_text(r.message).0, q).len();
-            }
+        let cards = reports.iter().zip(&docs).enumerate().map(|(k, (r, doc))| {
+            let find = self.find_for(ix).map(|f| {
+                let skip = above;
+                above += find_bar::hits_in(&doc.blocks, f.query);
+                Find {
+                    current: f.current.and_then(|c| c.checked_sub(skip)),
+                    ..f
+                }
+            });
             let title = shown_title(r.title);
             let heading = if r.failed {
                 t!("swarm-report-failed", name = title.clone())
@@ -441,8 +459,12 @@ impl ThreadView {
                 t!("swarm-reported", name = title.clone())
             };
             let id = r.id.to_string();
-            let long = prompt_is_long(r.message);
-            let shown = folded_prompt(r.message, open).unwrap_or_else(|| r.message.to_string());
+            let folded = prompt_is_long(r.message)
+                .then(|| markdown::fold(&doc.blocks, REPORT_LINES))
+                .flatten();
+            let long = folded.is_some();
+            let blocks = folded.filter(|_| !open);
+            let blocks = blocks.as_deref().unwrap_or(&doc.blocks);
             let head = crate::ui::focusable(crate::ui::labelled(
                 div().id(SharedString::from(format!("report-open-{ix}-{k}"))),
                 gpui::Role::Button,
@@ -525,9 +547,14 @@ impl ThreadView {
                         .items_start()
                         .px(crate::ui::sp(12.))
                         .pb(crate::ui::sp(8.))
-                        .ty(Type::Body)
-                        .text_color(theme::text_muted())
-                        .child(self.user_text(ix, shown, skip, cx))
+                        .child(div().w_full().min_w_0().child(self.surface_faded(
+                            report_surface(ix, k),
+                            blocks,
+                            MdStyle::reply(),
+                            None,
+                            find,
+                            cx,
+                        )))
                         .children(more),
                 )
             })
@@ -634,6 +661,18 @@ mod tests {
         );
         // A message of the person's that quotes a report reads as their message.
         assert_eq!(reports_line(&format!("See this:\n{done}")), None);
+    }
+
+    #[test]
+    fn each_report_has_a_text_surface_of_its_own() {
+        let mut ids = vec![PLAN_SURFACE, 0, 1, 70_000];
+        for ix in [0, 1, 70_000] {
+            ids.extend((0..3).map(|k| report_surface(ix, k)));
+        }
+        let all = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), all);
     }
 
     #[test]

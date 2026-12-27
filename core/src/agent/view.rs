@@ -389,6 +389,15 @@ const NOTICE_PLACES: usize = 5;
 /// The selectable surface of the spec-mode plan card (entries use their index).
 const PLAN_SURFACE: usize = usize::MAX;
 
+/// Where the surfaces of workers' reports begin, far above any entry's index.
+const REPORT_SURFACES: usize = 1 << (usize::BITS - 1);
+
+/// The surface of the `k`-th report in entry `ix`: a prompt can hold several,
+/// and each card's text is selected by itself.
+fn report_surface(ix: usize, k: usize) -> usize {
+    REPORT_SURFACES | (ix << 16) | k
+}
+
 pub enum ThreadViewEvent {
     /// Inline code naming a file that exists was clicked, with the line it
     /// pointed at (`src/a.rs:42`).
@@ -790,15 +799,13 @@ impl ThreadView {
             || (t.is_busy() && turn + 1 == self.turns.len() && t.turn_entry().is_none())
     }
 
-    /// A prompt's text, its secrets hidden until clicked. `skip`: how many of
-    /// the entry's search matches are painted above this text, when the entry
-    /// is drawn in parts.
-    fn user_text(&self, ix: usize, shown: String, skip: usize, cx: &Context<Self>) -> AnyElement {
+    /// A prompt's text, its secrets hidden until clicked.
+    fn user_text(&self, ix: usize, shown: String, cx: &Context<Self>) -> AnyElement {
         let (shown, hidden) = match crate::redact::in_chat(&shown) {
             Some(m) => (m.text, m.hidden.into_iter().map(|h| h.value).collect()),
             None => (shown, Vec::new()),
         };
-        let text = self.user_text_found(ix, shown, skip);
+        let text = self.user_text_found(ix, shown);
         if hidden.is_empty() || crate::redact::on() {
             return text;
         }
@@ -809,7 +816,7 @@ impl ThreadView {
     }
 
     /// A prompt's text, its code in mono and the search matches painted.
-    fn user_text_found(&self, ix: usize, shown: String, skip: usize) -> AnyElement {
+    fn user_text_found(&self, ix: usize, shown: String) -> AnyElement {
         let (shown, code) = prompt_text(&shown);
         let styled = |text: SharedString| {
             let styled = StyledText::new(text.clone());
@@ -843,11 +850,7 @@ impl ThreadView {
             theme::mix(0.08),
             theme::mix(0.5),
         )
-        .hits(
-            hits,
-            find.current.and_then(|c| c.checked_sub(skip)),
-            find.spot,
-        )
+        .hits(hits, find.current, find.spot)
         .into_any_element()
     }
 
@@ -1183,7 +1186,7 @@ impl ThreadView {
     fn surface(&mut self, ix: usize, text: &str, st: MdStyle, cx: &Context<Self>) -> AnyElement {
         let doc = self.markdown_for(ix, text);
         let fade = self.fade_for(ix, text.len());
-        self.surface_faded(ix, &doc.blocks, st, fade.as_ref(), cx)
+        self.surface_faded(ix, &doc.blocks, st, fade.as_ref(), self.find_for(ix), cx)
     }
 
     /// The fade for text that grew to `len`: each recent growth a span whose
@@ -1228,7 +1231,7 @@ impl ThreadView {
         st: MdStyle,
         cx: &Context<Self>,
     ) -> AnyElement {
-        self.surface_faded(ix, blocks, st, None, cx)
+        self.surface_faded(ix, blocks, st, None, None, cx)
     }
 
     fn surface_faded(
@@ -1237,6 +1240,7 @@ impl ThreadView {
         blocks: &[Block],
         st: MdStyle,
         fade: Option<&Fade>,
+        find: Option<Find>,
         cx: &Context<Self>,
     ) -> AnyElement {
         let map = self.maps.borrow_mut().entry(ix).or_default().clone();
@@ -1276,7 +1280,7 @@ impl ThreadView {
                     .filter(|t| t.is_remote())
                     .map(|t| t.fetched_images()),
                 fade,
-                self.find_for(ix).filter(|_| ix != PLAN_SURFACE),
+                find,
                 true,
                 Some(on_image),
                 self.block_host(ix, cx).as_ref(),
@@ -1285,9 +1289,10 @@ impl ThreadView {
     }
 
     /// What a plan block in entry `ix` reports to. The session's id keeps the
-    /// key the same after the session is reopened.
+    /// key the same after the session is reopened. A plan in a report is its
+    /// worker's, so nothing here answers it.
     fn block_host(&self, ix: usize, cx: &Context<Self>) -> Option<BlockHost> {
-        if ix == PLAN_SURFACE {
+        if ix >= REPORT_SURFACES {
             return None;
         }
         let session = match &self.block_scope {
@@ -2999,9 +3004,7 @@ impl ThreadView {
                             .text_size(px(MdStyle::reply().size))
                             .line_height(px(20.))
                             .text_color(theme::content())
-                            .when(!text.is_empty(), |d| {
-                                d.child(self.user_text(ix, shown, 0, cx))
-                            })
+                            .when(!text.is_empty(), |d| d.child(self.user_text(ix, shown, cx)))
                             .when(!images.is_empty(), |d| {
                                 d.child(
                                     div()
