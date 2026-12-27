@@ -561,8 +561,10 @@ sees the project's skills.
   file instead: the card says the agent's commands can read it, and the value goes
   to a file only you can read in `secret-files` in the data folder. `secret_to_file` moves a secret you pasted in a message
   to such a file. Files are deleted after 24 hours.
-- **Saved secrets.** Turn on **Save for this project** on a card, and give it a name,
-  to keep the secret for the project's later sessions too. The project's entry in
+- **Saved secrets.** **Keep it** on a card says what happens to what you type. **Only
+  this time** saves nothing and is always chosen first. **This project** keeps the
+  secret, under a name, for the project's later sessions too, and **Keychain** for all
+  your projects and devices (see the next item). The project's entry in
   Arakun's state keeps only the name; the value stays in the keyring. Agents call
   `list_saved_secrets` for the names (never the values) and `use_saved_secret` for a
   fresh `secret-ref:` handle, which works once like any other, or with
@@ -597,9 +599,15 @@ sees the project's skills.
   not `arakun agent approve`, a notice or the quick view. **Decline** holds until that agent starts
   again, and Settings › Project › **Use the keychain** changes the answer. In a cloud
   environment agents don't ask: the secrets you gave it are in their variables.
-  **Save to keychain** on a secret's card keeps what you type there for all your
-  projects, in every cloud environment and on your computers. It shows on a card with
-  one field, on your computer and in a cloud environment that already gets your secrets.
+  **Keychain** under **Keep it** on a secret's card saves what you type there. A key
+  Arakun knows works at its own hosts, on your computers and in every cloud environment.
+  Anything else works on your computers only, until you turn on **Use it in cloud
+  environments too** under **Change** and add the hosts it may be sent to. Hosts an agent
+  suggests are only filled in when you press **Use**. A card with several fields saves
+  each as "name (field)", and a name your keychain already has gets the new value and
+  keeps where it works. Without a keychain, **Make it and save** makes one and then shows
+  its recovery code. When the keychain cannot be used, the card says why, has the button
+  that helps, and keeps what you typed.
   The iOS and Android app has the same page and the same buttons. While it is open it
   gives your environments their secrets too, and it can tell you when one waits for
   them (**Notifications on this phone**). Its form asks for hosts and a

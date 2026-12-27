@@ -229,6 +229,8 @@ pub enum Problem {
     Itself,
     /// It is saved, and the cloud environment did not take it.
     NotGiven,
+    /// Another device changed or deleted the secret with this name.
+    Changed(String),
 }
 
 impl std::fmt::Display for Problem {
@@ -246,6 +248,7 @@ impl std::fmt::Display for Problem {
             Problem::NotAsking => t!("keychain-not-asking"),
             Problem::Itself => t!("keychain-itself"),
             Problem::NotGiven => t!("keychain-not-given"),
+            Problem::Changed(name) => t!("keychain-changed", name = name),
         })
     }
 }
@@ -266,6 +269,12 @@ impl From<Unopened> for Problem {
     fn from(_: Unopened) -> Self {
         Problem::Unreadable
     }
+}
+
+/// This computer's name on the other devices.
+pub fn device_name() -> String {
+    let name = crate::phone::host_name();
+    name.chars().take(MAX_NAME).collect()
 }
 
 /// How often a change is made again when other devices save in between.

@@ -76,16 +76,18 @@ pub use markdown::{copy_with_feedback, was_copied};
 pub use selection::{TextMap, mark_color};
 pub use shell_diff::ShellChange;
 pub use thread::{
-    AskUserRequest, Backend, CheckAnswer, Choice, ConfigOption, Entry, FailedAt, Folder, LiveWork,
-    ModelInfo, NativeSettings, NoticeMark, NoticePlace, PermissionOption, PermissionRequest,
-    PlanEntry, PlanLimit, PlanStatus, Question, RemoteAction, Restored, RewindPlan, SessionMeta,
-    Setting, SettingOption, SpecPlan, Subagent, SubagentRecord, SubagentState, Thread, ThreadEvent,
-    ThreadStatus, ToolCall, ToolContent, ToolStatus, Transcript, Usage, acp_label, acp_option,
-    acp_setting_options, apply_setting, edited_files, effort_name, fmt_cost, fmt_count,
-    last_turn_ms, open_step, setting_label, setting_options, staged_notice,
+    AgentPlace, AskUserRequest, Backend, CheckAnswer, Choice, ConfigOption, Entry, FailedAt,
+    Folder, LiveWork, ModelInfo, NativeSettings, NoticeMark, NoticePlace, PermissionOption,
+    PermissionRequest, PlanEntry, PlanLimit, PlanStatus, Question, RemoteAction, Restored,
+    RewindPlan, SessionMeta, Setting, SettingOption, SpecPlan, Subagent, SubagentRecord,
+    SubagentState, Thread, ThreadEvent, ThreadStatus, ToolCall, ToolContent, ToolStatus,
+    Transcript, Usage, acp_label, acp_option, acp_setting_options, apply_setting, edited_files,
+    effort_name, fmt_cost, fmt_count, last_turn_ms, open_step, setting_label, setting_options,
+    staged_notice,
 };
 pub use view::{
-    SwarmSeen, ThreadView, ThreadViewEvent, TicketNow, WorkerSeen, permission_asks, standing_mark,
+    KeychainStep, SwarmSeen, ThreadView, ThreadViewEvent, TicketNow, WorkerSeen, permission_asks,
+    standing_mark,
 };
 
 /// The variable that tells an agent's tools which Arakun session they run

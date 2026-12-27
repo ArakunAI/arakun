@@ -41,6 +41,7 @@ mod native;
 mod opening;
 #[path = "secret_card.rs"]
 mod secret_card;
+pub use secret_card::AgentPlace;
 #[path = "subagents.rs"]
 mod subagents;
 pub use native::{

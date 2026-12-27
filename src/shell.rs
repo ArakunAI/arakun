@@ -142,6 +142,7 @@ use titlebar::*;
 use crate::account::Account;
 use crate::actions::{Act, Caller};
 use crate::agent::AgentKind;
+use crate::agent::KeychainStep;
 use crate::ci::{self, Ci};
 #[cfg(feature = "coderlabs")]
 use crate::coderspace::CoderSpace;
@@ -153,6 +154,7 @@ use crate::git_watch;
 use crate::github::GitHub;
 use crate::highlight;
 use crate::input::{InputEvent, TextInput};
+use crate::keychain::agents::UnseenCode;
 use crate::model::{
     self, Document, Environment, Project, Status, Tab, TabKind, TermTab, pretty_path,
 };
@@ -1022,7 +1024,12 @@ impl Shell {
         });
         let teams = cx.new(crate::arakun_teams::Teams::new);
         let keychain = cx.new(|cx| crate::keychain_store::KeychainStore::new(teams.clone(), cx));
-        cx.observe(&keychain, |this, _, cx| this.servers_keys_changed(cx))
+        cx.observe(&keychain, |this, _, cx| {
+            this.servers_keys_changed(cx);
+            this.keychain_cards_changed(cx);
+        })
+        .detach();
+        cx.observe_global::<UnseenCode>(|_, cx| cx.notify())
             .detach();
         let teams_view = cx.new(|cx| crate::arakun_teams::view::TeamsView::new(teams.clone(), cx));
         let teams_hub = teams_view.read(cx).hub();
@@ -2905,6 +2912,38 @@ impl Shell {
         }
         if let Some((Modal::Settings(dialog), _)) = &self.modal {
             dialog.update(cx, |d, cx| d.show_keychain(add, window, cx));
+        }
+    }
+
+    /// A step to open the keychain, from a session's secret card.
+    fn open_the_keychain(
+        &mut self,
+        step: &KeychainStep,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match step {
+            KeychainStep::SignIn => self.open_account_sign_in(window, cx),
+            KeychainStep::Settings => self.open_keychain_settings(false, window, cx),
+            KeychainStep::Environment(label) => self.open_cloud_environment(label, window, cx),
+        }
+    }
+
+    /// Whether Settings can show a recovery code now. Any other dialog keeps
+    /// its place, and the code waits until that one closes.
+    fn code_can_show(&self, cx: &App) -> bool {
+        cx.has_global::<UnseenCode>() && matches!(&self.modal, None | Some((Modal::Settings(_), _)))
+    }
+
+    /// Shows the recovery code of a keychain that a secret card made.
+    fn show_unseen_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.code_can_show(cx) {
+            return;
+        }
+        self.open_keychain_settings(false, window, cx);
+        if let Some((Modal::Settings(dialog), _)) = &self.modal {
+            let UnseenCode(code) = cx.remove_global();
+            dialog.update(cx, |d, cx| d.show_keychain_code(code, cx));
         }
     }
 
@@ -5183,6 +5222,9 @@ impl Render for Shell {
         self.sync_families();
         self.sync_widgets();
         self.prune_needs_dismissed(cx);
+        if self.code_can_show(cx) {
+            cx.defer_in(window, |this, window, cx| this.show_unseen_code(window, cx));
+        }
         // X11 can enter or leave full screen without moving the window, which
         // tells no bounds observer; the frame drawn for it notices. So does the
         // first frame of a window that has never been saved.

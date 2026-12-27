@@ -585,6 +585,7 @@ impl Shell {
                     window,
                     cx,
                 ),
+                ThreadViewEvent::Keychain(step) => this.open_the_keychain(step, window, cx),
                 ThreadViewEvent::EditUnsent => this.call_off(&env, &sid_for_notes, window, cx),
                 ThreadViewEvent::Recap {
                     from,

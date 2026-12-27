@@ -205,6 +205,13 @@ impl TextInput {
         self
     }
 
+    /// Reached with Tab, among the controls around it. Tab inside it is still
+    /// the view's to handle ([`InputEvent::Complete`]).
+    pub fn tab_stop(mut self) -> Self {
+        self.focus_handle = self.focus_handle.tab_index(0).tab_stop(true);
+        self
+    }
+
     /// Shows a secret's text as typed, or masks it again.
     pub fn set_revealed(&mut self, revealed: bool, cx: &mut Context<Self>) {
         if self.revealed != revealed {

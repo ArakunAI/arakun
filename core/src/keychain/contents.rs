@@ -138,7 +138,7 @@ impl Cloud {
 }
 
 /// A secret as a form or an agent gives it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Draft {
     /// [`super::new_id`] for a new secret.
     pub id: String,

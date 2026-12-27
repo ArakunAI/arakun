@@ -18,7 +18,7 @@ use crate::agent::saved_secret::{self, Saved};
 use crate::input::{InputEvent, TextInput};
 use crate::keychain::{
     self as core, Asking, Change, Cloud, Contents, Draft, Entry, Known, Open, Outside, Problem,
-    RecoveryCode, Refused, State,
+    RecoveryCode, Refused, State, device_name,
 };
 use crate::keychain_store::{Environment, Handle, KeychainStore};
 use crate::secret::Secret;
@@ -137,12 +137,6 @@ pub struct KeychainPage {
 }
 
 impl EventEmitter<KeychainEvent> for KeychainPage {}
-
-/// This computer's name on the other devices.
-fn device_name() -> String {
-    let name = crate::phone::host_name();
-    name.chars().take(core::MAX_NAME).collect()
-}
 
 /// Where a secret works, in one line.
 fn works_in(e: &Entry, environments: &[Environment]) -> SharedString {
@@ -394,7 +388,12 @@ impl KeychainPage {
         cx.notify();
     }
 
-    fn show_code(&mut self, code: RecoveryCode, removed: Option<String>, cx: &mut Context<Self>) {
+    pub fn show_code(
+        &mut self,
+        code: RecoveryCode,
+        removed: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         self.go(
             Mode::Code {
                 code,
