@@ -7,6 +7,7 @@
 
 mod rules;
 pub mod size;
+pub mod strays;
 
 use std::path::Path;
 use std::time::Duration;

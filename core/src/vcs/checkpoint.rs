@@ -7,6 +7,7 @@
 //! per-worktree refs (`refs/worktree/`) would go away with the worktree, but
 //! `git gc` run from another checkout deletes what they point to.
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -284,15 +285,50 @@ pub fn environment_of(dir: &Path) -> Option<String> {
     if !in_worktrees {
         return Some("main".to_string());
     }
-    // Git made the name safe for a path; a ref wants more, and `update-ref`
-    // refuses what it does not take.
-    let name = git_dir.file_name()?.to_str()?;
-    Some(if name == "main" {
+    Some(named(git_dir.file_name()?.to_str()?))
+}
+
+/// The environment of the worktree git calls `worktree`. Git made the name
+/// safe for a path; a ref wants more, and `update-ref` refuses what it does
+/// not take.
+fn named(worktree: &str) -> String {
+    if worktree == "main" {
         // A worktree may be named as the main checkout is here.
         "main.worktree".to_string()
     } else {
-        name.to_string()
+        worktree.to_string()
+    }
+}
+
+/// The `.git` folder all environments of the repository share.
+pub(crate) fn common_dir(dir: &Path) -> Option<PathBuf> {
+    let common = PathBuf::from(line(git(
+        dir,
+        None,
+        &["rev-parse", "--git-common-dir"],
+        None,
+    )?));
+    Some(if common.is_relative() {
+        dir.join(common)
+    } else {
+        common
     })
+}
+
+/// The names [`environment_of`] gives the environments the repository at
+/// `repo` has now, by git's records of them. None when that can't be read.
+pub fn existing(repo: &Path) -> Option<HashSet<String>> {
+    let mut names = HashSet::from(["main".to_string()]);
+    let entries = match std::fs::read_dir(common_dir(repo)?.join("worktrees")) {
+        Ok(entries) => entries,
+        // Git makes the folder with the first worktree.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(names),
+        Err(_) => return None,
+    };
+    for entry in entries {
+        names.insert(named(&entry.ok()?.file_name().to_string_lossy()));
+    }
+    Some(names)
 }
 
 fn refs_of(environment: &str) -> String {
@@ -748,6 +784,35 @@ pub(crate) mod tests {
         );
         let message = repo.git(&["show", "-s", "--format=%B", &cp.commit]);
         assert!(message.contains("Arakun-Left-Out: data.db"), "{message}");
+    }
+
+    #[test]
+    fn the_environments_that_exist_are_named_as_their_checkpoints_are() {
+        let repo = Repo::new("existing");
+        let names = |dir: &Path| {
+            let mut names: Vec<_> = existing(dir).unwrap().into_iter().collect();
+            names.sort();
+            names
+        };
+        assert_eq!(names(&repo.0), ["main"]);
+        let lilac = repo.worktree("lilac");
+        // A worktree in a folder named as the main checkout is here.
+        let nested = repo.0.parent().unwrap().join("nested/main");
+        repo.git(&[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "other",
+            nested.to_str().unwrap(),
+        ]);
+        assert_eq!(environment_of(&nested).as_deref(), Some("main.worktree"));
+        assert_eq!(names(&repo.0), ["lilac", "main", "main.worktree"]);
+        assert_eq!(names(&lilac), names(&repo.0));
+        repo.git(&["worktree", "remove", lilac.to_str().unwrap()]);
+        assert_eq!(names(&repo.0), ["main", "main.worktree"]);
+        // Not a repository: nobody can say.
+        assert_eq!(existing(&repo.0.join("missing")), None);
     }
 
     #[test]

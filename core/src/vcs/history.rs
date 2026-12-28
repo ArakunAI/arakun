@@ -126,13 +126,7 @@ fn git(dir: &Path, args: &[&str]) -> Option<String> {
 
 /// The folder in the repository's shared `.git` that holds the history files.
 fn folder(dir: &Path) -> Option<PathBuf> {
-    let common = PathBuf::from(git(dir, &["rev-parse", "--git-common-dir"])?);
-    let common = if common.is_relative() {
-        dir.join(common)
-    } else {
-        common
-    };
-    Some(common.join("arakun").join("history"))
+    Some(checkpoint::common_dir(dir)?.join("arakun").join("history"))
 }
 
 /// The history file of the environment whose checkout `dir` is in.
@@ -422,6 +416,31 @@ pub fn catch_up(dir: &Path) -> Option<Entry> {
     record_outside(dir, &now)
 }
 
+/// The environments that have a history, or notes of open turns, in the
+/// repository at `repo`.
+pub fn environments(repo: &Path) -> Vec<String> {
+    let Some(folder) = folder(repo) else {
+        return Vec::new();
+    };
+    let names = |dir: &Path| -> Vec<String> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect()
+    };
+    let mut all: Vec<String> = names(&folder)
+        .iter()
+        .filter_map(|n| n.strip_suffix(".jsonl"))
+        .map(str::to_string)
+        .collect();
+    all.extend(names(&folder.with_file_name("turns")));
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// Deletes the history of an environment that is being removed.
 pub fn forget(repo: &Path, environment: &str) {
     if let Some(folder) = folder(repo) {
@@ -618,6 +637,25 @@ mod tests {
         assert!(record_turn(&repo.0, &end, &again, who(), false).is_none());
         assert_eq!(read(&repo.0, 10), std::slice::from_ref(&entry));
         assert_eq!(super::entry(&repo.0, 1), Some(entry));
+    }
+
+    #[test]
+    fn the_environments_with_a_history_are_listed_until_it_is_forgotten() {
+        let repo = Repo::new("h-environments");
+        assert!(environments(&repo.0).is_empty());
+        let lilac = repo.worktree("lilac");
+        let start = take(&lilac, &turn(Cp::TurnStart)).unwrap();
+        std::fs::write(lilac.join("new.txt"), "n\n").unwrap();
+        let end = take(&lilac, &turn(Cp::TurnEnd)).unwrap();
+        record_turn(&lilac, &start, &end, who(), false).unwrap();
+        // Only a turn was opened here, so there is no history file.
+        let rose = repo.worktree("rose");
+        let open = open_turn(&rose, Some("s1"), None);
+        assert_eq!(environments(&repo.0), ["lilac", "rose"]);
+        drop(open);
+        forget(&repo.0, "lilac");
+        forget(&repo.0, "rose");
+        assert!(environments(&repo.0).is_empty());
     }
 
     #[test]
