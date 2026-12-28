@@ -462,8 +462,9 @@ Where one of these differs from the text above, this wins.
   start, or wait in line under "at once". Otherwise three pull requests opened
   together gave one run and two skips. Schedules, moments and by-hand runs stand for
   the whole automation.
-- **The limit per hour counts runs started by events only.** A schedule every five
-  minutes fires twelve times an hour by design.
+- **The limit per hour counts runs started by events, and runs an agent starts from
+  its session.** A schedule every five minutes fires twelve times an hour by design,
+  and your own terminal and Run now have no limit.
 - **A "once" automation is not used up by a skip for usage.** Its run waits in line
   until the plan has room.
 - **"If it was missed" applies to schedules.** An event found late still fires. A
@@ -476,6 +477,23 @@ Where one of these differs from the text above, this wins.
   where 0.51 ran it. After the move, a gone environment fails the run.
 - **A clock change** does not disturb "every N minutes" or "every N hours": they keep
   their pace.
+
+- **A run an agent starts follows the rules of a run that starts by itself.** It keeps
+  the fork rule, is refused while the automation is off, can't start the automation
+  that made its session, and waits for a card before it merges. `on` and `off` from a
+  session ask with a card too.
+- **Work on a stranger's fork is skipped wherever the automation runs**, when it has
+  an agent or command step, unless the author can push or is you. It is a skipped
+  row with no notice, and counts toward nothing. An opt-in is a later issue.
+- **A command's exit code is kept in Arakun's data folder**, which a sandboxed agent
+  can't write. An agent without a sandbox still can.
+- **A moment runs however late**, wherever it is made. Only schedules skip by default.
+- **A server can't watch CI, merge, or see this computer's sessions.** Moving an
+  automation to or from a server leaves its history behind.
+- **Environments made for each run:** the last five are kept; older ones go when
+  nothing in them would be lost.
+- **The phone asks before a run that merges**, with a hold, and shows the approval
+  card in full. Its list, notices and the watch show one line without buttons.
 
 ## Privacy
 
