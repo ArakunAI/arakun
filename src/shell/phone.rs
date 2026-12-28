@@ -1861,6 +1861,10 @@ impl Shell {
                 // l10n: to the phone, which shows it as is
                 self.phone_send(client, wire::error("files are browsed on servers only"));
             }
+            ClientMsg::AutomationSync | ClientMsg::AutomationCall { .. } => {
+                // l10n: to an app, which only asks a server
+                self.phone_send(client, wire::error("automations are shared by servers only"));
+            }
             ClientMsg::SettleEnv { .. }
             | ClientMsg::ArchiveSessions { .. }
             | ClientMsg::RestoreSessions { .. }

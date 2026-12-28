@@ -112,6 +112,7 @@ files! {
     own file KEYCHAIN = "keychain.json", "The last copy of your keychain, sealed, for when there is no connection (the keys to it are in the keyring)";
     own file SERVERS = "servers.json", "Servers the app is paired with or reaches through your account (Computers tab)";
     own file SERVERS_INBOX = "servers-inbox.json", "What each paired server listed last";
+    own file SERVERS_AUTOMATIONS = "servers-automations.json", "The automations of each paired server and their runs, as it told them last";
     own folder SERVER_ARTIFACTS = "server-artifacts", "Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab";
     own file GITHUB = "github.json", "GitHub tab settings";
     own folder GITHUB_DRAFTS = "github/drafts", "Review drafts (GitHub tab)";
@@ -155,7 +156,7 @@ files! {
     shared folder DOOP = "doop", "Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`)";
     shared folder POSTHOG = "posthog", "PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`)";
     shared folder CACHE = "cache", "Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items";
-    shared folder SERVER = "server", "`arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names)";
+    shared folder SERVER = "server", "`arakun server`: its settings, sign-in, Linear settings and runs, automations and their runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names)";
     shared file UPDATE = "update.json", "Updates: the version waiting";
     shared file UPDATE_LOCK = "update.lock", "Held while an update downloads";
     shared folder UPDATE_DOWNLOAD = "update-download", "The update being downloaded";

@@ -20053,6 +20053,10 @@
   "@automations-other-repository": {
     "description": "Automations › History: why a run failed: the pull request that started it is in another repository. $repo is owner/name on GitHub."
   },
+  "automations-server-github-off": "This server does not read GitHub",
+  "@automations-server-github-off": {
+    "description": "Automations: why a run on a server could not start. Someone turned GitHub off or read-only on that server."
+  },
   "automations-pick-pull": "Choose a pull request to run it on",
   "@automations-pick-pull": {
     "description": "Automations: a notice after Run now on an automation that a pull request starts, when none was chosen."

@@ -92,12 +92,14 @@ pub struct Pty {
 }
 
 impl Pty {
-    /// Starts `command`, or the login shell, in `cwd`. `wake` hears `id`
-    /// whenever there is new output or the shell ended.
+    /// Starts `command`, or the login shell, in `cwd`, with `env` added to its
+    /// environment. `wake` hears `id` whenever there is new output or the
+    /// shell ended.
     pub fn spawn(
         id: String,
         cwd: PathBuf,
         command: Option<Vec<String>>,
+        env: Vec<(String, String)>,
         (cols, rows): (u16, u16),
         wake: mpsc::UnboundedSender<String>,
     ) -> std::io::Result<Pty> {
@@ -125,6 +127,7 @@ impl Pty {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
+        .chain(env)
         .collect();
         let options = tty::Options {
             shell: Some(tty::Shell::new(program, argv)),
@@ -449,7 +452,7 @@ mod tests {
         let (wake, mut woken) = mpsc::unbounded();
         let dir = std::env::temp_dir();
         let cmd = vec!["/bin/sh".into(), "-c".into(), "printf hi; exit 3".into()];
-        let pty = Pty::spawn("t1".into(), dir, Some(cmd), (80, 24), wake).unwrap();
+        let pty = Pty::spawn("t1".into(), dir, Some(cmd), Vec::new(), (80, 24), wake).unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
             assert!(std::time::Instant::now() < deadline, "no exit");
@@ -470,7 +473,7 @@ mod tests {
         let (wake, _woken) = mpsc::unbounded();
         let gone = std::env::temp_dir().join("arakun-pty-no-such-folder");
         let cmd = vec!["/bin/sh".into(), "-c".into(), "true".into()];
-        assert!(Pty::spawn("t2".into(), gone, Some(cmd), (80, 24), wake).is_err());
+        assert!(Pty::spawn("t2".into(), gone, Some(cmd), Vec::new(), (80, 24), wake).is_err());
     }
 
     #[cfg(unix)]

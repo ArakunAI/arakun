@@ -3,16 +3,13 @@
 //! turn one on or off and run it now. The messages are in
 //! `crate::phone::automations`.
 
-use std::collections::hash_map::DefaultHasher;
-use std::collections::{HashMap, HashSet};
-use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 
 use gpui::{App, Context, Subscription, Window};
 
 use super::Shell;
 use crate::automation::{Entry, News, Run, RunState, TellMe};
-use crate::phone::automations as frames;
+use crate::phone::automations::{self as frames, Watched};
 use crate::phone::notify::{Candidate, Kind};
 use crate::phone::{self, ClientId, ClientMsg, push};
 
@@ -39,57 +36,6 @@ impl PhoneAutomations {
     }
 }
 
-/// Who watches what, and what each phone got last.
-#[derive(Default)]
-struct Watched {
-    list: HashSet<ClientId>,
-    /// The automation whose history a phone has open.
-    open: HashMap<ClientId, u64>,
-    /// Hashes of the list and the history a phone got last.
-    sent_list: HashMap<ClientId, u64>,
-    sent_history: HashMap<ClientId, u64>,
-}
-
-impl Watched {
-    fn forget(&mut self, client: ClientId) {
-        self.list.remove(&client);
-        self.open.remove(&client);
-        self.sent_list.remove(&client);
-        self.sent_history.remove(&client);
-    }
-
-    /// What to send now: each phone's list and history, unless it reads the
-    /// same as the one it got last.
-    fn due(
-        &mut self,
-        list: impl FnOnce() -> String,
-        history: impl Fn(u64) -> String,
-    ) -> Vec<(ClientId, String)> {
-        let mut out = Vec::new();
-        if !self.list.is_empty() {
-            let frame = list();
-            for &client in &self.list {
-                if self.sent_list.insert(client, hash(&frame)) != Some(hash(&frame)) {
-                    out.push((client, frame.clone()));
-                }
-            }
-        }
-        for (&client, &id) in &self.open {
-            let frame = history(id);
-            if self.sent_history.insert(client, hash(&frame)) != Some(hash(&frame)) {
-                out.push((client, frame));
-            }
-        }
-        out
-    }
-}
-
-fn hash(s: &str) -> u64 {
-    let mut h = DefaultHasher::new();
-    s.hash(&mut h);
-    h.finish()
-}
-
 impl Shell {
     /// A phone's message about automations.
     pub(super) fn phone_automations(
@@ -105,19 +51,16 @@ impl Shell {
         let watched = &mut link.automations.watched;
         match msg {
             ClientMsg::Automations => {
-                watched.list.insert(client);
-                watched.sent_list.remove(&client);
+                watched.watch_list(client);
             }
             ClientMsg::Automation { id } => {
-                watched.open.insert(client, id);
-                watched.sent_history.remove(&client);
+                watched.watch_history(client, id);
             }
             ClientMsg::AutomationsClose => watched.forget(client),
             ClientMsg::AutomationOn { id, on } => {
                 // The phone turned its switch already: it gets the list even
                 // when nothing changed, so a switch that did not take goes back.
-                watched.list.insert(client);
-                watched.sent_list.remove(&client);
+                watched.watch_list(client);
                 self.set_automation_on(id, on, window, cx);
             }
             ClientMsg::AutomationRun { id } => {
@@ -234,7 +177,13 @@ impl Shell {
             session: frames::notice_key(automation.id),
             kind: Kind::Error,
             turn_secs: None,
-            payload: push::automation_notice(automation.id, &computer, &automation.name, &why),
+            payload: push::automation_notice(
+                Kind::Error,
+                automation.id,
+                &computer,
+                &automation.name,
+                &why,
+            ),
         };
         let looking = self.phones_on_automation(automation.id);
         self.offer_notice(candidate, &looking, window, cx);
@@ -249,41 +198,7 @@ impl Shell {
 
     /// The phones with the history of automation `id` open.
     fn phones_on_automation(&self, id: u64) -> Vec<ClientId> {
-        let open = self.phone.iter().flat_map(|l| &l.automations.watched.open);
-        open.filter(|(client, on)| **on == id && !self.phone_hidden(**client))
-            .map(|(client, _)| *client)
-            .collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_phone_gets_only_what_it_watches_and_only_when_it_changed() {
-        let mut w = Watched::default();
-        let due = |w: &mut Watched, list: &str| {
-            let mut out = w.due(|| list.to_string(), |id| format!("history {id}"));
-            out.sort();
-            out
-        };
-        // An older phone never asks, so it never hears.
-        assert!(due(&mut w, "a").is_empty());
-        w.list.insert(1);
-        w.list.insert(2);
-        w.open.insert(2, 7);
-        let at = |client: ClientId, frame: &str| (client, frame.to_string());
-        assert_eq!(
-            due(&mut w, "a"),
-            [at(1, "a"), at(2, "a"), at(2, "history 7")]
-        );
-        assert!(due(&mut w, "a").is_empty());
-        assert_eq!(due(&mut w, "b"), [at(1, "b"), at(2, "b")]);
-        w.open.insert(2, 8);
-        assert_eq!(due(&mut w, "b"), [at(2, "history 8")]);
-        w.forget(2);
-        assert_eq!(due(&mut w, "c"), [at(1, "c")]);
-        assert!(w.open.is_empty() && w.sent_history.is_empty());
+        let open = self.phone.iter().flat_map(|l| l.automations.watched.on(id));
+        open.filter(|client| !self.phone_hidden(*client)).collect()
     }
 }

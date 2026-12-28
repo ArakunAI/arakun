@@ -21,6 +21,7 @@ use futures::channel::mpsc;
 use gpui::{App, AppContext as _, Context, Entity, Global, Subscription, Task};
 use serde_json::json;
 
+mod automations;
 mod linear;
 mod linear_run;
 
@@ -35,6 +36,7 @@ use crate::agent::{
     self, AgentKind, Entry, Setting, SettingOption, Thread, ThreadEvent, ThreadStatus, Transcript,
     catalog, marketplace, mirror, workers_ai,
 };
+use crate::automation::ByRun;
 use crate::clone_source;
 use crate::model::{Status, unix_now};
 use crate::phone::host::{
@@ -255,6 +257,8 @@ pub struct Daemon {
     linear: linear::Linear,
     /// The issues delegated in Linear that run here.
     linear_run: linear_run::Runner,
+    /// The automations this server runs itself.
+    automations: automations::Automations,
     _tasks: Vec<Task<()>>,
     _account: Subscription,
 }
@@ -1064,7 +1068,7 @@ impl Desktops {
     fn heard(&mut self, client: ClientId, msg: &ClientMsg) {
         if matches!(
             msg,
-            ClientMsg::Open { keep: true, .. } | ClientMsg::Idle { .. }
+            ClientMsg::Open { keep: true, .. } | ClientMsg::Idle { .. } | ClientMsg::AutomationSync
         ) {
             self.0.insert(client);
         }
@@ -1238,9 +1242,11 @@ impl Daemon {
                         ids.push(id);
                     }
                 }
-                let sent = this.update(cx, |this, _| {
+                let sent = this.update(cx, |this, cx| {
                     for id in ids {
-                        this.term_flush(&id);
+                        if !this.automation_command_woke(&id, cx) {
+                            this.term_flush(&id);
+                        }
                     }
                 });
                 if sent.is_err() {
@@ -1348,6 +1354,7 @@ impl Daemon {
             housekept_at: None,
             linear: linear::Linear::new(linear::load(&super::dir())),
             linear_run: linear_run::Runner::load(&super::dir()),
+            automations: automations::Automations::load(&super::dir()),
             _tasks: tasks,
             _account: account_events,
         }
@@ -1488,6 +1495,7 @@ impl Daemon {
             self.drop_session(id, cx);
         }
         self.linear_sessions_removed(&old, cx);
+        self.automation_sessions_removed(&old, cx);
         self.save_store();
         self.inbox_changed(cx);
         eprintln!(
@@ -1688,6 +1696,21 @@ impl Daemon {
         text: String,
         cx: &mut Context<Self>,
     ) -> String {
+        self.start_session_for(path, agent, title, text, None, cx)
+    }
+
+    /// The same for a step of an automation's run: `run` is that run, and the
+    /// model the step picks.
+    fn start_session_for(
+        &mut self,
+        path: &Path,
+        agent: AgentKind,
+        title: Option<String>,
+        text: String,
+        run: Option<(ByRun, Option<String>)>,
+        cx: &mut Context<Self>,
+    ) -> String {
+        let (by_run, model) = run.unzip();
         // A place the CLI's `new` added a moment ago is not saved yet.
         self.sandbox_places();
         let id = store::new_id();
@@ -1710,14 +1733,21 @@ impl Daemon {
                 // What the sandbox now says for its folder, kept should the
                 // folder stop being a place.
                 sandbox: crate::agent::sandbox::wanted(path).ok(),
+                by_run,
                 status: Status::Working,
             },
         );
-        let picked = self
-            .store
-            .place(path)
-            .map(|p| p.picked(agent))
-            .unwrap_or_default();
+        let place = self.store.place(path);
+        let picked = place.map(|p| match model.flatten() {
+            // Another model forgets the reasoning picked for the place's.
+            Some(model) => {
+                let mut p = p.clone();
+                p.pick(agent, Setting::Model, &model);
+                p.picked(agent)
+            }
+            None => p.picked(agent),
+        });
+        let picked = picked.unwrap_or_default();
         let thread = Thread::start(agent, path.to_path_buf(), None, cx);
         thread.update(cx, |t, cx| {
             // Queued until the agent's session exists, then applied before the prompt.
@@ -2043,6 +2073,7 @@ impl Daemon {
             // The error that asks for the install is not the session's
             // failure: Linear hears only what the devices hear.
             self.linear_thread_event(id, thread, heard, cx);
+            self.automation_thread_event(id, thread, heard, cx);
         }
         match ev {
             ThreadEvent::TitleChanged => {
@@ -2227,6 +2258,7 @@ impl Daemon {
                 failed: false,
                 settled: false,
                 sandbox,
+                by_run: None,
                 status: Status::Idle,
             },
         );
@@ -2370,6 +2402,7 @@ impl Daemon {
                     failed: false,
                     settled: false,
                     sandbox: old.sandbox,
+                    by_run: old.by_run,
                     status: Status::Idle,
                 };
                 if let Err(e) = this.store.save() {
@@ -2385,6 +2418,7 @@ impl Daemon {
                 if this.access.lock().unwrap().rename_muted(&id, &new) {
                     this.save_devices();
                 }
+                this.automation_session_goes_on(&id, &new);
                 this.drop_session(&id, cx);
                 this.attach(&new, thread.clone(), cx);
                 // Its adapter may have gone missing before anything listened.
@@ -2663,6 +2697,7 @@ impl Daemon {
             t.alone_since
                 .is_none_or(|since| since.elapsed() < TERM_ALONE)
         });
+        self.automations_tick(cx);
         self.read_meta(cx);
         self.sync_inbox(cx);
         self.tell_activities(cx);
@@ -2686,6 +2721,7 @@ impl Daemon {
         self.stopping = true;
         eprintln!("arakun server: stopping");
         self.terms.clear();
+        self.automations.hang_up();
         let ids: Vec<String> = self.live.keys().cloned().collect();
         for id in ids {
             self.retire(&id, cx);
@@ -2742,6 +2778,7 @@ impl Daemon {
                     term.clone(),
                     place.clone(),
                     command,
+                    Vec::new(),
                     size,
                     self.term_wake.clone(),
                 )
@@ -3264,6 +3301,7 @@ impl Daemon {
         self.hidden.remove(&id);
         self.heard_idle.forget(id);
         self.desktops.forget(id);
+        self.automations.forget_client(id);
         self.readers.remove(&id);
         self.entry_stream.forget_client(id);
         self.subagent_open.remove(&id);
@@ -3587,14 +3625,13 @@ impl Daemon {
                 );
             }
             ClientMsg::TeamsClose => {}
-            // A server runs no automations yet.
-            ClientMsg::Automations
+            msg @ (ClientMsg::Automations
             | ClientMsg::Automation { .. }
             | ClientMsg::AutomationOn { .. }
-            | ClientMsg::AutomationRun { .. } => {
-                self.transport.send(client, phone::automations::none_here());
-            }
-            ClientMsg::AutomationsClose => {}
+            | ClientMsg::AutomationRun { .. }
+            | ClientMsg::AutomationsClose
+            | ClientMsg::AutomationSync
+            | ClientMsg::AutomationCall { .. }) => self.automation_message(client, msg, cx),
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }
@@ -4549,6 +4586,9 @@ impl Daemon {
     /// Why a session in `place` or a folder inside it keeps it, if one does.
     /// A folder inside it added on its own goes with it, sessions and all.
     fn busy_in(&self, place: &Path, cx: &App) -> Option<&'static str> {
+        if self.automations.works_in(place) {
+            return Some("a command of an automation runs in it; stop that first");
+        }
         let live = self
             .store
             .sessions
@@ -4608,6 +4648,7 @@ impl Daemon {
         // A mapping to a place that went takes no more work.
         self.linear_sync(cx);
         self.linear_sessions_removed(&removed, cx);
+        self.automation_sessions_removed(&removed, cx);
         self.store.save().inspect_err(|e| {
             eprintln!("arakun server: could not save its state: {e}");
         })
@@ -4952,6 +4993,9 @@ impl Daemon {
     /// waiting for an answer, or not at work again. One a phone has on
     /// screen is seen; a desktop app following it is not a sign of that.
     fn still_notice(&self, id: &str, kind: notify::Kind, cx: &App) -> bool {
+        if let Some(id) = phone::automations::of_notice(id) {
+            return self.automation_notice_holds(id, kind);
+        }
         let seen = phone_seen(&self.watching, &self.hidden, &self.desktops, id);
         if seen || self.store.session(id).is_none() {
             return false;
@@ -5497,6 +5541,7 @@ impl Daemon {
         }
         self.drop_session(id, cx);
         self.linear_sessions_removed(&[id.to_string()], cx);
+        self.automation_sessions_removed(&[id.to_string()], cx);
         self.save_store();
         self.inbox_changed(cx);
         Ok(format!("removed {id}"))
