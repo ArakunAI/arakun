@@ -8,6 +8,7 @@ use gpui::{Context, Window};
 
 use super::*;
 use crate::actions::{self, Act, Caller, Class, Refusal, Scope};
+use crate::automation::Cause;
 use crate::model::{SplitDir, Status};
 use crate::sidebar::View;
 
@@ -286,6 +287,26 @@ impl Shell {
                 }
                 self.open_automation(id, window, cx);
             }
+            Act::RunAutomation(id) | Act::ToggleAutomation(id) | Act::RemoveAutomation(id) => {
+                let Some(on) = self.automation(id).map(|e| e.automation.on) else {
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    return Err(Refusal::NotFound(format!("there is no automation {id}")));
+                };
+                match act {
+                    Act::RunAutomation(_) if !command => self.run_automation(id, window, cx),
+                    Act::RunAutomation(_) => {
+                        let cause = Cause::Command { session: None };
+                        self.run_now(id, cause, None, window, cx)
+                            .map_err(Refusal::NotNow)?;
+                    }
+                    Act::ToggleAutomation(_) => {
+                        self.set_automation_on(id, !on, window, cx);
+                    }
+                    _ => {
+                        self.remove_automation(id, window, cx);
+                    }
+                }
+            }
             Act::OpenView(v) => {
                 self.open_view(v, gpui::point(gpui::px(0.), gpui::px(0.)), window, cx)
             }
@@ -437,6 +458,12 @@ impl Shell {
             | Act::FixRun { id, .. }
             | Act::ToggleTodo(id)
             | Act::OpenAutomation(id) => id.to_string(),
+            Act::RunAutomation(id) | Act::ToggleAutomation(id) | Act::RemoveAutomation(id) => {
+                match self.automation(*id) {
+                    Some(e) => format!("{id} {}", e.automation.name),
+                    None => id.to_string(),
+                }
+            }
             Act::RevealBranch(name) => name.clone(),
             #[cfg(feature = "canvas")]
             Act::OpenCanvas(Some(at)) => [Some(&at.canvas), at.page.as_ref(), at.frame.as_ref()]

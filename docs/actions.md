@@ -116,6 +116,9 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `open-memory` | Opens the Memory tab | — | plain | — |
 | `toggle-todo` | Ticks a to-do off, or opens it again | `--todo` | plain | — |
 | `open-automation` | Opens the Automations of the project an automation is in | `--automation` | plain | — |
+| `run-automation` | Runs an automation now, also when it is off | `--automation` | plain | — |
+| `toggle-automation` | Turns an automation on or off | `--automation` | guarded | — |
+| `remove-automation` | Deletes an automation and its history | `--automation` | guarded | — |
 | `rerun-ci` | Runs a CI run again | `--run` | irreversible | — |
 | `fix-run` | Starts an agent session on a failed CI run | `--run` | plain | — |
 | `open-pull` | Shows a pull request or issue in the GitHub tab | `--pull` | plain | — |

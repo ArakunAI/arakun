@@ -25,7 +25,7 @@ start are hidden (up to 8 folders deep, 50,000 entries, skipping `node_modules`,
 whose `.git` file leads to a folder its repository doesn't list won't start. They
 keep the network and their own login (on macOS the keychain), and reach Arakun
 through a socket of their own that refuses `arakun run` and anything else that would
-act outside. On Linux, sandboxed Claude Code keeps its settings in
+act outside. Of `arakun automation` it lets `list`, `show` and `history` through. On Linux, sandboxed Claude Code keeps its settings in
 `~/.claude/.claude.json` (a copy of `~/.claude.json` at first), because bubblewrap
 can't let it write beside the file in `$HOME`. Workers AI sessions and Windows can't
 be sandboxed yet. A sandboxed

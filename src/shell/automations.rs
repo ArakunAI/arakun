@@ -99,6 +99,12 @@ impl Shell {
         self.engine()?.store().get(id)
     }
 
+    /// Those a person means by an id or a name, which several can have.
+    pub(super) fn find_automations(&self, which: &str) -> Vec<&Entry> {
+        self.engine()
+            .map_or_else(Vec::new, |e| e.store().find(which))
+    }
+
     /// An automation's runs, newest first.
     pub(super) fn automation_history(&self, id: u64) -> impl Iterator<Item = &Run> {
         self.engine().into_iter().flat_map(move |e| e.runs().of(id))
@@ -434,7 +440,11 @@ impl Shell {
     }
 
     /// The agent of a step that names none is its environment's.
-    fn step_agent(&self, agent: Option<&str>, folder: Option<&Path>) -> Option<AgentKind> {
+    pub(super) fn step_agent(
+        &self,
+        agent: Option<&str>,
+        folder: Option<&Path>,
+    ) -> Option<AgentKind> {
         match agent {
             Some(id) => AgentKind::parse(id),
             None => Some(
@@ -515,7 +525,7 @@ impl Shell {
         }
     }
 
-    fn thread_of(&self, id: &str) -> Option<Entity<Thread>> {
+    pub(super) fn thread_of(&self, id: &str) -> Option<Entity<Thread>> {
         self.projects
             .iter()
             .flat_map(|p| &p.environments)
@@ -1016,7 +1026,7 @@ fn turn_now(t: &Thread) -> (TurnNow, String) {
     (now, error)
 }
 
-fn needs_folder(a: &Automation) -> bool {
+pub(super) fn needs_folder(a: &Automation) -> bool {
     a.steps
         .iter()
         .any(|s| matches!(s, Step::Agent { .. } | Step::Run { .. }))

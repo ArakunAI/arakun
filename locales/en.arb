@@ -30670,6 +30670,18 @@
   "@action-open-automation": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
+  "action-run-automation": "Runs an automation now, also when it is off.",
+  "@action-run-automation": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-toggle-automation": "Turns an automation on or off.",
+  "@action-toggle-automation": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-remove-automation": "Deletes an automation and its history.",
+  "@action-remove-automation": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
   "action-rerun-ci": "Runs a CI run again.",
   "@action-rerun-ci": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."

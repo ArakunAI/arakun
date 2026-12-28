@@ -73,6 +73,41 @@ that fixes it below. It exits with 1 only when no agent can run a session. `--js
 `{"ok": …, "checks": [{"name", "status", "detail", "fix"}]}` for scripts. It reads no
 secret, only whether a sign-in is there.
 
+## Automations
+
+`arakun automation` lists, runs, adds and changes the automations of the project the
+current folder is in:
+
+```sh
+arakun automation list
+arakun automation add --name "Morning brief" --days mon,tue,wed,thu,fri --at 09:00 \
+  --agent claude --prompt "List the pull requests that wait on me."
+arakun automation add --name "Merge 418" --when checks-pass --pr 418 --merge
+arakun automation edit "Morning brief" --at 08:30
+arakun automation run Tests --wait   # exit code 0 done, 1 failed, 2 skipped
+```
+
+- **Which one.** By its id or its whole name. When several have that name, the command
+  lists them with their ids and projects and changes nothing.
+- **Steps** (`--agent`, `--run`, `--notice`, `--merge`) run in the order given. In
+  `edit`, the steps given replace all of its steps.
+- **When.** `--at` alone is a moment: `09:00` (the next one), `"tomorrow 09:00"`,
+  `"mon 09:00"` or `"2027-01-31 09:00"`. With `--days` or `--monthly` it is their time.
+  In `edit`, `--at 08:30` alone gives a schedule another time. `--when checks-pass` and
+  `merged` need `--pr`, and `ci-fails` needs `--branch`.
+- **Where.** `--in` takes `main`, `new` (a new environment each time), `pull` (the pull
+  request's environment) or the name of an environment; without it, the main checkout.
+- **Exit codes of `run`.** With `--wait` it returns when the run ended: 0 done, 1 failed
+  or stopped, 2 skipped. A run in line is waited for too, and so is one that waits on
+  you; stderr says which. Without `--wait` it is 0 once the run started or got in line,
+  and 2 when it was skipped at once.
+- **From a session**, `add`, `edit`, `remove`, `on` and `off` show a card there with
+  everything the automation would do. The command waits up to 10 minutes for the
+  answer, also after the agent's turn ends, and saves nothing before you allow it. Stop
+  and a new message take the card away. It exits with 3 when it wasn't allowed. In your
+  own terminal there is no card.
+- **A sandboxed agent** can only run `list`, `show` and `history`.
+
 ## Every command
 
 This is what `arakun help` prints; `arakun <command> --help` prints the forms of one.
@@ -295,6 +330,44 @@ Usage:
                                decline a pending permission request; the agent
                                reads the reason
   arakun agent rm <id>         delete a finished headless session
+  arakun automation list [--project <dir>] [--json]
+                               the automations of the project the folder is in:
+                               id, name, what starts each, whether it is on, and
+                               its last run
+  arakun automation show <name or id> [--json]
+                               one automation in full: its steps, where it runs
+                               and who made it
+  arakun automation history <name or id> [-n N] [--json]
+                               its last runs, newest first (20 unless -n says
+                               otherwise): when, what started each, how it ended
+                               and why it was skipped
+  arakun automation run <name or id> [--wait]
+                               run it now, also when it is off; --wait returns
+                               when the run ends, also after its time in line,
+                               and exits 0 done, 1 failed or stopped, 2 skipped
+  arakun automation on|off <name or id>
+                               turn it on or off; from a session a person allows
+                               it first, as with add
+  arakun automation add --name <name> (--by-hand | --every 30m | --daily 09:00 |
+                        --days mon,thu --at 09:00 | --monthly 1 --at 09:00 |
+                        --at "tomorrow 09:00" | --when
+                        checks-pass|merged|opened|checks-fail|ci-fails|branch-moves
+                        [--pr N] [--branch B]) (--agent [kind] --prompt <text> |
+                        --run <command> | --notice <text> | --merge)…
+                        [--in main|new|pull|<environment>] [--once] [--off]
+                        [--project <dir>]
+                               add an automation to the project the folder is
+                               in; the steps run in the order given. From a
+                               session it shows the person a card there and
+                               waits up to 10 minutes: nothing is saved before
+                               they allow it, and it exits 3 when they don't
+  arakun automation edit <name or id> <the flags of add>
+                               change what the flags give and leave the rest;
+                               steps replace all of its steps. A person allows
+                               it as with add
+  arakun automation remove <name or id>
+                               delete it with its history; a person allows it as
+                               with add
   arakun island alert <title> [subtitle]
                                show a card on the Dynamic Island
   arakun island view | later | approve | deny

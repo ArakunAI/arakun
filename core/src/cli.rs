@@ -363,6 +363,59 @@ pub const COMMANDS: &[Command] = &[
         "delete a finished headless session",
     ),
     user(
+        "automation list",
+        "automation list [--project <dir>] [--json]",
+        "the automations of the project the folder is in: id, name, what starts each, whether \
+         it is on, and its last run",
+    ),
+    user(
+        "automation show",
+        "automation show <name or id> [--json]",
+        "one automation in full: its steps, where it runs and who made it",
+    ),
+    user(
+        "automation history",
+        "automation history <name or id> [-n N] [--json]",
+        "its last runs, newest first (20 unless -n says otherwise): when, what started each, \
+         how it ended and why it was skipped",
+    ),
+    user(
+        "automation run",
+        "automation run <name or id> [--wait]",
+        "run it now, also when it is off; --wait returns when the run ends, also after its \
+         time in line, and exits 0 done, 1 failed or stopped, 2 skipped",
+    ),
+    user(
+        "automation on",
+        "automation on|off <name or id>",
+        "turn it on or off; from a session a person allows it first, as with add",
+    ),
+    agent(
+        "automation add",
+        "automation add --name <name> (--by-hand | --every 30m | --daily 09:00 | --days mon,thu \
+         --at 09:00 | --monthly 1 --at 09:00 | --at \"tomorrow 09:00\" | --when checks-pass|\
+         merged|opened|checks-fail|ci-fails|branch-moves [--pr N] [--branch B]) (--agent \
+         [kind] --prompt <text> | --run <command> | --notice <text> | --merge)… [--in \
+         main|new|pull|<environment>] [--once] [--off] [--project <dir>]",
+        "add an automation to the project the folder is in; the steps run in the order given. \
+         From a session it shows the person a card there and waits up to 10 minutes: nothing \
+         is saved before they allow it, and it exits 3 when they don't",
+        "`arakun automation <list|show|history|run|on|off|add|edit|remove>` works with \
+         automations: agents, commands and notices that start on a schedule or when something \
+         happens. A person allows every change you make in a card.",
+    ),
+    user(
+        "automation edit",
+        "automation edit <name or id> <the flags of add>",
+        "change what the flags give and leave the rest; steps replace all of its steps. A \
+         person allows it as with add",
+    ),
+    user(
+        "automation remove",
+        "automation remove <name or id>",
+        "delete it with its history; a person allows it as with add",
+    ),
+    user(
         "island",
         "island alert <title> [subtitle]",
         "show a card on the Dynamic Island",
