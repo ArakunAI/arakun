@@ -13,7 +13,7 @@ pub mod cli_text;
 mod commits;
 mod engine;
 mod event;
-mod exit_file;
+pub mod exit_file;
 mod facts;
 mod github;
 pub mod host;
