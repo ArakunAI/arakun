@@ -251,6 +251,10 @@ pub struct Listed {
     /// When the app last knew this right, while it can't reach the server.
     #[serde(skip)]
     pub stale: Option<u64>,
+    /// What a person types for its server when another one shares its name:
+    /// the id the app gave it.
+    #[serde(skip)]
+    pub typed: Option<String>,
 }
 
 impl Known {

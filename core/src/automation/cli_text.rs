@@ -2,7 +2,8 @@
 //! shapes, and its exit codes. It stays English, as every command's replies.
 //!
 //! An automation on a paired server comes with the server's name as its place:
-//! its id is then `build-box:7`, here and in what the person types.
+//! its id is then `build-box:7`, here and in what the person types. When two
+//! servers have that name, the server's own id stands there: `3fa1b2c4d5e6:7`.
 
 use serde_json::{Value, json};
 
@@ -75,7 +76,15 @@ pub fn id(l: &Listed) -> String {
     let own = own_id(l.entry.automation.id);
     match &l.entry.automation.place {
         Place::ThisComputer => own.to_string(),
-        Place::Server(name) => format!("{name}:{own}"),
+        Place::Server(name) => format!("{}:{own}", l.typed.as_ref().unwrap_or(name)),
+    }
+}
+
+/// The name of its server, when its id doesn't say it.
+fn server_name(l: &Listed) -> Option<&str> {
+    match (&l.entry.automation.place, &l.typed) {
+        (Place::Server(name), Some(_)) => Some(name),
+        _ => None,
     }
 }
 
@@ -123,6 +132,7 @@ pub fn list(rows: &[(Listed, Option<&Run>)], elsewhere: Option<usize>, now: u64)
                 switch(e, now),
             ];
             parts.extend(run.map(|r| last(r, now)));
+            parts.extend(server_name(e).map(|name| format!("runs on {name}")));
             parts.extend(stale(e, now));
             parts.extend(elsewhere.is_none().then(|| project(e)));
             format!("{}  {}", id(e), parts.join(" · "))
@@ -149,11 +159,12 @@ pub fn show(e: &Listed, last_run: Option<&Run>, now: u64) -> String {
         line(if i == 0 { "do" } else { "then" }, step.describe());
     }
     line("runs in", runs_in(&a.runs_in));
-    let on = match &a.place {
-        Place::ThisComputer => "this computer",
-        Place::Server(name) => name,
+    let on = match (&a.place, &e.typed) {
+        (Place::ThisComputer, _) => "this computer".to_string(),
+        (Place::Server(name), None) => name.clone(),
+        (Place::Server(name), Some(id)) => format!("{name} ({id})"),
     };
-    let on = std::iter::once(on.to_string()).chain(stale(e, now));
+    let on = std::iter::once(on).chain(stale(e, now));
     line("runs on", on.collect::<Vec<_>>().join(" · "));
     line("project", project(e));
     if a.repeat == Repeat::Once {
@@ -288,7 +299,7 @@ mod tests {
         Listed {
             next: entry.next(),
             entry,
-            stale: None,
+            ..Default::default()
         }
     }
 
@@ -395,6 +406,21 @@ mod tests {
         assert_eq!(v["stale_since"], Value::Null);
         // The command asks by it how the run goes on.
         assert_eq!(run_json(&r)["id"], json!(r.id));
+    }
+
+    #[test]
+    fn one_on_a_server_whose_name_another_has_goes_by_the_servers_id() {
+        let mut e = on_server();
+        e.typed = Some("c3".into());
+        let text = list(&[(e.clone(), None)], Some(0), NOW);
+        assert!(text.starts_with("c3:7  Morning brief · "), "{text}");
+        assert!(text.ends_with(" · runs on build-box"), "{text}");
+        assert!(show(&e, None, NOW).starts_with("c3:7  Morning brief\n"));
+        assert!(show(&e, None, NOW).contains("\nruns on  build-box (c3)\n"));
+        assert_eq!(entry_json(&e, None)["id"], "c3:7");
+        assert!(saved("changed", &e, NOW).starts_with("changed c3:7  "));
+        let two = only("Morning brief", &[e, on_server()]).unwrap_err();
+        assert!(two.contains("\n  c3:7  Morning brief  /p"), "{two}");
     }
 
     #[test]

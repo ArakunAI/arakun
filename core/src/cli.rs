@@ -367,7 +367,7 @@ pub const COMMANDS: &[Command] = &[
         "automation list [--project <dir>] [--json]",
         "the automations of the project the folder is in: id, name, what starts each, whether \
          it is on, and its last run; the id of one on a paired server has its name in front, \
-         as in build-box:7",
+         as in build-box:7, or the server's id when two servers share a name",
     ),
     user(
         "automation show",

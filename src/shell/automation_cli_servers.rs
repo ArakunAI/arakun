@@ -24,23 +24,35 @@ impl Shell {
         let id = e.automation.id;
         let mut entry = e.clone();
         let mut stale = None;
+        let mut typed = None;
         let next = match &e.automation.place {
             Place::ThisComputer => e.next(),
             Place::Server(server) => {
                 let name = self.automation_server_name(server);
                 stale = self.automations.servers.stale_since(server);
+                typed =
+                    (typed_server(server, &self.server_names()) != name).then(|| server.clone());
                 entry.automation.place = Place::Server(name);
                 self.automation_next(id)
             }
         };
-        Listed { entry, next, stale }
+        Listed {
+            entry,
+            next,
+            stale,
+            typed,
+        }
     }
 
     /// The computer `--on` names.
     pub(super) fn computer_named(&self, name: &str) -> Result<Place, String> {
+        place_named(name, &self.server_names())
+    }
+
+    /// The paired servers' ids and names.
+    pub(super) fn server_names(&self) -> Vec<(String, String)> {
         let servers = self.server_targets().into_iter();
-        let servers: Vec<_> = servers.map(|s| (s.id, s.name.to_string())).collect();
-        place_named(name, &servers)
+        servers.map(|s| (s.id, s.name)).collect()
     }
 
     /// Runs `a` on the server that has it, and replies once it started there.
@@ -274,15 +286,11 @@ fn place_named(name: &str, servers: &[(String, String)]) -> Result<Place, String
     if name == HERE {
         return Ok(Place::ThisComputer);
     }
-    if servers.iter().any(|(id, _)| id == name) {
-        return Ok(Place::Server(name.into()));
-    }
-    let named = servers.iter().filter(|(_, n)| n == name);
-    let ids: Vec<&str> = named.map(|(id, _)| id.as_str()).collect();
+    let ids = servers_called(name, servers);
     match ids.as_slice() {
         [id] => Ok(Place::Server(id.to_string())),
         [] => {
-            let known = servers.iter().map(|(_, n)| n.as_str());
+            let known = servers.iter().map(|(id, _)| typed_server(id, servers));
             let known: Vec<&str> = std::iter::once(HERE).chain(known).collect();
             Err(format!(
                 "no paired server is called `{name}`; --on takes {}",
@@ -295,6 +303,39 @@ fn place_named(name: &str, servers: &[(String, String)]) -> Result<Place, String
             ids.join(", ")
         )),
     }
+}
+
+/// The servers a person means by `typed`: the one with that id, else each one
+/// with that name.
+fn servers_called<'a>(typed: &str, servers: &'a [(String, String)]) -> Vec<&'a str> {
+    let by_id = servers.iter().find(|(id, _)| id == typed);
+    if let Some((id, _)) = by_id {
+        return vec![id];
+    }
+    let named = servers.iter().filter(|(_, name)| name == typed);
+    named.map(|(id, _)| id.as_str()).collect()
+}
+
+/// What a person types for the server `id`: its name, or its id when the name
+/// would mean another computer too.
+fn typed_server<'a>(id: &'a str, servers: &'a [(String, String)]) -> &'a str {
+    let found = servers.iter().find(|(i, _)| i == id);
+    match found {
+        Some((_, name)) if name != HERE && servers_called(name, servers) == [id] => name,
+        _ => id,
+    }
+}
+
+/// The servers `build-box:7` can be on, and its number there. None when it
+/// names no server.
+pub(super) fn meant_on<'a>(
+    which: &str,
+    servers: &'a [(String, String)],
+) -> Option<(Vec<&'a str>, u64)> {
+    let (server, number) = which.trim().rsplit_once(':')?;
+    let number = number.parse().ok()?;
+    let on = servers_called(server, servers);
+    (!on.is_empty()).then_some((on, number))
 }
 
 #[cfg(test)]
@@ -314,6 +355,46 @@ mod tests {
         assert_eq!(on("build-box"), Ok(Place::Server("a1".into())));
         assert_eq!(on("c3"), Ok(Place::Server("c3".into())));
         assert!(on("studio").unwrap_err().ends_with("ids too: b2, c3"));
-        assert!(on("nope").unwrap_err().contains("this-computer, build-box"));
+        let known = "--on takes this-computer, build-box, b2, c3";
+        assert!(on("nope").unwrap_err().ends_with(known));
+    }
+
+    #[test]
+    fn what_is_printed_for_a_servers_automation_means_that_one_again() {
+        let of = |id: &str, name: &str| (id.to_string(), name.to_string());
+        let servers = [
+            of("a1", "build-box"),
+            of("b2", "studio"),
+            of("c3", "studio"),
+            // Called as another's id, as this computer, and by its address.
+            of("d4", "a1"),
+            of("e5", "this-computer"),
+            of("f6", "https://box.dev:8080"),
+        ];
+        let typed = servers.each_ref().map(|(id, _)| typed_server(id, &servers));
+        let box_dev = "https://box.dev:8080";
+        assert_eq!(typed, ["build-box", "b2", "c3", "d4", "e5", box_dev]);
+        for ((id, _), typed) in servers.iter().zip(typed) {
+            let which = format!("{typed}:7");
+            assert_eq!(meant_on(&which, &servers), Some((vec![id.as_str()], 7)));
+            assert_eq!(place_named(typed, &servers), Ok(Place::Server(id.clone())));
+        }
+    }
+
+    #[test]
+    fn an_id_on_a_server_takes_its_name_or_its_id() {
+        let of = |id: &str, name: &str| (id.to_string(), name.to_string());
+        let servers = [
+            of("a1", "build-box"),
+            of("b2", "studio"),
+            of("c3", "studio"),
+        ];
+        let on = |which| meant_on(which, &servers);
+        assert_eq!(on("build-box:7"), Some((vec!["a1"], 7)));
+        assert_eq!(on("a1:7"), Some((vec!["a1"], 7)));
+        assert_eq!(on("studio:7"), Some((vec!["b2", "c3"], 7)), "asks which");
+        assert_eq!(on("nope:7"), None);
+        assert_eq!(on("Release: build"), None, "a name");
+        assert_eq!(on("7"), None, "one of this computer");
     }
 }

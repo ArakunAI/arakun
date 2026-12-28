@@ -104,8 +104,9 @@ arakun automation run "Look over" --pr 418
   environments then. `list` and `show` say where one runs: the id of one on a server has
   the server's name in front, as in `build-box:7`, and the other commands take it that
   way. They need the server to be connected; `list`, `show` and `history` print what it
-  said last, and the first two say so when it can't be reached. When two servers have
-  one name, `--on` takes the id the error gives.
+  said last, and the first two say so when it can't be reached. When two paired servers
+  share a name, `list` prints the server's id in its place, as in `3fa1b2c4d5e6:7`. The
+  other commands and `--on` take a server's id wherever they take its name.
 - **What `run` runs on.** An automation that starts when any pull request is opened, or
   when checks fail on yours, needs `--pr`. One about a branch takes the branch's newest
   commit, or its last failed CI run. Its steps get the same facts as when it starts by
@@ -348,7 +349,8 @@ Usage:
                                the automations of the project the folder is in:
                                id, name, what starts each, whether it is on, and
                                its last run; the id of one on a paired server
-                               has its name in front, as in build-box:7
+                               has its name in front, as in build-box:7, or the
+                               server's id when two servers share a name
   arakun automation show <name or id> [--json]
                                one automation in full: its steps, where and on
                                which computer it runs, and who made it

@@ -18,6 +18,7 @@ use gpui::{AsyncWindowContext, Context, SharedString, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 
 use super::Shell;
+use super::automation_cli_servers::meant_on;
 use super::island::Open;
 use crate::automation::remote::{self, Call, Done, Known, Listed, Notice, NoticeKind, Refused};
 use crate::automation::{Automation, Entry, Place, Run, RunsIn};
@@ -322,8 +323,7 @@ impl ServerAutomations {
                     automation,
                     ..Entry::default()
                 },
-                next: None,
-                stale: None,
+                ..Listed::default()
             }),
         }
     }
@@ -559,26 +559,33 @@ impl Shell {
         self.automations().chain(theirs)
     }
 
-    /// Those a person means by a name, or by an id with its server in front:
-    /// `build-box:7`.
-    pub(super) fn find_on_servers(&self, which: &str) -> Vec<&Entry> {
-        let which = which.trim();
-        if which.parse::<u64>().is_ok() {
+    /// The servers' automations a person means by an id with its server in
+    /// front: `build-box:7`. Two servers with one name can each have one.
+    pub(super) fn find_by_server(&self, which: &str) -> Vec<&Entry> {
+        let servers = self.server_names();
+        let Some((on, number)) = meant_on(which, &servers) else {
+            return Vec::new();
+        };
+        let entries = on
+            .into_iter()
+            .flat_map(|server| self.automations.servers.entries(server));
+        entries
+            .filter(|e| remote::own_id(e.automation.id) == number)
+            .collect()
+    }
+
+    /// The servers' automations with that name.
+    pub(super) fn find_on_servers(&self, name: &str) -> Vec<&Entry> {
+        let name = name.trim();
+        if name.parse::<u64>().is_ok() {
             // An id of this computer.
             return Vec::new();
         }
-        let named = which.rsplit_once(':');
-        let named = named.and_then(|(server, id)| Some((server, id.parse::<u64>().ok()?)));
-        let mut found = Vec::new();
-        for server in self.server_targets() {
-            let id = named.filter(|(name, _)| *name == server.name).map(|n| n.1);
-            let entries = self.automations.servers.entries(&server.id).iter();
-            found.extend(entries.filter(|e| {
-                let a = &e.automation;
-                a.name.trim() == which || Some(remote::own_id(a.id)) == id
-            }));
-        }
-        found
+        let servers = self.server_targets().into_iter();
+        let entries = servers.flat_map(|s| self.automations.servers.entries(&s.id));
+        entries
+            .filter(|e| e.automation.name.trim() == name)
+            .collect()
     }
 
     /// The servers' automations that wait because GitHub can't be read there.

@@ -115,8 +115,13 @@ impl Shell {
     }
 
     /// Those a person means by an id or a name, which several can have. The
-    /// id of a server's has its name in front: `build-box:7`.
+    /// id of a server's has its name or its id in front: `build-box:7`. An id
+    /// wins over an automation called the same.
     pub(super) fn find_automations(&self, which: &str) -> Vec<&Entry> {
+        let there = self.find_by_server(which);
+        if !there.is_empty() {
+            return there;
+        }
         let mine = self.engine();
         let mut found = mine.map_or_else(Vec::new, |e| e.store().find(which));
         found.extend(self.find_on_servers(which));
