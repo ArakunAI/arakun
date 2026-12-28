@@ -2046,6 +2046,8 @@ pub fn from_json(
     };
     let hours = v["hours"].as_u64();
     let hours = match repeat {
+        // It waits for its moment, however far: an end could come first.
+        _ if matches!(trigger, Trigger::At { .. }) => 0,
         Repeat::Once => hours.unwrap_or(DEFAULT_HOURS).max(1),
         Repeat::EveryTime => hours.unwrap_or(0),
     };
@@ -3160,6 +3162,16 @@ mod tests {
         assert_eq!(d.repeat, Repeat::Once);
         let d = from_json(&answer(ci, "every_time"), None, &[]).unwrap();
         assert_eq!((d.repeat, d.hours), (Repeat::EveryTime, 0));
+    }
+
+    #[test]
+    fn a_reminder_the_model_reads_does_not_end_before_it_rings() {
+        let mut v = answer(json!({"type": "at", "minutes": 3 * 24 * 60}), "once");
+        v["steps"] = json!([{"type": "notify", "text": "Renew the domain"}]);
+        v["hours"] = json!(24);
+        let d = from_json(&v, None, &[]).unwrap();
+        assert!(matches!(d.trigger, Trigger::At { .. }));
+        assert_eq!((d.repeat, d.hours), (Repeat::Once, 0));
     }
 
     #[test]
