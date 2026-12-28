@@ -83,6 +83,7 @@ pub fn check(a: &Automation, memory: &mut Memory, facts: &Facts, now: u64) -> Ou
             due(a, *at, now.saturating_sub(*at) <= GRACE_SECS)
         }
         Trigger::At { at } => wait(t!("palette-rule-wait-rings", time = clock(*at))),
+        trigger if facts.no_github && trigger.needs_github() => wait(t!("automations-wait-github")),
         _ => match happened(a, memory, facts) {
             Err(line) => Outcome::Wait(line),
             Ok(events) => on_events(a, memory, events),
@@ -234,11 +235,7 @@ fn happened(a: &Automation, memory: &mut Memory, facts: &Facts) -> Result<Vec<Ha
         Trigger::BranchMoves { repo, branch } => facts
             .heads
             .iter()
-            .filter(|h| h.repo.eq_ignore_ascii_case(repo))
-            .filter(|h| match branch {
-                Some(branch) => &h.branch == branch,
-                None => h.is_default,
-            })
+            .filter(|h| h.is_on(repo, branch.as_deref()))
             .map(|h| Happened {
                 event: Event::head(h),
                 at: Some(h.moved_at),
@@ -491,6 +488,24 @@ mod tests {
         // The merge takes the commit whose checks passed.
         assert_eq!(firings[0].event.as_ref().unwrap().sha, "sha64");
         assert_eq!(m.note, "");
+    }
+
+    #[test]
+    fn without_github_its_triggers_wait_and_say_so() {
+        let mut f = facts(vec![pull(64, Checks::Passed)]);
+        f.no_github = true;
+        let mut m = memory();
+        for trigger in [checks_pass(), opened(false), ci_failed()] {
+            let a = automation(trigger);
+            assert_eq!(check(&a, &mut m, &f, MADE + 60), waits("Needs GitHub"));
+        }
+        assert_eq!(m.note, "Needs GitHub");
+        // What it saw meanwhile still counts once GitHub is back.
+        f.no_github = false;
+        assert_eq!(
+            keys(check(&automation(opened(true)), &mut m, &f, MADE + 120)),
+            Ok(vec!["pull:arakunai/arakun#64:opened".into()])
+        );
     }
 
     #[test]

@@ -110,6 +110,12 @@ impl Trigger {
             || matches!(self, Self::PrOpened { .. } | Self::ChecksFailOnMine { .. })
     }
 
+    /// Whether it learns what happened from GitHub, so it waits while GitHub
+    /// is signed out.
+    pub fn needs_github(&self) -> bool {
+        self.from_pull() || matches!(self, Self::CiFailed { .. } | Self::BranchMoves { .. })
+    }
+
     /// `Weekdays at 09:00`, `When #64 is merged`.
     pub fn describe(&self) -> String {
         match self {

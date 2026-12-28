@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 /// Everything the triggers are checked against.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
+    /// GitHub can't be used: signed out, or read-only as in a test Arakun.
+    pub no_github: bool,
     /// The login GitHub is signed in with; empty while it is not known.
     pub me: String,
     pub pulls: Vec<PullFacts>,
@@ -138,6 +140,14 @@ pub struct BranchHead {
     pub moved_at: u64,
     /// The run that made the commit.
     pub by: Option<ByRun>,
+}
+
+impl BranchHead {
+    /// Whether it is `branch` of `repo`; None is the default branch.
+    pub(super) fn is_on(&self, repo: &str, branch: Option<&str>) -> bool {
+        self.repo.eq_ignore_ascii_case(repo)
+            && branch.map_or(self.is_default, |branch| self.branch == branch)
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
