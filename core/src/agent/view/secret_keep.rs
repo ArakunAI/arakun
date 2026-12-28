@@ -63,6 +63,18 @@ pub(super) struct KeychainForm {
 }
 
 impl KeychainForm {
+    pub(super) fn access(&self) -> Option<&Access> {
+        self.access.as_ref()
+    }
+
+    /// The label of the cloud environment the agent is in.
+    pub(super) fn label(&self) -> Option<String> {
+        match &self.place {
+            AgentPlace::Cloud { label, .. } => Some(label.clone()),
+            AgentPlace::Own | AgentPlace::Unknown => None,
+        }
+    }
+
     pub(super) fn inputs(&self) -> impl Iterator<Item = &Entity<TextInput>> {
         std::iter::once(&self.hosts).chain(&self.variables)
     }
@@ -71,7 +83,7 @@ impl KeychainForm {
 /// What moves on the card, and what a line that folds away said last.
 #[derive(Default)]
 pub(super) struct CardMotion {
-    folds: motion::Folds,
+    pub(super) folds: motion::Folds,
     keep: ui::SegmentGlide<Keep>,
     last: HashMap<&'static str, SharedString>,
 }
@@ -101,7 +113,7 @@ fn known_key<'a>(mut values: impl Iterator<Item = &'a str>) -> Option<&'static K
 
 /// The variables for the fields of a card. The agent's own suggestion goes
 /// before one made from the name.
-fn plain_variables(req: &SecretRequest) -> Vec<String> {
+pub(super) fn plain_variables(req: &SecretRequest) -> Vec<String> {
     let labels: Vec<String> = req.fields.iter().map(|f| f.label.clone()).collect();
     match (&req.variable, labels.as_slice()) {
         (Some(v), [_]) => vec![v.clone()],
@@ -285,7 +297,7 @@ fn stuck(
 
 impl SecretState {
     pub(super) fn to_keychain(&self) -> bool {
-        self.keep == Keep::Keychain
+        self.keep == Keep::Keychain && self.source == Source::Value
     }
 
     /// Whether Save also makes the keychain.
@@ -409,6 +421,7 @@ impl ThreadView {
             if picked {
                 self.say_keychain(cx);
             }
+            self.offer_saved(cx);
             self.remeasure_last();
             cx.notify();
         }
@@ -455,10 +468,11 @@ impl ThreadView {
         let Some(state) = self.secret.as_mut() else {
             return;
         };
+        let manager = state.manager();
         let Some(form) = &mut state.keychain else {
             return;
         };
-        let known = match state.manager {
+        let known = match manager {
             true => None,
             false => known_key(state.inputs.iter().map(|i| i.read(cx).text())),
         };
@@ -525,8 +539,11 @@ impl ThreadView {
 
     /// What Save is called for the choice the card has.
     pub(super) fn save_label(&self, cx: &App) -> SharedString {
-        let state = self.secret.as_ref().filter(|s| s.to_keychain());
-        match state {
+        let state = self.secret.as_ref();
+        if state.is_some_and(|s| s.uses_keychain()) {
+            return t!("agent-view-use");
+        }
+        match state.filter(|s| s.to_keychain()) {
             Some(s) if s.makes_keychain() => t!("agent-view-keep-make"),
             Some(_)
                 if self
@@ -601,10 +618,7 @@ impl ThreadView {
         let values = state.inputs.iter();
         let values = values.map(|i| i.read(cx).text().to_string().into());
         let drafts = plan.drafts(&form.ids, values.collect());
-        let label = match &form.place {
-            AgentPlace::Cloud { label, .. } => Some(label.clone()),
-            AgentPlace::Own | AgentPlace::Unknown => None,
-        };
+        let label = form.label();
         let id = state.id;
         state.reading = true;
         state.error = None;
@@ -632,11 +646,22 @@ impl ThreadView {
     ) {
         self.thread
             .update(cx, |_, cx| cx.emit(ThreadEvent::KeychainSaved));
+        self.got_from_keychain(id, saved, cx);
+    }
+
+    /// Answers the agent with what the keychain gave for each field, or says
+    /// why it gave nothing.
+    pub(super) fn got_from_keychain(
+        &mut self,
+        id: u64,
+        got: Result<Vec<Secret>, Problem>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(state) = self.secret.as_mut().filter(|s| s.id == id) else {
             return;
         };
         state.reading = false;
-        match saved {
+        match got {
             Ok(got) => {
                 let values = got.iter().map(|v| v.expose().to_string()).collect();
                 self.finish_secret(id, values, None, cx)
@@ -662,7 +687,7 @@ impl ThreadView {
             choices.push((Keep::Project, t!("agent-view-keep-project")));
         }
         // A password manager's reference stays with its project.
-        if state.keychain.is_some() && !state.manager {
+        if state.keychain.is_some() && !state.manager() {
             choices.push((Keep::Keychain, t!("agent-view-keep-keychain")));
         }
         if choices.len() == 1 {
@@ -705,7 +730,6 @@ impl ThreadView {
             inset().child(caption(say)).into_any_element(),
         ];
         self.keychain_rows(state, project, &mut motion, &mut rows, cx);
-        motion.folds.drawn(window);
         rows
     }
 
@@ -924,12 +948,12 @@ fn none_yet(place: &AgentPlace) -> SharedString {
 }
 
 /// A row of the card, in line with its words and not with its icon.
-fn inset() -> Div {
+pub(super) fn inset() -> Div {
     // The icon's width and the gap after it.
     div().pl(ui::sp(16.) + ui::sp(6.))
 }
 
-fn caption(text: SharedString) -> Div {
+pub(super) fn caption(text: SharedString) -> Div {
     div()
         .ty(Type::Caption)
         .text_color(theme::text_subtle())

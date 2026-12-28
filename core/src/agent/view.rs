@@ -59,6 +59,7 @@ mod live_work;
 mod note_box;
 mod outline;
 mod secret_keep;
+mod secret_use;
 mod swarm_cards;
 mod tool_rows;
 mod unread;
@@ -73,6 +74,7 @@ use diffs::*;
 use jump::Goal;
 pub use secret_keep::KeychainStep;
 use secret_keep::{CardMotion, Keep, KeychainForm};
+use secret_use::{Source, UseForm};
 pub use swarm_cards::{SwarmSeen, TicketNow, WorkerSeen, standing_mark};
 use tool_rows::*;
 
@@ -333,9 +335,10 @@ struct SecretState {
     /// Where it is kept, under the name in `name`.
     keep: Keep,
     name: Entity<TextInput>,
-    /// The inputs take password manager references, not values.
-    manager: bool,
-    /// A read from the password manager is under way; the card waits.
+    source: Source,
+    uses: UseForm,
+    /// A read from the password manager or the keychain is under way; the
+    /// card waits.
     reading: bool,
     /// What the last Check found, when it worked.
     note: Option<SharedString>,
@@ -1657,9 +1660,10 @@ impl ThreadView {
                 input
             });
             let keychain = self.keychain_form(&req, cx);
+            let uses = UseForm::new(n, cx);
             let subs = inputs
                 .iter()
-                .chain([&name])
+                .chain([&name, &uses.search])
                 .chain(keychain.iter().flat_map(KeychainForm::inputs))
                 .map(|input| {
                     cx.subscribe_in(input, window, |this, _, ev, window, cx| {
@@ -1674,7 +1678,8 @@ impl ThreadView {
                 error: None,
                 keep: Keep::default(),
                 name,
-                manager: false,
+                source: Source::default(),
+                uses,
                 reading: false,
                 note: None,
                 keychain,
@@ -1701,44 +1706,17 @@ impl ThreadView {
     }
 
     fn secret_ready(&self, cx: &App) -> bool {
+        if let Some(state) = self.secret.as_ref().filter(|s| s.uses_keychain()) {
+            return !state.reading && state.use_ready();
+        }
         let filled = |i: &Entity<TextInput>| !i.read(cx).text().is_empty();
         let typed = |s: &SecretState| !s.reading && s.inputs.iter().all(filled);
         self.secret.as_ref().is_some_and(typed) && self.keep_ready(cx)
     }
 
-    /// Switches the card's inputs between values and password manager
-    /// references. What was typed goes, so a value never shows as a
-    /// reference does.
-    fn set_secret_manager(&mut self, manager: bool, cx: &mut Context<Self>) {
-        let Some(state) = self
-            .secret
-            .as_mut()
-            .filter(|s| s.manager != manager && !s.reading)
-        else {
-            return;
-        };
-        state.manager = manager;
-        // A reference stays with its project.
-        if state.to_keychain() {
-            state.keep = Keep::Once;
-        }
-        state.error = None;
-        state.note = None;
-        for (input, shown) in state.inputs.iter().zip(state.revealed.iter_mut()) {
-            *shown = false;
-            input.update(cx, |i, cx| {
-                i.clear(cx);
-                i.set_revealed(manager, cx);
-                i.set_placeholder(if manager { "op://vault/item/field" } else { "" }, cx);
-            });
-        }
-        self.remeasure_last();
-        cx.notify();
-    }
-
     /// The references typed into the card, checked, or why not.
     fn secret_references(&self, cx: &App) -> Option<Result<Vec<String>, String>> {
-        let state = self.secret.as_ref().filter(|s| s.manager)?;
+        let state = self.secret.as_ref().filter(|s| s.manager())?;
         Some(
             state
                 .inputs
@@ -1839,6 +1817,10 @@ impl ThreadView {
         if !self.secret_ready(cx) {
             return;
         }
+        if self.secret.as_ref().is_some_and(|s| s.uses_keychain()) {
+            self.use_saved(cx);
+            return;
+        }
         if self.secret.as_ref().is_some_and(|s| s.to_keychain()) {
             self.save_to_keychain(cx);
             return;
@@ -1904,8 +1886,8 @@ impl ThreadView {
         let Some(state) = self.secret.as_mut().filter(|s| s.id == id) else {
             return;
         };
-        let keep_as =
-            (state.keep == Keep::Project).then(|| state.name.read(cx).text().trim().to_string());
+        let keep_as = (state.keep == Keep::Project && !state.uses_keychain())
+            .then(|| state.name.read(cx).text().trim().to_string());
         let saved = self.thread.update(cx, |t, cx| {
             t.save_secret(id, values, references.as_deref(), keep_as.as_deref(), cx)
         });
