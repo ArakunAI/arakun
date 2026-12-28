@@ -3,7 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::automation::{Automation, Cause, Entry, Run, RunState, RunsIn, StepState, Trigger};
+use crate::automation::{
+    Automation, Cause, Entry, Place, Run, RunState, RunsIn, StepState, Trigger,
+};
 use crate::schedule;
 use crate::t;
 
@@ -16,6 +18,16 @@ pub struct Row {
     pub run: Pressing,
     /// When it last ran, in unix seconds; skipped runs don't count.
     pub last: Option<u64>,
+    /// None is this computer.
+    pub server: Option<OnServer>,
+}
+
+/// An automation that a paired server has.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OnServer {
+    pub id: String,
+    /// When it runs next, by the server's clock.
+    pub next: Option<u64>,
 }
 
 /// What its runs need you to know first.
@@ -54,6 +66,29 @@ impl Row {
             entry: entry.clone(),
             run,
             last,
+            server: match &entry.automation.place {
+                Place::ThisComputer => None,
+                Place::Server(id) => Some(OnServer {
+                    id: id.clone(),
+                    next: None,
+                }),
+            },
+        }
+    }
+
+    /// With when it runs `next`, as its server says.
+    pub fn next_there(mut self, next: Option<u64>) -> Self {
+        if let Some(server) = &mut self.server {
+            server.next = next;
+        }
+        self
+    }
+
+    /// When it runs next.
+    pub fn next(&self, now: u64) -> Option<u64> {
+        match &self.server {
+            Some(server) => server.next,
+            None => next(&self.entry, now),
         }
     }
 
@@ -79,7 +114,7 @@ impl Row {
             End::Off
         } else if needs_github {
             End::NeedsGitHub
-        } else if let Some(at) = next(&self.entry, now) {
+        } else if let Some(at) = self.next(now) {
             End::Next(at)
         } else if let Some(at) = a.ends {
             End::Ends(at)
@@ -103,7 +138,7 @@ impl Pressing {
 
 /// When it runs next. After a start the engine still has to note the times that
 /// passed while Arakun was closed; the person sees the one to come.
-pub fn next(entry: &Entry, now: u64) -> Option<u64> {
+fn next(entry: &Entry, now: u64) -> Option<u64> {
     let at = entry.next()?;
     match &entry.automation.trigger {
         Trigger::Schedule(s) if at < now => s.next_after(now),

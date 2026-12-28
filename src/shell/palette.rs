@@ -706,13 +706,16 @@ impl Shell {
         items
     }
 
-    /// Every automation of this computer; Enter opens it.
+    /// Every automation, of this computer and of the servers; Enter opens it.
     fn palette_automations(&self, items: &mut Vec<Item>) {
         let now = crate::memory::now();
-        for entry in self.automations() {
+        for entry in self.all_automations() {
             let a = &entry.automation;
             let trigger = a.trigger.describe();
-            let when = super::automations::when_line(entry, now);
+            let when = match self.automation_next(a.id) {
+                Some(next) => crate::schedule::when(next, now).into(),
+                None => super::automations::when_line(entry, now),
+            };
             let mut item = Item::new(
                 format!("automation:{}", a.id),
                 Kind::Rule,
@@ -726,7 +729,10 @@ impl Shell {
             if when != trigger && !matches!(a.trigger, crate::automation::Trigger::At { .. }) {
                 item = item.meta(when);
             }
-            item = item.sub(trigger);
+            item = item.sub(match &a.place {
+                crate::automation::Place::ThisComputer => trigger,
+                place => format!("{trigger} · {}", self.computer_name(place)),
+            });
             item.dim = !a.on;
             items.push(item);
         }

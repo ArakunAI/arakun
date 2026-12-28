@@ -16,14 +16,14 @@ use crate::ui::{self, ButtonKind, Type, Typography as _, icon, icon_button};
 
 use super::menus::Menu;
 use super::rows::{self, Started};
-use super::{AutomationsEvent, AutomationsTab, LIST_W, Question, note, now};
+use super::{AutomationsEvent, AutomationsTab, LIST_W, Question, Row, note, now};
 
 /// Narrower than this, a run in History takes two lines.
 const SLIM: f32 = 640.;
 
 impl AutomationsTab {
     pub(super) fn render_detail(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(entry) = self.picked_entry().cloned() else {
+        let Some(row) = self.picked.and_then(|id| self.row(id)).cloned() else {
             return div()
                 .child(ui::text(
                     Type::Body,
@@ -32,28 +32,37 @@ impl AutomationsTab {
                 ))
                 .into_any_element();
         };
-        let a = &entry.automation;
+        let a = &row.entry.automation;
         let project = self.project(a.project.as_deref());
         let gone = rows::environment_gone(&a.runs_in, project);
         let signed_out = self.around.need_github.contains(&a.id);
-        div()
-            .flex()
-            .flex_col()
-            .gap(ui::sp(16.))
-            .child(self.title(&entry, cx))
-            .children(self.question(cx))
-            .when(signed_out, |d| d.child(self.sign_in_note(cx)))
+        let open = self.is_open(a.id);
+        let asks = self.question(cx);
+        let server = self.server_note(&row, cx);
+        let column = || div().flex().flex_col().gap(ui::sp(16.));
+        let about = column()
+            .child(self.title(&row.entry, cx))
+            .children(asks)
+            .when(signed_out && open, |d| d.child(self.sign_in_note(&row, cx)))
             .child(well(a))
-            .when(gone, |d| d.child(self.gone_note(a.id, cx)))
-            .children(rows::never_runs(a).map(|why| self.never_note(a.id, why, cx)))
-            .child(self.facts(&entry, cx))
-            .children(self.history(a.id, cx))
+            .when(gone && open, |d| d.child(self.gone_note(a.id, cx)))
+            .children(
+                rows::never_runs(a)
+                    .filter(|_| open)
+                    .map(|why| self.never_note(a.id, why, cx)),
+            )
+            .child(self.facts(&row, cx))
+            .children(self.history(a.id, cx));
+        column()
+            .children(server)
+            .child(self.greyed(&row, about))
             .into_any_element()
     }
 
     fn title(&mut self, entry: &Entry, cx: &mut Context<Self>) -> gpui::Div {
         let a = &entry.automation;
         let id = a.id;
+        let open = self.is_open(id);
         let switch_name = match &a.trigger {
             Trigger::Schedule(_) | Trigger::At { .. } | Trigger::ByHand => {
                 t!("automations-scheduled-switch", name = a.name.clone())
@@ -110,7 +119,7 @@ impl AutomationsTab {
                                     .flex_none()
                                     .mt(px(4.))
                                     .rounded_full()
-                                    .cursor_pointer()
+                                    .when(open, |d| d.cursor_pointer())
                                     .map(ui::focusable)
                                     .child(ui::switch(a.on))
                                     // action: none, `arakun automation` turns it on and off.
@@ -125,7 +134,7 @@ impl AutomationsTab {
                             Some("play"),
                             t!("automations-run-now"),
                             ButtonKind::Outline,
-                            true,
+                            open,
                         )
                         .aria_label(run_name)
                         // action: none, `arakun automation run` does it.
@@ -141,7 +150,19 @@ impl AutomationsTab {
             .children(limited)
     }
 
-    fn sign_in_note(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn sign_in_note(&self, row: &Row, cx: &mut Context<Self>) -> gpui::Div {
+        if let Some(server) = self.server_of(row) {
+            return note(
+                "github",
+                theme::content(),
+                t!("automations-wait-github"),
+                Some(t!(
+                    "automations-server-signed-out",
+                    server = server.name.to_string()
+                )),
+                Vec::new(),
+            );
+        }
         note(
             "github",
             theme::content(),
@@ -347,7 +368,8 @@ impl AutomationsTab {
         )
     }
 
-    fn facts(&self, entry: &Entry, cx: &mut Context<Self>) -> gpui::Div {
+    fn facts(&self, row: &Row, cx: &mut Context<Self>) -> gpui::Div {
+        let entry = &row.entry;
         let a = &entry.automation;
         let now = now();
         let mut facts: Vec<(SharedString, AnyElement)> = Vec::new();
@@ -359,8 +381,12 @@ impl AutomationsTab {
         if let Some(place) = self.place_line(a.project.as_deref(), &a.runs_in) {
             facts.push((t!("automations-runs-in"), plain(place)));
         }
+        if !self.around.servers.is_empty() {
+            let on = self.computer(&a.place).to_string();
+            facts.push((t!("automations-runs-on"), plain(on)));
+        }
         if a.on {
-            if let Some(at) = rows::next(entry, now) {
+            if let Some(at) = row.next(now) {
                 facts.push((t!("automations-fact-next"), plain(schedule::when(at, now))));
             } else if !entry.memory.note.is_empty() && !self.around.need_github.contains(&a.id) {
                 facts.push((t!("automations-fact-now"), plain(entry.memory.note.clone())));
@@ -503,6 +529,7 @@ impl AutomationsTab {
     }
 
     fn run_row(&self, run: &Run, slim: bool, cx: &mut Context<Self>) -> AnyElement {
+        let open = self.is_open(run.automation);
         let quiet = matches!(run.state, RunState::Skipped(_));
         let word = rows::state_word(&run.state);
         let when = schedule::when(run.started, now());
@@ -529,11 +556,12 @@ impl AutomationsTab {
             .items_center()
             .w(px(10.))
             .h(line_h)
-            .child(super::list::run_mark(&run.state, self.active));
-        let goes_on = matches!(
-            run.state,
-            RunState::Queued | RunState::Running | RunState::WaitingOnYou
-        );
+            .child(super::list::run_mark(&run.state, self.active && open));
+        let goes_on = open
+            && matches!(
+                run.state,
+                RunState::Queued | RunState::Running | RunState::WaitingOnYou
+            );
         let run_id = run.id;
         let stop = goes_on.then(|| {
             icon_button(

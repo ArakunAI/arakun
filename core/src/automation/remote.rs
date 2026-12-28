@@ -27,6 +27,27 @@ use super::{Automation, Engine, Entry, Run};
 pub const VERSION: u32 = 1;
 /// The runs the app keeps of one automation, as many as the server does.
 const RUNS_KEPT: usize = 50;
+/// The bits of an id that are the server's own.
+const OWN: u32 = 40;
+
+/// The id the app gives automation or run `id` of its server `slot`, so it is
+/// never taken for one of this computer or of another server. It stays below
+/// 2^53, which is as far as JSON readers count.
+pub fn id_here(slot: usize, id: u64) -> Option<u64> {
+    let slot = u64::try_from(slot).ok()?.checked_add(1)?;
+    (id >> OWN == 0 && slot >> 12 == 0).then_some(slot << OWN | id)
+}
+
+/// The server's slot and its own id, for one [`id_here`] made.
+pub fn id_there(id: u64) -> Option<(usize, u64)> {
+    let slot = usize::try_from(id >> OWN).ok()?.checked_sub(1)?;
+    Some((slot, own_id(id)))
+}
+
+/// An id as the computer that has the automation counts it.
+pub fn own_id(id: u64) -> u64 {
+    id & ((1 << OWN) - 1)
+}
 
 /// One thing the app asks a server to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +237,8 @@ pub struct Known {
     pub no_github: bool,
     /// The server could not save them: it runs none until it can.
     pub unsaved: bool,
+    /// When this was last known to be so, in unix seconds by the app's clock.
+    pub at: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -436,5 +459,19 @@ mod tests {
             body: "Stopped at step 1: exit code 1".into(),
         };
         assert_eq!(Notice::read(&read(&notice.message())), Some(notice));
+    }
+
+    #[test]
+    fn an_id_tells_whose_it_is() {
+        assert_eq!(id_there(7), None, "this computer's own");
+        let (first, second) = (id_here(0, 7).unwrap(), id_here(1, 7).unwrap());
+        assert_ne!(first, second);
+        assert_eq!(id_there(first), Some((0, 7)));
+        assert_eq!(id_there(second), Some((1, 7)));
+        assert_eq!((own_id(second), own_id(7)), (7, 7));
+        // One that does not fit would be taken for another's.
+        assert_eq!(id_here(0, 1 << 40), None);
+        assert!(id_here(4094, (1 << 40) - 1).unwrap() < 1 << 53);
+        assert_eq!(id_here(4095, 1), None);
     }
 }

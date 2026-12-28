@@ -255,6 +255,20 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(ran) = self.run_on_server(id, number, None, cx) {
+            cx.spawn_in(window, async move |this, cx| {
+                let ran = ran.await;
+                let _ = this.update_in(cx, |this, window, cx| match ran {
+                    Ok(_) => {
+                        let view = this.views.automations.clone();
+                        view.update(cx, |v, cx| v.runs(id, window, cx));
+                    }
+                    Err(why) => this.run_refused(id, &why, cx),
+                });
+            })
+            .detach();
+            return;
+        }
         let event = self.event_for_run(id, number, cx);
         cx.spawn_in(window, async move |this, cx| {
             let event = event.await;

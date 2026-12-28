@@ -13,7 +13,7 @@ use crate::ui::hover_fill;
 use crate::ui::{self, Type, icon, motion};
 
 use super::rows::{self, End, Filter, Group};
-use super::{AutomationsTab, LIST_W, Row, Then, now};
+use super::{AutomationsTab, LIST_W, Row, ServerState, Then, now};
 
 /// A row with the gap under it.
 const ROW_H: f32 = 48.;
@@ -70,7 +70,8 @@ impl AutomationsTab {
         let height = if height > 0. { height } else { 1600. };
         let sight = scrolled - SPARE..scrolled + height + SPARE;
         let groups = self.groups();
-        let none = groups.is_empty();
+        let reading = self.reading_rows();
+        let none = groups.is_empty() && !self.rows.is_empty();
         let mut top = 0.;
         let mut parts = Vec::with_capacity(groups.len());
         for group in groups {
@@ -99,6 +100,7 @@ impl AutomationsTab {
             );
             top = from + shown;
         }
+        parts.extend(reading);
         div()
             .flex()
             .flex_col()
@@ -229,6 +231,8 @@ impl AutomationsTab {
         let id = a.id;
         let picked = self.picked == Some(id);
         let end = row.end(self.around.need_github.contains(&id), now());
+        let server = self.server_of(row);
+        let away = server.is_some_and(|s| matches!(s.state, ServerState::Away { .. }));
         let gone = rows::environment_gone(&a.runs_in, self.project(a.project.as_deref()));
         let wrong = if gone {
             Some(t!("automations-skipped-environment-gone").to_string())
@@ -236,10 +240,14 @@ impl AutomationsTab {
             rows::never_runs(a)
         };
         let color = match wrong {
-            Some(_) => theme::error().into(),
-            None => theme::text_subtle(),
+            Some(_) if !away => theme::error().into(),
+            _ => theme::text_subtle(),
         };
-        let under = wrong.unwrap_or_else(|| a.trigger.describe());
+        let under = match server {
+            Some(s) if away => t!("automations-away-row", server = s.name.to_string()).to_string(),
+            Some(s) if wrong.is_none() => format!("{} · {}", a.trigger.describe(), s.name),
+            _ => wrong.unwrap_or_else(|| a.trigger.describe()),
+        };
         let said = end.describe(now());
         let name = SharedString::from(a.name.clone());
         div()
@@ -256,6 +264,7 @@ impl AutomationsTab {
                     .aria_selected(picked)
                     .flex()
                     .gap(ui::sp(8.))
+                    .map(|d| self.greyed(row, d))
                     .w_full()
                     .h(px(ROW_H - ROW_GAP))
                     .px(ui::sp(8.))
@@ -278,7 +287,8 @@ impl AutomationsTab {
                             .items_center()
                             .w(px(10.))
                             .h(px(18.))
-                            .child(mark(end, self.active)),
+                            // What ran when it was last heard may be over.
+                            .child(mark(end, self.active && self.is_open(id))),
                     )
                     .child(
                         div()

@@ -40,6 +40,8 @@ pub(super) struct Automations {
     /// Away only while it starts a step, which needs the whole window.
     pub(super) engine: Option<Engine>,
     pub(super) github: super::automation_github::FromGitHub,
+    /// Those the paired servers run.
+    pub(super) servers: super::automation_servers::ServerAutomations,
     changed: Entity<AutomationsChanged>,
     /// Sessions of runs whose turn ended with subagents still at work.
     left_working: Vec<String>,
@@ -59,6 +61,7 @@ impl Automations {
         Self {
             engine: Some(engine),
             github: Default::default(),
+            servers: super::automation_servers::ServerAutomations::load(),
             changed: cx.new(|_| AutomationsChanged(0)),
             left_working: Vec::new(),
             not_moved,
@@ -105,19 +108,26 @@ impl Shell {
         self.engine().into_iter().flat_map(|e| e.store().iter())
     }
 
+    /// The automation with `id`, on this computer or on a paired server.
     pub(super) fn automation(&self, id: u64) -> Option<&Entry> {
-        self.engine()?.store().get(id)
+        let mine = self.engine().and_then(|e| e.store().get(id));
+        mine.or_else(|| self.automations.servers.entry(id))
     }
 
-    /// Those a person means by an id or a name, which several can have.
+    /// Those a person means by an id or a name, which several can have. The
+    /// id of a server's has its name in front: `build-box:7`.
     pub(super) fn find_automations(&self, which: &str) -> Vec<&Entry> {
-        self.engine()
-            .map_or_else(Vec::new, |e| e.store().find(which))
+        let mine = self.engine();
+        let mut found = mine.map_or_else(Vec::new, |e| e.store().find(which));
+        found.extend(self.find_on_servers(which));
+        found
     }
 
-    /// An automation's runs, newest first.
+    /// An automation's runs, newest first, wherever it is.
     pub(super) fn automation_history(&self, id: u64) -> impl Iterator<Item = &Run> {
-        self.engine().into_iter().flat_map(move |e| e.runs().of(id))
+        let mine = self.engine().into_iter();
+        let mine = mine.flat_map(move |e| e.runs().of(id));
+        mine.chain(self.automations.servers.history(id))
     }
 
     #[allow(dead_code)] // the `arakun automation` command
@@ -126,7 +136,8 @@ impl Shell {
     }
 
     pub(super) fn automation_run(&self, run: u64) -> Option<&Run> {
-        self.engine()?.runs().get(run)
+        let mine = self.engine().and_then(|e| e.runs().get(run));
+        mine.or_else(|| self.automations.servers.run(run))
     }
 
     /// Observe it to hear when any of the above changed.
@@ -167,7 +178,9 @@ impl Shell {
         self.edit_automations(window, cx, |e, _| Ok(e.remove(id))) == Ok(true)
     }
 
-    /// Turned off, its runs in line go too; the ones at work go on.
+    /// Turned off, its runs in line go too; the ones at work go on. Of this
+    /// computer, as the others here: [`Shell::switch_automation`] and its like
+    /// also take a server's.
     pub(super) fn set_automation_on(
         &mut self,
         id: u64,

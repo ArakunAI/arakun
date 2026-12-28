@@ -397,6 +397,14 @@ fn older_server_refused(message: &str, kinds: &[&str]) -> bool {
         .any(|k| message.starts_with(&format!("bad message: unknown variant `{k}`")))
 }
 
+/// Whether `msg` says that the server is from before servers ran automations.
+pub(super) fn refuses_automations(msg: &Value) -> bool {
+    older_server_refused(
+        &text(msg, "message"),
+        &["automation_sync", "automation_call"],
+    )
+}
+
 /// Whether `server` was asked to delete `place` and has not answered yet.
 fn deleting_already<T>(deleting: &[(String, String, T)], server: &str, place: &str) -> bool {
     deleting.iter().any(|(s, p, _)| s == server && p == place)
@@ -1488,6 +1496,32 @@ impl Shell {
         }
     }
 
+    /// Dials server `id` again now, whenever its next try is due.
+    pub(super) fn servers_try_again(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // One left out at start is dialed by this.
+        self.servers_connect(window, cx);
+        let session = self.servers_dial_session(cx);
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        if let Some(s) = link.saved.iter().find(|s| s.id == id)
+            && let Some(conn) = link.conns.get_mut(id)
+            && conn.reach != Reach::Connected
+        {
+            let events = link.events.clone();
+            let new = Self::servers_first_conn(s, session.as_ref(), &link.machines, events);
+            conn.client = new.client;
+            conn.start = new.start;
+        }
+        // One of the account may have moved, or be waited for in its list.
+        self.servers_list_machines(window, cx);
+    }
+
     /// A message from the Marketplace to one server.
     pub(super) fn server_send_raw(&self, id: &str, msg: &Value) {
         if let Some(conn) = self.servers.as_ref().and_then(|l| l.conns.get(id)) {
@@ -1783,6 +1817,7 @@ impl Shell {
         }
         link.following.retain(|f| f.server != *id);
         link.rested.retain(|f| f.server != *id);
+        self.automations.servers.forget(id);
         // What it was asked is not coming: the others' requests stay.
         link.adding.remove(id);
         link.from_picker.remove(id);
@@ -2051,6 +2086,7 @@ impl Shell {
         self.servers_open_added(window, cx);
         // A window that had no projects polls none: the server's ones need it.
         self.sync_poll(window, cx);
+        self.server_automations_moved();
         // Phones list the servers' sessions too.
         self.phone_inbox_changed(cx);
         self.refresh_settings_servers(cx);
@@ -3468,6 +3504,10 @@ impl Shell {
                 link.git_asks.undelivered(id, &msg);
                 return;
             }
+            Event::Undelivered(msg) if msg["type"] == "automation_call" => {
+                self.server_automation_unsent(id, &msg);
+                return;
+            }
             Event::Undelivered(msg) => {
                 self.servers_undelivered(id, &msg, cx);
                 return;
@@ -3548,6 +3588,7 @@ impl Shell {
                     }
                 };
                 let back = reach == Reach::Connected;
+                let away = matches!(reach, Reach::Away(_) | Reach::Refused(_));
                 // A wake does not bring a refused connection back.
                 let refused = match &reach {
                     Reach::Refused(why) => Some(why.clone()),
@@ -3652,10 +3693,12 @@ impl Shell {
                     self.server_terms_back(id, cx);
                     self.server_files_back(id, cx);
                     self.server_mirror(id, cx);
+                    self.server_automations_back(id, cx);
                     // A new connection is a new client there: it hears its
                     // Linear settings again, in case they changed meanwhile.
                     self.linear_push_server(id, cx);
                 } else {
+                    self.server_automations_dropped(id, away);
                     self.servers_drop_rewinds(id, cx);
                     self.server_artifact_pages_failed(
                         id,
@@ -3694,6 +3737,7 @@ impl Shell {
                     return;
                 }
                 if self.server_term_message(id, &msg, cx)
+                    || self.server_automations_message(id, &msg, cx)
                     || self.server_files_message(id, &msg, cx)
                     || self.server_artifacts_message(id, &msg, cx)
                 {
