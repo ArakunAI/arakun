@@ -9,7 +9,7 @@ use gpui::{AppContext as _, Context, Window};
 use super::automations::{main_env, needs_folder};
 use super::{PendingEnv, Shell};
 use crate::automation::worktree::{Made, branch_name, new_env, pull_env};
-use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
+use crate::automation::{Automation, ByRun, Event, ExitFile, Folder, Run, RunsIn, Skip};
 use crate::github::pr::{ItemKind, ItemRef};
 use crate::github::watched::unattended;
 use crate::model;
@@ -46,7 +46,7 @@ impl Shell {
                         number: event.number.unwrap_or_default(),
                         kind: ItemKind::Pull,
                     },
-                    by_itself: matches!(run.cause, Cause::Event { .. } | Cause::Schedule),
+                    by_itself: !run.cause.by_a_person(),
                 }
             }
         };

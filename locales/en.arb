@@ -6431,6 +6431,10 @@
   "@automations-ask-remove": {
     "description": "Title of the card in a session: its agent asks to delete a saved automation. $agent is the agent's name."
   },
+  "automations-ask-merge": "{agent} wants to merge #{number} now",
+  "@automations-ask-merge": {
+    "description": "A list and a notice, for the card in a session whose agent runs an automation that merges a pull request. $agent is the agent's name, $number the pull request's number."
+  },
   "automations-ask-allow": "Allow",
   "@automations-ask-allow": {
     "description": "Button on the card in a session that asks to save, change or remove an automation: yes."
@@ -6482,6 +6486,10 @@
   "automations-ask-note-remove": "Its run history is deleted with it.",
   "@automations-ask-note-remove": {
     "description": "Small line on the card that asks to remove an automation."
+  },
+  "automations-ask-note-merge": "{agent} wants to run this automation. It does not wait for the checks of #{number}.",
+  "@automations-ask-note-merge": {
+    "description": "Small line on the card Merge #64 now? in a session, whose agent runs an automation that merges a pull request. $agent is the agent's name, $number the pull request's number."
   },
   "automations-ask-when-checks-fail": "Checks fail on a pull request of yours",
   "@automations-ask-when-checks-fail": {
@@ -20355,7 +20363,7 @@
   },
   "automations-merge-ask": "Merge #{number} now?",
   "@automations-merge-ask": {
-    "description": "Automations tab › detail: the question after Run now on an automation that merges. {number} is the pull request's number."
+    "description": "Automations tab › detail: the question after Run now on an automation that merges. Also the title of the card in a session whose agent runs one. {number} is the pull request's number."
   },
   "automations-merge-body": "Run now does not wait for its checks.",
   "@automations-merge-body": {

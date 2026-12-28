@@ -846,7 +846,7 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
             Ok(ActionCmd::Run { action, json }) => {
                 let req = Request {
                     action: Some(action),
-                    ..request("action", Vec::new())
+                    ..request("action", own_session().into_iter().collect())
                 };
                 return action_run(&req, json, send);
             }
@@ -860,8 +860,7 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
         },
         "automation" => match automation::parse(&rest) {
             Ok(cmd) => {
-                let session = std::env::var(crate::agent::SESSION_VAR).ok();
-                let req = request("automation", automation_args(&rest, session));
+                let req = request("automation", automation_args(&rest, own_session()));
                 if let automation::Cmd::Run { wait, .. } = cmd {
                     return automation_run(&req, wait, send);
                 }
@@ -1122,16 +1121,24 @@ fn reply_wait(req: &Request) -> Duration {
     }
     // An action may wait for a person's approval in the window, which gives
     // up after 5 minutes; the margin lets that answer arrive.
-    if matches!(req.cmd.as_str(), "action" | "marketplace") {
+    // One from a session can be a run that asks first, as below.
+    let session = |at: usize| req.args.get(at).is_some_and(|s| !s.is_empty());
+    let asks = req.cmd == "action" && session(0);
+    if matches!(req.cmd.as_str(), "action" | "marketplace") && !asks {
         return Duration::from_secs(5 * 60 + 15);
     }
     // It reads the size of every file, and deletes some gigabytes with --yes.
     if req.cmd == "clean" {
         return Duration::from_secs(60 * 60);
     }
-    // An agent's change waits for a person to answer its card.
-    let changes = |sub: &String| matches!(sub.as_str(), "add" | "edit" | "remove" | "on" | "off");
-    if req.cmd == "automation" && req.args.first().is_some_and(changes) {
+    // An agent's change waits for a person to answer its card, and so does its
+    // run of an automation that merges.
+    let waits = |sub: &String| match sub.as_str() {
+        "add" | "edit" | "remove" | "on" | "off" => true,
+        "run" => session(1),
+        _ => false,
+    };
+    if asks || req.cmd == "automation" && req.args.first().is_some_and(waits) {
         return crate::agent::AUTOMATION_WAIT + Duration::from_secs(15);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
@@ -2337,6 +2344,12 @@ fn answered(req: &Request, send: Sender, say: impl Fn(&Reply) -> Said) -> Cli {
         }
         Err(e) => fail(&format!("could not reach arakun: {e}")),
     }
+}
+
+/// The session whose agent runs this command; None in a person's terminal.
+fn own_session() -> Option<String> {
+    let id = std::env::var(crate::agent::SESSION_VAR).ok()?;
+    Some(id.trim().to_string()).filter(|id| !id.is_empty())
 }
 
 /// `arakun automation`'s words as they are sent: the subcommand, the session
@@ -3708,10 +3721,17 @@ mod tests {
             let wait = reply_wait(&automation(&[sub, "s", "7"]));
             assert!(wait > crate::agent::AUTOMATION_WAIT, "{sub}");
         }
-        assert_eq!(
-            reply_wait(&automation(&["list", ""])),
-            Duration::from_secs(90)
-        );
+        // A run from a session can have to wait for one too.
+        let action = |args: &[&str]| Request {
+            cmd: "action".into(),
+            ..automation(args)
+        };
+        for req in [automation(&["run", "s", "7"]), action(&["s"])] {
+            assert!(reply_wait(&req) > crate::agent::AUTOMATION_WAIT, "{req:?}");
+        }
+        for req in [automation(&["list", ""]), automation(&["run", "", "7"])] {
+            assert_eq!(reply_wait(&req), Duration::from_secs(90), "{req:?}");
+        }
     }
 
     #[test]
@@ -3907,7 +3927,8 @@ mod tests {
             panic!("sent {sent:?}");
         };
         assert_eq!(req.cmd, "action");
-        assert!(req.args.is_empty());
+        // The session these tests run in, if any.
+        assert_eq!(req.args, Vec::from_iter(own_session()));
         assert_eq!(
             req.action,
             Some(ActionRequest {

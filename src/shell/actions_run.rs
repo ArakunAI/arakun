@@ -308,7 +308,7 @@ impl Shell {
                         cx.spawn(async move |this, cx| {
                             if let Err(why) = ran.await {
                                 let _ = this.update(cx, |this, cx| {
-                                    this.tell_automation(id, &why, cx);
+                                    this.tell_automation(id, &why.message, cx);
                                 });
                             }
                         })
