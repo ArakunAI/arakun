@@ -349,13 +349,18 @@ copy of it, rename it back, and start a version that can read it.
   also marks read the notifications of every merged pull request it reads. Each merge is
   archived once, within a week of it; threads that fail to resolve are tried again at the
   next few checks. On by default; turn off Settings › Branches › Archive after merge.
-- **Old environments removed.** Settings › Branches › Remove old environments (Off, 7, 14
-  or 30 days) removes an environment's worktree once its
-  pull request is merged or closed and it sat unused that long. Arakun checks every hour,
-  asking `git` and `gh`. An environment stays when it has uncommitted or untracked files,
+- **Old environments removed.** Settings › Branches › Remove old environments (Off, 7,
+  14 or 30 days) removes an environment's worktree once its work is done and it sat unused
+  that long. Its work is done when its pull request is merged or closed and has every
+  commit, or when it has no pull request and every commit is in origin's default branch or
+  in a branch another environment has checked out. Arakun checks every hour, asking `git`
+  and `gh`. An environment stays when it has uncommitted or untracked files,
   git-ignored files other than build output (`target/`, `node_modules/` and the like),
-  a commit that isn't in the pull request, an agent working or waiting for you, an
-  automation that is on and runs in it, or is the one on screen. Off by default; the first time an environment
+  a commit that is nowhere else, an agent working or waiting for you, an automation that is
+  on and runs in it, or a dev server or terminal command still running, when it was locked
+  with `git worktree lock`, or when it is the one on screen. When GitHub can't be asked, an
+  environment whose branch was pushed stays. Its checkpoints and history go with it, and
+  the notice says how much space was freed. Off by default; the first time an environment
   would have gone, a notice suggests it once.
 - **Merged branches deleted.** While old environments are removed, Settings › Branches ›
   Delete merged branches (on by default) deletes an environment's local branch along
@@ -363,7 +368,9 @@ copy of it, rename it back, and start a version that can read it.
   goes only while its last commit is still in the pull request's last commit, checked
   again right before it is deleted. A branch with commits that aren't in the pull
   request stays, and so do the default branch, a branch checked out in another worktree
-  and the branch of a pull request that was closed without a merge. Its remote branch
+  and the branch of a pull request that was closed without a merge. The branch of an
+  environment without a pull request goes when origin's default branch has all of it,
+  whatever this setting says, and stays otherwise. Its remote branch
   on GitHub is left alone. `arakun server` removes no worktrees, so it deletes no branches.
 - **Archived sessions removed.** Settings › Branches › Remove archived sessions after
   (Off, 30 days, 90 days or 1 year) removes an archived session once that long has passed

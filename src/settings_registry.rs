@@ -1074,7 +1074,7 @@ pub static ALL: &[Entry] = &[
         id: Id::RemoveOldEnvironments,
         key: "set-env-cleanup",
         label: Text::Key("settings-row-remove-old-environments-title"),
-        hint: Text::Key("settings-row-remove-old-environments-description"),
+        hint: Text::Key("settings-row-remove-old-environments-hint"),
         section: S::Branches,
         card: Text::Key("settings-card-branches-after-merge"),
         keywords: Text::Key("settings-row-remove-old-environments-keywords"),
