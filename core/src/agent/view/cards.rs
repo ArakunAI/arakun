@@ -693,18 +693,38 @@ impl ThreadView {
         let ready = private && self.secret_ready(cx);
         let state = self.secret.as_ref().filter(|s| s.id == req.id);
         let error = state.and_then(|s| s.error.clone());
-        let manager = state.is_some_and(|s| s.manager);
+        let manager = state.is_some_and(|s| s.manager());
+        let saved = state.is_some_and(|s| s.uses_keychain());
         let reading = state.is_some_and(|s| s.reading);
         let note = state.and_then(|s| s.note.clone());
         let to_keychain = state.is_some_and(|s| s.to_keychain());
         let makes = state.is_some_and(|s| s.makes_keychain());
         let keep = state.is_some_and(|s| s.keep == Keep::Project);
-        let keep_rows = match private && state.is_some() {
-            true => self.keep_rows(window, cx),
-            false => Vec::new(),
-        };
+        let mut rows = Vec::new();
+        if let Some(s) = state.filter(|_| private) {
+            const GAP: f32 = 8.;
+            let typing = s
+                .inputs
+                .iter()
+                .any(|i| i.focus_handle(cx).is_focused(window));
+            s.uses.typing.set(typing);
+            let (used, typed) = {
+                let folds = &mut s.motion.borrow_mut().folds;
+                (folds.track("used", saved), folds.track("typed", !saved))
+            };
+            if used.drawn() {
+                rows.extend(used.rows(GAP, self.saved_rows(req, cx)));
+            }
+            if typed.drawn() {
+                let mut fields = self.typed_rows(req, s, cx);
+                fields.extend(self.keep_rows(window, cx));
+                rows.extend(typed.rows(GAP, fields));
+            }
+            s.motion.borrow_mut().folds.drawn(window);
+        }
+        let sources = state.map(|s| s.sources()).unwrap_or_default();
         // A cloud environment's: the value stays out of it.
-        let cloud = to_keychain
+        let cloud = (to_keychain || saved)
             && matches!(
                 self.thread.read(cx).keychain_place(),
                 Some(AgentPlace::Cloud { .. })
@@ -822,25 +842,20 @@ impl ThreadView {
                         .items_center()
                         .gap(crate::ui::sp(8.))
                         .child(
-                            crate::ui::segmented().children(
-                                [
-                                    (false, t!("agent-view-cards-secret-value")),
-                                    (true, t!("agent-view-cards-secret-manager")),
-                                ]
-                                .into_iter()
-                                .enumerate()
-                                .map(|(i, (on, label))| {
-                                    crate::ui::segment(
-                                        ("secret-source", i),
-                                        None,
-                                        label,
-                                        on == manager,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| this.set_secret_manager(on, cx),
-                                    ))
-                                }),
-                            ),
+                            crate::ui::segmented()
+                                .id("secret-source")
+                                .role(gpui::Role::RadioGroup)
+                                .aria_label(t!("agent-view-use-source"))
+                                .children(sources.into_iter().enumerate().map(
+                                    |(i, (source, label))| {
+                                        let on = state.is_some_and(|s| s.source == source);
+                                        crate::ui::segment(("secret-source", i), None, label, on)
+                                            // action: none, a choice on this session's secret card.
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.set_secret_source(source, cx)
+                                            }))
+                                    },
+                                )),
                         )
                         .when(manager, |d| {
                             d.child(
@@ -854,58 +869,7 @@ impl ThreadView {
                         }),
                 )
             })
-            .children(
-                req.fields
-                    .iter()
-                    .enumerate()
-                    .filter(|_| private)
-                    .map(|(i, field)| {
-                        let input = state.and_then(|s| s.inputs.get(i)).cloned();
-                        let shown = state
-                            .and_then(|s| s.revealed.get(i))
-                            .copied()
-                            .unwrap_or(false);
-                        div()
-                            .pl(crate::ui::sp(22.))
-                            .flex()
-                            .flex_col()
-                            .gap(crate::ui::sp(4.))
-                            .child(
-                                div()
-                                    .ty(Type::Caption)
-                                    .text_color(theme::text_subtle())
-                                    .child(field.label.clone()),
-                            )
-                            .map(|d| {
-                                if manager {
-                                    // A reference is not a secret: no Show.
-                                    d.child(
-                                        div()
-                                            .h(px(28.))
-                                            .flex()
-                                            .items_center()
-                                            .px(crate::ui::sp(8.))
-                                            .rounded(crate::ui::rad(8.))
-                                            .border_1()
-                                            .border_color(theme::border_strong())
-                                            .bg(theme::fill_raised())
-                                            .ty(Type::Body)
-                                            .children(input),
-                                    )
-                                } else {
-                                    d.child(masked_field(
-                                        ("secret-reveal", i),
-                                        input,
-                                        shown,
-                                        cx.listener(move |this, _, _, cx| {
-                                            this.toggle_reveal(i, cx)
-                                        }),
-                                    ))
-                                }
-                            })
-                    }),
-            )
-            .children(keep_rows)
+            .children(rows)
             .child(
                 div()
                     .flex()
@@ -953,6 +917,9 @@ impl ThreadView {
                             _ if reading && to_keychain => d
                                 .text_color(theme::text_faint())
                                 .child(t!("agent-view-cards-secret-keychain-saving")),
+                            _ if reading && saved => d
+                                .text_color(theme::text_faint())
+                                .child(t!("agent-view-use-reading")),
                             _ if reading => d
                                 .text_color(theme::text_faint())
                                 .child(t!("agent-view-cards-secret-reading")),
@@ -971,6 +938,57 @@ impl ThreadView {
                     })),
             )
             .into_any_element()
+    }
+
+    /// The fields the person types in: values, or password manager references.
+    fn typed_rows(
+        &self,
+        req: &SecretRequest,
+        state: &SecretState,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
+        let row = |(i, field): (usize, &crate::agent::secret::Field)| {
+            let input = state.inputs.get(i).cloned();
+            let shown = state.revealed.get(i).copied().unwrap_or(false);
+            div()
+                .pl(crate::ui::sp(22.))
+                .flex()
+                .flex_col()
+                .gap(crate::ui::sp(4.))
+                .child(
+                    div()
+                        .ty(Type::Caption)
+                        .text_color(theme::text_subtle())
+                        .child(field.label.clone()),
+                )
+                .map(|d| {
+                    if state.manager() {
+                        // A reference is not a secret: no Show.
+                        d.child(
+                            div()
+                                .h(px(28.))
+                                .flex()
+                                .items_center()
+                                .px(crate::ui::sp(8.))
+                                .rounded(crate::ui::rad(8.))
+                                .border_1()
+                                .border_color(theme::border_strong())
+                                .bg(theme::fill_raised())
+                                .ty(Type::Body)
+                                .children(input),
+                        )
+                    } else {
+                        d.child(masked_field(
+                            ("secret-reveal", i),
+                            input,
+                            shown,
+                            cx.listener(move |this, _, _, cx| this.toggle_reveal(i, cx)),
+                        ))
+                    }
+                })
+                .into_any_element()
+        };
+        req.fields.iter().enumerate().map(row).collect()
     }
 }
 

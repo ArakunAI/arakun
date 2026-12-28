@@ -164,7 +164,33 @@ pub fn save(drafts: Vec<Draft>, label: Option<&str>) -> Result<Vec<Secret>, Prob
         }
     }
     k.change(&all)?;
-    let State::Open(open) = k.state()? else {
+    hand_out(&*reach, &ids, label)
+}
+
+/// What the agent that waits gets for secrets the person picked on its card,
+/// as [`save`] returns it. Each has to be there still, and to work in the
+/// agent's place.
+pub fn use_kept(picked: &[Kept], label: Option<&str>) -> Result<Vec<Secret>, Problem> {
+    let reach = reach().ok_or(Problem::NotOpen)?;
+    let Access::Open(kept) = access(label) else {
+        return Err(Problem::NotOpen);
+    };
+    let there = |p: &&Kept| kept.iter().any(|k| k.here && k.draft.id == p.draft.id);
+    if let Some(gone) = picked.iter().find(|p| !there(p)) {
+        return Err(Problem::Changed(gone.draft.name.clone()));
+    }
+    let ids: Vec<String> = picked.iter().map(|p| p.draft.id.clone()).collect();
+    hand_out(&*reach, &ids, label)
+}
+
+/// The value of each secret, or its placeholder in the cloud environment
+/// `label`, which is given its secrets first.
+fn hand_out(
+    reach: &dyn Reach,
+    ids: &[String],
+    label: Option<&str>,
+) -> Result<Vec<Secret>, Problem> {
+    let State::Open(open) = reach.keychain().state()? else {
         return Err(Problem::NotOpen);
     };
     let Some(label) = label else {
@@ -428,6 +454,40 @@ pub(crate) mod tests {
         me.keychain().change(&Change::Delete(first.id)).unwrap();
         assert!(matches!(save(vec![new], None), Err(Problem::Changed(_))));
         assert!(names().is_empty());
+    }
+
+    #[test]
+    fn a_picked_secret_is_given_alone_and_only_where_it_works() {
+        let (_held, me) = signed_in();
+        me.keychain().make("Laptop").unwrap();
+        let there = Some("cloudcloudcloud1");
+        let trust = Change::Trust("cloudcloudcloud1".into());
+        me.keychain().change(&trust).unwrap();
+        let mut home = draft("Home", "HOME_KEY", true);
+        home.cloud = Cloud::Only(Vec::new());
+        let away = draft("Away", "AWAY_KEY", false);
+        save(vec![home, away, draft("Both", "BOTH_KEY", true)], None).unwrap();
+        let pick = |name: &str, label| {
+            let Access::Open(kept) = access(label) else {
+                panic!("not open");
+            };
+            let found = kept.into_iter().find(|k| k.draft.name == name);
+            vec![found.unwrap()]
+        };
+        let got = |name, label| use_kept(&pick(name, label), label);
+        let here = got("Both", None).unwrap();
+        assert_eq!((here.len(), here[0].expose()), (1, "value of Both"));
+        assert!(matches!(got("Away", None), Err(Problem::Changed(n)) if n == "Away"));
+        // In a cloud environment the agent never gets the value.
+        let placeholder = got("Away", there).unwrap();
+        assert_ne!(placeholder[0].expose(), "value of Away");
+        assert!(matches!(got("Home", there), Err(Problem::Changed(_))));
+
+        // Deleted on another device since the card listed it.
+        let picked = pick("Both", None);
+        let id = picked[0].draft.id.clone();
+        me.keychain().change(&Change::Delete(id)).unwrap();
+        assert!(matches!(use_kept(&picked, None), Err(Problem::Changed(_))));
     }
 
     #[test]

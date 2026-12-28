@@ -996,6 +996,26 @@
   "@agent-view-keep-not-there": {
     "description": "Chat › secret card, under Keep it › Keychain: when the keychain has a secret with this name that the cloud environment {place} may not have. {names} is that secret, or a list of them."
   },
+  "agent-view-use": "Use it",
+  "@agent-view-use": {
+    "description": "Chat › secret card: the button that gives the agent the secret picked from the user's Arakun keychain."
+  },
+  "agent-view-use-source": "Where the secret comes from",
+  "@agent-view-use-source": {
+    "description": "Chat › secret card: the name of the choice Value, Password manager or Keychain, for screen readers."
+  },
+  "agent-view-use-hint": "Only this session gets it, for this.",
+  "@agent-view-use-hint": {
+    "description": "Chat › secret card: under the list of secrets from the user's keychain. The agent gets the picked one for one use."
+  },
+  "agent-view-use-option": "{name}, {place}",
+  "@agent-view-use-option": {
+    "description": "Chat › secret card: a secret in the list from the user's keychain, for screen readers. {name} is the secret; {place} says where it works, such as api.stripe.com or your computers only."
+  },
+  "agent-view-use-reading": "Reading it from your keychain…",
+  "@agent-view-use-reading": {
+    "description": "Chat › secret card: beside the buttons, while the picked secret is read from the keychain."
+  },
   "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
   "@agent-view-footer-sign-in-terminal": {
     "description": "Chat › error under a failed turn, and the sign-in card: opens a terminal where the agent's sign-in runs."
@@ -22710,9 +22730,9 @@
   "@keychain-not-there": {
     "description": "Chat › secret card: why a secret was not saved to the user's Arakun keychain, for an agent in a cloud environment."
   },
-  "keychain-changed": "Another device just changed {name}. Look at it again before you replace it.",
+  "keychain-changed": "Another device just changed {name}. Check it and try again.",
   "@keychain-changed": {
-    "description": "Chat › secret card, and Settings › Keychain: why a secret was not replaced. {name} is the secret."
+    "description": "Chat › secret card, and Settings › Keychain: why a secret was not replaced or used. {name} is the secret."
   },
   "keychain-not-asking": "That device no longer asks to join.",
   "@keychain-not-asking": {

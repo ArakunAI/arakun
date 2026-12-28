@@ -608,6 +608,10 @@ sees the project's skills.
   keeps where it works. Without a keychain, **Make it and save** makes one and then shows
   its recovery code. When the keychain cannot be used, the card says why, has the button
   that helps, and keeps what you typed.
+  While your keychain is open, **Keychain** is also next to **Value** and **Password
+  manager** on the card. It lists the secrets that work where the agent is, and the card
+  opens on the one that has the name or the variable the agent asked for. **Use it** gives
+  the agent that one secret for one use. It does not let the project use your keychain.
   The iOS and Android app has the same page and the same buttons. While it is open it
   gives your environments their secrets too, and it can tell you when one waits for
   them (**Notifications on this phone**). Its form asks for hosts and a
