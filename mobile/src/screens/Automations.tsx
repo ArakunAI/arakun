@@ -95,10 +95,13 @@ export function Automations() {
 }
 
 function AutomationLine({ a, now, away, onOpen, onTurn }: { a: AutomationRow; now: number; away: boolean; onOpen: () => void; onTurn: (on: boolean) => void }) {
+  // The switch turns at once, before the computer sends its list again.
+  const never = a.on ? a.never : undefined;
   return (
     <SwitchRow
       title={a.name}
-      detail={a.trigger}
+      detail={never ?? a.trigger}
+      wrong={!!never}
       state={a.last ? runMark(a.last) : undefined}
       line={lastLine(a, now)}
       onPress={onOpen}

@@ -180,6 +180,8 @@ export interface SwitchRowProps {
   title: string;
   /** The line under the title. */
   detail?: string;
+  /** The detail says what is wrong, not what it is. */
+  wrong?: boolean;
   /** How it stands now, under the detail, with a state's mark before it. */
   line?: string;
   state?: SessionState;
@@ -195,7 +197,7 @@ export interface SwitchRowProps {
 }
 
 /** A row that opens a page and holds a switch of its own: two controls, side by side. */
-export function SwitchRow({ title, detail, line, state, onPress, on, onChange, disabled, faint }: SwitchRowProps) {
+export function SwitchRow({ title, detail, wrong, line, state, onPress, on, onChange, disabled, faint }: SwitchRowProps) {
   const theme = useTheme();
   const pad = { minHeight: theme.size.touch, paddingVertical: theme.space.lg, paddingLeft: theme.space.lg + theme.space.xxs };
   const end = theme.space.lg + theme.space.xxs;
@@ -210,7 +212,7 @@ export function SwitchRow({ title, detail, line, state, onPress, on, onChange, d
       >
         <Text variant="bodyStrong">{title}</Text>
         {detail ? (
-          <Text variant="callout" tone="textSubtle">
+          <Text variant="callout" tone={wrong ? "error" : "textSubtle"}>
             {detail}
           </Text>
         ) : null}

@@ -6,11 +6,11 @@ import { ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { pick } from "../account/picked";
-import { runLine, runMark, runWord, type AutomationRun } from "../lib/automations";
+import { blocked, runLine, runMark, runWord, type AutomationRun } from "../lib/automations";
 import type { LinkEvent } from "../lib/model";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
-import { Button, Empty, Failed, Group, Loading, OfflineBanner, Row, Text, toast, Toggle } from "../ui";
+import { ask, Button, Empty, Failed, Group, Loading, OfflineBanner, Row, Text, toast, Toggle } from "../ui";
 import { placeNote } from "./Automations";
 import { useAutomationPlaces, useLastHeard, useNow, useWatched } from "./automationPlaces";
 import { seen } from "./Computers";
@@ -62,6 +62,18 @@ export function Automation() {
     openSession(link, run.session);
     router.push({ pathname: "/s/[session]", params: { session: run.session } });
   };
+  const run = () => {
+    setAsked(true);
+    link?.send({ type: "automation_run", id });
+  };
+  const runNow = () => {
+    if (!a?.merges) return run();
+    ask(`Merge #${a.merges} now?`, "Run now does not wait for its checks.", [
+      { text: "Cancel", style: "cancel" },
+      { text: `Merge #${a.merges}`, style: "destructive", onPress: run },
+    ]);
+  };
+  const stuck = a && place ? blocked(a, place.name) : null;
   const again = () => (link ? link.retryNow() : retry());
 
   let instead: ReactElement | null = null;
@@ -88,16 +100,14 @@ export function Automation() {
               ) : (
                 <Toggle title={a.on ? "On" : "Off"} detail={a.trigger} on={a.on} disabled={!connected} onChange={(on) => link?.send({ type: "automation_on", id, on })} />
               )}
+              {stuck ? <Row title={stuck.title} detail={stuck.detail} danger={stuck.wrong} /> : null}
             </Group>
             <Button
               label="Run now"
               icon="play"
               busy={asked && connected}
               disabled={!connected || a.needs_pull}
-              onPress={() => {
-                setAsked(true);
-                link?.send({ type: "automation_run", id });
-              }}
+              onPress={runNow}
             />
             {a.needs_pull ? (
               <Text variant="callout" tone="textSubtle">

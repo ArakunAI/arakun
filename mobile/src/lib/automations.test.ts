@@ -2,7 +2,7 @@
 // (test/automations/wire.json), and the words for their runs.
 import wire from "../../test/automations/wire.json";
 import { heldLink } from "../screens/demo";
-import { byProject, dayAndTime, howLong, lastLine, runLine, runMark, runWord, watchAutomations, type AutomationHistory, type AutomationRow, type AutomationRun } from "./automations";
+import { blocked, byProject, dayAndTime, howLong, lastLine, runLine, runMark, runWord, watchAutomations, type AutomationHistory, type AutomationRow, type AutomationRun } from "./automations";
 import { emptyLink, reduce, type ServerMessage } from "./model";
 
 const at = (h: number, m = 0, day = 27) => new Date(2026, 11, day, h, m).getTime() / 1000;
@@ -19,6 +19,13 @@ describe("what the computer sends", () => {
       ["Morning brief", "arakun", true, false, false, "done"],
       ["Run the tests", null, true, true, false, undefined],
       ["Keep up with main", "storefront", false, false, false, "failed"],
+      ["Merge when green", "storefront", true, false, false, undefined],
+      ["Poll the queue", "storefront", true, false, false, undefined],
+    ]);
+    expect(s.automations!.list.map((a) => [a.needs_github, a.never, a.merges]).slice(3)).toEqual([
+      [undefined, undefined, undefined],
+      [true, undefined, 64],
+      [undefined, "Every 5 minutes is the most often", undefined],
     ]);
     expect(lastLine(s.automations!.list[3])).toMatch(/^Off: it ran 6 times in an hour · Failed /);
     expect(s.automations!.cannot).toBeUndefined();
@@ -56,6 +63,19 @@ describe("the words", () => {
     expect(lastLine(row({ on: false, by_hand: true }), now)).toBe("Not run yet");
     // A state from a newer computer still says when.
     expect(line({ state: "paused" })).toMatch(/^Ran today /);
+  });
+
+  it("say what keeps one from starting, while it is on", () => {
+    const github = { needs_github: true };
+    expect(lastLine(row(github), now)).toBe("Needs GitHub");
+    expect(lastLine(row({ ...github, last: run({ ended: at(9, 5) }) }), now)).toMatch(/^Needs GitHub · Done today /);
+    // What goes now, or waits on you, comes first.
+    expect(lastLine(row({ ...github, last: run({ state: "waiting" }) }), now)).toBe("Waiting on you");
+    expect(lastLine(row({ ...github, on: false }), now)).toBe("Off");
+    expect(blocked(row(github), "Studio")).toEqual({ title: "Needs GitHub", detail: "It waits for something on GitHub. Sign in to GitHub in Arakun on Studio." });
+    const never = { never: "Every 5 minutes is the most often" };
+    expect(blocked(row(never), "Studio")).toEqual({ title: "It never runs", detail: "Every 5 minutes is the most often. Change it in Arakun on Studio.", wrong: true });
+    expect([row(), row({ ...github, on: false }), row({ ...never, on: false })].map((a) => blocked(a, "Studio"))).toEqual([null, null, null]);
   });
 
   it("say when, what started it and how long it took", () => {

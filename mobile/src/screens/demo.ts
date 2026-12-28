@@ -148,7 +148,7 @@ Fix the cause. Don't skip a test, don't raise a timeout, and don't touch files t
 
 Run the checks again, commit with a message that names the cause, and push to the pull request's branch. Comment on the pull request with what failed and why, in two sentences.`,
     },
-    { word: "THEN", text: "Run `make check`" },
+    { word: "THEN", text: "Run make check" },
   ],
   facts: [
     { label: "Runs in", value: "arakun · the pull request's environment" },
@@ -205,6 +205,8 @@ function demoAutomations(now: number): AutomationRow[] {
     { ...row, id: 3, name: "Run the tests", trigger: "By hand", by_hand: true, last: { id: 10, state: "done", at: now - 7_500, ended: now - 7_200, cause: "by_hand" } },
     { ...row, id: 4, name: "Deploy the relay", trigger: "When main gets new commits", project: "relay", last: { id: 9, state: "failed", at: now - 3_700, ended: now - 3_600, cause: "event", event: "New commits on main", why: "Stopped at step 2: exit code 1" } },
     { ...row, id: 5, name: "Weekly changelog", trigger: "Fridays at 16:00", project: "relay", on: false, last: null },
+    { ...row, id: 6, name: "Merge when green", trigger: "When checks pass on #64", project: "storefront", merges: 64, needs_github: true, last: null },
+    { ...row, id: 7, name: "Poll the queue", trigger: "Every minute", project: "storefront", never: "Every 5 minutes is the most often", last: null },
   ];
 }
 

@@ -1126,10 +1126,12 @@ Arakun starts, any draft that has not changed for 90 days goes.
   that session's notices on the phone.
   **Automations**, in the same sheet (in a wide window, in the sidebar), lists the
   automations of every computer of the account that can be reached, with their switches
-  and last runs. A row opens its History, with **Run now** and the session a run
-  started. One started by any pull request is run from the computer, where you choose
-  it. A run that fails sends a notice, unless its session already did or the automation
-  never tells you. Servers run no automations yet.
+  and last runs. One that needs GitHub, or never runs, says so. A row opens its
+  History, with **Run now** and the session a run started. One that waits for a branch
+  runs on the branch as it is now, and one that merges asks you first. One started by
+  any pull request is run from the computer, where you choose it. A run that fails
+  sends a notice, unless its session already did or the automation never tells you.
+  Servers run no automations yet.
   In the app, a notice for a permission or a short question can be answered where it
   shows: a button per option of the permission or per choice (up to three), or a
   Reply field. Allow asks to unlock the phone first: on iOS from the notice, on Android

@@ -219,11 +219,12 @@ made with `ARAKUN_POSTHOG_KEY=` (empty) sends nothing at all.
 Your phone and the app in a browser can show each computer's automations. The computer
 sends them only while such a device has them open, sealed end to end like sessions: an
 automation's name, what starts it, its project, the computer's name, whether it is on,
-and its runs: how each went, why one failed or was skipped, when, what started it (with
-a pull request's number, or a branch) and the session it started. What the steps say,
-the prompts, commands and notice texts, stays on the computer, and is taken out of a
-reason that quotes it. The app keeps the lists in memory only. It sends back that you
-turned an automation on or off, or ran it.
+whether it waits for GitHub or why it never runs, the number of the pull request it
+would merge, and its runs: how each went, why one failed or was skipped, when, what
+started it (with a pull request's number, or a branch) and the session it started. What
+the steps say, the prompts, commands and notice texts, stays on the computer, and is
+taken out of a reason that quotes it. The app keeps the lists in memory only. It sends
+back that you turned an automation on or off, or ran it.
 
 The one exception is the card that asks whether an agent may add, change or remove an
 automation. In the open session it holds the prompts and commands in full, so you can read

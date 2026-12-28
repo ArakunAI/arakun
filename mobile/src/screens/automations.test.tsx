@@ -1,7 +1,7 @@
 // The two automation screens: every computer's rows with their switches, and
 // one automation's History with Run now; and what they say instead.
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { Text } from "react-native";
+import { Alert, Text } from "react-native";
 
 import { pick, pickedComputer } from "../account/picked";
 import { closeAll } from "../account/pool";
@@ -111,6 +111,16 @@ describe("the list of automations", () => {
     expect(screen.queryByRole("switch", { name: "Run the tests" })).toBeNull();
   });
 
+  it("says why one can't start, until it is turned off", async () => {
+    const short = row(4, "Poll the queue", { trigger: "Every minute", never: "Every 5 minutes is the most often" });
+    mockStates[studio.label] = { automations: { list: [row(5, "Keep up with main", { needs_github: true }), short] } };
+    await show("/automations", [studio]);
+    expect(screen.getByRole("button", { name: "Keep up with main, Daily at 09:00, Needs GitHub" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Poll the queue, Every 5 minutes is the most often, Not run yet" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("switch", { name: "Poll the queue" }));
+    expect(screen.getByRole("button", { name: "Poll the queue, Every minute, Off" })).toBeTruthy();
+  });
+
   it("keeps the rows of a computer that went away, without their switches working", async () => {
     await show("/automations", [studio]);
     await act(async () => mockLinks[studio.label].set({ connected: false }));
@@ -190,6 +200,27 @@ describe("one automation", () => {
     expect(screen.getByText(/where you choose the pull request/)).toBeTruthy();
     // Its switch works all the same.
     expect(screen.getByRole("switch", { name: "On, Daily at 09:00" })).toBeEnabled();
+  });
+
+  it("says what keeps it from starting, and still runs it by hand", async () => {
+    mockStates[studio.label] = { automations: { list: [row(5, "Keep up with main", { needs_github: true, trigger: "When main gets new commits" })] } };
+    await show(url(5), [studio]);
+    expect(screen.getByText("Needs GitHub")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Run now" }));
+    expect(sent(studio)).toContainEqual({ type: "automation_run", id: 5 });
+  });
+
+  it("asks before it merges a pull request, which does not wait for the checks", async () => {
+    const asked = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    mockStates[studio.label] = { automations: { list: [row(6, "Merge when green", { merges: 64 })] } };
+    await show(url(6), [studio]);
+    await fireEvent.press(screen.getByRole("button", { name: "Run now" }));
+    expect(asked).toHaveBeenCalledWith("Merge #64 now?", "Run now does not wait for its checks.", expect.anything());
+    const ran = { type: "automation_run", id: 6 };
+    expect(sent(studio)).not.toContainEqual(ran);
+    await act(async () => asked.mock.calls[0][2]!.find((b) => b.text === "Merge #64")!.onPress!());
+    expect(sent(studio)).toContainEqual(ran);
+    asked.mockRestore();
   });
 
   it("says when it was removed, or its computer can't be reached", async () => {

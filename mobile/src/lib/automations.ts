@@ -38,6 +38,12 @@ export interface AutomationRow {
   last: AutomationRun | null;
   /** Turned off because it ran this often within an hour. */
   limit?: number;
+  /** It is on and waits, as the computer can't read GitHub. */
+  needs_github?: boolean;
+  /** Why it never starts, though it is on: "Every 5 minutes is the most often". */
+  never?: string;
+  /** The pull request Run now merges, without waiting for its checks. */
+  merges?: number;
 }
 
 export interface Automations {
@@ -156,11 +162,25 @@ export function howLong(secs: number): string {
   return mins % 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins / 60}h`;
 }
 
-/** The last line of a row: how its run went, after "Off" when its switch is off. */
+const GOES = ["waiting", "running", "queued"];
+
+/**
+ * The last line of a row: how its run went, after "Off" when its switch is
+ * off, or "Needs GitHub" while it waits for that and no run goes.
+ */
 export function lastLine(a: AutomationRow, now: number = Date.now() / 1000): string {
   const off = !a.on && !a.by_hand;
-  const why = off && a.limit ? `Off: it ran ${a.limit} times in an hour` : off ? "Off" : "";
-  return [why, a.last ? lastRun(a.last, now) : off ? "" : "Not run yet"].filter(Boolean).join(" · ");
+  const github = !!a.needs_github && a.on && !GOES.includes(a.last?.state ?? "");
+  const why = off && a.limit ? `Off: it ran ${a.limit} times in an hour` : off ? "Off" : github ? "Needs GitHub" : "";
+  return [why, a.last ? lastRun(a.last, now) : why ? "" : "Not run yet"].filter(Boolean).join(" · ");
+}
+
+/** What keeps one that is on from starting, for its page; null when nothing does. `computer` is where to change it. */
+export function blocked(a: AutomationRow, computer: string): { title: string; detail: string; wrong?: boolean } | null {
+  if (!a.on) return null;
+  if (a.never) return { title: "It never runs", detail: `${a.never}. Change it in Arakun on ${computer}.`, wrong: true };
+  if (a.needs_github) return { title: "Needs GitHub", detail: `It waits for something on GitHub. Sign in to GitHub in Arakun on ${computer}.` };
+  return null;
 }
 
 function lastRun(run: AutomationRun, now: number): string {
