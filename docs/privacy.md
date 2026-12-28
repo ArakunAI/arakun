@@ -100,6 +100,25 @@ To tell you when the GitHub CLI and your Arakun account are signed in as differe
 GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
 The call goes to GitHub through `gh` only, and the login stays on your computer.
 
+## Automations
+
+What an [automation](automations.md) does, with its prompts and commands, and the runs in
+its History are in two files on the computer it was made on, `automations.json` and
+`automation-runs.json`. A run started by an event keeps one line about it, such as
+"#412 opened".
+
+An agent step sends its prompt to that agent's service, as any session does. When
+something on GitHub or a session started the run, the repository, number, title, branch,
+address and commit it is about go with the prompt.
+
+A sentence for an automation is read on your computer. When Arakun can't read it, it
+offers to ask Claude. Only when you press `Enter` on that offer does it send the sentence,
+the titles of up to 40 sessions, with secrets taken out of the titles, and your local time
+to Anthropic through Claude Code.
+
+Automations that wait for something on GitHub read it through the GitHub CLI, only while
+they are on ([what GitHub is asked](automations.md#what-github-is-asked)).
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each
