@@ -22706,6 +22706,10 @@
   "@keychain-busy": {
     "description": "An error when a save lost to other devices several times."
   },
+  "keychain-not-there": "The cloud environment would not get it: a secret chosen for that environment has the same variable. Change one of the two.",
+  "@keychain-not-there": {
+    "description": "Chat › secret card: why a secret was not saved to the user's Arakun keychain, for an agent in a cloud environment."
+  },
   "keychain-changed": "Another device just changed {name}. Look at it again before you replace it.",
   "@keychain-changed": {
     "description": "Chat › secret card, and Settings › Keychain: why a secret was not replaced. {name} is the secret."

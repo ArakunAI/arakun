@@ -2926,6 +2926,7 @@ impl Shell {
             KeychainStep::SignIn => self.open_account_sign_in(window, cx),
             KeychainStep::Settings => self.open_keychain_settings(false, window, cx),
             KeychainStep::Environment(label) => self.open_cloud_environment(label, window, cx),
+            KeychainStep::Place => self.servers_ask_cloud_again(window, cx),
         }
     }
 

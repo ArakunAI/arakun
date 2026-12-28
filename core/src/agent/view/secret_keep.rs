@@ -31,6 +31,9 @@ pub enum KeychainStep {
     Settings,
     /// The page of the cloud environment with this label, to unlock it.
     Environment(String),
+    /// Nowhere: the app asks the account again whether the agent's server is
+    /// a cloud environment.
+    Place,
 }
 
 /// The card's side of the keychain. The name is the card's.
@@ -365,6 +368,12 @@ impl ThreadView {
                     return;
                 }
                 cx.background_executor().timer(ASK_AGAIN).await;
+                // Only after the wait: a failed answer asks the card at once.
+                let _ = this.update(cx, |this, cx| {
+                    if this.thread.read(cx).keychain_place() == Some(&AgentPlace::Unknown) {
+                        cx.emit(ThreadViewEvent::Keychain(KeychainStep::Place));
+                    }
+                });
             }
         }));
     }

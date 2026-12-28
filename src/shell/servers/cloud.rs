@@ -605,6 +605,21 @@ impl Shell {
         }));
     }
 
+    /// Asks again after an answer that did not come. One under way stays.
+    pub(in crate::shell) fn servers_ask_cloud_again(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .servers
+            .as_ref()
+            .is_some_and(|l| l.cloud._task.is_none())
+        {
+            self.servers_ask_cloud(window, cx);
+        }
+    }
+
     fn servers_cloud_read(
         &mut self,
         asked: (String, String),

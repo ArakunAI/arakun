@@ -6,7 +6,8 @@
 use std::sync::{Arc, RwLock};
 
 use super::{
-    AnyKeychain, Change, Draft, Entry, Environment, Open, Problem, RecoveryCode, State, device_name,
+    AnyKeychain, Change, Contents, Draft, Entry, Environment, Open, Problem, RecoveryCode, State,
+    device_name,
 };
 use crate::cloud;
 use crate::secret::Secret;
@@ -75,24 +76,10 @@ pub struct Kept {
 }
 
 pub fn access(label: Option<&str>) -> Access {
-    let Some(reach) = reach() else {
-        return Access::SignedOut;
+    let c = match opened(label) {
+        Ok(contents) => contents,
+        Err(why) => return why,
     };
-    let open = match reach.keychain().state() {
-        Ok(State::Open(open)) => open,
-        Ok(State::None { .. }) => return Access::NoneYet,
-        Ok(State::Outside(_)) => return Access::Shut,
-        Err(Problem::Cloud(cloud::Error::SignedOut)) => return Access::SignedOut,
-        Err(Problem::Cloud(cloud::Error::Unreachable(_))) => return Access::Offline,
-        Err(e) => return Access::Failed(e),
-    };
-    if open.offline {
-        return Access::Offline;
-    }
-    let c = &open.contents;
-    if label.is_some_and(|l| !c.trusts(l)) {
-        return Access::Locked;
-    }
     let there = label.map(|l| c.for_cloud(l));
     let here = |s: &Entry| match &there {
         Some(there) => there.iter().any(|t| t.id == s.id),
@@ -103,6 +90,27 @@ pub fn access(label: Option<&str>) -> Access {
         here: here(s),
     };
     Access::Open(c.secrets.iter().map(kept).collect())
+}
+
+/// What the keychain has, when it can be changed for an agent in that place,
+/// or else why not.
+fn opened(label: Option<&str>) -> Result<Contents, Access> {
+    let reach = reach().ok_or(Access::SignedOut)?;
+    let open = match reach.keychain().state() {
+        Ok(State::Open(open)) => open,
+        Ok(State::None { .. }) => return Err(Access::NoneYet),
+        Ok(State::Outside(_)) => return Err(Access::Shut),
+        Err(Problem::Cloud(cloud::Error::SignedOut)) => return Err(Access::SignedOut),
+        Err(Problem::Cloud(cloud::Error::Unreachable(_))) => return Err(Access::Offline),
+        Err(e) => return Err(Access::Failed(e)),
+    };
+    if open.offline {
+        return Err(Access::Offline);
+    }
+    if label.is_some_and(|l| !open.contents.trusts(l)) {
+        return Err(Access::Locked);
+    }
+    Ok(open.contents)
 }
 
 /// Makes the person's keychain and saves the first secrets in it. The code is
@@ -136,18 +144,26 @@ impl gpui::Global for UnseenCode {}
 pub fn save(drafts: Vec<Draft>, label: Option<&str>) -> Result<Vec<Secret>, Problem> {
     let reach = reach().ok_or(Problem::NotOpen)?;
     let k = reach.keychain();
-    let Access::Open(kept) = access(label) else {
-        return Err(Problem::NotOpen);
-    };
+    let mut contents = opened(label).map_err(|_| Problem::NotOpen)?;
     let as_it_was = |d: &&Draft| {
-        let same = |k: &Kept| k.draft.id == d.id && k.draft.was == d.was;
-        d.was.is_none() || kept.iter().any(same)
+        let same = |s: &Entry| s.id == d.id && Some(s.changed) == d.was;
+        d.was.is_none() || contents.secrets.iter().any(same)
     };
     if let Some(d) = drafts.iter().find(|d| !as_it_was(d)) {
         return Err(Problem::Changed(d.name.clone()));
     }
     let ids: Vec<String> = drafts.iter().map(|d| d.id.clone()).collect();
-    k.change(&Change::SaveAll(drafts))?;
+    let all = Change::SaveAll(drafts);
+    if let Some(l) = label {
+        // Told before it is saved: a secret chosen for the environment can
+        // have the same variable, and that one goes first.
+        contents.apply(&all, 0)?;
+        let there = contents.for_cloud(l);
+        if !ids.iter().all(|id| there.iter().any(|s| s.id == *id)) {
+            return Err(Problem::NotThere);
+        }
+    }
+    k.change(&all)?;
     let State::Open(open) = k.state()? else {
         return Err(Problem::NotOpen);
     };
@@ -329,7 +345,12 @@ pub(crate) mod tests {
         chosen.cloud = Cloud::Only(vec!["cloudcloudcloud1".into()]);
         k.change(&Change::Save(chosen)).unwrap();
         let every = draft("Every", "NPM_TOKEN", true);
-        assert!(matches!(save(vec![every], there), Err(Problem::NotGiven)));
+        let refused = save(vec![every], there);
+        assert!(matches!(refused, Err(Problem::NotThere)));
+        let Ok(State::Open(open)) = k.state() else {
+            panic!("not open");
+        };
+        assert!(open.contents.secrets.iter().all(|s| s.name != "Every"));
     }
 
     #[test]

@@ -229,6 +229,8 @@ pub enum Problem {
     Itself,
     /// It is saved, and the cloud environment did not take it.
     NotGiven,
+    /// Not saved: the cloud environment has another secret with its variable.
+    NotThere,
     /// Another device changed or deleted the secret with this name.
     Changed(String),
 }
@@ -248,6 +250,7 @@ impl std::fmt::Display for Problem {
             Problem::NotAsking => t!("keychain-not-asking"),
             Problem::Itself => t!("keychain-itself"),
             Problem::NotGiven => t!("keychain-not-given"),
+            Problem::NotThere => t!("keychain-not-there"),
             Problem::Changed(name) => t!("keychain-changed", name = name),
         })
     }
