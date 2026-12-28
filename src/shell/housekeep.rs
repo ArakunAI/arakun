@@ -31,6 +31,7 @@ impl Shell {
         // Before the sessions are listed: their files go with them.
         self.clean_up_sessions(window, cx);
         self.clean_up_strays(cx);
+        self.free_build_output(window, cx);
         // From the state in memory, not from the state file: a refresh can
         // have saved one without a worktree removed outside Arakun, and a
         // save may still be queued. A session dropped that way is only

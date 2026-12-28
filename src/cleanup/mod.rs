@@ -5,6 +5,7 @@
 //! and removes. `rules` says what may go and why; nothing goes that could be
 //! lost.
 
+pub mod build_output;
 mod rules;
 pub mod size;
 pub mod strays;

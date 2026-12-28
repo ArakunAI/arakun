@@ -10,7 +10,7 @@ use gpui::{AppContext as _, Context, Window};
 
 use super::Shell;
 use super::island::Open;
-use crate::cleanup::{self, Choice, Goes, Seen, Verdict, size, strays};
+use crate::cleanup::{self, Choice, Goes, Seen, Verdict, build_output, size, strays};
 use crate::island::AlertKind;
 use crate::model::{Status, unix_now};
 use crate::t;
@@ -33,6 +33,9 @@ pub(super) struct Watch {
     /// The worktree git is removing right now. Until it is gone, or git
     /// refused, it can't be opened and no session starts in it.
     removing: Option<PathBuf>,
+    /// The environment whose build output is being deleted right now. It is
+    /// not removed meanwhile.
+    freeing: Option<PathBuf>,
 }
 
 impl Shell {
@@ -250,6 +253,87 @@ impl Shell {
         cx.notify();
     }
 
+    /// Part of the daily cleanup (`housekeep`): deletes the build output of
+    /// the environments unused for the days picked in Settings > Branches.
+    pub(super) fn free_build_output(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(days) = build_output::days() else {
+            return;
+        };
+        self.mark_visible_used();
+        let envs = self.unused_envs(days, cx);
+        if envs.is_empty() {
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let (mut freed, mut count) = (0u64, 0usize);
+            for path in envs {
+                // What runs in it is only known from the last look, and there
+                // was none yet when the window has just opened.
+                let Ok(scope) = this.update(cx, |this, cx| this.running_scope(cx)) else {
+                    return;
+                };
+                let running = cx
+                    .background_spawn(async move { crate::running::scan(&scope) })
+                    .await;
+                // The ones before it took a while: it may be in use by now,
+                // on its way out, or the setting turned off.
+                let goes = this.update(cx, |this, cx| {
+                    this.running = running;
+                    let goes = !this.being_cleaned_up(&path)
+                        && build_output::days()
+                            .is_some_and(|days| this.unused_envs(days, cx).contains(&path));
+                    this.cleanup.freeing = goes.then(|| path.clone());
+                    goes
+                });
+                match goes {
+                    Ok(true) => {}
+                    Ok(false) => continue,
+                    Err(_) => return,
+                }
+                let bytes = cx
+                    .background_spawn(async move { build_output::free(&path) })
+                    .await;
+                freed = freed.saturating_add(bytes);
+                count += usize::from(bytes > 0);
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.cleanup.freeing = None;
+                if count == 0 {
+                    return;
+                }
+                let title = t!("cleanup-freed-build-output", size = size::label(freed));
+                let body = t!(
+                    "cleanup-freed-build-output-body",
+                    count = count,
+                    days = days
+                );
+                this.notify(
+                    AlertKind::Info,
+                    &title,
+                    &body,
+                    Some(Open::BranchSettings),
+                    cx,
+                );
+            });
+        })
+        .detach();
+    }
+
+    /// The environments of this computer unused for `days`.
+    fn unused_envs(&self, days: u8, cx: &gpui::App) -> Vec<PathBuf> {
+        let now = unix_now();
+        let listed = self.projects.iter().enumerate().flat_map(|(pi, p)| {
+            p.environments.iter().enumerate().map(move |(ei, e)| {
+                let visible = pi == self.active_project && ei == p.active_env;
+                let unused = e.remote.is_none()
+                    && !e.making
+                    && cleanup::candidate(self.seen(p, e, visible, cx), days, now);
+                (e.path.clone(), unused)
+            })
+        });
+        unused_everywhere(listed.collect())
+    }
+
     /// Takes these sessions (environment, id) off their lists, closing their
     /// tabs, and deletes their files. Returns how many went.
     pub(super) fn remove_sessions_at(
@@ -382,6 +466,7 @@ impl Shell {
         cleanup::choice()
             .days()
             .is_some_and(|days| self.old_envs(days, cx).iter().any(|o| o.path == path))
+            && self.cleanup.freeing.as_deref() != Some(path)
     }
 
     /// What git and GitHub found removable: suggests the setting when it is
@@ -438,6 +523,17 @@ fn why_note(removed: &[Removed]) -> String {
     }
 }
 
+/// The folders that are unused wherever they are listed. A folder can be an
+/// environment of one project and the main checkout of another.
+fn unused_everywhere(listed: Vec<(PathBuf, bool)>) -> Vec<PathBuf> {
+    let (unused, used): (Vec<_>, Vec<_>) = listed.into_iter().partition(|(_, unused)| *unused);
+    let mut paths: Vec<PathBuf> = unused.into_iter().map(|(path, _)| path).collect();
+    paths.retain(|path| !used.iter().any(|(u, _)| u == path));
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 /// What happened to the branches of `removed` environments, `deleted` of
 /// them deleted.
 fn branches_note(removed: usize, deleted: usize) -> String {
@@ -453,8 +549,7 @@ fn branches_note(removed: usize, deleted: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Removed, branches_note, why_note};
-    use crate::cleanup::Goes;
+    use super::*;
 
     #[test]
     fn the_notice_does_not_name_a_pull_request_nobody_opened() {
@@ -480,6 +575,18 @@ mod tests {
             "Their work is in a finished pull request or in another branch. \
              2 branches are deleted."
         );
+    }
+
+    #[test]
+    fn a_folder_in_use_in_one_project_is_not_unused_in_another() {
+        let listed = vec![
+            (PathBuf::from("/p/a"), true),
+            (PathBuf::from("/p/b"), true),
+            (PathBuf::from("/p/b"), false),
+            (PathBuf::from("/p/c"), false),
+            (PathBuf::from("/p/a"), true),
+        ];
+        assert_eq!(unused_everywhere(listed), [PathBuf::from("/p/a")]);
     }
 
     #[test]
