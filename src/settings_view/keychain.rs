@@ -2,15 +2,19 @@
 //! cloud environments, the devices that can open them, and the way in for a
 //! device that cannot yet. A value is typed or replaced here, never shown.
 
+mod projects;
+
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    AnyElement, AppContext as _, ClipboardItem, ClipboardKind, Context, Entity, EventEmitter,
-    FocusHandle, Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
-    Point, Render, Role, ScrollHandle, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Task, Window, div, px,
+    AnyElement, AppContext as _, Bounds, ClipboardItem, ClipboardKind, Context, Entity,
+    EventEmitter, FocusHandle, Focusable as _, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Point, Render, Role, ScrollHandle, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, div, px,
 };
 
 use super::{group, row, row_frame, titled};
@@ -24,8 +28,11 @@ use crate::keychain_store::{Environment, Handle, KeychainStore};
 use crate::secret::Secret;
 use crate::t;
 use crate::theme;
+use crate::ui::motion::{self, FoldAt};
 use crate::ui::{self, ButtonKind, Type, Typography as _};
 use crate::usage_view::short_date;
+
+pub use projects::KeyProject;
 
 /// A search field shows from this many secrets on.
 const SEARCH_FROM: usize = 10;
@@ -36,6 +43,10 @@ const QUIET: Duration = Duration::from_millis(400);
 const ASK_AGAIN: Duration = Duration::from_secs(5);
 /// A line cut at about this many characters has a tooltip with all of it.
 const LONG: usize = 56;
+/// Between the groups of the first page.
+const GAP: f32 = 24.;
+/// Between the parts of the form.
+const FORM_GAP: f32 = 16.;
 
 pub enum KeychainEvent {
     SignIn,
@@ -44,8 +55,10 @@ pub enum KeychainEvent {
     /// A project's saved secret is in the keychain now.
     Moved {
         project: PathBuf,
-        id: String,
+        saved: Saved,
     },
+    /// This project's agents may not use the keychain any more.
+    Stop(PathBuf),
 }
 
 /// The project secret a form was opened for.
@@ -63,9 +76,30 @@ struct Form {
     computers: bool,
     every: bool,
     labels: Vec<String>,
+    /// The person chose where it works, so a known key does not.
+    placed: bool,
     /// What a known key filled in, so another one may replace it.
     filled: Option<&'static Known>,
     from: Option<From>,
+}
+
+impl Form {
+    /// Only a cloud environment is held to the hosts and has the variable.
+    fn in_cloud(&self) -> bool {
+        self.every || !self.labels.is_empty()
+    }
+
+    /// The variable and the hosts to save. Without a cloud environment they
+    /// are out of sight: they are kept for when one is on again, but one that
+    /// cannot be saved must not stop the save.
+    fn held(&self, variable: String, hosts: &str) -> (String, Vec<String>) {
+        let hosts = core::hosts_typed(hosts);
+        if self.in_cloud() {
+            return (variable, hosts);
+        }
+        let (variable, hosts) = core::suggested(&variable, &hosts);
+        (variable.unwrap_or_default(), hosts)
+    }
 }
 
 enum Mode {
@@ -131,6 +165,12 @@ pub struct KeychainPage {
     hosts: Entity<TextInput>,
     variable: Entity<TextInput>,
     code: Entity<TextInput>,
+    projects: projects::Projects,
+    folds: RefCell<motion::Folds>,
+    /// Where the hosts and the variable were drawn last.
+    cloud_at: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// They unfold now, and the scroll goes along.
+    following: Cell<bool>,
     /// Reads it again while the page shows.
     poll: Option<Task<()>>,
     _subs: Vec<Subscription>,
@@ -195,11 +235,15 @@ impl KeychainPage {
     ) -> Self {
         crate::subnav::forget("keychain");
         let search = cx.new(|cx| TextInput::new(t!("keychain-search"), cx));
-        let name = cx.new(|cx| TextInput::new(t!("keychain-name-example"), cx));
-        let value = cx.new(|cx| TextInput::new(t!("keychain-value-placeholder"), cx).secret());
+        let name = cx.new(|cx| TextInput::new(t!("keychain-name-example"), cx).tab_stop());
+        let value = cx.new(|cx| {
+            TextInput::new(t!("keychain-value-placeholder"), cx)
+                .secret()
+                .tab_stop()
+        });
         // l10n: examples of a host and a variable, the same in every language.
-        let hosts = cx.new(|cx| TextInput::new("api.stripe.com", cx).mono());
-        let variable = cx.new(|cx| TextInput::new("STRIPE_API_KEY", cx).mono());
+        let hosts = cx.new(|cx| TextInput::new("api.stripe.com", cx).mono().tab_stop());
+        let variable = cx.new(|cx| TextInput::new("STRIPE_API_KEY", cx).mono().tab_stop());
         let code = cx.new(|cx| TextInput::new(t!("keychain-code-placeholder"), cx).mono());
         let mut subs = vec![
             cx.observe(&store, |this, _, cx| this.follow(cx)),
@@ -220,7 +264,7 @@ impl KeychainPage {
                 cx.subscribe_in(field, window, |this, field, ev, window, cx| match ev {
                     InputEvent::Submit => this.save(cx),
                     InputEvent::Cancel => this.back(cx),
-                    InputEvent::Complete => this.next_field(field, window, cx),
+                    InputEvent::Complete => window.focus_next(cx),
                     InputEvent::Changed => {
                         if field == &this.value {
                             this.fill_known(cx);
@@ -247,6 +291,10 @@ impl KeychainPage {
             hosts,
             variable,
             code,
+            projects: projects::Projects::default(),
+            folds: RefCell::default(),
+            cloud_at: Rc::default(),
+            following: Cell::new(false),
             poll: None,
             _subs: subs,
         }
@@ -264,6 +312,7 @@ impl KeychainPage {
         }
         if !shown {
             self.poll = None;
+            self.projects.forget_said();
             return;
         }
         self.since = Instant::now();
@@ -321,6 +370,8 @@ impl KeychainPage {
         });
         self.mode = mode;
         self.note = None;
+        self.projects.forget_said();
+        self.following.set(false);
         // What was focused went with the page before.
         self.refocus = true;
         cx.notify();
@@ -349,17 +400,6 @@ impl KeychainPage {
         cx.notify();
     }
 
-    fn next_field(
-        &mut self,
-        from: &Entity<TextInput>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let all = [&self.name, &self.value, &self.hosts, &self.variable];
-        let at = all.iter().position(|f| *f == from).unwrap_or(0);
-        window.focus(&all[(at + 1) % all.len()].focus_handle(cx), cx);
-    }
-
     /// Runs `act`, then `done` with what it gave. A failure shows as a note.
     fn call<T: Send + 'static>(
         &mut self,
@@ -372,6 +412,7 @@ impl KeychainPage {
         }
         self.busy = true;
         self.note = None;
+        self.projects.forget_said();
         let run = self.store.update(cx, |s, cx| s.run(act, cx));
         cx.spawn(async move |this, cx| {
             let got = run.await;
@@ -451,6 +492,7 @@ impl KeychainPage {
                     computers: e.computers,
                     every,
                     labels,
+                    placed: true,
                     filled: None,
                     from,
                 }
@@ -461,8 +503,9 @@ impl KeychainPage {
                     id: core::new_id(),
                     was: None,
                     computers: true,
-                    every: true,
+                    every: false,
                     labels: Vec::new(),
+                    placed: false,
                     filled: None,
                     from,
                 }
@@ -480,9 +523,22 @@ impl KeychainPage {
         }
     }
 
+    /// [`Self::open_move`] from another section, whose scroll is not this
+    /// page's to come back to.
+    pub fn move_here(
+        &mut self,
+        project: PathBuf,
+        saved: Saved,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_move(project, saved, window, cx);
+        self.left_at = Point::default();
+    }
+
     /// Opens the form with a project's saved secret in it. It leaves the
     /// project once it is saved here.
-    pub fn move_here(
+    fn open_move(
         &mut self,
         project: PathBuf,
         saved: Saved,
@@ -492,8 +548,6 @@ impl KeychainPage {
         let (name, variable) = (saved.name.clone(), saved.env.clone().unwrap_or_default());
         let read = saved.clone();
         self.open_form(None, Some(From { project, saved }), window, cx);
-        // It came from another section's scroll.
-        self.left_at = Point::default();
         let Mode::Form(form) = &self.mode else {
             return;
         };
@@ -522,8 +576,9 @@ impl KeychainPage {
         .detach();
     }
 
-    /// Fills in the rest for a key that is known by how it starts. What the
-    /// person typed stays.
+    /// Fills in the rest for a key that is known by how it starts, and lets
+    /// every cloud environment have a new one. What the person typed or
+    /// chose stays.
     fn fill_known(&mut self, cx: &mut Context<Self>) {
         if let Some(known) = core::known(self.value.read(cx).text()) {
             self.fill_from(known, cx);
@@ -538,6 +593,11 @@ impl KeychainPage {
             return;
         }
         let before = form.filled.replace(known);
+        let opens = !form.placed && !form.in_cloud();
+        if opens {
+            form.every = true;
+            self.unfold();
+        }
         let parts = |k: &Known| [k.name.to_string(), k.hosts.join(", "), k.variable.into()];
         let (new, old) = (parts(known), before.map(parts));
         for (i, field) in [&self.name, &self.hosts, &self.variable]
@@ -558,11 +618,12 @@ impl KeychainPage {
         };
         let text = |f: &Entity<TextInput>| f.read(cx).text().to_string();
         let value = Secret::new(text(&self.value));
+        let (variable, hosts) = form.held(text(&self.variable), &text(&self.hosts));
         Some(Draft {
             id: form.id.clone(),
             name: text(&self.name),
-            variable: text(&self.variable),
-            hosts: core::hosts_typed(self.hosts.read(cx).text()),
+            variable,
+            hosts,
             // Empty keeps the value it has.
             value: (!value.is_empty() || form.was.is_none()).then_some(value),
             cloud: if form.every {
@@ -604,7 +665,7 @@ impl KeychainPage {
                 if let Some(from) = from {
                     cx.emit(KeychainEvent::Moved {
                         project: from.project,
-                        id: from.saved.id,
+                        saved: from.saved,
                     });
                 }
                 this.clear_value(cx);
@@ -924,6 +985,7 @@ impl KeychainPage {
             parts.push(titled(&t!("keychain-asking"), rows.collect()));
         }
         parts.push(self.render_secrets(open, cx));
+        parts.extend(self.render_projects(open, cx));
         parts.push(self.render_devices(open, cx));
         let made = open.contents.code_made;
         parts.push(titled(
@@ -966,7 +1028,7 @@ impl KeychainPage {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(24.))
+            .gap(ui::sp(GAP))
             .children(parts)
             .into_any_element()
     }
@@ -1082,8 +1144,7 @@ impl KeychainPage {
         let plan = core::plan_sign_in(self.value.read(cx).text());
         let typed = |f: &Entity<TextInput>| !f.read(cx).text().trim().is_empty();
         let ready = typed(&self.name)
-            && typed(&self.hosts)
-            && typed(&self.variable)
+            && (!form.in_cloud() || typed(&self.hosts) && typed(&self.variable))
             && (form.was.is_some() || typed(&self.value))
             && !plan;
         let title = match (&form.was, &form.from) {
@@ -1105,17 +1166,7 @@ impl KeychainPage {
                 &self.value,
                 (!plan).then_some(value_hint),
             ))
-            .children(plan.then(|| note(&(Refused::PlanSignIn.to_string().into(), true))))
-            .child(labelled(
-                t!("keychain-hosts"),
-                &self.hosts,
-                Some(t!("keychain-hosts-hint")),
-            ))
-            .child(labelled(
-                t!("keychain-variable-label"),
-                &self.variable,
-                Some(t!("keychain-variable-hint")),
-            ));
+            .children(plan.then(|| note(&(Refused::PlanSignIn.to_string().into(), true))));
 
         let mut places = vec![
             self.switch(
@@ -1129,16 +1180,21 @@ impl KeychainPage {
             self.switch(
                 "keychain-every".into(),
                 t!("keychain-place-every"),
-                t!("keychain-place-every-hint"),
+                if form.every {
+                    t!("keychain-place-every-hint")
+                } else {
+                    t!("keychain-place-every-needs")
+                },
                 form.every,
                 cx,
                 |form| form.every = !form.every,
             ),
         ];
-        if !form.every {
-            for e in self.store.read(cx).environments().to_vec() {
+        let each = (self.store.read(cx).environments().to_vec().into_iter())
+            .enumerate()
+            .map(|(i, e)| {
                 let label = e.label.clone();
-                places.push(self.switch(
+                let row = self.switch(
                     format!("keychain-place-{}", e.label).into(),
                     e.name.clone(),
                     t!("keychain-place-cloud"),
@@ -1151,9 +1207,25 @@ impl KeychainPage {
                             form.labels.push(label.clone());
                         }
                     },
-                ));
-            }
-        }
+                );
+                div()
+                    .when(i > 0, |d| {
+                        d.border_t_1().border_color(theme::border_subtle())
+                    })
+                    .child(row)
+                    .into_any_element()
+            })
+            .collect::<Vec<_>>();
+        let (each_at, cloud_at) = {
+            let mut folds = self.folds.borrow_mut();
+            (
+                folds.track("each-environment", !form.every && !each.is_empty()),
+                folds.track("cloud-fields", form.in_cloud()),
+            )
+        };
+        // One row of the card, so its lines go with them.
+        places.extend(each_at.rows(0., vec![div().children(each).into_any_element()]));
+        self.follow_fold(&cloud_at);
 
         let save = self.button(
             "keychain-save",
@@ -1197,15 +1269,68 @@ impl KeychainPage {
         div()
             .flex()
             .flex_col()
-            .gap(ui::sp(16.))
+            .gap(ui::sp(FORM_GAP))
             .child(div().ty(Type::Heading).child(title))
             .children((form.was.is_none() && form.from.is_none()).then(|| self.presets(cx)))
             .child(fields)
             .child(titled(&t!("keychain-places"), places))
-            .child(paragraph(t!("keychain-few-permissions")))
+            .children(cloud_at.rows(FORM_GAP, vec![self.cloud_fields()]))
             .children(self.note.as_ref().map(note))
             .child(buttons(actions))
             .into_any_element()
+    }
+
+    /// What only a cloud environment needs to know.
+    fn cloud_fields(&self) -> AnyElement {
+        let at = self.cloud_at.clone();
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(12.))
+            .child(labelled(
+                t!("keychain-hosts"),
+                &self.hosts,
+                Some(t!("keychain-hosts-hint")),
+            ))
+            .child(labelled(
+                t!("keychain-variable-label"),
+                &self.variable,
+                Some(t!("keychain-variable-hint")),
+            ))
+            .child(paragraph(t!("keychain-few-permissions")))
+            .child(
+                gpui::canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .into_any_element()
+    }
+
+    /// The hosts and the variable are about to unfold.
+    fn unfold(&self) {
+        self.cloud_at.set(None);
+        self.following.set(true);
+    }
+
+    /// Scrolls down as the fields unfold, as far as they are open.
+    fn follow_fold(&self, at: &FoldAt) {
+        if !self.following.get() {
+            return;
+        }
+        let Some(fields) = self.cloud_at.get() else {
+            return;
+        };
+        let end = fields.top() + fields.size.height * at.t + ui::sp(FORM_GAP);
+        let below = end - self.scroll.bounds().bottom();
+        if below > px(0.) {
+            let mut offset = self.scroll.offset();
+            offset.y -= below;
+            self.scroll.set_offset(offset);
+        }
+        if at.t >= 1. {
+            self.following.set(false);
+        }
     }
 
     /// The agents' own keys, which fill in all but the value.
@@ -1244,14 +1369,33 @@ impl KeychainPage {
         flip: impl Fn(&mut Form) + 'static,
     ) -> AnyElement {
         super::toggle_row(id, title, hint, on)
+            .map(ui::focusable)
             // action: none, it acts inside the keychain page.
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Mode::Form(form) = &mut this.mode
-                    && !this.busy
-                {
-                    flip(form);
-                    this.edited(cx);
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let Mode::Form(form) = &mut this.mode else {
+                    return;
+                };
+                if this.busy {
+                    return;
                 }
+                let was = form.in_cloud();
+                flip(form);
+                form.placed = true;
+                match (was, form.in_cloud()) {
+                    (false, true) => this.unfold(),
+                    (true, false) => {
+                        this.following.set(false);
+                        // A field that folds away cannot hear Escape.
+                        let typing = [&this.hosts, &this.variable]
+                            .iter()
+                            .any(|f| f.focus_handle(cx).is_focused(window));
+                        if typing {
+                            window.focus(&this.focus, cx);
+                        }
+                    }
+                    _ => {}
+                }
+                this.edited(cx);
             }))
             .into_any_element()
     }
@@ -1649,7 +1793,14 @@ impl Render for KeychainPage {
                     this.escape(cx);
                 }
             }))
-            .child(self.render_mode(cx));
+            .child(self.render_mode(cx))
+            .child(self.projects.announcer());
+        self.folds.borrow_mut().drawn(window);
+        self.projects.drawn(window);
+        if self.following.get() {
+            // The first draw says where the fields are, the next one scrolls.
+            window.request_animation_frame();
+        }
         crate::subnav::page(
             body,
             "keychain",
@@ -1700,6 +1851,36 @@ mod tests {
         assert_eq!(says(some(&[]), true), "your computers only");
         assert_eq!(says(some(&[]), false), "nowhere");
         assert_eq!(says(Cloud::Every, false), "every cloud environment");
+    }
+
+    #[test]
+    fn hosts_and_a_variable_are_held_to_the_rules_only_for_a_cloud_environment() {
+        let mut form = Form {
+            id: "a".into(),
+            was: None,
+            computers: true,
+            every: false,
+            labels: Vec::new(),
+            placed: false,
+            filled: None,
+            from: None,
+        };
+        let typed = |form: &Form| form.held("not one".into(), "api.x.ai localhost");
+        assert!(!form.in_cloud());
+        assert_eq!(typed(&form), (String::new(), vec!["api.x.ai".into()]));
+        let good = form.held("STRIPE_API_KEY".into(), "api.stripe.com");
+        assert_eq!(
+            good,
+            ("STRIPE_API_KEY".into(), vec!["api.stripe.com".into()])
+        );
+
+        form.labels.push("lumen".into());
+        assert!(form.in_cloud());
+        assert_eq!(typed(&form).0, "not one");
+        assert_eq!(typed(&form).1, ["api.x.ai", "localhost"]);
+        form.labels.clear();
+        form.every = true;
+        assert!(form.in_cloud());
     }
 
     #[test]
