@@ -352,6 +352,32 @@ arakun server service install   # keep it running; see Keep it running
   a reply in Linear continues the session. Once a session is done, the server watches
   its pull request with `gh` and tells the issue when its required checks fail or a
   reviewer asks for changes, as the app does.
+- **Automations.** A server runs the automations you put on it, with no app connected:
+  choose it under **Runs on** in the editor of the app's Automations tab, or use
+  `arakun automation add --on <server>`. The project needs a folder on that server.
+  Schedules, moments, **Run now** and what happens on a pull request or a branch start
+  one, and its steps are agents, commands and notices. A server can't watch CI, merge a
+  pull request or see the sessions of your computer: an automation with one of those
+  stays on your computer, and the editor says why. Schedules follow the server's clock
+  and time zone. What waits for GitHub is asked about every two minutes and needs `gh`
+  signed in on the server; with `ARAKUN_GITHUB=readonly` or `off` nothing is asked and
+  the app says so. A command runs in the project's folder with the `ARAKUN_*` variables
+  of its event; its exit code decides the step, and what it prints is not kept. A new
+  environment is made under `~/arakun-workspaces/` without the project's setup script.
+  The server keeps the environments of an automation's last five runs, and removes an
+  older one only when nothing in it would be lost. Notices go to the connected app and
+  to paired phones; with no app connected the last 20 wait for it. `automations.json`
+  and `automation-runs.json` in the server's folder hold the automations and how their
+  runs went.
+  - **In the app** they are under their project, with the server's name. While the server
+    can't be reached they stay there greyed, as they were last, and can't be changed.
+    **Try again** connects at once. A server from before this version says that it needs
+    an update.
+  - **Moving one** to another computer saves it there before it goes from the first. Its
+    history stays behind.
+  - **Removing the server from the app** does not stop its automations: remove those, or
+    turn them off, first.
+  - **A cloud environment** runs none while it sleeps, and a schedule does not wake it.
 - **A turn that is running when the server stops** is cut off. Its session is still
   there after a restart, and the next message picks it up. Follow-ups that were
   waiting behind that turn run first, then the new message.
