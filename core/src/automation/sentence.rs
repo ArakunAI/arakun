@@ -3039,7 +3039,7 @@ mod tests {
             ),
             (
                 "when main gets new commits, run npm test",
-                "When main moves",
+                "When main gets new commits",
             ),
         ] {
             assert_eq!(read(text).title, title);

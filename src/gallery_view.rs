@@ -310,7 +310,8 @@ impl Render for GalleryView {
         );
         let tones = row()
             .items_start()
-            .children(Tone::ALL.map(|t| swatch(t.name(), "ui::Tone", t.color())));
+            .children(Tone::ALL.map(|t| swatch(t.name(), "ui::Tone", t.color())))
+            .child(swatch("violet", "theme::violet()", theme::violet().into()));
         let category = row()
             .gap(crate::ui::sp(6.))
             .children(theme::CATEGORY.map(|c| {

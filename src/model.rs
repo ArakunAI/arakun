@@ -55,6 +55,8 @@ pub enum TabKind {
     Phone,
     /// The machines running `arakun server` and their sessions (`servers_view`).
     Servers,
+    /// Every automation and its runs (`automations_tab`).
+    Automations,
     /// The CoderSpace tasks assigned to the signed-in person.
     #[cfg(feature = "coderlabs")]
     Tasks,

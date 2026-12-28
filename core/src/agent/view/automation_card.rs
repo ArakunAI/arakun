@@ -86,7 +86,7 @@ impl ThreadView {
             .enumerate()
             .map(|(i, (word, icon, text))| {
                 let text = Self::reveal_handle(cx).text(div().id(("automation-line", i)), &text);
-                kit::rule_lines(word, icon, text)
+                (word, icon, text)
             });
         let facts = ask.facts().into_iter().map(|(label, value)| {
             div()
@@ -136,7 +136,7 @@ impl ThreadView {
                     .ty(Type::Heading)
                     .child(SharedString::from(ask.automation.name.clone())),
             )
-            .child(kit::rule_well().mt(px(0.)).children(steps))
+            .child(kit::rule_box(steps))
             .child(
                 div()
                     .flex()

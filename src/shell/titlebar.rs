@@ -889,6 +889,9 @@ impl Shell {
             TabKind::Servers => icon("computer", 14.)
                 .text_color(theme::content())
                 .into_any_element(),
+            TabKind::Automations => icon("flash", 14.)
+                .text_color(theme::content())
+                .into_any_element(),
             TabKind::Teams => icon("ungroup-items", 14.)
                 .text_color(theme::content())
                 .into_any_element(),

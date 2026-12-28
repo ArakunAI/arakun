@@ -116,6 +116,18 @@ Most shortcuts run an action of the window; [actions.md](actions.md) lists every
 | `E` | On a pilot card: Other answer… |
 | `Y` | On a pilot card: mark it dealt with |
 
+**In the Automations tab**
+
+| Keys | What they do |
+| -- | -- |
+| `Down` / `Up` | Next / previous automation |
+| `Enter` | Show the automation |
+| `N` | New automation |
+| `E` | Edit it |
+| `Space` | Turn it on or off |
+| `R` | Run it now |
+| `Ctrl+Enter` | Save, in the editor |
+
 <!-- shortcuts: end -->
 
 More about some of them:

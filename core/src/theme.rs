@@ -1129,6 +1129,8 @@ const SUCCESS_LIGHT: u32 = 0x1a7f37;
 const ERROR_LIGHT: u32 = 0xcf222e;
 const ATTENTION_LIGHT: u32 = 0x9a6700;
 const LINK_LIGHT: u32 = 0x3b5fc0;
+/// Violet dark enough to read as small text on the light grounds.
+const VIOLET_LIGHT: u32 = 0x7c47ec;
 
 fn by_mode(dark: u32, light: u32) -> Rgba {
     rgb(if is_light() { light } else { dark })
@@ -1145,6 +1147,11 @@ pub fn attention() -> Rgba {
 }
 pub fn link() -> Rgba {
     by_mode(LINK, LINK_LIGHT)
+}
+/// What is merged, and the words WHEN, DO and THEN of an automation. As a
+/// project's logo or in a chart the hue stays `CATEGORY`'s in both modes.
+pub fn violet() -> Rgba {
+    by_mode(CATEGORY[3], VIOLET_LIGHT)
 }
 
 /// A run that passed. GitHub's green, or the colorblind diff palette's blue
@@ -1494,6 +1501,24 @@ mod tests {
                 let on = |alpha: f32| contrast(over(text.opacity(alpha), back), back);
                 assert!(on(r.text_subtle) >= 4.5, "{g:?} subtle at {lift}");
                 assert!(on(r.text_faint) >= MIN_FAINT, "{g:?} faint at {lift}");
+            }
+        }
+    }
+
+    /// The words WHEN, DO and THEN: on a sheet, and in the wells of the
+    /// palette (`rule_well`) and of an automation (`rule_box`).
+    #[test]
+    fn violet_reads_as_small_text_in_both_modes() {
+        const RULE_WELL: f32 = 0.045;
+        let (violet, lit) = (rgb(CATEGORY[3]), rgb(VIOLET_LIGHT));
+        for p in Palette::built_in() {
+            for l in [RULE_WELL, BASE_L + SUNK_LIFT, BASE_L + RAISED_LIFT] {
+                let back = tinted(p.hue, p.tint, p.readable_bg(), l);
+                assert!(contrast(violet, back) >= 4.5, "{} dark {l}", p.name);
+            }
+            for l in [RULE_WELL, BASE_L - LIGHT_SUNK_DROP, BASE_L] {
+                let back = light_tinted(p.hue, p.tint, l);
+                assert!(contrast(lit, back) >= 4.5, "{} light {l}", p.name);
             }
         }
     }

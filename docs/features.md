@@ -1729,17 +1729,25 @@ Arakun starts, any draft that has not changed for 90 days goes.
   connector Claude Code has for the service, or else opens the Marketplace on a plugin
   or MCP server for it with its install form, or else asks the agent to request the key
   through a private card. The card never asks for a key itself.
-- **Automations.** Shell commands or agent prompts of a project, by hand or on a
-  schedule, and what a sentence in the palette sets up: a reminder, steps on a schedule
-  ("every weekday at 9, review yesterday's commits"), or steps that wait for a pull
-  request, CI or a session. Each run is recorded with how it ended and a
-  command's exit code. A run that fails shows a notice with the step it stopped at. At
-  most 3 agents of automations work at once; more runs wait in line. An automation that
-  an event started 6 times in an hour turns itself off, and one whose environment is
-  gone fails instead of running in the main checkout. `arakun automation` works with them
-  from a terminal ([Automations](cli.md#automations)). An agent can use it too: to add,
-  change or remove one it asks you first, with a card in its session that shows every
-  step in full.
+- **Automations.** What Arakun does for you by itself. Each has a trigger: by hand, a
+  schedule, or something that happens (a pull request is opened or merged, its checks
+  pass or fail, CI fails or new commits come on a branch, a session finishes). And it
+  has steps, done in order: an agent prompt, a command in a terminal, a notice, or the
+  merge of a pull request. The **Automations** tab lists them by project, with a filter
+  for the ones that are on or failed. Beside the list are the picked one's steps, where
+  it runs, when it runs next and its **History**: how each run ended, what started it,
+  how long it took and the session or terminal it opened. **New automation** starts from
+  a sentence ("every weekday at 9, review yesterday's commits"), one of eight templates
+  or an empty editor; the same sentence in the palette makes one too. **Run now** on one
+  that waits for any pull request asks which, and on one that merges it asks before it
+  does. **Stop** ends a run with its agent or command. A run that fails shows a notice
+  with the step it stopped at. At most 3 agents of automations work at once and more
+  runs wait in line; the tab's ⋯ menu sets that from 1 to 20. An automation that an
+  event started 6 times in an hour turns itself off, and one whose environment is gone
+  fails instead of running in the main checkout. Its keys are in
+  [Shortcuts](shortcuts.md). `arakun automation` works with them from a terminal
+  ([Automations](cli.md#automations)). An agent can use it too: to add, change or remove
+  one it asks you first, with a card in its session that shows every step in full.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:

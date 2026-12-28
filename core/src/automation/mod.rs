@@ -213,20 +213,27 @@ impl Invalid {
     }
 }
 
+impl Trigger {
+    /// What is wrong with a schedule that has no next time.
+    pub fn never_starts(&self) -> Option<Invalid> {
+        match self {
+            Self::Schedule(Schedule::Days { days, .. }) if days.is_empty() => Some(Invalid::NoDays),
+            Self::Schedule(Schedule::Minutes { count }) if *count < LEAST_MINUTES => {
+                Some(Invalid::TooOften)
+            }
+            _ => None,
+        }
+    }
+}
+
 impl Automation {
     /// Whether it can be saved and run, or the first thing in the way.
     pub fn validate(&self) -> Result<(), Invalid> {
         if self.name.trim().is_empty() {
             return Err(Invalid::NoName);
         }
-        match self.trigger {
-            Trigger::Schedule(Schedule::Days { days, .. }) if days.is_empty() => {
-                return Err(Invalid::NoDays);
-            }
-            Trigger::Schedule(Schedule::Minutes { count }) if count < LEAST_MINUTES => {
-                return Err(Invalid::TooOften);
-            }
-            _ => {}
+        if let Some(why) = self.trigger.never_starts() {
+            return Err(why);
         }
         if !self.trigger.repeats().contains(&self.repeat) {
             return Err(Invalid::Repeat(self.repeat));

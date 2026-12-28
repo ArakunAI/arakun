@@ -2309,74 +2309,6 @@ impl Shell {
                         })),
                 );
             }
-            MenuTarget::Automations => {
-                if self.has_projects() {
-                    let now = model::unix_now();
-                    let rows = self.automation_rows(&self.project().path);
-                    let count = rows.len();
-                    for (i, row) in rows.into_iter().enumerate() {
-                        let a = &row.entry.automation;
-                        let when = super::automations::when_line(&row.entry, now);
-                        let runs_agent = a
-                            .steps
-                            .iter()
-                            .any(|s| matches!(s, crate::automation::Step::Agent { .. }));
-                        // By hand there is no pull request to merge: it opens.
-                        let merges = a
-                            .steps
-                            .iter()
-                            .any(|s| matches!(s, crate::automation::Step::Merge { .. }));
-                        let id = a.id;
-                        panel = panel.child(
-                            ui::menu_item(
-                                SharedString::from(format!("cm-auto-{i}")),
-                                if runs_agent { "play" } else { "flash" },
-                                format!("{}  ·  {when}", a.name),
-                                false,
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    this.menu = None;
-                                    if merges {
-                                        this.open_automation(id, window, cx);
-                                    } else {
-                                        this.run_automation(id, window, cx);
-                                    }
-                                },
-                            )),
-                        );
-                    }
-                    if count > 0 {
-                        panel = panel.child(div().my(px(4.)).h(px(1.)).bg(theme::border_subtle()));
-                    }
-                    panel = panel
-                        .child(
-                            ui::menu_item(
-                                "cm-auto-new",
-                                "add01",
-                                t!("menu-automation-new"),
-                                false,
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                |this, _, window, cx| this.open_automations(true, window, cx),
-                            )),
-                        )
-                        .child(
-                            ui::menu_item(
-                                "cm-auto-manage",
-                                "clock01",
-                                t!("menu-automation-manage"),
-                                false,
-                                true,
-                            )
-                            .on_click(cx.listener(
-                                |this, _, window, cx| this.open_automations(false, window, cx),
-                            )),
-                        );
-                }
-            }
             MenuTarget::Setup => return self.render_setup_menu(window, cx).into_any_element(),
             MenuTarget::Session(i) => return self.render_session_menu(i, cx),
             MenuTarget::Tab(i) => return self.render_tab_menu(i, cx),
@@ -2715,7 +2647,7 @@ fn levels_layout(names: &[String], picked: Option<usize>) -> Levels {
 
 /// Whether `agent` never asks at level `id` of `s`: the level shows in the
 /// warning color, as the chip does.
-fn level_never_asks(agent: AgentKind, s: crate::agent::Setting, id: &str) -> bool {
+pub(super) fn level_never_asks(agent: AgentKind, s: crate::agent::Setting, id: &str) -> bool {
     use crate::agent::Setting;
     match (agent, s) {
         (AgentKind::Claude, Setting::Mode) => id == "bypassPermissions",

@@ -115,7 +115,7 @@ agent asks for. `arakun quit` and `arakun restart` are not actions and still wor
 | `open-github` | Opens the GitHub tab | — | plain | — |
 | `open-memory` | Opens the Memory tab | — | plain | — |
 | `toggle-todo` | Ticks a to-do off, or opens it again | `--todo` | plain | — |
-| `open-automation` | Opens the Automations of the project an automation is in | `--automation` | plain | — |
+| `open-automation` | Opens an automation and its runs in the Automations tab | `--automation` | plain | — |
 | `run-automation` | Runs an automation now, also when it is off | `--automation` | plain | — |
 | `toggle-automation` | Turns an automation on or off | `--automation` | guarded | — |
 | `remove-automation` | Deletes an automation and its history | `--automation` | guarded | — |

@@ -2,22 +2,23 @@
 //! (`crate::automation::Engine`), with the window as its host. What starts a
 //! step is here: a session, a terminal, a notice, a merge.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, SharedString, Window};
 
+use super::Shell;
 use super::island::Open;
 use super::linear_events::{Event as TurnEvent, Now as TurnNow, Step as TurnStep, step};
-use super::{Modal, Shell};
+use crate::agent::swarm::StoppedBy;
 use crate::agent::{AgentKind, Setting, Thread, ThreadEvent, ThreadStatus, plan};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
     Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host,
     IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
-    Started, Step, StepEnd, StepState, TellMe, Trigger, limits,
+    Started, Step, StepEnd, StepRun, StepState, TellMe, Trigger, limits,
 };
-use crate::automations_view::{AutomationsDialog, AutomationsEvent, Row};
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
 use crate::model::{self, Status, unix_now};
@@ -43,7 +44,11 @@ pub(super) struct Automations {
     left_working: Vec<String>,
     /// Why the automations of 0.51 were not moved, until it is told.
     not_moved: Option<String>,
-    unsaved_told: bool,
+    /// Why the last save failed, until one works.
+    unsaved: Option<String>,
+    /// The terminal each run works in now: of its command, or of the setup of
+    /// its new environment.
+    pub(super) terminals: HashMap<u64, (PathBuf, gpui::EntityId)>,
     ticks: u32,
 }
 
@@ -56,7 +61,8 @@ impl Automations {
             changed: cx.new(|_| AutomationsChanged(0)),
             left_working: Vec::new(),
             not_moved,
-            unsaved_told: false,
+            unsaved: None,
+            terminals: HashMap::new(),
             ticks: 0,
         }
     }
@@ -113,6 +119,7 @@ impl Shell {
         self.engine().into_iter().flat_map(move |e| e.runs().of(id))
     }
 
+    #[allow(dead_code)] // the `arakun automation` command
     pub(super) fn automation_last_run(&self, id: u64) -> Option<&Run> {
         self.automation_history(id).next()
     }
@@ -122,7 +129,6 @@ impl Shell {
     }
 
     /// Observe it to hear when any of the above changed.
-    #[allow(dead_code)] // the Automations tab (ARAKUN-1604)
     pub(super) fn automations_changed(&self) -> &Entity<AutomationsChanged> {
         &self.automations.changed
     }
@@ -192,16 +198,40 @@ impl Shell {
     }
 
     /// Stops a run at work or in line. Its session or terminal stays open.
-    #[allow(dead_code)] // the Automations tab (ARAKUN-1604)
     pub(super) fn stop_automation_run(
         &mut self,
         run: u64,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let session = self.automation_run(run).and_then(at_work).cloned();
+        let terminal = self.automations.terminals.remove(&run);
         self.with_engine(false, window, cx, |engine, facts, desk| {
             engine.stop(run, facts, desk)
         });
+        // The engine only notes it: the agent or the command still works.
+        let environments = || self.projects.iter().flat_map(|p| &p.environments);
+        let session = session.and_then(|id| {
+            environments().find_map(|e| {
+                let s = e.sessions.iter().find(|s| *s.id == *id)?;
+                Some((e.path.clone(), s.id.clone()))
+            })
+        });
+        if let Some((env, id)) = session {
+            self.stop_session(&env, &id, StoppedBy::You, cx);
+        }
+        if let Some((env, id)) = terminal
+            && let Some(env) = self.find_env(&env)
+            && let Some(tab) = env.terminals.iter().find(|t| t.terminal.entity_id() == id)
+        {
+            tab.terminal.read(cx).kill();
+        }
+    }
+
+    /// Whether run `run` is at work, as one that was stopped is not.
+    pub(super) fn automation_goes(&self, run: u64) -> bool {
+        self.engine()
+            .is_some_and(|e| e.active().iter().any(|a| a.run().id == run))
     }
 
     /// The most agents of automations at work at once.
@@ -210,7 +240,6 @@ impl Shell {
     }
 
     /// Saves the number, from 1 to 20, and starts what waited for a place.
-    #[allow(dead_code)] // the Automations tab (ARAKUN-1604)
     pub(super) fn set_automations_at_once(
         &mut self,
         n: usize,
@@ -220,6 +249,12 @@ impl Shell {
         let n = n.clamp(1, limits::MOST_AT_ONCE) as u16;
         crate::settings::change(|s| s.general.automations_at_once = n);
         self.automations_tick(window, cx);
+    }
+
+    /// Why the automations could not be saved, until a save works. Until then
+    /// none of them runs.
+    pub(super) fn automations_unsaved(&self) -> Option<&str> {
+        self.automations.unsaved.as_deref()
     }
 
     /// Whether an automation needs the environment at `path`: one that is on
@@ -314,9 +349,14 @@ impl Shell {
             None
         };
         let changes = engine.changes();
-        let tell_unsaved = unsaved.is_some() && !self.automations.unsaved_told;
-        self.automations.unsaved_told = unsaved.is_some();
-        if tell_unsaved && let Some(why) = unsaved {
+        let was = std::mem::replace(&mut self.automations.unsaved, unsaved.clone());
+        if was.is_some() != unsaved.is_some() {
+            // The tab's line comes or goes.
+            cx.notify();
+        }
+        if was.is_none()
+            && let Some(why) = unsaved
+        {
             self.notify_from(
                 AlertKind::Failure,
                 &t!("palette-cmd-rules-not-saved"),
@@ -340,7 +380,6 @@ impl Shell {
                 seen.0 = changes;
                 cx.notify();
             });
-            self.refresh_automations(cx);
             cx.notify();
         }
     }
@@ -602,15 +641,8 @@ impl Shell {
         self.automations_tick(window, cx);
     }
 
-    // ---- the dialog ----
-
-    /// Runs it because the person pressed Run, and says so when it can't now.
-    /// A branch trigger runs on the branch's current head; for one about pull
-    /// requests, [`Shell::run_automation_on`] takes the one they picked.
-    pub(super) fn run_automation(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        self.run_automation_on(id, None, window, cx);
-    }
-
+    /// Runs it because the person asked, about `event`, and says so when it
+    /// can't now.
     pub(super) fn run_by_hand(
         &mut self,
         id: u64,
@@ -636,109 +668,6 @@ impl Shell {
         let open = Some(Open::Automation(id));
         let name = name.unwrap_or_default();
         self.notify_from(AlertKind::Info, &name, text, open, None, "arakun", cx);
-    }
-
-    /// The Automations dialog on the project of automation `id`.
-    pub(super) fn open_automation(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let project = self
-            .automation(id)
-            .and_then(|e| e.automation.project.clone());
-        if let Some(project) = project {
-            self.show_project(&project, window, cx);
-        }
-        self.open_automations(false, window, cx);
-    }
-
-    /// The Automations dialog of the active project; `create` opens the editor.
-    pub(super) fn open_automations(
-        &mut self,
-        create: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.menu = None;
-        if !self.has_projects() {
-            return;
-        }
-        let project = self.project();
-        let (name, path) = (project.name.clone(), project.path.clone());
-        let main = main_env(project);
-        let envs = project
-            .environments
-            .iter()
-            .filter(|e| Some(&e.path) != main.as_ref())
-            .map(|e| (e.path.clone(), e.name.clone()))
-            .collect();
-        let rows = self.automation_rows(&path);
-        let dialog =
-            cx.new(|cx| AutomationsDialog::new(name, path, rows, envs, create, window, cx));
-        let sub = cx.subscribe_in(
-            &dialog,
-            window,
-            |this, _, ev: &AutomationsEvent, window, cx| match ev {
-                AutomationsEvent::Save(a) => {
-                    let done = match a.id {
-                        0 => this.add_automation((**a).clone(), window, cx).map(|_| ()),
-                        _ => this
-                            .change_automation((**a).clone(), window, cx)
-                            .map(|_| ()),
-                    };
-                    if let Err(why) = done {
-                        this.notify_from(
-                            AlertKind::Failure,
-                            &a.name,
-                            &why.describe(),
-                            None,
-                            None,
-                            "arakun",
-                            cx,
-                        );
-                    }
-                }
-                AutomationsEvent::Delete(id) => {
-                    this.remove_automation(*id, window, cx);
-                }
-                AutomationsEvent::SetOn(id, on) => {
-                    this.set_automation_on(*id, *on, window, cx);
-                }
-                AutomationsEvent::Run(id) => {
-                    this.close_modal(window, cx);
-                    this.run_automation(*id, window, cx);
-                }
-                AutomationsEvent::OpenSession(id) => {
-                    this.close_modal(window, cx);
-                    this.open_from_island(Open::Session(id.clone()).key(), window, cx);
-                }
-                AutomationsEvent::Dismissed => this.close_modal(window, cx),
-            },
-        );
-        self.modal = Some((Modal::Automations(dialog), sub));
-        cx.notify();
-    }
-
-    /// The automations the dialog of `project` lists: its own, and those of no
-    /// project, such as reminders.
-    pub(super) fn automation_rows(&self, project: &Path) -> Vec<Row> {
-        self.automations()
-            .filter(|e| {
-                let of = e.automation.project.as_deref();
-                of.is_none_or(|p| p == project)
-            })
-            .map(|e| Row {
-                entry: e.clone(),
-                last: self.automation_last_run(e.automation.id).cloned(),
-            })
-            .collect()
-    }
-
-    /// Hands the open Automations dialog the current list (last runs, edits).
-    fn refresh_automations(&mut self, cx: &mut Context<Self>) {
-        let Some((Modal::Automations(dialog), _)) = &self.modal else {
-            return;
-        };
-        let dialog = dialog.clone();
-        let rows = self.automation_rows(dialog.read(cx).project_path());
-        dialog.update(cx, |d, cx| d.set_rows(rows, cx));
     }
 }
 
@@ -862,6 +791,8 @@ impl Runner for Desk<'_, '_> {
         let env = folder.to_path_buf();
         self.shell.automations.github.command_ran(by, env.clone());
         let (run, step) = (job.run.id, job.step);
+        let at = (env.clone(), terminal);
+        self.shell.automations.terminals.insert(run, at);
         self.shell.when_command_ends(
             env,
             terminal,
@@ -869,6 +800,7 @@ impl Runner for Desk<'_, '_> {
             self.window,
             self.cx,
             move |this, code, window, cx| {
+                this.automations.terminals.remove(&run);
                 this.with_engine(false, window, cx, |engine, facts, desk| match code {
                     Some(code) => engine.step_ended(run, step, StepEnd::Exited(code), facts, desk),
                     None => engine.stop(run, facts, desk),
@@ -1048,7 +980,7 @@ fn watched_pulls(engine: &Engine) -> Vec<ItemRef> {
         .collect()
 }
 
-fn pull_facts(item: &ItemRef, p: &pr::Pull, me: &str) -> PullFacts {
+pub(super) fn pull_facts(item: &ItemRef, p: &pr::Pull, me: &str) -> PullFacts {
     PullFacts {
         repo: item.repo.clone(),
         number: item.number,
@@ -1235,10 +1167,17 @@ pub(super) fn when_line(e: &Entry, now: u64) -> SharedString {
     }
 }
 
+/// The session the step of a run that goes on works in, to end it with the
+/// run. Its terminal is in [`Automations::terminals`].
+fn at_work(run: &Run) -> Option<&String> {
+    let goes = |s: &&StepRun| matches!(s.state, StepState::Running | StepState::WaitingOnYou);
+    run.steps.iter().find(goes)?.session.as_ref()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::automation::{EventKind, Runs, StepRun, Store, sentence};
+    use crate::automation::{EventKind, Runs, Store, sentence};
     use crate::schedule::Schedule;
 
     const T0: u64 = 1_800_000_000;
@@ -1260,6 +1199,22 @@ mod tests {
             })
             .collect();
         run
+    }
+
+    #[test]
+    fn stopping_a_run_ends_the_session_of_the_step_at_work() {
+        let a = Automation::default();
+        let steps = |now| vec![StepState::Done, now, StepState::NotStarted];
+        let mut run = run_with(&a, RunState::Running, steps(StepState::Running));
+        run.steps[0].session = Some("first".into());
+        assert_eq!(at_work(&run), None);
+        run.steps[1].session = Some("second".into());
+        assert_eq!(at_work(&run), Some(&"second".to_string()));
+        run.steps[1].state = StepState::WaitingOnYou;
+        assert_eq!(at_work(&run), Some(&"second".to_string()));
+        // What an earlier step did is over, so nothing of it is stopped.
+        run.steps[1].state = StepState::Done;
+        assert_eq!(at_work(&run), None);
     }
 
     #[test]

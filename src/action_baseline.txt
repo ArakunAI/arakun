@@ -23,7 +23,6 @@ src/arakun_teams/request.rs 1
 src/arakun_teams/sign_in.rs 12
 src/arakun_teams/view.rs 62
 src/artifacts_view.rs 15
-src/automations_view.rs 13
 src/branches_view.rs 11
 src/canvas_view.rs 1
 src/canvas_view/edit.rs 9
@@ -93,7 +92,7 @@ src/shell/drag.rs 2
 src/shell/git_actions.rs 19
 src/shell/home.rs 6
 src/shell/inbox.rs 4
-src/shell/menus.rs 43
+src/shell/menus.rs 40
 src/shell/new_dialog.rs 3
 src/shell/next_step.rs 1
 src/shell/notes.rs 1

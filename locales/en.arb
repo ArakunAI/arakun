@@ -6449,15 +6449,15 @@
   },
   "automations-ask-in-main": "main checkout",
   "@automations-ask-in-main": {
-    "description": "On the card that asks for an automation, after “Runs in” and the project's name: the project's main folder."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in” and the project's name: the project's main folder."
   },
   "automations-ask-in-new": "a new environment each time",
   "@automations-ask-in-new": {
-    "description": "On the card that asks for an automation, after “Runs in”: every run gets an environment of its own."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in”: every run gets an environment of its own."
   },
   "automations-ask-in-pull": "the pull request's environment",
   "@automations-ask-in-pull": {
-    "description": "On the card that asks for an automation, after “Runs in”: it runs in the environment of the pull request that started it."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in”: it runs in the environment of the pull request that started it."
   },
   "automations-ask-repeats": "Repeats",
   "@automations-ask-repeats": {
@@ -6485,23 +6485,23 @@
   },
   "automations-ask-when-checks-fail": "Checks fail on a pull request of yours",
   "@automations-ask-when-checks-fail": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-opened": "A pull request is opened",
   "@automations-ask-when-opened": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-opened-by-others": "Someone else opens a pull request",
   "@automations-ask-when-opened-by-others": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-branch": "{branch} gets new commits",
   "@automations-ask-when-branch": {
-    "description": "On the card that asks for an automation, after the word WHEN. $branch is a branch name."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN. $branch is a branch name."
   },
   "automations-ask-when-default-branch": "The default branch gets new commits",
   "@automations-ask-when-default-branch": {
-    "description": "On the card that asks for an automation, after the word WHEN: the repository's main branch, whatever its name."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN: the repository's main branch, whatever its name."
   },
   "palette-card-when": "WHEN",
   "@palette-card-when": {
@@ -8815,6 +8815,38 @@
   "@keymap-github-pilot-done": {
     "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys. A pilot card is a card in the GitHub tab with answers an agent got ready."
   },
+  "keymap-group-automations": "In the Automations tab",
+  "@keymap-group-automations": {
+    "description": "Settings › Keyboard shortcuts: a heading over a group of shortcuts."
+  },
+  "keymap-automations-next-prev": "Next / previous automation",
+  "@keymap-automations-next-prev": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-open": "Show the automation",
+  "@keymap-automations-open": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-new": "New automation",
+  "@keymap-automations-new": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-edit": "Edit it",
+  "@keymap-automations-edit": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-switch": "Turn it on or off",
+  "@keymap-automations-switch": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-run": "Run it now",
+  "@keymap-automations-run": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
+  "keymap-automations-save": "Save, in the editor",
+  "@keymap-automations-save": {
+    "description": "Settings › Keyboard shortcuts: what a shortcut does, beside its keys."
+  },
   "settings-language-title": "Language",
   "@settings-language-title": {
     "description": "Settings › General: the title of the setting that picks the interface language."
@@ -10227,7 +10259,7 @@
   "@sidebar-view-computers-blurb": {
     "description": "Settings › Tabs and the command palette: one line under the Computers tab's name."
   },
-  "sidebar-view-automations-blurb": "Scheduled agent runs",
+  "sidebar-view-automations-blurb": "Runs on a schedule or when something happens",
   "@sidebar-view-automations-blurb": {
     "description": "Settings › Tabs and the command palette: one line under the Automations tab's name."
   },
@@ -17673,14 +17705,6 @@
   "@menu-pin-unpin": {
     "description": "Title bar pin right-click menu: takes the pin off the title bar."
   },
-  "menu-automation-new": "New automation…",
-  "@menu-automation-new": {
-    "description": "Automations menu: opens the form for a new automation."
-  },
-  "menu-automation-manage": "Manage automations…",
-  "@menu-automation-manage": {
-    "description": "Automations menu: opens the list of the project's automations."
-  },
   "menu-change-open-diff": "Open diff",
   "@menu-change-open-diff": {
     "description": "Changes list › file right-click menu: opens the file's diff."
@@ -19901,11 +19925,11 @@
   "@automations-trigger-checks-fail": {
     "description": "Automations: what starts an automation. The checks are GitHub's."
   },
-  "automations-trigger-branch": "When {branch} moves",
+  "automations-trigger-branch": "When {branch} gets new commits",
   "@automations-trigger-branch": {
     "description": "Automations: what starts an automation: a git branch gets new commits on GitHub. {branch} is its name."
   },
-  "automations-trigger-default-branch": "When the default branch moves",
+  "automations-trigger-default-branch": "When the default branch gets new commits",
   "@automations-trigger-default-branch": {
     "description": "Automations: what starts an automation: the repository's default branch, often main, gets new commits on GitHub."
   },
@@ -20035,7 +20059,7 @@
   },
   "automations-no-event": "Nothing on GitHub to run it on",
   "@automations-no-event": {
-    "description": "Automations: a notice after Run now: the pull request, the branch or a failed run was not found on GitHub."
+    "description": "Automations: a notice, or a note in the tab, after Run now: the pull request, the branch or a failed run was not found on GitHub."
   },
   "automations-not-moved": "Your automations couldn't be read",
   "@automations-not-moved": {
@@ -20089,10 +20113,6 @@
   "@automations-title": {
     "description": "Automations dialog: the dialog's title over the list."
   },
-  "automations-subtitle": "{project} · run by hand or on a schedule",
-  "@automations-subtitle": {
-    "description": "Automations dialog: the line under the title over the list. {project} is the project's name."
-  },
   "automations-new-title": "New automation",
   "@automations-new-title": {
     "description": "Automations dialog: the title while making an automation."
@@ -20117,29 +20137,9 @@
   "@automations-empty-title": {
     "description": "Automations dialog › list: title of the empty state."
   },
-  "automations-empty-body": "Save a shell command or an agent prompt, run it with one click, or let Arakun run it on a schedule while it is open.",
-  "@automations-empty-body": {
-    "description": "Automations dialog › list: text of the empty state."
-  },
-  "automations-rule-then": "{first}, then {next}",
-  "@automations-rule-then": {
-    "description": "Automations dialog: joins an automation's steps in order. {first} is the steps so far, {next} the next step."
-  },
-  "automations-rule-expires": "expires {when}",
-  "@automations-rule-expires": {
-    "description": "Automations dialog: when an automation stops waiting. {when} is a time, like \"tomorrow 09:00\"."
-  },
   "automations-rule-running": "running",
   "@automations-rule-running": {
     "description": "Automations dialog: how the last run stands: its steps are running."
-  },
-  "automations-rule-done": "done",
-  "@automations-rule-done": {
-    "description": "Automations dialog: how the last run went: well."
-  },
-  "automations-rule-failed": "failed: {why}",
-  "@automations-rule-failed": {
-    "description": "Automations dialog: how the last run went: it failed. {why} is the reason."
   },
   "automations-run-queued": "waiting for its turn",
   "@automations-run-queued": {
@@ -20149,33 +20149,13 @@
   "@automations-run-waits": {
     "description": "Automations dialog: how the last run stands: its agent asks for a permission or an answer."
   },
-  "automations-run-skipped": "skipped: {why}",
-  "@automations-run-skipped": {
-    "description": "Automations dialog: how the last run went. $why is why it was skipped, a short sentence."
-  },
-  "automations-run-stopped": "stopped",
-  "@automations-run-stopped": {
-    "description": "Automations dialog: how the last run went: the person or a restart cut it short."
-  },
-  "automations-in-env": "in {env}",
-  "@automations-in-env": {
-    "description": "Automations dialog › row: the environment an automation runs in, among the facts under its name. {env} is the environment's name."
-  },
   "automations-next": "next {when}",
   "@automations-next": {
     "description": "Automations dialog › row: when the automation runs next. {when} is a time, like \"tomorrow 09:00\"."
   },
-  "automations-paused": "paused",
-  "@automations-paused": {
-    "description": "Automations dialog › row: a scheduled automation that is turned off."
-  },
   "automations-last": "last {when}",
   "@automations-last": {
     "description": "Automations dialog › row: when the automation last ran. {when} is a time."
-  },
-  "automations-last-run": "Last run",
-  "@automations-last-run": {
-    "description": "Automations dialog › row: button that opens the session of the automation's last run."
   },
   "automations-run-now": "Run now",
   "@automations-run-now": {
@@ -20189,17 +20169,9 @@
   "@automations-edit": {
     "description": "Automations dialog › row: tooltip of the pencil button."
   },
-  "automations-edit-name": "Edit {name}",
-  "@automations-edit-name": {
-    "description": "Automations dialog › row: the screen reader name of the pencil button. {name} is the automation's name."
-  },
   "automations-delete": "Delete",
   "@automations-delete": {
     "description": "Automations dialog › row: tooltip of the bin button."
-  },
-  "automations-delete-name": "Delete {name}",
-  "@automations-delete-name": {
-    "description": "Automations dialog › row: the screen reader name of the bin button. {name} is the automation's name."
   },
   "automations-scheduled-switch": "Run {name} on its schedule",
   "@automations-scheduled-switch": {
@@ -20237,41 +20209,13 @@
   "@automations-field-name": {
     "description": "Automations dialog › editor: label of the name field."
   },
-  "automations-field-runs": "Runs",
-  "@automations-field-runs": {
-    "description": "Automations dialog › editor: label over the choice between an agent prompt and a shell command (what it runs)."
-  },
-  "automations-kind-prompt": "Agent prompt",
-  "@automations-kind-prompt": {
-    "description": "Automations dialog › editor › Runs: choice that runs a prompt in an agent."
-  },
-  "automations-kind-command": "Shell command",
-  "@automations-kind-command": {
-    "description": "Automations dialog › editor › Runs: choice that runs a shell command."
-  },
   "automations-field-agent": "Agent",
   "@automations-field-agent": {
     "description": "Automations dialog › editor: label over the choice of agent."
   },
-  "automations-field-prompt": "Prompt",
-  "@automations-field-prompt": {
-    "description": "Automations dialog › editor: label of the text field when it runs an agent prompt."
-  },
   "automations-field-command": "Command",
   "@automations-field-command": {
     "description": "Automations dialog › editor: label of the text field when it runs a shell command."
-  },
-  "automations-field-env": "Environment",
-  "@automations-field-env": {
-    "description": "Automations dialog › editor: label over the choice of where it runs."
-  },
-  "automations-field-schedule": "Schedule",
-  "@automations-field-schedule": {
-    "description": "Automations dialog › editor: label over the schedule choices."
-  },
-  "automations-every-manual": "Manual",
-  "@automations-every-manual": {
-    "description": "Automations dialog › editor › Schedule: only run by hand."
   },
   "automations-every-hourly": "Hourly",
   "@automations-every-hourly": {
@@ -20281,33 +20225,9 @@
   "@automations-every-daily": {
     "description": "Automations dialog › editor › Schedule: run every day."
   },
-  "automations-every-weekdays": "Weekdays",
-  "@automations-every-weekdays": {
-    "description": "Automations dialog › editor › Schedule: run Monday to Friday."
-  },
   "automations-every-weekly": "Weekly",
   "@automations-every-weekly": {
     "description": "Automations dialog › editor › Schedule: run once a week."
-  },
-  "automations-field-day": "Day",
-  "@automations-field-day": {
-    "description": "Automations dialog › editor: label over the weekday chips of a weekly schedule."
-  },
-  "automations-field-minute": "Minute past the hour",
-  "@automations-field-minute": {
-    "description": "Automations dialog › editor: label of the time field of an hourly schedule."
-  },
-  "automations-field-time": "Time",
-  "@automations-field-time": {
-    "description": "Automations dialog › editor: label of the time field."
-  },
-  "automations-next-run": "Next run {when}",
-  "@automations-next-run": {
-    "description": "Automations dialog › editor: beside the time field, when the schedule would run next. {when} is a time, like \"tomorrow 09:00\"."
-  },
-  "automations-schedule-note": "Scheduled runs happen while Arakun is open; one missed by less than an hour runs when Arakun notices. Agent runs show up in Sessions and the Inbox.",
-  "@automations-schedule-note": {
-    "description": "Automations dialog › editor: note under the schedule. \"Sessions\" and \"Inbox\" are the sidebar's names."
   },
   "automations-time-invalid": "Type the time as HH:MM, like 09:30",
   "@automations-time-invalid": {
@@ -20317,9 +20237,661 @@
   "@automations-minute-invalid": {
     "description": "Automations dialog › editor: error under the time field of an hourly schedule when it is not a minute."
   },
-  "automations-name-body-needed": "Both a name and the content are needed",
-  "@automations-name-body-needed": {
-    "description": "Automations dialog › editor: error when Save is pressed with the name or the prompt or command empty."
+  "automation-more": "{name}…",
+  "@automation-more": {
+    "description": "Automations tab › detail: the screen reader name and tooltip of the ⋯ button with Edit, Duplicate and Delete. {name} is the automation's name."
+  },
+  "automations-more": "More for automations",
+  "@automations-more": {
+    "description": "Automations tab › header: the screen reader name and tooltip of the ⋯ button. It opens a menu with how many sessions may work at once."
+  },
+  "automations-filter": "Which automations to show",
+  "@automations-filter": {
+    "description": "Automations tab › list: the screen reader name of the filter All / On / Failed."
+  },
+  "automations-filter-all": "All {count}",
+  "@automations-filter-all": {
+    "description": "Automations tab › list filter: every automation. {count} is how many."
+  },
+  "automations-filter-on": "On {count}",
+  "@automations-filter-on": {
+    "description": "Automations tab › list filter: only the ones that are switched on. {count} is how many."
+  },
+  "automations-filter-failed": "Failed {count}",
+  "@automations-filter-failed": {
+    "description": "Automations tab › list filter: only the ones whose last run failed. {count} is how many."
+  },
+  "automations-none-on": "No automation is on",
+  "@automations-none-on": {
+    "description": "Automations tab › list: what it says when the filter On has nothing to show."
+  },
+  "automations-none-failed": "No automation failed",
+  "@automations-none-failed": {
+    "description": "Automations tab › list: what it says when the filter Failed has nothing to show."
+  },
+  "automations-pick-one": "Choose an automation to see its runs",
+  "@automations-pick-one": {
+    "description": "Automations tab › detail: what it says when the list has automations and none is picked."
+  },
+  "automations-no-project": "No project",
+  "@automations-no-project": {
+    "description": "Automations tab › list: the heading over the automations that belong to no project; also the choice in the editor's Project menu."
+  },
+  "automations-end-failed": "failed",
+  "@automations-end-failed": {
+    "description": "Automations tab › list row, at its end: the last run failed."
+  },
+  "automations-end-off": "off",
+  "@automations-end-off": {
+    "description": "Automations tab › list row, at its end: the automation is switched off."
+  },
+  "automations-end-ends": "ends {when}",
+  "@automations-end-ends": {
+    "description": "Automations tab › list row, at its end: when it stops waiting for its trigger. {when} is a time, like \"Friday 09:00\"."
+  },
+  "automations-unsaved": "Not saved: {why}. No automation runs until they are saved. Arakun keeps trying.",
+  "@automations-unsaved": {
+    "description": "Automations tab, under the header: the automations could not be written to disk. {why} is the system's error."
+  },
+  "automations-event-switch": "Wait for {trigger}",
+  "@automations-event-switch": {
+    "description": "Automations tab › detail: the screen reader name of the on/off switch of an automation that waits for something. {trigger} is its trigger, as in \"When #64 is merged\"."
+  },
+  "automations-limited": "Turned off: ran {count} times in an hour",
+  "@automations-limited": {
+    "description": "Automations tab › detail, by the switch: Arakun switched the automation off because it started too often."
+  },
+  "automations-signed-out": "This automation waits for something on GitHub, and Arakun is not signed in there.",
+  "@automations-signed-out": {
+    "description": "Automations tab › detail: text of the note Needs GitHub."
+  },
+  "automations-sign-in": "Sign in to GitHub",
+  "@automations-sign-in": {
+    "description": "Automations tab › detail: button in the note Needs GitHub."
+  },
+  "automations-gone-body": "Its runs are skipped until you choose another place.",
+  "@automations-gone-body": {
+    "description": "Automations tab › detail: text of the note that the environment it runs in was removed."
+  },
+  "automations-never-runs": "It never runs",
+  "@automations-never-runs": {
+    "description": "Automations tab › detail: title of a note on an automation whose schedule Arakun can't run. The reason is under it, such as “Every 5 minutes is the most often”."
+  },
+  "automations-kept": "{count, plural, one {The environment of the last run is kept.} other {The environments of the last {count} runs are kept.}}",
+  "@automations-kept": {
+    "description": "Automations tab › editor › Where: under “A new environment each time”. Older ones are removed."
+  },
+  "automations-edit-where": "Edit where it runs",
+  "@automations-edit-where": {
+    "description": "Automations tab › detail: button in the note that its environment is gone. Opens the editor at Where."
+  },
+  "automations-delete-ask": "Delete {name}?",
+  "@automations-delete-ask": {
+    "description": "Automations tab › detail: the question before an automation is deleted. {name} is its name."
+  },
+  "automations-delete-body": "Its history goes too. Sessions it started stay.",
+  "@automations-delete-body": {
+    "description": "Automations tab › detail: text under the question before an automation is deleted."
+  },
+  "automations-cancel": "Cancel",
+  "@automations-cancel": {
+    "description": "Automations tab: the button that leaves a question without doing it."
+  },
+  "automations-merge-ask": "Merge #{number} now?",
+  "@automations-merge-ask": {
+    "description": "Automations tab › detail: the question after Run now on an automation that merges. {number} is the pull request's number."
+  },
+  "automations-merge-body": "Run now does not wait for its checks.",
+  "@automations-merge-body": {
+    "description": "Automations tab › detail: text under the question after Run now on an automation that merges a pull request."
+  },
+  "automations-merge-now": "Merge #{number}",
+  "@automations-merge-now": {
+    "description": "Automations tab › detail: the button that runs the automation and merges the pull request. {number} is its number."
+  },
+  "automations-not-run": "It did not run",
+  "@automations-not-run": {
+    "description": "Automations tab › detail: title of a note after Run now. The reason is under it, such as “Nothing on GitHub to run it on”."
+  },
+  "automations-close": "Close",
+  "@automations-close": {
+    "description": "Automations tab › detail: the button that puts a note away."
+  },
+  "automations-pull-ask": "Which pull request?",
+  "@automations-pull-ask": {
+    "description": "Automations tab › detail: the question after Run now when the trigger is about any pull request."
+  },
+  "automations-pull-body": "This run works on it as if it had just started the automation.",
+  "@automations-pull-body": {
+    "description": "Automations tab › detail: text under the question which pull request to run on."
+  },
+  "automations-drop-ask": "Drop your changes?",
+  "@automations-drop-ask": {
+    "description": "Automations tab › editor: the question when it closes with changes that are not saved."
+  },
+  "automations-drop-body": "This automation has changes that are not saved.",
+  "@automations-drop-body": {
+    "description": "Automations tab › editor: text under the question Drop your changes?"
+  },
+  "automations-drop": "Drop changes",
+  "@automations-drop": {
+    "description": "Automations tab › editor: the button that closes it without saving."
+  },
+  "automations-keep-editing": "Keep editing",
+  "@automations-keep-editing": {
+    "description": "Automations tab › editor: the button that goes back to it from the question Drop your changes?"
+  },
+  "automations-runs-in": "Runs in",
+  "@automations-runs-in": {
+    "description": "Automations tab › detail and editor: label of where the automation works, such as an environment."
+  },
+  "automations-fact-next": "Next",
+  "@automations-fact-next": {
+    "description": "Automations tab › detail: label of when it runs next."
+  },
+  "automations-fact-now": "Now",
+  "@automations-fact-now": {
+    "description": "Automations tab › detail: label of what an automation that waits for something sees now, as in \"checks still running\"."
+  },
+  "automations-stops": "Stops waiting",
+  "@automations-stops": {
+    "description": "Automations tab › detail: label of when the automation stops waiting for its trigger."
+  },
+  "automations-made-by": "Made by",
+  "@automations-made-by": {
+    "description": "Automations tab › detail: label of who made the automation and when."
+  },
+  "automations-made-by-you": "you, {when}",
+  "@automations-made-by-you": {
+    "description": "Automations tab › detail, after Made by. {when} is a time, like \"today 09:00\"."
+  },
+  "automations-made-by-session": "an agent session, {when}",
+  "@automations-made-by-session": {
+    "description": "Automations tab › detail, after Made by: an agent made it with a command. {when} is a time, like \"today 09:00\"."
+  },
+  "automations-history": "History",
+  "@automations-history": {
+    "description": "Automations tab › detail: heading over the list of runs."
+  },
+  "automations-stop-run": "Stop this run",
+  "@automations-stop-run": {
+    "description": "Automations tab › History: tooltip and screen reader name of the button on a run that works or waits in line."
+  },
+  "automations-open-session": "Open session",
+  "@automations-open-session": {
+    "description": "Automations tab › History: opens the agent session the run started."
+  },
+  "automations-open-terminal": "Open terminal",
+  "@automations-open-terminal": {
+    "description": "Automations tab › History: opens the terminal the run's command ran in."
+  },
+  "automations-state-queued": "In line",
+  "@automations-state-queued": {
+    "description": "Automations tab › History: a run that waits because others work."
+  },
+  "automations-state-running": "Running",
+  "@automations-state-running": {
+    "description": "Automations tab › History: a run that works now."
+  },
+  "automations-state-waits": "Waiting on you",
+  "@automations-state-waits": {
+    "description": "Automations tab › History: a run whose agent asks for a permission or an answer."
+  },
+  "automations-state-done": "Done",
+  "@automations-state-done": {
+    "description": "Automations tab › History: a run that went well."
+  },
+  "automations-state-failed": "Failed",
+  "@automations-state-failed": {
+    "description": "Automations tab › History: a run that failed."
+  },
+  "automations-state-skipped": "Skipped",
+  "@automations-state-skipped": {
+    "description": "Automations tab › History: a run that did not start; its reason follows."
+  },
+  "automations-state-stopped": "Stopped",
+  "@automations-state-stopped": {
+    "description": "Automations tab › History: a run the person or a restart cut short."
+  },
+  "automations-cause-schedule": "schedule",
+  "@automations-cause-schedule": {
+    "description": "Automations tab › History: what started a run: its schedule."
+  },
+  "automations-cause-by-hand": "by hand",
+  "@automations-cause-by-hand": {
+    "description": "Automations tab › History: what started a run: the person pressed Run now."
+  },
+  "automations-cause-command": "command",
+  "@automations-cause-command": {
+    "description": "Automations tab › History: what started a run: the `arakun automation run` command."
+  },
+  "automations-cause-skipped": "{cause} · {why}",
+  "@automations-cause-skipped": {
+    "description": "Automations tab › History: a skipped run. {cause} is what would have started it, as in \"schedule\"; {why} is why it was skipped."
+  },
+  "automations-took-seconds": "{count}s",
+  "@automations-took-seconds": {
+    "description": "Automations tab › History: how long a run took, in seconds. Keep it short."
+  },
+  "automations-took-minutes": "{count}m",
+  "@automations-took-minutes": {
+    "description": "Automations tab › History: how long a run took, in minutes. Keep it short."
+  },
+  "automations-took-hours": "{hours}h {minutes}m",
+  "@automations-took-hours": {
+    "description": "Automations tab › History: how long a run took. Keep it short."
+  },
+  "automations-describe": "Describe it",
+  "@automations-describe": {
+    "description": "Automations tab › New automation: label of the field that takes a sentence."
+  },
+  "automations-describe-placeholder": "Every weekday at 9, review yesterday's commits",
+  "@automations-describe-placeholder": {
+    "description": "Automations tab › New automation: the example in the empty field Describe it. Arakun reads English sentences, so keep the example in English."
+  },
+  "automations-describe-hint": "Enter fills in the fields. You check them before you save.",
+  "@automations-describe-hint": {
+    "description": "Automations tab › New automation: under the field Describe it."
+  },
+  "automations-describe-read": "Read. Check the fields below, they are what is saved.",
+  "@automations-describe-read": {
+    "description": "Automations tab › New automation: under Describe it, after the sentence filled in the fields."
+  },
+  "automations-or-template": "Or start from a template",
+  "@automations-or-template": {
+    "description": "Automations tab › New automation: heading over the templates."
+  },
+  "automations-start-empty": "Start empty",
+  "@automations-start-empty": {
+    "description": "Automations tab › New automation: the button that opens an editor with nothing filled in."
+  },
+  "automations-empty-about": "An automation runs an agent, a command or a merge for you: on a schedule, or when something happens on GitHub or in a session.",
+  "@automations-empty-about": {
+    "description": "Automations tab: text of the empty tab, under No automations yet."
+  },
+  "automations-copy-name": "{name} copy",
+  "@automations-copy-name": {
+    "description": "Automations tab: the name of a duplicate. {name} is the automation it was made from."
+  },
+  "automations-template-brief": "Morning brief",
+  "@automations-template-brief": {
+    "description": "Automations tab › templates: a name, also the new automation's name."
+  },
+  "automations-template-brief-about": "An agent lists the pull requests and issues that wait on you.",
+  "@automations-template-brief-about": {
+    "description": "Automations tab › templates: what Morning brief does."
+  },
+  "automations-template-checks": "Fix failing checks",
+  "@automations-template-checks": {
+    "description": "Automations tab › templates: a name, also the new automation's name."
+  },
+  "automations-template-checks-about": "An agent finds the cause, fixes it and pushes.",
+  "@automations-template-checks-about": {
+    "description": "Automations tab › templates: what Fix failing checks does."
+  },
+  "automations-template-review": "Look over new pull requests",
+  "@automations-template-review": {
+    "description": "Automations tab › templates: a name, also the new automation's name."
+  },
+  "automations-template-review-about": "An agent writes up what to check before the merge. It only reads.",
+  "@automations-template-review-about": {
+    "description": "Automations tab › templates: what Look over new pull requests does."
+  },
+  "automations-template-bugs-about": "An agent looks for serious bugs in yesterday's commits.",
+  "@automations-template-bugs-about": {
+    "description": "Automations tab › templates: what Find critical bugs does."
+  },
+  "automations-template-changelog-about": "An agent writes up what changed this week.",
+  "@automations-template-changelog-about": {
+    "description": "Automations tab › templates: what Weekly changelog does."
+  },
+  "automations-template-audit-about": "An agent lists outdated and vulnerable packages.",
+  "@automations-template-audit-about": {
+    "description": "Automations tab › templates: what Audit dependencies does."
+  },
+  "automations-template-main": "Keep up with main",
+  "@automations-template-main": {
+    "description": "Automations tab › templates: a name, also the new automation's name. \"main\" is the usual name of a repository's default branch."
+  },
+  "automations-template-main-about": "The project's check command runs in a terminal.",
+  "@automations-template-main-about": {
+    "description": "Automations tab › templates: what Keep up with main does."
+  },
+  "automations-template-tests-about": "The project's check command runs in a terminal.",
+  "@automations-template-tests-about": {
+    "description": "Automations tab › templates: what Run the tests does."
+  },
+  "automations-save-tip": "Save (Ctrl+Enter)",
+  "@automations-save-tip": {
+    "description": "Automations tab › editor: tooltip of the Save button. Keep Ctrl+Enter as it is; macOS shows its own key."
+  },
+  "automations-when": "When",
+  "@automations-when": {
+    "description": "Automations tab › editor: heading over what starts the automation."
+  },
+  "automations-when-schedule": "On a schedule",
+  "@automations-when-schedule": {
+    "description": "Automations tab › editor › When: choice."
+  },
+  "automations-when-event": "When something happens",
+  "@automations-when-event": {
+    "description": "Automations tab › editor › When: choice: it waits for something on GitHub or in a session."
+  },
+  "automations-by-hand-note": "It runs only when you press Run now.",
+  "@automations-by-hand-note": {
+    "description": "Automations tab › editor › When › By hand: what that means."
+  },
+  "automations-once": "Once",
+  "@automations-once": {
+    "description": "Automations tab › editor › When: run one time only."
+  },
+  "automations-every-minutes": "Minutes",
+  "@automations-every-minutes": {
+    "description": "Automations tab › editor › When › On a schedule: choice between Once and Hourly: run every few minutes."
+  },
+  "automations-every-monthly": "Monthly",
+  "@automations-every-monthly": {
+    "description": "Automations tab › editor › When › On a schedule: choice: run once a month."
+  },
+  "automations-at": "at",
+  "@automations-at": {
+    "description": "Automations tab › editor › When: the word before a time field, as in \"at 09:00\"."
+  },
+  "automations-on-day": "on",
+  "@automations-on-day": {
+    "description": "Automations tab › editor › When: the word before a date field, as in \"on 2027-01-31\"."
+  },
+  "automations-every": "every",
+  "@automations-every": {
+    "description": "Automations tab › editor › When: the word before a number field, as in \"every 30 minutes\"."
+  },
+  "automations-minutes": "minutes",
+  "@automations-minutes": {
+    "description": "Automations tab › editor › When: the word after a number field, as in \"every 30 minutes\"."
+  },
+  "automations-hours": "hours",
+  "@automations-hours": {
+    "description": "Automations tab › editor › When: the word after a number field, as in \"every 4 hours\"."
+  },
+  "automations-at-minute": "at minute",
+  "@automations-at-minute": {
+    "description": "Automations tab › editor › When: the words before the field with the minute of the hour, as in \"at minute 5\"."
+  },
+  "automations-on-month-day": "on day",
+  "@automations-on-month-day": {
+    "description": "Automations tab › editor › When: the words before the field with the day of the month, as in \"on day 31\"."
+  },
+  "automations-short-month": "In a shorter month it runs on the last day.",
+  "@automations-short-month": {
+    "description": "Automations tab › editor › When: a note when the day of the month is 29, 30 or 31."
+  },
+  "automations-happens-opened": "A pull request is opened",
+  "@automations-happens-opened": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-checks-fail": "Checks fail on a pull request of mine",
+  "@automations-happens-checks-fail": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-checks-pass": "Checks pass on a pull request",
+  "@automations-happens-checks-pass": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-merged": "A pull request is merged",
+  "@automations-happens-merged": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-ci-fails": "CI fails on a branch",
+  "@automations-happens-ci-fails": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-commits": "A branch gets new commits",
+  "@automations-happens-commits": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-happens-session": "A session finishes",
+  "@automations-happens-session": {
+    "description": "Automations tab › editor › When › When something happens: a choice."
+  },
+  "automations-by-others": "Only when someone else opens it",
+  "@automations-by-others": {
+    "description": "Automations tab › editor › When: a switch under A pull request is opened."
+  },
+  "automations-number": "Number",
+  "@automations-number": {
+    "description": "Automations tab › editor › When: label of the field with a pull request's number."
+  },
+  "automations-branch": "Branch",
+  "@automations-branch": {
+    "description": "Automations tab › editor › When: label of the field with a git branch's name."
+  },
+  "automations-branch-placeholder": "The default branch",
+  "@automations-branch-placeholder": {
+    "description": "Automations tab › editor › When: in the empty Branch field: what it means when it stays empty."
+  },
+  "automations-session": "Session",
+  "@automations-session": {
+    "description": "Automations tab › editor › When: label of the menu that picks an agent session."
+  },
+  "automations-session-pick": "Choose a session",
+  "@automations-session-pick": {
+    "description": "Automations tab › editor › When: the Session menu before one is picked."
+  },
+  "automations-no-sessions": "No sessions yet",
+  "@automations-no-sessions": {
+    "description": "Automations tab › editor › When: the Session menu when there is none."
+  },
+  "automations-repeat": "How often",
+  "@automations-repeat": {
+    "description": "Automations tab › editor › When: the screen reader name of the choice Once / Every time."
+  },
+  "automations-every-time": "Every time",
+  "@automations-every-time": {
+    "description": "Automations tab › editor › When: run each time it happens, not only once."
+  },
+  "automations-do": "Do",
+  "@automations-do": {
+    "description": "Automations tab › editor: heading over the steps."
+  },
+  "automations-add-step": "Add a step",
+  "@automations-add-step": {
+    "description": "Automations tab › editor › Do: button."
+  },
+  "automations-step": "Step {number}",
+  "@automations-step": {
+    "description": "Automations tab › editor › Do: the screen reader name of a step. {number} counts from 1."
+  },
+  "automations-step-kind": "What step {number} does",
+  "@automations-step-kind": {
+    "description": "Automations tab › editor › Do: the screen reader name of the menu with the kinds of step."
+  },
+  "automations-step-agent": "Agent of step {number}",
+  "@automations-step-agent": {
+    "description": "Automations tab › editor › Do: the screen reader name of the menu that picks an agent."
+  },
+  "automations-remove-step": "Remove step {number}",
+  "@automations-remove-step": {
+    "description": "Automations tab › editor › Do: tooltip and screen reader name of the button on a step. {number} counts from 1."
+  },
+  "automations-kind-notice": "Show a notice",
+  "@automations-kind-notice": {
+    "description": "Automations tab › editor › Do: a kind of step."
+  },
+  "automations-kind-merge": "Merge the pull request",
+  "@automations-kind-merge": {
+    "description": "Automations tab › editor › Do: a kind of step."
+  },
+  "automations-notice-placeholder": "What the notice says",
+  "@automations-notice-placeholder": {
+    "description": "Automations tab › editor › Do: in the empty text field of a step that shows a notice."
+  },
+  "automations-merge-only": "Only when checks pass on a pull request",
+  "@automations-merge-only": {
+    "description": "Automations tab › editor › Do: why the step Merge the pull request can't be chosen."
+  },
+  "automations-merge-signed-out": "Merging needs GitHub, and Arakun is not signed in there.",
+  "@automations-merge-signed-out": {
+    "description": "Automations tab › editor › Do: under a merge step."
+  },
+  "automations-merge-method": "How to merge",
+  "@automations-merge-method": {
+    "description": "Automations tab › editor › Do: the screen reader name of the choice squash / merge / rebase."
+  },
+  "automations-never-asks": "This agent never asks before it acts. Nobody watches these runs.",
+  "@automations-never-asks": {
+    "description": "Automations tab › editor › Do: a warning under an agent step whose permission level asks for nothing."
+  },
+  "automations-agent-environment": "The environment's agent",
+  "@automations-agent-environment": {
+    "description": "Automations tab › editor › Do: the choice in the agent menu that takes the agent the environment uses."
+  },
+  "automations-model": "Model",
+  "@automations-model": {
+    "description": "Automations tab › editor › Do: heading in the agent menu over the models."
+  },
+  "automations-model-environment": "The environment's model",
+  "@automations-model-environment": {
+    "description": "Automations tab › editor › Do: the choice in the agent menu that takes the model the environment uses."
+  },
+  "automations-where": "Where",
+  "@automations-where": {
+    "description": "Automations tab › editor: heading over the project and the environment."
+  },
+  "automations-project": "Project",
+  "@automations-project": {
+    "description": "Automations tab › editor › Where: label of the menu that picks a project."
+  },
+  "automations-place-new": "A new environment each time",
+  "@automations-place-new": {
+    "description": "Automations tab › editor › Where: a choice in the menu Runs in."
+  },
+  "automations-place-pull-request": "The pull request's environment",
+  "@automations-place-pull-request": {
+    "description": "Automations tab › editor › Where: a choice in the menu Runs in."
+  },
+  "automations-place-pull-only": "Only for a pull request trigger",
+  "@automations-place-pull-only": {
+    "description": "Automations tab › editor › Where: why The pull request's environment can't be chosen."
+  },
+  "automations-options": "More",
+  "@automations-options": {
+    "description": "Automations tab › editor: heading over the options that are folded away."
+  },
+  "automations-options-skips": "Skips a run if the last is still going or it was missed",
+  "@automations-options-skips": {
+    "description": "Automations tab › editor, beside More: what the folded options come down to."
+  },
+  "automations-options-skips-running": "Skips a run if the last is still going",
+  "@automations-options-skips-running": {
+    "description": "Automations tab › editor, beside More: what the folded options come down to."
+  },
+  "automations-options-skips-missed": "Skips a run if it was missed",
+  "@automations-options-skips-missed": {
+    "description": "Automations tab › editor, beside More: what the folded options come down to."
+  },
+  "automations-options-none": "Never skips a run",
+  "@automations-options-none": {
+    "description": "Automations tab › editor, beside More: what the folded options come down to."
+  },
+  "automations-if-running": "If it is still running",
+  "@automations-if-running": {
+    "description": "Automations tab › editor › More: label: what to do when the last run has not ended."
+  },
+  "automations-skip-run": "Skip this run",
+  "@automations-skip-run": {
+    "description": "Automations tab › editor › More: a choice for a run that finds the last one busy, or that was missed."
+  },
+  "automations-wait-for-it": "Wait for it",
+  "@automations-wait-for-it": {
+    "description": "Automations tab › editor › More › If it is still running: a choice."
+  },
+  "automations-if-missed": "If it was missed",
+  "@automations-if-missed": {
+    "description": "Automations tab › editor › More: label: what to do about a run that was due while Arakun was closed."
+  },
+  "automations-run-when-open": "Run once when Arakun opens",
+  "@automations-run-when-open": {
+    "description": "Automations tab › editor › More › If it was missed: a choice."
+  },
+  "automations-tell-me": "Tell me",
+  "@automations-tell-me": {
+    "description": "Automations tab › editor › More: label: when a notice comes after a run."
+  },
+  "automations-tell-always": "After every run",
+  "@automations-tell-always": {
+    "description": "Automations tab › editor › More › Tell me: a choice."
+  },
+  "automations-tell-problems": "Only when something is wrong",
+  "@automations-tell-problems": {
+    "description": "Automations tab › editor › More › Tell me: a choice."
+  },
+  "automations-never": "Never",
+  "@automations-never": {
+    "description": "Automations tab › editor › More › Tell me, and Stops waiting after: a choice."
+  },
+  "automations-stops-after": "Stops waiting after",
+  "@automations-stops-after": {
+    "description": "Automations tab › editor › More: label: how long it waits for its trigger."
+  },
+  "automations-days": "{count, plural, one {# day} other {# days}}",
+  "@automations-days": {
+    "description": "Automations tab › editor › More › Stops waiting after: a choice."
+  },
+  "automations-event-needed": "Choose what it waits for",
+  "@automations-event-needed": {
+    "description": "Automations tab › editor, beside Save: why it can't be saved yet."
+  },
+  "automations-number-needed": "Type the pull request's number",
+  "@automations-number-needed": {
+    "description": "Automations tab › editor, beside Save: why it can't be saved yet."
+  },
+  "automations-branch-needed": "Type the branch's name",
+  "@automations-branch-needed": {
+    "description": "Automations tab › editor, beside Save: why it can't be saved yet."
+  },
+  "automations-session-needed": "Choose a session",
+  "@automations-session-needed": {
+    "description": "Automations tab › editor, beside Save: why it can't be saved yet."
+  },
+  "automations-repository-needed": "This project has no repository on GitHub",
+  "@automations-repository-needed": {
+    "description": "Automations tab › editor, beside Save: why it can't be saved yet: its trigger needs GitHub."
+  },
+  "automations-date-invalid": "Type the date as YYYY-MM-DD, like 2027-01-31",
+  "@automations-date-invalid": {
+    "description": "Automations tab › editor, beside Save. Keep YYYY-MM-DD and the example as they are."
+  },
+  "automations-date-past": "That moment has passed",
+  "@automations-date-past": {
+    "description": "Automations tab › editor, beside Save: the date and time of a run that happens once are in the past."
+  },
+  "automations-count-invalid": "Type a whole number",
+  "@automations-count-invalid": {
+    "description": "Automations tab › editor, beside Save: the number of minutes or hours is not a number."
+  },
+  "automations-month-day-invalid": "Type a day of the month, 1 to 31",
+  "@automations-month-day-invalid": {
+    "description": "Automations tab › editor, beside Save."
+  },
+  "automations-duplicate": "Duplicate",
+  "@automations-duplicate": {
+    "description": "Automations tab › detail, ⋯ menu: makes a copy and opens it in the editor."
+  },
+  "automations-at-once": "Sessions at once",
+  "@automations-at-once": {
+    "description": "Automations tab › header, ⋯ menu: label of a number from 1 to 20."
+  },
+  "automations-at-once-note": "How many agents automations may have working on this computer. More wait in line.",
+  "@automations-at-once-note": {
+    "description": "Automations tab › header, ⋯ menu: under Sessions at once."
+  },
+  "automations-at-once-fewer": "Fewer",
+  "@automations-at-once-fewer": {
+    "description": "Automations tab › header, ⋯ menu: tooltip and screen reader name of the minus button by Sessions at once."
+  },
+  "automations-at-once-more": "More",
+  "@automations-at-once-more": {
+    "description": "Automations tab › header, ⋯ menu: tooltip and screen reader name of the plus button by Sessions at once."
   },
   "beta-card-title": "Arakun on your phone",
   "@beta-card-title": {
@@ -30706,7 +31278,7 @@
   "@action-toggle-todo": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
-  "action-open-automation": "Opens the Automations of the project an automation is in.",
+  "action-open-automation": "Opens an automation and its runs in the Automations tab.",
   "@action-open-automation": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },

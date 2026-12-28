@@ -326,17 +326,7 @@ impl Shell {
             View::Phone => self.open_phone_tab(window, cx),
             View::Servers => self.open_servers_tab(window, cx),
             View::Teams => self.open_teams_tab(window, cx),
-            View::Automations => {
-                if !self.has_projects() {
-                    self.open_picker(window, cx);
-                    return;
-                }
-                self.menu = Some(ContextMenu {
-                    target: MenuTarget::Automations,
-                    at: at + point(px(8.), px(0.)),
-                });
-                cx.notify();
-            }
+            View::Automations => self.open_automations_tab(window, cx),
         }
     }
 

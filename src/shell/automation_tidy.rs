@@ -10,12 +10,10 @@ use gpui::{App, AppContext as _, Context, Window};
 
 use super::Shell;
 use super::cleanup::remove_env;
+use crate::automation::limits::ENVIRONMENTS_KEPT;
 use crate::automation::{Automation, RunsIn};
 use crate::cleanup::{self, Seen};
 use crate::model::Environment;
-
-/// The environments of this many runs stay, to look at what they did.
-const KEPT: usize = 5;
 
 impl Shell {
     /// A run of `a` ended: older environments made for it may go now.
@@ -120,7 +118,7 @@ struct Old {
 }
 
 /// The environments made for runs of `automation` before its newest
-/// [`KEPT`], oldest first.
+/// [`ENVIRONMENTS_KEPT`], oldest first.
 fn past_kept(environments: &[Environment], automation: u64) -> Vec<PathBuf> {
     let mut made: Vec<(u64, &Path)> = environments
         .iter()
@@ -129,7 +127,7 @@ fn past_kept(environments: &[Environment], automation: u64) -> Vec<PathBuf> {
         .map(|(made, path)| (made.run, path))
         .collect();
     made.sort_by_key(|(run, _)| Reverse(*run));
-    let past = made.into_iter().skip(KEPT).rev();
+    let past = made.into_iter().skip(ENVIRONMENTS_KEPT).rev();
     past.map(|(_, path)| path.to_path_buf()).collect()
 }
 

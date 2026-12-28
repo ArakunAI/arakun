@@ -1261,7 +1261,7 @@ impl Tint {
             Tint::Green => theme::success().into(),
             Tint::Blue => theme::link().into(),
             Tint::Amber => theme::accent(),
-            Tint::Violet => gpui::rgb(theme::CATEGORY[3]).into(),
+            Tint::Violet => theme::violet().into(),
             Tint::Teal => gpui::rgb(theme::CATEGORY[5]).into(),
             Tint::Red => theme::error().into(),
             Tint::Neutral => theme::text_subtle(),
@@ -2117,12 +2117,22 @@ pub fn rule_line(
         )
 }
 
-/// A [`rule_line`] that shows all of `text`, over as many lines as it takes.
-pub fn rule_lines(
-    word: impl Into<SharedString>,
-    icon_name: &str,
-    text: impl IntoElement,
+/// What an automation does, a word, an icon and a text a line
+/// (`automation::approval::lines`): on the card that asks for one, and in the
+/// Automations tab.
+pub fn rule_box<T: IntoElement>(
+    lines: impl IntoIterator<Item = (SharedString, &'static str, T)>,
 ) -> gpui::Div {
+    let lines = lines.into_iter();
+    rule_well()
+        .mt(px(0.))
+        // `rule_well`'s own ground is made for the palette's panel.
+        .bg(theme::sunk())
+        .children(lines.map(|(word, icon, text)| rule_lines(word, icon, text)))
+}
+
+/// A [`rule_line`] that shows all of `text`, over as many lines as it takes.
+fn rule_lines(word: impl Into<SharedString>, icon_name: &str, text: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .items_start()

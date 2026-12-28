@@ -14,6 +14,9 @@ use crate::t;
 pub const DEFAULT_AT_ONCE: usize = 3;
 /// The most a person may choose.
 pub const MOST_AT_ONCE: usize = 20;
+/// Of an automation that runs in a new environment each time, the
+/// environments of this many runs stay, to look at what they did.
+pub const ENVIRONMENTS_KEPT: usize = 5;
 /// Events an automation runs for in an hour; one more turns it off.
 pub const MOST_PER_HOUR: usize = 6;
 /// Claude's 5-hour limit counts as nearly used from this percent, as for

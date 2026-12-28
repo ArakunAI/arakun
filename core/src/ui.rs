@@ -408,7 +408,7 @@ pub fn shown_on_focus(d: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>
     d.focus_visible(|s| s.opacity(1.).shadow(focus_ring()))
 }
 
-fn focus_ring() -> Vec<gpui::BoxShadow> {
+pub fn focus_ring() -> Vec<gpui::BoxShadow> {
     vec![gpui::BoxShadow {
         color: theme::focus_ring(),
         offset: point(px(0.), px(0.)),

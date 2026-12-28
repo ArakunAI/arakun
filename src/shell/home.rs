@@ -243,6 +243,7 @@ impl Shell {
                 self.sync_this_computer(cx);
                 self.views.servers.clone().into_any_element()
             }
+            Alone::Automations => self.views.automations.clone().into_any_element(),
             Alone::Teams => self.teams_view.clone().into_any_element(),
             Alone::Linear => self.views.linear.clone().into_any_element(),
             // Cached like in a tab: drawn again only when it notifies.
@@ -309,6 +310,7 @@ impl Shell {
 /// project was added. One at a time: the way back leads to the welcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Alone {
+    Automations,
     GitHub,
     Linear,
     Servers,

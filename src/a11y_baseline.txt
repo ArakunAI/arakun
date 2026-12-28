@@ -10,7 +10,6 @@ core/src/terminal/view.rs 2
 core/src/zoom.rs 2
 src/arakun_teams/bot_view.rs 4
 src/arakun_teams/decisions_view.rs 1
-src/automations_view.rs 1
 src/branches_view.rs 2
 src/cloudflare_view.rs 2
 src/cloudflare_view/overview.rs 3
