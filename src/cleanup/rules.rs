@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::SharedString;
 use serde::Deserialize;
 
-use super::size;
+use super::{build_output, size};
 use crate::github::pr::PrState;
 use crate::t;
 
@@ -63,7 +63,7 @@ pub struct Survey {
     pub verdict: Verdict,
     /// Bytes the folder takes on disk.
     pub size: u64,
-    /// The part of `size` a build makes again.
+    /// The part of `size` a build makes again, and `build_output::free` frees.
     pub build_output: u64,
 }
 
@@ -225,9 +225,24 @@ fn ignored(dir: &Path) -> Option<Vec<String>> {
     )
 }
 
+/// The first ignored file or folder in `dir` that would be lost with it;
+/// None when git can't say or another worktree can't be looked up. Git does
+/// not say that one is in an ignored folder, and removes it with the folder.
+fn ignored_lost(dir: &Path) -> Option<Option<String>> {
+    let worktrees = build_output::real_worktrees(dir)?;
+    // An entry that can't be looked up may hold one.
+    let holds_one = |entry: &str| {
+        dir.join(entry.trim_end_matches('/'))
+            .canonicalize()
+            .map_or(true, |real| worktrees.iter().any(|w| w.starts_with(&real)))
+    };
+    let lost = |e: &String| !expendable(e) || holds_one(e);
+    Some(ignored(dir)?.into_iter().find(lost))
+}
+
 /// Whether removing `dir` would lose an ignored file, or git can't say.
 fn ignored_files_kept(dir: &Path) -> bool {
-    ignored(dir).is_none_or(|all| all.iter().any(|e| !expendable(e)))
+    ignored_lost(dir).is_none_or(|lost| lost.is_some())
 }
 
 /// The branches the environments of `repo` have checked out; none when git
@@ -247,7 +262,7 @@ pub fn survey(repo: &Path, dir: &Path, seen: &Seen, branches: &[String]) -> Surv
     Survey {
         verdict: verdict(repo, dir, seen, branches, ask_github),
         size: size::on_disk(dir),
-        build_output: build_output(dir),
+        build_output: build_output::found(dir).iter().map(|(_, size)| size).sum(),
     }
 }
 
@@ -290,7 +305,7 @@ fn by_its_work(
     if !changes.is_empty() {
         return Some(Verdict::Kept(Kept::Uncommitted(changes.len())));
     }
-    if let Some(lost) = ignored(dir)?.into_iter().find(|e| !expendable(e)) {
+    if let Some(lost) = ignored_lost(dir)? {
         return Some(Verdict::Kept(Kept::IgnoredFile(lost)));
     }
     match ask(dir) {
@@ -402,16 +417,6 @@ fn never_pushed(dir: &Path) -> bool {
     crate::git::read(dir, &["config", "--get", &upstream]).is_err()
         && crate::git::read(dir, &["for-each-ref", "--format=%(refname)", &copies])
             .is_ok_and(|found| found.trim().is_empty())
-}
-
-/// Bytes on disk of the folders in `dir` a build makes again.
-fn build_output(dir: &Path) -> u64 {
-    ignored(dir)
-        .unwrap_or_default()
-        .iter()
-        .filter(|e| e.ends_with('/') && expendable(e))
-        .map(|e| size::on_disk(&dir.join(e.trim_end_matches('/'))))
-        .sum()
 }
 
 impl Goes {
@@ -1083,6 +1088,69 @@ mod tests {
             "{found:?}"
         );
         assert!(found.size >= 500_000, "{found:?}");
+    }
+
+    #[test]
+    fn an_environment_inside_its_build_output_keeps_it() {
+        let r = Repo::new("inside");
+        let dir = r.env("env", 0);
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        let nested = dir.join("target/nested");
+        let path = nested.to_str().unwrap();
+        git(&r.repo, &["worktree", "add", "-q", "-b", "nested", path]);
+        std::fs::write(nested.join("new.rs"), "not committed").unwrap();
+        assert_eq!(
+            r.verdict(&dir, Asked::NoPr),
+            Verdict::Kept(Kept::IgnoredFile("target/".into()))
+        );
+        assert!(remove_clean_worktree(&r.repo, &dir, None).is_err());
+        assert!(nested.join("new.rs").exists());
+    }
+
+    /// It may be in a build folder that would go with the environment.
+    #[cfg(unix)]
+    #[test]
+    fn an_environment_that_can_not_be_looked_up_keeps_the_others() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let r = Repo::new("closed");
+        let dir = r.env("env", 0);
+        let closed = r.root.join("closed");
+        std::fs::create_dir(&closed).unwrap();
+        r.env("closed/other", 0);
+        let mode = |mode| {
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        mode(0o000);
+        // Root reads it anyway.
+        let looked_up = closed.join("other").canonicalize().is_ok();
+        let verdict = r.verdict(&dir, Asked::NoPr);
+        let removed = looked_up || remove_clean_worktree(&r.repo, &dir, None).is_ok();
+        mode(0o755);
+        assert_eq!(verdict == Verdict::Kept(Kept::GitUnknown), !looked_up);
+        assert_eq!(removed, looked_up);
+    }
+
+    #[test]
+    fn a_record_of_an_environment_that_is_gone_keeps_nothing() {
+        let r = Repo::new("record");
+        let dir = r.env("env", 0);
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        let nested = dir.join("target/nested");
+        let path = nested.to_str().unwrap();
+        git(&r.repo, &["worktree", "add", "-q", "-b", "nested", path]);
+        std::fs::remove_dir_all(&nested).unwrap();
+        assert!(matches!(r.verdict(&dir, Asked::NoPr), Verdict::Goes(_)));
+    }
+
+    #[test]
+    fn build_output_that_can_not_be_freed_is_not_counted() {
+        let r = Repo::new("held");
+        let dir = r.env("env", 0);
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        let nested = dir.join("target/nested");
+        let nested = nested.to_str().unwrap();
+        git(&r.repo, &["worktree", "add", "-q", "-b", "nested", nested]);
+        assert_eq!(survey(&r.repo, &dir, &seen(0), &[]).build_output, 0);
     }
 
     #[test]
