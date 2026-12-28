@@ -188,7 +188,9 @@ impl Active {
     /// handed it to another agent.
     pub fn goes_on_in(&mut self, session: &str, journal: &mut dyn Journal) {
         if let Some(step) = self.step {
-            self.run.steps[step].session = Some(session.into());
+            let went = &mut self.run.steps[step];
+            went.handed_over
+                .extend(went.session.replace(session.into()));
             self.write(journal);
         }
     }

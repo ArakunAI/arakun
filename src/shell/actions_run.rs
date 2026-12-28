@@ -298,7 +298,7 @@ impl Shell {
                     Act::RunAutomation(_) if !github => {
                         let cause = Cause::Command { session: None };
                         self.run_now(id, cause, None, window, cx)
-                            .map_err(Refusal::NotNow)?;
+                            .map_err(|e| Refusal::NotNow(e.why()))?;
                     }
                     // What it runs on is read first, after the reply.
                     Act::RunAutomation(_) => {

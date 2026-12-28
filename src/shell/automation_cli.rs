@@ -20,7 +20,7 @@ use crate::automation::cli::{self, Cmd, Flags, Place, Wrong};
 use crate::automation::remote::{Asker, Listed};
 use crate::automation::sentence::Clock;
 use crate::automation::{
-    Automation, Cause, Entry, MadeBy, Place as On, Run, RunsIn, Step, cli_text,
+    Automation, Cause, Entry, MadeBy, NotRun, Place as On, Run, RunsIn, Step, cli_text,
 };
 use crate::control::{Reply, Request};
 use crate::model::{Project, unix_now};
@@ -229,8 +229,13 @@ impl Shell {
         };
         let failed = |why: String| Reply::err(format!("{NOT_RUN}: {why}"));
         Ok(cx.spawn_in(window, async move |this, cx| {
-            let event = event.await.map_err(failed)?;
             let cause = Cause::Command { session };
+            // Before anyone is asked. A server looks itself.
+            let refused = this.update(cx, |this, cx| this.agent_refused(id, &cause, cx));
+            if let Some(why) = refused.unwrap_or_default() {
+                return Err(failed(why));
+            }
+            let event = event.await.map_err(failed)?;
             let asked = this
                 .update(cx, |this, cx| this.ask_before_run(id, &cause, cx))
                 .unwrap_or_else(|_| Err(window_gone()))?;
@@ -253,7 +258,10 @@ impl Shell {
                         return Ok(this.run_on_server(id, pull, Asker::of(&cause), cx));
                     }
                     let ran = this.run_now(id, cause, event, window, cx);
-                    let ran = ran.map_err(|why| format!("it could not be saved: {why}"));
+                    let ran = ran.map_err(|e| match e {
+                        NotRun::NotSaved(why) => format!("it could not be saved: {why}"),
+                        NotRun::Refused(why) => why,
+                    });
                     Ok(ran.transpose().map(Task::ready))
                 })
                 .unwrap_or_else(|_| Err(window_gone()))?;

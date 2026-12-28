@@ -20001,6 +20001,18 @@
   "@automations-turned-off": {
     "description": "Automations: the notice when an automation started too often and Arakun switched it off. $name is the automation's name."
   },
+  "automations-refused-off": "It is turned off",
+  "@automations-refused-off": {
+    "description": "Why an agent could not run an automation: the automation is turned off, and only a person can run one that is. Follows 'nothing ran:'."
+  },
+  "automations-refused-limit": "It ran {count, plural, one {once} other {# times}} in an hour and was turned off",
+  "@automations-refused-limit": {
+    "description": "Why an agent could not run an automation: the limit on how often it may run turned it off. Follows 'nothing ran:'."
+  },
+  "automations-refused-own": "This automation started the session that asks",
+  "@automations-refused-own": {
+    "description": "Why an agent could not run an automation: a run of that same automation started the agent's session, so it could go on forever. Follows 'nothing ran:'."
+  },
   "automations-exit-code": "exit code {code}",
   "@automations-exit-code": {
     "description": "Automations › History: why a command step failed, after `Step 2:`. $code is the command's exit code."

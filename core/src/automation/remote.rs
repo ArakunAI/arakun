@@ -408,7 +408,15 @@ mod tests {
     fn an_app_hears_everything_once_and_then_what_changed() {
         let mut engine = engine("remote-sync");
         let id = engine.add(brief(), T0).unwrap();
-        engine.run_now(id, Cause::ByHand, None, &mut Desk).unwrap();
+        engine
+            .run_now(
+                id,
+                Cause::ByHand,
+                None,
+                &crate::automation::Facts::default(),
+                &mut Desk,
+            )
+            .unwrap();
         let (mut sent, mut known) = (Sent::default(), Known::default());
         let first = read(&sent.next(&engine, true));
         assert_eq!(
@@ -421,7 +429,15 @@ mod tests {
         assert_eq!(known.of(id).count(), 1);
         assert!(known.no_github);
 
-        engine.run_now(id, Cause::ByHand, None, &mut Desk).unwrap();
+        engine
+            .run_now(
+                id,
+                Cause::ByHand,
+                None,
+                &crate::automation::Facts::default(),
+                &mut Desk,
+            )
+            .unwrap();
         let second = read(&sent.next(&engine, false));
         assert_eq!(second["runs"].as_array().unwrap().len(), 1);
         known.take(&second);

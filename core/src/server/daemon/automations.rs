@@ -21,8 +21,9 @@ use crate::automation::sentence::reminder_title;
 use crate::automation::worktree::{Made, PullBranch, branch_name, new_env, pull_env};
 use crate::automation::{
     Automation, ByRun, Cause, Engine, Entry, Event, Facts, Folder, Host, Invalid, Job, Makers,
-    News, Reading, Run, RunState, Runner, Runs, RunsIn, Skip, Started, Step, StepEnd,
-    Store as Saved, TellMe, ToRun, Trigger, Wanted, Watched, Worked, github_args, limits, who_made,
+    News, NotRun, Reading, Run, RunState, Runner, Runs, RunsIn, SessionFacts, Skip, Started, Step,
+    StepEnd, Store as Saved, TellMe, ToRun, Trigger, Wanted, Watched, Worked, github_args, limits,
+    who_made,
 };
 use crate::connection::{Connection as _, github::GitHubCli};
 use crate::git;
@@ -303,6 +304,15 @@ impl Daemon {
             no_github: *missing,
             ..Facts::default()
         };
+        // No trigger here waits for a session. An agent that runs an automation
+        // is looked up in them (`Engine::refuses`).
+        facts.sessions = (self.store.sessions.iter())
+            .map(|s| SessionFacts {
+                id: s.id.clone(),
+                working: s.status == Status::Working,
+                by: s.by_run,
+            })
+            .collect();
         let linked = self.pulls_of_runs(cx);
         watched.add_to(&mut facts, made, |p| {
             let link = linked.iter().find(|(repo, number, _)| {
@@ -473,10 +483,11 @@ impl Daemon {
             let event = event.await;
             let _ = this.update(cx, |this, cx| {
                 let ran = event.and_then(|event| {
-                    this.with_automations(cx, |engine, _, desk| {
-                        engine.run_now(id, cause, event, desk)
+                    this.with_automations(cx, |engine, facts, desk| {
+                        engine.run_now(id, cause, event, facts, desk)
                     })
                     .unwrap_or(Ok(None))
+                    .map_err(NotRun::why)
                 });
                 then(this, ran);
             });

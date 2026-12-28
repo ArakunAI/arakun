@@ -17,8 +17,8 @@ use crate::automation::host::{Turn, end_notice, turn};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
     Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host, Invalid,
-    Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Started, Step,
-    StepEnd, Trigger, limits,
+    Job, News, NotRun, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Started,
+    Step, StepEnd, Trigger, limits,
 };
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
@@ -200,7 +200,7 @@ impl Shell {
     /// None when there is no such automation. The run can be in line, or
     /// skipped because the last one still goes: [`Shell::automation_run`]
     /// tells. By hand, its session or terminal comes on screen. An error means
-    /// it could not be saved, so nothing ran.
+    /// it could not be saved or may not run, so nothing ran.
     pub(super) fn run_now(
         &mut self,
         id: u64,
@@ -208,10 +208,10 @@ impl Shell {
         event: Option<Event>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Option<u64>, String> {
+    ) -> Result<Option<u64>, NotRun> {
         let show = cause == Cause::ByHand;
-        self.with_engine(show, window, cx, |engine, _, desk| {
-            engine.run_now(id, cause, event, desk)
+        self.with_engine(show, window, cx, |engine, facts, desk| {
+            engine.run_now(id, cause, event, facts, desk)
         })
         .unwrap_or(Ok(None))
     }
@@ -229,13 +229,21 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let event = event.await?;
             this.update_in(cx, |this, window, cx| {
-                this.with_engine(false, window, cx, |engine, _, desk| {
-                    engine.run_now(id, Cause::ByHand, event, desk)
+                this.with_engine(false, window, cx, |engine, facts, desk| {
+                    engine.run_now(id, Cause::ByHand, event, facts, desk)
                 })
                 .unwrap_or(Ok(None))
+                .map_err(NotRun::why)
             })
             .unwrap_or(Ok(None))
         })
+    }
+
+    /// Why an agent's session may not run automation `id` of this computer
+    /// (`Engine::refuses`); None when it may, and for a person.
+    pub(super) fn agent_refused(&self, id: u64, cause: &Cause, cx: &App) -> Option<String> {
+        let engine = self.engine()?;
+        engine.refuses(id, cause, &self.automation_facts(engine, cx))
     }
 
     /// Stops a run at work or in line. Its session or terminal stays open.

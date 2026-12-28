@@ -97,6 +97,10 @@ pub struct StepRun {
     /// The id of the session an agent step started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// The ids that session had before the person handed it to another agent.
+    /// What it left at work still carries one of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub handed_over: Vec<String>,
     /// The terminal a command step runs in: its id on a server, its number in
     /// the dock in the app.
     #[serde(skip_serializing_if = "Option::is_none")]

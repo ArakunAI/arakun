@@ -5,11 +5,14 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::limits::{Admit, Live, Stage, admit, next_in_line, usage_skips};
+use super::limits::{
+    Admit, Live, MOST_PER_HOUR, Stage, admit, counts, next_in_line, turned_off, usage_skips,
+};
 use super::{
     Active, Automation, Cause, Entry, Event, Facts, Firing, Invalid, Memory, Outcome, Place, Run,
     RunState, Runner, Runs, Skip, StepEnd, Store, Trigger, check, move_old,
 };
+use crate::t;
 
 /// What the engine asks its host about, besides starting the steps.
 pub trait Host: Runner {
@@ -53,6 +56,22 @@ pub enum News {
     },
     /// It ran too often and is off now (`limits::turned_off`).
     TurnedOff { id: u64, name: String },
+}
+
+/// Why [`Engine::run_now`] ran nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotRun {
+    /// The system's reason why it could not be saved.
+    NotSaved(String),
+    /// It may not run, in the reader's words.
+    Refused(String),
+}
+
+impl NotRun {
+    pub fn why(self) -> String {
+        let (Self::NotSaved(why) | Self::Refused(why)) = self;
+        why
+    }
 }
 
 #[derive(Debug)]
@@ -464,37 +483,99 @@ impl Engine {
         }
     }
 
-    /// Runs automation `id` because a person or an agent asked, also when it
-    /// is off, and gives the run's id. The run may be in line, or skipped
-    /// while the last one is still going: its state says so.
+    /// Why an agent's session may not run automation `id`; None when it may,
+    /// and for anyone else. A person runs one as they like. An agent is held
+    /// to what holds for an event: not while it is off, and not by what the
+    /// automation itself started, or it could go on forever.
+    pub fn refuses(&self, id: u64, cause: &Cause, facts: &Facts) -> Option<String> {
+        let Cause::Command {
+            session: Some(session),
+        } = cause
+        else {
+            return None;
+        };
+        let entry = self.store.get(id)?;
+        if self.made(id, session, facts) {
+            return Some(t!("automations-refused-own").to_string());
+        }
+        if entry.automation.on {
+            return None;
+        }
+        Some(if entry.memory.off_by_limit {
+            t!("automations-refused-limit", count = MOST_PER_HOUR).to_string()
+        } else {
+            t!("automations-refused-off").to_string()
+        })
+    }
+
+    /// Whether a run of automation `id` made `session`. The host knows the
+    /// sessions it has, the history the ones that are gone: what those left at
+    /// work still carries their id.
+    fn made(&self, id: u64, session: &str, facts: &Facts) -> bool {
+        let known = facts.sessions.iter().find(|s| s.id == session);
+        known.is_some_and(|s| s.by.is_some_and(|by| by.automation == id))
+            || self.runs.of(id).flat_map(|r| &r.steps).any(|step| {
+                step.session.as_deref() == Some(session)
+                    || step.handed_over.iter().any(|old| old == session)
+            })
+    }
+
+    /// Runs automation `id` because a person or an agent asked, for a person
+    /// also when it is off, and gives the run's id. The run may be in line, or
+    /// skipped while the last one is still going: its state says so.
     pub fn run_now(
         &mut self,
         id: u64,
         cause: Cause,
         event: Option<Event>,
+        facts: &Facts,
         host: &mut dyn Host,
-    ) -> Result<Option<u64>, String> {
-        self.save()?;
+    ) -> Result<Option<u64>, NotRun> {
+        self.save().map_err(NotRun::NotSaved)?;
+        if let Some(why) = self.refuses(id, &cause, facts) {
+            return Err(NotRun::Refused(why));
+        }
         let now = host.now();
         let live = self.live(host);
         let Some(entry) = self.store.get_mut(id) else {
             return Ok(None);
         };
+        let before = entry.clone();
         let nearly_used = host.nearly_used(&entry.automation);
         let (a, memory) = (&mut entry.automation, &mut entry.memory);
         let admit = admit(a, memory, &cause, &live, host.at_once(), nearly_used, now);
         let a = a.clone();
+        // What it counts is on disk before it runs, as for an event.
+        if *entry != before && !self.save_entry(before.clone()) {
+            let why = self.store.save().err().unwrap_or_default();
+            return Err(NotRun::NotSaved(why));
+        }
         let run = Run::new(self.runs.next_id(), &a, cause.clone(), now);
         let run_id = run.id;
-        match admit {
-            Admit::Start => self.begin(run, a, event, host)?,
-            Admit::Queue => self.queue(run, event)?,
+        let counted = counts(&cause);
+        let done = match admit {
+            Admit::Start => self.begin(run, a, event, host),
+            Admit::Queue => self.queue(run, event),
             Admit::Skip(why) => {
-                self.runs.put(Run::skipped(run_id, id, cause, why, now))?;
+                let done = self.runs.put(Run::skipped(run_id, id, cause, why, now));
                 self.changed();
+                done
             }
-            // Only events count for that limit.
-            Admit::TurnedOff => return Ok(None),
+            Admit::TurnedOff => {
+                self.news.push(News::TurnedOff {
+                    id,
+                    name: a.name.clone(),
+                });
+                return Err(NotRun::Refused(turned_off(&a.name)));
+            }
+        };
+        if let Err(why) = done {
+            // It never happened, so it does not count.
+            if counted && let Some(entry) = self.store.get_mut(id) {
+                entry.memory.recent = before.memory.recent;
+                let _ = self.store.save();
+            }
+            return Err(NotRun::NotSaved(why));
         }
         Ok(Some(run_id))
     }
@@ -619,7 +700,7 @@ impl Entry {
 mod tests {
     use super::*;
     use crate::automation::{
-        Checks, FailedRun, Job, PullFacts, Repeat, SessionFacts, Started, Step, StepState,
+        ByRun, Checks, FailedRun, Job, PullFacts, Repeat, SessionFacts, Started, Step, StepState,
     };
     use crate::schedule::Schedule;
 
@@ -843,7 +924,11 @@ mod tests {
             assert!(engine.unsaved(), "{file}");
             assert!(desk.started.is_empty(), "{file}");
             assert!(engine.runs().of(id).next().is_none(), "{file}");
-            assert!(engine.run_now(id, Cause::ByHand, None, &mut desk).is_err());
+            assert!(
+                engine
+                    .run_now(id, Cause::ByHand, None, &Facts::default(), &mut desk)
+                    .is_err()
+            );
 
             dir.block(file, false);
             engine.tick(&failures(&[1]), &mut desk);
@@ -883,7 +968,9 @@ mod tests {
             })
             .collect();
         for id in &ids {
-            engine.run_now(*id, Cause::ByHand, None, &mut desk).unwrap();
+            engine
+                .run_now(*id, Cause::ByHand, None, &Facts::default(), &mut desk)
+                .unwrap();
         }
         assert_eq!(desk.started, ["agent A"]);
         assert_eq!(states(&engine, ids[1]), [RunState::Queued]);
@@ -906,7 +993,9 @@ mod tests {
         let mut add = |engine: &mut Engine, name: &str| {
             let a = automation(name, Trigger::ByHand, vec![agent()]);
             let id = engine.add(a, T0).unwrap();
-            engine.run_now(id, Cause::ByHand, None, &mut desk).unwrap();
+            engine
+                .run_now(id, Cause::ByHand, None, &Facts::default(), &mut desk)
+                .unwrap();
             id
         };
         let first = add(&mut engine, "A");
@@ -920,7 +1009,7 @@ mod tests {
         assert_eq!(desk.started, ["agent A"]);
         // One at work is let go too, and never written again.
         engine
-            .run_now(first, Cause::ByHand, None, &mut desk)
+            .run_now(first, Cause::ByHand, None, &Facts::default(), &mut desk)
             .unwrap();
         assert!(engine.remove(first));
         assert!(engine.active().is_empty());
@@ -994,7 +1083,9 @@ mod tests {
                 T0,
             )
             .unwrap();
-        engine.run_now(id, Cause::ByHand, None, &mut desk).unwrap();
+        engine
+            .run_now(id, Cause::ByHand, None, &Facts::default(), &mut desk)
+            .unwrap();
         assert!(desk.started.is_empty());
         let failed = RunState::Failed("Its environment is gone".into());
         assert_eq!(states(&engine, id), [failed]);
@@ -1012,7 +1103,7 @@ mod tests {
             .unwrap();
         let facts = Facts::default();
         let run = |engine: &mut Engine, desk: &mut Desk| {
-            let run = engine.run_now(id, Cause::ByHand, None, desk);
+            let run = engine.run_now(id, Cause::ByHand, None, &facts, desk);
             run.unwrap().unwrap()
         };
         let first = run(&mut engine, &mut desk);
@@ -1056,7 +1147,7 @@ mod tests {
             .unwrap();
         let mut run = || {
             engine
-                .run_now(id, Cause::ByHand, None, &mut desk)
+                .run_now(id, Cause::ByHand, None, &Facts::default(), &mut desk)
                 .unwrap()
                 .unwrap()
         };
@@ -1065,7 +1156,7 @@ mod tests {
         let again = engine.runs().get(second).unwrap();
         assert_eq!(again.state, RunState::Skipped(Skip::StillRunning));
         assert_eq!(desk.started, ["run make"]);
-        let gone = engine.run_now(99, Cause::ByHand, None, &mut desk);
+        let gone = engine.run_now(99, Cause::ByHand, None, &Facts::default(), &mut desk);
         assert_eq!(gone, Ok(None));
     }
 
@@ -1111,7 +1202,9 @@ mod tests {
         let id = engine
             .add(automation("Ask", Trigger::ByHand, vec![agent()]), T0)
             .unwrap();
-        engine.run_now(id, Cause::ByHand, None, &mut desk).unwrap();
+        engine
+            .run_now(id, Cause::ByHand, None, &Facts::default(), &mut desk)
+            .unwrap();
         engine.session_goes_on("s1", "other");
         assert_eq!(engine.by_session("s1"), None);
         assert_eq!(engine.by_session("other"), Some((1, 0)));
@@ -1153,5 +1246,142 @@ mod tests {
             assert_eq!(why, None);
             assert_eq!(engine.store().iter().count(), 1);
         }
+    }
+
+    fn by_session(session: &str) -> Cause {
+        Cause::Command {
+            session: Some(session.into()),
+        }
+    }
+
+    /// The seventh run an agent asks for turns it off, as a seventh event does.
+    #[test]
+    fn an_agents_runs_count_for_the_hour() {
+        let dir = Dir::new("agent-hour");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let facts = Facts::default();
+        let notice = Step::Notify { text: "x".into() };
+        let a = automation("Loop", Trigger::ByHand, vec![notice]);
+        let id = engine.add(a, T0).unwrap();
+        let mut run =
+            |engine: &mut Engine, cause| engine.run_now(id, cause, None, &facts, &mut desk);
+        for _ in 0..3 {
+            assert!(run(&mut engine, by_session("other")).is_ok());
+        }
+        // Another start of Arakun counts on.
+        let mut engine = dir.engine();
+        for _ in 0..3 {
+            assert!(run(&mut engine, by_session("other")).is_ok());
+            // A person's are not counted.
+            assert!(run(&mut engine, Cause::ByHand).is_ok());
+            assert!(run(&mut engine, Cause::Command { session: None }).is_ok());
+        }
+        engine.take_news();
+        let why = "Loop ran 6 times in an hour and was turned off.".to_string();
+        assert_eq!(
+            run(&mut engine, by_session("other")),
+            Err(NotRun::Refused(why))
+        );
+        let name = "Loop".to_string();
+        assert_eq!(engine.take_news(), [News::TurnedOff { id, name }]);
+        assert!(!dir.engine().store().get(id).unwrap().automation.on);
+        // It stays off for the agent, and not for the person.
+        let why = "It ran 6 times in an hour and was turned off".to_string();
+        assert_eq!(
+            run(&mut engine, by_session("other")),
+            Err(NotRun::Refused(why))
+        );
+        assert!(run(&mut engine, Cause::ByHand).is_ok());
+    }
+
+    #[test]
+    fn an_agent_runs_none_that_is_off() {
+        let dir = Dir::new("agent-off");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let facts = Facts::default();
+        let a = automation("Test", Trigger::ByHand, vec![command("make")]);
+        let id = engine.add(a, T0).unwrap();
+        engine.set_on(id, false, T0);
+        let ran = engine.run_now(id, by_session("other"), None, &facts, &mut desk);
+        assert_eq!(ran, Err(NotRun::Refused("It is turned off".into())));
+        assert_eq!(states(&engine, id), []);
+        assert!(desk.started.is_empty());
+        let person = Cause::Command { session: None };
+        assert!(engine.run_now(id, person, None, &facts, &mut desk).is_ok());
+        assert_eq!(desk.started, ["run make"]);
+    }
+
+    #[test]
+    fn a_session_can_not_run_the_automation_that_made_it() {
+        let dir = Dir::new("agent-own");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let none = Facts::default();
+        let id = engine
+            .add(automation("Ask", Trigger::ByHand, vec![agent()]), T0)
+            .unwrap();
+        let other = engine
+            .add(automation("Other", Trigger::ByHand, vec![agent()]), T0)
+            .unwrap();
+        engine
+            .run_now(id, Cause::ByHand, None, &none, &mut desk)
+            .unwrap();
+        // Handed over meanwhile, and ended: a process it left has the old id.
+        engine.session_goes_on("s1", "s1b");
+        engine.step_ended(1, 0, StepEnd::Done, &none, &mut desk);
+        let own = Err(NotRun::Refused(
+            "This automation started the session that asks".into(),
+        ));
+        // The history tells, also after a restart and with the session gone.
+        let mut engine = dir.engine();
+        for session in ["s1", "s1b"] {
+            let ran = engine.run_now(id, by_session(session), None, &none, &mut desk);
+            assert_eq!(ran, own, "{session}");
+        }
+        // One whose run is no longer in the history: the session tells.
+        let by = ByRun {
+            run: 900,
+            automation: id,
+        };
+        let facts = Facts {
+            sessions: vec![SessionFacts {
+                id: "old".into(),
+                working: true,
+                by: Some(by),
+            }],
+            ..Default::default()
+        };
+        let ran = engine.run_now(id, by_session("old"), None, &facts, &mut desk);
+        assert_eq!(ran, own);
+        assert_eq!(engine.runs().of(id).count(), 1);
+        // Another automation it may run, and another session may run this one.
+        assert!(
+            engine
+                .run_now(other, by_session("s1"), None, &none, &mut desk)
+                .is_ok()
+        );
+        assert!(
+            engine
+                .run_now(id, by_session("mine"), None, &none, &mut desk)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn an_agents_run_that_is_not_saved_does_not_count() {
+        let dir = Dir::new("agent-unsaved");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let facts = Facts::default();
+        let a = automation("Test", Trigger::ByHand, vec![command("make")]);
+        let id = engine.add(a, T0).unwrap();
+        for file in ["automations.json", "runs.json"] {
+            dir.block(file, true);
+            let ran = engine.run_now(id, by_session("other"), None, &facts, &mut desk);
+            assert!(matches!(ran, Err(NotRun::NotSaved(_))), "{file}: {ran:?}");
+            dir.block(file, false);
+            engine.save().unwrap();
+        }
+        assert!(desk.started.is_empty());
+        let entry = engine.store().get(id).unwrap();
+        assert_eq!(entry.memory.recent, [0u64; 0]);
     }
 }
