@@ -304,6 +304,7 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("palette-cmd-add-project-blurb"),
         Window,
     ),
+    plain("clean-up", Text::Key("palette-cmd-clean-up-blurb"), Window).raising(),
     plain(
         "onboarding",
         Text::Key("palette-cmd-onboarding-blurb"),
@@ -634,6 +635,8 @@ pub enum Act {
     NewEnv,
     NewEnvOptions,
     AddProject,
+    /// The Clean up dialog; it asks before anything goes.
+    CleanUp,
     Onboarding,
     /// "More agents": the ACP registry's agents, to search and pick one.
     MoreAgents,
@@ -776,6 +779,7 @@ impl Act {
             Act::NewEnv => "new-env",
             Act::NewEnvOptions => "new-env-options",
             Act::AddProject => "add-project",
+            Act::CleanUp => "clean-up",
             Act::Onboarding => "onboarding",
             Act::MoreAgents => "more-agents",
             Act::Ask { .. } => "ask",
@@ -1320,6 +1324,7 @@ mod tests {
             Act::NewEnv,
             Act::NewEnvOptions,
             Act::AddProject,
+            Act::CleanUp,
             Act::Onboarding,
             Act::MoreAgents,
             Act::Ask {
@@ -1440,6 +1445,7 @@ mod tests {
                 | Act::NewEnv
                 | Act::NewEnvOptions
                 | Act::AddProject
+                | Act::CleanUp
                 | Act::Onboarding
                 | Act::MoreAgents
                 | Act::Ask { .. }

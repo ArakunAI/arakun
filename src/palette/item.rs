@@ -35,6 +35,8 @@ pub enum Target {
     NewTerminal,
     NewBrowserTab,
     AddProject,
+    /// The Clean up dialog.
+    CleanUp,
     /// The setup from first launch, again.
     Onboarding,
     MoreAgents,

@@ -1182,6 +1182,7 @@ fn act_from(
         "new-env" => Act::NewEnv,
         "new-env-options" => Act::NewEnvOptions,
         "add-project" => Act::AddProject,
+        "clean-up" => Act::CleanUp,
         "onboarding" => Act::Onboarding,
         "more-agents" => Act::MoreAgents,
         "ask" => Act::Ask {
