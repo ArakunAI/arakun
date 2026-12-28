@@ -174,11 +174,17 @@ uncommitted or untracked files, local files such as .env, commits that are not o
 remote branch, an open pull request, a session that is working or waiting for you, or are
 on screen.
 
+So in some projects they pile up. In a project without a remote no commit is on a remote
+branch, and every environment is kept. The same goes for a project whose setup script
+writes a file such as `.env`. Delete these yourself.
+
 **Pull requests from forks.** An agent or a command in the pull request's environment runs
 what is in that folder: hooks, tests, scripts. Anyone can open a pull request from a fork,
 so a run that starts by itself refuses one unless you wrote it or its author is an owner,
 member or collaborator of the repository. The run fails with "#64 comes from a fork. Use
-Run now to let this work on its code". Read the code first, then press **Run now**.
+Run now to let this work on its code". Read the code first, then press **Run now**, or use
+`arakun automation run` in a terminal of your own. A run that an agent starts from its
+session is refused in the same way.
 
 ## History
 
@@ -207,7 +213,7 @@ A skipped run says why:
 
 | Reason | What happened |
 | --- | --- |
-| Arakun was closed | A scheduled time passed while Arakun was closed or the computer slept, and it was over an hour ago |
+| Arakun was closed | A scheduled time passed while Arakun was closed or the computer slept, and it was over an hour ago. A moment that comes once runs late instead, unless you chose to skip it |
 | The last run was still going | The run before it hadn't ended. One that waits on you counts as going |
 | The plan's limit is nearly used | The step's agent is Claude Code, and 90% or more of its 5-hour limit was used |
 
@@ -221,8 +227,9 @@ When History has no run at all, look at the top of the automation:
 - **"Not saved"** at the top of the tab. Arakun can't write its files, and runs nothing
   until it can.
 
-Also, checks that fail and commits that land while Arakun is closed are not noticed
-later. A pull request opened meanwhile is, the next time Arakun opens.
+**Checks that failed and commits that landed while Arakun was closed** are not noticed
+later, and History says nothing about them. Press **Run now** for those. A pull request
+opened meanwhile is noticed the next time Arakun opens.
 
 ## Limits
 
@@ -244,9 +251,10 @@ Under **More** in the editor:
 - **If it is still running**: skip the new run (the usual choice), or let it wait. One run
   waits at most. For an event this counts for each pull request, branch or session: two
   pull requests opened together both get their run.
-- **If it was missed**: skip it (the usual choice), or run once when Arakun opens, however
-  many times were missed. A time missed by less than an hour always runs. This is about
-  schedules and moments. A reminder made from a sentence always rings, however late.
+- **If it was missed**: skip it, or run once when Arakun opens, however many times were
+  missed. A schedule skips unless you choose otherwise. A moment that comes once runs
+  late unless you choose otherwise: a reminder, **Once** in the editor and `--at` alike. A
+  time missed by less than an hour always runs.
 - **Stops waiting after**: 1, 3, 7 or 30 days, or never.
 
 ## From a terminal or an agent
@@ -272,10 +280,11 @@ arakun automation remove Main
 
 With `--wait`, `run` exits with how the run ended: 0 done, 1 failed or stopped, 2
 skipped. Without it, 0 means that the run started or got in line. A wrong flag exits
-with 2. [Command line](cli.md#automations) has every flag.
+with 2, and 3 means that you didn't allow what an agent asked.
+[Command line](cli.md#automations) has every flag.
 
-`run` doesn't ask first. On an automation that merges, it merges without waiting for the
-checks. The tab asks before it does that.
+In a terminal of your own, `run` doesn't ask first. On an automation that merges, it
+merges without waiting for the checks. The tab asks before it does that.
 
 These are only in the editor: the model, how to merge, everything under More, the trigger
 "A session finishes", and a pull request opened by anyone (`--when opened` leaves out
@@ -284,25 +293,49 @@ yours).
 **An agent asks you first.** An agent in a session can use the same command. `add`,
 `edit`, `remove`, `on` and `off` show a card in its session with every step in full, where
 it runs, with which permissions and how often. Nothing changes before you press **Allow**.
-The command waits up to 10 minutes and exits with 3 when you don't allow it. The
-automation then says which session made it. `list`, `show`, `history` and `run` show no
-card. A [sandboxed agent](headless.md#sandboxed-agents) can only use `list`, `show` and
-`history`.
+An automation it adds says which session made it.
+
+`run` shows no card, with one exception: an automation that merges. There the session
+first asks "Merge #64 now?", because the run doesn't wait for the checks. Nothing runs
+before you press **Allow**. An agent's run also keeps the
+[rule on forks](#where-a-run-happens), as it isn't you who read the code.
+
+On **Don't allow**, or with no answer in 10 minutes, the command exits with 3 and nothing
+has changed or run. `list`, `show` and `history` never ask. A
+[sandboxed agent](headless.md#sandboxed-agents) can use only those three.
 
 ## On the phone
 
-**Automations**, under the account button, lists the automations of the computers in your
-account, with the switch and last run of each. One opens to its History, with **Run now**
-and the session a run started. Make and change them on the computer. One that waits for
-any pull request is also run there, because you choose the pull request.
+**Automations**, under the account button (in a wide window, in the sidebar), lists the
+automations of the computers in your account. Each row has what starts it, how its last
+run went and its switch; one that runs by hand has no switch. A row also says why it can't
+start: "Off: it ran 6 times in an hour", "Needs GitHub", or what is wrong with a schedule
+that never comes.
 
-A run that fails sends the phone a notice, unless its session already did or **Tell me**
-is Never. When an agent wants to add an automation, the session shows the same card on
-the phone, and you can answer it there.
+A row opens its History, with **Run now** and the sessions its runs started:
+
+- One that waits for a branch runs on the branch as it is now.
+- One that merges asks "Merge #64 now?" before it runs. Hold the button to merge. It
+  doesn't wait for the checks.
+- One that waits for any pull request runs only from the computer, where you choose the
+  pull request.
+
+You make and change automations on the computer. What their steps say stays there too
+([what the phone gets](privacy.md#automations-on-the-phone)).
+
+**An agent's question.** When an agent asks you to allow something about an automation,
+its session on the phone shows the whole card: every prompt and command in full, where it
+runs and with which permissions. Answer it there, with **Hold to allow** or **Don't
+allow**. The sessions list, notices and watches show only a line with who asks what and
+the automation's name, without buttons.
+
+**Notices.** A run that fails sends the phone a notice, unless its session already did or
+**Tell me** is Never.
 
 ## What automations don't do
 
 - Wake a sleeping computer, or run while Arakun is closed.
+- Catch up on checks that failed or commits that landed while Arakun was closed.
 - Take a cron expression. A cron job of your own can run `arakun automation run` while
   Arakun is open.
 - React to a webhook, a changed file, Linear, Slack or Discord. Linear starts sessions
@@ -323,6 +356,8 @@ here:
   cancelled or past its time does not.
 - An automation whose environment was already gone moves to the main checkout, where 0.51
   ran it. From then on, a run whose environment is gone fails.
+- What waited for a moment and isn't a reminder keeps skipping it when missed by over an
+  hour. **If it was missed** in the editor changes that.
 
 The old copies in `state.json` and `rules.json` stay as they were, so an older Arakun
 still finds them. They are not read again: a change you make in one version doesn't show
