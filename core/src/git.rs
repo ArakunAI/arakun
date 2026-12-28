@@ -2800,9 +2800,8 @@ test: cover the resize\u{1f}\u{1e}\n";
     #[test]
     fn a_worktree_record_stays_listed_until_it_is_pruned() {
         let dir = repo();
-        let real = dir.canonicalize().unwrap();
         let add = |name: &str| {
-            let tree = real.with_extension(name);
+            let tree = dir.with_extension(name);
             super::add_worktree(&dir, &tree, name, None, true).unwrap();
             tree
         };
@@ -2815,7 +2814,7 @@ test: cover the resize\u{1f}\u{1e}\n";
             let mut paths: Vec<_> = super::worktree_paths(&dir)
                 .unwrap()
                 .iter()
-                // Git for Windows lists them with forward slashes.
+                // Git lists real paths, which the temp folder's may not be.
                 .map(|p| p.file_name().unwrap().to_owned())
                 .collect();
             paths.sort();
@@ -2829,9 +2828,9 @@ test: cover the resize\u{1f}\u{1e}\n";
             names.sort();
             names
         };
-        assert_eq!(listed(), names(&[&real, &gone, &locked, &broken]));
+        assert_eq!(listed(), names(&[&dir, &gone, &locked, &broken]));
         super::prune_worktrees(&dir).unwrap();
-        assert_eq!(listed(), names(&[&real, &locked]));
+        assert_eq!(listed(), names(&[&dir, &locked]));
         for d in [&dir, &broken] {
             let _ = std::fs::remove_dir_all(d);
         }

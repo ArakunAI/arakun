@@ -15,6 +15,7 @@ use super::rules::expendable;
 use super::size;
 use crate::git;
 use crate::housekeep::DAY;
+use crate::platform::canonicalize;
 use crate::vcs::{checkpoint, history};
 
 /// A folder among a project's environments that git has no worktree for.
@@ -59,7 +60,7 @@ fn leftovers(repo: &Path, folder: &Path) -> Vec<PathBuf> {
         return Vec::new();
     }
     let (Ok(real), Ok(listed), Ok(entries)) = (
-        folder.canonicalize(),
+        canonicalize(folder),
         git::worktree_paths(repo),
         std::fs::read_dir(folder),
     ) else {
@@ -68,7 +69,7 @@ fn leftovers(repo: &Path, folder: &Path) -> Vec<PathBuf> {
     // Git lists real paths, and with forward slashes on Windows.
     let listed: Vec<PathBuf> = listed
         .into_iter()
-        .map(|p| p.canonicalize().unwrap_or(p))
+        .map(|p| canonicalize(&p).unwrap_or(p))
         .collect();
     if listed.iter().any(|w| real.starts_with(w)) {
         return Vec::new();
