@@ -97,7 +97,7 @@ describe("the list of automations", () => {
     for (const name of ["Studio · arakun", "Studio · storefront", "Build box", "Air"]) expect(screen.getByRole("header", { name })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fix failing checks, Daily at 09:00, Waiting on you" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Nightly tests, Daily at 09:00, Failed / })).toBeTruthy();
-    expect(screen.getByText("A server runs no automations yet")).toBeTruthy();
+    expect(screen.getByText("Build box needs an Arakun update to run automations")).toBeTruthy();
     expect(screen.getByText("Can't be reached. Last seen 1d ago")).toBeTruthy();
     // A computer that is off is not reached, which would wake a cloud environment.
     expect(Object.keys(mockLinks)).toEqual([studio.label, box.label]);

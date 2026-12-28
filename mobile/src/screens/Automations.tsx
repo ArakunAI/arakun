@@ -20,7 +20,7 @@ export function placeNote(p: AutomationPlace): string {
   if (!p.state) return p.computer ? `Can't be reached. ${seen(p.computer)}` : "Can't be reached";
   const a = p.state.automations;
   if (a?.cannot === "old") return `Update Arakun on ${p.name} to see its automations here`;
-  if (a?.cannot === "server") return "A server runs no automations yet";
+  if (a?.cannot === "server") return `${p.name} needs an Arakun update to run automations`;
   if (!p.state.connected) return connecting({ pcOffline: p.state.pcOffline, host: p.state.host || p.name }, p.computer ? p.name : null);
   if (!a) return "Reading automations";
   return a.list.length ? "" : "No automations yet";
