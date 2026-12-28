@@ -632,6 +632,7 @@ impl Shell {
             TabKind::Notes => self.open_notes_tab(window, cx),
             TabKind::Phone => self.open_phone_tab(window, cx),
             TabKind::Servers => self.open_servers_tab(window, cx),
+            TabKind::Automations => self.open_automations_tab(window, cx),
             TabKind::Teams => self.open_teams_tab(window, cx),
             TabKind::Runs => self.open_runs_tab(None, window, cx),
             TabKind::Branches => self.open_branches_tab(window, cx),

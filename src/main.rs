@@ -24,7 +24,7 @@ mod arakun_teams;
 mod artifacts;
 mod artifacts_view;
 mod ascii_face;
-mod automations_view;
+mod automations_tab;
 mod background;
 mod branch_history;
 mod branches;

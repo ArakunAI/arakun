@@ -30,6 +30,7 @@ mod automation_env;
 mod automation_github;
 mod automation_tidy;
 mod automations;
+mod automations_tab;
 mod beta_card;
 mod branches;
 mod browsers;
@@ -272,7 +273,6 @@ enum Modal {
     PullRequest(Entity<crate::git_dialogs::PullRequestDialog>),
     Palette(Entity<crate::palette::Palette>),
     Settings(Entity<SettingsDialog>),
-    Automations(Entity<crate::automations_view::AutomationsDialog>),
     /// Rename, remove or import sessions (`session_actions`).
     Session(gpui::AnyView),
     /// The first-launch question about crash reports and usage counts.
@@ -344,8 +344,6 @@ enum MenuTarget {
     /// A file of the Changes panel, by index into the visible environment's list,
     /// and the section its row is in.
     Change(usize, ChangeSide),
-    /// The active project's automations, from the rail.
-    Automations,
     /// A tab of the visible environment, by index.
     Tab(usize),
     /// Which project a CoderSpace task should be worked on in (`Shell::task_start`).
@@ -4927,6 +4925,10 @@ impl Shell {
                 self.sync_this_computer(cx);
                 self.views.servers.clone().into_any_element()
             }
+            Some(TabKind::Automations) => {
+                self.sync_automations_tab(cx);
+                self.views.automations.clone().into_any_element()
+            }
             Some(TabKind::Teams) => {
                 // @bot reads the visible environment's code.
                 let dir = env.path.clone();
@@ -5223,7 +5225,6 @@ impl Modal {
             Modal::PullRequest(e) => e.clone().into(),
             Modal::Palette(e) => e.clone().into(),
             Modal::Settings(e) => e.clone().into(),
-            Modal::Automations(e) => e.clone().into(),
             Modal::Session(v) => v.clone(),
             Modal::Telemetry(e) => e.clone().into(),
             Modal::TeamsSignIn(e) => e.clone().into(),

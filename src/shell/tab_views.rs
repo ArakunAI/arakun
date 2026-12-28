@@ -7,6 +7,7 @@ use gpui::{AppContext, Context, Entity, Subscription, Window};
 use super::Shell;
 use crate::agent::AgentKind;
 use crate::artifacts_view::{ArtifactsEvent, ArtifactsView};
+use crate::automations_tab::AutomationsTab;
 use crate::branches_view::BranchesView;
 #[cfg(feature = "chief")]
 use crate::chief_view::ChiefView;
@@ -45,6 +46,7 @@ pub(super) struct TabViews {
     pub extensions: Entity<ExtensionsView>,
     pub phone: Entity<PhoneView>,
     pub servers: Entity<ServersView>,
+    pub automations: Entity<AutomationsTab>,
     pub usage: Entity<UsageView>,
     #[cfg(feature = "gallery")]
     pub gallery: Entity<GalleryView>,
@@ -77,6 +79,7 @@ impl TabViews {
         let extensions = cx.new(|cx| ExtensionsView::new(extensions, cx));
         let phone = cx.new(PhoneView::new);
         let servers = cx.new(ServersView::new);
+        let automations = cx.new(|cx| AutomationsTab::new(window, cx));
         let usage = cx.new(UsageView::new);
         #[cfg(feature = "gallery")]
         let gallery = cx.new(GalleryView::new);
@@ -134,6 +137,9 @@ impl TabViews {
             }),
             cx.subscribe_in(&servers, window, |this, _, ev, window, cx| {
                 this.on_servers_event(ev, window, cx)
+            }),
+            cx.subscribe_in(&automations, window, |this, _, ev, window, cx| {
+                this.on_automations_event(ev, window, cx)
             }),
             cx.subscribe_in(&usage, window, |this, _, ev, window, cx| match ev {
                 UsageEvent::OpenUrl(url) => this.open_url(url.clone(), window, cx),
@@ -202,6 +208,7 @@ impl TabViews {
             extensions,
             phone,
             servers,
+            automations,
             usage,
             #[cfg(feature = "gallery")]
             gallery,
@@ -228,6 +235,7 @@ impl TabViews {
             TabKind::Marketplace => self.extensions.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Phone => self.phone.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Servers => self.servers.update(cx, |v, cx| v.focus(window, cx)),
+            TabKind::Automations => self.automations.update(cx, |v, cx| v.focus(window, cx)),
             TabKind::Usage => self.usage.update(cx, |v, cx| v.focus(window, cx)),
             #[cfg(feature = "gallery")]
             TabKind::Gallery => self.gallery.update(cx, |v, cx| v.focus(window, cx)),

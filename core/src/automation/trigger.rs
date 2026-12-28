@@ -256,7 +256,7 @@ mod tests {
                 "When CI fails on main",
                 "When someone else opens a pull request",
                 "When checks fail on a pull request of yours",
-                "When the default branch moves",
+                "When the default branch gets new commits",
             ]
         );
         let anyone = Trigger::PrOpened {
@@ -268,7 +268,7 @@ mod tests {
             repo: REPO.into(),
             branch: Some("release".into()),
         };
-        assert_eq!(branch.describe(), "When release moves");
+        assert_eq!(branch.describe(), "When release gets new commits");
     }
 
     #[test]

@@ -909,6 +909,8 @@ pub struct GitHub {
     me: Option<String>,
     /// A read of `me` alone is on its way (`want_me`).
     me_reading: bool,
+    /// The last read of `me` came back empty.
+    me_unread: bool,
     /// What the searches found at the last read.
     found: Vec<(queue::Why, queue::Found)>,
     searched: bool,
@@ -1001,6 +1003,7 @@ impl GitHub {
             window_active: true,
             me: None,
             me_reading: false,
+            me_unread: false,
             found: Vec::new(),
             searched: false,
             search_problem: None,
@@ -1252,6 +1255,12 @@ impl GitHub {
         self.me.as_deref()
     }
 
+    /// `gh` was asked and has no account, so nothing is known of anyone's
+    /// pull requests.
+    pub fn signed_out(&self) -> bool {
+        self.me.is_none() && (self.me_unread || self.problem().is_some_and(Error::needs_person))
+    }
+
     /// Reads the login gh is signed in as, when it isn't known yet. For a
     /// sheet opened from the island before the tab ever was: it needs to know
     /// which pull requests are the user's. Unlike `opened`, it turns on no
@@ -1267,6 +1276,7 @@ impl GitHub {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.me_reading = false;
+                this.me_unread = me.is_none();
                 if this.me.is_none() && me.is_some() {
                     this.me = me;
                     cx.notify();

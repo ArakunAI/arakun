@@ -10,7 +10,6 @@ use super::*;
 use crate::actions::{self, Act, Caller, Class, Refusal, Scope};
 use crate::automation::Cause;
 use crate::model::{SplitDir, Status};
-use crate::sidebar::View;
 
 impl Shell {
     /// Runs `act` for `caller` and says in one line what changed. `env` is
@@ -279,7 +278,6 @@ impl Shell {
                 self.save(cx);
             }
             Act::OpenUrl(url) => self.open_url(url, window, cx),
-            Act::OpenView(View::Automations) => self.open_automations(false, window, cx),
             Act::OpenAutomation(id) => {
                 if self.automation(id).is_none() {
                     // l10n: CLI reply to `arakun action`, printed in a terminal.

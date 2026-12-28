@@ -2110,10 +2110,15 @@ pub fn rule_line(
                 .h(px(24.))
                 .px(crate::ui::sp(9.))
                 .rounded(crate::ui::rad(7.))
+                .min_w_0()
                 .bg(theme::fill_hover())
                 .text_color(theme::text())
-                .child(icon(icon_name, 13.).text_color(theme::text_muted()))
-                .child(text.into()),
+                .child(
+                    icon(icon_name, 13.)
+                        .flex_none()
+                        .text_color(theme::text_muted()),
+                )
+                .child(div().min_w_0().truncate().child(text.into())),
         )
 }
 

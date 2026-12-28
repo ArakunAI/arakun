@@ -2,7 +2,7 @@
 //! poll reads it (`github::watched`); here it is kept, joined with which run
 //! made which commit, and turned into the event of a run by hand.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{App, AppContext as _, Context, Task, Window};
 
@@ -33,6 +33,18 @@ impl FromGitHub {
         self.commands.push((by, folder));
         let extra = self.commands.len().saturating_sub(COMMANDS_KEPT);
         self.commands.drain(..extra);
+    }
+
+    /// The runs whose command steps are known, with where they ran.
+    pub(super) fn commands(&self) -> impl Iterator<Item = (&ByRun, &Path)> {
+        self.commands.iter().map(|(by, at)| (by, at.as_path()))
+    }
+
+    /// Where the command steps of run `run` ran.
+    pub(super) fn command_folder(&self, run: u64) -> Option<&Path> {
+        self.commands()
+            .find(|(by, _)| by.run == run)
+            .map(|(_, at)| at)
     }
 }
 
@@ -297,8 +309,12 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let event = event.await;
             let _ = this.update_in(cx, |this, window, cx| match event {
-                Ok(event) => this.run_by_hand(id, event, window, cx),
-                Err(why) => this.tell_automation(id, &why, cx),
+                Ok(event) => {
+                    let view = this.views.automations.clone();
+                    view.update(cx, |v, cx| v.runs(id, window, cx));
+                    this.run_by_hand(id, event, window, cx);
+                }
+                Err(why) => this.run_refused(id, &why, cx),
             });
         })
         .detach();

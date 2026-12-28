@@ -128,6 +128,7 @@ const PALETTE: Text = Text::Key("keymap-group-palette");
 const COMPOSER: Text = Text::Key("keymap-group-composer");
 const GITHUB: Text = Text::Key("keymap-group-github");
 const CHANGES: Text = Text::Key("keymap-group-changes");
+const AUTOMATIONS: Text = Text::Key("keymap-group-automations");
 
 /// Keys a shell needs (ctrl-w, ctrl-t, alt-arrows...) stay with the terminal
 /// (`!Terminal`); on macOS `bind` makes most of them Cmd chords, which a shell
@@ -580,6 +581,29 @@ pub const SHORTCUTS: &[Shortcut] = &[
     ),
     shown(GITHUB, Text::Key("keymap-github-pilot-other"), &["e"]),
     shown(GITHUB, Text::Key("keymap-github-pilot-done"), &["y"]),
+    shown(
+        AUTOMATIONS,
+        Text::Key("keymap-automations-next-prev"),
+        &["down", "up"],
+    ),
+    shown(
+        AUTOMATIONS,
+        Text::Key("keymap-automations-open"),
+        &["enter"],
+    ),
+    shown(AUTOMATIONS, Text::Key("keymap-automations-new"), &["n"]),
+    shown(AUTOMATIONS, Text::Key("keymap-automations-edit"), &["e"]),
+    shown(
+        AUTOMATIONS,
+        Text::Key("keymap-automations-switch"),
+        &["space"],
+    ),
+    shown(AUTOMATIONS, Text::Key("keymap-automations-run"), &["r"]),
+    shown(
+        AUTOMATIONS,
+        Text::Key("keymap-automations-save"),
+        &["ctrl-enter"],
+    ),
 ];
 
 /// Binds every row with a context.
