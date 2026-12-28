@@ -127,12 +127,14 @@ impl Event {
         }
         match what {
             "run" => {
-                let id: u64 = rest.parse().ok()?;
-                let seen = facts.failed_runs.iter().find(|r| r.id == id);
-                Some(seen.map_or_else(
-                    || Self::new(EventKind::CiFails, key.into()),
-                    Self::failed_run,
-                ))
+                let (id, url) = rest.split_once(':').unwrap_or((rest, ""));
+                let gone = FailedRun {
+                    id: id.parse().ok()?,
+                    url: url.into(),
+                    ..Default::default()
+                };
+                let seen = facts.failed_runs.iter().find(|r| r.id == gone.id);
+                Some(Self::failed_run(seen.unwrap_or(&gone)))
             }
             "head" => {
                 let gone = BranchHead {
@@ -194,13 +196,19 @@ impl Event {
         .to_string()
     }
 
-    /// Its run's cause. The checks passed on one commit, and a run can wait in
-    /// line over a restart, so that key has the commit after it. The key that
-    /// tells whether an automation fired has not: checks pass once.
+    /// Its run's cause. A run can wait in line over a restart, so its key also
+    /// has what must hold when it starts: the commit whose checks passed, and
+    /// the address of a failed CI run, to ask whose it is. The key that tells
+    /// whether an automation fired has neither.
     pub fn cause(&self) -> Cause {
-        let key = match self.kind {
-            EventKind::ChecksPass if !self.sha.is_empty() => format!("{}:{}", self.key, self.sha),
-            _ => self.key.clone(),
+        let kept = match self.kind {
+            EventKind::ChecksPass => self.sha.as_str(),
+            EventKind::CiFails => self.run_url.as_str(),
+            _ => "",
+        };
+        let key = match kept {
+            "" => self.key.clone(),
+            kept => format!("{}:{kept}", self.key),
         };
         Cause::Event {
             key,
@@ -537,5 +545,30 @@ mod tests {
             assert_eq!(Event::pull(kind, &pull()).cause().checks_passed(), None);
         }
         assert_eq!(Cause::ByHand.checks_passed(), None);
+    }
+
+    /// Whose CI run it is has to be asked before its run starts, also when
+    /// that waited in line over a restart.
+    #[test]
+    fn the_cause_of_a_failed_ci_run_has_its_address() {
+        let run = failed();
+        let event = Event::failed_run(&run);
+        let cause = event.cause();
+        let Cause::Event { key, .. } = &cause else {
+            panic!("{cause:?}");
+        };
+        assert_eq!(*key, format!("{}:{}", event.key, run.url));
+        let none = Facts::default();
+        let found = Event::find(key, &none).unwrap();
+        assert_eq!((&found.key, &found.run_url), (&event.key, &run.url));
+        assert_eq!(cause.subject().as_deref(), Some("branch"));
+        // The rest is there when the facts still have it.
+        let seen = Facts {
+            failed_runs: vec![run.clone()],
+            ..Default::default()
+        };
+        assert_eq!(Event::find(key, &seen).unwrap(), event);
+        // From a file that does not have it.
+        assert_eq!(Event::find(&event.key, &none).unwrap().run_url, "");
     }
 }

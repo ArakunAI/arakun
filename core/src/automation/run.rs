@@ -77,6 +77,9 @@ pub enum Skip {
     /// It is about the code of someone who can't push to the repository: pull
     /// request `.0`, or a CI run. Anyone can open one, so it is no failure.
     StrangersFork(Option<u64>),
+    /// Whether the CI run it is about is a fork's could not be checked: why,
+    /// or None when its address is not known any more.
+    Unchecked(Option<String>),
     Other(String),
 }
 
@@ -91,6 +94,10 @@ impl Skip {
                 t!("automations-fork", number = *number).to_string()
             }
             Self::StrangersFork(None) => t!("automations-fork-ci").to_string(),
+            Self::Unchecked(None) => t!("automations-skipped-unchecked").to_string(),
+            Self::Unchecked(Some(why)) => {
+                t!("automations-skipped-unchecked-why", why = why.as_str()).to_string()
+            }
             Self::Other(why) => why.clone(),
         }
     }
@@ -222,6 +229,14 @@ mod tests {
             (
                 Skip::StrangersFork(None),
                 "The failed run is of a pull request from a fork, so nothing works on it by itself",
+            ),
+            (
+                Skip::Unchecked(None),
+                "Arakun could not check whether the failed run is of a fork",
+            ),
+            (
+                Skip::Unchecked(Some("no network".into())),
+                "Arakun could not check whether the failed run is of a fork: no network",
             ),
             (Skip::Other("No network".into()), "No network"),
         ] {

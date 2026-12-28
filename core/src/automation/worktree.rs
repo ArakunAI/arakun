@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use super::host::needs_folder;
-use super::{Automation, Cause, Event, NoFolder, Skip};
+use super::{Automation, Cause, Event, EventKind, NoFolder, Skip};
 use crate::git;
 use crate::linear::env::why;
 use crate::model;
@@ -187,6 +187,8 @@ pub enum Source {
         repo: String,
         id: u64,
     },
+    /// An event that is not known any more, so nobody can be asked about it.
+    Unknown,
 }
 
 impl Source {
@@ -201,14 +203,20 @@ impl Source {
         if cause.by_a_person() || !needs_folder(a) {
             return None;
         }
-        let event = event?;
+        let Some(event) = event else {
+            return matches!(cause, Cause::Event { .. }).then_some(Self::Unknown);
+        };
         if let Some(number) = event.number {
             let repo = event.repo.clone();
             return Some(Self::Pull { repo, number });
         }
-        // After a restart the address can be gone. Then the run gets nothing
-        // of the CI run: no commit, no branch.
-        let (repo, id) = event.run_url.split_once("/actions/runs/")?;
+        (event.kind == EventKind::CiFails)
+            .then(|| Self::ci_run(&event.run_url).unwrap_or(Self::Unknown))
+    }
+
+    /// From its web address, `https://github.com/owner/name/actions/runs/7`.
+    fn ci_run(url: &str) -> Option<Self> {
+        let (repo, id) = url.split_once("/actions/runs/")?;
         let mut names = repo.rsplit('/');
         let (name, owner) = (names.next()?, names.next()?);
         let id: String = id.chars().take_while(char::is_ascii_digit).collect();
@@ -231,7 +239,8 @@ impl Source {
                 PullBranch::read(repo, *number, cause, is_me, api)?.lets_work(cause)
             }
             Self::CiRun { repo, id } => {
-                let run = api(&format!("repos/{repo}/actions/runs/{id}"))?;
+                let run = api(&format!("repos/{repo}/actions/runs/{id}"))
+                    .map_err(|why| NoFolder::Skipped(Skip::Unchecked(Some(why))))?;
                 let named = |side: &str| run[side]["full_name"].as_str();
                 let from = named("head_repository");
                 if from.is_some() && from == named("repository") {
@@ -245,6 +254,7 @@ impl Source {
                 }
                 Err(NoFolder::Skipped(Skip::StrangersFork(None)))
             }
+            Self::Unknown => Err(NoFolder::Skipped(Skip::Unchecked(None))),
         }
     }
 }
@@ -683,8 +693,19 @@ mod tests {
         let repo = "o/r".to_string();
         assert_eq!(source, Source::CiRun { repo, id: 7 });
         assert_eq!(Source::to_vet(&a, &Cause::ByHand, Some(&failed)), None);
+        // Nothing to ask about is no reason to start.
         let forgotten = event("");
-        assert_eq!(Source::to_vet(&a, &failed.cause(), Some(&forgotten)), None);
+        for event in [Some(&forgotten), None] {
+            let source = Source::to_vet(&a, &failed.cause(), event);
+            let source = source.expect("it started unchecked");
+            let never = |_: &str| -> Result<Value, String> { panic!("asked") };
+            let refused = source.vet(&failed.cause(), |_| true, never).unwrap_err();
+            assert_eq!(refused, NoFolder::Skipped(Skip::Unchecked(None)));
+        }
+        let offline = |_: &str| Err("no network".to_string());
+        let refused = source.vet(&failed.cause(), |_| true, offline).unwrap_err();
+        let why = Skip::Unchecked(Some("no network".into()));
+        assert_eq!(refused, NoFolder::Skipped(why));
 
         let vet = |head: Value, permission: &str, me: &str| {
             let api = |path: &str| match path {

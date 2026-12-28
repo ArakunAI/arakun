@@ -1736,4 +1736,31 @@ mod tests {
         engine.folder_made(run, Err(stranger()), &facts, &mut desk);
         assert!(!engine.store().get(id).unwrap().automation.on);
     }
+
+    #[test]
+    fn a_failed_ci_run_in_line_over_a_restart_can_still_be_checked() {
+        let dir = Dir::new("restart-ci");
+        let mut desk = Desk {
+            at_once: 1,
+            ..Default::default()
+        };
+        {
+            let mut engine = dir.engine();
+            let other = automation("Other", Trigger::ByHand, vec![agent()]);
+            let other = engine.add(other, T0).unwrap();
+            let none = Facts::default();
+            engine
+                .run_now(other, Cause::ByHand, None, &none, &mut desk)
+                .unwrap();
+            once_ci_fails(&mut engine);
+            desk.now += 10;
+            engine.tick(&ci_failed(&[7], T0 + 5), &mut desk);
+            assert_eq!(desk.started, ["agent Other"]);
+        }
+        // CI is not read yet.
+        dir.engine().tick(&Facts::default(), &mut desk);
+        assert_eq!(desk.started, ["agent Other", "agent Fix"]);
+        let event = desk.events[1].as_ref().unwrap();
+        assert_eq!(event.run_url, "https://github.com/o/r/actions/runs/7");
+    }
 }
