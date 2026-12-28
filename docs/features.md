@@ -1887,7 +1887,8 @@ says the order in use and opens a menu to pick another, with Group by project an
 archived; its Applies to gives the order to every project, or with Select projects… to
 the projects ticked in a list beside it, the rest keeping the order for all. Each
 project's own order is kept in `state.json` too. Options that mean nothing with the others are off: with sessions only in the title bar there is nothing
-to pin from or fold. Moving to pinned tabs pins every open session first. The choice is
+to pin from or fold, and with the projects grouped in profiles, Group by project is always
+on. Moving to pinned tabs pins every open session first. The choice is
 kept in `state.json` as `tabs`.
 
 Settings › Appearance › Reduce motion holds the mascot, spinners and the island still (its

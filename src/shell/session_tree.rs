@@ -539,7 +539,7 @@ impl Shell {
     /// among them. Without project headings, every row in one list. `query`
     /// narrows to the titles it matches and opens every project.
     fn tree_listing(&self, query: Option<&str>, cx: &App) -> Vec<TreeProject> {
-        let layout = crate::tab_layout::current();
+        let layout = self.tree_layout();
         let held = self.rail.tree_held.as_ref();
         // Listed in Needs you instead, so each session shows once. The
         // Sessions menu, which searches, has them all.
@@ -554,16 +554,9 @@ impl Shell {
         // Finished sessions fold into one line per project, but not in a
         // search, nor the one on screen, which would vanish from under the
         // user, nor a pinned one, which says why it is first.
-        // In the Profiles layout, only the projects of what it shows, always
-        // under their headings.
+        // In the Profiles layout, only the projects of what it shows.
         let listing = self.profile_listing().filter(|_| query.is_none());
-        let group = layout.group || listing.is_some();
-        let quiet = if listing.is_some() {
-            layout.quiet.in_profile()
-        } else {
-            layout.quiet
-        };
-        let fold_done = group && query.is_none();
+        let fold_done = layout.group && query.is_none();
         let active = self.active_session_id();
         // Listed in the Chats tab instead (`render_chats`); a search
         // still finds them here.
@@ -601,7 +594,7 @@ impl Shell {
             }
             rows
         };
-        if !group {
+        if !layout.group {
             let mut rows: Vec<Row> = (0..self.projects.len()).flat_map(rows_of).collect();
             sort_rows(&mut rows, layout.sort, held);
             return vec![TreeProject {
@@ -632,7 +625,7 @@ impl Shell {
             } else if query.is_some() {
                 true
             } else {
-                match project_open(quiet, busy, here, user) {
+                match project_open(layout.quiet, busy, here, user) {
                     Some(open) => open,
                     None => continue,
                 }
@@ -849,6 +842,7 @@ impl Shell {
         move_onto(&mut order, &d.id, &target);
         // Sessions the tree doesn't show now, archived ones, keep their
         // places after the rest.
+        let grouped = self.tree_layout().group;
         let project = &mut self.projects[pi];
         let rest: Vec<SharedString> = project
             .session_order
@@ -859,7 +853,7 @@ impl Shell {
         order.extend(rest);
         project.session_order = order;
         let layout = crate::tab_layout::current();
-        let (own, all) = order_after_drag(layout.group, layout.sort, project.sort);
+        let (own, all) = order_after_drag(grouped, layout.sort, project.sort);
         project.sort = own;
         match all {
             Some(sort) => self.apply_tab_layout(layout.with(|l| l.sort = sort), None, cx),
@@ -1242,7 +1236,7 @@ impl Shell {
         heading: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let layout = crate::tab_layout::current();
+        let layout = self.tree_layout();
         // The Profiles layout, where a row has its mark at the end.
         let plain = !menu && self.profiles_on();
         let query = menu

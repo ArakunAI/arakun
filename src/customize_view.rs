@@ -1736,6 +1736,8 @@ pub struct Summary {
     pub colors: String,
     pub shape: String,
     pub sidebar: String,
+    /// The sidebar groups the projects in profiles.
+    pub profiles: bool,
 }
 
 impl Summary {
@@ -1797,6 +1799,7 @@ impl Summary {
             .flat_map(|s| &s.items)
             .filter(|i| !i.piece.is_decoration())
             .count();
+        let profiles = sidebar.profiles();
         let sidebar = t!(
             "customize-summary-sidebar",
             style = choice(style).to_string(),
@@ -1808,6 +1811,7 @@ impl Summary {
             colors,
             shape,
             sidebar,
+            profiles,
         }
     }
 }
