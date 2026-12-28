@@ -8,11 +8,10 @@ use gpui::{App, AppContext as _, Context, Task, Window};
 
 use super::Shell;
 use crate::automation::{
-    ByRun, Engine, Event, Facts, Makers, Reading, Trigger, Wanted, Watched, Worked, who_made,
+    ByRun, Engine, Event, Facts, Makers, Reading, ToRun, Trigger, Wanted, Watched, Worked, who_made,
 };
 use crate::github::pr::{ItemRef, gh_host};
 use crate::model::{Status, unix_now};
-use crate::t;
 
 /// Folders of command steps kept to know whose commits are in them.
 const COMMANDS_KEPT: usize = 100;
@@ -99,8 +98,7 @@ impl Shell {
         };
         let mut shas: Vec<String> = Vec::new();
         let watched = &self.automations.github.watched;
-        shas.extend(watched.pulls().iter().map(|p| p.head.clone()));
-        shas.extend(watched.heads().iter().map(|h| h.sha.clone()));
+        shas.extend(watched.commits().map(str::to_string));
         let failed = self.failed_ci(engine, cx);
         shas.extend(failed.into_iter().map(|(_, run)| run.head_sha.clone()));
         let worked = self.worked(engine);
@@ -133,34 +131,18 @@ impl Shell {
     /// Where the runs of automations that wait on GitHub worked, and when. A
     /// session that went on after its run still works for it.
     fn worked(&self, engine: &Engine) -> Vec<Worked> {
-        let waits = |by: &ByRun| {
-            let entry = engine.store().get(by.automation);
-            entry.is_some_and(|e| e.automation.trigger.needs_github())
-        };
-        let window = |by: ByRun, folder: PathBuf, works: bool, last: u64| {
-            let run = engine.runs().get(by.run)?;
-            let works = works || engine.active().iter().any(|a| a.run().id == by.run);
-            Some(Worked {
-                by,
-                folder,
-                from: run.started,
-                until: (!works).then(|| run.ended.unwrap_or(run.started).max(last)),
-            })
-        };
         let environments = self.projects.iter().flat_map(|p| &p.environments);
         let sessions = environments
             .filter(|e| e.remote.is_none())
             .flat_map(|e| e.sessions.iter().map(move |s| (e, s)))
             .filter_map(|(e, s)| {
-                let by = s.by_run.filter(waits)?;
                 let works = s.status == Status::Working;
-                window(by, e.path.clone(), works, s.updated)
+                Worked::of(engine, s.by_run?, e.path.clone(), works, s.updated)
             });
         let commands = &self.automations.github.commands;
         let commands = commands
             .iter()
-            .filter(|(by, _)| waits(by))
-            .filter_map(|(by, folder)| window(*by, folder.clone(), false, 0));
+            .filter_map(|(by, folder)| Worked::of(engine, *by, folder.clone(), false, 0));
         sessions.chain(commands).collect()
     }
 
@@ -192,30 +174,13 @@ impl Shell {
     pub(super) fn add_github_facts(&self, engine: &Engine, facts: &mut Facts, cx: &App) {
         let FromGitHub { watched, made, .. } = &self.automations.github;
         facts.no_github = !self.github.read(cx).usable();
-        if facts.me.is_empty() {
-            facts.me.clone_from(&watched.me);
-        }
         let linked = self.pulls_of_runs();
-        for p in watched.pulls() {
-            let Some(head_by) = made.of(&p.head) else {
-                continue;
-            };
+        watched.add_to(facts, made, |p| {
             let link = linked.iter().find(|(item, _)| {
                 item.number == p.number && item.repo.eq_ignore_ascii_case(&p.repo)
             });
-            let mut p = p.clone();
-            p.head_by = head_by;
-            // Seen on GitHub before its session says so: by its commit.
-            p.by = link.map(|(_, by)| *by).or(head_by);
-            facts.pulls.push(p);
-        }
-        for h in watched.heads() {
-            if let Some(by) = made.of(&h.sha) {
-                let mut h = h.clone();
-                h.by = by;
-                facts.heads.push(h);
-            }
-        }
+            link.map(|(_, by)| *by)
+        });
         for (project, run) in self.failed_ci(engine, cx) {
             if let Some(by) = made.of(&run.head_sha) {
                 facts.failed_runs.push(crate::automation::FailedRun {
@@ -263,33 +228,19 @@ impl Shell {
             return Task::ready(Ok(None));
         };
         let trigger = entry.automation.trigger.clone();
-        if !trigger.needs_github() {
-            let event = Event::picked(&trigger, None, &Facts::default());
-            return Task::ready(Ok(event));
-        }
-        let facts = self.automation_facts(engine, cx);
-        if let Some(event) = Event::picked(&trigger, number, &facts) {
-            return Task::ready(Ok(Some(event)));
-        }
-        if trigger.wants_pull() && number.is_none() {
-            return Task::ready(Err(t!("automations-pick-pull").to_string()));
-        }
-        let nothing = || t!("automations-no-event").to_string();
-        let Some(wanted) = Wanted::for_event(&trigger, number) else {
-            return Task::ready(Err(nothing()));
+        let facts = match trigger.needs_github() {
+            true => self.automation_facts(engine, cx),
+            false => Facts::default(),
+        };
+        let wanted = match Event::to_run(&trigger, number, &facts) {
+            ToRun::About(event) => return Task::ready(Ok(event)),
+            ToRun::Refused(why) => return Task::ready(Err(why)),
+            ToRun::Read(wanted) => [wanted],
         };
         cx.background_spawn(crate::guard::task_or(
             async move {
-                let wanted = [wanted];
                 let read = crate::github::watched::read(&wanted).map_err(|e| e.text())?;
-                let facts = Facts {
-                    me: read.me,
-                    pulls: read.pulls,
-                    heads: read.heads,
-                    ..Facts::default()
-                };
-                let event = Event::picked(&trigger, number, &facts);
-                event.map(Some).ok_or_else(nothing)
+                Event::from_reading(&trigger, number, read).map(Some)
             },
             |panicked| Err(panicked.to_string()),
         ))
@@ -304,6 +255,20 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(ran) = self.run_on_server(id, number, None, cx) {
+            cx.spawn_in(window, async move |this, cx| {
+                let ran = ran.await;
+                let _ = this.update_in(cx, |this, window, cx| match ran {
+                    Ok(_) => {
+                        let view = this.views.automations.clone();
+                        view.update(cx, |v, cx| v.runs(id, window, cx));
+                    }
+                    Err(why) => this.run_refused(id, &why, cx),
+                });
+            })
+            .detach();
+            return;
+        }
         let event = self.event_for_run(id, number, cx);
         cx.spawn_in(window, async move |this, cx| {
             let event = event.await;

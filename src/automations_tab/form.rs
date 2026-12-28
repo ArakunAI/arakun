@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::automation::sentence::Draft;
 use crate::automation::{
-    Automation, IfMissed, IfRunning, Invalid, Repeat, RunsIn, Step, TellMe, Trigger,
+    Automation, IfMissed, IfRunning, Invalid, Place, Repeat, RunsIn, Step, TellMe, Trigger,
 };
 use crate::platform;
 use crate::schedule::{self, Days, LEAST_MINUTES, Schedule};
@@ -241,6 +241,8 @@ pub struct Form {
     next_key: u64,
     pub project: Option<PathBuf>,
     pub runs_in: RunsIn,
+    /// The computer it runs on.
+    pub place: Place,
     /// The person chose where it runs, so nothing else changes it.
     pub place_chosen: bool,
     pub if_running: IfRunning,
@@ -289,6 +291,7 @@ impl Form {
                 .collect(),
             project: a.project.clone(),
             runs_in: a.runs_in.clone(),
+            place: a.place.clone(),
             place_chosen: true,
             if_running: a.if_running,
             if_missed: a.if_missed,
@@ -348,6 +351,45 @@ impl Form {
     /// The automation's id; 0 for a new one.
     pub fn id(&self) -> u64 {
         self.base.id
+    }
+
+    /// The computer it is on until it is saved; for a new one, where it goes.
+    pub fn was_at(&self) -> &Place {
+        match self.id() {
+            0 => &self.place,
+            _ => &self.base.place,
+        }
+    }
+
+    pub fn set_place(&mut self, place: Place) {
+        if self.place != place {
+            self.place = place;
+            // The other computer's environments are not there.
+            if matches!(self.runs_in, RunsIn::Environment(_)) {
+                self.runs_in = RunsIn::Main;
+            }
+        }
+    }
+
+    /// Why no server can run it, whatever else it says.
+    pub fn fits_server(&self) -> Result<(), Invalid> {
+        let trigger = match self.event.filter(|_| self.when == When::Event) {
+            Some(Happening::CiFails) => Trigger::CiFailed {
+                branch: String::new(),
+                project: None,
+            },
+            Some(Happening::SessionDone) => Trigger::SessionDone {
+                id: String::new(),
+                title: String::new(),
+            },
+            _ => Trigger::ByHand,
+        };
+        let a = Automation {
+            trigger,
+            steps: self.steps.iter().map(StepForm::step).collect(),
+            ..Default::default()
+        };
+        a.fits_server()
     }
 
     fn set_trigger(&mut self, trigger: &Trigger) {
@@ -667,6 +709,7 @@ impl Form {
             steps: self.steps.iter().map(StepForm::step).collect(),
             project: self.project.clone(),
             runs_in: self.runs_in.clone(),
+            place: self.place.clone(),
             if_running: self.if_running,
             if_missed: self.if_missed,
             tell_me: self.tell_me,

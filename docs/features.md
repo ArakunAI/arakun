@@ -1131,7 +1131,7 @@ Arakun starts, any draft that has not changed for 90 days goes.
   runs on the branch as it is now, and one that merges asks you first. One started by
   any pull request is run from the computer, where you choose it. A run that fails
   sends a notice, unless its session already did or the automation never tells you.
-  Servers run no automations yet.
+  A server's automations are listed under the server.
   In the app, a notice for a permission or a short question can be answered where it
   shows: a button per option of the permission or per choice (up to three), or a
   Reply field. Allow asks to unlock the phone first: on iOS from the notice, on Android
@@ -1754,9 +1754,11 @@ Arakun starts, any draft that has not changed for 90 days goes.
   event started 6 times in an hour turns itself off, and one whose environment is gone
   fails instead of running in the main checkout. Its keys are in
   [Shortcuts](shortcuts.md). `arakun automation` works with them from a terminal
-  ([Automations](cli.md#automations)). An agent can use it too: to add, change or remove
-  one it asks you first, with a card in its session that shows every step in full. The
-  phone shows the same card when you open the session, and you can answer it there.
+  ([Automations](cli.md#automations)). With a server paired, **Runs on** in the editor
+  puts one there, and the [server](server.md) runs it with the window closed. An agent can
+  use the command too: to add, change or remove one it asks you first, with a card in its
+  session that shows every step in full. The phone shows the same card when you open the
+  session, and you can answer it there.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:

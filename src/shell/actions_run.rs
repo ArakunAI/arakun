@@ -292,7 +292,9 @@ impl Shell {
                     return Err(Refusal::NotFound(format!("there is no automation {id}")));
                 };
                 match act {
-                    Act::RunAutomation(_) if !command => self.run_automation(id, window, cx),
+                    Act::RunAutomation(_) if !command || self.automation_server(id).is_some() => {
+                        self.run_automation(id, window, cx)
+                    }
                     Act::RunAutomation(_) if !github => {
                         let cause = Cause::Command { session: None };
                         self.run_now(id, cause, None, window, cx)
@@ -313,10 +315,12 @@ impl Shell {
                         .detach();
                     }
                     Act::ToggleAutomation(_) => {
-                        self.set_automation_on(id, !on, window, cx);
+                        let done = self.switch_automation(id, !on, window, cx);
+                        self.tell_when_not_done(id, done, cx);
                     }
                     _ => {
-                        self.remove_automation(id, window, cx);
+                        let done = self.delete_automation(id, window, cx);
+                        self.tell_when_not_done(id, done, cx);
                     }
                 }
             }

@@ -98,6 +98,15 @@ arakun automation run "Look over" --pr 418
   `merged` need `--pr`, and `ci-fails` needs `--branch`.
 - **Where.** `--in` takes `main`, `new` (a new environment each time), `pull` (the pull
   request's environment) or the name of an environment; without it, the main checkout.
+- **On which computer.** `--on <server>` puts it on a paired server, by the name the app
+  gives it, and `--on this-computer` takes it back; with `edit` it moves. The server runs
+  it with no window open. The project needs a folder there, and `--in` takes the server's
+  environments then. `list` and `show` say where one runs: the id of one on a server has
+  the server's name in front, as in `build-box:7`, and the other commands take it that
+  way. They need the server to be connected; `list`, `show` and `history` print what it
+  said last, and the first two say so when it can't be reached. When two paired servers
+  share a name, `list` prints the server's id in its place, as in `3fa1b2c4d5e6:7`. The
+  other commands and `--on` take a server's id wherever they take its name.
 - **What `run` runs on.** An automation that starts when any pull request is opened, or
   when checks fail on yours, needs `--pr`. One about a branch takes the branch's newest
   commit, or its last failed CI run. Its steps get the same facts as when it starts by
@@ -339,10 +348,12 @@ Usage:
   arakun automation list [--project <dir>] [--json]
                                the automations of the project the folder is in:
                                id, name, what starts each, whether it is on, and
-                               its last run
+                               its last run; the id of one on a paired server
+                               has its name in front, as in build-box:7, or the
+                               server's id when two servers share a name
   arakun automation show <name or id> [--json]
-                               one automation in full: its steps, where it runs
-                               and who made it
+                               one automation in full: its steps, where and on
+                               which computer it runs, and who made it
   arakun automation history <name or id> [-n N] [--json]
                                its last runs, newest first (20 unless -n says
                                otherwise): when, what started each, how it ended
@@ -362,17 +373,21 @@ Usage:
                         checks-pass|merged|opened|checks-fail|ci-fails|branch-moves
                         [--pr N] [--branch B]) (--agent [kind] --prompt <text> |
                         --run <command> | --notice <text> | --merge)…
-                        [--in main|new|pull|<environment>] [--once] [--off]
+                        [--in main|new|pull|<environment>]
+                        [--on this-computer|<server>] [--once] [--off]
                         [--project <dir>]
                                add an automation to the project the folder is
-                               in; the steps run in the order given. From a
-                               session it shows the person a card there and
-                               waits up to 10 minutes: nothing is saved before
-                               they allow it, and it exits 3 when they don't
+                               in; the steps run in the order given. --on puts
+                               it on a paired server, which runs it with no
+                               window open. From a session it shows the person a
+                               card there and waits up to 10 minutes: nothing is
+                               saved before they allow it, and it exits 3 when
+                               they don't
   arakun automation edit <name or id> <the flags of add>
                                change what the flags give and leave the rest;
-                               steps replace all of its steps. A person allows
-                               it as with add
+                               steps replace all of its steps, and --on moves it
+                               to another computer. A person allows it as with
+                               add
   arakun automation remove <name or id>
                                delete it with its history; a person allows it as
                                with add

@@ -495,7 +495,7 @@ pub fn base_branch_name(typed: &str) -> &str {
 
 /// The branch origin calls its default. A clone knows it as `origin/HEAD`; a
 /// repository that added origin later asks origin, and `main` when that fails too.
-fn origin_default_branch(repo: &Path) -> String {
+pub fn origin_default_branch(repo: &Path) -> String {
     if let Ok(head) = read(
         repo,
         &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],

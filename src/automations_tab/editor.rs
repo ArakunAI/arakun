@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::agent::AgentKind;
-use crate::automation::{Repeat, RunsIn, limits};
+use crate::automation::{Place, Repeat, RunsIn, limits};
 use crate::input::{InputEvent, TextInput};
 use crate::schedule::WEEKDAYS;
 use crate::t;
@@ -32,6 +32,8 @@ pub(super) struct Editor {
     more: bool,
     /// Why the last save was refused.
     pub refused: Option<String>,
+    /// It is on its way to where it is kept, a server perhaps.
+    pub saving: bool,
     subs: Vec<(Field, Subscription)>,
     /// The first field, or where it runs, takes the focus.
     at_place: bool,
@@ -109,6 +111,7 @@ impl Editor {
             fields: Vec::new(),
             more: false,
             refused: None,
+            saving: false,
             subs: Vec::new(),
             at_place: false,
             place_focus: cx.focus_handle().tab_index(0).tab_stop(true),
@@ -180,7 +183,7 @@ impl AutomationsTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(row) = self.row(id) else {
+        let Some(row) = self.row(id).filter(|_| self.is_open(id)) else {
             return;
         };
         let form = Form::from_automation(&row.entry.automation, now());
@@ -246,11 +249,19 @@ impl AutomationsTab {
     }
 
     fn save(&mut self, cx: &mut Context<Self>) {
-        let Some(editor) = &self.editor else {
+        let Some(form) = self.editor.as_ref().filter(|e| !e.saving).map(|e| &e.form) else {
             return;
         };
-        if let Ok(a) = editor.form.automation(&self.around.projects, now()) {
+        if self.server_in_the_way(form).is_some() {
+            return;
+        }
+        if let Ok(a) = form.automation(&self.around.projects, now()) {
+            if let Some(editor) = &mut self.editor {
+                editor.saving = true;
+                editor.refused = None;
+            }
             cx.emit(AutomationsEvent::Save(Box::new(a)));
+            cx.notify();
         }
     }
 
@@ -300,15 +311,17 @@ impl AutomationsTab {
     // ---- what a step starts with ----
 
     /// The environment the steps work in, or the one a new one is made after.
-    pub(super) fn env_of(
-        &self,
-        project: Option<&std::path::Path>,
-        runs_in: &RunsIn,
-    ) -> Option<&EnvInfo> {
-        let envs = &self.project(project)?.envs;
-        match runs_in {
-            RunsIn::Environment(path) => envs.iter().find(|e| &e.path == path),
-            _ => envs.iter().find(|e| e.main).or(envs.first()),
+    pub(super) fn env_of(&self, form: &Form) -> Option<&EnvInfo> {
+        let envs = &self.project(form.project.as_deref())?.envs;
+        match (&form.runs_in, &form.place) {
+            (RunsIn::Environment(path), _) => envs.iter().find(|e| &e.path == path),
+            (_, Place::ThisComputer) => envs.iter().find(|e| e.main).or(envs.first()),
+            (_, Place::Server(id)) => {
+                let its = |e: &&EnvInfo| e.server.as_ref().is_some_and(|(s, _)| s == id);
+                let main = |e: &&EnvInfo| e.server.as_ref().is_some_and(|(_, main)| *main);
+                let mut there = envs.iter().filter(its);
+                there.clone().find(main).or_else(|| there.next())
+            }
         }
     }
 
@@ -319,7 +332,7 @@ impl AutomationsTab {
         // An environment that is not there yet starts with the usual agent.
         let env = match form.runs_in {
             RunsIn::NewEachTime | RunsIn::PullRequest => None,
-            _ => self.env_of(form.project.as_deref(), &form.runs_in),
+            _ => self.env_of(form),
         };
         env.map_or_else(crate::model::default_agent, |e| e.agent)
     }
@@ -327,7 +340,7 @@ impl AutomationsTab {
     /// The environment and agent of each agent step.
     pub(super) fn step_places(&self, editor: &Editor) -> Vec<(std::path::PathBuf, AgentKind)> {
         let form = &editor.form;
-        let Some(env) = self.env_of(form.project.as_deref(), &form.runs_in) else {
+        let Some(env) = self.env_of(form) else {
             return Vec::new();
         };
         let mut out: Vec<_> = form
@@ -341,7 +354,7 @@ impl AutomationsTab {
     }
 
     fn level(&self, form: &Form, agent: AgentKind) -> Option<&Level> {
-        let env = self.env_of(form.project.as_deref(), &form.runs_in)?;
+        let env = self.env_of(form)?;
         let mut levels = self.around.levels.iter();
         levels
             .find(|((path, kind), _)| *path == env.path && *kind == agent)
@@ -396,11 +409,22 @@ impl AutomationsTab {
             return div().into_any_element();
         };
         let made = editor.form.automation(&self.around.projects, now());
-        let ready = made.is_ok();
+        let closed = self.server_in_the_way(&editor.form);
+        let ready = made.is_ok() && closed.is_none() && !editor.saving;
+        // A server may take a moment; this computer never does.
+        let saving = editor.saving.then(|| {
+            let server = self.computer(&editor.form.place).to_string();
+            t!("automations-saving", computer = server).to_string()
+        });
+        let color = match saving {
+            Some(_) => theme::text_subtle(),
+            None => theme::attention().into(),
+        };
         let why = match (&editor.refused, made) {
+            _ if saving.is_some() => saving,
             (Some(why), _) => Some(why.clone()),
             (None, Err(why)) => Some(why.describe()),
-            (None, Ok(_)) => None,
+            (None, Ok(_)) => closed.map(String::from),
         };
         div()
             .flex()
@@ -418,7 +442,7 @@ impl AutomationsTab {
                     .aria_label(why.clone().unwrap_or_default())
                     .flex_1()
                     .min_w_0()
-                    .children(why.map(|w| ui::text(Type::Label, theme::attention().into(), w))),
+                    .children(why.map(|w| ui::text(Type::Label, color, w))),
             )
             .child(
                 ui::button(
@@ -980,8 +1004,8 @@ impl AutomationsTab {
             RunsIn::Main => t!("automations-main-checkout"),
             RunsIn::NewEachTime => t!("automations-place-new"),
             RunsIn::PullRequest => t!("automations-place-pull-request"),
-            runs_in => self
-                .env_of(form.project.as_deref(), runs_in)
+            RunsIn::Environment(_) => self
+                .env_of(form)
                 .map_or_else(SharedString::default, |e| e.name.clone()),
         };
         let project = self.select(
@@ -1000,6 +1024,22 @@ impl AutomationsTab {
             place,
             cx,
         );
+        let on = form.place.clone();
+        let paired = !self.around.servers.is_empty() || on != Place::ThisComputer;
+        let runs_on = paired.then(|| {
+            let select = self.select(
+                "automations-runs-on",
+                Menu::RunsOn,
+                Some("computer"),
+                t!("automations-runs-on"),
+                self.computer(&on),
+                cx,
+            );
+            // Every server says no to it: the reason needs no menu.
+            let why = form.fits_server().err().map(|why| hint(why.describe()));
+            let select = div().flex().flex_col().gap(ui::sp(4.)).child(select);
+            option_line(t!("automations-runs-on"), select.children(why))
+        });
         section(t!("automations-where"))
             .child(option_line(t!("automations-project"), project))
             .child(option_line(
@@ -1016,6 +1056,7 @@ impl AutomationsTab {
                     t!("automations-kept", count = limits::ENVIRONMENTS_KEPT),
                 ))
             })
+            .children(runs_on)
     }
 
     fn more_section(&mut self, editor: &Editor, cx: &mut Context<Self>) -> gpui::Div {

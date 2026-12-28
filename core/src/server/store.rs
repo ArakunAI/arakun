@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{AgentKind, SessionMeta, Setting};
+use crate::automation::ByRun;
 use crate::model::Status;
 
 /// A folder sessions can start in.
@@ -23,6 +24,10 @@ pub struct Place {
     /// the server's default ([`sandbox_by_default`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
+    /// The run of an automation this environment was made for, and nobody
+    /// else: it goes again after a few more runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_for: Option<ByRun>,
 }
 
 /// `ARAKUN_SERVER_SANDBOX=1`: a place nobody chose for runs its agents
@@ -179,6 +184,9 @@ pub struct Record {
     /// and it keeps this then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<bool>,
+    /// The run of an automation that started it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_run: Option<ByRun>,
     /// Never read from the file: nothing runs when the server starts, so a
     /// session is idle then, or failed.
     #[serde(skip, default = "idle")]
@@ -287,6 +295,7 @@ impl Store {
             agent,
             picks: Vec::new(),
             sandbox: None,
+            made_for: None,
         });
         true
     }
@@ -537,6 +546,7 @@ mod tests {
             failed: false,
             settled: false,
             sandbox: None,
+            by_run: None,
             status,
         };
         let store = Store {
@@ -655,6 +665,7 @@ mod tests {
             failed: false,
             settled: false,
             sandbox: None,
+            by_run: None,
             status,
         }
     }
@@ -784,6 +795,7 @@ mod tests {
             agent: AgentKind::Claude,
             picks: Vec::new(),
             sandbox,
+            made_for: None,
         };
         let mut store = Store::load(&dir.join("state")).unwrap();
         store.places = vec![place(&chosen, Some(false)), place(&open, None)];
@@ -805,6 +817,7 @@ mod tests {
             agent: AgentKind::Claude,
             picks: Vec::new(),
             sandbox,
+            made_for: None,
         };
         store.places = vec![
             place("/w/app", Some(true)),
@@ -857,6 +870,7 @@ mod tests {
             agent: AgentKind::Claude,
             picks: Vec::new(),
             sandbox: None,
+            made_for: None,
         };
         place.pick(AgentKind::Claude, Setting::Effort, "high");
         place.pick(AgentKind::Claude, Setting::Model, "opus");

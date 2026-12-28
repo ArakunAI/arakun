@@ -561,7 +561,7 @@ pub enum ClientMsg {
     /// Stop watching Teams: the list and the open channel.
     TeamsClose,
     /// Watch the computer's automations: answered with `automations` now and
-    /// again on every change. A server runs none yet and says so.
+    /// again on every change.
     Automations,
     /// Watch the history of automation `id`, answered with `automation`. It
     /// takes the place of the one watched before.
@@ -578,6 +578,16 @@ pub enum ClientMsg {
     /// Runs automation `id` now. Answered with `automation_ran`.
     AutomationRun {
         id: u64,
+    },
+    /// The app on a computer follows the automations this server runs, whole
+    /// and not cut down for a phone (`automation::remote`).
+    AutomationSync,
+    /// The app asks for a change or a run. `call` is read apart from the
+    /// message, so one this server does not know is answered by its `ref`.
+    AutomationCall {
+        #[serde(rename = "ref")]
+        reference: u64,
+        call: serde_json::Value,
     },
     Ping,
 }

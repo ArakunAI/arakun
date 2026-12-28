@@ -78,12 +78,18 @@ pub fn notice(
     }
 }
 
-/// A notice that a run of automation `id` failed. `computer` is this
-/// computer's label on the relay, empty when it has none: another computer
+/// A notice about automation `id`: that a run of it failed, or what a notice
+/// step of it says on a server. `computer` is this computer's label on the relay, empty when it has none: another computer
 /// has an automation with the same id. It names no session, which an older app
 /// shows as a notice that opens the list.
-pub fn automation_notice(id: u64, computer: &str, name: &str, why: &str) -> String {
-    let said = notice("error", "", name, why, "", None, None);
+pub fn automation_notice(
+    kind: super::notify::Kind,
+    id: u64,
+    computer: &str,
+    name: &str,
+    text: &str,
+) -> String {
+    let said = notice(kind.as_str(), "", name, text, "", None, None);
     let Ok(serde_json::Value::Object(mut fields)) = serde_json::from_str(&said) else {
         return said;
     };
@@ -754,6 +760,7 @@ mod tests {
     fn a_failed_run_names_its_automation_and_no_session() {
         let read = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
         let n = automation_notice(
+            super::super::notify::Kind::Error,
             7,
             "abc123",
             "Nightly tests",
@@ -766,12 +773,24 @@ mod tests {
                 "title": "Nightly tests", "body": "Stopped at step 2: exit code 1",
             })
         );
-        let long = automation_notice(u64::MAX, &"l".repeat(64), "x", &"\u{1}".repeat(600));
+        let long = automation_notice(
+            super::super::notify::Kind::Error,
+            u64::MAX,
+            &"l".repeat(64),
+            "x",
+            &"\u{1}".repeat(600),
+        );
         assert!(long.len() <= MAX_NOTICE + 120, "{}", long.len());
         assert!(
-            read(&automation_notice(7, "", "x", "y"))
-                .get("computer")
-                .is_none()
+            read(&automation_notice(
+                super::super::notify::Kind::Error,
+                7,
+                "",
+                "x",
+                "y"
+            ))
+            .get("computer")
+            .is_none()
         );
     }
 

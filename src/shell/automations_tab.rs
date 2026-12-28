@@ -51,11 +51,16 @@ impl Shell {
     /// again only when the engine says that it changed.
     pub(super) fn sync_automations_tab(&self, cx: &mut Context<Self>) {
         let view = self.views.automations.clone();
-        let changes = self.automations_changed().read(cx).0;
+        // Both only go up, so the sum tells every two states apart.
+        let changes = self.automations_changed().read(cx).0 + self.automations.servers.changes;
         if !view.read(cx).is_current(changes) {
             let rows: Vec<Row> = self
-                .automations()
-                .map(|e| Row::new(e, self.automation_history(e.automation.id)))
+                .all_automations()
+                .map(|e| {
+                    let id = e.automation.id;
+                    let row = Row::new(e, self.automation_history(id));
+                    row.next_there(self.automation_next(id))
+                })
                 .collect();
             let history = |shell: &Self, picked: Option<u64>| {
                 picked
@@ -90,6 +95,7 @@ impl Shell {
                     name: e.name.clone(),
                     main: Some(&e.path) == main.as_ref(),
                     agent: e.agent,
+                    server: e.remote.as_ref().map(|r| (r.server.clone(), e.is_checkout)),
                 };
                 let mut envs: Vec<EnvInfo> = p.environments.iter().map(info).collect();
                 envs.sort_by_key(|e| !e.main);
@@ -118,7 +124,9 @@ impl Shell {
                 .automations()
                 .map(|e| e.automation.id)
                 .filter(|id| self.automation_needs_github(*id, cx))
+                .chain(self.server_automations_need_github())
                 .collect(),
+            servers: self.automation_servers(),
             unsaved: self.automations_unsaved().map(Into::into),
             at_once: self.automations_at_once(),
             levels: wanted
@@ -162,13 +170,22 @@ impl Shell {
         match ev {
             AutomationsEvent::Save(a) => self.save_automation((**a).clone(), window, cx),
             AutomationsEvent::Delete(id) => {
-                self.remove_automation(*id, window, cx);
+                let done = self.delete_automation(*id, window, cx);
+                self.tell_when_not_done(*id, done, cx);
             }
             AutomationsEvent::SetOn(id, on) => {
-                self.set_automation_on(*id, *on, window, cx);
+                let done = self.switch_automation(*id, *on, window, cx);
+                self.tell_when_not_done(*id, done, cx);
             }
             AutomationsEvent::Run { id, pull } => self.run_automation_on(*id, *pull, window, cx),
-            AutomationsEvent::Stop(run) => self.stop_automation_run(*run, window, cx),
+            AutomationsEvent::Stop(run) => {
+                if !self.stop_server_run(*run, cx) {
+                    self.stop_automation_run(*run, window, cx);
+                }
+            }
+            AutomationsEvent::TryAgain(server) => {
+                self.server_automations_retry(server, window, cx);
+            }
             AutomationsEvent::OpenSession(id) => {
                 let open = Open::Session(id.clone().into());
                 self.open_from_island(open.key(), window, cx);
@@ -186,22 +203,28 @@ impl Shell {
     }
 
     fn save_automation(&mut self, a: Automation, window: &mut Window, cx: &mut Context<Self>) {
-        let id = a.id;
-        let saved = match id {
-            0 => self.add_automation(a, window, cx),
-            _ => self.change_automation(a, window, cx).map(|_| id),
-        };
-        let view = self.views.automations.clone();
-        match saved {
-            Ok(id) => {
-                // The new row is in the list before the tab goes to it.
-                self.sync_automations_tab(cx);
-                view.update(cx, |v, cx| v.saved(id, window, cx));
-            }
-            Err(why) => view.update(cx, |v, cx| {
-                v.refused(why.describe(), cx);
-            }),
-        }
+        let kept = self.keep_automation(a, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let kept = kept.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                let view = this.views.automations.clone();
+                match kept {
+                    Ok(kept) => {
+                        // The new row is in the list before the tab goes to it.
+                        this.sync_automations_tab(cx);
+                        view.update(cx, |v, cx| v.saved(kept.id, window, cx));
+                        if let Some(note) = kept.note {
+                            this.tell_automation(kept.id, &note, cx);
+                        }
+                    }
+                    Err(why) => view.update(cx, |v, cx| {
+                        v.refused(why, cx);
+                    }),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     // ---- Run now ----

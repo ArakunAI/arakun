@@ -48,7 +48,7 @@ export interface AutomationRow {
 
 export interface Automations {
   list: AutomationRow[];
-  /** Why there is no list: an Arakun from before this, or a server, which runs none yet. */
+  /** Why there is no list: an Arakun from before this, or a server from before it could run any. */
   cannot?: "old" | "server";
 }
 

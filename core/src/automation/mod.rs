@@ -16,10 +16,12 @@ mod event;
 mod exit_file;
 mod facts;
 mod github;
+pub mod host;
 mod keys;
 pub mod limits;
 mod memory;
 mod moved;
+pub mod remote;
 mod run;
 mod runner;
 mod runs;
@@ -27,6 +29,7 @@ pub mod sentence;
 mod step;
 mod store;
 mod trigger;
+pub mod worktree;
 
 use std::path::PathBuf;
 
@@ -38,7 +41,7 @@ pub use engine::{Engine, Folder, Host, News};
 pub use event::{Event, EventKind, prompt_with};
 pub use exit_file::ExitFile;
 pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};
-pub use github::{Reading, Wanted, Watched, args as github_args};
+pub use github::{Reading, ToRun, Wanted, Watched, args as github_args};
 pub use memory::{KEYS_KEPT, Memory};
 pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};
@@ -127,7 +130,9 @@ pub enum RunsIn {
 pub enum Place {
     #[default]
     ThisComputer,
-    /// A paired server, by name.
+    /// A paired server, by the id the app keeps it under. Two servers can have
+    /// one name, and a name can change. On the server itself its automations
+    /// are [`Place::ThisComputer`].
     Server(String),
 }
 
@@ -192,6 +197,12 @@ pub enum Invalid {
     NoDays,
     /// More often than every [`LEAST_MINUTES`] minutes.
     TooOften,
+    /// On a server, which reads no CI runs.
+    ServerWatchesCi,
+    /// On a server, which merges nothing.
+    ServerMerges,
+    /// On a server, which can't see the sessions of this computer.
+    ServerSeesSessions,
 }
 
 impl Invalid {
@@ -208,6 +219,9 @@ impl Invalid {
             Self::Repeat(Repeat::EveryTime) => t!("automations-invalid-every-time"),
             Self::NoDays => t!("automations-invalid-days"),
             Self::TooOften => t!("automations-invalid-too-often", count = LEAST_MINUTES),
+            Self::ServerWatchesCi => t!("automations-invalid-server-ci"),
+            Self::ServerMerges => t!("automations-invalid-server-merge"),
+            Self::ServerSeesSessions => t!("automations-invalid-server-session"),
         }
         .to_string()
     }
@@ -254,6 +268,23 @@ impl Automation {
         let only_notices = self.steps.iter().all(|s| matches!(s, Step::Notify { .. }));
         if self.project.is_none() && !only_notices {
             return Err(Invalid::NoProject);
+        }
+        if matches!(self.place, Place::Server(_)) {
+            self.fits_server()?;
+        }
+        Ok(())
+    }
+
+    /// Whether a server can run it, whatever its place is now, or why not. The
+    /// editor, the command line and the server itself all ask here.
+    pub fn fits_server(&self) -> Result<(), Invalid> {
+        match self.trigger {
+            Trigger::CiFailed { .. } => return Err(Invalid::ServerWatchesCi),
+            Trigger::SessionDone { .. } => return Err(Invalid::ServerSeesSessions),
+            _ => {}
+        }
+        if self.steps.iter().any(|s| matches!(s, Step::Merge { .. })) {
+            return Err(Invalid::ServerMerges);
         }
         Ok(())
     }
@@ -418,6 +449,54 @@ mod tests {
     }
 
     #[test]
+    fn a_server_runs_what_it_can_see_and_never_merges() {
+        let on_server = |trigger: Trigger, steps| Automation {
+            repeat: trigger.default_repeat(),
+            trigger,
+            steps,
+            place: Place::Server("studio".into()),
+            ..brief()
+        };
+        let ci = Trigger::CiFailed {
+            project: Some("/code/arakun".into()),
+            branch: "main".into(),
+        };
+        let session = Trigger::SessionDone {
+            id: "1a2b".into(),
+            title: "Docs".into(),
+        };
+        let run = || vec![agent("Go")];
+        for (a, why) in [
+            (on_server(ci, run()), Invalid::ServerWatchesCi),
+            (on_server(session, run()), Invalid::ServerSeesSessions),
+            (
+                on_server(checks_pass(), vec![merge()]),
+                Invalid::ServerMerges,
+            ),
+        ] {
+            assert_eq!(a.validate(), Err(why));
+            assert_eq!(a.fits_server(), Err(why));
+            let here = Automation {
+                place: Place::ThisComputer,
+                ..a
+            };
+            assert_eq!(here.validate(), Ok(()), "{why:?}");
+        }
+        let mine = Trigger::ChecksFailOnMine {
+            repo: "ArakunAI/arakun".into(),
+        };
+        for trigger in [
+            brief().trigger,
+            Trigger::ByHand,
+            opened(),
+            checks_pass(),
+            mine,
+        ] {
+            assert_eq!(on_server(trigger, run()).validate(), Ok(()));
+        }
+    }
+
+    #[test]
     fn what_is_wrong_reads_as_a_sentence() {
         for (invalid, text) in [
             (Invalid::NoName, "Give it a name"),
@@ -439,6 +518,18 @@ mod tests {
             ),
             (Invalid::NoDays, "Choose at least one day"),
             (Invalid::TooOften, "Every 5 minutes is the most often"),
+            (
+                Invalid::ServerWatchesCi,
+                "A server can't watch CI yet. Run it on this computer",
+            ),
+            (
+                Invalid::ServerMerges,
+                "A server can't merge pull requests yet. Run it on this computer",
+            ),
+            (
+                Invalid::ServerSeesSessions,
+                "A server can't see this computer's sessions. Run it on this computer",
+            ),
         ] {
             assert_eq!(invalid.describe(), text);
         }

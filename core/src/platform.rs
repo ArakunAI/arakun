@@ -181,6 +181,26 @@ pub fn run_then_shell_telling(command: &str, code_file: &Path) -> Vec<String> {
     run_then_shell_with(command, Some(code_file))
 }
 
+/// Runs `command` in a shell that ends with it, with its exit code: for a
+/// terminal nobody sits at.
+pub fn run_once(command: &str) -> Vec<String> {
+    #[cfg(windows)]
+    {
+        // Children inherit the priority class.
+        let script = format!(
+            "(Get-Process -Id $PID).PriorityClass = 'BelowNormal'; $global:LASTEXITCODE = 0\n\
+             & {{\n{command}\n}}\n\
+             exit $(if ($?) {{ [int]$LASTEXITCODE }} elseif ($LASTEXITCODE) {{ $LASTEXITCODE }} else {{ 1 }})"
+        );
+        vec![windows_shell(), "-NoLogo".into(), "-Command".into(), script]
+    }
+    #[cfg(not(windows))]
+    {
+        let run = ["nice", "-n", "10", "sh", "-c", command];
+        run.map(String::from).to_vec()
+    }
+}
+
 fn run_then_shell_with(command: &str, code_file: Option<&Path>) -> Vec<String> {
     #[cfg(windows)]
     {

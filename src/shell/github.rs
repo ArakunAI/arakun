@@ -490,19 +490,12 @@ pub(super) fn pull_env(
     on: &github::pr::PullTarget,
 ) -> anyhow::Result<Option<(PathBuf, PathBuf, bool)>> {
     for (root, name) in roots {
-        let Some(remote) = git::remote_for(root, &on.repo) else {
-            continue;
-        };
-        let trees = git::worktrees(root)?;
-        if let Some(tree) = trees
-            .into_iter()
-            .find(|t| t.branch.as_deref() == Some(on.branch.as_str()))
-        {
-            return Ok(Some((root.clone(), tree.path, false)));
+        let found = crate::automation::worktree::on_pull(
+            root, name, &on.repo, on.number, &on.branch, on.track,
+        )?;
+        if let Some((path, created)) = found {
+            return Ok(Some((root.clone(), path, created)));
         }
-        let path = model::worktree_path(name, &on.branch);
-        git::add_pull_worktree(root, &path, &remote, on.number, &on.branch, on.track)?;
-        return Ok(Some((root.clone(), path, true)));
     }
     Ok(None)
 }

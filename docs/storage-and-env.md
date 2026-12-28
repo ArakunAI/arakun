@@ -86,6 +86,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | The last copy of your keychain, sealed, for when there is no connection (the keys to it are in the keyring) | `~/.local/share/arakun/keychain.json` |
 | Servers the app is paired with or reaches through your account (Computers tab) | `~/.local/share/arakun/servers.json` |
 | What each paired server listed last | `~/.local/share/arakun/servers-inbox.json` |
+| The automations of each paired server and their runs, as it told them last | `~/.local/share/arakun/servers-automations.json` |
 | Copies of the `artifacts/` folders of servers' environments, for the Artifacts tab | `~/.local/share/arakun/server-artifacts/` |
 | GitHub tab settings | `~/.local/share/arakun/github.json` |
 | Review drafts (GitHub tab) | `~/.local/share/arakun/github/drafts/` |
@@ -136,7 +137,7 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | Doop sign-ins (`sessions.json`; their keys and tokens are in the keyring) and canvases added by link (`pins.json`) | `~/.local/share/arakun/doop/` |
 | PostHog sign-ins (`sessions.json`; the keys are in the keyring) and links (`links.json`) | `~/.local/share/arakun/posthog/` |
 | Caches: Doop renders, PostHog answers, smaller copies of images, favicons, marketplaces, Marketplace items | `~/.local/share/arakun/cache/` |
-| `arakun server`: its settings, sign-in, Linear settings and runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names) | `~/.local/share/arakun/server/` |
+| `arakun server`: its settings, sign-in, Linear settings and runs, automations and their runs, sessions and socket (or the folder `ARAKUN_SERVER_DIR` names) | `~/.local/share/arakun/server/` |
 | Updates: the version waiting | `~/.local/share/arakun/update.json` |
 | Held while an update downloads | `~/.local/share/arakun/update.lock` |
 | The update being downloaded | `~/.local/share/arakun/update-download/` |

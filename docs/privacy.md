@@ -235,6 +235,20 @@ When a run fails, the computer sends a notice with the automation's name and the
 It goes the way a session's notice does: through Arakun's push service and Apple or
 Google, or your browser's push service, sealed so only your device can read it.
 
+## Automations on a server
+
+An automation you put on a server is sent to that server, which is yours: its name, what
+starts it, its prompts, commands and notice texts, and the folder it works in. It goes
+over the connection the app has with the server, sealed end to end as sessions are, and
+the server keeps it in its own data folder. The server sends back its list and how the
+runs went. The app keeps the last copy in `servers-automations.json` in its data folder,
+which only your user can read, so it can show them while the server is away. The copy
+goes when you remove the server from the app. What is on this computer is not sent to a
+server.
+
+The server's notices about them go to the app over the same connection, and to your
+phone the way described above.
+
 ## Watches
 
 The Apple Watch and Wear OS apps get everything from the iOS or Android app on the

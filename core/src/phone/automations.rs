@@ -13,10 +13,15 @@
 //! `mobile/test/automations/wire.json` has the format; the app's tests read
 //! it too. `approval.json` beside it is the card's.
 
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash as _, Hasher as _};
+
 use serde_json::{Value, json};
 
 use crate::automation::approval::Approval;
 use crate::automation::{Cause, Entry, Run, RunState, Step, StepState, Trigger, limits};
+use crate::phone::ClientId;
 use crate::t;
 
 /// The card a session shows when its agent asks to add, change or remove an
@@ -62,11 +67,6 @@ pub fn session(run: &Run) -> Option<&str> {
 pub fn list(host: &str, rows: &[Row]) -> String {
     let rows: Vec<Value> = rows.iter().map(|r| row(host, r)).collect();
     json!({ "type": "automations", "list": rows }).to_string()
-}
-
-/// What a server says, which runs no automations yet.
-pub fn none_here() -> String {
-    json!({ "type": "automations", "list": [], "unsupported": true }).to_string()
 }
 
 fn row(host: &str, r: &Row) -> Value {
@@ -227,6 +227,77 @@ pub fn needs_notice(run: &Run) -> bool {
             .steps
             .iter()
             .any(|s| matches!(s.state, StepState::Failed(_)) && s.session.is_some())
+}
+
+/// Who watches what, and what each phone got last.
+#[derive(Default)]
+pub struct Watched {
+    list: HashSet<ClientId>,
+    /// The automation whose history a phone has open.
+    open: HashMap<ClientId, u64>,
+    /// Hashes of the list and the history a phone got last.
+    sent_list: HashMap<ClientId, u64>,
+    sent_history: HashMap<ClientId, u64>,
+}
+
+impl Watched {
+    /// `client` asks for the list: it gets it even when nothing changed.
+    pub fn watch_list(&mut self, client: ClientId) {
+        self.list.insert(client);
+        self.sent_list.remove(&client);
+    }
+
+    /// `client` opened the history of automation `id`, in place of the one
+    /// before.
+    pub fn watch_history(&mut self, client: ClientId, id: u64) {
+        self.open.insert(client, id);
+        self.sent_history.remove(&client);
+    }
+
+    /// The phones that have the history of automation `id` open.
+    pub fn on(&self, id: u64) -> impl Iterator<Item = ClientId> {
+        let open = self.open.iter();
+        open.filter(move |(_, on)| **on == id)
+            .map(|(client, _)| *client)
+    }
+
+    pub fn forget(&mut self, client: ClientId) {
+        self.list.remove(&client);
+        self.open.remove(&client);
+        self.sent_list.remove(&client);
+        self.sent_history.remove(&client);
+    }
+
+    /// What to send now: each phone's list and history, unless it reads the
+    /// same as the one it got last.
+    pub fn due(
+        &mut self,
+        list: impl FnOnce() -> String,
+        history: impl Fn(u64) -> String,
+    ) -> Vec<(ClientId, String)> {
+        let mut out = Vec::new();
+        if !self.list.is_empty() {
+            let frame = list();
+            for &client in &self.list {
+                if self.sent_list.insert(client, hash(&frame)) != Some(hash(&frame)) {
+                    out.push((client, frame.clone()));
+                }
+            }
+        }
+        for (&client, &id) in &self.open {
+            let frame = history(id);
+            if self.sent_history.insert(client, hash(&frame)) != Some(hash(&frame)) {
+                out.push((client, frame));
+            }
+        }
+        out
+    }
+}
+
+fn hash(s: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
 }
 
 #[cfg(test)]
@@ -397,7 +468,8 @@ mod tests {
         let read = |s: &str| serde_json::from_str::<Value>(s).unwrap();
         let says = json!({
             "list": read(&list),
-            "none_here": read(&none_here()),
+            // From a server up to 0.55, which ran no automations.
+            "none_here": json!({ "type": "automations", "list": [], "unsupported": true }),
             "history": read(&history(&fix, &runs)),
             "gone": read(&gone(7)),
             "ran": read(&ran(7, Ok(Some((&fix, &skipped))))),
@@ -588,5 +660,32 @@ mod tests {
         // reads (`mobile/src/lib/automations.ts`).
         let why = read(r#"{"type":"not_yet"}"#).unwrap_err().to_string();
         assert!(why.starts_with("unknown variant `not_yet`"), "{why}");
+    }
+
+    #[test]
+    fn a_phone_gets_only_what_it_watches_and_only_when_it_changed() {
+        let mut w = Watched::default();
+        let due = |w: &mut Watched, list: &str| {
+            let mut out = w.due(|| list.to_string(), |id| format!("history {id}"));
+            out.sort();
+            out
+        };
+        // An older phone never asks, so it never hears.
+        assert!(due(&mut w, "a").is_empty());
+        w.list.insert(1);
+        w.list.insert(2);
+        w.open.insert(2, 7);
+        let at = |client: ClientId, frame: &str| (client, frame.to_string());
+        assert_eq!(
+            due(&mut w, "a"),
+            [at(1, "a"), at(2, "a"), at(2, "history 7")]
+        );
+        assert!(due(&mut w, "a").is_empty());
+        assert_eq!(due(&mut w, "b"), [at(1, "b"), at(2, "b")]);
+        w.open.insert(2, 8);
+        assert_eq!(due(&mut w, "b"), [at(2, "history 8")]);
+        w.forget(2);
+        assert_eq!(due(&mut w, "c"), [at(1, "c")]);
+        assert!(w.open.is_empty() && w.sent_history.is_empty());
     }
 }

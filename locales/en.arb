@@ -20053,6 +20053,10 @@
   "@automations-other-repository": {
     "description": "Automations › History: why a run failed: the pull request that started it is in another repository. $repo is owner/name on GitHub."
   },
+  "automations-server-github-off": "This server does not read GitHub",
+  "@automations-server-github-off": {
+    "description": "Automations: why a run on a server could not start. Someone turned GitHub off or read-only on that server."
+  },
   "automations-pick-pull": "Choose a pull request to run it on",
   "@automations-pick-pull": {
     "description": "Automations: a notice after Run now on an automation that a pull request starts, when none was chosen."
@@ -20108,6 +20112,18 @@
   "automations-invalid-too-often": "{count, plural, one {Every minute is the most often} other {Every # minutes is the most often}}",
   "@automations-invalid-too-often": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet. {count} is the shortest time between two runs, 5 minutes."
+  },
+  "automations-invalid-server-ci": "A server can't watch CI yet. Run it on this computer",
+  "@automations-invalid-server-ci": {
+    "description": "Automations › editor: why this automation can't run on a server, which starts when CI fails on a branch. CI is GitHub's test runs. A server is another computer of yours that runs Arakun without a window."
+  },
+  "automations-invalid-server-merge": "A server can't merge pull requests yet. Run it on this computer",
+  "@automations-invalid-server-merge": {
+    "description": "Automations › editor: why this automation can't run on a server: one of its steps merges a pull request."
+  },
+  "automations-invalid-server-session": "A server can't see this computer's sessions. Run it on this computer",
+  "@automations-invalid-server-session": {
+    "description": "Automations › editor: why this automation can't run on a server: it starts when a session on this computer finishes."
   },
   "automations-title": "Automations",
   "@automations-title": {
@@ -20380,6 +20396,82 @@
   "automations-keep-editing": "Keep editing",
   "@automations-keep-editing": {
     "description": "Automations tab › editor: the button that goes back to it from the question Drop your changes?"
+  },
+  "automations-this-computer": "This computer",
+  "@automations-this-computer": {
+    "description": "Automations: where an automation runs, when it is not on a paired server."
+  },
+  "automations-runs-on": "Runs on",
+  "@automations-runs-on": {
+    "description": "Automations: the name of a fact, and of a menu in the editor: the computer an automation runs on, which is this one or a paired server. Not to be mixed up with “Runs in”, which is the folder."
+  },
+  "automations-on-gone": "That automation is gone from {server}",
+  "@automations-on-gone": {
+    "description": "Automations: why a change was not made. {server} is a paired server's name."
+  },
+  "automations-is-gone": "That automation is gone",
+  "@automations-is-gone": {
+    "description": "Automations › editor: beside Save, why it can't be saved: it was removed meanwhile."
+  },
+  "automations-server-old": "{server} needs an Arakun update to run automations",
+  "@automations-server-old": {
+    "description": "Automations: why an automation can't go on a paired server, or be changed there. {server} is its name."
+  },
+  "automations-server-away": "{server} can't be reached",
+  "@automations-server-away": {
+    "description": "Automations: the title of a note, and why an automation can't be changed. {server} is a paired server's name."
+  },
+  "automations-server-connecting": "Connecting to {server}…",
+  "@automations-server-connecting": {
+    "description": "Automations: why an automation on a paired server can't be changed yet. {server} is its name."
+  },
+  "automations-server-dropped": "The connection to {server} dropped before it answered. Look at its automations when it is back.",
+  "@automations-server-dropped": {
+    "description": "Automations: after a change was sent to a paired server. Nobody knows whether the server made it. {server} is its name."
+  },
+  "automations-server-no-project": "This project has no folder on that server",
+  "@automations-server-no-project": {
+    "description": "Automations › editor: why an automation can't go on a paired server."
+  },
+  "automations-moved-half": "The connection to {from} dropped during the move. It is on {to} now, turned off. Look whether it is gone from {from} before you turn it on.",
+  "@automations-moved-half": {
+    "description": "A notice after an automation was moved from one computer to another. {from} and {to} are the computers' names, or “This computer”."
+  },
+  "automations-moved-off": "It is on {to} now, turned off: {why}",
+  "@automations-moved-off": {
+    "description": "A notice after an automation was moved to another computer, when it could not be turned on there. {to} is the computer's name, {why} a sentence."
+  },
+  "automations-server-reading": "Reading its automations…",
+  "@automations-server-reading": {
+    "description": "Automations: under a paired server's name in the list, while its automations are on their way."
+  },
+  "automations-away-row": "{server} · can't be reached",
+  "@automations-away-row": {
+    "description": "Automations: under an automation's name in the list. {server} is the paired server it is on."
+  },
+  "automations-away-body": "This is how it stood {when}. It can't be changed until the server is back.",
+  "@automations-away-body": {
+    "description": "Automations: under “{server} can't be reached”. {when} is a day and time, such as “today 12:47”, in English."
+  },
+  "automations-try-again": "Try again",
+  "@automations-try-again": {
+    "description": "Automations: a button that connects to a paired server again."
+  },
+  "automations-trying": "Connecting…",
+  "@automations-trying": {
+    "description": "Automations: the Try again button, while it connects to the server."
+  },
+  "automations-saving": "Saving on {computer}…",
+  "@automations-saving": {
+    "description": "Automations › editor: beside Save, while a paired server saves the automation. {computer} is its name."
+  },
+  "automations-server-unsaved": "{server} could not save its automations. None of them runs until it can",
+  "@automations-server-unsaved": {
+    "description": "Automations: a note above an automation of a paired server. {server} is its name."
+  },
+  "automations-server-signed-out": "{server} is not signed in to GitHub, or does not read it. Sign in there with gh auth login.",
+  "@automations-server-signed-out": {
+    "description": "Automations: under “Needs GitHub”, for an automation on a paired server. {server} is its name; gh auth login is a command."
   },
   "automations-runs-in": "Runs in",
   "@automations-runs-in": {

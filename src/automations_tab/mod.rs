@@ -10,6 +10,7 @@ mod list;
 mod menus;
 mod rows;
 mod scroll;
+mod servers;
 mod start;
 mod templates;
 
@@ -40,6 +41,7 @@ use menus::Menu;
 use rows::Filter;
 pub use rows::Row;
 use scroll::Scroller;
+pub use servers::{ServerInfo, ServerState};
 use start::Reading;
 
 const LIST_W: f32 = 300.;
@@ -67,6 +69,8 @@ pub enum AutomationsEvent {
     },
     AtOnce(usize),
     SignIn,
+    /// Dial this server again now.
+    TryAgain(String),
 }
 
 /// What the tab shows besides the automations.
@@ -88,6 +92,7 @@ pub struct Around {
     pub levels: Vec<((PathBuf, AgentKind), Level)>,
     /// Runs, and the numbers of the terminals open where their commands ran.
     pub terminals: Vec<(u64, usize)>,
+    pub servers: Vec<ServerInfo>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -108,6 +113,8 @@ pub struct EnvInfo {
     pub name: SharedString,
     pub main: bool,
     pub agent: AgentKind,
+    /// The paired server it is on, and whether it is the main checkout there.
+    pub server: Option<(String, bool)>,
 }
 
 /// What a new session of an agent starts with in an environment.
@@ -281,8 +288,9 @@ impl AutomationsTab {
         if self.picked.is_some_and(|id| self.row(id).is_none()) {
             // Gone from under the editor too: saving it would bring back
             // something else.
-            let editing = self.editor.as_ref().map(|e| e.form.id());
-            if editing == self.picked {
+            // One that moves to another computer goes from here as it is saved.
+            let editing = self.editor.as_ref().filter(|e| !e.saving);
+            if editing.map(|e| e.form.id()) == self.picked {
                 self.editor = None;
                 self.pane = Pane::Detail;
             }
@@ -334,6 +342,10 @@ impl AutomationsTab {
 
     /// The editor's automation is saved as `id`.
     pub fn saved(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        // A server took its time, and the person went on to something else.
+        if !self.editor.as_ref().is_some_and(|e| e.saving) {
+            return;
+        }
         self.editor = None;
         self.picked = Some(id);
         self.show(Pane::Detail, cx);
@@ -348,6 +360,7 @@ impl AutomationsTab {
             *busy = false;
         } else if let Some(editor) = &mut self.editor {
             editor.refused = Some(why);
+            editor.saving = false;
         } else {
             return false;
         }
@@ -483,7 +496,7 @@ impl AutomationsTab {
     // ---- what it does ----
 
     fn set_on(&mut self, id: u64, cx: &mut Context<Self>) {
-        if let Some(row) = self.row(id) {
+        if let Some(row) = self.row(id).filter(|_| self.is_open(id)) {
             let on = !row.on();
             cx.emit(AutomationsEvent::SetOn(id, on));
         }
@@ -492,7 +505,7 @@ impl AutomationsTab {
     /// Run now. Asks first which pull request when the trigger names none, and
     /// before it merges one.
     pub fn run(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(row) = self.row(id) else {
+        let Some(row) = self.row(id).filter(|_| self.is_open(id)) else {
             return;
         };
         let a = &row.entry.automation;
@@ -623,8 +636,13 @@ impl AutomationsTab {
 
     // ---- drawing ----
 
+    /// Nothing to list, and nothing on its way.
+    fn is_empty(&self) -> bool {
+        self.rows.is_empty() && !self.around.servers.iter().any(|s| s.slow)
+    }
+
     fn header(&mut self, cx: &mut Context<Self>) -> gpui::Div {
-        let empty = self.rows.is_empty();
+        let empty = self.is_empty();
         div()
             .flex()
             .flex_none()
@@ -770,10 +788,10 @@ impl Render for AutomationsTab {
         self.set_placeholders(cx);
         let header = self.header(cx);
         let unsaved = self.unsaved_line();
-        let body = if self.rows.is_empty() && self.pane == Pane::Detail {
+        let body = if self.is_empty() && self.pane == Pane::Detail {
             self.render_empty(cx)
         } else {
-            let one = self.narrow() || self.rows.is_empty();
+            let one = self.narrow() || self.is_empty();
             let list = (!one || (!self.detail_shown && self.pane == Pane::Detail))
                 .then(|| self.render_list(one, window, cx));
             // The list has the keys. With no list drawn, the detail in its
@@ -880,6 +898,7 @@ mod tests {
                 name: "main".into(),
                 main: true,
                 agent: AgentKind::Claude,
+                server: None,
             }],
             name: name.into(),
         }

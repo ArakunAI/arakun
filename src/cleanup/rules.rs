@@ -9,8 +9,10 @@ use gpui::SharedString;
 use serde::Deserialize;
 
 use super::{build_output, size};
+// One list for the app and the server (`arakun_core::ignored`).
 use crate::github::pr::PrState;
 use crate::t;
+pub(crate) use arakun_core::ignored::{REBUILDABLE, expendable};
 
 /// Whether an environment may go, and why.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,43 +166,6 @@ fn contains(dir: &Path, commit: &str, tip: &str) -> bool {
         // Someone pushed more to the pull request after the last pull. A
         // commit this clone doesn't have fails the check, which is safe.
         || crate::git::read(dir, &["merge-base", "--is-ancestor", commit, tip]).is_ok()
-}
-
-/// Ignored folders a build or package manager makes again, so losing them is
-/// fine. Anything else ignored, like a `.env`, keeps the environment.
-pub(crate) const REBUILDABLE: &[&str] = &[
-    "target",
-    "node_modules",
-    "dist",
-    "build",
-    "out",
-    ".next",
-    ".turbo",
-    ".cache",
-    ".venv",
-    "venv",
-    "__pycache__",
-    ".pytest_cache",
-    ".mypy_cache",
-    ".gradle",
-];
-
-/// Files the system leaves behind that nobody misses.
-const JUNK: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
-
-/// Whether one line of `git ls-files --others --ignored --directory` is safe
-/// to lose: a whole rebuildable folder, or system junk.
-pub(crate) fn expendable(entry: &str) -> bool {
-    let (path, is_dir) = match entry.strip_suffix('/') {
-        Some(dir) => (dir, true),
-        None => (entry, false),
-    };
-    let name = path.rsplit('/').next().unwrap_or(path);
-    if is_dir {
-        REBUILDABLE.contains(&name)
-    } else {
-        JUNK.contains(&name) || name.ends_with(".pyc")
-    }
 }
 
 /// The ignored files and folders in `dir`; None when git can't say.
@@ -616,30 +581,6 @@ mod tests {
         assert!(!head_in(&dir, "0123456789012345678901234567890123456789"));
         assert!(!head_in(&dir, ""));
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn only_build_output_and_junk_may_be_lost() {
-        for e in [
-            "target/",
-            "web/node_modules/",
-            "a/b/__pycache__/",
-            ".DS_Store",
-            "src/.DS_Store",
-            "x/y.pyc",
-        ] {
-            assert!(expendable(e), "{e}");
-        }
-        // A file named like a build folder is not one.
-        for e in [
-            ".env",
-            "notes.md",
-            "config/local.toml",
-            "target",
-            "secrets/",
-        ] {
-            assert!(!expendable(e), "{e}");
-        }
     }
 
     #[test]

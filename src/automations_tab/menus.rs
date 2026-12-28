@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::agent::{AgentKind, Setting, acp_label};
-use crate::automation::{IfMissed, IfRunning, RunsIn, TellMe, limits};
+use crate::automation::{IfMissed, IfRunning, Place, RunsIn, TellMe, limits};
 use crate::l10n::Text;
 use crate::model_default;
 use crate::schedule;
@@ -18,7 +18,7 @@ use crate::ui::{self, Type, icon, icon_button, motion};
 
 use super::editor::kind_label;
 use super::form::{Ends, Form, Kind};
-use super::{AutomationsEvent, AutomationsTab, Question, now};
+use super::{AutomationsEvent, AutomationsTab, EnvInfo, Question, now};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Menu {
@@ -32,6 +32,7 @@ pub(super) enum Menu {
     Session,
     Project,
     RunsIn,
+    RunsOn,
     IfRunning,
     IfMissed,
     TellMe,
@@ -288,6 +289,7 @@ impl AutomationsTab {
         let Some(id) = self.picked else {
             return panel;
         };
+        let open = self.is_open(id);
         panel
             .child(
                 ui::menu_item(
@@ -295,7 +297,7 @@ impl AutomationsTab {
                     "pencil-edit02",
                     t!("automations-edit"),
                     false,
-                    true,
+                    open,
                 )
                 .child(ui::shortcut(&["E"]))
                 // action: none, it opens the form in this tab.
@@ -325,10 +327,13 @@ impl AutomationsTab {
                     "delete02",
                     t!("automations-delete"),
                     true,
-                    true,
+                    open,
                 )
                 // action: none, it asks in this tab first.
                 .on_click(cx.listener(move |this, _, window, cx| {
+                    if !this.is_open(id) {
+                        return;
+                    }
                     this.close_menu(window, cx);
                     this.question = Some(Question::Delete);
                     this.pane_scroll.glide_to(0.);
@@ -494,12 +499,19 @@ impl AutomationsTab {
                     ),
                 ];
                 let envs = self.project(form.project.as_deref()).map(|p| &p.envs);
-                for env in envs.into_iter().flatten().filter(|e| !e.main) {
-                    places.push((
-                        env.name.clone(),
-                        RunsIn::Environment(env.path.clone()),
-                        None,
-                    ));
+                let its = |e: &&EnvInfo| match (&form.place, &e.server) {
+                    (Place::ThisComputer, _) => !e.main,
+                    (Place::Server(id), Some((server, main))) => server == id && !main,
+                    (Place::Server(_), None) => false,
+                };
+                for env in envs.into_iter().flatten().filter(its) {
+                    let server = env.server.as_ref().and_then(|(id, _)| self.server(id));
+                    let name = match server.filter(|_| form.place == Place::ThisComputer) {
+                        // An agent can be started there from here.
+                        Some(server) => format!("{} · {}", env.name, server.name).into(),
+                        None => env.name.clone(),
+                    };
+                    places.push((name, RunsIn::Environment(env.path.clone()), None));
                 }
                 for (name, place, why_not) in places {
                     let on = form.runs_in == place;
@@ -511,6 +523,20 @@ impl AutomationsTab {
                             f.runs_in = place.clone();
                             f.place_chosen = true;
                         }),
+                    ));
+                }
+            }
+            Menu::RunsOn => {
+                let here = (Place::ThisComputer, None);
+                let servers = self.around.servers.iter();
+                let servers = servers.map(|s| (Place::Server(s.id.clone()), s.why_not(form)));
+                for (place, why_not) in std::iter::once(here).chain(servers) {
+                    let on = form.place == place;
+                    panel = panel.child(row(
+                        self.computer(&place),
+                        on,
+                        why_not,
+                        Box::new(move |f| f.set_place(place.clone())),
                     ));
                 }
             }
