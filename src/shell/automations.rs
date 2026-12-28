@@ -11,12 +11,13 @@ use gpui::{App, AppContext as _, Context, Entity, SharedString, Window};
 use super::Shell;
 use super::island::Open;
 use super::linear_events::{Event as TurnEvent, Now as TurnNow, Step as TurnStep, step};
+use crate::agent::swarm::StoppedBy;
 use crate::agent::{AgentKind, Setting, Thread, ThreadEvent, ThreadStatus, plan};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
     Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host,
     IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
-    Started, Step, StepEnd, StepState, TellMe, Trigger, limits,
+    Started, Step, StepEnd, StepRun, StepState, TellMe, Trigger, limits,
 };
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
@@ -203,9 +204,34 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let session = self.automation_run(run).and_then(at_work).cloned();
+        let terminal = self.automations.terminals.remove(&run);
         self.with_engine(false, window, cx, |engine, facts, desk| {
             engine.stop(run, facts, desk)
         });
+        // The engine only notes it: the agent or the command still works.
+        let environments = || self.projects.iter().flat_map(|p| &p.environments);
+        let session = session.and_then(|id| {
+            environments().find_map(|e| {
+                let s = e.sessions.iter().find(|s| *s.id == *id)?;
+                Some((e.path.clone(), s.id.clone()))
+            })
+        });
+        if let Some((env, id)) = session {
+            self.stop_session(&env, &id, StoppedBy::You, cx);
+        }
+        if let Some((env, id)) = terminal
+            && let Some(env) = self.find_env(&env)
+            && let Some(tab) = env.terminals.iter().find(|t| t.terminal.entity_id() == id)
+        {
+            tab.terminal.read(cx).kill();
+        }
+    }
+
+    /// Whether run `run` is at work, as one that was stopped is not.
+    pub(super) fn automation_goes(&self, run: u64) -> bool {
+        self.engine()
+            .is_some_and(|e| e.active().iter().any(|a| a.run().id == run))
     }
 
     /// The most agents of automations at work at once.
@@ -1141,10 +1167,17 @@ pub(super) fn when_line(e: &Entry, now: u64) -> SharedString {
     }
 }
 
+/// The session the step of a run that goes on works in, to end it with the
+/// run. Its terminal is in [`Automations::terminals`].
+fn at_work(run: &Run) -> Option<&String> {
+    let goes = |s: &&StepRun| matches!(s.state, StepState::Running | StepState::WaitingOnYou);
+    run.steps.iter().find(goes)?.session.as_ref()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::automation::{EventKind, Runs, StepRun, Store, sentence};
+    use crate::automation::{EventKind, Runs, Store, sentence};
     use crate::schedule::Schedule;
 
     const T0: u64 = 1_800_000_000;
@@ -1166,6 +1199,22 @@ mod tests {
             })
             .collect();
         run
+    }
+
+    #[test]
+    fn stopping_a_run_ends_the_session_of_the_step_at_work() {
+        let a = Automation::default();
+        let steps = |now| vec![StepState::Done, now, StepState::NotStarted];
+        let mut run = run_with(&a, RunState::Running, steps(StepState::Running));
+        run.steps[0].session = Some("first".into());
+        assert_eq!(at_work(&run), None);
+        run.steps[1].session = Some("second".into());
+        assert_eq!(at_work(&run), Some(&"second".to_string()));
+        run.steps[1].state = StepState::WaitingOnYou;
+        assert_eq!(at_work(&run), Some(&"second".to_string()));
+        // What an earlier step did is over, so nothing of it is stopped.
+        run.steps[1].state = StepState::Done;
+        assert_eq!(at_work(&run), None);
     }
 
     #[test]

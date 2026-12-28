@@ -181,6 +181,8 @@ impl Shell {
         }
         // The sandbox learns of the folder before an agent starts there.
         self.save(cx);
+        // Stopped while git worked: nothing starts in it any more.
+        let setup = setup.filter(|_| self.automation_goes(run));
         let Some(script) = setup else {
             return self.run_folder_made(run, Ok(path), show, window, cx);
         };
@@ -197,6 +199,9 @@ impl Shell {
             return self.run_folder_made(run, Err(failed.to_string()), show, window, cx);
         };
         let env = path.clone();
+        // Stopping the run ends its setup too.
+        let at = (env.clone(), terminal);
+        self.automations.terminals.insert(run, at);
         self.when_command_ends(
             env,
             terminal,
@@ -204,6 +209,7 @@ impl Shell {
             window,
             cx,
             move |this, code, window, cx| {
+                this.automations.terminals.remove(&run);
                 let made = match code {
                     Some(0) => Ok(path),
                     Some(code) => Err(t!("automations-setup-failed", code = code).to_string()),
