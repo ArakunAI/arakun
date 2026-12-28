@@ -606,11 +606,7 @@ impl Shell {
             (project.path.clone(), (!main).then(|| env.path.clone()))
         });
         let a = from_draft(draft, place, unix_now());
-        // The same one twice would act twice: the one that waits stays.
-        let twin = self.automations().any(|e| {
-            let old = &e.automation;
-            old.on && old.trigger == a.trigger && old.steps == a.steps
-        });
+        let twin = self.automations().any(|e| covers(&e.automation, &a));
         if !twin && let Err(why) = self.add_automation(a, window, cx) {
             self.notify_from(
                 AlertKind::Failure,
@@ -632,7 +628,7 @@ impl Shell {
                     time = clock(at)
                 ),
             ),
-            _ => (
+            _ if draft.hours > 0 => (
                 t!("palette-cmd-automation-on"),
                 t!(
                     "palette-cmd-rule-expires",
@@ -640,6 +636,7 @@ impl Shell {
                     hours = draft.hours
                 ),
             ),
+            _ => (t!("palette-cmd-automation-on"), without_end(draft).into()),
         };
         self.notify_from(AlertKind::Info, &title, &body, None, None, "arakun", cx);
         self.automations_tick(window, cx);
@@ -1162,6 +1159,31 @@ fn merge_end(
     }
 }
 
+/// Whether `old` already does all that `new` would, so that both would act
+/// twice: the one that waits stays.
+fn covers(old: &Automation, new: &Automation) -> bool {
+    old.on
+        && old.trigger == new.trigger
+        && old.steps == new.steps
+        && (old.repeat == new.repeat || old.repeat == Repeat::EveryTime)
+        // One that stops waiting does not stand in for one that goes on.
+        && (old.ends.is_none() || new.ends.is_some())
+        // The same command at nine in two projects is two automations.
+        && old.project == new.project
+        && old.runs_in == new.runs_in
+}
+
+/// "Review yesterday's commits · Weekdays at 09:00". An event's name already
+/// says when.
+fn without_end(draft: &Draft) -> String {
+    let when = draft.trigger.describe();
+    if when == draft.title || !matches!(draft.trigger, Trigger::Schedule(_)) {
+        draft.title.clone()
+    } else {
+        format!("{} · {when}", draft.title)
+    }
+}
+
 /// The automation for a sentence's `draft`, made at `now` in `place`: the
 /// project on screen, and its environment when that is not the main checkout.
 fn from_draft(draft: &Draft, place: Option<(PathBuf, Option<PathBuf>)>, now: u64) -> Automation {
@@ -1221,6 +1243,7 @@ pub(super) fn when_line(e: &Entry, now: u64) -> SharedString {
 mod tests {
     use super::*;
     use crate::automation::{EventKind, Runs, StepRun, Store, sentence};
+    use crate::schedule::Schedule;
 
     const T0: u64 = 1_800_000_000;
 
@@ -1379,6 +1402,60 @@ mod tests {
         assert_eq!((a.if_missed, a.ends), (IfMissed::RunOnce, None));
         // It needs no folder, so it keeps no environment from being cleaned up.
         assert_eq!((a.project, a.runs_in), (None, RunsIn::Main));
+    }
+
+    #[test]
+    fn a_sentence_that_repeats_becomes_an_automation_without_an_end() {
+        let made = |text: &str| {
+            let draft = sentence::parse(text, Some("o/r"), &[]).unwrap();
+            let a = from_draft(&draft, Some(("/work/app".into(), None)), T0);
+            assert_eq!(a.validate(), Ok(()), "{text}");
+            (without_end(&draft), a)
+        };
+        let weekdays = Trigger::Schedule(Schedule::Weekdays { hour: 9, minute: 0 });
+        let (said, a) = made("Every weekday at 9, review yesterday's commits");
+        assert_eq!(
+            (a.trigger, a.repeat, a.ends),
+            (weekdays, Repeat::EveryTime, None)
+        );
+        assert_eq!(a.project, Some("/work/app".into()));
+        assert_eq!(said, "Review yesterday's commits · Weekdays at 09:00");
+
+        let (said, a) = made("tell me when CI fails on main");
+        assert_eq!((a.repeat, a.ends), (Repeat::EveryTime, None));
+        assert_eq!(said, "When CI fails on main");
+        // An end that is said is kept, and so is once.
+        let (_, a) = made("tell me when CI fails on main for 3 hours");
+        assert_eq!((a.repeat, a.ends), (Repeat::EveryTime, Some(T0 + 3 * 3600)));
+        let (_, a) = made("tell me once when CI fails on main");
+        assert_eq!((a.repeat, a.ends), (Repeat::Once, Some(T0 + 24 * 3600)));
+    }
+
+    #[test]
+    fn only_one_that_does_as_much_stands_in_for_a_new_one() {
+        let made = |text: &str, project: &str| {
+            let draft = sentence::parse(text, Some("o/r"), &[]).unwrap();
+            from_draft(&draft, Some((project.into(), None)), T0)
+        };
+        let nine = made("every weekday at 9, run npm test", "/work/app");
+        assert!(covers(&nine, &nine));
+        // The same words in another project are another automation.
+        assert!(!covers(
+            &nine,
+            &made("every weekday at 9, run npm test", "/work/web")
+        ));
+        let off = Automation {
+            on: false,
+            ..nine.clone()
+        };
+        assert!(!covers(&off, &nine));
+
+        let every = made("tell me when CI fails on main", "/work/app");
+        let once = made("tell me once when CI fails on main", "/work/app");
+        let three_hours = made("tell me when CI fails on main for 3 hours", "/work/app");
+        assert!(covers(&every, &once));
+        assert!(!covers(&once, &every));
+        assert!(!covers(&three_hours, &every));
     }
 
     #[test]

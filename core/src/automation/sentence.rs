@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::{Automation, Repeat, Step, Trigger};
+use super::{Automation, Invalid, Repeat, Step, Trigger};
 use crate::lowered::Lowered;
 use crate::model::unix_now;
 use crate::schedule::{self, Days, Schedule};
@@ -17,7 +17,7 @@ pub const DEFAULT_HOURS: u64 = 24;
 /// An automation read from a sentence, before the person confirms it.
 ///
 /// A schedule may be shorter than `validate` allows ("every 2 minutes"): it is
-/// kept as said, so the caller can show `validate`'s reason.
+/// kept as said, so the caller can show the reason [`Draft::validate`] gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
     pub title: String,
@@ -28,6 +28,22 @@ pub struct Draft {
     /// How long it waits; 0 for a reminder, which waits for its moment, and
     /// for one that runs every time, which has no end unless one is said.
     pub hours: u64,
+}
+
+impl Draft {
+    /// Whether an automation made of it can be saved, or what is in the way.
+    /// Which project it runs in is the caller's to say.
+    pub fn validate(&self) -> Result<(), Invalid> {
+        let made = Automation {
+            name: self.title.clone(),
+            trigger: self.trigger.clone(),
+            repeat: self.repeat,
+            steps: self.steps.clone(),
+            project: Some(Default::default()),
+            ..Default::default()
+        };
+        made.validate()
+    }
 }
 
 fn has_any(text: &str, words: &[&str]) -> bool {
@@ -2033,30 +2049,21 @@ pub fn from_json(
         Repeat::Once => hours.unwrap_or(DEFAULT_HOURS).max(1),
         Repeat::EveryTime => hours.unwrap_or(0),
     };
-    let made = Automation {
-        name: title_for(&trigger, &steps),
+    let draft = Draft {
+        title: title_for(&trigger, &steps),
         trigger,
         repeat,
         steps,
-        // Which project is the caller's to say, not the model's.
-        project: Some(Default::default()),
-        ..Default::default()
-    };
-    made.validate().map_err(|why| why.describe())?;
-    Ok(Draft {
-        title: made.name,
-        trigger: made.trigger,
-        repeat: made.repeat,
-        steps: made.steps,
         hours: hours.min(24 * 7),
-    })
+    };
+    draft.validate().map_err(|why| why.describe())?;
+    Ok(draft)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    use crate::automation::{Automation, Invalid};
     use crate::platform::{LocalTime, civil_from_days, days_from_civil};
     use crate::schedule::Schedule;
 
@@ -2647,15 +2654,8 @@ mod tests {
             Trigger::Schedule(Schedule::Minutes { count: 2 }),
             "not rounded up without a word"
         );
-        let a = Automation {
-            name: d.title,
-            trigger: d.trigger,
-            repeat: d.repeat,
-            steps: d.steps,
-            project: Some("/code/arakun".into()),
-            ..Default::default()
-        };
-        assert_eq!(a.validate(), Err(Invalid::TooOften));
+        assert_eq!(d.validate(), Err(Invalid::TooOften));
+        assert_eq!(read("every 5 minutes, run `date`").validate(), Ok(()));
     }
 
     #[test]

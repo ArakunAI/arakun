@@ -4375,6 +4375,26 @@
   "@palette-rule-trigger-session": {
     "description": "Automations: what a rule waits for. $title is the agent session's title."
   },
+  "palette-rule-trigger-opened": "a pull request is opened",
+  "@palette-rule-trigger-opened": {
+    "description": "Command palette, an automation draft, after the word When: any pull request in the project's repository is opened, the user's own too."
+  },
+  "palette-rule-trigger-opened-by-others": "someone else opens a pull request",
+  "@palette-rule-trigger-opened-by-others": {
+    "description": "Command palette, an automation draft, after the word When: a pull request that the user did not open."
+  },
+  "palette-rule-trigger-checks-fail": "checks fail on a pull request of yours",
+  "@palette-rule-trigger-checks-fail": {
+    "description": "Command palette, an automation draft, after the word When: CI checks fail on any open pull request the user wrote."
+  },
+  "palette-rule-trigger-branch": "{branch} gets new commits",
+  "@palette-rule-trigger-branch": {
+    "description": "Command palette, an automation draft, after the word When: $branch is a git branch name."
+  },
+  "palette-rule-trigger-default-branch": "the default branch gets new commits",
+  "@palette-rule-trigger-default-branch": {
+    "description": "Command palette, an automation draft, after the word When: the repository's default branch, whatever its name."
+  },
   "palette-rule-trigger-at": "At {time}",
   "@palette-rule-trigger-at": {
     "description": "Automations: what a reminder waits for. $time is a time like 17:05 or \"tomorrow 09:00\"."
@@ -6206,6 +6226,18 @@
   "palette-prop-rings": "Rings",
   "@palette-prop-rings": {
     "description": "Command palette preview of a reminder draft: the label of when it rings."
+  },
+  "palette-prop-next-run": "Next run",
+  "@palette-prop-next-run": {
+    "description": "Command palette preview of an automation draft: the label of when its schedule runs first."
+  },
+  "palette-prop-repeats": "Repeats",
+  "@palette-prop-repeats": {
+    "description": "Command palette preview of an automation draft: the label of how often it runs. The value is palette-repeats-every-time."
+  },
+  "palette-repeats-every-time": "every time",
+  "@palette-repeats-every-time": {
+    "description": "Command palette preview of an automation draft: it runs each time what it waits for happens, not only once."
   },
   "palette-prop-expires": "Expires",
   "@palette-prop-expires": {
