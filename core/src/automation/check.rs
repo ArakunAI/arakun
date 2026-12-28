@@ -435,9 +435,11 @@ mod tests {
         Ok(fired
             .into_iter()
             .map(|f| match f.cause {
+                // It may have the commit after the event's own key.
                 Cause::Event { key, .. } => {
-                    assert_eq!(f.event.unwrap().key, key);
-                    key
+                    let own = f.event.unwrap().key;
+                    assert!(key.starts_with(&own), "{key}");
+                    own
                 }
                 cause => panic!("{cause:?}"),
             })

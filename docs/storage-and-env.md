@@ -128,6 +128,7 @@ These stay in `~/.local/share/arakun/` whatever `ARAKUN_STATE` says.
 | An index of the secrets in the keyring (hashes of their handles only) | `~/.local/share/arakun/secret-refs.json` |
 | Secrets handed to agents as files, removed once unused | `~/.local/share/arakun/secret-files/` |
 | Arakun's own secrets, when there is no keyring | `~/.local/share/arakun/secrets.json` |
+| While a command of an automation runs: the file its exit code goes to, out of reach of sandboxed agents | `~/.local/share/arakun/exit-codes/` |
 | Each sandboxed agent's folder while it runs | `~/.local/share/arakun/sandboxes/` |
 | The socket sandboxed agents reach Arakun through | `~/.local/share/arakun/sandbox/control.sock` |
 | Linear sign-ins (who signed in; the API keys are in the keyring) | `~/.local/share/arakun/linear/sessions.json` |

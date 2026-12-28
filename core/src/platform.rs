@@ -175,8 +175,9 @@ pub fn run_then_shell(command: &str) -> Vec<String> {
 
 /// [`run_then_shell`], which also writes the command's exit code to `code_file`
 /// (`automation::ExitFile`). The file appears whole: it gets its name once it is
-/// written. The command doesn't learn the path, and what it prints can't pass for
-/// a code.
+/// written. What the command prints can't pass for a code. The path is among its
+/// shell's arguments, which any process of this user can read, so it is no secret:
+/// where the file is keeps sandboxed agents from writing it.
 pub fn run_then_shell_telling(command: &str, code_file: &Path) -> Vec<String> {
     run_then_shell_with(command, Some(code_file))
 }

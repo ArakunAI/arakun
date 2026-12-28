@@ -17,7 +17,8 @@ pub const MOST_AT_ONCE: usize = 20;
 /// Of an automation that runs in a new environment each time, the
 /// environments of this many runs stay, to look at what they did.
 pub const ENVIRONMENTS_KEPT: usize = 5;
-/// Events an automation runs for in an hour; one more turns it off.
+/// Runs of an automation in an hour that no person asked for and no schedule
+/// set ([`counts`]); one more turns it off.
 pub const MOST_PER_HOUR: usize = 6;
 /// Claude's 5-hour limit counts as nearly used from this percent, as for
 /// `arakun agent start --after`.
@@ -36,7 +37,8 @@ pub struct Live {
     pub stage: Stage,
     /// Whether an agent of it is at work or still to come.
     pub agent: bool,
-    /// In line until its plan has room again; others go before it.
+    /// In line until its plan has room again, or its pull request is read;
+    /// others go before it.
     pub held: bool,
 }
 
@@ -107,6 +109,16 @@ fn by_itself(a: &Automation, cause: &Cause, nearly_used: bool) -> bool {
     nearly_used && has_agent(a) && matches!(cause, Cause::Schedule | Cause::Event { .. })
 }
 
+/// Whether a run for `cause` counts toward [`MOST_PER_HOUR`]. Events can loop,
+/// and so can an agent that runs automations; a schedule comes as often as the
+/// person chose.
+pub(super) fn counts(cause: &Cause) -> bool {
+    matches!(
+        cause,
+        Cause::Event { .. } | Cause::Command { session: Some(_) }
+    )
+}
+
 /// Applies the limits to `a`, which fires for `cause`. `live` holds every
 /// run of this computer's automations that has not ended, and `at_once` is
 /// the person's number.
@@ -135,8 +147,7 @@ pub fn admit(
     if usage_skips(a, cause, nearly_used) {
         return Admit::Skip(Skip::UsageNearLimit);
     }
-    // Only events can loop: a schedule comes as often as the person chose.
-    if matches!(cause, Cause::Event { .. }) {
+    if counts(cause) {
         memory.recent.retain(|at| now.saturating_sub(*at) < HOUR);
         if memory.recent.len() >= MOST_PER_HOUR {
             memory.off_by_limit = true;

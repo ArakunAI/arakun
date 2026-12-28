@@ -35,12 +35,16 @@ pub(super) struct Terms {
     out: mpsc::UnboundedSender<Out>,
     /// Terminals closed while their server was away: it hears once it is back.
     closed_away: Vec<(String, String)>,
+    /// Servers too old to say how a command ended (`term_run`).
+    can_not_tell: HashSet<String>,
     _out: Task<()>,
 }
 
 struct RemoteTerm {
     server: String,
     terminal: WeakEntity<Terminal>,
+    /// Opened with `term_run`.
+    tells: bool,
 }
 
 impl Terms {
@@ -64,6 +68,7 @@ impl Terms {
             open: HashMap::new(),
             out,
             closed_away: Vec::new(),
+            can_not_tell: HashSet::new(),
             _out: task,
         }
     }
@@ -98,6 +103,31 @@ fn message(term: &str, out: &RemoteOut) -> Value {
     }
 }
 
+/// The message that opens terminal `term` in `place`: with `env`, for a
+/// command whose exit code the app waits for.
+fn open_message(
+    term: &str,
+    place: &str,
+    run: Option<&str>,
+    env: Option<&[(String, String)]>,
+    (cols, rows): (usize, usize),
+) -> Value {
+    match env {
+        Some(env) => {
+            let env: HashMap<&str, &str> =
+                env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            json!({
+                "type": "term_run", "term": term, "place": place,
+                "run": run, "env": env, "cols": cols, "rows": rows,
+            })
+        }
+        None => json!({
+            "type": "term_open", "term": term, "place": place,
+            "run": run, "cols": cols, "rows": rows,
+        }),
+    }
+}
+
 impl Shell {
     /// A terminal in the server's environment `env_path`, running `run` in
     /// its shell when given. Returns its index in that dock.
@@ -105,6 +135,22 @@ impl Shell {
         &mut self,
         env_path: &Path,
         run: Option<String>,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        self.open_server_terminal(env_path, run, None, focus, window, cx)
+    }
+
+    /// [`Self::spawn_server_terminal`]. With `env`, `run` gets that
+    /// environment, and `Terminal::command_code` has its exit code once it
+    /// ended.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::shell) fn open_server_terminal(
+        &mut self,
+        env_path: &Path,
+        run: Option<String>,
+        env: Option<Vec<(String, String)>>,
         focus: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -139,14 +185,14 @@ impl Shell {
             RemoteTerm {
                 server: remote.server.clone(),
                 terminal: terminal.downgrade(),
+                tells: env.is_some(),
             },
         );
-        let (cols, rows) = terminal.read(cx).grid_size();
+        let size = terminal.read(cx).grid_size();
         if let Some(conn) = link.conns.get(&remote.server) {
-            conn.client.send(&json!({
-                "type": "term_open", "term": term, "place": remote.place,
-                "run": run, "cols": cols, "rows": rows,
-            }));
+            let (run, env) = (run.as_deref(), env.as_deref());
+            conn.client
+                .send(&open_message(&term, &remote.place, run, env, size));
         }
         self.add_terminal(env_path, terminal, focus, window, cx)
     }
@@ -154,6 +200,16 @@ impl Shell {
     /// Whether `server` answers now, so a terminal can open there.
     pub(in crate::shell) fn server_connected(&self, server: &str) -> bool {
         self.connected(server).is_some()
+    }
+
+    /// Whether the server of environment `env_path` was too old to run a
+    /// command and say how it ended, the last time it was asked.
+    pub(in crate::shell) fn server_can_not_tell(&self, env_path: &Path) -> bool {
+        let remote = self.find_env(env_path).and_then(|e| e.remote.as_ref());
+        let old = self.servers.as_ref().map(|link| &link.terms.can_not_tell);
+        remote
+            .zip(old)
+            .is_some_and(|(r, old)| old.contains(&r.server))
     }
 
     /// Sends what the terminals had to say.
@@ -189,6 +245,8 @@ impl Shell {
             return;
         };
         let terms = &mut link.terms;
+        // It may have been updated since.
+        terms.can_not_tell.remove(server);
         terms.open.retain(|_, t| t.terminal.upgrade().is_some());
         for (term, t) in terms.open.iter().filter(|(_, t)| t.server == server) {
             let Some(from) = t
@@ -221,9 +279,18 @@ impl Shell {
         let kind = msg["type"].as_str().unwrap_or("");
         let message = text(msg, "message");
         let refused = kind == "error" && older_server_refused(&message, &["term_open"]);
+        let can_not_tell = kind == "error" && older_server_refused(&message, &["term_run"]);
         let failed = kind == "error" && msg["about"] == "term_open";
         // What follows an open an older server refused: said once, for the open.
         if kind == "error" && older_server_refused(&message, &TERM_KINDS) {
+            return true;
+        }
+        // The step that waits for the command says why it failed.
+        if can_not_tell {
+            if let Some(link) = &mut self.servers {
+                link.terms.can_not_tell.insert(server.to_string());
+            }
+            self.end_server_terms(server, true, cx);
             return true;
         }
         if !kind.starts_with("term_") && !refused && !failed {
@@ -244,21 +311,7 @@ impl Shell {
             );
             // An older server says no to each one it was asked for.
             if refused {
-                let waiting: Vec<String> = self
-                    .servers
-                    .as_ref()
-                    .map(|l| {
-                        l.terms
-                            .open
-                            .iter()
-                            .filter(|(_, t)| t.server == server)
-                            .map(|(id, _)| id.clone())
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                for term in waiting {
-                    self.server_term_ended(&term, None, cx);
-                }
+                self.end_server_terms(server, false, cx);
             }
             return true;
         }
@@ -282,9 +335,30 @@ impl Shell {
                 let code = msg["code"].as_i64().map(|c| c as i32);
                 self.server_term_ended(&term, code, cx);
             }
+            "term_ran" => {
+                let code = msg["code"].as_i64().and_then(|c| i32::try_from(c).ok());
+                if let (Some(terminal), Some(code)) = (self.server_terminal(server, &term), code) {
+                    terminal.update(cx, |t, _| t.command_exited(code));
+                }
+            }
             _ => {}
         }
         true
+    }
+
+    /// Server `server` refused the terminals it was asked for: all of them,
+    /// or with `tells` the ones opened with `term_run`.
+    fn end_server_terms(&mut self, server: &str, tells: bool, cx: &mut Context<Self>) {
+        let open = self.servers.as_ref().map(|l| &l.terms.open);
+        let ended: Vec<String> = open
+            .into_iter()
+            .flatten()
+            .filter(|(_, t)| t.server == server && (t.tells || !tells))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for term in ended {
+            self.server_term_ended(&term, None, cx);
+        }
     }
 
     /// A `term_open` the connection dropped before it went: the terminal
@@ -354,5 +428,20 @@ mod tests {
         assert_eq!(B64.decode(text(&input, "data")).unwrap(), b"hi");
         let close = message("t1", &RemoteOut::Close);
         assert_eq!(close, json!({ "type": "term_close", "term": "t1" }));
+    }
+
+    #[test]
+    fn a_command_step_takes_its_variables_along() {
+        use crate::phone::ClientMsg;
+        let env = [("ARAKUN_PR_NUMBER".to_string(), "64".to_string())];
+        let open = |env| open_message("t1", "/w/a", Some("make"), env, (80, 24));
+        let read = |msg: Value| serde_json::from_value::<ClientMsg>(msg).unwrap();
+        let ClientMsg::TermRun { run, env, .. } = read(open(Some(&env))) else {
+            panic!("the server would not say how it ended");
+        };
+        assert_eq!(run, "make");
+        assert_eq!(env["ARAKUN_PR_NUMBER"], "64");
+        // Any other terminal opens as an older server knows it.
+        assert!(matches!(read(open(None)), ClientMsg::TermOpen { .. }));
     }
 }

@@ -7,7 +7,8 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::Cause;
+use super::host::needs_folder;
+use super::{Automation, Cause, Event, EventKind, NoFolder, Skip};
 use crate::git;
 use crate::linear::env::why;
 use crate::model;
@@ -115,24 +116,25 @@ pub struct PullBranch {
 }
 
 impl PullBranch {
-    /// The path to ask GitHub's API for, for [`PullBranch::of`].
-    pub fn api_path(repo: &str, number: u64) -> String {
-        format!("repos/{repo}/pulls/{number}")
-    }
-
-    /// From GitHub's answer. `is_me` tells whether a login is the reader's; it
-    /// is asked only when that decides something.
-    pub fn of(repo: &str, number: u64, pull: &Value, is_me: impl FnOnce(&str) -> bool) -> Self {
+    /// Reads it with `api`, which asks GitHub's API for a path. For a fork's
+    /// pull request that would start a run with `cause` nobody asked for,
+    /// `is_me` tells whether a login is the reader's, and when it is not,
+    /// GitHub is asked once whether that login can push.
+    pub fn read(
+        repo: &str,
+        number: u64,
+        cause: &Cause,
+        is_me: impl FnOnce(&str) -> bool,
+        api: impl Fn(&str) -> Result<Value, String>,
+    ) -> Result<Self, String> {
+        let pull = api(&format!("repos/{repo}/pulls/{number}"))?;
         let named = |side: &str| pull[side]["repo"]["full_name"].as_str();
         // A deleted fork has no repository any more.
         let fork = named("head").is_none() || named("head") != named("base");
-        let trusted = !fork
-            || matches!(
-                pull["author_association"].as_str(),
-                Some("OWNER" | "MEMBER" | "COLLABORATOR")
-            )
-            || is_me(pull["user"]["login"].as_str().unwrap_or_default());
-        Self {
+        let author = pull["user"]["login"].as_str().unwrap_or_default();
+        let trusted =
+            !fork || !cause.by_a_person() && (is_me(author) || can_push(repo, author, &api));
+        Ok(Self {
             repo: repo.into(),
             number,
             branch: if fork {
@@ -143,6 +145,116 @@ impl PullBranch {
             },
             track: !fork,
             trusted,
+        })
+    }
+
+    /// Whether a run with this cause may work for the pull request, or why
+    /// not. An agent and a command run what is in the folder, a hook or a
+    /// test, and an agent does what it reads. Anyone can open a pull request
+    /// from a fork, so a person has to ask for that.
+    pub fn lets_work(&self, cause: &Cause) -> Result<(), NoFolder> {
+        if cause.by_a_person() || self.trusted {
+            return Ok(());
+        }
+        Err(NoFolder::Skipped(Skip::StrangersFork(Some(self.number))))
+    }
+}
+
+/// Whether `login` can push to `repo`. The `author_association` of a pull
+/// request does not tell: every member of an organization is a MEMBER, also
+/// one who can only read this repository. No when GitHub doesn't say, as when
+/// the reader can't push there either.
+fn can_push(repo: &str, login: &str, api: impl Fn(&str) -> Result<Value, String>) -> bool {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    if login.is_empty() || !login.chars().all(is_name) {
+        return false;
+    }
+    // Maintain reads as write here, and triage as read.
+    let path = format!("repos/{repo}/collaborators/{login}/permission");
+    api(&path).is_ok_and(|p| matches!(p["permission"].as_str(), Some("admin" | "write")))
+}
+
+/// What a stranger can have written of the event a run is about.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    Pull {
+        repo: String,
+        number: u64,
+    },
+    /// A CI run. One of a pull request goes by the name of its branch, and
+    /// the branch of a fork can be called `main` too.
+    CiRun {
+        repo: String,
+        id: u64,
+    },
+    /// An event that is not known any more, so nobody can be asked about it.
+    Unknown,
+}
+
+impl Source {
+    /// Whose work decides whether a run of `a` may start. None when a person
+    /// asked for the run, when its event is about neither, and when nothing in
+    /// it works in a folder: a notice may tell of anyone's.
+    ///
+    /// It holds wherever the run works. In a folder of the project's own code,
+    /// an agent still reads what a stranger wrote, with the person's keys
+    /// around it.
+    pub fn to_vet(a: &Automation, cause: &Cause, event: Option<&Event>) -> Option<Self> {
+        if cause.by_a_person() || !needs_folder(a) {
+            return None;
+        }
+        let Some(event) = event else {
+            return matches!(cause, Cause::Event { .. }).then_some(Self::Unknown);
+        };
+        if let Some(number) = event.number {
+            let repo = event.repo.clone();
+            return Some(Self::Pull { repo, number });
+        }
+        (event.kind == EventKind::CiFails)
+            .then(|| Self::ci_run(&event.run_url).unwrap_or(Self::Unknown))
+    }
+
+    /// From its web address, `https://github.com/owner/name/actions/runs/7`.
+    fn ci_run(url: &str) -> Option<Self> {
+        let (repo, id) = url.split_once("/actions/runs/")?;
+        let mut names = repo.rsplit('/');
+        let (name, owner) = (names.next()?, names.next()?);
+        let id: String = id.chars().take_while(char::is_ascii_digit).collect();
+        Some(Self::CiRun {
+            repo: format!("{owner}/{name}"),
+            id: id.parse().ok()?,
+        })
+    }
+
+    /// Whether a run with `cause` may start for it, or why not. `is_me` and
+    /// `api` as for [`PullBranch::read`].
+    pub fn vet(
+        &self,
+        cause: &Cause,
+        is_me: impl FnOnce(&str) -> bool,
+        api: impl Fn(&str) -> Result<Value, String>,
+    ) -> Result<(), NoFolder> {
+        match self {
+            Self::Pull { repo, number } => {
+                PullBranch::read(repo, *number, cause, is_me, api)?.lets_work(cause)
+            }
+            Self::CiRun { repo, id } => {
+                let run = api(&format!("repos/{repo}/actions/runs/{id}"))
+                    .map_err(|why| NoFolder::Skipped(Skip::Unchecked(Some(why))))?;
+                let named = |side: &str| run[side]["full_name"].as_str();
+                let from = named("head_repository");
+                if from.is_some() && from == named("repository") {
+                    return Ok(());
+                }
+                // Whoever started it can be another person than who wrote it.
+                let owner = &run["head_repository"]["owner"]["login"];
+                let owner = owner.as_str().unwrap_or_default();
+                if is_me(owner) || can_push(repo, owner, &api) {
+                    return Ok(());
+                }
+                Err(NoFolder::Skipped(Skip::StrangersFork(None)))
+            }
+            Self::Unknown => Err(NoFolder::Skipped(Skip::Unchecked(None))),
         }
     }
 }
@@ -180,14 +292,12 @@ pub fn pull_env(
     project: &str,
     pull: &PullBranch,
     cause: &Cause,
-) -> Result<Made, String> {
-    // An agent and a command run what is in the folder: a hook, a test. Anyone
-    // can open a pull request from a fork, so a person has to ask for that.
-    if !cause.by_a_person() && !pull.trusted {
-        return Err(t!("automations-fork", number = pull.number).to_string());
-    }
+) -> Result<Made, NoFolder> {
+    pull.lets_work(cause)?;
     if !git::branch_arg_ok(repo, &pull.branch) {
-        return Err(t!("automations-bad-branch", number = pull.number).to_string());
+        return Err(t!("automations-bad-branch", number = pull.number)
+            .to_string()
+            .into());
     }
     let there = on_pull(
         repo,
@@ -199,7 +309,9 @@ pub fn pull_env(
     );
     let Some((path, created)) = there.map_err(failed)? else {
         let slug = pull.repo.as_str();
-        return Err(t!("automations-other-repository", repo = slug).to_string());
+        return Err(t!("automations-other-repository", repo = slug)
+            .to_string()
+            .into());
     };
     // Files don't change under work that is not committed yet. An untracked
     // file is often the setup's, and git never overwrites one.
@@ -301,39 +413,77 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_forks_code_is_trusted_by_who_wrote_it() {
-        let of = |head: Value, who: &str, mine: bool| {
-            let pull = json!({
-                "head": {"ref": "main", "repo": head},
-                "base": {"ref": "main", "repo": {"full_name": "o/r"}},
-                "user": {"login": "eve"},
-                "author_association": who,
-            });
-            let p = PullBranch::of("o/r", 64, &pull, |login| mine && login == "eve");
-            (p.branch, p.track, p.trusted)
+    /// GitHub's answers about pull request 64 of `o/r` by `eve`, a member of
+    /// the organization, and the paths it was asked.
+    fn read(
+        head: Value,
+        permission: Result<Value, String>,
+        cause: &Cause,
+        me: &str,
+    ) -> (PullBranch, Vec<String>) {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let api = |path: &str| {
+            asked.borrow_mut().push(path.to_string());
+            match path {
+                "repos/o/r/pulls/64" => Ok(json!({
+                    "head": {"ref": "main", "repo": head},
+                    "base": {"ref": "main", "repo": {"full_name": "o/r"}},
+                    "user": {"login": "eve"},
+                    "author_association": "MEMBER",
+                })),
+                "repos/o/r/collaborators/eve/permission" => permission.clone(),
+                _ => Err(String::new()),
+            }
         };
+        let pull = PullBranch::read("o/r", 64, cause, |login| login == me, api).unwrap();
+        (pull, asked.into_inner())
+    }
+
+    #[test]
+    fn a_forks_code_is_trusted_when_its_author_can_push() {
         let fork = || json!({"full_name": "eve/r"});
-        // Only someone who can push there has a branch in the repository.
-        assert_eq!(
-            of(json!({"full_name": "o/r"}), "CONTRIBUTOR", false),
-            ("main".into(), true, true)
-        );
-        // A fork's `main` is not this clone's `main`.
-        for (who, mine, trusted) in [
-            ("NONE", false, false),
-            ("CONTRIBUTOR", false, false),
-            ("FIRST_TIME_CONTRIBUTOR", false, false),
-            ("COLLABORATOR", false, true),
-            ("CONTRIBUTOR", true, true),
+        let may = |permission: &str| Ok(json!({"permission": permission, "user": {}}));
+        let by_itself = Cause::Schedule;
+        for (answer, trusted) in [
+            (may("admin"), true),
+            (may("write"), true),
+            // A member of the organization who can only read this repository.
+            (may("read"), false),
+            (may("none"), false),
+            (Ok(json!({})), false),
+            // GitHub does not say.
+            (Err(String::new()), false),
         ] {
-            assert_eq!(
-                of(fork(), who, mine),
-                ("pr-64".into(), false, trusted),
-                "{who}"
-            );
+            let (pull, asked) = read(fork(), answer.clone(), &by_itself, "bob");
+            assert_eq!(pull.trusted, trusted, "{answer:?}");
+            assert_eq!(asked.len(), 2);
+            assert_eq!(pull.lets_work(&by_itself).is_ok(), trusted);
+            // A fork's `main` is not this clone's `main`.
+            assert_eq!((pull.branch.as_str(), pull.track), ("pr-64", false));
         }
-        assert!(!of(Value::Null, "NONE", false).2);
+        assert!(!read(Value::Null, may("none"), &by_itself, "bob").0.trusted);
+    }
+
+    #[test]
+    fn github_is_asked_about_an_author_only_when_that_decides() {
+        let fork = || json!({"full_name": "eve/r"});
+        let asked = |head, cause: &Cause, me| {
+            let (pull, asked) = read(head, Err(String::new()), cause, me);
+            assert!(pull.lets_work(cause).is_ok());
+            asked.len()
+        };
+        // In the repository itself: only someone who can push has a branch.
+        let own = json!({"full_name": "o/r"});
+        assert_eq!(asked(own.clone(), &Cause::Schedule, "bob"), 1);
+        let (pull, _) = read(own, Err(String::new()), &Cause::Schedule, "bob");
+        assert_eq!((pull.branch.as_str(), pull.track), ("main", true));
+        // The reader's own fork, and a person who asked for the run.
+        assert_eq!(asked(fork(), &Cause::Schedule, "eve"), 1);
+        assert_eq!(asked(fork(), &Cause::ByHand, "bob"), 1);
+        // A login goes into a path.
+        let never = |_: &str| -> Result<Value, String> { panic!("asked") };
+        assert!(!can_push("o/r", "../../x", never));
+        assert!(!can_push("o/r", "", never));
     }
 
     #[test]
@@ -433,8 +583,9 @@ mod tests {
             session: Some("1a2b".into()),
         };
         for cause in [by_itself(), Cause::Schedule, agent] {
-            let refused = get(&pull("pr-64", false), cause);
-            assert!(refused.unwrap_err().contains("fork"));
+            let refused = get(&pull("pr-64", false), cause).unwrap_err();
+            let fork = Skip::StrangersFork(Some(64));
+            assert_eq!(refused, NoFolder::Skipped(fork));
         }
         for cause in [Cause::ByHand, Cause::Command { session: None }] {
             assert!(get(&pull("pr-64", false), cause).is_ok());
@@ -445,7 +596,137 @@ mod tests {
         // Another repository than the project's.
         let mut other = pull("fix", true);
         other.repo = "o/other".into();
-        let why = get(&other, by_itself()).unwrap_err();
+        let NoFolder::Failed(why) = get(&other, by_itself()).unwrap_err() else {
+            panic!("that is a mistake to hear of");
+        };
         assert!(why.contains("o/other"), "{why}");
+    }
+
+    #[test]
+    fn a_strangers_pull_request_is_looked_into_wherever_the_run_works() {
+        use crate::automation::facts::PullFacts;
+        use crate::automation::{EventKind, Repeat, RunsIn, Step, Trigger};
+        let command = || Step::Run {
+            command: "make".into(),
+        };
+        let agent = || Step::Agent {
+            prompt: "Review it".into(),
+            agent: None,
+            model: None,
+        };
+        let notice = || Step::Notify {
+            text: "A new one".into(),
+        };
+        let automation = |runs_in: RunsIn, steps: Vec<Step>| Automation {
+            runs_in,
+            steps,
+            repeat: Repeat::EveryTime,
+            trigger: Trigger::PrOpened {
+                repo: "o/r".into(),
+                by_others: false,
+            },
+            ..Default::default()
+        };
+        let opened = Event::pull(
+            EventKind::Opened,
+            &PullFacts {
+                repo: "o/r".into(),
+                number: 64,
+                ..Default::default()
+            },
+        );
+        let vets = |a: &Automation, cause: &Cause| Source::to_vet(a, cause, Some(&opened));
+        let by_event = opened.cause();
+        let by_agent = Cause::Command {
+            session: Some("1a2b".into()),
+        };
+        for place in [
+            RunsIn::Main,
+            RunsIn::Environment("/w/a".into()),
+            RunsIn::NewEachTime,
+            RunsIn::PullRequest,
+        ] {
+            for steps in [vec![agent()], vec![notice(), command()]] {
+                let a = automation(place.clone(), steps);
+                for cause in [&by_event, &by_agent] {
+                    let asked = vets(&a, cause);
+                    let pull = Source::Pull {
+                        repo: "o/r".into(),
+                        number: 64,
+                    };
+                    assert_eq!(asked, Some(pull), "{place:?}");
+                }
+                // The person who asks has seen whose it is.
+                assert_eq!(vets(&a, &Cause::ByHand), None);
+                assert_eq!(vets(&a, &Cause::Command { session: None }), None);
+                assert_eq!(Source::to_vet(&a, &Cause::Schedule, None), None);
+            }
+            // It may still tell of it.
+            assert_eq!(vets(&automation(place, vec![notice()]), &by_event), None);
+        }
+    }
+
+    #[test]
+    fn a_forks_failed_ci_run_is_not_the_branchs_own() {
+        use crate::automation::facts::FailedRun;
+        use crate::automation::{Step, Trigger};
+        let a = Automation {
+            trigger: Trigger::CiFailed {
+                branch: "main".into(),
+                project: None,
+            },
+            steps: vec![Step::Run {
+                command: "make".into(),
+            }],
+            ..Default::default()
+        };
+        let event = |url: &str| {
+            Event::failed_run(&FailedRun {
+                branch: "main".into(),
+                id: 7,
+                url: url.into(),
+                ..Default::default()
+            })
+        };
+        let failed = event("https://github.com/o/r/actions/runs/7");
+        let source = Source::to_vet(&a, &failed.cause(), Some(&failed)).unwrap();
+        let repo = "o/r".to_string();
+        assert_eq!(source, Source::CiRun { repo, id: 7 });
+        assert_eq!(Source::to_vet(&a, &Cause::ByHand, Some(&failed)), None);
+        // Nothing to ask about is no reason to start.
+        let forgotten = event("");
+        for event in [Some(&forgotten), None] {
+            let source = Source::to_vet(&a, &failed.cause(), event);
+            let source = source.expect("it started unchecked");
+            let never = |_: &str| -> Result<Value, String> { panic!("asked") };
+            let refused = source.vet(&failed.cause(), |_| true, never).unwrap_err();
+            assert_eq!(refused, NoFolder::Skipped(Skip::Unchecked(None)));
+        }
+        let offline = |_: &str| Err("no network".to_string());
+        let refused = source.vet(&failed.cause(), |_| true, offline).unwrap_err();
+        let why = Skip::Unchecked(Some("no network".into()));
+        assert_eq!(refused, NoFolder::Skipped(why));
+
+        let vet = |head: Value, permission: &str, me: &str| {
+            let api = |path: &str| match path {
+                "repos/o/r/actions/runs/7" => Ok(json!({
+                    "head_branch": "main",
+                    "head_repository": head,
+                    "repository": {"full_name": "o/r"},
+                })),
+                "repos/o/r/collaborators/eve/permission" => Ok(json!({"permission": permission})),
+                _ => Err(String::new()),
+            };
+            source
+                .vet(&failed.cause(), |login| login == me, api)
+                .is_ok()
+        };
+        let fork = || json!({"full_name": "eve/r", "owner": {"login": "eve"}});
+        assert!(vet(json!({"full_name": "o/r"}), "none", "bob"));
+        assert!(!vet(fork(), "read", "bob"));
+        assert!(vet(fork(), "write", "bob"));
+        assert!(vet(fork(), "none", "eve"));
+        // The fork was deleted.
+        assert!(!vet(Value::Null, "none", "bob"));
     }
 }

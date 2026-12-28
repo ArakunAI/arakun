@@ -133,8 +133,8 @@ const SERVER_IMAGE_AGE: Duration = Duration::from_secs(7 * 86_400);
 
 /// Removes files earlier runs left behind: voice clips a quit cut off, old
 /// copies of servers' images in `images`, review drafts nobody touched for 90
-/// days, the temp files of writes that died, and the sandbox folders of an
-/// Arakun that crashed. The server cleans its own folder
+/// days, the temp files of writes that died, and the sandbox and
+/// exit code folders of an Arakun that crashed. The server cleans its own folder
 /// (`server::store::Housekeeping`).
 /// Slow on a big folder: call it off the UI thread.
 pub fn sweep_leftovers(images: &Path) {
@@ -159,6 +159,7 @@ pub fn sweep_leftovers(images: &Path) {
         removed += remove_write_leftovers(&dir);
     }
     removed += crate::agent::sandbox::remove_leftovers();
+    removed += crate::automation::exit_file::remove_leftovers();
     removed += crate::agent::attach::remove_old_copies();
     removed += crate::github::pr::sweep_drafts();
     if removed > 0 {

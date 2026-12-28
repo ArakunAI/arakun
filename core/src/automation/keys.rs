@@ -26,7 +26,17 @@ impl Memory {
     }
 
     pub fn fired_on(&self, key: &str) -> bool {
-        self.fired.iter().any(|k| k == key)
+        let mut keys = self.fired.iter().chain(&self.passed_over);
+        keys.any(|k| k == key)
+    }
+
+    /// The event with this key fired it and started nothing after all: it
+    /// waits for the next one, and never fires on this one again.
+    pub(super) fn pass_over(&mut self, key: &str) {
+        self.fired.retain(|k| k != key);
+        self.passed_over.push_back(key.to_string());
+        let extra = self.passed_over.len().saturating_sub(KEYS_KEPT);
+        self.passed_over.drain(..extra);
     }
 
     /// Keeps `key`, and gives the ones dropped to make room for it.

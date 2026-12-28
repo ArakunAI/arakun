@@ -19965,6 +19965,21 @@
   "@automations-skipped-environment-gone": {
     "description": "Automations › History: why a run was skipped. An environment is a checkout to work in, and this one was removed."
   },
+  "automations-skipped-unchecked": "Arakun could not check whether the failed run is of a fork",
+  "@automations-skipped-unchecked": {
+    "description": "Automations › History: why a run was skipped. It waits for CI to fail on a branch. Someone who can't push to the repository can cause such a CI run with a fork, and nothing starts until Arakun knows that it was not one."
+  },
+  "automations-skipped-unchecked-why": "Arakun could not check whether the failed run is of a fork: {why}",
+  "@automations-skipped-unchecked-why": {
+    "description": "Automations › History: as automations-skipped-unchecked, when GitHub could not be asked. $why is the error, such as: no network.",
+    "placeholders": {
+      "why": {}
+    }
+  },
+  "automations-skipped-changed": "The pull request may have changed since its checks passed",
+  "@automations-skipped-changed": {
+    "description": "Automations › History: why a run was skipped. It waited in line while Arakun was closed, and the pull request is not at the commit whose checks passed any more, or they ran again."
+  },
   "automations-wait-github": "Needs GitHub",
   "@automations-wait-github": {
     "description": "Automations: what an automation that is on waits for, under its name. Its trigger needs GitHub, which is signed out or not read yet."
@@ -20000,6 +20015,18 @@
   "automations-turned-off": "{name} ran {count, plural, one {once} other {# times}} in an hour and was turned off.",
   "@automations-turned-off": {
     "description": "Automations: the notice when an automation started too often and Arakun switched it off. $name is the automation's name."
+  },
+  "automations-refused-off": "It is turned off",
+  "@automations-refused-off": {
+    "description": "Why an agent could not run an automation: the automation is turned off, and only a person can run one that is. Follows 'nothing ran:'."
+  },
+  "automations-refused-limit": "It ran {count, plural, one {once} other {# times}} in an hour and was turned off",
+  "@automations-refused-limit": {
+    "description": "Why an agent could not run an automation: the limit on how often it may run turned it off. Follows 'nothing ran:'."
+  },
+  "automations-refused-own": "This automation started the session that asks",
+  "@automations-refused-own": {
+    "description": "Why an agent could not run an automation: a run of that same automation started the agent's session, so it could go on forever. Follows 'nothing ran:'."
   },
   "automations-exit-code": "exit code {code}",
   "@automations-exit-code": {
@@ -20045,13 +20072,25 @@
   "@automations-setup-stopped": {
     "description": "Automations › History: why a run failed: someone closed the terminal the setup script ran in."
   },
+  "automations-fork-ci": "The failed run is of a pull request from a fork, so nothing works on it by itself",
+  "@automations-fork-ci": {
+    "description": "Automations › History: why a run was skipped. It waits for CI to fail on a branch, and the CI run that failed was for the pull request of someone who can't push to the repository."
+  },
+  "automations-can-not-tell": "Arakun can't tell how it ended",
+  "@automations-can-not-tell": {
+    "description": "Automations › History: why a command step in a server's environment failed: the server stopped or let go of its terminal before it said the exit code. Later steps do not run."
+  },
+  "automations-server-too-old": "This server can't say how a command ended. Update arakun-server on it and try again.",
+  "@automations-server-too-old": {
+    "description": "Automations › History: why a command step in a server's environment failed: arakun-server there is from an older version. The command did not run. Keep arakun-server."
+  },
   "automations-no-pull-request": "No pull request to work on",
   "@automations-no-pull-request": {
     "description": "Automations › History: why a run failed: it works in the pull request's environment, and it was started without one."
   },
   "automations-fork": "#{number} comes from a fork. Use Run now to let this work on its code",
   "@automations-fork": {
-    "description": "Automations › History: why a run failed. Someone who can't push to the repository wrote the code of pull request $number, so nothing runs it by itself. Run now is the button that starts an automation by hand."
+    "description": "Automations › History: why a run was skipped. Someone who can't push to the repository wrote the code of pull request $number, so nothing runs it by itself. Run now is the button that starts an automation by hand."
   },
   "automations-bad-branch": "The branch of #{number} has a name Git doesn't take",
   "@automations-bad-branch": {
@@ -20633,9 +20672,9 @@
   "@automations-template-review": {
     "description": "Automations tab › templates: a name, also the new automation's name."
   },
-  "automations-template-review-about": "An agent writes up what to check before the merge. It only reads.",
+  "automations-template-review-about": "An agent writes up what to check before the merge. It only reads. Skips forks of people who can't push to the repository.",
   "@automations-template-review-about": {
-    "description": "Automations tab › templates: what Look over new pull requests does."
+    "description": "Automations tab › templates: what Look over new pull requests does. The last sentence says that a pull request from a fork starts nothing by itself, unless its author can push to the repository or is the reader."
   },
   "automations-template-bugs-about": "An agent looks for serious bugs in yesterday's commits.",
   "@automations-template-bugs-about": {

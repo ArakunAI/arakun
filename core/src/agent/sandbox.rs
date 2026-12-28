@@ -1157,7 +1157,7 @@ fn folder_pid(name: &str) -> Option<u32> {
 
 /// Whether `pid` is an Arakun (the app or `arakun-server`) that is running,
 /// so its session folders may be in use. Unsure counts as yes.
-fn arakun_running(pid: u32) -> bool {
+pub(crate) fn arakun_running(pid: u32) -> bool {
     if !crate::platform::process_alive(pid) {
         return false;
     }

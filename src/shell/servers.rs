@@ -2900,7 +2900,7 @@ impl Shell {
                 }
                 return;
             }
-            Some("term_open") => {
+            Some("term_open" | "term_run") => {
                 self.server_term_lost(msg, cx);
                 return;
             }

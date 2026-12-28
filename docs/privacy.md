@@ -222,7 +222,7 @@ automation's name, what starts it, its project, the computer's name, whether it 
 whether it waits for GitHub or why it never runs, the number of the pull request it
 would merge, and its runs: how each went, why one failed or was skipped, when, what
 started it (with a pull request's number, or a branch) and the session it started. What
-the steps say, the prompts, commands and notice texts, stays on the computer, and is
+the steps say, the prompts, commands and notice texts, is not in these lists, and is
 taken out of a reason that quotes it. The app keeps the lists in memory only. It sends
 back that you turned an automation on or off, or ran it.
 
@@ -247,7 +247,8 @@ goes when you remove the server from the app. What is on this computer is not se
 server.
 
 The server's notices about them go to the app over the same connection, and to your
-phone the way described above.
+phone the way described above. When a step of such an automation shows a notice, the text
+you wrote for it goes with it: that is what the notice says.
 
 ## Watches
 

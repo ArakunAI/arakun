@@ -127,12 +127,14 @@ impl Event {
         }
         match what {
             "run" => {
-                let id: u64 = rest.parse().ok()?;
-                let seen = facts.failed_runs.iter().find(|r| r.id == id);
-                Some(seen.map_or_else(
-                    || Self::new(EventKind::CiFails, key.into()),
-                    Self::failed_run,
-                ))
+                let (id, url) = rest.split_once(':').unwrap_or((rest, ""));
+                let gone = FailedRun {
+                    id: id.parse().ok()?,
+                    url: url.into(),
+                    ..Default::default()
+                };
+                let seen = facts.failed_runs.iter().find(|r| r.id == gone.id);
+                Some(Self::failed_run(seen.unwrap_or(&gone)))
             }
             "head" => {
                 let gone = BranchHead {
@@ -194,9 +196,22 @@ impl Event {
         .to_string()
     }
 
+    /// Its run's cause. A run can wait in line over a restart, so its key also
+    /// has what must hold when it starts: the commit whose checks passed, and
+    /// the address of a failed CI run, to ask whose it is. The key that tells
+    /// whether an automation fired has neither.
     pub fn cause(&self) -> Cause {
+        let kept = match self.kind {
+            EventKind::ChecksPass => self.sha.as_str(),
+            EventKind::CiFails => self.run_url.as_str(),
+            _ => "",
+        };
+        let key = match kept {
+            "" => self.key.clone(),
+            kept => format!("{}:{kept}", self.key),
+        };
         Cause::Event {
-            key: self.key.clone(),
+            key,
             line: self.line(),
         }
     }
@@ -256,6 +271,19 @@ impl Event {
 }
 
 impl Cause {
+    /// The pull request whose checks passed, for a run that waits on that, as
+    /// its repository, its number and the commit. No commit in a file from
+    /// before it was kept.
+    pub(super) fn checks_passed(&self) -> Option<(&str, u64, Option<&str>)> {
+        let Cause::Event { key, .. } = self else {
+            return None;
+        };
+        let (repo, rest) = key.strip_prefix("pull:")?.split_once('#')?;
+        let (number, what) = rest.split_once(':')?;
+        let sha = what.strip_prefix(EventKind::ChecksPass.name())?;
+        Some((repo, number.parse().ok()?, sha.strip_prefix(':')))
+    }
+
     /// What the event is about: its pull request, its session or its branch.
     /// Two runs of one automation on different subjects don't get in each
     /// other's way. None when it was no event.
@@ -491,5 +519,56 @@ mod tests {
         ] {
             assert_eq!(Event::find(bad, &none), None, "{bad:?}");
         }
+    }
+
+    /// It names the commit, for a run that waits in line over a restart, and
+    /// an Arakun that knows the key without it still reads it.
+    #[test]
+    fn the_cause_of_passed_checks_has_the_commit() {
+        let event = Event::pull(EventKind::ChecksPass, &pull());
+        let cause = event.cause();
+        let repo = "arakunai/arakun";
+        assert_eq!(cause.checks_passed(), Some((repo, 64, Some("abc123"))));
+        let Cause::Event { key, .. } = &cause else {
+            panic!("{cause:?}");
+        };
+        assert_eq!(key, "pull:arakunai/arakun#64:checks-pass:abc123");
+        assert_eq!(Event::find(key, &Facts::default()).unwrap().sha, "abc123");
+        assert_eq!(cause.subject().as_deref(), Some("pull:arakunai/arakun#64"));
+
+        let old = Cause::Event {
+            key: event.key,
+            line: String::new(),
+        };
+        assert_eq!(old.checks_passed(), Some((repo, 64, None)));
+        for kind in [EventKind::Merged, EventKind::Opened, EventKind::ChecksFail] {
+            assert_eq!(Event::pull(kind, &pull()).cause().checks_passed(), None);
+        }
+        assert_eq!(Cause::ByHand.checks_passed(), None);
+    }
+
+    /// Whose CI run it is has to be asked before its run starts, also when
+    /// that waited in line over a restart.
+    #[test]
+    fn the_cause_of_a_failed_ci_run_has_its_address() {
+        let run = failed();
+        let event = Event::failed_run(&run);
+        let cause = event.cause();
+        let Cause::Event { key, .. } = &cause else {
+            panic!("{cause:?}");
+        };
+        assert_eq!(*key, format!("{}:{}", event.key, run.url));
+        let none = Facts::default();
+        let found = Event::find(key, &none).unwrap();
+        assert_eq!((&found.key, &found.run_url), (&event.key, &run.url));
+        assert_eq!(cause.subject().as_deref(), Some("branch"));
+        // The rest is there when the facts still have it.
+        let seen = Facts {
+            failed_runs: vec![run.clone()],
+            ..Default::default()
+        };
+        assert_eq!(Event::find(key, &seen).unwrap(), event);
+        // From a file that does not have it.
+        assert_eq!(Event::find(&event.key, &none).unwrap().run_url, "");
     }
 }

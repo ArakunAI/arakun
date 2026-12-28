@@ -74,6 +74,12 @@ pub enum Skip {
     StillRunning,
     UsageNearLimit,
     EnvironmentGone,
+    /// It is about the code of someone who can't push to the repository: pull
+    /// request `.0`, or a CI run. Anyone can open one, so it is no failure.
+    StrangersFork(Option<u64>),
+    /// Whether the CI run it is about is a fork's could not be checked: why,
+    /// or None when its address is not known any more.
+    Unchecked(Option<String>),
     Other(String),
 }
 
@@ -84,6 +90,14 @@ impl Skip {
             Self::StillRunning => t!("automations-skipped-still-running").to_string(),
             Self::UsageNearLimit => t!("automations-skipped-usage").to_string(),
             Self::EnvironmentGone => t!("automations-skipped-environment-gone").to_string(),
+            Self::StrangersFork(Some(number)) => {
+                t!("automations-fork", number = *number).to_string()
+            }
+            Self::StrangersFork(None) => t!("automations-fork-ci").to_string(),
+            Self::Unchecked(None) => t!("automations-skipped-unchecked").to_string(),
+            Self::Unchecked(Some(why)) => {
+                t!("automations-skipped-unchecked-why", why = why.as_str()).to_string()
+            }
             Self::Other(why) => why.clone(),
         }
     }
@@ -97,6 +111,10 @@ pub struct StepRun {
     /// The id of the session an agent step started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// The ids that session had before the person handed it to another agent.
+    /// What it left at work still carries one of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub handed_over: Vec<String>,
     /// The terminal a command step runs in: its id on a server, its number in
     /// the dock in the app.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,6 +222,22 @@ mod tests {
             (Skip::StillRunning, "The last run was still going"),
             (Skip::UsageNearLimit, "The plan's limit is nearly used"),
             (Skip::EnvironmentGone, "Its environment is gone"),
+            (
+                Skip::StrangersFork(Some(64)),
+                "#64 comes from a fork. Use Run now to let this work on its code",
+            ),
+            (
+                Skip::StrangersFork(None),
+                "The failed run is of a pull request from a fork, so nothing works on it by itself",
+            ),
+            (
+                Skip::Unchecked(None),
+                "Arakun could not check whether the failed run is of a fork",
+            ),
+            (
+                Skip::Unchecked(Some("no network".into())),
+                "Arakun could not check whether the failed run is of a fork: no network",
+            ),
             (Skip::Other("No network".into()), "No network"),
         ] {
             assert_eq!(skip.describe(), text);

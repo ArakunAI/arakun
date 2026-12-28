@@ -1,7 +1,12 @@
 //! This computer's automations as a phone shows them: names, triggers, the
 //! switch, and how their runs went. What a step would do stays home: no
-//! prompt, command or notice text is sent, not even inside a reason. The one
-//! exception is [`approval`]: who allows an automation reads all of it.
+//! prompt, command or notice text is in them, not even inside a reason. The
+//! one exception here is [`approval`]: who allows an automation reads all of
+//! it.
+//!
+//! A server's notice step is another matter: its text is what the person
+//! wrote to be told, so it goes out in the push itself
+//! (`push::automation_notice`).
 //!
 //! Phone → computer: `automations` watches the list, `automation` one
 //! history, `automations_close` neither; `automation_on` and `automation_run`
@@ -178,9 +183,10 @@ pub fn failure(steps: &[Step], run: &Run) -> Option<String> {
     Some(without_steps(text, steps, by_agent))
 }
 
-/// `text` without the prompts, commands and texts of `steps`. A step that
-/// could not start quotes its command in backticks, which may be one the
-/// automation no longer has; an agent's own error keeps its quotes.
+/// `text` without the prompts, commands and texts of `steps`. A command that
+/// could not start is quoted in backticks, and the automation may have another
+/// one by now. It can hold backticks itself, so all from the first to the last
+/// goes; an agent's own error keeps its quotes.
 fn without_steps(mut text: String, steps: &[Step], by_agent: bool) -> String {
     for step in steps {
         let said = match step {
@@ -196,17 +202,12 @@ fn without_steps(mut text: String, steps: &[Step], by_agent: bool) -> String {
     if by_agent {
         return text;
     }
-    let mut out = String::new();
-    let mut rest = text.as_str();
-    while let Some((before, after)) = rest.split_once('`') {
-        let Some((_, after)) = after.split_once('`') else {
-            break;
-        };
-        out.push_str(before);
-        out.push('…');
-        rest = after;
+    match (text.find('`'), text.rfind('`')) {
+        (Some(first), Some(last)) if first < last => {
+            format!("{}…{}", &text[..first], &text[last + 1..])
+        }
+        _ => text,
     }
-    out + rest
 }
 
 /// What notices about automation `id` go by, where a session's go by its id.
@@ -712,5 +713,32 @@ mod tests {
         w.forget(2);
         assert_eq!(due(&mut w, "c"), [at(1, "c")]);
         assert!(w.open.is_empty() && w.sent_history.is_empty());
+    }
+
+    /// The command had backticks of its own, and the automation has another
+    /// one by now, so its text can't be looked up.
+    #[test]
+    fn a_reason_keeps_nothing_of_a_command_that_changed() {
+        let steps = [Step::Run {
+            command: "make".into(),
+        }];
+        for quoted in [
+            "could not open a terminal for `deploy --token `cat key` --now`",
+            "could not open a terminal for `echo `a` `b``",
+            "could not open a terminal for `echo ``",
+        ] {
+            assert_eq!(
+                failure(&steps, &failed(None, quoted)).unwrap(),
+                "Stopped at step 2: could not open a terminal for …",
+                "{quoted}"
+            );
+        }
+        // The project's setup script, which is no step.
+        let setup = "could not open a terminal for `npm i `cat token` x`";
+        let run = run(1, RunState::Failed(setup.into()), Cause::ByHand);
+        assert_eq!(
+            failure(&steps, &run).unwrap(),
+            "could not open a terminal for …"
+        );
     }
 }

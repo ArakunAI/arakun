@@ -546,6 +546,8 @@ pub struct ThreadView {
     entrances: Arrivals,
     /// The card about an automation, also while it leaves.
     automation_card: Option<automation_card::AutomationCard>,
+    /// When a key was last pressed while the session asked for something.
+    last_key: Option<Instant>,
     /// The transcript easing down to a new entry, while it follows the end.
     glide: Option<Glide>,
     /// Redraws the live turn's elapsed time while the agent works.
@@ -701,6 +703,7 @@ impl ThreadView {
             active: window.is_window_active(),
             entrances: Arrivals::new(seen),
             automation_card: None,
+            last_key: None,
             glide: None,
             tick: None,
             rendered: true,
@@ -2118,6 +2121,10 @@ impl ThreadView {
             }
             return;
         };
+        if !self.key_answers(ev, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let key = ev.keystroke.key.as_str();
         match key {
             "enter" => self.thread.update(cx, |t, cx| t.allow_permission(cx)),

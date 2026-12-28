@@ -453,6 +453,19 @@ pub enum ClientMsg {
         cols: u16,
         rows: u16,
     },
+    /// [`ClientMsg::TermOpen`] for a command step of an automation: `env` is
+    /// set for `run`, and `term_ran` says its exit code once it ended, while
+    /// the terminal stays open. A message of its own, so a server from before
+    /// it refuses it, and the app never waits for a code that does not come.
+    TermRun {
+        term: String,
+        place: String,
+        run: String,
+        #[serde(default)]
+        env: std::collections::BTreeMap<String, String>,
+        cols: u16,
+        rows: u16,
+    },
     /// Follows terminal `term` again, from offset `from` of its output: what
     /// the app missed while the connection was down.
     TermAttach {

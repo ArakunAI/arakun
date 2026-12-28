@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use super::Automation;
+use super::engine::NoFolder;
 use super::event::{Event, prompt_with, subject_of};
 use super::limits::{Live, Stage};
 use super::run::{Cause, Run, RunState, Skip, StepRun, StepState};
@@ -188,14 +189,16 @@ impl Active {
     /// handed it to another agent.
     pub fn goes_on_in(&mut self, session: &str, journal: &mut dyn Journal) {
         if let Some(step) = self.step {
-            self.run.steps[step].session = Some(session.into());
+            let went = &mut self.run.steps[step];
+            went.handed_over
+                .extend(went.session.replace(session.into()));
             self.write(journal);
         }
     }
 
     /// Whether the run ended, so the host can drop it.
     pub fn is_over(&self) -> bool {
-        self.run.ended.is_some()
+        self.run.ended.is_some() || matches!(self.run.state, RunState::Skipped(_))
     }
 
     /// The run as the limits see it.
@@ -224,10 +227,10 @@ impl Active {
     }
 
     /// Starts the first step in `folder`; an error is why there is none, such
-    /// as an environment that is gone, and fails the run.
+    /// as an environment that is gone, and fails the run or skips it.
     pub fn start(
         &mut self,
-        folder: Result<Option<PathBuf>, String>,
+        folder: Result<Option<PathBuf>, NoFolder>,
         runner: &mut dyn Runner,
         journal: &mut dyn Journal,
         now: u64,
@@ -240,7 +243,18 @@ impl Active {
                 self.folder = folder;
                 self.go(0, runner, journal, now);
             }
-            Err(why) => self.end(RunState::Failed(why), journal, now),
+            Err(NoFolder::Failed(why)) => self.end(RunState::Failed(why), journal, now),
+            Err(NoFolder::Skipped(why)) => {
+                let Run {
+                    id,
+                    automation,
+                    started,
+                    ref cause,
+                    ..
+                } = self.run;
+                self.run = Run::skipped(id, automation, cause.clone(), why, started);
+                self.write(journal);
+            }
         }
     }
 
@@ -505,7 +519,7 @@ mod tests {
         Active::begin(run, a, None, 10, disk).unwrap()
     }
 
-    fn here() -> Result<Option<PathBuf>, String> {
+    fn here() -> Result<Option<PathBuf>, NoFolder> {
         Ok(Some("/work/app".into()))
     }
 
@@ -638,7 +652,7 @@ mod tests {
     fn without_its_folder_no_step_runs() {
         let (mut disk, mut host) = (Disk::default(), Host::default());
         let mut active = begun(vec![command("make")], &mut disk);
-        let gone = Err("Its environment is gone".into());
+        let gone = Err("Its environment is gone".to_string().into());
         active.start(gone, &mut host, &mut disk, 11);
         assert!(host.asked.is_empty());
         assert_eq!(

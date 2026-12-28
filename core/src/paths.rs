@@ -147,6 +147,7 @@ files! {
     shared file SECRET_REFS = "secret-refs.json", "An index of the secrets in the keyring (hashes of their handles only)";
     shared folder SECRET_FILES = "secret-files", "Secrets handed to agents as files, removed once unused";
     shared file SECRETS = "secrets.json", "Arakun's own secrets, when there is no keyring";
+    shared folder EXIT_CODES = "exit-codes", "While a command of an automation runs: the file its exit code goes to, out of reach of sandboxed agents";
     shared folder SANDBOXES = "sandboxes", "Each sandboxed agent's folder while it runs";
     shared file SANDBOX_SOCKET = "sandbox/control.sock", "The socket sandboxed agents reach Arakun through";
     shared file LINEAR_SESSIONS = "linear/sessions.json", "Linear sign-ins (who signed in; the API keys are in the keyring)";

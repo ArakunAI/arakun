@@ -13,7 +13,7 @@ pub mod cli_text;
 mod commits;
 mod engine;
 mod event;
-mod exit_file;
+pub mod exit_file;
 mod facts;
 mod github;
 pub mod host;
@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 
 pub use check::{Firing, GRACE_SECS, Outcome, check, merge_blocker};
 pub use commits::{Makers, Worked, who_made};
-pub use engine::{Engine, Folder, Host, News};
+pub use engine::{Engine, Folder, Host, News, NoFolder, NotRun};
 pub use event::{Event, EventKind, prompt_with};
 pub use exit_file::ExitFile;
 pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};

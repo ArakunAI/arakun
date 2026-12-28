@@ -13,6 +13,22 @@ pub(super) struct AutomationCard {
     key: usize,
     request: PermissionRequest,
     answered: bool,
+    /// When it was first drawn.
+    since: Instant,
+}
+
+/// The card takes no key this long after it appears: whoever types or answers
+/// the request before it has not read this one.
+const SETTLE: Duration = Duration::from_secs(1);
+/// A key that comes sooner than this after the last one is that key held
+/// down. X11 reports each repeat as a new press, so the event does not say.
+const REPEAT: Duration = Duration::from_millis(300);
+
+/// Whether a key pressed `now` is meant for the card drawn `since` then. The
+/// key before it, to any request, came at `last`.
+fn is_meant(since: Instant, last: Option<Instant>, held: bool, now: Instant) -> bool {
+    let after = |then: Instant| now.saturating_duration_since(then);
+    !held && after(since) >= SETTLE && last.is_none_or(|last| after(last) >= REPEAT)
 }
 
 impl ThreadView {
@@ -35,12 +51,29 @@ impl ThreadView {
                 key,
                 request,
                 answered: false,
+                since: Instant::now(),
             });
             self.opened(Fold::Ask, key, true);
         } else if let Some(card) = &mut self.automation_card {
             card.answered = true;
             self.opened(Fold::Ask, key, false);
         }
+    }
+
+    /// Whether key press `ev` may answer the request in front. Any may, but for
+    /// an automation's card: what that allows runs later with nobody watching,
+    /// and it often comes up right behind another request.
+    pub(super) fn key_answers(&mut self, ev: &KeyDownEvent, cx: &App) -> bool {
+        let now = Instant::now();
+        let last = self.last_key.replace(now);
+        let front = self.thread.read(cx).pending_permission();
+        let Some(front) = front.filter(|p| p.automation.is_some()) else {
+            return true;
+        };
+        // One that is not drawn yet nobody has seen.
+        let card = self.automation_card.as_ref().filter(|c| !c.answered);
+        card.filter(|c| c.request.tool_call_id == front.tool_call_id)
+            .is_some_and(|c| is_meant(c.since, last, ev.is_held, now))
     }
 
     /// The card, while the session asks about an automation or it folds away.
@@ -53,6 +86,7 @@ impl ThreadView {
             key,
             request,
             answered,
+            ..
         } = self.automation_card.as_ref()?;
         let (key, answered) = (*key, *answered);
         if answered && !self.shutting(Fold::Ask, key, cx) {
@@ -170,5 +204,32 @@ impl ThreadView {
                 cx.notify();
             }))
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_for_the_request_before_does_not_allow_the_card() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        // Enter answered the request before at 0, and the card came up.
+        let since = at(10);
+        // Pressed again at once, for one more of the same.
+        assert!(!is_meant(since, Some(at(0)), false, at(200)));
+        // Kept down: macOS, Windows and Wayland say so, however long it is.
+        assert!(!is_meant(since, Some(at(1400)), true, at(1900)));
+        // X11 does not. The repeats start late, and then come close together.
+        assert!(!is_meant(since, Some(at(0)), false, at(660)));
+        let mut last = at(660);
+        for ms in (700..5000).step_by(40) {
+            assert!(!is_meant(since, Some(last), false, at(ms)), "{ms}");
+            last = at(ms);
+        }
+        // Let go, read, and pressed.
+        assert!(is_meant(since, Some(last), false, at(6000)));
+        assert!(is_meant(since, None, false, at(1010)));
     }
 }

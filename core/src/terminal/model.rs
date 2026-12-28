@@ -389,6 +389,8 @@ pub struct Terminal {
     process_name: Option<String>,
     process_checked: Option<Instant>,
     exit_code: Option<i32>,
+    /// The exit code of the command a server's terminal ran for an automation.
+    command_code: Option<i32>,
     size: WindowSize,
     hung_up: AtomicBool,
     /// The person typed or pasted into it. One that ends before that ended
@@ -645,6 +647,17 @@ impl Terminal {
         self.set_exited(code.unwrap_or(-1), cx);
     }
 
+    /// The command a server's terminal ran ended, with its exit code; the
+    /// shell goes on.
+    pub fn command_exited(&mut self, code: i32) {
+        self.command_code = Some(code);
+    }
+
+    /// What [`Self::command_exited`] heard.
+    pub fn command_code(&self) -> Option<i32> {
+        self.command_code
+    }
+
     fn from_spawned(spawned: Spawned, cx: &mut Context<Terminal>) -> Terminal {
         let Spawned {
             term,
@@ -690,6 +703,7 @@ impl Terminal {
             process_name: None,
             process_checked: None,
             exit_code: None,
+            command_code: None,
             size,
             hung_up: AtomicBool::new(false),
             typed: AtomicBool::new(false),

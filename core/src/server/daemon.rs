@@ -36,7 +36,7 @@ use crate::agent::{
     self, AgentKind, Entry, Setting, SettingOption, Thread, ThreadEvent, ThreadStatus, Transcript,
     catalog, marketplace, mirror, workers_ai,
 };
-use crate::automation::ByRun;
+use crate::automation::{ByRun, ExitFile};
 use crate::clone_source;
 use crate::model::{Status, unix_now};
 use crate::phone::host::{
@@ -120,6 +120,8 @@ struct Term {
     following: HashMap<ClientId, Follower>,
     /// Since when no device follows it.
     alone_since: Option<Instant>,
+    /// Where its command's exit code comes, for a `term_run`.
+    exit: Option<ExitFile>,
 }
 
 /// How far a device has a terminal's output.
@@ -131,6 +133,8 @@ struct Follower {
     seen: u64,
     /// It was told the terminal ended.
     told_exit: bool,
+    /// It was told the exit code of the terminal's command.
+    told_code: bool,
 }
 
 struct Keep(#[allow(dead_code)] Entity<Daemon>);
@@ -1458,7 +1462,9 @@ impl Daemon {
         self.remove_idle_sessions(cx);
         let job = self.store.housekeeping(self.live.keys());
         cx.background_spawn(crate::guard::task(async move {
-            let removed = job.run() + crate::agent::sandbox::remove_leftovers();
+            let removed = job.run()
+                + crate::agent::sandbox::remove_leftovers()
+                + crate::automation::exit_file::remove_leftovers();
             if removed > 0 {
                 eprintln!("arakun server: removed {removed} files no session needs");
             }
@@ -2753,13 +2759,16 @@ impl Daemon {
 
     // ---- terminals ----------------------------------------------------------------
 
-    /// Opens a terminal in `place` for `client`, which follows it from its start.
+    /// Opens a terminal in `place` for `client`, which follows it from its
+    /// start. With `env`, for the command in `run`, the client also hears that
+    /// command's exit code.
     fn term_open(
         &mut self,
         client: ClientId,
         term: String,
         place: PathBuf,
         run: Option<String>,
+        env: Option<Vec<(String, String)>>,
         size: (u16, u16),
     ) {
         if self.terms.contains_key(&term) {
@@ -2773,19 +2782,18 @@ impl Daemon {
                 None => Err("that folder is not one of this server's".to_string()),
             })
             .and_then(|()| {
-                let command = run.as_deref().map(crate::platform::run_then_shell);
-                Pty::spawn(
-                    term.clone(),
-                    place.clone(),
-                    command,
-                    Vec::new(),
-                    size,
-                    self.term_wake.clone(),
-                )
-                .map_err(|e| format!("could not start a shell in {}: {e}", place.display()))
+                let wake = self.term_wake.clone();
+                let open = || {
+                    let exit = env.is_some().then(ExitFile::new).transpose()?;
+                    let tells = exit.as_ref().zip(env);
+                    let (id, at) = (term.clone(), place.clone());
+                    let pty = spawn_term(id, at, run.as_deref(), tells, size, wake)?;
+                    anyhow::Ok((pty, exit))
+                };
+                open().map_err(|e| format!("could not start a shell in {}: {e}", place.display()))
             });
         match opened {
-            Ok(pty) => {
+            Ok((pty, exit)) => {
                 let following = HashMap::from([(client, Follower::default())]);
                 self.terms.insert(
                     term,
@@ -2794,6 +2802,7 @@ impl Daemon {
                         place,
                         following,
                         alone_since: None,
+                        exit,
                     },
                 );
             }
@@ -2829,7 +2838,14 @@ impl Daemon {
             return;
         };
         let out = t.pty.output();
+        // After the output: a code written later comes before a line of its
+        // own, which wakes this again.
+        let code = t.exit.as_ref().and_then(ExitFile::read);
         for (client, f) in &mut t.following {
+            if let Some(code) = code.filter(|_| !f.told_code) {
+                f.told_code = true;
+                self.transport.send(*client, term_ran(id, code));
+            }
             let (chunks, ended) = term_due(&out, f);
             for (at, bytes) in chunks {
                 self.transport.send(*client, term_output(id, at, &bytes));
@@ -3455,7 +3471,18 @@ impl Daemon {
                 run,
                 cols,
                 rows,
-            } => self.term_open(client, term, PathBuf::from(place), run, (cols, rows)),
+            } => self.term_open(client, term, PathBuf::from(place), run, None, (cols, rows)),
+            ClientMsg::TermRun {
+                term,
+                place,
+                run,
+                env,
+                cols,
+                rows,
+            } => {
+                let env = Some(env.into_iter().collect());
+                self.term_open(client, term, place.into(), Some(run), env, (cols, rows));
+            }
             ClientMsg::TermAttach { term, from } => self.term_attach(client, &term, from),
             ClientMsg::TermInput { term, data } => {
                 use base64::Engine as _;
@@ -3975,7 +4002,9 @@ impl Daemon {
             Follower {
                 sent: from,
                 seen: from,
+                // Told again: the drop may have lost it.
                 told_exit: false,
+                told_code: false,
             },
         );
         self.term_flush(term);
@@ -6166,6 +6195,29 @@ fn term_output(term: &str, at: u64, bytes: &[u8]) -> String {
     use base64::Engine as _;
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     json!({ "type": "term_output", "term": term, "at": at, "data": data }).to_string()
+}
+
+/// The command of terminal `term` ended with `code`; its shell goes on.
+fn term_ran(term: &str, code: i32) -> String {
+    json!({ "type": "term_ran", "term": term, "code": code }).to_string()
+}
+
+/// The shell of terminal `id` in `place`, running `run` first. With `tells`,
+/// `run` gets that environment and leaves its exit code in the file.
+fn spawn_term(
+    id: String,
+    place: PathBuf,
+    run: Option<&str>,
+    tells: Option<(&ExitFile, Vec<(String, String)>)>,
+    size: (u16, u16),
+    wake: mpsc::UnboundedSender<String>,
+) -> anyhow::Result<Pty> {
+    let command = run.map(|run| match &tells {
+        Some((exit, _)) => crate::platform::run_then_shell_telling(run, &exit.path()),
+        None => crate::platform::run_then_shell(run),
+    });
+    let env = tells.map(|(_, env)| env).unwrap_or_default();
+    Ok(Pty::spawn(id, place, command, env, size, wake)?)
 }
 
 /// A terminal ended: `code` is its shell's, when it had one.
@@ -8542,6 +8594,35 @@ hB4c5Ctl3gH87t2sYgahkwsrsgaPmTiVB9bYTD52y70dAtxVNNOhFsNf\n\
         assert_eq!(ended, Some(Some(0)));
         // Told once.
         assert_eq!(term_due(&out, &mut f).1, None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_step_s_terminal_says_how_the_command_ended() {
+        use futures::StreamExt as _;
+        let (wake, mut woken) = mpsc::unbounded();
+        let env = vec![("ARAKUN_PR_NUMBER".to_string(), "64".to_string())];
+        // It prints another code than its own, and knows the pull request.
+        let run = "printf '[exit 0]'; exit $((ARAKUN_PR_NUMBER - 61))";
+        let place = std::env::temp_dir();
+        let exit = ExitFile::new_in(&place.join("arakun-exit-tests")).unwrap();
+        let tells = Some((&exit, env));
+        let pty = spawn_term("r1".into(), place, Some(run), tells, (80, 24), wake).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < deadline, "no exit code");
+            futures::executor::block_on(woken.next()).unwrap();
+            // As `term_flush`: the output first, then the code.
+            drop(pty.output());
+            if exit.read().is_some() {
+                break;
+            }
+        }
+        assert_eq!(exit.read(), Some(3));
+        // The terminal waits for Enter: what it printed stays readable.
+        assert_eq!(pty.output().exit, None);
+        let said: serde_json::Value = serde_json::from_str(&term_ran("r1", 3)).unwrap();
+        assert_eq!(said, json!({"type": "term_ran", "term": "r1", "code": 3}));
     }
 
     #[test]
