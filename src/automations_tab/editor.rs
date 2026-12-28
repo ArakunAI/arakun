@@ -9,7 +9,7 @@ use gpui::{
 };
 
 use crate::agent::AgentKind;
-use crate::automation::{Repeat, RunsIn};
+use crate::automation::{Repeat, RunsIn, limits};
 use crate::input::{InputEvent, TextInput};
 use crate::schedule::WEEKDAYS;
 use crate::t;
@@ -313,9 +313,15 @@ impl AutomationsTab {
     }
 
     pub(super) fn step_agent(&self, form: &Form, step: &StepForm) -> AgentKind {
-        let env = self.env_of(form.project.as_deref(), &form.runs_in);
-        let named = step.agent.as_deref().and_then(AgentKind::parse);
-        named.unwrap_or_else(|| env.map_or(AgentKind::Claude, |e| e.agent))
+        if let Some(named) = step.agent.as_deref().and_then(AgentKind::parse) {
+            return named;
+        }
+        // An environment that is not there yet starts with the usual agent.
+        let env = match form.runs_in {
+            RunsIn::NewEachTime | RunsIn::PullRequest => None,
+            _ => self.env_of(form.project.as_deref(), &form.runs_in),
+        };
+        env.map_or_else(crate::model::default_agent, |e| e.agent)
     }
 
     /// The environment and agent of each agent step.
@@ -1003,6 +1009,13 @@ impl AutomationsTab {
                     .rounded(ui::rad(ui::RADIUS))
                     .child(runs_in),
             ))
+            .when(form.runs_in == RunsIn::NewEachTime, |d| {
+                d.child(ui::text(
+                    Type::Caption,
+                    theme::text_subtle(),
+                    t!("automations-kept", count = limits::ENVIRONMENTS_KEPT),
+                ))
+            })
     }
 
     fn more_section(&mut self, editor: &Editor, cx: &mut Context<Self>) -> gpui::Div {

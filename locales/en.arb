@@ -20313,6 +20313,10 @@
   "@automations-gone-body": {
     "description": "Automations tab › detail: text of the note that the environment it runs in was removed."
   },
+  "automations-kept": "{count, plural, one {The environment of the last run is kept.} other {The environments of the last {count} runs are kept.}}",
+  "@automations-kept": {
+    "description": "Automations tab › editor › Where: under “A new environment each time”. Older ones are removed."
+  },
   "automations-edit-where": "Edit where it runs",
   "@automations-edit-where": {
     "description": "Automations tab › detail: button in the note that its environment is gone. Opens the editor at Where."
