@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use futures::channel::oneshot;
-use gpui::{AppContext as _, Context, Window};
+use gpui::{AppContext as _, Context, Task, Window};
 
 use super::Shell;
 use super::automations::{main_env, needs_folder};
@@ -108,14 +108,28 @@ impl Shell {
                     cli_text::history(&runs, now)
                 })
             }),
-            Ok(Cmd::Run { which, .. }) => match self.automation_named(&which) {
-                Ok(a) => match self.run_now(a.id, Cause::Command { session }, None, window, cx) {
-                    Ok(Some(run)) => run_reply(self.automation_run(run)),
-                    Ok(None) => gone(),
-                    Err(why) => Reply::err(format!("it could not be saved, so nothing ran: {why}")),
-                },
-                Err(why) => Reply::err(why),
-            },
+            Ok(Cmd::Run { which, pull, .. }) => {
+                let ran = self
+                    .automation_named(&which)
+                    .and_then(|a| self.run_by_command(a.id, pull, session, window, cx));
+                match ran {
+                    Ok(ran) => {
+                        cx.spawn(async move |this, cx| {
+                            let ran = ran.await;
+                            let reply = this.update(cx, |this, _| match ran {
+                                Ok(Some(run)) => run_reply(this.automation_run(run)),
+                                Ok(None) => gone(),
+                                Err(why) => Reply::err(format!("nothing ran: {why}")),
+                            });
+                            let _ = done
+                                .send(reply.unwrap_or_else(|_| Reply::err("the window is gone")));
+                        })
+                        .detach();
+                        return;
+                    }
+                    Err(why) => Reply::err(why),
+                }
+            }
             Ok(Cmd::RunState(run)) => run_reply(self.automation_run(run)),
             Ok(Cmd::Switch { which, on }) => match self.automation_named(&which) {
                 Ok(a) if a.on == on => {
@@ -166,6 +180,32 @@ impl Shell {
             }
         };
         let _ = done.send(reply);
+    }
+
+    /// Runs automation `id` for a command, on pull request `pull` or on what
+    /// its trigger names: a branch trigger on the branch's current head. The
+    /// event may have to be read from GitHub first, so the run's id, or why
+    /// nothing ran, comes later. None: the automation went meanwhile.
+    pub(super) fn run_by_command(
+        &mut self,
+        id: u64,
+        pull: Option<u64>,
+        session: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Task<Result<Option<u64>, String>>, String> {
+        if let Some(e) = self.automation(id) {
+            cli::run_about(&e.automation.trigger, pull)?;
+        }
+        let event = self.event_for_run(id, pull, cx);
+        Ok(cx.spawn_in(window, async move |this, cx| {
+            let event = event.await?;
+            this.update_in(cx, |this, window, cx| {
+                this.run_now(id, Cause::Command { session }, event, window, cx)
+                    .map_err(|why| format!("it could not be saved: {why}"))
+            })
+            .unwrap_or_else(|_| Err("the window is gone".into()))
+        }))
     }
 
     /// The project whose folder or environment `project`, else `cwd`, is in.

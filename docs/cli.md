@@ -85,6 +85,7 @@ arakun automation add --name "Morning brief" --days mon,tue,wed,thu,fri --at 09:
 arakun automation add --name "Merge 418" --when checks-pass --pr 418 --merge
 arakun automation edit "Morning brief" --at 08:30
 arakun automation run Tests --wait   # exit code 0 done, 1 failed, 2 skipped
+arakun automation run "Look over" --pr 418
 ```
 
 - **Which one.** By its id or its whole name. When several have that name, the command
@@ -97,6 +98,11 @@ arakun automation run Tests --wait   # exit code 0 done, 1 failed, 2 skipped
   `merged` need `--pr`, and `ci-fails` needs `--branch`.
 - **Where.** `--in` takes `main`, `new` (a new environment each time), `pull` (the pull
   request's environment) or the name of an environment; without it, the main checkout.
+- **What `run` runs on.** An automation that starts when any pull request is opened, or
+  when checks fail on yours, needs `--pr`. One about a branch takes the branch's newest
+  commit, or its last failed CI run. Its steps get the same facts as when it starts by
+  itself. When GitHub has no such pull request, commit or failed run, nothing runs and
+  the exit code is 1.
 - **Exit codes of `run`.** With `--wait` it returns when the run ended: 0 done, 1 failed
   or stopped, 2 skipped. A run in line is waited for too, and so is one that waits on
   you; stderr says which. Without `--wait` it is 0 once the run started or got in line,
@@ -341,10 +347,12 @@ Usage:
                                its last runs, newest first (20 unless -n says
                                otherwise): when, what started each, how it ended
                                and why it was skipped
-  arakun automation run <name or id> [--wait]
-                               run it now, also when it is off; --wait returns
-                               when the run ends, also after its time in line,
-                               and exits 0 done, 1 failed or stopped, 2 skipped
+  arakun automation run <name or id> [--pr N] [--wait]
+                               run it now, also when it is off; --pr says on
+                               which pull request, for one that starts when any
+                               is opened or its checks fail; --wait returns when
+                               the run ends, also after its time in line, and
+                               exits 0 done, 1 failed or stopped, 2 skipped
   arakun automation on|off <name or id>
                                turn it on or off; from a session a person allows
                                it first, as with add
