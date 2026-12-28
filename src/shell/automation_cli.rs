@@ -13,26 +13,29 @@ use crate::agent::secret::Why;
 use crate::agent::{AgentKind, Setting, acp_label};
 use crate::automation::approval::{self, Approval, Change};
 use crate::automation::cli::{self, Cmd, Flags, Place, Wrong};
+use crate::automation::remote::Listed;
 use crate::automation::sentence::Clock;
-use crate::automation::{Automation, Cause, Entry, MadeBy, Run, RunsIn, Step, cli_text};
+use crate::automation::{
+    Automation, Cause, Entry, MadeBy, Place as On, Run, RunsIn, Step, cli_text,
+};
 use crate::control::{Reply, Request};
 use crate::model::{Project, unix_now};
 
 /// A change to the list, and the automation as it was when it was asked.
-struct Wanted {
-    change: Change,
-    before: Option<Automation>,
-    after: Automation,
+pub(super) struct Wanted {
+    pub(super) change: Change,
+    pub(super) before: Option<Automation>,
+    pub(super) after: Automation,
 }
 
-fn refused(code: &str, message: impl Into<String>) -> Reply {
+pub(super) fn refused(code: &str, message: impl Into<String>) -> Reply {
     Reply {
         code: Some(code.into()),
         ..Reply::err(message)
     }
 }
 
-fn run_reply(run: Option<&Run>) -> Reply {
+pub(super) fn run_reply(run: Option<&Run>) -> Reply {
     match run {
         Some(run) => Reply {
             data: Some(Box::new(cli_text::run_json(run))),
@@ -42,12 +45,12 @@ fn run_reply(run: Option<&Run>) -> Reply {
     }
 }
 
-fn gone() -> Reply {
+pub(super) fn gone() -> Reply {
     Reply::err("that automation is gone")
 }
 
 /// Why nothing changed, once the card is answered; None when it was allowed.
-fn not_allowed(answer: Result<bool, Why>) -> Option<Reply> {
+pub(super) fn not_allowed(answer: Result<bool, Why>) -> Option<Reply> {
     match answer {
         Ok(true) => None,
         Ok(false) => Some(refused(
@@ -84,12 +87,19 @@ impl Shell {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         let now = unix_now();
-        let reply = match cli::parse(&words) {
+        let cmd = cli::parse(&words);
+        if let Ok(Cmd::Run { which, pull, .. }) = &cmd
+            && let Ok(a) = self.automation_named(which)
+            && a.place != On::ThisComputer
+        {
+            return self.run_there(&a, *pull, session, done, cx);
+        }
+        let reply = match cmd {
             Ok(Cmd::List { project, json }) => {
                 self.list_automations(&req.cwd, project.as_deref(), json, now)
             }
             Ok(Cmd::Show { which, json }) => self.one_automation(&which, |e| {
-                let last = self.automation_last_run(e.automation.id);
+                let last = self.automation_last_run(e.entry.automation.id);
                 Reply::ok(if json {
                     pretty(&cli_text::entry_json(e, last))
                 } else {
@@ -98,7 +108,7 @@ impl Shell {
             }),
             Ok(Cmd::History { which, count, json }) => self.one_automation(&which, |e| {
                 let runs: Vec<&Run> = self
-                    .automation_history(e.automation.id)
+                    .automation_history(e.entry.automation.id)
                     .take(count)
                     .collect();
                 Reply::ok(if json {
@@ -142,7 +152,7 @@ impl Shell {
                         before: Some(a.clone()),
                         after: Automation { on, ..a },
                     };
-                    return self.want_automation(wanted, session, done, window, cx);
+                    return self.want_change(wanted, session, done, window, cx);
                 }
                 Err(why) => Reply::err(why),
             },
@@ -153,7 +163,7 @@ impl Shell {
                         before: Some(a.clone()),
                         after: a,
                     };
-                    return self.want_automation(wanted, session, done, window, cx);
+                    return self.want_change(wanted, session, done, window, cx);
                 }
                 Err(why) => Reply::err(why),
             },
@@ -233,15 +243,15 @@ impl Shell {
             let its = &e.automation.project;
             project.is_none() || its.is_none() || *its == project
         };
-        let (shown, others): (Vec<&Entry>, Vec<&Entry>) = self.automations().partition(here);
-        let rows: Vec<(&Entry, Option<&Run>)> = shown
+        let (shown, others): (Vec<&Entry>, Vec<&Entry>) = self.all_automations().partition(here);
+        let rows: Vec<(Listed, Option<&Run>)> = shown
             .into_iter()
-            .map(|e| (e, self.automation_last_run(e.automation.id)))
+            .map(|e| (self.listed(e), self.automation_last_run(e.automation.id)))
             .collect();
         if json {
             let rows: Vec<_> = rows
-                .into_iter()
-                .map(|(e, run)| cli_text::entry_json(e, run))
+                .iter()
+                .map(|(e, run)| cli_text::entry_json(e, *run))
                 .collect();
             return Reply::ok(pretty(&rows.into()));
         }
@@ -252,15 +262,24 @@ impl Shell {
         ))
     }
 
-    fn one_automation(&self, which: &str, say: impl FnOnce(&Entry) -> Reply) -> Reply {
-        match cli_text::only(which, &self.find_automations(which)) {
+    fn one_automation(&self, which: &str, say: impl FnOnce(&Listed) -> Reply) -> Reply {
+        match cli_text::only(which, &self.listed_as(which)) {
             Ok(e) => say(e),
             Err(why) => Reply::err(why),
         }
     }
 
+    fn listed_as(&self, which: &str) -> Vec<Listed> {
+        let found = self.find_automations(which).into_iter();
+        found.map(|e| self.listed(e)).collect()
+    }
+
     fn automation_named(&self, which: &str) -> Result<Automation, String> {
-        cli_text::only(which, &self.find_automations(which)).map(|e| e.automation.clone())
+        let found = self.listed_as(which);
+        let id = cli_text::only(which, &found)?.entry.automation.id;
+        let found = self.automation(id);
+        let found = found.map(|e| e.automation.clone());
+        found.ok_or_else(|| "that automation is gone".into())
     }
 
     /// Makes what the flags say of `old`, or a new one, and goes on with it.
@@ -279,10 +298,19 @@ impl Shell {
             .projects
             .iter()
             .find(|p| Some(&p.path) == project.as_ref());
+        let on = match flags.on().map(|name| self.computer_named(name)).transpose() {
+            Ok(on) => on,
+            Err(why) => {
+                let _ = done.send(refused("bad-argument", why));
+                return;
+            }
+        };
+        let goes_on = on.as_ref().or(old.as_ref().map(|a| &a.place));
         let mut place = Place {
-            environments: known.map(environments).unwrap_or_default(),
+            environments: known.map(|p| environments(p, goes_on)).unwrap_or_default(),
             project,
             repo: None,
+            on,
         };
         let folder = known.and_then(main_env).filter(|_| flags.needs_repo());
         cx.spawn_in(window, async move |this, cx| {
@@ -321,10 +349,24 @@ impl Shell {
                 after,
             };
             let _ = this.update_in(cx, |this, window, cx| {
-                this.want_automation(wanted, session, done, window, cx);
+                this.want_change(wanted, session, done, window, cx);
             });
         })
         .detach();
+    }
+
+    fn want_change(
+        &mut self,
+        wanted: Wanted,
+        session: Option<String>,
+        done: oneshot::Sender<Reply>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match Self::is_on_a_server(&wanted) {
+            true => self.change_there(wanted, session, done, window, cx),
+            false => self.want_automation(wanted, session, done, window, cx),
+        }
     }
 
     /// Makes the change: at once for a person's own command, and once they
@@ -407,15 +449,15 @@ impl Shell {
         };
         match changed.map(|id| self.automation(id)) {
             Ok(Some(e)) => Reply {
-                data: Some(Box::new(cli_text::entry_json(e, None))),
-                ..Reply::ok(cli_text::saved(verb, e, unix_now()))
+                data: Some(Box::new(cli_text::entry_json(&self.listed(e), None))),
+                ..Reply::ok(cli_text::saved(verb, &self.listed(e), unix_now()))
             },
             Ok(None) => gone(),
             Err(why) => refused("bad-argument", why.describe()),
         }
     }
 
-    fn automation_approval(&self, wanted: &Wanted, agent: String) -> Approval {
+    pub(super) fn automation_approval(&self, wanted: &Wanted, agent: String) -> Approval {
         let a = &wanted.after;
         let was_called = wanted
             .before
@@ -448,7 +490,7 @@ impl Shell {
 
     /// The permission level each agent of `a` starts with in `folder`, by
     /// name when they differ.
-    fn step_permissions(&self, a: &Automation, folder: &Path) -> Option<String> {
+    pub(super) fn step_permissions(&self, a: &Automation, folder: &Path) -> Option<String> {
         let mut levels: Vec<(AgentKind, String)> = Vec::new();
         for step in &a.steps {
             let Step::Agent { agent, .. } = step else {
@@ -478,13 +520,18 @@ fn permission_line(levels: &[(AgentKind, String)]) -> Option<String> {
 }
 
 /// Its environments by folder, name and branch, but the main checkout, which
-/// goes by `main`.
-fn environments(project: &Project) -> Vec<(PathBuf, String, String)> {
+/// goes by `main`: those on the server `on` is, if it is one.
+fn environments(project: &Project, on: Option<&On>) -> Vec<(PathBuf, String, String)> {
     let main = main_env(project);
     project
         .environments
         .iter()
-        .filter(|e| Some(&e.path) != main.as_ref())
+        .filter(|e| match on {
+            Some(On::Server(id)) => {
+                !e.is_checkout && e.remote.as_ref().is_some_and(|r| r.server == *id)
+            }
+            _ => Some(&e.path) != main.as_ref(),
+        })
         .map(|e| (e.path.clone(), e.name.to_string(), e.branch.to_string()))
         .collect()
 }

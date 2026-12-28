@@ -26,6 +26,7 @@ pub(crate) mod agent_cli;
 mod agent_sandbox;
 mod arrange;
 mod automation_cli;
+mod automation_cli_servers;
 mod automation_env;
 mod automation_github;
 mod automation_servers;

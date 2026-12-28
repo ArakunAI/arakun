@@ -79,6 +79,7 @@ pub struct Flags {
     branch: Option<String>,
     steps: Vec<Step>,
     runs_in: Option<String>,
+    on: Option<String>,
     once: bool,
     off: bool,
 }
@@ -260,6 +261,9 @@ impl Words<'_> {
     }
 }
 
+/// What `--on` calls the computer the command runs on.
+pub const HERE: &str = "this-computer";
+
 /// Every flag, so that one is never taken for another's value.
 const FLAGS: &[&str] = &[
     "--project",
@@ -281,6 +285,7 @@ const FLAGS: &[&str] = &[
     "--notice",
     "--merge",
     "--in",
+    "--on",
     "--once",
     "--off",
     "--help",
@@ -360,6 +365,7 @@ impl Flags {
                 method: "squash".into(),
             }),
             "--in" => self.runs_in = Some(words.value(flag)?),
+            "--on" => self.on = Some(words.value(flag)?),
             "--once" => self.once = true,
             "--off" => self.off = true,
             _ => return Err(Wrong::Flag(flag.into())),
@@ -379,6 +385,11 @@ impl Flags {
     /// Whether the flags need [`Place::repo`], which takes a while to read.
     pub fn needs_repo(&self) -> bool {
         matches!(self.start, Some(Start::When(_))) || self.pull.is_some() || self.branch.is_some()
+    }
+
+    /// The computer it goes on: [`HERE`] or a server's name. None: not given.
+    pub fn on(&self) -> Option<&str> {
+        self.on.as_deref().map(str::trim)
     }
 
     /// A new automation from the flags.
@@ -425,6 +436,18 @@ impl Flags {
         }
         if !self.steps.is_empty() {
             a.steps = self.steps.clone();
+        }
+        if let Some(on) = &place.on
+            && a.place != *on
+        {
+            let there = matches!(a.runs_in, RunsIn::Environment(_));
+            if there && self.runs_in.is_none() {
+                return Err(
+                    "the environment it runs in is not on that computer: say where it runs there with --in"
+                        .into(),
+                );
+            }
+            a.place = on.clone();
         }
         if let Some(place_name) = &self.runs_in {
             a.runs_in = place.runs_in(place_name)?;
@@ -565,6 +588,8 @@ pub struct Place {
     pub repo: Option<String>,
     /// Its environments but the main checkout: folder, name and branch.
     pub environments: Vec<(PathBuf, String, String)>,
+    /// The computer `--on` names. The environments are those of this one.
+    pub on: Option<super::Place>,
 }
 
 impl Place {
@@ -748,6 +773,7 @@ mod tests {
                 "teal-compass".into(),
                 "feat/search".into(),
             )],
+            on: None,
         }
     }
 
@@ -1142,5 +1168,42 @@ mod tests {
         }
         assert_eq!(EventKind::ChecksPass.name(), When::ChecksPass.name());
         assert_eq!(EventKind::BranchMoves.name(), When::BranchMoves.name());
+    }
+
+    #[test]
+    fn one_goes_on_a_server_or_back() {
+        use crate::automation::Place as On;
+        assert_eq!(flags("--on build-box").on(), Some("build-box"));
+        assert_eq!(flags("--daily 09:00").on(), None);
+        assert!(wrong("add --on --daily 09:00").contains("--on needs a value"));
+        let server = On::Server("s1".into());
+        let there = Place {
+            on: Some(server.clone()),
+            ..place()
+        };
+        let new = |line: &str| {
+            let flags = flags(&format!(
+                "--name Tests --run make|test --on build-box {line}"
+            ));
+            flags.add(&there, &clock())
+        };
+        let a = new("--daily 09:00").unwrap();
+        assert_eq!(a.place, server);
+        // What a server can't do is said as the editor says it.
+        let why = new("--when ci-fails --branch main").unwrap_err();
+        assert_eq!(why, crate::automation::Invalid::ServerWatchesCi.describe());
+
+        // An edit moves it, and an environment does not come along.
+        let mut old = added("--daily 09:00").unwrap();
+        let moved = flags("--on build-box").edit(old.clone(), &there, &clock());
+        assert_eq!(moved.unwrap().place, server);
+        old.runs_in = RunsIn::Environment("/code/arakun-2".into());
+        let why = flags("--on build-box").edit(old.clone(), &there, &clock());
+        assert!(why.unwrap_err().contains("--in"));
+        let moved = flags("--on build-box --in new").edit(old, &there, &clock());
+        assert_eq!(moved.unwrap().runs_in, RunsIn::NewEachTime);
+        // Any other edit leaves it where it is.
+        let kept = flags("--off").edit(a, &place(), &clock()).unwrap();
+        assert_eq!(kept.place, server);
     }
 }

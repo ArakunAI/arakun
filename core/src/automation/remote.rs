@@ -248,6 +248,9 @@ pub struct Listed {
     /// When it runs next, by the server's clock.
     #[serde(default)]
     pub next: Option<u64>,
+    /// When the app last knew this right, while it can't reach the server.
+    #[serde(skip)]
+    pub stale: Option<u64>,
 }
 
 impl Known {

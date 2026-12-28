@@ -37,6 +37,7 @@ const EXEMPT: &[&str] = &[
     "core/src/automation/cli.rs",
     "core/src/automation/cli_text.rs",
     "src/shell/automation_cli.rs",
+    "src/shell/automation_cli_servers.rs",
     "src/control.rs",
     "src/artifacts/cli.rs",
     "src/cleanup/cli.rs",

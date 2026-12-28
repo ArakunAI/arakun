@@ -1,9 +1,13 @@
 //! What `arakun automation` prints: short lines for a terminal, the `--json`
 //! shapes, and its exit codes. It stays English, as every command's replies.
+//!
+//! An automation on a paired server comes with the server's name as its place:
+//! its id is then `build-box:7`, here and in what the person types.
 
 use serde_json::{Value, json};
 
-use super::{Cause, Entry, MadeBy, Repeat, Run, RunState, RunsIn};
+use super::remote::{Listed, own_id};
+use super::{Cause, MadeBy, Place, Repeat, Run, RunState, RunsIn};
 use crate::schedule::when;
 
 /// What `run` exits with once a run ended: 0 done, 1 failed or stopped, 2
@@ -39,14 +43,14 @@ pub fn run(run: &Run) -> String {
     });
     format!(
         "run {}: {}{}",
-        run.id,
+        own_id(run.id),
         state(&run.state),
         started.unwrap_or_default()
     )
 }
 
 /// The one automation `which` names among `found`, or what to say instead.
-pub fn only<'a>(which: &str, found: &[&'a Entry]) -> Result<&'a Entry, String> {
+pub fn only<'a>(which: &str, found: &'a [Listed]) -> Result<&'a Listed, String> {
     match found {
         [one] => Ok(one),
         [] => Err(format!(
@@ -55,7 +59,7 @@ pub fn only<'a>(which: &str, found: &[&'a Entry]) -> Result<&'a Entry, String> {
         _ => {
             let lines: Vec<String> = found
                 .iter()
-                .map(|e| format!("  {}  {}  {}", e.automation.id, name(e), project(e)))
+                .map(|e| format!("  {}  {}  {}", id(e), name(e), project(e)))
                 .collect();
             Err(format!(
                 "{} automations are called `{which}`; nothing was changed. Use the id of one:\n{}",
@@ -66,25 +70,40 @@ pub fn only<'a>(which: &str, found: &[&'a Entry]) -> Result<&'a Entry, String> {
     }
 }
 
-fn name(e: &Entry) -> &str {
-    e.automation.name.trim()
+/// What a person types to mean this one.
+pub fn id(l: &Listed) -> String {
+    let own = own_id(l.entry.automation.id);
+    match &l.entry.automation.place {
+        Place::ThisComputer => own.to_string(),
+        Place::Server(name) => format!("{name}:{own}"),
+    }
 }
 
-fn project(e: &Entry) -> String {
-    match &e.automation.project {
+fn name(l: &Listed) -> &str {
+    l.entry.automation.name.trim()
+}
+
+fn project(l: &Listed) -> String {
+    match &l.entry.automation.project {
         Some(path) => path.display().to_string(),
         None => "no project".into(),
     }
 }
 
 /// On, off, and when it runs next.
-fn switch(e: &Entry, now: u64) -> String {
-    match (e.automation.on, e.next()) {
-        (false, _) if e.memory.off_by_limit => "off: it ran too often in an hour".into(),
+fn switch(l: &Listed, now: u64) -> String {
+    match (l.entry.automation.on, l.next) {
+        (false, _) if l.entry.memory.off_by_limit => "off: it ran too often in an hour".into(),
         (false, _) => "off".into(),
         (true, Some(next)) => format!("on, next {}", when(next, now)),
         (true, None) => "on".into(),
     }
+}
+
+/// That its server is out of reach, so the rest may have changed since.
+fn stale(l: &Listed, now: u64) -> Option<String> {
+    let at = l.stale?;
+    Some(format!("can't be reached, as it stood {}", when(at, now)))
 }
 
 fn last(run: &Run, now: u64) -> String {
@@ -94,18 +113,19 @@ fn last(run: &Run, now: u64) -> String {
 /// One line for each: its id, name, trigger, switch and last run. `elsewhere`
 /// is how many other projects have; None lists those of every project, each
 /// with its own.
-pub fn list(rows: &[(&Entry, Option<&Run>)], elsewhere: Option<usize>, now: u64) -> String {
+pub fn list(rows: &[(Listed, Option<&Run>)], elsewhere: Option<usize>, now: u64) -> String {
     let mut lines: Vec<String> = rows
         .iter()
         .map(|(e, run)| {
             let mut parts = vec![
                 name(e).to_string(),
-                e.automation.trigger.describe(),
+                e.entry.automation.trigger.describe(),
                 switch(e, now),
             ];
             parts.extend(run.map(|r| last(r, now)));
+            parts.extend(stale(e, now));
             parts.extend(elsewhere.is_none().then(|| project(e)));
-            format!("{}  {}", e.automation.id, parts.join(" · "))
+            format!("{}  {}", id(e), parts.join(" · "))
         })
         .collect();
     if lines.is_empty() {
@@ -120,15 +140,21 @@ pub fn list(rows: &[(&Entry, Option<&Run>)], elsewhere: Option<usize>, now: u64)
 }
 
 /// Everything about one, its prompts and commands in full.
-pub fn show(e: &Entry, last_run: Option<&Run>, now: u64) -> String {
-    let a = &e.automation;
-    let mut lines = vec![format!("{}  {}", a.id, name(e))];
+pub fn show(e: &Listed, last_run: Option<&Run>, now: u64) -> String {
+    let a = &e.entry.automation;
+    let mut lines = vec![format!("{}  {}", id(e), name(e))];
     let mut line = |label: &str, text: String| lines.push(format!("{label:<8} {text}"));
     line("when", a.trigger.describe());
     for (i, step) in a.steps.iter().enumerate() {
         line(if i == 0 { "do" } else { "then" }, step.describe());
     }
     line("runs in", runs_in(&a.runs_in));
+    let on = match &a.place {
+        Place::ThisComputer => "this computer",
+        Place::Server(name) => name,
+    };
+    let on = std::iter::once(on.to_string()).chain(stale(e, now));
+    line("runs on", on.collect::<Vec<_>>().join(" · "));
     line("project", project(e));
     if a.repeat == Repeat::Once {
         line("repeats", "once".into());
@@ -168,7 +194,7 @@ pub fn history(runs: &[&Run], now: u64) -> String {
             if let Some(ended) = r.ended.filter(|_| ran) {
                 parts.push(took(ended.saturating_sub(r.started)));
             }
-            format!("{}  {}", r.id, parts.join(" · "))
+            format!("{}  {}", own_id(r.id), parts.join(" · "))
         })
         .collect();
     lines.join("\n")
@@ -195,10 +221,15 @@ fn took(secs: u64) -> String {
 
 /// An automation for `--json`: as it is saved, with its trigger as a
 /// sentence, its next time and its last run beside it.
-pub fn entry_json(e: &Entry, last_run: Option<&Run>) -> Value {
-    let mut v = json!(e.automation);
-    v["when"] = json!(e.automation.trigger.describe());
-    v["next"] = json!(e.next());
+pub fn entry_json(e: &Listed, last_run: Option<&Run>) -> Value {
+    let mut v = json!(e.entry.automation);
+    if e.entry.automation.place != Place::ThisComputer {
+        // Its number alone would mean one of this computer.
+        v["id"] = json!(id(e));
+    }
+    v["when"] = json!(e.entry.automation.trigger.describe());
+    v["next"] = json!(e.next);
+    v["stale_since"] = json!(e.stale);
     v["last_run"] = json!(last_run.map(run_json));
     v
 }
@@ -213,26 +244,27 @@ pub fn run_json(r: &Run) -> Value {
 }
 
 /// The line after a change was saved: `added 12  Tests · By hand · on`.
-pub fn saved(verb: &str, e: &Entry, now: u64) -> String {
+pub fn saved(verb: &str, e: &Listed, now: u64) -> String {
     format!(
         "{verb} {}  {} · {} · {}",
-        e.automation.id,
+        id(e),
         name(e),
-        e.automation.trigger.describe(),
+        e.entry.automation.trigger.describe(),
         switch(e, now)
     )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Automation, Memory, Skip, Step, StepRun, StepState, Trigger};
+    use super::super::remote::id_here;
+    use super::super::{Automation, Entry, Memory, Skip, Step, StepRun, StepState, Trigger};
     use super::*;
     use crate::schedule::Schedule;
 
     const NOW: u64 = 1_798_400_000;
 
-    fn entry(id: u64, project: &str) -> Entry {
-        Entry {
+    fn entry(id: u64, project: &str) -> Listed {
+        let entry = Entry {
             automation: Automation {
                 id,
                 name: "Morning brief".into(),
@@ -252,11 +284,23 @@ mod tests {
                 ..Default::default()
             },
             memory: Memory::made(NOW),
+        };
+        Listed {
+            next: entry.next(),
+            entry,
+            stale: None,
         }
     }
 
+    /// Number 7 of the server the person calls build-box.
+    fn on_server() -> Listed {
+        let mut e = entry(id_here(0, 7).unwrap(), "/p");
+        e.entry.automation.place = Place::Server("build-box".into());
+        e
+    }
+
     fn ran(state: RunState) -> Run {
-        let mut run = Run::new(31, &entry(7, "/p").automation, Cause::Schedule, NOW);
+        let mut run = Run::new(31, &entry(7, "/p").entry.automation, Cause::Schedule, NOW);
         run.state = state;
         run.ended = Some(NOW + 252);
         run
@@ -294,8 +338,10 @@ mod tests {
     #[test]
     fn a_name_two_have_lists_both_and_picks_none() {
         let (a, b) = (entry(3, "/code/a"), entry(9, "/code/b"));
-        assert_eq!(only("Morning brief", &[&a]).unwrap().automation.id, 3);
-        let two = only("Morning brief", &[&a, &b]).unwrap_err();
+        let one = [a.clone()];
+        assert_eq!(only("Morning brief", &one), Ok(&a));
+        let two = only("Morning brief", &[a, b, on_server()]).unwrap_err();
+        assert!(two.contains("\n  build-box:7  Morning brief  /p"), "{two}");
         assert!(two.contains("nothing was changed"));
         assert!(two.contains("\n  3  Morning brief  /code/a"));
         assert!(two.contains("\n  9  Morning brief  /code/b"));
@@ -305,7 +351,7 @@ mod tests {
     #[test]
     fn the_list_has_a_line_for_each_and_counts_the_rest() {
         let (e, r) = (entry(7, "/p"), ran(RunState::Done));
-        let text = list(&[(&e, Some(&r))], Some(2), NOW);
+        let text = list(&[(e.clone(), Some(&r))], Some(2), NOW);
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with("7  Morning brief · Weekdays at 09:00 · on, next "));
@@ -313,10 +359,42 @@ mod tests {
         assert!(!lines[0].contains("What waits on me"), "no prompt");
         assert!(lines[1].contains("2 more in other projects"));
         assert_eq!(list(&[], Some(0), NOW), "no automations here");
-        assert!(list(&[(&e, None)], None, NOW).ends_with(" · /p"));
+        assert!(list(&[(e.clone(), None)], None, NOW).ends_with(" · /p"));
         let mut off = e.clone();
-        off.automation.on = false;
-        assert!(list(&[(&off, None)], Some(0), NOW).ends_with(" · off"));
+        off.entry.automation.on = false;
+        assert!(list(&[(off, None)], Some(0), NOW).ends_with(" · off"));
+    }
+
+    #[test]
+    fn one_on_a_server_says_where_it_is_and_follows_its_clock() {
+        let e = Listed {
+            next: Some(NOW),
+            ..on_server()
+        };
+        let text = list(&[(e.clone(), None)], Some(0), NOW);
+        let next = when(NOW, NOW);
+        assert!(text.starts_with("build-box:7  Morning brief"), "{text}");
+        assert!(text.ends_with(&format!("on, next {next}")), "{text}");
+        assert!(show(&e, None, NOW).contains("\nruns on  build-box\n"));
+        assert!(show(&entry(7, "/p"), None, NOW).contains("\nruns on  this computer\n"));
+        let v = entry_json(&e, None);
+        assert_eq!((&v["id"], &v["next"]), (&json!("build-box:7"), &json!(NOW)));
+        assert_eq!(v["place"]["server"], "build-box");
+        let mut r = ran(RunState::Done);
+        r.id = id_here(0, 31).unwrap();
+        assert_eq!(run(&r), "run 31: done");
+        assert!(history(&[&r], NOW).starts_with("31  "));
+        let away = Listed {
+            stale: Some(NOW),
+            ..on_server()
+        };
+        let says = format!("can't be reached, as it stood {next}");
+        assert!(list(&[(away.clone(), None)], Some(0), NOW).ends_with(&format!(" · {says}")));
+        assert!(show(&away, None, NOW).contains(&format!("\nruns on  build-box · {says}\n")));
+        assert_eq!(entry_json(&away, None)["stale_since"], NOW);
+        assert_eq!(v["stale_since"], Value::Null);
+        // The command asks by it how the run goes on.
+        assert_eq!(run_json(&r)["id"], json!(r.id));
     }
 
     #[test]
@@ -328,7 +406,7 @@ mod tests {
         assert!(text.contains("\nruns in  the main checkout\n"));
         assert!(!text.contains("made by"));
         let mut e = entry(7, "/p");
-        e.automation.made_by = MadeBy::Session("1a2b".into());
+        e.entry.automation.made_by = MadeBy::Session("1a2b".into());
         assert!(show(&e, None, NOW).contains("made by  session 1a2b"));
     }
 

@@ -277,6 +277,12 @@ impl ServerAutomations {
         }
     }
 
+    /// When its list was last known right, while it can't be reached.
+    pub(super) fn stale_since(&self, server: &str) -> Option<u64> {
+        let away = matches!(self.state(server), ServerState::Away { .. });
+        away.then(|| self.known.get(server).map_or(0, |k| k.at))
+    }
+
     /// Whether its list takes long enough to say so.
     fn is_slow(&self, server: &str) -> bool {
         let link = self.links.get(server).filter(|l| !l.heard && !l.too_old);
@@ -317,6 +323,7 @@ impl ServerAutomations {
                     ..Entry::default()
                 },
                 next: None,
+                stale: None,
             }),
         }
     }

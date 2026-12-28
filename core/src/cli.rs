@@ -366,12 +366,14 @@ pub const COMMANDS: &[Command] = &[
         "automation list",
         "automation list [--project <dir>] [--json]",
         "the automations of the project the folder is in: id, name, what starts each, whether \
-         it is on, and its last run",
+         it is on, and its last run; the id of one on a paired server has its name in front, \
+         as in build-box:7",
     ),
     user(
         "automation show",
         "automation show <name or id> [--json]",
-        "one automation in full: its steps, where it runs and who made it",
+        "one automation in full: its steps, where and on which computer it runs, and who made \
+         it",
     ),
     user(
         "automation history",
@@ -397,8 +399,10 @@ pub const COMMANDS: &[Command] = &[
          --at 09:00 | --monthly 1 --at 09:00 | --at \"tomorrow 09:00\" | --when checks-pass|\
          merged|opened|checks-fail|ci-fails|branch-moves [--pr N] [--branch B]) (--agent \
          [kind] --prompt <text> | --run <command> | --notice <text> | --merge)… [--in \
-         main|new|pull|<environment>] [--once] [--off] [--project <dir>]",
+         main|new|pull|<environment>] [--on this-computer|<server>] [--once] [--off] \
+         [--project <dir>]",
         "add an automation to the project the folder is in; the steps run in the order given. \
+         --on puts it on a paired server, which runs it with no window open. \
          From a session it shows the person a card there and waits up to 10 minutes: nothing \
          is saved before they allow it, and it exits 3 when they don't",
         "`arakun automation <list|show|history|run|on|off|add|edit|remove>` works with \
@@ -408,7 +412,8 @@ pub const COMMANDS: &[Command] = &[
     user(
         "automation edit",
         "automation edit <name or id> <the flags of add>",
-        "change what the flags give and leave the rest; steps replace all of its steps. A \
+        "change what the flags give and leave the rest; steps replace all of its steps, and \
+         --on moves it to another computer. A \
          person allows it as with add",
     ),
     user(
