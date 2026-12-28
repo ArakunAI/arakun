@@ -20333,7 +20333,7 @@
   "@automations-sign-in": {
     "description": "Automations tab › detail: button in the note Needs GitHub."
   },
-  "automations-gone-body": "Its runs are skipped until you choose another place.",
+  "automations-gone-body": "Its runs fail until you choose another place.",
   "@automations-gone-body": {
     "description": "Automations tab › detail: text of the note that the environment it runs in was removed."
   },
