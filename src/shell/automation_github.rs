@@ -52,7 +52,6 @@ impl Shell {
     /// Whether automation `id` is on and can't start, because its trigger
     /// needs GitHub and GitHub is signed out or read-only. Its row says
     /// `Needs GitHub` then, as what it waits for does from the next check on.
-    #[allow(dead_code)] // the Automations tab (ARAKUN-1604)
     pub(super) fn automation_needs_github(&self, id: u64, cx: &App) -> bool {
         !self.github.read(cx).usable()
             && self

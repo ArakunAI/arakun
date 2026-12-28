@@ -44,7 +44,6 @@ impl Shell {
             self.show_alone(Some(super::home::Alone::Automations), cx);
         }
         self.read_repo_slugs(cx);
-        self.github.update(cx, |g, cx| g.want_me(cx));
         self.sync_automations_tab(cx);
     }
 
@@ -114,7 +113,12 @@ impl Shell {
             projects,
             here: self.has_projects().then(|| self.project().path.clone()),
             sessions,
-            github: !self.github.read(cx).signed_out(),
+            github: self.github.read(cx).usable(),
+            need_github: self
+                .automations()
+                .map(|e| e.automation.id)
+                .filter(|id| self.automation_needs_github(*id, cx))
+                .collect(),
             unsaved: self.automations_unsaved().map(Into::into),
             at_once: self.automations_at_once(),
             levels: wanted

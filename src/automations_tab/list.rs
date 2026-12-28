@@ -228,13 +228,18 @@ impl AutomationsTab {
         let a = &row.entry.automation;
         let id = a.id;
         let picked = self.picked == Some(id);
-        let end = row.end(self.around.github, now());
+        let end = row.end(self.around.need_github.contains(&id), now());
         let gone = rows::environment_gone(&a.runs_in, self.project(a.project.as_deref()));
-        let under = if gone {
-            t!("automations-skipped-environment-gone").to_string()
+        let wrong = if gone {
+            Some(t!("automations-skipped-environment-gone").to_string())
         } else {
-            a.trigger.describe()
+            rows::never_runs(a)
         };
+        let color = match wrong {
+            Some(_) => theme::error().into(),
+            None => theme::text_subtle(),
+        };
+        let under = wrong.unwrap_or_else(|| a.trigger.describe());
         let said = end.describe(now());
         let name = SharedString::from(a.name.clone());
         div()
@@ -302,18 +307,7 @@ impl AutomationsTab {
                                         ui::text(Type::Caption, end_color(end), said).flex_none(),
                                     ),
                             )
-                            .child(
-                                ui::text(
-                                    Type::Caption,
-                                    if gone {
-                                        theme::error().into()
-                                    } else {
-                                        theme::text_subtle()
-                                    },
-                                    under,
-                                )
-                                .truncate(),
-                            ),
+                            .child(ui::text(Type::Caption, color, under).truncate()),
                     )
                     // action: none, it picks a row of this list.
                     .on_click(cx.listener(move |this, _, window, cx| {

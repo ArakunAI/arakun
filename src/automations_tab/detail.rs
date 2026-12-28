@@ -6,7 +6,9 @@ use gpui::{
     SharedString, StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
-use crate::automation::{Entry, MadeBy, Run, RunState, RunsIn, Step, Trigger, limits};
+use crate::automation::{
+    Automation, Entry, MadeBy, Run, RunState, RunsIn, Trigger, approval, limits,
+};
 use crate::schedule;
 use crate::t;
 use crate::theme;
@@ -33,7 +35,7 @@ impl AutomationsTab {
         let a = &entry.automation;
         let project = self.project(a.project.as_deref());
         let gone = rows::environment_gone(&a.runs_in, project);
-        let signed_out = a.on && !self.around.github && rows::needs_github(&a.trigger);
+        let signed_out = self.around.need_github.contains(&a.id);
         div()
             .flex()
             .flex_col()
@@ -41,8 +43,9 @@ impl AutomationsTab {
             .child(self.title(&entry, cx))
             .children(self.question(cx))
             .when(signed_out, |d| d.child(self.sign_in_note(cx)))
-            .child(well(&entry))
+            .child(well(a))
             .when(gone, |d| d.child(self.gone_note(a.id, cx)))
+            .children(rows::never_runs(a).map(|why| self.never_note(a.id, why, cx)))
             .child(self.facts(&entry, cx))
             .children(self.history(a.id, cx))
             .into_any_element()
@@ -178,6 +181,26 @@ impl AutomationsTab {
         )
     }
 
+    fn never_note(&self, id: u64, why: String, cx: &mut Context<Self>) -> gpui::Div {
+        note(
+            "alert-circle",
+            theme::error().into(),
+            t!("automations-never-runs"),
+            Some(why.into()),
+            vec![
+                ui::button(
+                    "automations-edit-when",
+                    t!("automations-edit"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                // action: none, it opens the form in this tab.
+                .on_click(cx.listener(move |this, _, window, cx| this.edit(id, false, window, cx)))
+                .into_any_element(),
+            ],
+        )
+    }
+
     /// What is asked before something happens, at the top of the pane.
     pub(super) fn question(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let id = self.picked.unwrap_or_default();
@@ -227,7 +250,7 @@ impl AutomationsTab {
                     )
                     // action: none, `arakun automation run` does it.
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.emit(AutomationsEvent::Run { id, pull: None });
+                        this.press_run(id, None, cx);
                         this.close_question(window, cx);
                     }))
                     .into_any_element(),
@@ -270,6 +293,23 @@ impl AutomationsTab {
                     parts,
                 )
             }
+            Question::NotRun(why) => note(
+                "alert-circle",
+                theme::attention().into(),
+                t!("automations-not-run"),
+                Some(why.clone().into()),
+                vec![
+                    ui::button(
+                        "automations-no",
+                        t!("automations-close"),
+                        ButtonKind::Outline,
+                        true,
+                    )
+                    // action: none, it puts a note of this tab away.
+                    .on_click(cx.listener(|this, _, window, cx| this.close_question(window, cx)))
+                    .into_any_element(),
+                ],
+            ),
             Question::Drop(then) => {
                 let then = *then;
                 note(
@@ -299,6 +339,7 @@ impl AutomationsTab {
             Question::Pull { .. } => "automations-ask-pull",
             Question::Merge(_) => "automations-ask-merge",
             Question::Drop(_) => "automations-ask-drop",
+            Question::NotRun(_) => "automations-not-run",
         };
         Some(
             ui::motion::enter(card, which, ui::motion::From::Above, 6., ui::motion::FAST)
@@ -321,7 +362,7 @@ impl AutomationsTab {
         if a.on {
             if let Some(at) = rows::next(entry, now) {
                 facts.push((t!("automations-fact-next"), plain(schedule::when(at, now))));
-            } else if !entry.memory.note.is_empty() && self.around.github {
+            } else if !entry.memory.note.is_empty() && !self.around.need_github.contains(&a.id) {
                 facts.push((t!("automations-fact-now"), plain(entry.memory.note.clone())));
             }
             if let Some(at) = a.ends {
@@ -404,15 +445,15 @@ impl AutomationsTab {
         let path = project?;
         let known = self.project(Some(path));
         let name = known.map_or_else(|| rows::folder_name(path), |p| p.name.to_string());
-        let place = match runs_in {
-            RunsIn::Main => t!("automations-in-main").to_string(),
-            RunsIn::NewEachTime => t!("automations-in-new").to_string(),
-            RunsIn::PullRequest => t!("automations-in-pull-request").to_string(),
-            RunsIn::Environment(path) => known
-                .and_then(|p| p.envs.iter().find(|e| &e.path == path))
-                .map_or_else(|| rows::folder_name(path), |e| e.name.to_string()),
+        let environment = match runs_in {
+            RunsIn::Environment(path) => Some(
+                known
+                    .and_then(|p| p.envs.iter().find(|e| &e.path == path))
+                    .map_or_else(|| rows::folder_name(path), |e| e.name.to_string()),
+            ),
+            _ => None,
         };
-        Some(format!("{name} · {place}"))
+        Some(approval::runs_in(runs_in, &name, environment.as_deref()))
     }
 
     // ---- History ----
@@ -614,37 +655,21 @@ impl AutomationsTab {
     }
 }
 
-/// WHEN, DO and THEN, as the palette's card shows them.
-fn well(entry: &Entry) -> gpui::Div {
-    let a = &entry.automation;
-    let mut well = ui::rule_well()
-        .mt(px(0.))
-        // The palette's well is made for its raised panel.
-        .bg(theme::sunk())
-        .child(ui::rule_line(
-            t!("palette-card-when"),
-            a.trigger.icon(),
-            rows::after_when(&a.trigger),
-        ));
-    for (i, step) in a.steps.iter().enumerate() {
-        let word = if i == 0 {
-            t!("palette-card-do")
-        } else {
-            t!("palette-card-then")
-        };
-        well = well.child(ui::rule_line(word, step.icon(), step_line(step)));
-    }
-    well
+/// How many lines a prompt or a command takes at most; the editor has it all.
+const STEP_LINES: usize = 3;
+
+/// WHEN, DO and THEN, as on the card that asks for an automation.
+fn well(a: &Automation) -> gpui::Div {
+    let lines = approval::lines(a).into_iter();
+    ui::rule_box(lines.map(|(word, icon, text)| {
+        let text = div().line_clamp(STEP_LINES).child(on_one_line(&text));
+        (word, icon, text)
+    }))
 }
 
-/// A step on one line: a prompt may have many.
-fn step_line(step: &Step) -> String {
-    let mut said = step.describe();
-    if let Step::Run { command } = step {
-        // The chip sets the command apart already.
-        said = said.replacen(&format!("`{command}`"), command, 1);
-    }
-    said.split_whitespace().collect::<Vec<_>>().join(" ")
+/// A prompt may have many lines, and blank ones.
+fn on_one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -652,16 +677,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_step_is_one_line_without_code_marks() {
-        let run = Step::Run {
-            command: "npm test".into(),
-        };
-        assert_eq!(step_line(&run), "Run npm test");
-        let ask = Step::Agent {
-            prompt: "Look for bugs.\n\n- List them.".into(),
-            agent: None,
-            model: None,
-        };
-        assert_eq!(step_line(&ask), "Ask an agent: Look for bugs. - List them.");
+    fn a_prompt_is_one_line() {
+        assert_eq!(
+            on_one_line("Look for bugs.\n\n- List them."),
+            "Look for bugs. - List them."
+        );
     }
 }

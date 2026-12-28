@@ -6449,15 +6449,15 @@
   },
   "automations-ask-in-main": "main checkout",
   "@automations-ask-in-main": {
-    "description": "On the card that asks for an automation, after “Runs in” and the project's name: the project's main folder."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in” and the project's name: the project's main folder."
   },
   "automations-ask-in-new": "a new environment each time",
   "@automations-ask-in-new": {
-    "description": "On the card that asks for an automation, after “Runs in”: every run gets an environment of its own."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in”: every run gets an environment of its own."
   },
   "automations-ask-in-pull": "the pull request's environment",
   "@automations-ask-in-pull": {
-    "description": "On the card that asks for an automation, after “Runs in”: it runs in the environment of the pull request that started it."
+    "description": "On the card that asks for an automation and in the Automations tab, after “Runs in”: it runs in the environment of the pull request that started it."
   },
   "automations-ask-repeats": "Repeats",
   "@automations-ask-repeats": {
@@ -6485,23 +6485,23 @@
   },
   "automations-ask-when-checks-fail": "Checks fail on a pull request of yours",
   "@automations-ask-when-checks-fail": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-opened": "A pull request is opened",
   "@automations-ask-when-opened": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-opened-by-others": "Someone else opens a pull request",
   "@automations-ask-when-opened-by-others": {
-    "description": "On the card that asks for an automation, after the word WHEN."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN."
   },
   "automations-ask-when-branch": "{branch} gets new commits",
   "@automations-ask-when-branch": {
-    "description": "On the card that asks for an automation, after the word WHEN. $branch is a branch name."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN. $branch is a branch name."
   },
   "automations-ask-when-default-branch": "The default branch gets new commits",
   "@automations-ask-when-default-branch": {
-    "description": "On the card that asks for an automation, after the word WHEN: the repository's main branch, whatever its name."
+    "description": "On the card that asks for an automation and in the Automations tab, after the word WHEN: the repository's main branch, whatever its name."
   },
   "palette-card-when": "WHEN",
   "@palette-card-when": {
@@ -20059,7 +20059,7 @@
   },
   "automations-no-event": "Nothing on GitHub to run it on",
   "@automations-no-event": {
-    "description": "Automations: a notice after Run now: the pull request, the branch or a failed run was not found on GitHub."
+    "description": "Automations: a notice, or a note in the tab, after Run now: the pull request, the branch or a failed run was not found on GitHub."
   },
   "automations-not-moved": "Your automations couldn't be read",
   "@automations-not-moved": {
@@ -20313,6 +20313,10 @@
   "@automations-gone-body": {
     "description": "Automations tab › detail: text of the note that the environment it runs in was removed."
   },
+  "automations-never-runs": "It never runs",
+  "@automations-never-runs": {
+    "description": "Automations tab › detail: title of a note on an automation whose schedule Arakun can't run. The reason is under it, such as “Every 5 minutes is the most often”."
+  },
   "automations-kept": "{count, plural, one {The environment of the last run is kept.} other {The environments of the last {count} runs are kept.}}",
   "@automations-kept": {
     "description": "Automations tab › editor › Where: under “A new environment each time”. Older ones are removed."
@@ -20344,6 +20348,14 @@
   "automations-merge-now": "Merge #{number}",
   "@automations-merge-now": {
     "description": "Automations tab › detail: the button that runs the automation and merges the pull request. {number} is its number."
+  },
+  "automations-not-run": "It did not run",
+  "@automations-not-run": {
+    "description": "Automations tab › detail: title of a note after Run now. The reason is under it, such as “Nothing on GitHub to run it on”."
+  },
+  "automations-close": "Close",
+  "@automations-close": {
+    "description": "Automations tab › detail: the button that puts a note away."
   },
   "automations-pull-ask": "Which pull request?",
   "@automations-pull-ask": {
@@ -20396,50 +20408,6 @@
   "automations-made-by-session": "an agent session, {when}",
   "@automations-made-by-session": {
     "description": "Automations tab › detail, after Made by: an agent made it with a command. {when} is a time, like \"today 09:00\"."
-  },
-  "automations-in-main": "main checkout",
-  "@automations-in-main": {
-    "description": "Automations tab: where an automation runs, in a sentence or after a label: the project's main folder."
-  },
-  "automations-in-new": "a new environment each time",
-  "@automations-in-new": {
-    "description": "Automations tab › detail, after Runs in."
-  },
-  "automations-in-pull-request": "the pull request's environment",
-  "@automations-in-pull-request": {
-    "description": "Automations tab › detail, after Runs in: the environment that has the pull request's branch."
-  },
-  "automations-on-checks-pass": "Checks pass on #{number}",
-  "@automations-on-checks-pass": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation. {number} is a pull request's number."
-  },
-  "automations-on-merged": "#{number} is merged",
-  "@automations-on-merged": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation. {number} is a pull request's number."
-  },
-  "automations-on-session": "“{title}” finishes",
-  "@automations-on-session": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation. {title} is the title of an agent session."
-  },
-  "automations-on-ci-failed": "CI fails on {branch}",
-  "@automations-on-ci-failed": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation. {branch} is a git branch name."
-  },
-  "automations-on-opened-by-others": "Someone else opens a pull request",
-  "@automations-on-opened-by-others": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation."
-  },
-  "automations-on-checks-fail": "Checks fail on a pull request of yours",
-  "@automations-on-checks-fail": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation."
-  },
-  "automations-on-branch": "{branch} gets new commits",
-  "@automations-on-branch": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation. {branch} is a git branch name."
-  },
-  "automations-on-default-branch": "The default branch gets new commits",
-  "@automations-on-default-branch": {
-    "description": "Automations tab › detail, after the word WHEN: what starts the automation."
   },
   "automations-history": "History",
   "@automations-history": {

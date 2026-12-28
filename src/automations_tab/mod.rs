@@ -77,8 +77,10 @@ pub struct Around {
     pub here: Option<PathBuf>,
     /// Id and title of the open sessions.
     pub sessions: Vec<(String, String)>,
-    /// GitHub answers with a signed-in account.
+    /// GitHub is signed in and answers.
     pub github: bool,
+    /// The automations that wait because it does not.
+    pub need_github: Vec<u64>,
     /// Why the automations could not be saved, until a save works.
     pub unsaved: Option<String>,
     pub at_once: usize,
@@ -139,6 +141,8 @@ enum Question {
     Merge(u64),
     /// Leave the editor without saving, and then.
     Drop(Then),
+    /// Not a question: why Run now did nothing.
+    NotRun(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -179,6 +183,8 @@ pub struct AutomationsTab {
     /// In a narrow tab, whether the detail shows and not the list.
     detail_shown: bool,
     question: Option<Question>,
+    /// The automation whose Run now was pressed here, until it runs or not.
+    pressed: Option<u64>,
     editor: Option<Editor>,
     /// "Describe it", in the start pane and the editor.
     describe: Entity<TextInput>,
@@ -241,6 +247,7 @@ impl AutomationsTab {
             pane: Pane::Detail,
             detail_shown: false,
             question: None,
+            pressed: None,
             editor: None,
             describe,
             reading: Reading::Nothing,
@@ -360,17 +367,35 @@ impl AutomationsTab {
         true
     }
 
-    /// Automation `id` runs on the pull request that was asked for.
+    /// Automation `id` runs, as was asked for.
     pub fn runs(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        if self.asks_pull(id) {
+        self.pressed.take_if(|p| *p == id);
+        let told = self.picked == Some(id) && matches!(self.question, Some(Question::NotRun(_)));
+        if told || self.asks_pull(id) {
             self.close_question(window, cx);
         }
     }
 
-    /// Automation `id` did not run on the pull request that was asked for, and
-    /// why. False when that question is not open, so nothing here says it.
+    /// Automation `id` did not run, and why. False when it was not asked for
+    /// here or something else shows by now, so nothing here says it.
     pub fn not_run(&mut self, id: u64, why: &str, cx: &mut Context<Self>) -> bool {
-        self.asks_pull(id) && self.refused(why.to_string(), cx)
+        let pressed = self.pressed.take_if(|p| *p == id).is_some();
+        if self.asks_pull(id) {
+            return self.refused(why.to_string(), cx);
+        }
+        let free = matches!(self.question, None | Some(Question::NotRun(_)));
+        let shows = pressed && free && self.picked == Some(id) && self.editor.is_none();
+        if shows {
+            self.question = Some(Question::NotRun(why.to_string()));
+            self.pane_scroll.glide_to(0.);
+            cx.notify();
+        }
+        shows
+    }
+
+    fn press_run(&mut self, id: u64, pull: Option<u64>, cx: &mut Context<Self>) {
+        self.pressed = Some(id);
+        cx.emit(AutomationsEvent::Run { id, pull });
     }
 
     fn asks_pull(&self, id: u64) -> bool {
@@ -511,7 +536,7 @@ impl AutomationsTab {
         } else if let Some(number) = merges(a) {
             self.question = Some(Question::Merge(number));
         } else {
-            cx.emit(AutomationsEvent::Run { id, pull: None });
+            self.press_run(id, None, cx);
             return;
         }
         self.detail_shown = true;
@@ -538,7 +563,7 @@ impl AutomationsTab {
         match typed {
             Ok(n) if n > 0 && !*busy => {
                 *busy = true;
-                cx.emit(AutomationsEvent::Run { id, pull: Some(n) });
+                self.press_run(id, Some(n), cx);
             }
             Ok(n) if n > 0 => {}
             _ => *error = Some(t!("automations-number-needed").to_string()),

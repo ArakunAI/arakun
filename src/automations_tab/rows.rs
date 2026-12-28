@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::automation::{Cause, Entry, Run, RunState, RunsIn, StepState, Trigger};
+use crate::automation::{Automation, Cause, Entry, Run, RunState, RunsIn, StepState, Trigger};
 use crate::schedule;
 use crate::t;
 
@@ -65,8 +65,8 @@ impl Row {
         self.entry.automation.on
     }
 
-    /// The end of its row.
-    pub fn end(&self, github: bool, now: u64) -> End {
+    /// The end of its row. `needs_github`: it waits, as GitHub can't be read.
+    pub fn end(&self, needs_github: bool, now: u64) -> End {
         let a = &self.entry.automation;
         match self.run {
             Pressing::WaitingOnYou => return End::WaitingOnYou,
@@ -77,7 +77,7 @@ impl Row {
         }
         if !a.on {
             End::Off
-        } else if !github && needs_github(&a.trigger) {
+        } else if needs_github {
             End::NeedsGitHub
         } else if let Some(at) = next(&self.entry, now) {
             End::Next(at)
@@ -144,20 +144,11 @@ impl End {
     }
 }
 
-/// Whether only GitHub can say that `trigger` happened.
-pub fn needs_github(trigger: &Trigger) -> bool {
-    match trigger {
-        Trigger::PrChecksPass { .. }
-        | Trigger::PrMerged { .. }
-        | Trigger::CiFailed { .. }
-        | Trigger::PrOpened { .. }
-        | Trigger::ChecksFailOnMine { .. }
-        | Trigger::BranchMoves { .. } => true,
-        Trigger::ByHand
-        | Trigger::Schedule(_)
-        | Trigger::At { .. }
-        | Trigger::SessionDone { .. } => false,
-    }
+/// Why an automation that is on never runs, for one the editor would not
+/// save: someone wrote `automations.json` by hand.
+pub fn never_runs(a: &Automation) -> Option<String> {
+    let why = a.trigger.never_starts().filter(|_| a.on)?;
+    Some(why.describe())
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -259,32 +250,6 @@ pub fn state_word(state: &RunState) -> String {
     .to_string()
 }
 
-/// The trigger after the word WHEN, which its own sentence starts with.
-pub fn after_when(trigger: &Trigger) -> String {
-    match trigger {
-        Trigger::ByHand | Trigger::Schedule(_) | Trigger::At { .. } => return trigger.describe(),
-        Trigger::PrChecksPass { number, .. } => t!("automations-on-checks-pass", number = *number),
-        Trigger::PrMerged { number, .. } => t!("automations-on-merged", number = *number),
-        Trigger::SessionDone { title, .. } => {
-            t!("automations-on-session", title = title.as_str())
-        }
-        Trigger::CiFailed { branch, .. } => {
-            t!("automations-on-ci-failed", branch = branch.as_str())
-        }
-        Trigger::PrOpened {
-            by_others: true, ..
-        } => t!("automations-on-opened-by-others"),
-        Trigger::PrOpened { .. } => t!("automations-happens-opened"),
-        Trigger::ChecksFailOnMine { .. } => t!("automations-on-checks-fail"),
-        Trigger::BranchMoves {
-            branch: Some(branch),
-            ..
-        } => t!("automations-on-branch", branch = branch.as_str()),
-        Trigger::BranchMoves { .. } => t!("automations-on-default-branch"),
-    }
-    .to_string()
-}
-
 /// What started a run, and for a skipped one why it was.
 pub fn cause_line(run: &Run) -> String {
     let cause = match &run.cause {
@@ -365,7 +330,7 @@ pub fn started(run: &Run) -> Option<Started> {
 mod tests {
     use super::super::tests::project;
     use super::*;
-    use crate::automation::{Automation, Memory, Skip, StepRun};
+    use crate::automation::{Invalid, Memory, Skip, StepRun};
     use crate::schedule::Schedule;
 
     const T0: u64 = 1_800_000_000;
@@ -422,7 +387,7 @@ mod tests {
     fn a_row_ends_with_the_most_pressing_thing() {
         use RunState::*;
         let skipped = || Skipped(Skip::StillRunning);
-        let end = |a: Automation, runs: &[RunState]| row(a, runs).end(true, T0);
+        let end = |a: Automation, runs: &[RunState]| row(a, runs).end(false, T0);
         // One in line does not hide the one that waits on you.
         assert_eq!(
             end(daily(), &[Queued, WaitingOnYou, Running]),
@@ -447,20 +412,20 @@ mod tests {
             trigger: Trigger::ByHand,
             ..daily()
         };
-        assert_eq!(row(by_hand.clone(), &[]).end(true, T0), End::Nothing);
+        assert_eq!(row(by_hand.clone(), &[]).end(false, T0), End::Nothing);
         assert_eq!(
             row(
                 by_hand,
                 &[RunState::Skipped(Skip::StillRunning), RunState::Done]
             )
-            .end(true, T0),
+            .end(false, T0),
             End::Last(T0 + 1)
         );
         let ending = Automation {
             ends: Some(T0 + 9),
             ..opened()
         };
-        assert_eq!(row(ending, &[]).end(true, T0), End::Ends(T0 + 9));
+        assert_eq!(row(ending, &[]).end(false, T0), End::Ends(T0 + 9));
     }
 
     #[test]
@@ -472,20 +437,41 @@ mod tests {
         let now = first + 9 * 86_400;
         let later = next(&entry, now).unwrap();
         assert!(later > now);
-        assert_eq!(row(daily(), &[]).end(true, now), End::Next(later));
+        assert_eq!(row(daily(), &[]).end(false, now), End::Next(later));
     }
 
     #[test]
-    fn only_what_github_tells_needs_it() {
-        assert_eq!(row(opened(), &[]).end(false, T0), End::NeedsGitHub);
-        assert_eq!(row(opened(), &[]).end(true, T0), End::Nothing);
-        assert!(matches!(row(daily(), &[]).end(false, T0), End::Next(_)));
+    fn one_that_waits_for_github_says_so() {
+        assert_eq!(row(opened(), &[]).end(true, T0), End::NeedsGitHub);
+        assert_eq!(row(opened(), &[]).end(false, T0), End::Nothing);
         // Off, it waits for nothing.
         let off = Automation {
             on: false,
             ..opened()
         };
-        assert_eq!(row(off, &[]).end(false, T0), End::Off);
+        assert_eq!(row(off, &[]).end(true, T0), End::Off);
+    }
+
+    #[test]
+    fn a_schedule_nobody_could_save_says_why_it_never_runs() {
+        let every = |schedule| Automation {
+            trigger: Trigger::Schedule(schedule),
+            ..daily()
+        };
+        let short = every(Schedule::Minutes { count: 2 });
+        assert_eq!(never_runs(&short), Some(Invalid::TooOften.describe()));
+        assert_eq!(row(short.clone(), &[]).end(false, T0), End::Nothing);
+        let no_days = every(Schedule::Days {
+            days: Default::default(),
+            hour: 9,
+            minute: 0,
+        });
+        assert_eq!(never_runs(&no_days), Some(Invalid::NoDays.describe()));
+        let off = Automation { on: false, ..short };
+        assert_eq!(never_runs(&off), None);
+        assert_eq!(never_runs(&every(Schedule::Minutes { count: 5 })), None);
+        assert_eq!(never_runs(&every(Schedule::Manual)), None);
+        assert_eq!(never_runs(&opened()), None);
     }
 
     #[test]
@@ -599,25 +585,5 @@ mod tests {
         // A restart cut it short, so nobody saw it end.
         r.state = RunState::Stopped;
         assert_eq!(took(&r, T0 + 999), None);
-    }
-
-    #[test]
-    fn a_trigger_after_when_does_not_say_when_again() {
-        let repo = || "a/b".to_string();
-        let merged = Trigger::PrMerged {
-            repo: repo(),
-            number: 64,
-        };
-        assert_eq!(after_when(&merged), "#64 is merged");
-        let moves = |branch: Option<&str>| Trigger::BranchMoves {
-            repo: repo(),
-            branch: branch.map(Into::into),
-        };
-        assert_eq!(after_when(&moves(Some("next"))), "next gets new commits");
-        assert_eq!(
-            after_when(&moves(None)),
-            "The default branch gets new commits"
-        );
-        assert_eq!(after_when(&Trigger::ByHand), "By hand");
     }
 }
