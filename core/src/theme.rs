@@ -1506,7 +1506,7 @@ mod tests {
     }
 
     /// The words WHEN, DO and THEN: on a sheet, and in the wells of the
-    /// palette (`rule_well`) and of the Automations tab (`sunk`).
+    /// palette (`rule_well`) and of an automation (`rule_box`).
     #[test]
     fn violet_reads_as_small_text_in_both_modes() {
         const RULE_WELL: f32 = 0.045;

@@ -5,7 +5,7 @@
 
 use gpui::SharedString;
 
-use super::{Automation, Repeat, RunsIn, Trigger};
+use super::{Automation, Repeat, RunsIn, Step, Trigger};
 use crate::t;
 
 /// What the session asks to do with the automation.
@@ -37,6 +37,35 @@ pub struct Approval {
 /// A line of the WHEN / DO / THEN box: the word, an icon and the text.
 pub type Line = (SharedString, &'static str, String);
 
+/// What `a` does, for `ui::rule_box`: when, and each step in full.
+pub fn lines(a: &Automation) -> Vec<Line> {
+    lines_with(a, |step| match step {
+        // Its own chip sets the command apart; plain text needs the marks.
+        Step::Run { command } => {
+            let marked = format!("`{command}`");
+            step.describe().replacen(&marked, command, 1)
+        }
+        _ => step.describe(),
+    })
+}
+
+fn lines_with(a: &Automation, say: impl Fn(&Step) -> String) -> Vec<Line> {
+    let start = (
+        t!("palette-card-when"),
+        a.trigger.icon(),
+        when_text(&a.trigger),
+    );
+    let steps = a.steps.iter().enumerate().map(|(i, step)| {
+        let word = if i == 0 {
+            t!("palette-card-do")
+        } else {
+            t!("palette-card-then")
+        };
+        (word, step.icon(), say(step))
+    });
+    std::iter::once(start).chain(steps).collect()
+}
+
 impl Approval {
     /// `Claude Code wants to add an automation`
     pub fn title(&self) -> SharedString {
@@ -51,21 +80,7 @@ impl Approval {
     }
 
     pub fn lines(&self) -> Vec<Line> {
-        let a = &self.automation;
-        let start = (
-            t!("palette-card-when"),
-            a.trigger.icon(),
-            when_text(&a.trigger),
-        );
-        let steps = a.steps.iter().enumerate().map(|(i, step)| {
-            let word = if i == 0 {
-                t!("palette-card-do")
-            } else {
-                t!("palette-card-then")
-            };
-            (word, step.icon(), step.describe())
-        });
-        std::iter::once(start).chain(steps).collect()
+        lines(&self.automation)
     }
 
     /// Where, with what permissions and how often: a label and a value each.
@@ -110,7 +125,7 @@ impl Approval {
     /// The whole request as text, for a device that draws no card of its own.
     pub fn text(&self) -> String {
         let mut text = self.headline();
-        for (word, _, what) in self.lines() {
+        for (word, _, what) in lines_with(&self.automation, Step::describe) {
             text.push_str(&format!("\n{word} {what}"));
         }
         for (label, value) in self.facts() {
@@ -214,6 +229,35 @@ mod tests {
              Repeats: Every time, until you turn it off\n\
              It starts by itself from then on. You find it in Automations."
         );
+    }
+
+    #[test]
+    fn a_command_in_the_box_has_no_code_marks() {
+        let steps: Vec<_> = fix().lines().into_iter().map(|line| line.2).collect();
+        assert_eq!(steps[2], "Run make check");
+    }
+
+    #[test]
+    fn a_trigger_after_when_does_not_say_when_again() {
+        let repo = || "a/b".to_string();
+        let merged = Trigger::PrMerged {
+            repo: repo(),
+            number: 64,
+        };
+        let moves = |branch: Option<&str>| Trigger::BranchMoves {
+            repo: repo(),
+            branch: branch.map(Into::into),
+        };
+        for trigger in [
+            merged,
+            moves(Some("next")),
+            moves(None),
+            fix().automation.trigger,
+        ] {
+            let said = when_text(&trigger);
+            assert!(!said.starts_with("When"), "{said}");
+        }
+        assert_eq!(when_text(&Trigger::ByHand), "By hand");
     }
 
     #[test]

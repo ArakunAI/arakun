@@ -2110,24 +2110,29 @@ pub fn rule_line(
                 .h(px(24.))
                 .px(crate::ui::sp(9.))
                 .rounded(crate::ui::rad(7.))
-                .min_w_0()
                 .bg(theme::fill_hover())
                 .text_color(theme::text())
-                .child(
-                    icon(icon_name, 13.)
-                        .flex_none()
-                        .text_color(theme::text_muted()),
-                )
-                .child(div().min_w_0().truncate().child(text.into())),
+                .child(icon(icon_name, 13.).text_color(theme::text_muted()))
+                .child(text.into()),
         )
 }
 
-/// A [`rule_line`] that shows all of `text`, over as many lines as it takes.
-pub fn rule_lines(
-    word: impl Into<SharedString>,
-    icon_name: &str,
-    text: impl IntoElement,
+/// What an automation does, a word, an icon and a text a line
+/// (`automation::approval::lines`): on the card that asks for one, and in the
+/// Automations tab.
+pub fn rule_box<T: IntoElement>(
+    lines: impl IntoIterator<Item = (SharedString, &'static str, T)>,
 ) -> gpui::Div {
+    let lines = lines.into_iter();
+    rule_well()
+        .mt(px(0.))
+        // `rule_well`'s own ground is made for the palette's panel.
+        .bg(theme::sunk())
+        .children(lines.map(|(word, icon, text)| rule_lines(word, icon, text)))
+}
+
+/// A [`rule_line`] that shows all of `text`, over as many lines as it takes.
+fn rule_lines(word: impl Into<SharedString>, icon_name: &str, text: impl IntoElement) -> gpui::Div {
     div()
         .flex()
         .items_start()
