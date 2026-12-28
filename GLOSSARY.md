@@ -12,6 +12,11 @@ A checkout to work in: the main one or a git worktree, on its own branch, with i
 **sessions**. All environments of a project share one `.git` folder and one machine.
 _Avoid_: worktree (say "git worktree" only for what an environment is on disk)
 
+**Leftover folder**:
+A folder among a project's **environments** on disk that git has no worktree for. Arakun
+removes one by itself only when it holds nothing but build output.
+_Avoid_: stray, orphan, stale worktree
+
 **Space**:
 A plain folder Arakun keeps like a project, for work that is not code: research,
 writing, planning. Git is never asked about it. It has one **environment**, the folder,

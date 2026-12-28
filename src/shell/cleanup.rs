@@ -4,13 +4,13 @@
 //! suggests the setting once, the first time an environment would have gone.
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{AppContext as _, Context, Window};
 
 use super::Shell;
 use super::island::Open;
-use crate::cleanup::{self, Choice, Goes, Seen, Verdict, size};
+use crate::cleanup::{self, Choice, Goes, Seen, Verdict, size, strays};
 use crate::island::AlertKind;
 use crate::model::{Status, unix_now};
 use crate::t;
@@ -171,6 +171,49 @@ impl Shell {
                     Some(Open::BranchSettings),
                     cx,
                 );
+            });
+        })
+        .detach();
+    }
+
+    /// Part of the daily cleanup (`housekeep`): clears what removed
+    /// environments left behind in each project on this computer
+    /// (`cleanup::strays`), and says how much space that freed.
+    pub(super) fn clean_up_strays(&mut self, cx: &mut Context<Self>) {
+        let projects: Vec<(PathBuf, Option<PathBuf>)> = self
+            .projects
+            .iter()
+            .filter(|p| !p.is_remote() && !p.is_space())
+            .map(|p| (p.path.clone(), strays::folder_of(&p.name)))
+            .collect();
+        cx.spawn(async move |this, cx| {
+            let removed = cx
+                .background_spawn(crate::guard::task_or_default(async move {
+                    let now = SystemTime::now();
+                    projects
+                        .iter()
+                        .flat_map(|(repo, folder)| strays::sweep(repo, folder.as_deref(), now))
+                        .collect::<Vec<_>>()
+                }))
+                .await;
+            let freed: u64 = removed.iter().map(|l| l.size).sum();
+            // Empty folders went: nothing a person would miss or gain.
+            if freed == 0 {
+                return;
+            }
+            let _ = this.update(cx, |this, cx| {
+                let names: Vec<String> = removed
+                    .iter()
+                    .map(|l| crate::model::dir_name(&l.path))
+                    .collect();
+                let title = t!("cleanup-removed-leftovers", count = removed.len());
+                let body = t!(
+                    "cleanup-removed-leftovers-body",
+                    names = names.join(", "),
+                    count = removed.len(),
+                    size = size::label(freed)
+                );
+                this.notify(AlertKind::Info, &title, &body, None, cx);
             });
         })
         .detach();

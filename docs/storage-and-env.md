@@ -37,6 +37,14 @@ An image pasted into the composer, or sent from the phone, that no session's tra
 linked note and no saved draft mentions is deleted once it is a week old, such as one you
 took out of a draft. Arakun looks when it starts and then once a day.
 
+At the same times Arakun tidies what removed environments left behind, in each project
+on this computer. It runs `git worktree prune`, and it forgets the checkpoints and
+history of environments that no longer exist. A folder in
+`~/arakun-workspaces/<project>` that git does not list as a worktree is a leftover
+folder. Arakun removes it when it holds only build output (`target/`, `node_modules/`
+and the like) and nothing in it changed for a day, and an alert says how much space that
+freed. A leftover folder with any other file in it stays.
+
 <!-- paths: generated from core/src/paths.rs -->
 
 ### This Arakun's own

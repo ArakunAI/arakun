@@ -328,6 +328,24 @@ pub fn worktrees(repo: &Path) -> Result<Vec<Worktree>> {
     Ok(out)
 }
 
+/// Every folder git has a worktree record for, the main checkout too. Unlike
+/// [`worktrees`] it keeps the prunable ones: their folder can still be there
+/// when only the `.git` file in it is gone.
+pub fn worktree_paths(repo: &Path) -> Result<Vec<PathBuf>> {
+    let text = stdout(git(repo).args(["worktree", "list", "--porcelain"]))?;
+    Ok(text
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .collect())
+}
+
+/// Drops git's records of worktrees whose folder is gone. Git keeps a locked one.
+pub fn prune_worktrees(repo: &Path) -> Result<()> {
+    run(git(repo).args(["worktree", "prune"]), GIT_LOCAL)?;
+    Ok(())
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Branches {
     pub current: Option<String>,
@@ -426,7 +444,7 @@ fn remove_and_forget(repo: &Path, path: &Path, remove: &mut Command) -> Result<(
     let environment = crate::vcs::checkpoint::environment_of(path).filter(|e| e != "main");
     // Either way the ignored build output goes too, which can be gigabytes.
     run(remove, GIT_LONG)?;
-    let _ = run(git(repo).args(["worktree", "prune"]), GIT_LOCAL);
+    let _ = prune_worktrees(repo);
     if let Some(environment) = environment {
         crate::vcs::checkpoint::forget(repo, &environment);
         crate::vcs::history::forget(repo, &environment);
@@ -2777,6 +2795,46 @@ test: cover the resize\u{1f}\u{1e}\n";
         assert_eq!(super::remote_for(&dir, "me/r").as_deref(), Some("mine"));
         assert_eq!(super::remote_for(&dir, "other/r"), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_worktree_record_stays_listed_until_it_is_pruned() {
+        let dir = repo();
+        let real = dir.canonicalize().unwrap();
+        let add = |name: &str| {
+            let tree = real.with_extension(name);
+            super::add_worktree(&dir, &tree, name, None, true).unwrap();
+            tree
+        };
+        let (gone, locked, broken) = (add("gone"), add("locked"), add("broken"));
+        super::read(&dir, &["worktree", "lock", locked.to_str().unwrap()]).unwrap();
+        std::fs::remove_dir_all(&gone).unwrap();
+        std::fs::remove_dir_all(&locked).unwrap();
+        std::fs::remove_file(broken.join(".git")).unwrap();
+        let listed = || {
+            let mut paths: Vec<_> = super::worktree_paths(&dir)
+                .unwrap()
+                .iter()
+                // Git for Windows lists them with forward slashes.
+                .map(|p| p.file_name().unwrap().to_owned())
+                .collect();
+            paths.sort();
+            paths
+        };
+        let names = |paths: &[&std::path::PathBuf]| {
+            let mut names: Vec<_> = paths
+                .iter()
+                .map(|p| p.file_name().unwrap().to_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(listed(), names(&[&real, &gone, &locked, &broken]));
+        super::prune_worktrees(&dir).unwrap();
+        assert_eq!(listed(), names(&[&real, &locked]));
+        for d in [&dir, &broken] {
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 
     #[test]

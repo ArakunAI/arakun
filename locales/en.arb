@@ -18785,6 +18785,14 @@
   "@cleanup-removed-environments-freed": {
     "description": "Alert text: the cleanup removed old environments. names lists their folder names, why is one or two sentences on why they went and what happened to their branches, size is the disk space, such as 1.8 GB."
   },
+  "cleanup-removed-leftovers": "{count, plural, one {Removed a leftover folder} other {Removed # leftover folders}}",
+  "@cleanup-removed-leftovers": {
+    "description": "Alert title: the daily cleanup removed folders of environments that were removed before. count is how many."
+  },
+  "cleanup-removed-leftovers-body": "{names}. {count, plural, one {It} other {They}} held only build output. {size} freed.",
+  "@cleanup-removed-leftovers-body": {
+    "description": "Alert text: the daily cleanup removed leftover folders. names lists the folders, count is how many, size is the disk space they took, such as 1.5 GB."
+  },
   "cleanup-removed-sessions": "{count, plural, one {Removed an archived session} other {Removed # archived sessions}}",
   "@cleanup-removed-sessions": {
     "description": "Alert title: the daily cleanup removed archived sessions. count is how many."
