@@ -65,7 +65,7 @@ long ("for 2 hours"). One that repeats has no end.
 | --- | --- | --- |
 | Morning brief | weekdays at 09:00 | an agent lists the pull requests and issues that wait on you |
 | Fix failing checks | checks fail on a pull request of yours | an agent finds the cause, fixes it and pushes |
-| Look over new pull requests | a pull request is opened, yours too | an agent writes up what to check; it only reads |
+| Look over new pull requests | a pull request is opened, yours too | an agent writes up what to check; it only reads. Skips [forks of strangers](#pull-requests-from-forks) |
 | Find critical bugs | weekdays at 09:00 | an agent looks for serious bugs in yesterday's commits |
 | Weekly changelog | Fridays at 16:00 | an agent writes up what changed this week |
 | Audit dependencies | Mondays at 10:00 | an agent lists outdated and vulnerable packages |
@@ -98,7 +98,8 @@ computer that runs the automation. Without that it says **Needs GitHub** and wai
 
 **An event starts an automation once.** What happened before you made the automation, or
 while it was off, doesn't count. Nor does what its own runs do: an agent that pushes to
-`main` doesn't set off the automation that waits for new commits on `main`.
+`main` doesn't set off the automation that waits for new commits on `main`. That guard
+[misses some cases](#what-the-limits-miss).
 
 **A schedule** follows the clock of the computer it runs on:
 
@@ -121,9 +122,15 @@ An automation does one or more of these, in the order you put them:
   the run.
 - **A notice** with your text.
 - **A merge** of the pull request: squash, merge or rebase. Only with the trigger "Checks
-  pass on a pull request". It merges the commit whose checks passed and no later one.
+  pass on a pull request". It merges the commit whose checks passed and no later one. A
+  run that waited in line while Arakun was closed looks again first: if the pull request
+  changed, the run is skipped.
 
 A step that fails stops the run, and the steps after it don't start.
+
+A command's exit code is kept in Arakun's own data folder, which
+[sandboxed agents](headless.md#sandboxed-agents) can't read or write. An agent without a
+sandbox, as all are on Windows, runs as you and could write it.
 
 An agent starts with the permissions its environment remembers, as a session you start
 there would. The editor shows that level, and warns when the agent never asks before it
@@ -162,7 +169,11 @@ give its environment a permission level that asks.
 
 - **The main checkout.** The usual place.
 - **An environment you name.** When that environment is gone, the run fails and says so.
-  It does not run in the main checkout instead.
+  It does not run in the main checkout instead. It can also be an environment on a paired
+  server, while your own computer runs the automation. A command there gets the same
+  `ARAKUN_*` variables, and the next step waits for its exit code. That needs a current
+  `arakun-server`. If the server stops before it says the code, the step fails and no
+  later step runs.
 - **A new environment each time**, on a new branch from the project's base branch, named
   after the automation (`weekly-changelog`, then `weekly-changelog-2`). For agents that
   change code.
@@ -185,13 +196,25 @@ writes a file such as `.env`. A server also keeps one until its commits are in t
 branch on GitHub, and one with a session that opened a pull request. Delete these
 yourself.
 
-**Pull requests from forks.** An agent or a command in the pull request's environment runs
-what is in that folder: hooks, tests, scripts. Anyone can open a pull request from a fork,
-so a run that starts by itself refuses one unless you wrote it or its author is an owner,
-member or collaborator of the repository. The run fails with "#64 comes from a fork. Use
-Run now to let this work on its code". Read the code first, then press **Run now**, or use
-`arakun automation run` in a terminal of your own. A run that an agent starts from its
-session is refused in the same way, also when the automation is on a server.
+### Pull requests from forks
+
+Anyone can open a pull request from a fork. An agent or a command that works on it can run
+what the author wrote (hooks, tests, scripts), and an agent also reads it. So work on a
+pull request from a fork is skipped, wherever the automation runs, unless its author can
+push to the repository or is you. Arakun asks GitHub, and skips it when GitHub doesn't
+say. The same holds for a failed CI run of a fork. When Arakun can't read the CI run at
+all, it skips that too; when it can't read a pull request, the run fails.
+
+The History says "#64 comes from a fork. Use Run now to let this work on its code", and no
+notice is sent. A run that started by itself uses up nothing then: it doesn't count toward
+the [six an hour](#limits), and an automation that waits for one CI failure keeps waiting.
+
+Read the code first, then press **Run now**, or use `arakun automation run` in a terminal
+of your own: both let the pull request through. A run that an agent starts from its session is skipped
+in the same way.
+
+An automation without an agent or a command isn't held back: one with only notices still
+tells you, and a merge you set up still merges.
 
 ## On a server
 
@@ -208,6 +231,7 @@ says so. The other triggers and steps work there.
 - **Moving one.** Pick another computer under **Runs on** and save. Both computers have to
   be reachable. Its history stays behind.
 - **Commands.** A server keeps no output of a command, only its exit code.
+- **Limits** and the rule on [forks](#pull-requests-from-forks) are the same there.
 - **Notices** go to the app and to your phone. While no app is connected, the server keeps
   the last 20 for the next one.
 - **Sessions at once.** The server counts its own, at most 3. The tab's ⋯ menu sets the
@@ -247,6 +271,12 @@ A skipped run says why:
 | Arakun was closed | A scheduled time passed while Arakun was closed (or the server was stopped) or the computer slept, and it was over an hour ago. A moment that comes once runs late instead, unless you chose to skip it |
 | The last run was still going | The run before it hadn't ended. One that waits on you counts as going |
 | The plan's limit is nearly used | The step's agent is Claude Code, and 90% or more of its 5-hour limit was used |
+| #64 comes from a fork | Its author can't push to the repository, or GitHub didn't say. See [Pull requests from forks](#pull-requests-from-forks) |
+| The failed run is of a pull request from a fork | The same, for a CI run |
+| Arakun could not check whether the failed run is of a fork | GitHub couldn't be asked about the CI run. The reason follows when there is one |
+| The pull request may have changed since its checks passed | The run waited in line while Arakun was closed, and the pull request has another commit or its checks ran again |
+
+A skipped run sends no notice.
 
 When History has no run at all, look at the top of the automation:
 
@@ -273,9 +303,12 @@ They keep a mistake small.
   computer. More runs wait in line, in the order they came. The tab's ⋯ menu sets it from
   1 to 20. A session that waits on you takes no place, and runs without an agent never
   wait for one.
-- **Six event runs an hour.** An automation that events started 6 times within an hour
-  turns itself off at the next one and tells you. Turning it on starts the count again.
-  Schedules and runs by hand don't count.
+- **Six runs an hour.** An automation that events or agents started 6 times within an hour
+  turns itself off at the next one and tells you. Turning it on starts the count again. A
+  run that an agent starts with `arakun automation run` counts. Schedules, **Run now** and
+  your own terminal have no such limit.
+- **No run of its own.** A session that an automation started can't run that automation
+  again.
 - **The plan's limit.** From 90% of Claude Code's 5-hour limit, a schedule or an event
   starts no Claude Code session, and the run is skipped. An automation that runs once
   waits in line for room instead. A run you start yourself goes ahead.
@@ -290,6 +323,18 @@ Under **More** in the editor:
   late unless you choose otherwise: a reminder, **Once** in the editor and `--at` alike. A
   time missed by less than an hour always runs.
 - **Stops waiting after**: 1, 3, 7 or 30 days, or never.
+
+### What the limits miss
+
+- An automation doesn't start on [what its own runs do](#triggers), but Arakun can't
+  always tell. It misses a second pull request from one run, and commits made outside the
+  run's folder.
+- Six runs an hour cap a slow loop. They don't stop it: an automation that sets itself off
+  five times an hour goes on until you turn it off.
+- A stranger's fork counts toward the six until GitHub says whose it is. So more than six
+  new pull requests at once turn the automation off, forks too.
+- An agent without a sandbox can look like your own terminal. Then neither the limits nor
+  the cards hold it. Give agents you don't watch a sandbox or a permission level that asks.
 
 ## From a terminal or an agent
 
@@ -341,12 +386,20 @@ yours).
 **An agent asks you first.** An agent in a session can use the same command. `add`,
 `edit`, `remove`, `on` and `off` show a card in its session with every step in full, where
 it runs, with which permissions and how often. Nothing changes before you press **Allow**.
-An automation it adds says which session made it.
+The card takes no key in its first second, so a key meant for something else doesn't
+answer it. An automation the agent adds says which session made it.
 
 `run` shows no card, with one exception: an automation that merges. There the session
 first asks "Merge #64 now?", because the run doesn't wait for the checks. Nothing runs
-before you press **Allow**. An agent's run also keeps the
-[rule on forks](#where-a-run-happens), as it isn't you who read the code.
+before you press **Allow**.
+
+An agent's run is held to what holds for an event:
+
+- It counts toward the [six an hour](#limits).
+- It is refused while the automation is off, and when that automation started the agent's
+  own session. The command says so and exits with 1. The History shows nothing.
+- It skips a [pull request from a fork](#pull-requests-from-forks), as it isn't you who
+  read the code.
 
 On **Don't allow**, or with no answer in 10 minutes, the command exits with 3 and nothing
 has changed or run. `list`, `show` and `history` never ask. A
@@ -368,7 +421,8 @@ A row opens its History, with **Run now** and the sessions its runs started:
 - One that waits for any pull request runs only from the computer, where you choose the
   pull request.
 
-You make and change automations on the computer. What their steps say stays there too
+You make and change automations on the computer. The list and the History don't show what
+their steps say, and the reason a run failed never holds a command
 ([what the phone gets](privacy.md#automations-on-the-phone)).
 
 **An agent's question.** When an agent asks you to allow something about an automation,
@@ -378,7 +432,7 @@ allow**. The sessions list, notices and watches show only a line with who asks w
 the automation's name, without buttons.
 
 **Notices.** A run that fails sends the phone a notice, unless its session already did or
-**Tell me** is Never.
+**Tell me** is Never. A notice step of a server's automation sends its text to the phone.
 
 ## What automations don't do
 
@@ -439,5 +493,5 @@ on:
 A server asks by itself: one call about every 2 minutes for all its automations that wait
 for GitHub, about 30 an hour, and none when it has no such automation on.
 
-A run in the pull request's environment also reads the pull request before it starts, to
-see whose code it is.
+Before an agent or a command works on a pull request or a failed CI run by itself, Arakun
+also reads whose it is. For a fork it asks who you are and whether the author can push.

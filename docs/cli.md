@@ -122,10 +122,12 @@ arakun automation run "Look over" --pr 418
   answer, also after the agent's turn ends, and saves nothing before you allow it. Stop
   and a new message take the card away. It exits with 3 when it wasn't allowed. In your
   own terminal there is no card.
-- **A run from a session** follows the rules of one that starts by itself: it refuses a
-  pull request from a fork. An automation that merges first shows the card "Merge #64
+- **A run from a session** follows the rules of one that starts by itself: it skips a
+  pull request from a fork, and counts toward the [six an hour](automations.md#limits). It
+  is refused, with exit code 1, while the automation is off or when that automation
+  started the session. An automation that merges first shows the card "Merge #64
   now?" there, as it doesn't wait for the checks, and exits with 3 when it wasn't
-  allowed. `arakun action run run-automation` does the same. One on a server refuses a
+  allowed. `arakun action run run-automation` does the same. One on a server skips a
   fork's pull request too; it has no such card, as a server merges nothing.
 - **A sandboxed agent** can only run `list`, `show` and `history`.
 
