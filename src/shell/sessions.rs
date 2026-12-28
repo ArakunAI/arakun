@@ -2785,7 +2785,8 @@ impl Shell {
         }
         // The island says more (model, last reply); the desktop only stands in for it.
         let alert = self.session_alert(id, thread, kind, &title, cx);
-        if !self.show_alert(alert, cx) {
+        let muted = self.is_muted(env_path, id, alert.kind);
+        if !self.show_alert(alert, cx) && !muted {
             send_notification(id, &title, &body, kind == Kind::Error, cx);
         }
     }

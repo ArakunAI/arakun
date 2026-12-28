@@ -8811,6 +8811,22 @@
   "@settings-row-island-place-keywords": {
     "description": "Settings search: more words that find Island position, in General, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
+  "settings-island-hidden": "Hidden until {time}",
+  "@settings-island-hidden": {
+    "description": "Settings › General › Dynamic Island (Windows): shown while the island was hidden for a while from its menu."
+  },
+  "settings-island-show-now": "Show now",
+  "@settings-island-show-now": {
+    "description": "Settings › General › Dynamic Island (Windows): button that brings back an island hidden for a while."
+  },
+  "settings-island-muted": "{count, plural, one {# muted session or project} other {# muted sessions and projects}}",
+  "@settings-island-muted": {
+    "description": "Settings › General › Dynamic Island (Windows): how many were muted from the island's list."
+  },
+  "settings-island-unmute": "Unmute all",
+  "@settings-island-unmute": {
+    "description": "Settings › General › Dynamic Island (Windows): button that shows cards about every muted session and project again."
+  },
   "settings-island-place-reset": "Back to the top center",
   "@settings-island-place-reset": {
     "description": "Settings › General › Dynamic Island › Island position: the button that puts the island back at the top center of the main screen."
@@ -25330,9 +25346,57 @@
   "@island-menu-inbox": {
     "description": "Dynamic Island › right-click menu (Windows): brings Arakun to the front with its Inbox open, which keeps every notice."
   },
-  "island-menu-hide": "Hide until something needs you",
+  "island-menu-hide": "Until something needs you",
   "@island-menu-hide": {
-    "description": "Dynamic Island › right-click menu (Windows): the island hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides while agents work without trouble and comes out when one finishes, waits for an answer or fails."
+  },
+  "island-menu-hide-title": "Hide the island",
+  "@island-menu-hide-title": {
+    "description": "Dynamic Island › right-click menu (Windows): opens the choices of how long to hide it, and heads them."
+  },
+  "island-menu-hour": "1 hour",
+  "@island-menu-hour": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides for an hour."
+  },
+  "island-menu-tomorrow": "Until tomorrow",
+  "@island-menu-tomorrow": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): it hides until the next morning."
+  },
+  "island-menu-until": "until {time}",
+  "@island-menu-until": {
+    "description": "Dynamic Island › right-click menu › Hide the island (Windows): small text at the right of 1 hour and Until tomorrow, the time it is back. Keep it short."
+  },
+  "island-menu-back": "Back",
+  "@island-menu-back": {
+    "description": "Dynamic Island › right-click menu (Windows): the arrow that goes back to the whole menu, for screen readers."
+  },
+  "island-row-mute": "Mute",
+  "@island-row-mute": {
+    "description": "Dynamic Island › list (Windows): the bell on a session's row, for screen readers. It opens how long to mute it."
+  },
+  "island-row-unmute": "Unmute",
+  "@island-row-unmute": {
+    "description": "Dynamic Island › list (Windows): the crossed-out bell on a muted session's row, for screen readers."
+  },
+  "island-mute-title": "Mute “{session}”",
+  "@island-mute-title": {
+    "description": "Dynamic Island › list (Windows): heads the choices of how long to mute a session, by its name."
+  },
+  "island-mute-finish": "Until it finishes",
+  "@island-mute-finish": {
+    "description": "Dynamic Island › list › Mute (Windows): no cards about the session until it finishes or fails."
+  },
+  "island-mute-always": "Always, this session",
+  "@island-mute-always": {
+    "description": "Dynamic Island › list › Mute (Windows): no cards about the session until it is unmuted."
+  },
+  "island-mute-project": "The whole {project} project",
+  "@island-mute-project": {
+    "description": "Dynamic Island › list › Mute (Windows): no cards about any session of the project until it is unmuted."
+  },
+  "island-mute-note": "It stays in the list, without cards. If it needs you, its dot turns amber.",
+  "@island-mute-note": {
+    "description": "Dynamic Island › list › Mute (Windows): one line under the choices. Keep it short."
   },
   "island-menu-always": "Always show",
   "@island-menu-always": {

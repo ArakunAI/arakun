@@ -1636,7 +1636,56 @@ impl SettingsDialog {
                 })),
             );
         }
-        reg_stacked(Id::Island, seg)
+        #[allow(unused_mut)]
+        let mut rows: Vec<gpui::Div> = Vec::new();
+        #[cfg(windows)]
+        if let Some(until) = crate::settings::island_hidden_until() {
+            let show = ui::button(
+                "island-show-now",
+                t!("settings-island-show-now"),
+                ui::ButtonKind::Outline,
+                true,
+            )
+            // action: none, a setting of this dialog.
+            .on_click(cx.listener(|this, _, _, cx| {
+                let saving = crate::settings::change(|s| s.general.island_hidden_until = None);
+                this.watch_save(Id::Island, saving, cx);
+                cx.notify();
+            }));
+            let hidden = island_note(
+                t!("settings-island-hidden", time = crate::island::clock(until)),
+                show,
+            );
+            rows.push(hidden);
+        }
+        #[cfg(windows)]
+        let muted = crate::settings::read(|s| s.general.island_muted.len());
+        #[cfg(windows)]
+        if muted > 0 {
+            let unmute = ui::button(
+                "island-unmute-all",
+                t!("settings-island-unmute"),
+                ui::ButtonKind::Outline,
+                true,
+            )
+            // action: none, a setting of this dialog.
+            .on_click(cx.listener(|this, _, _, cx| {
+                let saving = crate::settings::change(|s| s.general.island_muted.clear());
+                this.watch_save(Id::Island, saving, cx);
+                cx.notify();
+            }));
+            rows.push(island_note(
+                t!("settings-island-muted", count = muted),
+                unmute,
+            ));
+        }
+        let all = div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .child(seg)
+            .children(rows);
+        self.with_save_error(Id::Island, reg_stacked(Id::Island, all))
     }
 
     /// How large the island is. It reads the settings and follows by itself.
@@ -4209,6 +4258,20 @@ fn stack_cards(parts: Vec<Option<AnyElement>>) -> AnyElement {
 fn reg_row(id: Id, control: impl IntoElement) -> AnyElement {
     let e = reg::entry(id);
     row(e.label, e.hint, control.into_any_element()).into_any_element()
+}
+
+/// What the island is at now, picked on the island itself, and its way out.
+#[cfg(windows)]
+fn island_note(says: SharedString, button: impl IntoElement) -> gpui::Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(crate::ui::sp(12.))
+        .ty(Type::Label)
+        .text_color(theme::text_muted())
+        .child(says)
+        .child(button)
 }
 
 /// A registry row with its control under the text.
