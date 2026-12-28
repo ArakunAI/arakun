@@ -16,9 +16,7 @@
 use serde_json::{Value, json};
 
 use crate::automation::approval::Approval;
-use crate::automation::{
-    Cause, Entry, Event, EventKind, Facts, Run, RunState, Step, StepState, Trigger, limits,
-};
+use crate::automation::{Cause, Entry, Run, RunState, Step, StepState, Trigger, limits};
 use crate::t;
 
 /// The card a session shows when its agent asks to add, change or remove an
@@ -37,6 +35,8 @@ pub fn approval(a: &Approval) -> Value {
 /// One row of the list.
 pub struct Row<'a> {
     pub entry: &'a Entry,
+    /// It is on and waits, as this computer can't read GitHub.
+    pub needs_github: bool,
     /// The name of its project; None when it has none.
     pub project: Option<&'a str>,
     /// The run to show ([`shown`]), and what phones call its session.
@@ -81,45 +81,22 @@ fn row(host: &str, r: &Row) -> Value {
         // No switch: only you start it.
         "by_hand": a.trigger == Trigger::ByHand,
         // Run now has to know which pull request, which a phone can't pick.
-        "needs_pull": needs_pull(&a.trigger),
+        "needs_pull": a.trigger.wants_pull(),
         "last": r.last.as_ref().map(|(run, session)| run_value(r.entry, run, session.as_deref())),
     });
     if r.entry.memory.off_by_limit && !a.on {
         v["limit"] = limits::MOST_PER_HOUR.into();
     }
-    v
-}
-
-/// Whether the trigger is about any pull request of a repository, so a run
-/// by hand has to be told which.
-pub fn needs_pull(trigger: &Trigger) -> bool {
-    trigger.from_pull() && trigger.pull().is_none()
-}
-
-/// What a run by hand is about, when the trigger names it: its pull request,
-/// or the branch as it is now. None when it names none, or it is not known.
-pub fn about_now(trigger: &Trigger, facts: &Facts) -> Option<Event> {
-    let pull = |kind| {
-        let (repo, number) = trigger.pull()?;
-        let same = |p: &&crate::automation::PullFacts| {
-            p.number == number && p.repo.eq_ignore_ascii_case(repo)
-        };
-        Some(Event::pull(kind, facts.pulls.iter().find(same)?))
-    };
-    match trigger {
-        Trigger::PrChecksPass { .. } => pull(EventKind::ChecksPass),
-        Trigger::PrMerged { .. } => pull(EventKind::Merged),
-        Trigger::BranchMoves { repo, branch } => facts
-            .heads
-            .iter()
-            .filter(|h| h.repo.eq_ignore_ascii_case(repo))
-            .find(|h| match branch {
-                Some(branch) => &h.branch == branch,
-                None => h.is_default,
-            })
-            .map(Event::head),
-        _ => None,
+    if let Some(number) = a.merges_now() {
+        v["merges"] = number.into();
     }
+    if r.needs_github {
+        v["needs_github"] = true.into();
+    }
+    if let Some(why) = a.trigger.never_starts().filter(|_| a.on) {
+        v["never"] = why.describe().into();
+    }
+    v
 }
 
 /// The runs of `entry`, newest first, each with what phones call its session.
@@ -255,7 +232,7 @@ pub fn needs_notice(run: &Run) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::automation::{Automation, Memory, Repeat, Skip, StepRun};
+    use crate::automation::{Automation, Invalid, Memory, Repeat, Skip, StepRun};
     use crate::phone::{ClientMsg, wire};
     use crate::schedule::Schedule;
 
@@ -339,6 +316,23 @@ mod tests {
         noisy.automation.on = false;
         noisy.memory.off_by_limit = true;
 
+        let mut ships = entry(
+            11,
+            "Merge when green",
+            Trigger::PrChecksPass {
+                repo: "ArakunAI/arakun".into(),
+                number: 64,
+            },
+        );
+        ships.automation.steps = vec![Step::Merge {
+            method: "squash".into(),
+        }];
+        let short = entry(
+            12,
+            "Poll the queue",
+            Trigger::Schedule(Schedule::Minutes { count: 1 }),
+        );
+
         let waiting = run(31, RunState::WaitingOnYou, event("#412: checks failed"));
         let mut done = run(30, RunState::Done, Cause::Schedule);
         done.ended = Some(T0 + 1140);
@@ -359,23 +353,39 @@ mod tests {
             &[
                 Row {
                     entry: &fix,
+                    needs_github: false,
                     project: Some("arakun"),
                     last: Some((&waiting, Some("1a2b".into()))),
                 },
                 Row {
                     entry: &brief,
+                    needs_github: false,
                     project: Some("arakun"),
                     last: Some((&done, None)),
                 },
                 Row {
                     entry: &tests,
+                    needs_github: false,
                     project: None,
                     last: None,
                 },
                 Row {
                     entry: &noisy,
+                    needs_github: false,
                     project: Some("storefront"),
                     last: Some((&stopped, None)),
+                },
+                Row {
+                    entry: &ships,
+                    needs_github: true,
+                    project: Some("storefront"),
+                    last: None,
+                },
+                Row {
+                    entry: &short,
+                    needs_github: false,
+                    project: Some("storefront"),
+                    last: None,
                 },
             ],
         );
@@ -472,48 +482,50 @@ mod tests {
     }
 
     #[test]
-    fn run_now_is_about_what_the_trigger_names() {
-        use crate::automation::{BranchHead, PullFacts};
-        let pull = |number| PullFacts {
-            repo: "ArakunAI/arakun".into(),
-            number,
-            head: format!("sha{number}"),
-            ..Default::default()
+    fn a_row_says_what_run_now_needs_and_what_keeps_it_from_starting() {
+        let repo = || "ArakunAI/arakun".to_string();
+        let sent = |e: &Entry, needs_github| {
+            let one = Row {
+                entry: e,
+                needs_github,
+                project: None,
+                last: None,
+            };
+            row("studio-mac", &one)
         };
-        let head = |branch: &str, is_default| BranchHead {
-            repo: "ArakunAI/arakun".into(),
-            branch: branch.into(),
-            is_default,
-            sha: format!("sha-{branch}"),
-            ..Default::default()
-        };
-        let facts = Facts {
-            pulls: vec![pull(63), pull(64)],
-            heads: vec![head("release", false), head("main", true)],
-            ..Default::default()
-        };
-        let repo = || "arakunai/arakun".to_string();
-        let sha = |t: Trigger| about_now(&t, &facts).map(|e| e.sha);
-        let checks = |number| Trigger::PrChecksPass {
-            repo: repo(),
-            number,
-        };
-        assert_eq!(sha(checks(64)).as_deref(), Some("sha64"));
-        assert_eq!(sha(checks(65)), None);
-        let branch = |branch: Option<&str>| Trigger::BranchMoves {
-            repo: repo(),
-            branch: branch.map(String::from),
-        };
-        assert_eq!(sha(branch(None)).as_deref(), Some("sha-main"));
-        assert_eq!(sha(branch(Some("release"))).as_deref(), Some("sha-release"));
-        assert_eq!(sha(Trigger::ByHand), None);
-        // Any pull request could start it: a person has to say which.
+        let of = |trigger| sent(&entry(1, "x", trigger), false);
         let opened = Trigger::PrOpened {
             repo: repo(),
             by_others: true,
         };
-        assert!(needs_pull(&opened) && !needs_pull(&checks(64)) && !needs_pull(&branch(None)));
-        assert_eq!(sha(opened), None);
+        let passes = || Trigger::PrChecksPass {
+            repo: repo(),
+            number: 64,
+        };
+        let moves = || Trigger::BranchMoves {
+            repo: repo(),
+            branch: None,
+        };
+        // Only one about any pull request can't run from the phone: a branch
+        // trigger runs on the branch's head.
+        assert_eq!(of(opened)["needs_pull"], true);
+        for trigger in [passes(), moves(), Trigger::ByHand] {
+            assert_eq!(of(trigger)["needs_pull"], false);
+        }
+        // It would merge without waiting for the checks, so the phone asks.
+        let mut merge = entry(1, "x", passes());
+        assert_eq!(sent(&merge, false).get("merges"), None);
+        merge.automation.steps.push(Step::Merge {
+            method: "squash".into(),
+        });
+        assert_eq!(sent(&merge, false)["merges"], 64);
+
+        assert_eq!(of(moves()).get("needs_github"), None);
+        assert_eq!(sent(&entry(1, "x", moves()), true)["needs_github"], true);
+        let mut short = entry(1, "x", Trigger::Schedule(Schedule::Minutes { count: 1 }));
+        assert_eq!(sent(&short, false)["never"], Invalid::TooOften.describe());
+        short.automation.on = false;
+        assert_eq!(sent(&short, false).get("never"), None);
     }
 
     #[test]

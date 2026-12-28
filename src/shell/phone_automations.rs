@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 
-use gpui::{Context, Subscription, Window};
+use gpui::{App, Context, Subscription, Window};
 
 use super::Shell;
 use crate::automation::{Entry, News, Run, RunState, TellMe};
@@ -19,16 +19,22 @@ use crate::phone::{self, ClientId, ClientMsg, push};
 /// What paired phones watch of the automations.
 pub(super) struct PhoneAutomations {
     watched: Watched,
-    _changed: Subscription,
+    _changed: [Subscription; 2],
 }
 
 impl PhoneAutomations {
     pub(super) fn new(shell: &Shell, cx: &mut Context<Shell>) -> Self {
         PhoneAutomations {
             watched: Watched::default(),
-            _changed: cx.observe(shell.automations_changed(), |this, _, cx| {
-                this.phone_automations_changed(cx)
-            }),
+            _changed: [
+                cx.observe(shell.automations_changed(), |this, _, cx| {
+                    this.phone_automations_changed(cx)
+                }),
+                // A sign-in there ends what a row says it waits for.
+                cx.observe(&shell.github, |this, _, cx| {
+                    this.phone_automations_changed(cx)
+                }),
+            ],
         }
     }
 }
@@ -116,11 +122,18 @@ impl Shell {
             }
             ClientMsg::AutomationRun { id } => {
                 let ran = self.run_from_afar(id, window, cx);
-                let run = ran.as_ref().map_err(String::as_str).map(|run| {
-                    let run = self.automation_run((*run)?)?;
-                    Some((self.automation(id)?, run))
-                });
-                self.phone_send(client, frames::ran(id, run));
+                cx.spawn_in(window, async move |this, cx| {
+                    let ran = ran.await;
+                    let _ = this.update(cx, |this, _| {
+                        let run = ran.as_ref().map_err(String::as_str).map(|run| {
+                            let run = this.automation_run((*run)?)?;
+                            Some((this.automation(id)?, run))
+                        });
+                        this.phone_send(client, frames::ran(id, run));
+                    });
+                })
+                .detach();
+                return;
             }
             _ => return,
         }
@@ -136,13 +149,13 @@ impl Shell {
 
     /// Sends each watching phone its list and history again, if they read
     /// otherwise than what it got last.
-    fn phone_automations_changed(&mut self, _: &mut Context<Self>) {
+    fn phone_automations_changed(&mut self, cx: &mut Context<Self>) {
         let Some(link) = &mut self.phone else {
             return;
         };
         let mut watched = std::mem::take(&mut link.automations.watched);
         let due = watched.due(
-            || self.phone_automation_list(),
+            || self.phone_automation_list(cx),
             |id| self.phone_automation_history(id),
         );
         if let Some(link) = &mut self.phone {
@@ -153,7 +166,7 @@ impl Shell {
         }
     }
 
-    fn phone_automation_list(&self) -> String {
+    fn phone_automation_list(&self, cx: &App) -> String {
         let project = |path: &Path| {
             let known = self.projects.iter().find(|p| p.path == path);
             known
@@ -170,6 +183,7 @@ impl Shell {
                 let runs: Vec<&Run> = self.automation_history(entry.automation.id).collect();
                 frames::Row {
                     entry,
+                    needs_github: self.automation_needs_github(entry.automation.id, cx),
                     project: project.as_deref(),
                     last: frames::shown(runs.into_iter()).map(|r| (r, self.phone_run_session(r))),
                 }

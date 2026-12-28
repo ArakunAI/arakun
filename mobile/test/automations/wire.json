@@ -51,7 +51,7 @@
       {
         "id": 10,
         "name": "Keep up with main",
-        "trigger": "When main moves",
+        "trigger": "When main gets new commits",
         "project": "storefront",
         "computer": "studio-mac",
         "on": false,
@@ -66,6 +66,31 @@
           "ended": 1800000060
         },
         "limit": 6
+      },
+      {
+        "id": 11,
+        "name": "Merge when green",
+        "trigger": "When checks pass on #64",
+        "project": "storefront",
+        "computer": "studio-mac",
+        "on": true,
+        "by_hand": false,
+        "needs_pull": false,
+        "last": null,
+        "merges": 64,
+        "needs_github": true
+      },
+      {
+        "id": 12,
+        "name": "Poll the queue",
+        "trigger": "Every minute",
+        "project": "storefront",
+        "computer": "studio-mac",
+        "on": true,
+        "by_hand": false,
+        "needs_pull": false,
+        "last": null,
+        "never": "Every 5 minutes is the most often"
       }
     ]
   },

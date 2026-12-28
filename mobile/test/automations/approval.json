@@ -12,7 +12,7 @@
     },
     {
       "word": "THEN",
-      "text": "Run `make check`"
+      "text": "Run make check"
     }
   ],
   "facts": [
