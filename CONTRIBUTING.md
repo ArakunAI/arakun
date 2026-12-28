@@ -570,6 +570,10 @@ the README. Use these:
 | **swarm** | a captain and the workers it started, working on one goal | team, fleet, crew |
 | **captain** | the session that leads a swarm: it splits the goal and starts the workers | orchestrator, lead |
 | **worker** | a session a captain started | subagent, which is an agent's own helper inside one session |
+| **automation** | work Arakun starts for you: a trigger, steps, and where they run | rule, workflow, job, routine, cron |
+| **trigger** | what starts an automation: a schedule, something that happens, or you | condition, event (an agent event is something else) |
+| **step** | one thing an automation does: an agent with a prompt, a command, a notice or a merge | action (an action is what the window can do), task |
+| **run** (of an automation) | one time an automation's steps ran, or were skipped, and how it went. The section that lists them is titled **History**. | execution, job. One run of an agent is a turn, and the Runs tab keeps its name: those are GitHub's workflow runs. |
 | **palette** | what `Ctrl+K` opens | Go to, Find anything. The sidebar's Search button opens it. |
 | **color scheme** | a set of colors in Customize | palette, which is the above |
 | **Workspace panel** | the panel on the right of a session | workspace on its own |

@@ -158,6 +158,28 @@ tab, declared once with a stable name. A shortcut, the palette, a button or
 "commands".
 _Avoid_: command (for an action), operation, intent
 
+**Automation**:
+Work Arakun starts for a person: a **trigger**, one or more **steps**, and where they
+run. A person makes one, or an agent does after the person allows it.
+_Avoid_: rule, workflow, job, routine, cron
+
+**Trigger**:
+What starts an **automation**: a schedule, something that happens, such as a pull
+request being opened, or the person.
+_Avoid_: condition, event (an **agent event** is something else)
+
+**Step**:
+One thing an **automation** does: an agent with a prompt, a command, a notice or a
+merge. Steps go in order, and one that fails stops the rest.
+_Avoid_: action (an **action** is what the window can do), task
+
+**Run** (of an automation):
+One time an **automation**'s **steps** ran, or were skipped, and how it went. It is not
+a **turn**: a run can start a **session**, whose turns are its own. The section that
+lists runs is titled History, and the Runs tab keeps its name: it shows GitHub's
+workflow runs.
+_Avoid_: execution, job
+
 **Connection**:
 Something a person installs, signs in to or sets up for Arakun to use: an agent, git,
 the GitHub CLI, the Arakun account, a service such as Linear. It says how it stands

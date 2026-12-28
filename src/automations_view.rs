@@ -320,6 +320,11 @@ impl AutomationsDialog {
                 self.day = day;
                 (Every::Weekly, format!("{hour:02}:{minute:02}"))
             }
+            // This dialog makes none of these, so none reach it.
+            Schedule::Minutes { .. }
+            | Schedule::Hours { .. }
+            | Schedule::Days { .. }
+            | Schedule::Monthly { .. } => (Every::Manual, "09:00".to_string()),
         };
         self.every = every;
         self.time.update(cx, |i, cx| i.set_text(time, cx));
