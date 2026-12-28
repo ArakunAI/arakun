@@ -6,11 +6,13 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { askedLine, type AutomationAsked } from "../../lib/automations";
 import type { Entry } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { Button, Card, HoldButton, Text, type PressState } from "../../ui";
 import { useSide } from "../pane";
 import { AskHead } from "./AskHead";
+import { AutomationAsk } from "./AutomationAsk";
 import { useArmed } from "./armed";
 
 // Wide enough to see the fill run, where the button is not as wide as the card.
@@ -27,7 +29,12 @@ export interface Permission {
   tool_call_id: string;
   title: string;
   options: PermissionOption[];
+  /** Set when it asks to add, change or remove an automation; `title` then says all of it as text. */
+  automation?: AutomationAsked | null;
 }
+
+/** What it asks in one line. */
+export const permissionLine = (p: Permission) => (p.automation ? askedLine(p.automation) : p.title);
 
 function AlwaysButton({ option, onAnswer }: { option: PermissionOption; onAnswer: (id: string) => void }) {
   const theme = useTheme();
@@ -104,15 +111,19 @@ export function PermissionCard({ permission: p, onAnswer, place, tool }: Permiss
   const lasting = always.map((o) => <AlwaysButton key={o.id} option={o} onAnswer={onAnswer} />);
   return (
     <Card tone="needsYou">
-      <AskHead label="Asks permission" tag={kind} peek={p.title} folded={folded} onFold={() => setFolded(!folded)} />
+      <AskHead label="Asks permission" tag={kind} peek={permissionLine(p)} folded={folded} onFold={() => setFolded(!folded)} />
       {folded ? null : (
         <View style={{ gap: theme.space.md, paddingTop: theme.space.xs }}>
-          <View style={{ backgroundColor: theme.color.sunk, borderRadius: theme.radius.md, padding: theme.space.md }}>
-            <Text variant="code" selectable numberOfLines={6}>
-              {p.title}
-            </Text>
-          </View>
-          {where ? (
+          {p.automation ? (
+            <AutomationAsk asked={p.automation} />
+          ) : (
+            <View style={{ backgroundColor: theme.color.sunk, borderRadius: theme.radius.md, padding: theme.space.md }}>
+              <Text variant="code" selectable numberOfLines={6}>
+                {p.title}
+              </Text>
+            </View>
+          )}
+          {where && !p.automation ? (
             <Text variant="caption" tone="textSubtle" numberOfLines={1}>
               {where}
             </Text>

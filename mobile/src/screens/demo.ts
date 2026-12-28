@@ -2,7 +2,7 @@
 // sessions for development builds until sign-in and pairing give the app a
 // real one, and the link the screen tests set.
 
-import { sentAutomation, type AutomationRow, type AutomationRun } from "../lib/automations";
+import { sentAutomation, type AutomationAsked, type AutomationRow, type AutomationRun } from "../lib/automations";
 import type { Link } from "../lib/link";
 import { closeSession, emptyLink, openSession, watchSubagent, type Entry, type InboxSession, type LinkEvent, type LinkState, type Place } from "../lib/model";
 
@@ -76,6 +76,7 @@ export function demoLink(): HeldLink {
     { id: "f1", title: "Sliding window counter", agent: "claude", status: "working", project: "shortener", env: "env/calm-finch", updated: now - 12, added: 41, removed: 3, opener: "f" },
     { id: "f2", title: "Limiter tests", agent: "claude", status: "needs_input", project: "shortener", env: "env/keen-lark", updated: now - 45, opener: "f", asks: { kind: "permission", text: "npm test -- --watch=false", call: "p2" } },
     { id: "f3", title: "Docs for the limit", agent: "codex", status: "idle", project: "shortener", env: "env/mild-wren", updated: now - 300, added: 18, opener: "f" },
+    { id: "g", title: "Tidy up the release checks", agent: "claude", status: "needs_input", project: "arakun", env: "main", updated: now - 90, asks: { kind: "automation", text: `${DEMO_ASKED.title}: ${DEMO_ASKED.name}`, call: "p3" } },
   ] as InboxSession[];
   const places: Place[] = [
     { path: "/w/arakun", project: "arakun", env: "arakun", agent: "claude" },
@@ -92,7 +93,8 @@ export function demoLink(): HeldLink {
     const s = link.getState().session;
     if (m.type === "open" && s) {
       const asks = link.getState().inbox.find((r) => r.id === s.id)?.asks;
-      const permission = asks?.call ? { tool_call_id: asks.call, title: asks.text, options: DEMO_OPTIONS } : null;
+      const automation = asks?.kind === "automation" ? { automation: DEMO_ASKED, options: DEMO_ALLOW } : {};
+      const permission = asks?.call ? { tool_call_id: asks.call, title: asks.text, options: DEMO_OPTIONS, ...automation } : null;
       link.set({ session: { ...s, loaded: true, count: DEMO_TURN.length, entries: DEMO_TURN, permission, changes: { files: 3, added: 38, removed: 9 } } });
     }
     if (m.type === "changes") link.set({ changes: DEMO_CHANGES });
@@ -125,6 +127,36 @@ const DEMO_OPTIONS = [
   { id: "always", name: "Always allow", kind: "allow_always" },
   { id: "deny", name: "Deny", kind: "reject_once" },
 ];
+
+const DEMO_ALLOW = [
+  { id: "allow", name: "Allow", kind: "allow_once" },
+  { id: "decline", name: "Don't allow", kind: "reject_once" },
+];
+
+const DEMO_ASKED: AutomationAsked = {
+  title: "Claude Code wants to add an automation",
+  name: "Fix failing checks",
+  lines: [
+    { word: "WHEN", text: "Checks fail on a pull request of yours" },
+    {
+      word: "DO",
+      text: `Ask Claude Code: Read the log of the failed check and find the first error, not the last one.
+
+Reproduce it here with the same command the check ran. If it passes here, run it five more times: a test that fails sometimes is the bug, so fix the test and don't retry the check.
+
+Fix the cause. Don't skip a test, don't raise a timeout, and don't touch files the pull request doesn't change unless the error is in them.
+
+Run the checks again, commit with a message that names the cause, and push to the pull request's branch. Comment on the pull request with what failed and why, in two sentences.`,
+    },
+    { word: "THEN", text: "Run `make check`" },
+  ],
+  facts: [
+    { label: "Runs in", value: "arakun · the pull request's environment" },
+    { label: "Permissions", value: "Accept edits" },
+    { label: "Repeats", value: "Every time, until you turn it off" },
+  ],
+  note: "It starts by itself from then on. You find it in Automations.",
+};
 
 const DEMO_CHANGES = [
   {

@@ -185,3 +185,18 @@ export function byProject(list: AutomationRow[]): { project: string | null; rows
   for (const a of list) groups.set(a.project, [...(groups.get(a.project) ?? []), a]);
   return [...groups].map(([project, rows]) => ({ project, rows })).sort((a, b) => Number(a.project === null) - Number(b.project === null));
 }
+
+/** What a session's agent asks to do with an automation: the card as the computer sends it (`approval` in core/src/phone/automations.rs). */
+export interface AutomationAsked {
+  /** "Claude Code wants to add an automation" */
+  title: string;
+  name: string;
+  /** WHEN, DO and THEN, each with what it says. */
+  lines: { word: string; text: string }[];
+  /** Where it runs, with what permissions, how often. */
+  facts: { label: string; value: string }[];
+  note: string | null;
+}
+
+/** The request in one line, for a folded card, a screen reader and the watch. */
+export const askedLine = (a: AutomationAsked) => `${a.title}: ${a.name}`;

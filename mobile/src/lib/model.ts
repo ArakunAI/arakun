@@ -21,7 +21,7 @@ export interface InboxSession {
   updated?: number;
   added?: number;
   removed?: number;
-  /** What a waiting session asks, so the inbox alone says it. `call` is the request's tool call id (missing from an older computer). */
+  /** What a waiting session asks, so the inbox alone says it. An `automation` is allowed only in its session, which shows all of it. `call` is the request's tool call id (missing from an older computer). */
   asks?: { kind: string; text: string; call?: string };
   /** Its pull request, when it has one. */
   pr?: string | null;

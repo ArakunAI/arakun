@@ -225,6 +225,11 @@ the prompts, commands and notice texts, stays on the computer, and is taken out 
 reason that quotes it. The app keeps the lists in memory only. It sends back that you
 turned an automation on or off, or ran it.
 
+The one exception is the card that asks whether an agent may add, change or remove an
+automation. In the open session it holds the prompts and commands in full, so you can read
+what you allow. The sessions list, notices, widgets and watches get one line: who asks,
+and the automation's name.
+
 When a run fails, the computer sends a notice with the automation's name and the reason.
 It goes the way a session's notice does: through Arakun's push service and Apple or
 Google, or your browser's push service, sealed so only your device can read it.

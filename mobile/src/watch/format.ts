@@ -3,6 +3,7 @@
 // here (docs/superpowers/specs/2026-12-16-watch-apps-design.md). Swift and
 // Kotlin read the same fixtures in test/watch; change them together.
 
+import { askedLine, type AutomationAsked } from "../lib/automations";
 import type { SessionStatus } from "../lib/format";
 import type { Entry, LinkState, Place } from "../lib/model";
 import { asksLine, listed, needsYou } from "../lib/sessions";
@@ -146,8 +147,8 @@ export interface WatchEntry {
 
 /**
  * What the session waits on. `permission` and `question` have buttons;
- * `reply` takes words; `phone` is answered on the phone only (a secret, or
- * more than one question).
+ * `reply` takes words; `phone` is answered on the phone only (a secret, an
+ * automation, or more than one question).
  */
 export interface WatchAsk {
   kind: "permission" | "question" | "reply" | "phone";
@@ -215,6 +216,7 @@ interface Permission {
   tool_call_id: string;
   title: string;
   options: { id: string; name: string; kind?: string }[];
+  automation?: AutomationAsked | null;
 }
 interface Question {
   tool_call_id: string;
@@ -229,6 +231,8 @@ function option(o: Permission["options"][number]): WatchOption {
 
 function ask(s: NonNullable<LinkState["session"]>): WatchAsk | undefined {
   const p = s.permission as Permission | null;
+  // Its prompt stays on the phone, which has the room to show what is allowed.
+  if (p?.automation) return { kind: "phone", call: p.tool_call_id, text: askedLine(p.automation) };
   if (p) return { kind: "permission", call: p.tool_call_id, text: `Run: ${p.title}`, options: p.options.map(option) };
   const q = s.question as Question | null;
   if (q) {

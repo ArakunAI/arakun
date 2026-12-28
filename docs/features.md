@@ -1753,7 +1753,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   fails instead of running in the main checkout. Its keys are in
   [Shortcuts](shortcuts.md). `arakun automation` works with them from a terminal
   ([Automations](cli.md#automations)). An agent can use it too: to add, change or remove
-  one it asks you first, with a card in its session that shows every step in full.
+  one it asks you first, with a card in its session that shows every step in full. The
+  phone shows the same card when you open the session, and you can answer it there.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:

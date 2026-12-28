@@ -130,6 +130,10 @@ thumb.
 - **The list on a phone**: a session that waits on a permission shows the request
   with Deny and "Hold to allow" in its row, so it is answered without opening the
   session. "Always allow…" is only in the session.
+- **An automation an agent asks to add, change or remove** is answered only in its
+  session, on a phone too. The card there shows all of it: WHEN, DO and THEN with the whole
+  prompt, where it runs and what follows. It scrolls inside when long and says so, with
+  Don't allow and "Hold to allow" always in reach under it.
 - **Desktop**: the card has keyboard focus, so Enter allows and Esc denies. The
   title says who asks and what ("Claude Code wants to run a command"); the command,
   the address or the diff shows once under it. The answers that reject come first,
