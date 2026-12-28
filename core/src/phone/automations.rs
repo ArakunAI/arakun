@@ -25,7 +25,7 @@ use crate::phone::ClientId;
 use crate::t;
 
 /// The card a session shows when its agent asks to add, change or remove an
-/// automation, in the parts the phone draws. It holds the prompts and commands
+/// automation, or to run one that merges, in the parts the phone draws. It holds the prompts and commands
 /// in full, and goes out only inside the open session's permission.
 pub fn approval(a: &Approval) -> Value {
     json!({
@@ -489,6 +489,31 @@ mod tests {
         for secret in [PROMPT, "deploy", "hunter2"] {
             assert!(!all.contains(secret), "{secret} was sent");
         }
+    }
+
+    #[test]
+    fn the_card_before_a_merge_asks_the_question_itself() {
+        use crate::automation::approval::Change;
+        let ask = Approval {
+            change: Change::RunNow,
+            automation: Automation {
+                name: "Merge when green".into(),
+                trigger: Trigger::PrChecksPass {
+                    repo: "o/r".into(),
+                    number: 64,
+                },
+                steps: vec![Step::Merge {
+                    method: "squash".into(),
+                }],
+                ..Automation::default()
+            },
+            ..crate::automation::approval::for_test()
+        };
+        let card = approval(&ask);
+        assert_eq!(card["title"], "Merge #64 now?");
+        assert_eq!(card["name"], "Merge when green");
+        let note = card["note"].as_str().unwrap();
+        assert!(note.contains("does not wait for the checks of #64"));
     }
 
     #[test]

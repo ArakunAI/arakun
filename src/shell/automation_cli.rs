@@ -1,6 +1,7 @@
 //! The window's side of `arakun automation`: it reads and runs the
 //! automations, and changes them. What a session's agent wants to change
-//! first goes to the person, as a card in that session.
+//! first goes to the person, as a card in that session, and so does a run of
+//! its that merges.
 
 use std::path::{Path, PathBuf};
 
@@ -8,12 +9,15 @@ use futures::channel::oneshot;
 use gpui::{AppContext as _, Context, Task, Window};
 
 use super::Shell;
+use super::automation_cli_servers::{make_there, started};
 use super::automations::{main_env, needs_folder};
+use super::commands::action_reply;
+use crate::actions::{self, Act, Caller};
 use crate::agent::secret::Why;
 use crate::agent::{AgentKind, Setting, acp_label};
 use crate::automation::approval::{self, Approval, Change};
 use crate::automation::cli::{self, Cmd, Flags, Place, Wrong};
-use crate::automation::remote::Listed;
+use crate::automation::remote::{Asker, Listed};
 use crate::automation::sentence::Clock;
 use crate::automation::{
     Automation, Cause, Entry, MadeBy, Place as On, Run, RunsIn, Step, cli_text,
@@ -45,28 +49,39 @@ pub(super) fn run_reply(run: Option<&Run>) -> Reply {
     }
 }
 
+/// What the person answers on a card, once they do.
+type Answer = oneshot::Receiver<Result<bool, Why>>;
+
+pub(super) fn window_gone() -> Reply {
+    Reply::err("the window is gone")
+}
+
 pub(super) fn gone() -> Reply {
     Reply::err("that automation is gone")
 }
 
-/// Why nothing changed, once the card is answered; None when it was allowed.
-pub(super) fn not_allowed(answer: Result<bool, Why>) -> Option<Reply> {
+/// Why nothing happened, once the card is answered; None when it was allowed.
+/// `nothing` says what did not: `nothing was changed`.
+fn not_allowed(answer: Result<bool, Why>, nothing: &str) -> Option<Reply> {
     match answer {
         Ok(true) => None,
         Ok(false) => Some(refused(
             "declined",
-            "the person did not allow it; nothing was changed",
+            format!("the person did not allow it; {nothing}"),
         )),
         Err(Why::TimedOut) => Some(refused(
             "timed-out",
-            "nobody answered in 10 minutes; nothing was changed",
+            format!("nobody answered in 10 minutes; {nothing}"),
         )),
         Err(why) => Some(refused(
             "declined",
-            format!("nobody answered: {}; nothing was changed", why.as_str()),
+            format!("nobody answered: {}; {nothing}", why.as_str()),
         )),
     }
 }
+
+pub(super) const NOT_CHANGED: &str = "nothing was changed";
+const NOT_RUN: &str = "nothing ran";
 
 impl Shell {
     /// `args` are the subcommand, the session it ran in or nothing, and the
@@ -87,14 +102,7 @@ impl Shell {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         let now = unix_now();
-        let cmd = cli::parse(&words);
-        if let Ok(Cmd::Run { which, pull, .. }) = &cmd
-            && let Ok(a) = self.automation_named(which)
-            && a.place != On::ThisComputer
-        {
-            return self.run_there(&a, *pull, session, done, cx);
-        }
-        let reply = match cmd {
+        let reply = match cli::parse(&words) {
             Ok(Cmd::List { project, json }) => {
                 self.list_automations(&req.cwd, project.as_deref(), json, now)
             }
@@ -127,12 +135,15 @@ impl Shell {
                         cx.spawn(async move |this, cx| {
                             let ran = ran.await;
                             let reply = this.update(cx, |this, _| match ran {
-                                Ok(Some(run)) => run_reply(this.automation_run(run)),
+                                Ok(Some(run)) => match this.automation_run(run) {
+                                    Some(run) => run_reply(Some(run)),
+                                    // Its server says how it stands right after.
+                                    None => started(run),
+                                },
                                 Ok(None) => gone(),
-                                Err(why) => Reply::err(format!("nothing ran: {why}")),
+                                Err(reply) => reply,
                             });
-                            let _ = done
-                                .send(reply.unwrap_or_else(|_| Reply::err("the window is gone")));
+                            let _ = done.send(reply.unwrap_or_else(|_| window_gone()));
                         })
                         .detach();
                         return;
@@ -196,6 +207,10 @@ impl Shell {
     /// its trigger names: a branch trigger on the branch's current head. The
     /// event may have to be read from GitHub first, so the run's id, or why
     /// nothing ran, comes later. None: the automation went meanwhile.
+    /// A session's run that merges waits for the person's answer to a card.
+    /// A server runs its own and reads the event itself; it is told whose run
+    /// it is, for the same rules. No automation of a server's merges yet
+    /// (`Automation::fits_server`), so none of them asks.
     pub(super) fn run_by_command(
         &mut self,
         id: u64,
@@ -203,19 +218,141 @@ impl Shell {
         session: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Task<Result<Option<u64>, String>>, String> {
+    ) -> Result<Task<Result<Option<u64>, Reply>>, String> {
         if let Some(e) = self.automation(id) {
             cli::run_about(&e.automation.trigger, pull)?;
         }
-        let event = self.event_for_run(id, pull, cx);
+        let there = self.automation_server(id).is_some();
+        let event = match there {
+            true => Task::ready(Ok(None)),
+            false => self.event_for_run(id, pull, cx),
+        };
+        let failed = |why: String| Reply::err(format!("{NOT_RUN}: {why}"));
         Ok(cx.spawn_in(window, async move |this, cx| {
-            let event = event.await?;
-            this.update_in(cx, |this, window, cx| {
-                this.run_now(id, Cause::Command { session }, event, window, cx)
-                    .map_err(|why| format!("it could not be saved: {why}"))
-            })
-            .unwrap_or_else(|_| Err("the window is gone".into()))
+            let event = event.await.map_err(failed)?;
+            let cause = Cause::Command { session };
+            let asked = this
+                .update(cx, |this, cx| this.ask_before_run(id, &cause, cx))
+                .unwrap_or_else(|_| Err(window_gone()))?;
+            let read = match asked {
+                Some((a, answer)) => {
+                    let answer = answer.await.unwrap_or(Err(Why::Closed));
+                    if let Some(reply) = not_allowed(answer, NOT_RUN) {
+                        return Err(reply);
+                    }
+                    Some(a)
+                }
+                None => None,
+            };
+            let ran = this
+                .update_in(cx, |this, window, cx| {
+                    if let Some(read) = &read {
+                        this.still_as_read(read, NOT_RUN)?;
+                    }
+                    if there {
+                        return Ok(this.run_on_server(id, pull, Asker::of(&cause), cx));
+                    }
+                    let ran = this.run_now(id, cause, event, window, cx);
+                    let ran = ran.map_err(|why| format!("it could not be saved: {why}"));
+                    Ok(ran.transpose().map(Task::ready))
+                })
+                .unwrap_or_else(|_| Err(window_gone()))?;
+            match ran {
+                Some(ran) => ran.await.map(Some).map_err(failed),
+                None => Ok(None),
+            }
         }))
+    }
+
+    /// The automation `act` runs, also behind a pin, when `caller` may run it.
+    /// None goes on to `run_action`, which says why not.
+    pub(super) fn automation_to_run(
+        &mut self,
+        act: &Act,
+        caller: Caller,
+        cx: &mut Context<Self>,
+    ) -> Option<u64> {
+        actions::gate(act.def(), caller).ok()?;
+        let pinned = match act {
+            Act::Pinned(n) => Some(self.pinned_act(usize::from(*n).checked_sub(1)?, cx)?),
+            _ => None,
+        };
+        let act = pinned.as_ref().unwrap_or(act);
+        actions::gate(act.def(), caller).ok()?;
+        match act {
+            Act::RunAutomation(id) => self.automation(*id).map(|_| *id),
+            _ => None,
+        }
+    }
+
+    /// Answers `arakun action run run-automation` from a session once the run
+    /// started or did not: the agent is told what the person said.
+    pub(super) fn reply_once_run(
+        &mut self,
+        id: u64,
+        ran: Result<Task<Result<Option<u64>, Reply>>, String>,
+        action: String,
+        env: Option<PathBuf>,
+        done: oneshot::Sender<Reply>,
+        cx: &mut Context<Self>,
+    ) {
+        let name = self.automation(id).map(|e| e.automation.name.clone());
+        let started = format!("run automation {id} {}", name.unwrap_or_default());
+        cx.spawn(async move |_, _| {
+            let reply = match ran {
+                Ok(ran) => match ran.await {
+                    Ok(Some(_)) => action_reply(&action, env.as_deref(), Ok(started)),
+                    Ok(None) => gone(),
+                    Err(reply) => reply,
+                },
+                Err(why) => refused("bad-argument", why),
+            };
+            let _ = done.send(reply);
+        })
+        .detach();
+    }
+
+    /// The card a run needs first, and the automation as the person reads it.
+    #[allow(clippy::type_complexity)] // read in one place, right above
+    fn ask_before_run(
+        &self,
+        id: u64,
+        cause: &Cause,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<(Automation, Answer)>, Reply> {
+        let Some(a) = self.automation(id).map(|e| e.automation.clone()) else {
+            return Ok(None);
+        };
+        let Some(session) = approval::asks_first(&a, cause) else {
+            return Ok(None);
+        };
+        let answer = self.ask_in(session, Change::RunNow, None, &a, NOT_RUN, cx)?;
+        Ok(Some((a, answer)))
+    }
+
+    /// Shows the card for `change` in `session`. `nothing` says what did not
+    /// happen when that session is not open.
+    fn ask_in(
+        &self,
+        session: &str,
+        change: Change,
+        before: Option<&Automation>,
+        after: &Automation,
+        nothing: &str,
+        cx: &mut Context<Self>,
+    ) -> Result<Answer, Reply> {
+        let Some(thread) = self.thread_of(session) else {
+            return Err(refused(
+                "not-now",
+                format!(
+                    "a person has to allow this in session {session}, which is not open in this \
+                     Arakun; {nothing}"
+                ),
+            ));
+        };
+        let agent = thread.read(cx).kind().label().to_string();
+        let ask = self.automation_approval(change, before, after, agent);
+        Ok(thread.update(cx, |t, cx| t.ask_automation(ask, cx)))
     }
 
     /// The project whose folder or environment `project`, else `cwd`, is in.
@@ -355,6 +492,8 @@ impl Shell {
         .detach();
     }
 
+    /// Makes the change: at once for a person's own command, and once they
+    /// allowed it in the session for an agent's.
     fn want_change(
         &mut self,
         wanted: Wanted,
@@ -363,48 +502,45 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match Self::is_on_a_server(&wanted) {
-            true => self.change_there(wanted, session, done, window, cx),
-            false => self.want_automation(wanted, session, done, window, cx),
-        }
-    }
-
-    /// Makes the change: at once for a person's own command, and once they
-    /// allowed it in the session for an agent's.
-    fn want_automation(
-        &mut self,
-        wanted: Wanted,
-        session: Option<String>,
-        done: oneshot::Sender<Reply>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(session) = session else {
-            let _ = done.send(self.make_change(wanted, window, cx));
-            return;
+        let (change, before, after) = (wanted.change, wanted.before.as_ref(), &wanted.after);
+        let asked =
+            session.map(|session| self.ask_in(&session, change, before, after, NOT_CHANGED, cx));
+        let answer = match asked.transpose() {
+            Ok(answer) => answer,
+            Err(reply) => {
+                let _ = done.send(reply);
+                return;
+            }
         };
-        let Some(thread) = self.thread_of(&session) else {
-            let _ = done.send(refused(
-                "not-now",
-                format!(
-                    "a person has to allow this in session {session}, which is not open in this \
-                     Arakun; nothing was changed"
-                ),
-            ));
-            return;
-        };
-        let agent = thread.read(cx).kind().label().to_string();
-        let ask = self.automation_approval(&wanted, agent);
-        let answer = thread.update(cx, |t, cx| t.ask_automation(ask, cx));
         cx.spawn_in(window, async move |this, cx| {
-            let answer = answer.await.unwrap_or(Err(Why::Closed));
-            let reply = match not_allowed(answer) {
-                Some(reply) => Ok(reply),
-                None => this.update_in(cx, |this, window, cx| this.make_change(wanted, window, cx)),
+            if let Some(answer) = answer {
+                let answer = answer.await.unwrap_or(Err(Why::Closed));
+                if let Some(reply) = not_allowed(answer, NOT_CHANGED) {
+                    let _ = done.send(reply);
+                    return;
+                }
+            }
+            let reply = match on_a_server(wanted.before.as_ref(), &wanted.after) {
+                true => make_there(&this, wanted, cx).await,
+                false => this
+                    .update_in(cx, |this, window, cx| this.make_change(wanted, window, cx))
+                    .unwrap_or_else(|_| window_gone()),
             };
-            let _ = done.send(reply.unwrap_or_else(|_| Reply::err("the window is gone")));
+            let _ = done.send(reply);
         })
         .detach();
+    }
+
+    /// Why nothing happens when the automation is not as the person read it on
+    /// the card, which waited. `nothing` says what did not happen.
+    pub(super) fn still_as_read(&self, read: &Automation, nothing: &str) -> Result<(), Reply> {
+        match self.automation(read.id) {
+            None => Err(gone()),
+            Some(e) if e.automation != *read => {
+                Err(Reply::err(format!("it changed in the meantime; {nothing}")))
+            }
+            Some(_) => Ok(()),
+        }
     }
 
     fn make_change(
@@ -418,15 +554,8 @@ impl Shell {
             before,
             after,
         } = wanted;
-        // The card waited: what the person read must still be what changes.
-        if let Some(before) = &before {
-            match self.automation(before.id) {
-                None => return gone(),
-                Some(e) if e.automation != *before => {
-                    return Reply::err("it changed in the meantime; nothing was changed");
-                }
-                Some(_) => {}
-            }
+        if let Some(Err(reply)) = before.map(|b| self.still_as_read(&b, NOT_CHANGED)) {
+            return reply;
         }
         let (id, name) = (after.id, after.name.clone());
         let changed = match change {
@@ -440,6 +569,8 @@ impl Shell {
                 self.remove_automation(id, window, cx);
                 return Reply::ok(format!("removed {id}  {name}"));
             }
+            // Not a change to the list: `run_by_command` runs it.
+            Change::RunNow => return Reply::err(NOT_CHANGED),
         };
         let verb = match change {
             Change::Add => "added",
@@ -457,11 +588,14 @@ impl Shell {
         }
     }
 
-    pub(super) fn automation_approval(&self, wanted: &Wanted, agent: String) -> Approval {
-        let a = &wanted.after;
-        let was_called = wanted
-            .before
-            .as_ref()
+    fn automation_approval(
+        &self,
+        change: Change,
+        before: Option<&Automation>,
+        a: &Automation,
+        agent: String,
+    ) -> Approval {
+        let was_called = before
             .map(|b| b.name.clone())
             .filter(|name| *name != a.name);
         let project = self
@@ -470,27 +604,38 @@ impl Shell {
             .find(|p| Some(&p.path) == a.project.as_ref())
             .filter(|_| needs_folder(a));
         let folder = match &a.runs_in {
+            // Agents start there as that computer's folder says.
+            RunsIn::Main if a.place != On::ThisComputer => self.checkout_on_server(a),
             RunsIn::Main => project.and_then(main_env),
             RunsIn::Environment(path) => Some(path.clone()),
             // Made when it runs, so not known yet.
             RunsIn::NewEachTime | RunsIn::PullRequest => None,
         };
         let environment = folder.as_deref().and_then(|f| self.find_env(f));
+        let mut runs_in = project.map_or_else(String::new, |p| {
+            approval::runs_in(&a.runs_in, &p.name, environment.map(|e| e.name.as_ref()))
+        });
+        if on_a_server(before, a) {
+            // The person must see which computer gets it.
+            let on = self.computer_name(&a.place);
+            runs_in = match runs_in.is_empty() {
+                true => on,
+                false => format!("{runs_in} · {on}"),
+            };
+        }
         Approval {
             agent,
-            change: wanted.change,
+            change,
             automation: a.clone(),
             was_called,
-            runs_in: project.map_or_else(String::new, |p| {
-                approval::runs_in(&a.runs_in, &p.name, environment.map(|e| e.name.as_ref()))
-            }),
+            runs_in,
             permissions: folder.and_then(|f| self.step_permissions(a, &f)),
         }
     }
 
     /// The permission level each agent of `a` starts with in `folder`, by
     /// name when they differ.
-    pub(super) fn step_permissions(&self, a: &Automation, folder: &Path) -> Option<String> {
+    fn step_permissions(&self, a: &Automation, folder: &Path) -> Option<String> {
         let mut levels: Vec<(AgentKind, String)> = Vec::new();
         for step in &a.steps {
             let Step::Agent { agent, .. } = step else {
@@ -505,6 +650,12 @@ impl Shell {
         }
         permission_line(&levels)
     }
+}
+
+/// Whether a change is about a server's automation, or brings one there.
+fn on_a_server(before: Option<&Automation>, after: &Automation) -> bool {
+    let there = |a: &Automation| a.place != On::ThisComputer;
+    there(after) || before.is_some_and(there)
 }
 
 fn permission_line(levels: &[(AgentKind, String)]) -> Option<String> {
@@ -545,18 +696,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_unanswered_card_says_nothing_changed() {
-        assert!(not_allowed(Ok(true)).is_none());
+    fn an_unanswered_card_says_what_did_not_happen() {
+        assert!(not_allowed(Ok(true), NOT_CHANGED).is_none());
         for (answer, code) in [
             (Ok(false), "declined"),
             (Err(Why::TimedOut), "timed-out"),
             (Err(Why::Stopped), "declined"),
             (Err(Why::Closed), "declined"),
         ] {
-            let reply = not_allowed(answer).unwrap();
-            assert!(!reply.ok);
-            assert!(reply.message.contains("nothing was changed"));
-            assert_eq!(reply.code.as_deref(), Some(code));
+            for nothing in ["nothing was changed", "nothing ran"] {
+                let reply = not_allowed(answer, nothing).unwrap();
+                assert!(!reply.ok);
+                assert!(reply.message.ends_with(nothing));
+                assert_eq!(reply.code.as_deref(), Some(code));
+            }
             assert_eq!(crate::actions::exit_code(code), 3);
         }
     }

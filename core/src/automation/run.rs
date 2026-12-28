@@ -41,6 +41,14 @@ pub enum Cause {
     },
 }
 
+impl Cause {
+    /// Whether a person asked for this run: with Run now, or in a terminal of
+    /// their own. An agent that runs one from its session is not that person.
+    pub fn by_a_person(&self) -> bool {
+        matches!(self, Self::ByHand | Self::Command { session: None })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RunState {
@@ -114,6 +122,17 @@ pub enum StepState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agents_run_is_not_a_persons() {
+        let command = |session: Option<&str>| Cause::Command {
+            session: session.map(Into::into),
+        };
+        assert!(Cause::ByHand.by_a_person());
+        assert!(command(None).by_a_person());
+        assert!(!command(Some("1a2b")).by_a_person());
+        assert!(!Cause::Schedule.by_a_person());
+    }
 
     #[test]
     fn a_run_saves_readably_and_loads_the_same() {

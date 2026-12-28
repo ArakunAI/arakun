@@ -386,7 +386,8 @@ pub const COMMANDS: &[Command] = &[
         "automation run <name or id> [--pr N] [--wait]",
         "run it now, also when it is off; --pr says on which pull request, for one that starts \
          when any is opened or its checks fail; --wait returns when the run ends, also after its \
-         time in line, and exits 0 done, 1 failed or stopped, 2 skipped",
+         time in line, and exits 0 done, 1 failed or stopped, 2 skipped. From a session, one \
+         that merges shows the person a card there first, and exits 3 when they don't allow it",
     ),
     user(
         "automation on",

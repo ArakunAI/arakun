@@ -1,11 +1,12 @@
 //! What a person reads before a session may add, change or remove an
-//! automation: the card in the session, and the text of the same request on
-//! the phone. An automation runs commands and starts agents later with nobody
-//! watching, so everything it would do is written out in full.
+//! automation, or run one that merges at once: the card in the session, and the
+//! text of the same request on the phone. An automation runs commands and
+//! starts agents later with nobody watching, so everything it would do is
+//! written out in full.
 
 use gpui::SharedString;
 
-use super::{Automation, Repeat, RunsIn, Step, Trigger};
+use super::{Automation, Cause, Repeat, RunsIn, Step, Trigger};
 use crate::t;
 
 /// What the session asks to do with the automation.
@@ -16,6 +17,8 @@ pub enum Change {
     TurnOn,
     TurnOff,
     Remove,
+    /// Run one that merges, without waiting for the checks ([`asks_first`]).
+    RunNow,
 }
 
 /// One request, as the person sees it.
@@ -39,14 +42,19 @@ pub type Line = (SharedString, &'static str, String);
 
 /// What `a` does, for `ui::rule_box`: when, and each step in full.
 pub fn lines(a: &Automation) -> Vec<Line> {
-    lines_with(a, |step| match step {
-        // Its own chip sets the command apart; plain text needs the marks.
+    lines_with(a, unmarked)
+}
+
+/// A step for a box: its own chip sets the command apart, and plain text
+/// needs the marks.
+fn unmarked(step: &Step) -> String {
+    match step {
         Step::Run { command } => {
             let marked = format!("`{command}`");
             step.describe().replacen(&marked, command, 1)
         }
         _ => step.describe(),
-    })
+    }
 }
 
 fn lines_with(a: &Automation, say: impl Fn(&Step) -> String) -> Vec<Line> {
@@ -55,6 +63,12 @@ fn lines_with(a: &Automation, say: impl Fn(&Step) -> String) -> Vec<Line> {
         a.trigger.icon(),
         when_text(&a.trigger),
     );
+    let mut lines = steps_with(a, say);
+    lines.insert(0, start);
+    lines
+}
+
+fn steps_with(a: &Automation, say: impl Fn(&Step) -> String) -> Vec<Line> {
     let steps = a.steps.iter().enumerate().map(|(i, step)| {
         let word = if i == 0 {
             t!("palette-card-do")
@@ -63,12 +77,25 @@ fn lines_with(a: &Automation, say: impl Fn(&Step) -> String) -> Vec<Line> {
         };
         (word, step.icon(), say(step))
     });
-    std::iter::once(start).chain(steps).collect()
+    steps.collect()
 }
 
 impl Approval {
-    /// `Claude Code wants to add an automation`
+    /// The pull request a run merges at once.
+    fn merges(&self) -> u64 {
+        self.automation.merges_now().unwrap_or_default()
+    }
+
+    /// `Claude Code wants to add an automation`, or `Merge #64 now?`
     pub fn title(&self) -> SharedString {
+        match self.change {
+            Change::RunNow => t!("automations-merge-ask", number = self.merges()),
+            _ => self.wants(),
+        }
+    }
+
+    /// Who wants what.
+    fn wants(&self) -> SharedString {
         let agent = self.agent.as_str();
         match self.change {
             Change::Add => t!("automations-ask-add", agent = agent),
@@ -76,11 +103,24 @@ impl Approval {
             Change::TurnOn => t!("automations-ask-turn-on", agent = agent),
             Change::TurnOff => t!("automations-ask-turn-off", agent = agent),
             Change::Remove => t!("automations-ask-remove", agent = agent),
+            Change::RunNow => t!(
+                "automations-ask-merge",
+                agent = agent,
+                number = self.merges()
+            ),
         }
     }
 
     pub fn lines(&self) -> Vec<Line> {
-        lines(&self.automation)
+        self.lines_with(unmarked)
+    }
+
+    /// Without what it waits for, when it runs without that.
+    fn lines_with(&self, say: impl Fn(&Step) -> String) -> Vec<Line> {
+        match self.change {
+            Change::RunNow => steps_with(&self.automation, say),
+            _ => lines_with(&self.automation, say),
+        }
     }
 
     /// Where, with what permissions and how often: a label and a value each.
@@ -95,7 +135,7 @@ impl Approval {
         if let Some(level) = &self.permissions {
             facts.push((t!("menu-setup-permissions"), level.clone()));
         }
-        if self.automation.trigger != Trigger::ByHand {
+        if self.automation.trigger != Trigger::ByHand && self.change != Change::RunNow {
             let often = match self.automation.repeat {
                 Repeat::Once => t!("automations-ask-once"),
                 Repeat::EveryTime => t!("automations-ask-every-time"),
@@ -111,6 +151,11 @@ impl Approval {
         match self.change {
             Change::Remove => Some(t!("automations-ask-note-remove")),
             Change::TurnOff => None,
+            Change::RunNow => Some(t!(
+                "automations-ask-note-merge",
+                agent = self.agent.as_str(),
+                number = self.merges()
+            )),
             _ if !a.on => Some(t!("automations-ask-note-off")),
             _ if a.trigger == Trigger::ByHand => None,
             _ => Some(t!("automations-ask-note")),
@@ -119,13 +164,13 @@ impl Approval {
 
     /// The request in one line, for a list or a notice.
     pub fn headline(&self) -> String {
-        format!("{}: {}", self.title(), self.automation.name)
+        format!("{}: {}", self.wants(), self.automation.name)
     }
 
     /// The whole request as text, for a device that draws no card of its own.
     pub fn text(&self) -> String {
         let mut text = self.headline();
-        for (word, _, what) in lines_with(&self.automation, Step::describe) {
+        for (word, _, what) in self.lines_with(Step::describe) {
             text.push_str(&format!("\n{word} {what}"));
         }
         for (label, value) in self.facts() {
@@ -135,6 +180,15 @@ impl Approval {
             text.push_str(&format!("\n{note}"));
         }
         text
+    }
+}
+
+/// The session whose person has to allow a run of `a` for `cause` first: it
+/// merges at once, without waiting for the checks.
+pub fn asks_first<'a>(a: &Automation, cause: &'a Cause) -> Option<&'a str> {
+    match cause {
+        Cause::Command { session } if a.merges_now().is_some() => session.as_deref(),
+        _ => None,
     }
 }
 
@@ -258,6 +312,62 @@ mod tests {
             assert!(!said.starts_with("When"), "{said}");
         }
         assert_eq!(when_text(&Trigger::ByHand), "By hand");
+    }
+
+    fn merges() -> Automation {
+        Automation {
+            name: "Merge when green".into(),
+            trigger: Trigger::PrChecksPass {
+                repo: "ArakunAI/arakun".into(),
+                number: 64,
+            },
+            repeat: Repeat::Once,
+            steps: vec![Step::Merge {
+                method: "squash".into(),
+            }],
+            project: Some("/code/arakun".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_session_asks_before_a_run_that_merges() {
+        let session = Cause::Command {
+            session: Some("1a2b".into()),
+        };
+        assert_eq!(asks_first(&merges(), &session), Some("1a2b"));
+        // Nothing to merge, nothing to ask.
+        assert_eq!(asks_first(&fix().automation, &session), None);
+        // A person's own run stays as it is, and so does one whose checks
+        // passed.
+        let event = Cause::Event {
+            key: "pull:arakunai/arakun#64:checks-pass".into(),
+            line: String::new(),
+        };
+        for cause in [Cause::Command { session: None }, Cause::ByHand, event] {
+            assert_eq!(asks_first(&merges(), &cause), None, "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn the_card_before_a_merge_says_what_it_does_not_wait_for() {
+        let ask = Approval {
+            change: Change::RunNow,
+            automation: merges(),
+            runs_in: String::new(),
+            permissions: None,
+            ..fix()
+        };
+        assert_eq!(ask.title(), "Merge #64 now?");
+        // Its trigger is not what starts it now.
+        let lines: Vec<_> = ask.lines().into_iter().map(|l| l.0).collect();
+        assert_eq!(lines, ["DO"]);
+        assert_eq!(
+            ask.text(),
+            "Claude Code wants to merge #64 now: Merge when green\n\
+             DO Squash and merge\n\
+             Claude Code wants to run this automation. It does not wait for the checks of #64."
+        );
     }
 
     #[test]

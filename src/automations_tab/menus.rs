@@ -549,8 +549,8 @@ impl AutomationsTab {
             }
             Menu::IfMissed => {
                 for v in [IfMissed::Skip, IfMissed::RunOnce] {
-                    let on = form.if_missed == v;
-                    let pick: Pick = Box::new(move |f| f.if_missed = v);
+                    let on = form.if_missed() == v;
+                    let pick: Pick = Box::new(move |f| f.set_if_missed(v));
                     panel = panel.child(row(if_missed(v), on, None, pick));
                 }
             }
@@ -617,7 +617,7 @@ fn ends(v: Ends) -> SharedString {
 pub(super) fn option_label(menu: Menu, form: &Form) -> SharedString {
     match menu {
         Menu::IfRunning => if_running(form.if_running),
-        Menu::IfMissed => if_missed(form.if_missed),
+        Menu::IfMissed => if_missed(form.if_missed()),
         Menu::TellMe => tell_me(form.tell_me),
         Menu::Ends => ends(form.ends),
         _ => SharedString::default(),
@@ -626,7 +626,7 @@ pub(super) fn option_label(menu: Menu, form: &Form) -> SharedString {
 
 /// What the folded options come down to.
 pub(super) fn options_summary(form: &Form) -> SharedString {
-    match (form.if_running, form.if_missed) {
+    match (form.if_running, form.if_missed()) {
         (IfRunning::Skip, IfMissed::Skip) => t!("automations-options-skips"),
         (IfRunning::Skip, IfMissed::RunOnce) => t!("automations-options-skips-running"),
         (IfRunning::Wait, IfMissed::Skip) => t!("automations-options-skips-missed"),

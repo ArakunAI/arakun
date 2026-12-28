@@ -16,7 +16,7 @@ use gpui::{App, AppContext as _, Context, Entity, Task};
 use super::{Daemon, Deletion, PlaceMeta, finish_deletion, offer_notice, removable, status_of};
 use crate::agent::{AgentKind, Thread, ThreadEvent, plan};
 use crate::automation::host::{Turn, end_notice, needs_folder, turn};
-use crate::automation::remote::{Call, Done, Notice, NoticeKind, Refused, Sent, answer};
+use crate::automation::remote::{Asker, Call, Done, Notice, NoticeKind, Refused, Sent, answer};
 use crate::automation::sentence::reminder_title;
 use crate::automation::worktree::{Made, PullBranch, branch_name, new_env, pull_env};
 use crate::automation::{
@@ -631,9 +631,9 @@ impl Daemon {
                 let event = event.and_then(|e| Some((e.repo.clone(), e.number?)));
                 let (slug, number) =
                     event.ok_or_else(|| t!("automations-no-pull-request").to_string())?;
-                let by_itself = matches!(run.cause, Cause::Event { .. } | Cause::Schedule);
+                let cause = run.cause.clone();
                 Box::new(move |repo, project| {
-                    pull_env(repo, project, &pull_branch(&slug, number)?, by_itself)
+                    pull_env(repo, project, &pull_branch(&slug, number)?, &cause)
                 })
             }
         };
@@ -822,12 +822,7 @@ impl Daemon {
         let done = match serde_json::from_value::<Call>(call) {
             Err(_) => Err(Refused::TooOld),
             Ok(Call::Run { id, pull, command }) => {
-                let cause = match command {
-                    Some(by) => Cause::Command {
-                        session: by.session,
-                    },
-                    None => Cause::ByHand,
-                };
+                let cause = Asker::cause(command);
                 return self.run_automation(id, pull, cause, cx, move |this, ran| {
                     let done = match ran {
                         Ok(Some(run)) => Ok(Done {

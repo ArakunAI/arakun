@@ -599,11 +599,23 @@ impl Shell {
                     Some(named) => listing.env(named, &req.cwd).map(Some),
                     None => Ok(self.command_env(&req)),
                 };
-                let result = env.clone().and_then(|env| {
-                    let act = act_from(action, &req.cwd, &listing, env.as_deref())?;
-                    let caller = Caller::Command {
-                        sandboxed: req.sandboxed,
-                    };
+                let caller = Caller::Command {
+                    sandboxed: req.sandboxed,
+                };
+                let session = req.args.first().filter(|s| !s.is_empty());
+                let act = env
+                    .clone()
+                    .and_then(|env| act_from(action, &req.cwd, &listing, env.as_deref()));
+                if let (Some(session), Ok(act)) = (session, &act)
+                    && let Some(id) = self.automation_to_run(act, caller, cx)
+                {
+                    let ran = self.run_by_command(id, None, Some(session.clone()), window, cx);
+                    let name = action.name.clone();
+                    let env = env.ok().flatten();
+                    return self.reply_once_run(id, ran, name, env, done, cx);
+                }
+                let result = act.and_then(|act| {
+                    let env = env.clone()?;
                     self.run_action(act, caller, env, window, cx)
                 });
                 action_reply(&action.name, env.ok().flatten().as_deref(), result)
@@ -1627,7 +1639,11 @@ fn agent_named(value: &str) -> Result<AgentKind, Refusal> {
 
 /// What an action request answers: one line on what changed and the action
 /// with its environment, or the refusal with its stable code.
-fn action_reply(name: &str, env: Option<&Path>, result: Result<String, Refusal>) -> Reply {
+pub(super) fn action_reply(
+    name: &str,
+    env: Option<&Path>,
+    result: Result<String, Refusal>,
+) -> Reply {
     match result {
         Ok(message) => Reply {
             data: Some(Box::new(serde_json::json!({

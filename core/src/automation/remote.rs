@@ -21,7 +21,7 @@ use std::hash::{Hash as _, Hasher as _};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::{Automation, Engine, Entry, Run};
+use super::{Automation, Cause, Engine, Entry, Run};
 
 /// The form of the messages, for a later app that has to tell them apart.
 pub const VERSION: u32 = 1;
@@ -90,6 +90,25 @@ pub enum Call {
 #[serde(default)]
 pub struct Asker {
     pub session: Option<String>,
+}
+
+impl Asker {
+    /// Who a run with `cause` is for; None when it is no command's.
+    pub fn of(cause: &Cause) -> Option<Self> {
+        match cause {
+            Cause::Command { session } => Some(Self {
+                session: session.clone(),
+            }),
+            _ => None,
+        }
+    }
+
+    /// The cause of the run a call asks for; a call without one is Run now.
+    pub fn cause(asker: Option<Self>) -> Cause {
+        asker.map_or(Cause::ByHand, |by| Cause::Command {
+            session: by.session,
+        })
+    }
 }
 
 /// What a call gave: the automation's id, or the run's.
@@ -466,6 +485,30 @@ mod tests {
             body: "Stopped at step 1: exit code 1".into(),
         };
         assert_eq!(Notice::read(&read(&notice.message())), Some(notice));
+    }
+
+    #[test]
+    fn a_server_knows_an_agents_run_from_a_persons() {
+        let command = |session: Option<&str>| Cause::Command {
+            session: session.map(Into::into),
+        };
+        for (cause, person) in [
+            (Cause::ByHand, true),
+            (command(None), true),
+            (command(Some("1a2b")), false),
+        ] {
+            let call = Call::Run {
+                id: 7,
+                pull: Some(64),
+                command: Asker::of(&cause),
+            };
+            let sent = ask(3, &call)["call"].take();
+            let Ok(Call::Run { command, .. }) = serde_json::from_value(sent) else {
+                panic!("{cause:?} did not arrive");
+            };
+            let there = Asker::cause(command);
+            assert_eq!((there.by_a_person(), there), (person, cause));
+        }
     }
 
     #[test]

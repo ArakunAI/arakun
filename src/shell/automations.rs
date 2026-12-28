@@ -16,9 +16,9 @@ pub(super) use crate::automation::host::needs_folder;
 use crate::automation::host::{Turn, end_notice, turn};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
-    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host,
-    IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
-    Started, Step, StepEnd, Trigger, limits,
+    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host, Invalid,
+    Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Started, Step,
+    StepEnd, Trigger, limits,
 };
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
@@ -1116,14 +1116,9 @@ fn from_draft(draft: &Draft, place: Option<(PathBuf, Option<PathBuf>)>, now: u64
     let mut a = Automation {
         name: draft.title.clone(),
         repeat: draft.repeat,
+        if_missed: trigger.default_if_missed(),
         trigger,
         steps: draft.steps.clone(),
-        // A reminder rings however late: nobody wants it dropped.
-        if_missed: if reminder {
-            IfMissed::RunOnce
-        } else {
-            IfMissed::Skip
-        },
         ends: (draft.hours > 0).then(|| now + draft.hours * 3600),
         ..Default::default()
     };
@@ -1158,6 +1153,7 @@ pub(super) fn when_line(e: &Entry, now: u64) -> SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::automation::IfMissed;
     use crate::automation::{EventKind, Runs, Store, sentence};
     use crate::schedule::Schedule;
 

@@ -115,12 +115,17 @@ arakun automation run "Look over" --pr 418
 - **Exit codes of `run`.** With `--wait` it returns when the run ended: 0 done, 1 failed
   or stopped, 2 skipped. A run in line is waited for too, and so is one that waits on
   you; stderr says which. Without `--wait` it is 0 once the run started or got in line,
-  and 2 when it was skipped at once.
+  and 2 when it was skipped at once. 3 when you didn't allow a run that merges.
 - **From a session**, `add`, `edit`, `remove`, `on` and `off` show a card there with
   everything the automation would do. The command waits up to 10 minutes for the
   answer, also after the agent's turn ends, and saves nothing before you allow it. Stop
   and a new message take the card away. It exits with 3 when it wasn't allowed. In your
   own terminal there is no card.
+- **A run from a session** follows the rules of one that starts by itself: it refuses a
+  pull request from a fork. An automation that merges first shows the card "Merge #64
+  now?" there, as it doesn't wait for the checks, and exits with 3 when it wasn't
+  allowed. `arakun action run run-automation` does the same. One on a server refuses a
+  fork's pull request too; it has no such card, as a server merges nothing.
 - **A sandboxed agent** can only run `list`, `show` and `history`.
 
 ## Every command
@@ -363,7 +368,10 @@ Usage:
                                which pull request, for one that starts when any
                                is opened or its checks fail; --wait returns when
                                the run ends, also after its time in line, and
-                               exits 0 done, 1 failed or stopped, 2 skipped
+                               exits 0 done, 1 failed or stopped, 2 skipped.
+                               From a session, one that merges shows the person
+                               a card there first, and exits 3 when they don't
+                               allow it
   arakun automation on|off <name or id>
                                turn it on or off; from a session a person allows
                                it first, as with add
