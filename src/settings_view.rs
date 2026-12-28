@@ -3226,6 +3226,12 @@ impl SettingsDialog {
             BarShows, LongTitles, Opt, Preset, Quiet, SessionsIn, Sort, StateMark, TabLayout,
         };
         let layout = crate::tab_layout::current();
+        // What the options come to: profiles always group by project.
+        let shown = if self.look.profiles {
+            layout.in_profiles()
+        } else {
+            layout
+        };
         let chosen = layout.preset();
         let tiles = div()
             .id(reg::entry(Id::TabsPreset).key)
@@ -3325,7 +3331,7 @@ impl SettingsDialog {
         );
         let quiet = seg(
             "tabs-quiet",
-            layout.applies(Opt::Quiet),
+            shown.applies(Opt::Quiet),
             [
                 (t!("settings-tabs-quiet-open"), Quiet::Open),
                 (t!("settings-tabs-quiet-folded"), Quiet::Folded),
@@ -3357,15 +3363,15 @@ impl SettingsDialog {
                 .collect(),
             cx,
         );
-        let group_on = layout.applies(Opt::Group);
+        let group_on = layout.applies(Opt::Group) && !self.look.profiles;
         let grouped = with(&|t| t.group = !layout.group);
         let group_switch = div()
             .id("tabs-group")
             .map(crate::ui::focusable)
             .role(gpui::Role::Switch)
             .aria_label(reg::entry(Id::GroupByProject).label)
-            .aria_toggled(crate::ui::toggled(layout.group))
-            .child(ui::switch(layout.group))
+            .aria_toggled(crate::ui::toggled(shown.group))
+            .child(ui::switch(shown.group))
             .when(!group_on, |d| d.opacity(0.4))
             .when(group_on, |d| {
                 d.cursor_pointer().on_click(cx.listener(move |_, _, _, cx| {
@@ -3456,7 +3462,7 @@ impl SettingsDialog {
             ),
             (
                 Id::QuietProjects,
-                dim(layout.applies(Opt::Quiet), opt(Id::QuietProjects, quiet)),
+                dim(shown.applies(Opt::Quiet), opt(Id::QuietProjects, quiet)),
             ),
             (
                 Id::LongTitles,

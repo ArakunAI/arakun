@@ -572,7 +572,9 @@ impl Shell {
             MenuTarget::TreeSort => crate::tab_layout::Sort::ALL
                 .into_iter()
                 .map(MenuKey::TreeSort)
-                .chain([MenuKey::TreeGroup, MenuKey::TreeArchived])
+                // Profiles always have project headings (`tree_layout`).
+                .chain((!self.profiles_on()).then_some(MenuKey::TreeGroup))
+                .chain([MenuKey::TreeArchived])
                 .collect(),
             _ => Vec::new(),
         }
@@ -948,8 +950,10 @@ impl Shell {
     /// sessions as well. On Select projects the list of projects opens beside it.
     pub(super) fn render_tree_sort_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         use crate::tab_layout::Sort;
-        let layout = crate::tab_layout::current();
+        let layout = self.tree_layout();
         let orders = Sort::ALL.len();
+        let can_ungroup = !self.profiles_on();
+        let archived = orders + usize::from(can_ungroup);
         let shown = self.tree_menu_sort();
         let select = self.rail.tree_sort_select && layout.group;
         let picked = self.tree_sort_picked().len();
@@ -971,20 +975,20 @@ impl Shell {
                     }))
             }))
             .child(ui::menu_divider())
-            .child(
+            .children(can_ungroup.then(|| {
                 ui::switch_row("tree-sort-group", &t!("menu-tree-sort-group"), layout.group)
                     .when(self.menu_focus(orders), |d| d.bg(theme::fill_hover()))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.menu_run(MenuKey::TreeGroup, window, cx)
-                    })),
-            )
+                    }))
+            }))
             .child(
                 ui::switch_row(
                     "tree-sort-archived",
                     &t!("menu-tree-sort-archived"),
                     self.show_settled,
                 )
-                .when(self.menu_focus(orders + 1), |d| d.bg(theme::fill_hover()))
+                .when(self.menu_focus(archived), |d| d.bg(theme::fill_hover()))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.menu_run(MenuKey::TreeArchived, window, cx)
                 })),

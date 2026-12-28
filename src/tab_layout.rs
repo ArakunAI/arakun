@@ -271,6 +271,14 @@ impl TabLayout {
         }
     }
 
+    /// This layout where the sidebar groups the projects in profiles: each
+    /// project heads its own sessions, and none hides.
+    pub fn in_profiles(mut self) -> Self {
+        self.group = true;
+        self.quiet = self.quiet.in_profile();
+        self
+    }
+
     /// Whether `bar` can be chosen with the other options as they are.
     pub fn allows_bar(&self, bar: BarShows) -> bool {
         bar != BarShows::Pinned || self.tree()
@@ -388,6 +396,20 @@ mod tests {
         assert!(flat.applies(Opt::Titles));
         assert!(!flat.applies(Opt::Quiet));
         assert!(Preset::Focused.layout().applies(Opt::Quiet));
+    }
+
+    #[test]
+    fn projects_in_profiles_have_headings_and_none_hides() {
+        let flat = Preset::Focused.layout().with(|l| {
+            l.group = false;
+            l.quiet = Quiet::Hidden;
+            l.sort = Sort::Name;
+        });
+        let shown = flat.in_profiles();
+        assert!(shown.group && shown.applies(Opt::Quiet));
+        assert_eq!((shown.quiet, shown.sort), (Quiet::Folded, Sort::Name));
+        let open = flat.with(|l| l.quiet = Quiet::Open).in_profiles();
+        assert_eq!(open.quiet, Quiet::Open);
     }
 
     #[test]

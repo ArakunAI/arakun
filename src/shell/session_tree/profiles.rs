@@ -116,6 +116,18 @@ impl Shell {
         self.sidebar.profiles() && !self.rail_narrow()
     }
 
+    /// How the tree shows now. Profiles always list their projects under
+    /// headings, whatever Group by project says. To change the layout, start
+    /// from `tab_layout::current()`, which is what the person chose.
+    pub(in crate::shell) fn tree_layout(&self) -> TabLayout {
+        let layout = crate::tab_layout::current();
+        if self.profiles_on() {
+            layout.in_profiles()
+        } else {
+            layout
+        }
+    }
+
     /// All projects shows, not one profile.
     pub(super) fn index_shown(&self) -> bool {
         self.profiles_on() && self.profiles.active().is_none()

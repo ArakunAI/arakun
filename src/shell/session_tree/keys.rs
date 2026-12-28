@@ -161,7 +161,7 @@ impl Shell {
     /// The tree has project `pi` on it, under its heading or, without
     /// headings, by its rows.
     fn tree_lists(&self, pi: usize, cx: &App) -> bool {
-        let layout = crate::tab_layout::current();
+        let layout = self.tree_layout();
         self.tree_listing(None, cx).iter().any(|p| {
             if layout.group {
                 p.pi == Some(pi)
@@ -183,7 +183,7 @@ impl Shell {
                 .chain([KeyRow::New])
                 .collect();
         }
-        let layout = crate::tab_layout::current();
+        let layout = self.tree_layout();
         let mut out = Vec::new();
         for p in self.tree_listing(None, cx) {
             if layout.group && p.pi != Some(pi) {
