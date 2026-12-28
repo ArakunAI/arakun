@@ -3,7 +3,9 @@
 //! is in `automation::github`; the shell keeps the readings.
 
 use gpui::{AppContext as _, Context};
+use serde_json::Value;
 
+use super::pr::{ItemRef, PullTarget};
 use super::{Error, GitHub, GitHubEvent, polls, read_only};
 use crate::automation::{Reading, Wanted, github_args};
 use crate::t;
@@ -91,5 +93,112 @@ pub fn read(wanted: &[Wanted]) -> Result<Reading, Error> {
             t!("github-gh-unexpected", error = "no data").to_string(),
         )),
         None => Err(super::gh_failed(&out.stderr, out.status)),
+    }
+}
+
+/// A pull request to work on without a person looking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Unattended {
+    pub target: PullTarget,
+    /// Its code comes from someone who can push to the repository anyway, or
+    /// from the reader.
+    pub trusted: bool,
+}
+
+/// Reads where the code of pull request `item` is and whose it is. Runs `gh`:
+/// not for the UI thread.
+pub fn unattended(item: &ItemRef) -> Result<Unattended, Error> {
+    let path = format!("repos/{}/pulls/{}", item.repo, item.number);
+    let pull: Value = super::gh_json(
+        &std::env::temp_dir(),
+        &["api", &path],
+        crate::platform::GIT_REMOTE,
+    )?;
+    let login = pull["user"]["login"].as_str().unwrap_or_default();
+    // Asked only when it decides something.
+    let mine = is_fork(&pull)
+        && !trusts(&pull)
+        && super::pr::me().is_ok_and(|me| me.eq_ignore_ascii_case(login));
+    Ok(target_of(item, &pull, mine))
+}
+
+/// A deleted fork has no repository any more.
+fn is_fork(pull: &Value) -> bool {
+    let repo = |side: &str| pull[side]["repo"]["full_name"].as_str().map(str::to_string);
+    repo("head").is_none() || repo("head") != repo("base")
+}
+
+fn trusts(pull: &Value) -> bool {
+    matches!(
+        pull["author_association"].as_str(),
+        Some("OWNER" | "MEMBER" | "COLLABORATOR")
+    )
+}
+
+fn target_of(item: &ItemRef, pull: &Value, mine: bool) -> Unattended {
+    let fork = is_fork(pull);
+    let branch = if fork {
+        // As `Pull::local_branch` names it.
+        format!("pr-{}", item.number)
+    } else {
+        pull["head"]["ref"].as_str().unwrap_or_default().to_string()
+    };
+    Unattended {
+        target: PullTarget {
+            repo: item.repo.clone(),
+            number: item.number,
+            branch,
+            track: !fork,
+        },
+        trusted: !fork || mine || trusts(pull),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::github::pr::ItemKind;
+    use serde_json::json;
+
+    #[test]
+    fn a_forks_code_is_trusted_by_who_wrote_it() {
+        let item = ItemRef {
+            repo: "o/r".into(),
+            number: 64,
+            kind: ItemKind::Pull,
+        };
+        let pull = |head: Value, who: &str| {
+            json!({
+                "head": {"ref": "main", "repo": head},
+                "base": {"ref": "main", "repo": {"full_name": "o/r"}},
+                "author_association": who,
+            })
+        };
+        let fork = || json!({"full_name": "eve/r"});
+        let of = |pull: Value, mine| {
+            let u = target_of(&item, &pull, mine);
+            (u.target.branch, u.target.track, u.trusted)
+        };
+        let own = json!({"full_name": "o/r"});
+        // Only someone who can push there has a branch in the repository.
+        assert_eq!(
+            of(pull(own, "CONTRIBUTOR"), false),
+            ("main".into(), true, true)
+        );
+        // A fork's `main` is not this clone's `main`.
+        for (who, mine, trusted) in [
+            ("NONE", false, false),
+            ("CONTRIBUTOR", false, false),
+            ("FIRST_TIME_CONTRIBUTOR", false, false),
+            ("COLLABORATOR", false, true),
+            ("CONTRIBUTOR", true, true),
+        ] {
+            assert_eq!(
+                of(pull(fork(), who), mine),
+                ("pr-64".into(), false, trusted),
+                "{who}"
+            );
+        }
+        assert!(!of(pull(Value::Null, "NONE"), false).2);
     }
 }

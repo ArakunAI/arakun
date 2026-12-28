@@ -19993,9 +19993,41 @@
   "@automations-agent-stopped": {
     "description": "Automations › History: why an agent step failed when the agent said nothing else."
   },
-  "automations-no-new-environment": "This version of Arakun can't make an environment for a run yet",
-  "@automations-no-new-environment": {
-    "description": "Automations › History: why a run failed: it is set to work in a new environment or in the pull request's."
+  "automations-server-environment": "Arakun can't make an environment on a server for a run yet",
+  "@automations-server-environment": {
+    "description": "Automations › History: why a run failed: it is set to work in a new environment or in the pull request's, and its project is on a server."
+  },
+  "automations-environment-failed": "Couldn't make its environment: {why}",
+  "@automations-environment-failed": {
+    "description": "Automations › History: why a run failed. $why is Git's own message, in English."
+  },
+  "automations-no-commits": "The project has no commits yet",
+  "@automations-no-commits": {
+    "description": "Automations › History: why a run failed: there is nothing to make a new environment from."
+  },
+  "automations-setup-failed": "The project's setup script failed: exit code {code}",
+  "@automations-setup-failed": {
+    "description": "Automations › History: why a run failed. The setup script runs in a new environment before the automation's steps."
+  },
+  "automations-setup-stopped": "The project's setup script was stopped",
+  "@automations-setup-stopped": {
+    "description": "Automations › History: why a run failed: someone closed the terminal the setup script ran in."
+  },
+  "automations-no-pull-request": "No pull request to work on",
+  "@automations-no-pull-request": {
+    "description": "Automations › History: why a run failed: it works in the pull request's environment, and it was started without one."
+  },
+  "automations-fork": "#{number} comes from a fork. Use Run now to let this work on its code",
+  "@automations-fork": {
+    "description": "Automations › History: why a run failed. Someone who can't push to the repository wrote the code of pull request $number, so nothing runs it by itself. Run now is the button that starts an automation by hand."
+  },
+  "automations-bad-branch": "The branch of #{number} has a name Git doesn't take",
+  "@automations-bad-branch": {
+    "description": "Automations › History: why a run failed. $number is a pull request's."
+  },
+  "automations-other-repository": "This project isn't a checkout of {repo}",
+  "@automations-other-repository": {
+    "description": "Automations › History: why a run failed: the pull request that started it is in another repository. $repo is owner/name on GitHub."
   },
   "automations-pick-pull": "Choose a pull request to run it on",
   "@automations-pick-pull": {

@@ -13,8 +13,8 @@ use super::{Modal, Shell};
 use crate::agent::{AgentKind, Setting, Thread, ThreadEvent, ThreadStatus, plan};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
-    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Host, IfMissed,
-    Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Skip,
+    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host,
+    IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
     Started, Step, StepEnd, StepState, TellMe, Trigger, limits,
 };
 use crate::automations_view::{AutomationsDialog, AutomationsEvent, Row};
@@ -251,7 +251,7 @@ impl Shell {
     /// Lets the engine work with the window as its host. None when it is at
     /// work already, which no step's start leads to: what a session or a
     /// terminal reports comes later, as an event.
-    fn with_engine<R>(
+    pub(super) fn with_engine<R>(
         &mut self,
         show: bool,
         window: &mut Window,
@@ -393,50 +393,8 @@ impl Shell {
         }
     }
 
-    // ---- where a run works ----
-
-    /// The folder the steps of `a` work in; None when none of them needs one.
-    /// An environment that is gone is an error: its work must not land in the
-    /// main checkout instead.
-    fn automation_folder(&self, a: &Automation) -> Result<Option<PathBuf>, String> {
-        if !needs_folder(a) {
-            return Ok(None);
-        }
-        match &a.runs_in {
-            RunsIn::Main => {
-                let path = a
-                    .project
-                    .as_ref()
-                    .ok_or_else(|| t!("palette-rule-no-folder").to_string())?;
-                self.projects
-                    .iter()
-                    .find(|p| &p.path == path)
-                    .and_then(main_env)
-                    .map(Some)
-                    .ok_or_else(|| {
-                        t!(
-                            "palette-rule-folder-gone",
-                            folder = path.display().to_string()
-                        )
-                        .to_string()
-                    })
-            }
-            RunsIn::Environment(path) => {
-                let here = model::Remote::is_path(path) || path.is_dir();
-                if here && self.find_env(path).is_some() && !self.being_cleaned_up(path) {
-                    Ok(Some(path.clone()))
-                } else {
-                    Err(Skip::EnvironmentGone.describe())
-                }
-            }
-            // Made by ARAKUN-1605.
-            RunsIn::NewEachTime | RunsIn::PullRequest => {
-                Err(t!("automations-no-new-environment").to_string())
-            }
-        }
-    }
-
-    /// The agent of a step that names none is its environment's.
+    /// The agent of a step that names none is its environment's, or the one
+    /// a new environment starts with.
     pub(super) fn step_agent(
         &self,
         agent: Option<&str>,
@@ -447,7 +405,7 @@ impl Shell {
             None => Some(
                 folder
                     .and_then(|f| self.find_env(f))
-                    .map_or(AgentKind::Claude, |e| e.agent),
+                    .map_or_else(model::default_agent, |e| e.agent),
             ),
         }
     }
@@ -557,15 +515,15 @@ impl Shell {
     }
 
     /// Looks for the command's exit code until it is there, or its terminal is
-    /// gone.
-    fn watch_command(
+    /// gone (None): the person closed it.
+    pub(super) fn when_command_ends(
         &mut self,
-        (run, step): (u64, usize),
         env: PathBuf,
         terminal: gpui::EntityId,
         exit: ExitFile,
         window: &mut Window,
         cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Option<i32>, &mut Window, &mut Context<Self>) + 'static,
     ) {
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -579,15 +537,7 @@ impl Shell {
                 if goes && code.is_none() {
                     continue;
                 }
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.with_engine(false, window, cx, |engine, facts, desk| match code {
-                        Some(code) => {
-                            engine.step_ended(run, step, StepEnd::Exited(code), facts, desk)
-                        }
-                        // The person closed it.
-                        None => engine.stop(run, facts, desk),
-                    });
-                });
+                let _ = this.update_in(cx, |this, window, cx| then(this, code, window, cx));
                 return;
             }
         })
@@ -790,7 +740,7 @@ impl Shell {
 }
 
 /// The window, as the engine asks it for things.
-struct Desk<'a, 'b> {
+pub(super) struct Desk<'a, 'b> {
     shell: &'a mut Shell,
     window: &'a mut Window,
     cx: &'a mut Context<'b, Shell>,
@@ -906,15 +856,21 @@ impl Runner for Desk<'_, '_> {
             run: job.run.id,
             automation: job.automation.id,
         };
-        let github = &mut self.shell.automations.github;
-        github.command_ran(by, folder.to_path_buf());
-        self.shell.watch_command(
-            (job.run.id, job.step),
-            folder.to_path_buf(),
+        let env = folder.to_path_buf();
+        self.shell.automations.github.command_ran(by, env.clone());
+        let (run, step) = (job.run.id, job.step);
+        self.shell.when_command_ends(
+            env,
             terminal,
             exit,
             self.window,
             self.cx,
+            move |this, code, window, cx| {
+                this.with_engine(false, window, cx, |engine, facts, desk| match code {
+                    Some(code) => engine.step_ended(run, step, StepEnd::Exited(code), facts, desk),
+                    None => engine.stop(run, facts, desk),
+                });
+            },
         );
         Ok(Started::Terminal(number.to_string()))
     }
@@ -998,12 +954,18 @@ impl Runner for Desk<'_, '_> {
 }
 
 impl Host for Desk<'_, '_> {
-    fn folder(&mut self, a: &Automation, _: Option<&Event>) -> Result<Option<PathBuf>, String> {
-        self.shell.automation_folder(a)
+    fn folder(
+        &mut self,
+        run: &Run,
+        a: &Automation,
+        event: Option<&Event>,
+    ) -> Result<Folder, String> {
+        self.shell
+            .run_folder(run, a, event, self.show, self.window, self.cx)
     }
 
     fn nearly_used(&self, a: &Automation) -> bool {
-        let folder = self.shell.automation_folder(a).ok().flatten();
+        let folder = self.shell.known_folder(a);
         let five_hour = plan::latest().and_then(|p| p.five_hour_at(unix_now()));
         a.steps.iter().any(|step| {
             matches!(step, Step::Agent { agent, .. } if self
@@ -1057,10 +1019,11 @@ fn needs(engine: &Engine, path: &Path) -> bool {
         needs_folder(a) && matches!(&a.runs_in, RunsIn::Environment(p) if p == path)
     };
     let waits = |id: u64| engine.runs().line().any(|r| r.automation == id);
+    // One made for a run is needed until the run is over.
     engine
         .active()
         .iter()
-        .any(|active| names(active.automation()))
+        .any(|active| active.folder() == Some(path) || names(active.automation()))
         || engine
             .store()
             .iter()

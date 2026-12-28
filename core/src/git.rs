@@ -612,6 +612,16 @@ pub fn fetch_branch(repo: &Path, branch: &str) -> bool {
     )
 }
 
+/// Fetches `name`, a full ref of `remote`, into the FETCH_HEAD of the checkout
+/// at `dir`.
+pub fn fetch_ref(dir: &Path, remote: &str, name: &str) -> Result<()> {
+    run(
+        git(dir).args(["fetch", "--quiet", remote, name]),
+        GIT_REMOTE,
+    )
+    .map(drop)
+}
+
 /// Renames the branch checked out in `dir` from `old` to `new`. Refuses when the
 /// branch is no longer `old` or was pushed (it has an upstream): the remote would
 /// keep the old name. When `new` is taken, `next_free` tries `new-2`, `new-3`…;

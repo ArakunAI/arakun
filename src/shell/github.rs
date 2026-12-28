@@ -485,7 +485,7 @@ pub fn open_terminal_link(url: &str, window: &mut Window, cx: &mut App) -> bool 
 /// first one wins) and the worktree on its branch, made when there is none
 /// (then true).
 /// None when no project has a remote pointing at the repository.
-fn pull_env(
+pub(super) fn pull_env(
     roots: &[(PathBuf, String)],
     on: &github::pr::PullTarget,
 ) -> anyhow::Result<Option<(PathBuf, PathBuf, bool)>> {

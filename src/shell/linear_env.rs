@@ -80,8 +80,7 @@ impl Shell {
         .detach();
     }
 
-    /// Lists the worktree at `path` under its project, as
-    /// `environment_created` does, but without selecting it or moving focus.
+    /// [`Self::list_env`], with the project's setup started in it.
     fn env_made(
         &mut self,
         repo: &Path,
@@ -91,6 +90,26 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        // The terminal stays in the new environment's dock, unseen until
+        // someone opens it.
+        if let Some(script) = self.list_env(repo, branch, path, created, cx)? {
+            self.run_in_terminal(path, &script, false, window, cx);
+        }
+        Ok(())
+    }
+
+    /// Lists the worktree at `path` under its project, as
+    /// `environment_created` does, but without selecting it or moving focus.
+    /// Gives the setup script to run there; a worktree that was already there
+    /// has had its setup.
+    pub(super) fn list_env(
+        &mut self,
+        repo: &Path,
+        branch: &str,
+        path: &Path,
+        created: bool,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<String>, String> {
         // The project can have moved in the list, or gone, while git worked.
         let pi = self
             .projects
@@ -116,11 +135,6 @@ impl Shell {
             crate::telemetry::count(crate::telemetry::Counter::WorktreeCreated);
         }
         self.refresh_project(pi, cx);
-        // A worktree that was already there has had its setup. The terminal
-        // stays in the new environment's dock, unseen until someone opens it.
-        if let Some(script) = setup {
-            self.run_in_terminal(path, &script, false, window, cx);
-        }
-        Ok(())
+        Ok(setup)
     }
 }

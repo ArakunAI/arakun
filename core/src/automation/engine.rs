@@ -13,9 +13,14 @@ use super::{
 
 /// What the engine asks its host about, besides starting the steps.
 pub trait Host: Runner {
-    /// The folder a run's steps work in; None when they need none. An error
-    /// says why there is none and fails the run.
-    fn folder(&mut self, a: &Automation, event: Option<&Event>) -> Result<Option<PathBuf>, String>;
+    /// The folder the steps of `run`, one of `a`, work in. An error says why
+    /// there is none and fails the run.
+    fn folder(
+        &mut self,
+        run: &Run,
+        a: &Automation,
+        event: Option<&Event>,
+    ) -> Result<Folder, String>;
 
     /// Whether the plan the agent of `a` uses is nearly used
     /// (`limits::nearly_used`).
@@ -25,6 +30,17 @@ pub trait Host: Runner {
     fn at_once(&self) -> usize;
 
     fn now(&self) -> u64;
+}
+
+/// Where a run's steps work.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Folder {
+    /// They need none: they show notices or merge.
+    None,
+    At(PathBuf),
+    /// It is being made. The host says how that went with
+    /// [`Engine::folder_made`]; the run goes on meanwhile and starts no step.
+    Making,
 }
 
 /// What the person may want to hear, for the host to show.
@@ -375,8 +391,15 @@ impl Engine {
     ) -> Result<(), String> {
         let now = host.now();
         let mut active = Active::begin(run, a, event, now, &mut self.runs)?;
-        let folder = host.folder(active.automation(), active.event());
-        active.start(folder, host, &mut self.runs, now);
+        let folder = match host.folder(active.run(), active.automation(), active.event()) {
+            Ok(Folder::Making) => None,
+            Ok(Folder::At(path)) => Some(Ok(Some(path))),
+            Ok(Folder::None) => Some(Ok(None)),
+            Err(why) => Some(Err(why)),
+        };
+        if let Some(folder) = folder {
+            active.start(folder, host, &mut self.runs, now);
+        }
         self.changed();
         self.keep(active);
         Ok(())
@@ -474,6 +497,20 @@ impl Engine {
             Admit::TurnedOff => return Ok(None),
         }
         Ok(Some(run_id))
+    }
+
+    /// The folder of run `run` is there, or why it is not: starts its first
+    /// step. One that was stopped meanwhile stays so.
+    pub fn folder_made(
+        &mut self,
+        run: u64,
+        folder: Result<PathBuf, String>,
+        facts: &Facts,
+        host: &mut dyn Host,
+    ) {
+        self.with_run(run, facts, host, |active, host, runs, now| {
+            active.start(folder.map(Some), host, runs, now);
+        });
     }
 
     /// Step `step` of run `run` ended; starts the next step, or the next run.
@@ -630,7 +667,7 @@ mod tests {
         now: u64,
         started: Vec<String>,
         events: Vec<Option<Event>>,
-        folder: Result<Option<PathBuf>, String>,
+        folder: Result<Folder, String>,
         nearly_used: bool,
         at_once: usize,
     }
@@ -641,7 +678,7 @@ mod tests {
                 now: T0,
                 started: Vec::new(),
                 events: Vec::new(),
-                folder: Ok(Some("/work/app".into())),
+                folder: Ok(Folder::At("/work/app".into())),
                 nearly_used: false,
                 at_once: 3,
             }
@@ -689,7 +726,7 @@ mod tests {
     }
 
     impl Host for Desk {
-        fn folder(&mut self, _: &Automation, _: Option<&Event>) -> Result<Option<PathBuf>, String> {
+        fn folder(&mut self, _: &Run, _: &Automation, _: Option<&Event>) -> Result<Folder, String> {
             self.folder.clone()
         }
 
@@ -962,6 +999,49 @@ mod tests {
         let failed = RunState::Failed("Its environment is gone".into());
         assert_eq!(states(&engine, id), [failed]);
         assert!(matches!(engine.take_news()[..], [News::Ended { .. }]));
+    }
+
+    #[test]
+    fn a_run_waits_for_the_environment_made_for_it() {
+        let dir = Dir::new("making");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        desk.folder = Ok(Folder::Making);
+        let steps = vec![command("make")];
+        let id = engine
+            .add(automation("Test", Trigger::ByHand, steps), T0)
+            .unwrap();
+        let facts = Facts::default();
+        let run = |engine: &mut Engine, desk: &mut Desk| {
+            let run = engine.run_now(id, Cause::ByHand, None, desk);
+            run.unwrap().unwrap()
+        };
+        let first = run(&mut engine, &mut desk);
+        assert!(desk.started.is_empty());
+        assert_eq!(states(&engine, id), [RunState::Running]);
+        engine.folder_made(first, Ok("/work/new".into()), &facts, &mut desk);
+        assert_eq!(desk.started, ["run make"]);
+        assert_eq!(engine.active()[0].folder(), Some(Path::new("/work/new")));
+        // Word that comes twice starts nothing twice.
+        engine.folder_made(first, Ok("/work/new".into()), &facts, &mut desk);
+        assert_eq!(desk.started.len(), 1);
+        engine.step_ended(first, 0, StepEnd::Exited(0), &facts, &mut desk);
+
+        // Stopped while git works: nothing starts once it is there.
+        let second = run(&mut engine, &mut desk);
+        engine.stop(second, &facts, &mut desk);
+        engine.folder_made(second, Ok("/work/new-2".into()), &facts, &mut desk);
+        assert_eq!(desk.started.len(), 1);
+
+        let third = run(&mut engine, &mut desk);
+        engine.folder_made(third, Err("disk full".into()), &facts, &mut desk);
+        assert_eq!(
+            states(&engine, id),
+            [
+                RunState::Failed("disk full".into()),
+                RunState::Stopped,
+                RunState::Done
+            ]
+        );
     }
 
     #[test]

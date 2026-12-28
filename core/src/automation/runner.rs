@@ -169,6 +169,11 @@ impl Active {
         self.event.as_ref()
     }
 
+    /// The folder its steps work in, once there is one.
+    pub fn folder(&self) -> Option<&Path> {
+        self.folder.as_deref()
+    }
+
     /// The step that runs now, from 0.
     pub fn step(&self) -> Option<usize> {
         self.step
