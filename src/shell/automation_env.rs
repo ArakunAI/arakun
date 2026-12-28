@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{AppContext as _, Context, Window};
 
-use super::automations::{main_env, needs_folder};
+use super::automations::{CommandEnd, ExitFrom, main_env, needs_folder};
 use super::{PendingEnv, Shell};
 use crate::automation::worktree::{Made, branch_name, new_env, pull_env};
 use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
@@ -189,15 +189,19 @@ impl Shell {
         self.when_command_ends(
             env,
             terminal,
-            exit,
+            ExitFrom::File(exit),
             window,
             cx,
-            move |this, code, window, cx| {
+            move |this, end, window, cx| {
                 this.automations.terminals.remove(&run);
-                let made = match code {
-                    Some(0) => Ok(path),
-                    Some(code) => Err(t!("automations-setup-failed", code = code).to_string()),
-                    None => Err(t!("automations-setup-stopped").to_string()),
+                let made = match end {
+                    CommandEnd::Exited(0) => Ok(path),
+                    CommandEnd::Exited(code) => {
+                        Err(t!("automations-setup-failed", code = code).to_string())
+                    }
+                    CommandEnd::Closed | CommandEnd::Unknown => {
+                        Err(t!("automations-setup-stopped").to_string())
+                    }
                 };
                 this.run_folder_made(run, made, show, window, cx);
             },

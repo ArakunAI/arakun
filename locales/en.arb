@@ -20061,6 +20061,14 @@
   "@automations-setup-stopped": {
     "description": "Automations › History: why a run failed: someone closed the terminal the setup script ran in."
   },
+  "automations-can-not-tell": "Arakun can't tell how it ended",
+  "@automations-can-not-tell": {
+    "description": "Automations › History: why a command step in a server's environment failed: the server stopped or let go of its terminal before it said the exit code. Later steps do not run."
+  },
+  "automations-server-too-old": "This server can't say how a command ended. Update arakun-server on it and try again.",
+  "@automations-server-too-old": {
+    "description": "Automations › History: why a command step in a server's environment failed: arakun-server there is from an older version. The command did not run. Keep arakun-server."
+  },
   "automations-no-pull-request": "No pull request to work on",
   "@automations-no-pull-request": {
     "description": "Automations › History: why a run failed: it works in the pull request's environment, and it was started without one."

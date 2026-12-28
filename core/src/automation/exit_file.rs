@@ -26,7 +26,7 @@ impl ExitFile {
         Self::new_in(&shared(EXIT_CODES))
     }
 
-    fn new_in(all: &Path) -> std::io::Result<Self> {
+    pub(crate) fn new_in(all: &Path) -> std::io::Result<Self> {
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes).map_err(|e| std::io::Error::other(e.to_string()))?;
         let name = format!("{}-{:032x}", std::process::id(), u128::from_ne_bytes(bytes));

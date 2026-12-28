@@ -1830,6 +1830,7 @@ impl Shell {
             ),
             // What the app asks of a server for its terminals.
             ClientMsg::TermOpen { .. }
+            | ClientMsg::TermRun { .. }
             | ClientMsg::TermAttach { .. }
             | ClientMsg::TermInput { .. }
             | ClientMsg::TermResize { .. }

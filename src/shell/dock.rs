@@ -374,6 +374,23 @@ impl Shell {
         self.runs_command(env_path, i, command)
     }
 
+    /// [`Self::run_in_terminal`] on a server, with `env` added to the command's
+    /// environment. `Terminal::command_code` has its exit code.
+    pub(super) fn run_on_server_and_tell(
+        &mut self,
+        env_path: &std::path::Path,
+        command: &str,
+        env: Vec<(String, String)>,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        self.prune_finished_runs(env_path, command, cx);
+        let run = Some(command.to_string());
+        let i = self.open_server_terminal(env_path, run, Some(env), focus, window, cx)?;
+        self.runs_command(env_path, i, command)
+    }
+
     fn runs_command(&mut self, env: &std::path::Path, i: usize, command: &str) -> Option<usize> {
         let tab = self.find_env_mut(env)?.terminals.get_mut(i)?;
         tab.command = Some(command.into());

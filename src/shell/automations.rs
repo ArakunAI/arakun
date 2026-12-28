@@ -608,15 +608,15 @@ impl Shell {
     }
 
     /// Looks for the command's exit code until it is there, or its terminal is
-    /// gone (None): the person closed it.
+    /// gone.
     pub(super) fn when_command_ends(
         &mut self,
         env: PathBuf,
         terminal: gpui::EntityId,
-        exit: ExitFile,
+        exit: ExitFrom,
         window: &mut Window,
         cx: &mut Context<Self>,
-        then: impl FnOnce(&mut Self, Option<i32>, &mut Window, &mut Context<Self>) + 'static,
+        then: impl FnOnce(&mut Self, CommandEnd, &mut Window, &mut Context<Self>) + 'static,
     ) {
         cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -626,11 +626,13 @@ impl Shell {
                     return;
                 };
                 // Read after the terminal: one that ended wrote it before.
-                let code = exit.read();
-                if goes && code.is_none() {
+                let Ok(end) = this.update(cx, |_, cx| exit.end(goes, cx)) else {
+                    return;
+                };
+                let Some(end) = end else {
                     continue;
-                }
-                let _ = this.update_in(cx, |this, window, cx| then(this, code, window, cx));
+                };
+                let _ = this.update_in(cx, |this, window, cx| then(this, end, window, cx));
                 return;
             }
         })
@@ -803,57 +805,70 @@ impl Runner for Desk<'_, '_> {
             .ok_or_else(|| t!("palette-cmd-rule-no-folder-run").to_string())?;
         let failed = || t!("palette-cmd-rule-no-terminal", command = command).to_string();
         self.show_env(folder);
-        if model::Remote::is_path(folder) {
-            // The server runs it and doesn't say how it ended: the step is
-            // done once it started.
-            return self
-                .shell
-                .run_in_terminal(folder, command, self.show, self.window, self.cx)
-                .map(|_| Started::Done)
-                .ok_or_else(failed);
-        }
-        let exit = ExitFile::new().map_err(|e| e.to_string())?;
         let env = env
             .iter()
             .map(|(name, value)| (name.to_string(), value.clone()))
             .collect();
-        let at = self
-            .shell
-            .run_and_tell(
-                folder,
-                command,
-                env,
-                &exit.path(),
-                self.show,
-                self.window,
-                self.cx,
-            )
-            .ok_or_else(failed)?;
+        let (show, window) = (self.show, &mut *self.window);
+        let remote = model::Remote::is_path(folder);
+        let (at, file) = if remote {
+            if self.shell.server_can_not_tell(folder) {
+                return Err(t!("automations-server-too-old").to_string());
+            }
+            let at = self
+                .shell
+                .run_on_server_and_tell(folder, command, env, show, window, self.cx);
+            (at, None)
+        } else {
+            let exit = ExitFile::new().map_err(|e| e.to_string())?;
+            let path = exit.path();
+            let at = self
+                .shell
+                .run_and_tell(folder, command, env, &path, show, window, self.cx);
+            (at, Some(exit))
+        };
+        let at = at.ok_or_else(failed)?;
         let tab = self
             .shell
             .find_env(folder)
             .and_then(|e| e.terminals.get(at))
             .ok_or_else(failed)?;
         let (terminal, number) = (tab.terminal.entity_id(), tab.number);
+        let exit = file.map_or_else(|| ExitFrom::Server(tab.terminal.clone()), ExitFrom::File);
         let by = ByRun {
             run: job.run.id,
             automation: job.automation.id,
         };
         let env = folder.to_path_buf();
-        self.shell.automations.github.command_ran(by, env.clone());
+        // Its commits are read from the folder, which is not here.
+        if !remote {
+            self.shell.automations.github.command_ran(by, env.clone());
+        }
         let (run, step) = (job.run.id, job.step);
         let at = (env.clone(), terminal);
         self.shell.automations.terminals.insert(run, at);
+        let folder = env.clone();
         self.shell.when_command_ends(
             env,
             terminal,
             exit,
             self.window,
             self.cx,
-            move |this, code, window, cx| {
+            move |this, end, window, cx| {
                 this.automations.terminals.remove(&run);
-                this.with_engine(false, window, cx, |engine, facts, desk| match code {
-                    Some(code) => engine.step_ended(run, step, StepEnd::Exited(code), facts, desk),
+                let end = match end {
+                    CommandEnd::Exited(code) => Some(StepEnd::Exited(code)),
+                    CommandEnd::Closed => None,
+                    // Not done: the next step may be a merge.
+                    CommandEnd::Unknown if this.server_can_not_tell(&folder) => Some(
+                        StepEnd::Failed(t!("automations-server-too-old").to_string()),
+                    ),
+                    CommandEnd::Unknown => {
+                        Some(StepEnd::Failed(t!("automations-can-not-tell").to_string()))
+                    }
+                };
+                this.with_engine(false, window, cx, |engine, facts, desk| match end {
+                    Some(end) => engine.step_ended(run, step, end, facts, desk),
                     None => engine.stop(run, facts, desk),
                 });
             },
@@ -967,6 +982,46 @@ impl Host for Desk<'_, '_> {
 
     fn now(&self) -> u64 {
         unix_now()
+    }
+}
+
+/// Where the exit code of a run's command comes from.
+pub(super) enum ExitFrom {
+    File(ExitFile),
+    /// The server that runs it says it to this terminal.
+    Server(Entity<crate::terminal::Terminal>),
+}
+
+/// How a run's command ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CommandEnd {
+    Exited(i32),
+    /// Its terminal was closed here.
+    Closed,
+    /// The server let go of the terminal without the code.
+    Unknown,
+}
+
+impl ExitFrom {
+    /// None while it goes on, which `goes` says of its terminal.
+    fn end(&self, goes: bool, cx: &App) -> Option<CommandEnd> {
+        let (code, by_server) = match self {
+            Self::File(file) => (file.read(), false),
+            Self::Server(terminal) => {
+                let terminal = terminal.read(cx);
+                (terminal.command_code(), terminal.has_exited().is_some())
+            }
+        };
+        command_end(code, goes, by_server)
+    }
+}
+
+fn command_end(code: Option<i32>, goes: bool, by_server: bool) -> Option<CommandEnd> {
+    match code {
+        Some(code) => Some(CommandEnd::Exited(code)),
+        None if goes => None,
+        None if by_server => Some(CommandEnd::Unknown),
+        None => Some(CommandEnd::Closed),
     }
 }
 
@@ -1415,5 +1470,23 @@ mod tests {
         engine.add(a, T0).unwrap();
         assert!(!needs(&engine, &fix));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_command_on_a_server_passes_by_its_exit_code_only() {
+        // Started, and at work.
+        assert_eq!(command_end(None, true, false), None);
+        assert_eq!(
+            command_end(Some(3), true, false),
+            Some(CommandEnd::Exited(3))
+        );
+        // The code came before the terminal went.
+        assert_eq!(
+            command_end(Some(0), false, true),
+            Some(CommandEnd::Exited(0))
+        );
+        // The server stopped, or refused it.
+        assert_eq!(command_end(None, false, true), Some(CommandEnd::Unknown));
+        assert_eq!(command_end(None, false, false), Some(CommandEnd::Closed));
     }
 }
