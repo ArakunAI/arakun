@@ -1518,17 +1518,10 @@ impl Shell {
         self.rail.chats_tab && self.work_chats_tabs_drawn()
     }
 
-    /// The tabs are on screen to switch with: not narrowed to icons, in the
-    /// strip, which draws a piece as its icon alone, or in a folded segment.
-    /// Otherwise Chats stays among the projects, so it can't be lost.
+    /// The tabs are on screen to switch with, the sidebar not narrowed to
+    /// icons. Otherwise Chats stays among the projects, so it can't be lost.
     pub(super) fn work_chats_tabs_drawn(&self) -> bool {
-        let Some((si, _)) = self.sidebar.find(&crate::sidebar::Piece::WorkChats) else {
-            return false;
-        };
-        let section = &self.sidebar.sections[si];
-        !self.rail_narrow()
-            && section.mode != crate::sidebar::Mode::Strip
-            && !(section.collapsible && section.collapsed)
+        !self.rail_narrow() && self.sidebar.work_chats_tabs()
     }
 
     /// Picks the Chats tab, or Work. Needs you lists the new tab's sessions

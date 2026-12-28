@@ -1858,6 +1858,19 @@ impl Sidebar {
             .is_some_and(|i| matches!(i.piece, Piece::Projects { profiles: true, .. }))
     }
 
+    /// Whether the Work and Chats tabs are there to switch with: not in the
+    /// strip, which draws a piece as its icon alone, nor in a folded segment,
+    /// nor beside profiles, whose All projects lists Chats itself.
+    pub fn work_chats_tabs(&self) -> bool {
+        let Some((si, _)) = self.find(&Piece::WorkChats) else {
+            return false;
+        };
+        let section = &self.sections[si];
+        !self.profiles()
+            && section.mode != Mode::Strip
+            && !(section.collapsible && section.collapsed)
+    }
+
     pub fn has(&self, piece: &Piece) -> bool {
         self.find(piece).is_some()
     }
@@ -2827,6 +2840,18 @@ mod tests {
         s.offered_chats = false;
         let s = Sidebar::parse(s.to_json().as_bytes()).unwrap();
         assert_eq!(s.find(&Piece::WorkChats), Some((1, 0)));
+    }
+
+    #[test]
+    fn the_work_and_chats_tabs_give_way_to_profiles() {
+        for preset in Preset::ALL.into_iter().filter(|p| *p != Preset::Profiles) {
+            let mut s = preset.layout();
+            assert!(s.work_chats_tabs(), "{preset:?}");
+            s.group_in_profiles();
+            assert!(!s.work_chats_tabs(), "{preset:?}");
+            // Still in the layout, for when profiles are turned off.
+            assert!(s.has(&Piece::WorkChats), "{preset:?}");
+        }
     }
 
     #[test]

@@ -987,6 +987,8 @@ impl Shell {
         .filter(|p| !self.sidebar.has(p))
         // Without profiles its row of icons would be empty.
         .filter(|p| *p != Piece::ProfileBar || self.sidebar.profiles())
+        // With profiles the tabs are not drawn: All projects lists Chats.
+        .filter(|p| *p != Piece::WorkChats || !self.sidebar.profiles())
         .map(Addable::Piece)
         .collect();
         for view in self.sidebar.hidden_views() {

@@ -205,7 +205,8 @@ copy of it, rename it back, and start a version that can read it.
   project. Chats is made the first time; its sessions start as Talk. Two tabs at the
   top of the sidebar, **Work** and **Chats**, switch its list between the projects and
   the chats; New chat opens the Chats tab. Take the tabs out with Arrange sidebar
-  and Chats is listed with the projects instead. Removed from the sidebar, it comes
+  and Chats is listed with the projects instead. With Group in profiles on, the tabs
+  are not shown: All projects lists Chats. Removed from the sidebar, it comes
   back with the next New chat, with its files still there.
 - **Focus.** The chip beside the agent in the composer says what a new session is for:
   **Code**, **Talk**, **Research**, **Write** or **Plan**. Pick it before the first
