@@ -302,7 +302,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 | `ARAKUN_SOCKET` | The control socket, for `arakun` in terminals and agents. |
 | `ARAKUN_AGENT` | The agent a process belongs to, so `arakun feedback` can name it. |
 | `ARAKUN_SESSION` | The session an agent runs in, so a session it starts with `arakun agent start` or `new` remembers it as its opener. |
-| `ARAKUN_EVENT` | For a command an automation runs: what started the run, such as `opened`, `checks-fail` or `branch-moves`. Not set for a run by hand or on a schedule. |
+| `ARAKUN_EVENT` | For a command an automation runs: what started the run, such as `opened`, `checks-fail` or `branch-moves`. Not set when its trigger is By hand or a schedule. |
 | `ARAKUN_PR_NUMBER`, `ARAKUN_PR_BRANCH` | For a command an automation runs: the pull request the run is about, and its branch. |
 | `ARAKUN_SHA` | For a command an automation runs: the commit the run is about. |
 | `ARAKUN_RUN_URL` | For a command an automation runs: the address of the failed workflow run on GitHub. |

@@ -4,13 +4,16 @@ An automation is work Arakun starts for you. It has a **trigger** (what starts i
 or more **steps** (what it does, in order) and a place where they run. Every time it
 starts, or is skipped, its **History** gets a run that says how it went.
 
-An automation belongs to the computer it was made on. Only that computer runs it, and
-only while Arakun is open there. A run starts within about 20 seconds of its time.
+An automation belongs to the computer it was made on, or to a paired
+[server](server.md) you choose under **Runs on**. Only that computer runs it. Your own
+computer does so while Arakun is open; a server runs it with the window closed. A run
+starts within about 20 seconds of its time.
 
 - [Make one](#make-one)
 - [Triggers](#triggers)
 - [Steps](#steps)
 - [Where a run happens](#where-a-run-happens)
+- [On a server](#on-a-server)
 - [History](#history), and [why nothing happened](#why-did-nothing-happen)
 - [Limits](#limits)
 - [From a terminal or an agent](#from-a-terminal-or-an-agent)
@@ -90,14 +93,14 @@ An automation that runs once turns itself off afterwards. **Run now** also works
 that is off. On one that waits for any pull request it asks which, and on one that merges
 it asks before it does.
 
-The triggers about pull requests, CI and branches need Arakun to be signed in to GitHub.
-Without that the automation says **Needs GitHub** and waits.
+The triggers about pull requests, CI and branches need the GitHub CLI signed in on the
+computer that runs the automation. Without that it says **Needs GitHub** and waits.
 
 **An event starts an automation once.** What happened before you made the automation, or
 while it was off, doesn't count. Nor does what its own runs do: an agent that pushes to
 `main` doesn't set off the automation that waits for new commits on `main`.
 
-**Schedules** are in the computer's local time:
+**A schedule** follows the clock of the computer it runs on:
 
 - every so many minutes (5 at least) or hours
 - every hour, at a minute you choose
@@ -130,7 +133,8 @@ its session goes to Needs you.
 ### What a step knows about the event
 
 When something on GitHub or a session started the run, its steps are told what happened.
-A command gets environment variables:
+**Run now** on such an automation tells them the same. A command gets environment
+variables:
 
 | Variable | Holds | Set for |
 | --- | --- | --- |
@@ -141,7 +145,8 @@ A command gets environment variables:
 | `ARAKUN_RUN_URL` | the address of the failed workflow run | CI |
 
 In the editor, a command such as `gh pr checks "$ARAKUN_PR_NUMBER"` uses them. Keep the
-quotes: someone else chose the branch's name.
+quotes: someone else chose the branch's name. They are also in the list of
+[variables Arakun sets](storage-and-env.md#set-by-arakun).
 
 An agent gets the same facts, with the repository and the title and address of the pull
 request, in a block after your prompt. The block is marked as data, not instructions.
@@ -166,7 +171,7 @@ give its environment a permission level that asks.
   pull request's newest commit, unless it has uncommitted changes or commits of its own.
 
 The project's setup script runs first in an environment that was just made. If it fails,
-the run fails.
+the run fails. On a server no setup script runs.
 
 An automation that runs in a new environment each time keeps the environments of its last
 5 runs; when a run ends, older ones are removed with their sessions, unless they have
@@ -176,7 +181,9 @@ on screen.
 
 So in some projects they pile up. In a project without a remote no commit is on a remote
 branch, and every environment is kept. The same goes for a project whose setup script
-writes a file such as `.env`. Delete these yourself.
+writes a file such as `.env`. A server also keeps one until its commits are in the default
+branch on GitHub, and one with a session that opened a pull request. Delete these
+yourself.
 
 **Pull requests from forks.** An agent or a command in the pull request's environment runs
 what is in that folder: hooks, tests, scripts. Anyone can open a pull request from a fork,
@@ -184,7 +191,31 @@ so a run that starts by itself refuses one unless you wrote it or its author is 
 member or collaborator of the repository. The run fails with "#64 comes from a fork. Use
 Run now to let this work on its code". Read the code first, then press **Run now**, or use
 `arakun automation run` in a terminal of your own. A run that an agent starts from its
-session is refused in the same way.
+session is refused in the same way, also when the automation is on a server.
+
+## On a server
+
+With a [server](server.md) paired, the editor has **Runs on**: this computer or one of
+your servers. The project needs a folder on that server. The steps then work in the
+server's folders, with its agents and its sign-in to GitHub.
+
+A server can't watch CI, merge a pull request or see your computer's sessions. The editor
+says so. The other triggers and steps work there.
+
+- **In the tab** a server's automations stand under their project, with the server's name.
+  When the server can't be reached they are greyed, as they were last, and can't be
+  changed. **Try again** connects at once. An older server says it needs an update.
+- **Moving one.** Pick another computer under **Runs on** and save. Both computers have to
+  be reachable. Its history stays behind.
+- **Commands.** A server keeps no output of a command, only its exit code.
+- **Notices** go to the app and to your phone. While no app is connected, the server keeps
+  the last 20 for the next one.
+- **Sessions at once.** The server counts its own, at most 3. The tab's ⋯ menu sets the
+  number for your own computer only.
+- **Forgetting a server** in the app doesn't stop its automations. Remove them first, or
+  turn them off.
+- **A cloud environment** runs no automations while it sleeps, and a schedule doesn't wake
+  it.
 
 ## History
 
@@ -213,7 +244,7 @@ A skipped run says why:
 
 | Reason | What happened |
 | --- | --- |
-| Arakun was closed | A scheduled time passed while Arakun was closed or the computer slept, and it was over an hour ago. A moment that comes once runs late instead, unless you chose to skip it |
+| Arakun was closed | A scheduled time passed while Arakun was closed (or the server was stopped) or the computer slept, and it was over an hour ago. A moment that comes once runs late instead, unless you chose to skip it |
 | The last run was still going | The run before it hadn't ended. One that waits on you counts as going |
 | The plan's limit is nearly used | The step's agent is Claude Code, and 90% or more of its 5-hour limit was used |
 
@@ -225,11 +256,14 @@ When History has no run at all, look at the top of the automation:
 - **Now** says what it waits for, such as "Waiting for checks", "Needs an approval" or
   "Conflicts with the base branch".
 - **"Not saved"** at the top of the tab. Arakun can't write its files, and runs nothing
-  until it can.
+  until it can. A server that can't save says so too.
+- **"build-box can't be reached".** You see how it stood when the server was last heard.
+  The server may have run it since.
 
 **Checks that failed and commits that landed while Arakun was closed** are not noticed
 later, and History says nothing about them. Press **Run now** for those. A pull request
-opened meanwhile is noticed the next time Arakun opens.
+opened meanwhile is noticed the next time Arakun opens. The same goes for a server that
+was stopped.
 
 ## Limits
 
@@ -278,6 +312,19 @@ arakun automation off Main
 arakun automation remove Main
 ```
 
+With a paired server called `build-box`:
+
+```sh
+arakun automation add --name "Nightly" --daily 03:00 --run "npm test" --on build-box
+arakun automation run build-box:7 --wait
+arakun automation edit build-box:7 --on this-computer
+```
+
+`--on <server>` puts one on a server and `--on this-computer` brings it back. A server's
+automations have ids like `build-box:7`. When two servers share a name, give `--on` the
+server's id; the error lists them. Changing or running one needs the server to be
+connected.
+
 With `--wait`, `run` exits with how the run ended: 0 done, 1 failed or stopped, 2
 skipped. Without it, 0 means that the run started or got in line. A wrong flag exits
 with 2, and 3 means that you didn't allow what an agent asked.
@@ -307,10 +354,10 @@ has changed or run. `list`, `show` and `history` never ask. A
 ## On the phone
 
 **Automations**, under the account button (in a wide window, in the sidebar), lists the
-automations of the computers in your account. Each row has what starts it, how its last
-run went and its switch; one that runs by hand has no switch. A row also says why it can't
-start: "Off: it ran 6 times in an hour", "Needs GitHub", or what is wrong with a schedule
-that never comes.
+automations of the computers in your account, a server's under the server. Each row has
+what starts it, how its last run went and its switch; one that runs by hand has no
+switch. A row also says why it can't start: "Off: it ran 6 times in an hour", "Needs
+GitHub", or what is wrong with a schedule that never comes.
 
 A row opens its History, with **Run now** and the sessions its runs started:
 
@@ -334,7 +381,7 @@ the automation's name, without buttons.
 
 ## What automations don't do
 
-- Wake a sleeping computer, or run while Arakun is closed.
+- Wake a sleeping computer, or run while Arakun is closed, except on a server.
 - Catch up on checks that failed or commits that landed while Arakun was closed.
 - Take a cron expression. A cron job of your own can run `arakun automation run` while
   Arakun is open.
@@ -369,10 +416,12 @@ in the other.
 | --- | --- |
 | `automations.json` | every automation of this computer, with its prompts and commands |
 | `automation-runs.json` | the runs in History, and the ones that wait in line |
+| `servers-automations.json` | the last list from each paired server, with its runs |
 
-They are in Arakun's [data folder](storage-and-env.md#the-data-folder). While Arakun runs,
-change automations in the tab or with `arakun automation`: it reads the files only when
-it starts, and writes over them.
+They are in Arakun's [data folder](storage-and-env.md#the-data-folder). A server has its
+own `automations.json` and `automation-runs.json`, in its `server` folder there. While
+Arakun or the server runs, change automations in the tab or with `arakun automation`: it
+reads the files only when it starts, and writes over them.
 
 ## What GitHub is asked
 
@@ -385,6 +434,9 @@ on:
   5 minutes while it is not. With no such automation on, there is no extra call.
 - **Checks pass, or a pull request is merged**: that pull request is read every 2 minutes.
 - **CI fails on a branch**: nothing extra. The Runs tab already reads it.
+
+A server asks by itself: one call about every 2 minutes for all its automations that wait
+for GitHub, about 30 an hour, and none when it has no such automation on.
 
 A run in the pull request's environment also reads the pull request before it starts, to
 see whose code it is.
