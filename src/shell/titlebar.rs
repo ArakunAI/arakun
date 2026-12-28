@@ -637,7 +637,7 @@ impl Shell {
             .w_full()
             .h(px(TITLEBAR_H))
             // Windows moves the window through the native hit test (HTCAPTION):
-            // `start_window_move` does nothing there. Whatever in the bar takes a
+            // `drag_window` does nothing there. Whatever in the bar takes a
             // click stops the mousedown, or the press would start a move instead.
             .when(cfg!(windows), |d| {
                 d.window_control_area(WindowControlArea::Drag)
