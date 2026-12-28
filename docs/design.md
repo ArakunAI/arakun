@@ -229,7 +229,11 @@ The phone page, iOS and Android all use one model:
 - **The computer's name** is the title. With an account and more than one computer,
   tapping it switches computers.
 - **The account button** at the top right opens a sheet with the signed-in account,
-  the computers, Plan limits, Settings and Reconnect.
+  the computers, Automations, Plan limits, Settings and Reconnect.
+- **Automations** are listed by computer and project, for every computer of the account.
+  A row says what starts it and how its last run went, and has its switch; one that runs
+  by hand has none. It opens the automation's History, with Run now. They are made and
+  changed on the computer.
 - **A session** opens over the list. Back returns to the list where it was: the swipe
   on iOS, the system Back on Android, and the browser's Back on the phone page.
   Holding the Back button lists the other sessions that need you and the pinned ones,
@@ -244,7 +248,7 @@ From 900 points wide (a browser on a laptop, a tablet held sideways) the list is
 sidebar, with the screen next to it:
 
 - **The sidebar** has the computer's name, New session, the search, the project
-  filter, every session, and Plan limits, Settings and the account at the bottom. Its
+  filter, every session, and Automations, Plan limits, Settings and the account at the bottom. Its
   groups are Needs you, Working and Done. A captain's row has the helm, and its line
   starts with its workers. The list shows in one place only, never in the pane as well.
 - **With no session open**, the pane is a new session's message box. On the way in, the
