@@ -460,6 +460,10 @@
   "@agent-view-jump-ask-secret": {
     "description": "Session view: on the jump button after \"Needs you\": the agent asked for a secret, such as a token, that the person types into a card."
   },
+  "agent-view-jump-ask-automation": "Approve an automation",
+  "@agent-view-jump-ask-automation": {
+    "description": "Round button that jumps to what the agent waits on, a few words: it asks to add, change or remove an automation."
+  },
   "agent-view-jump-ask-keychain": "Use the keychain",
   "@agent-view-jump-ask-keychain": {
     "description": "Session view: on the jump button after \"Needs you\": the agent asks whether the project may use the secrets in the person's Arakun keychain."
@@ -6406,6 +6410,98 @@
   "palette-preview-error-hint": "Enter starts a session with the error and its file as context",
   "@palette-preview-error-hint": {
     "description": "Command palette preview of an error on the clipboard: what Enter does."
+  },
+  "automations-ask-add": "{agent} wants to add an automation",
+  "@automations-ask-add": {
+    "description": "Title of the card in a session: its agent asks to save a new automation. $agent is the agent's name, such as “Claude Code”."
+  },
+  "automations-ask-edit": "{agent} wants to change an automation",
+  "@automations-ask-edit": {
+    "description": "Title of the card in a session: its agent asks to change a saved automation. $agent is the agent's name."
+  },
+  "automations-ask-turn-on": "{agent} wants to turn on an automation",
+  "@automations-ask-turn-on": {
+    "description": "Title of the card in a session: its agent asks to turn a saved automation on. $agent is the agent's name."
+  },
+  "automations-ask-turn-off": "{agent} wants to turn off an automation",
+  "@automations-ask-turn-off": {
+    "description": "Title of the card in a session: its agent asks to turn a saved automation off. $agent is the agent's name."
+  },
+  "automations-ask-remove": "{agent} wants to remove an automation",
+  "@automations-ask-remove": {
+    "description": "Title of the card in a session: its agent asks to delete a saved automation. $agent is the agent's name."
+  },
+  "automations-ask-allow": "Allow",
+  "@automations-ask-allow": {
+    "description": "Button on the card in a session that asks to save, change or remove an automation: yes."
+  },
+  "automations-ask-decline": "Don't allow",
+  "@automations-ask-decline": {
+    "description": "Button on the card in a session that asks to save, change or remove an automation: no, nothing changes."
+  },
+  "automations-ask-was-called": "Was called",
+  "@automations-ask-was-called": {
+    "description": "On the card that asks to change an automation: label before the name it has now, when it gets another."
+  },
+  "automations-ask-runs-in": "Runs in",
+  "@automations-ask-runs-in": {
+    "description": "On the card that asks for an automation: label before the project and environment its steps run in."
+  },
+  "automations-ask-in-main": "main checkout",
+  "@automations-ask-in-main": {
+    "description": "On the card that asks for an automation, after “Runs in” and the project's name: the project's main folder."
+  },
+  "automations-ask-in-new": "a new environment each time",
+  "@automations-ask-in-new": {
+    "description": "On the card that asks for an automation, after “Runs in”: every run gets an environment of its own."
+  },
+  "automations-ask-in-pull": "the pull request's environment",
+  "@automations-ask-in-pull": {
+    "description": "On the card that asks for an automation, after “Runs in”: it runs in the environment of the pull request that started it."
+  },
+  "automations-ask-repeats": "Repeats",
+  "@automations-ask-repeats": {
+    "description": "On the card that asks for an automation: label before how often it runs."
+  },
+  "automations-ask-every-time": "Every time, until you turn it off",
+  "@automations-ask-every-time": {
+    "description": "On the card that asks for an automation, after “Repeats”."
+  },
+  "automations-ask-once": "Once, then it turns itself off",
+  "@automations-ask-once": {
+    "description": "On the card that asks for an automation, after “Repeats”."
+  },
+  "automations-ask-note": "It starts by itself from then on. You find it in Automations.",
+  "@automations-ask-note": {
+    "description": "Small line on the card that asks for an automation: what Allow means. “Automations” is the name of that tab."
+  },
+  "automations-ask-note-off": "It is saved turned off. You can turn it on in Automations.",
+  "@automations-ask-note-off": {
+    "description": "Small line on the card that asks for an automation that would not run yet. “Automations” is the name of that tab."
+  },
+  "automations-ask-note-remove": "Its run history is deleted with it.",
+  "@automations-ask-note-remove": {
+    "description": "Small line on the card that asks to remove an automation."
+  },
+  "automations-ask-when-checks-fail": "Checks fail on a pull request of yours",
+  "@automations-ask-when-checks-fail": {
+    "description": "On the card that asks for an automation, after the word WHEN."
+  },
+  "automations-ask-when-opened": "A pull request is opened",
+  "@automations-ask-when-opened": {
+    "description": "On the card that asks for an automation, after the word WHEN."
+  },
+  "automations-ask-when-opened-by-others": "Someone else opens a pull request",
+  "@automations-ask-when-opened-by-others": {
+    "description": "On the card that asks for an automation, after the word WHEN."
+  },
+  "automations-ask-when-branch": "{branch} gets new commits",
+  "@automations-ask-when-branch": {
+    "description": "On the card that asks for an automation, after the word WHEN. $branch is a branch name."
+  },
+  "automations-ask-when-default-branch": "The default branch gets new commits",
+  "@automations-ask-when-default-branch": {
+    "description": "On the card that asks for an automation, after the word WHEN: the repository's main branch, whatever its name."
   },
   "palette-card-when": "WHEN",
   "@palette-card-when": {

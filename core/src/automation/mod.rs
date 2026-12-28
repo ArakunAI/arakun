@@ -6,6 +6,7 @@
 //! them are saved, so a field added later needs a default: a file from an
 //! older Arakun must still load.
 
+pub mod approval;
 mod check;
 pub mod cli;
 pub mod cli_text;

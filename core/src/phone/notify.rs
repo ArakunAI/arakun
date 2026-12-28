@@ -257,9 +257,12 @@ pub fn finished_body(entries: &[Arc<Entry>]) -> String {
 }
 
 /// What a notice can't show enough of to be answered there: a secret file, the
-/// keychain, or a request a later one could be taken for.
+/// keychain, an automation, or a request a later one could be taken for.
 fn stays_in_app(p: &PermissionRequest) -> bool {
-    p.secret.is_some() || p.keychain.is_some() || p.tool_call_id.is_empty()
+    p.secret.is_some()
+        || p.keychain.is_some()
+        || p.automation.is_some()
+        || p.tool_call_id.is_empty()
 }
 
 /// What the agent asks leave for: the plan, or the tool and what it works on.
@@ -314,7 +317,7 @@ const LABEL_CHARS: usize = 40;
 /// allow and one to refuse, or `{call, choices}` for one short question with
 /// a few choices. `call` is the request's tool call id, so an answer to a
 /// request that went meanwhile is refused. `None` for a plan, a secret file,
-/// the keychain, a permission with no "once" way to allow or refuse, a
+/// the keychain, an automation, a permission with no "once" way to allow or refuse, a
 /// password, several questions or free text: those want the session open.
 pub fn reply(
     permission: Option<&PermissionRequest>,
@@ -848,6 +851,10 @@ mod tests {
         keychain.keychain = Some("Stripe".into());
         assert_eq!(reply(Some(&keychain), None), None);
         assert!(keychain.in_session());
+        let mut automation = p.clone();
+        automation.automation = Some(Box::new(crate::automation::approval::for_test()));
+        assert_eq!(reply(Some(&automation), None), None);
+        assert!(automation.in_session());
         let mut plan = p.clone();
         plan.plan = Some(SpecPlan {
             title: "Plan".into(),

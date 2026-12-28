@@ -83,7 +83,8 @@ fn ask_of(t: &Thread) -> Option<Ask> {
             _ => None,
         });
         let what = permission_asks(tool, &p.title).unwrap_or_else(|| p.title.replace('`', ""));
-        return Some(if p.plan.is_some() || p.secret.is_some() {
+        let open = p.plan.is_some() || p.secret.is_some() || p.automation.is_some();
+        return Some(if open {
             Ask::Open { what }
         } else {
             Ask::Permission {

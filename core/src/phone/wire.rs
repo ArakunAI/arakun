@@ -236,7 +236,8 @@ pub fn image_message(session: &str, link: &str, at: usize, file: Option<&Path>) 
 pub fn permission(p: &PermissionRequest) -> Value {
     json!({
         "tool_call_id": p.tool_call_id,
-        "title": p.title,
+        // An automation runs later with nobody watching: all it would do.
+        "title": p.automation.as_ref().map_or_else(|| p.title.clone(), |a| a.text()),
         "options": p.options.iter().map(|o| json!({ "id": o.id, "name": o.name, "kind": o.kind })).collect::<Vec<_>>(),
         // The secret file it would read, and why that matters.
         "secret": p.secret,
@@ -1796,6 +1797,17 @@ mod tests {
         assert_eq!(place(Some(true))["sandbox"], true);
         assert_eq!(place(Some(false))["sandbox"], false);
         assert!(place(None).get("sandbox").is_none());
+    }
+
+    #[test]
+    fn an_automation_reaches_a_phone_in_full() {
+        let mut p = PermissionRequest::for_test("asks in one line", None);
+        assert_eq!(permission(&p)["title"], "asks in one line");
+        p.automation = Some(Box::new(crate::automation::approval::for_test()));
+        let sent = permission(&p);
+        let title = sent["title"].as_str().unwrap();
+        assert!(title.contains("Read the log.\nFix the cause and push."));
+        assert!(title.contains("Permissions: "));
     }
 
     #[test]
