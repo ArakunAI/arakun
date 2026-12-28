@@ -201,6 +201,7 @@ impl Store {
             entry.memory.turned_on(&entry.automation.trigger, now);
         }
         entry.automation.on = on;
+        entry.memory.ended = false;
         true
     }
 }

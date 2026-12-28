@@ -10,7 +10,8 @@ use super::limits::{
 };
 use super::{
     Active, Automation, Cause, Checks, Entry, Event, EventKind, Facts, Firing, Invalid, Memory,
-    Outcome, Place, Run, RunState, Runner, Runs, Skip, StepEnd, Store, Trigger, check, move_old,
+    Outcome, Place, Repeat, Run, RunState, Runner, Runs, Skip, StepEnd, Store, Trigger, check,
+    move_old,
 };
 use crate::t;
 
@@ -359,6 +360,7 @@ impl Engine {
             Outcome::Ended => {
                 if entry.automation.on {
                     entry.automation.on = false;
+                    entry.memory.ended = true;
                     self.save_entry(before);
                 }
             }
@@ -493,6 +495,9 @@ impl Engine {
 
     fn keep(&mut self, active: Active) {
         if active.is_over() {
+            if matches!(active.run().state, RunState::Skipped(_)) {
+                self.give_back(&active);
+            }
             self.news.push(News::Ended {
                 automation: Box::new(active.automation().clone()),
                 run: Box::new(active.run().clone()),
@@ -500,6 +505,30 @@ impl Engine {
         } else {
             self.active.push(active);
         }
+    }
+
+    /// A run that may not start uses up nothing: strangers could turn an
+    /// automation off with a few pull requests otherwise. It doesn't count for
+    /// the hour, and an automation that runs once waits for the next event,
+    /// unless it is about one pull request.
+    fn give_back(&mut self, active: &Active) {
+        let (run, Some(event)) = (active.run(), active.event()) else {
+            return;
+        };
+        if !matches!(run.cause, Cause::Event { .. }) {
+            return;
+        }
+        let Some(entry) = self.store.get_mut(run.automation) else {
+            return;
+        };
+        let (a, memory) = (&mut entry.automation, &mut entry.memory);
+        memory.recent.pop();
+        if a.repeat == Repeat::Once && a.trigger.pull().is_none() {
+            memory.pass_over(&event.key);
+            a.on |= std::mem::take(&mut memory.ended);
+        }
+        let _ = self.store.save();
+        self.changed();
     }
 
     /// Every run that has not ended, the ones at work first.
@@ -770,7 +799,7 @@ impl Entry {
 mod tests {
     use super::*;
     use crate::automation::{
-        ByRun, FailedRun, Job, PullFacts, Repeat, SessionFacts, Started, Step, StepState,
+        ByRun, FailedRun, Job, PullFacts, SessionFacts, Started, Step, StepState,
     };
     use crate::schedule::Schedule;
 
@@ -1611,5 +1640,100 @@ mod tests {
         assert!(desk.started.is_empty());
         // As written.
         assert_eq!(states(&dir.engine(), id).len(), 2);
+    }
+
+    #[test]
+    fn forks_do_not_turn_an_automation_off() {
+        let dir = Dir::new("forks");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let look = Trigger::PrOpened {
+            repo: "o/r".into(),
+            by_others: false,
+        };
+        let id = engine
+            .add(automation("Look", look, vec![agent()]), T0)
+            .unwrap();
+        desk.folder = Err(stranger());
+        for number in 1..20 {
+            desk.now += 10;
+            engine.tick(&opened(number..number + 1, desk.now - 1), &mut desk);
+        }
+        assert_eq!(states(&engine, id).len(), 19);
+        assert!(engine.store().get(id).unwrap().automation.on);
+        // The next one that counts still runs, and each fork was seen once.
+        desk.folder = Ok(Folder::At("/work/app".into()));
+        engine.tick(&opened(19..21, desk.now - 1), &mut desk);
+        assert_eq!(desk.started, ["agent Look"]);
+    }
+
+    /// Watches CI on main for one failure; `failed` are the ids of the runs
+    /// GitHub shows.
+    fn once_ci_fails(engine: &mut Engine) -> u64 {
+        let ci = Trigger::CiFailed {
+            branch: "main".into(),
+            project: Some("/work/app".into()),
+        };
+        let a = Automation {
+            repeat: Repeat::Once,
+            ..automation("Fix", ci, vec![agent()])
+        };
+        engine.add(a, T0).unwrap()
+    }
+
+    fn ci_failed(ids: &[u64], at: u64) -> Facts {
+        let failed = |id: &u64| FailedRun {
+            project: "/work/app".into(),
+            branch: "main".into(),
+            id: *id,
+            at,
+            url: format!("https://github.com/o/r/actions/runs/{id}"),
+            ..Default::default()
+        };
+        Facts {
+            failed_runs: ids.iter().map(failed).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_fork_does_not_use_up_an_automation_that_runs_once() {
+        let dir = Dir::new("fork-once");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let id = once_ci_fails(&mut engine);
+        let on = |engine: &Engine| engine.store().get(id).unwrap().automation.on;
+        let at = T0 + 5;
+        desk.now += 10;
+        desk.folder = Ok(Folder::Making);
+        engine.tick(&ci_failed(&[7], at), &mut desk);
+        let run = engine.active()[0].run().id;
+        // It fired, so it is off while GitHub is asked.
+        engine.tick(&ci_failed(&[7], at), &mut desk);
+        assert!(!on(&engine));
+        engine.folder_made(run, Err(stranger()), &ci_failed(&[7], at), &mut desk);
+        assert!(on(&engine));
+        // Not on the same one again, also after a restart.
+        let mut engine = dir.engine();
+        engine.tick(&ci_failed(&[7], at), &mut desk);
+        assert_eq!(states(&engine, id).len(), 1);
+        desk.folder = Ok(Folder::At("/work/app".into()));
+        engine.tick(&ci_failed(&[7, 8], at), &mut desk);
+        assert_eq!(desk.started, ["agent Fix"]);
+        engine.tick(&ci_failed(&[7, 8], at), &mut desk);
+        assert!(!on(&engine));
+    }
+
+    #[test]
+    fn a_fork_does_not_turn_on_what_the_person_turned_off() {
+        let dir = Dir::new("fork-off");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let id = once_ci_fails(&mut engine);
+        desk.now += 10;
+        desk.folder = Ok(Folder::Making);
+        let facts = ci_failed(&[7], T0 + 5);
+        engine.tick(&facts, &mut desk);
+        let run = engine.active()[0].run().id;
+        engine.set_on(id, false, desk.now);
+        engine.folder_made(run, Err(stranger()), &facts, &mut desk);
+        assert!(!engine.store().get(id).unwrap().automation.on);
     }
 }
