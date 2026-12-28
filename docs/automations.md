@@ -199,22 +199,23 @@ yourself.
 ### Pull requests from forks
 
 Anyone can open a pull request from a fork. An agent or a command that works on it can run
-what the author wrote (hooks, tests, scripts), and an agent also reads it. So work on a
-pull request from a fork is skipped, wherever the automation runs, unless its author can
-push to the repository or is you. Arakun asks GitHub, and skips it when GitHub doesn't
-say. The same holds for a failed CI run of a fork. When Arakun can't read the CI run at
-all, it skips that too; when it can't read a pull request, the run fails.
+what the author wrote (hooks, tests, scripts), and an agent also reads it.
 
-The History says "#64 comes from a fork. Use Run now to let this work on its code", and no
-notice is sent. A run that started by itself uses up nothing then: it doesn't count toward
-the [six an hour](#limits), and an automation that waits for one CI failure keeps waiting.
+Work on a pull request from a fork is skipped wherever the automation runs, unless its
+author can push to the repository or is you. Arakun asks GitHub, and skips it when GitHub
+doesn't say. The History shows the run as skipped with [the reason](#why-did-nothing-happen); you get no
+notice, and it doesn't count toward the [six an hour](#limits). The same holds for a failed
+CI run of a fork, also when Arakun can't check whose it is. An automation that waits for one
+CI failure then keeps waiting.
 
-Read the code first, then press **Run now**, or use `arakun automation run` in a terminal
-of your own: both let the pull request through. A run that an agent starts from its session is skipped
-in the same way.
+When GitHub can't be reached for the pull request itself, the run fails, with a notice
+unless **Tell me** is Never.
 
-An automation without an agent or a command isn't held back: one with only notices still
-tells you, and a merge you set up still merges.
+**Run now** lets a pull request through, and so does `arakun automation run` in a terminal
+of your own. Read the code first. A run that an agent starts from its session is skipped
+too, but it does count toward the six.
+
+An automation with only notices still tells you, and a merge you set up still merges.
 
 ## On a server
 
@@ -331,8 +332,8 @@ Under **More** in the editor:
   run's folder.
 - Six runs an hour cap a slow loop. They don't stop it: an automation that sets itself off
   five times an hour goes on until you turn it off.
-- A stranger's fork counts toward the six until GitHub says whose it is. So more than six
-  new pull requests at once turn the automation off, forks too.
+- More than six new pull requests found in one check of GitHub turn the automation off,
+  forks too: they are counted before GitHub says whose they are.
 - An agent without a sandbox can look like your own terminal. Then neither the limits nor
   the cards hold it. Give agents you don't watch a sandbox or a permission level that asks.
 
