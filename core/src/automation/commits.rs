@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use super::ByRun;
+use super::{ByRun, Engine};
 
 /// The newest entries read of one folder's log.
 const ENTRIES: &str = "500";
@@ -19,6 +19,26 @@ pub struct Worked {
     pub from: u64,
     /// None while it still works there.
     pub until: Option<u64>,
+}
+
+impl Worked {
+    /// Where the run `by` worked, when its automation waits on GitHub: only
+    /// that one could start on its own commits. `works`: what it started still
+    /// goes on in `folder`, or did so last at `last`.
+    pub fn of(engine: &Engine, by: ByRun, folder: PathBuf, works: bool, last: u64) -> Option<Self> {
+        let entry = engine.store().get(by.automation)?;
+        if !entry.automation.trigger.needs_github() {
+            return None;
+        }
+        let run = engine.runs().get(by.run)?;
+        let works = works || engine.active().iter().any(|a| a.run().id == by.run);
+        Some(Self {
+            by,
+            folder,
+            from: run.started,
+            until: (!works).then(|| run.ended.unwrap_or(run.started).max(last)),
+        })
+    }
 }
 
 /// The commits looked up so far. One that no run made is kept too.

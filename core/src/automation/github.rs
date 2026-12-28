@@ -7,8 +7,9 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use super::facts::{BranchHead, Checks, PullFacts};
-use super::{Automation, Event, EventKind, Facts, Place, Trigger};
+use super::facts::{BranchHead, ByRun, Checks, PullFacts};
+use super::{Automation, Event, EventKind, Facts, Makers, Place, Trigger};
+use crate::t;
 use crate::when::parse_iso;
 
 /// New pull requests read of one repository: more than anyone opens between
@@ -43,13 +44,20 @@ impl Wanted {
             let Some(one) = Self::of(&a.trigger) else {
                 continue;
             };
-            match all
-                .iter_mut()
-                .find(|w| w.repo.eq_ignore_ascii_case(&one.repo))
-            {
-                Some(w) => w.join(one),
-                None => all.push(one),
-            }
+            join_into(&mut all, one);
+        }
+        all
+    }
+
+    /// [`Wanted::by`] with the pull requests a trigger names. The app reads
+    /// those with its GitHub tab; a server has none.
+    pub fn with_named<'a>(automations: impl Iterator<Item = &'a Automation> + Clone) -> Vec<Self> {
+        let mut all = Self::by(automations.clone());
+        for a in automations.filter(|a| a.on && a.trigger.pull().is_some()) {
+            let Some(one) = Self::for_event(&a.trigger, None) else {
+                continue;
+            };
+            join_into(&mut all, one);
         }
         all
     }
@@ -102,6 +110,11 @@ impl Wanted {
                 self.branches.push(branch);
             }
         }
+        for number in other.pulls {
+            if !self.pulls.contains(&number) {
+                self.pulls.push(number);
+            }
+        }
     }
 
     fn reads_repository(&self) -> bool {
@@ -109,12 +122,23 @@ impl Wanted {
     }
 
     fn wants_pull(&self, p: &PullFacts) -> bool {
-        self.repo.eq_ignore_ascii_case(&p.repo) && (self.opened || self.mine)
+        self.repo.eq_ignore_ascii_case(&p.repo)
+            && (self.opened || self.mine || self.pulls.contains(&p.number))
     }
 
     fn wants_head(&self, h: &BranchHead) -> bool {
         self.repo.eq_ignore_ascii_case(&h.repo)
             && ((h.is_default && self.default_branch) || self.branches.contains(&h.branch))
+    }
+}
+
+fn join_into(all: &mut Vec<Wanted>, one: Wanted) {
+    match all
+        .iter_mut()
+        .find(|w| w.repo.eq_ignore_ascii_case(&one.repo))
+    {
+        Some(w) => w.join(one),
+        None => all.push(one),
     }
 }
 
@@ -394,9 +418,92 @@ impl Watched {
     pub fn heads(&self) -> &[BranchHead] {
         &self.heads
     }
+
+    /// The commits whose maker has to be known before they count.
+    pub fn commits(&self) -> impl Iterator<Item = &str> {
+        let pulls = self.pulls.iter().map(|p| p.head.as_str());
+        pulls.chain(self.heads.iter().map(|h| h.sha.as_str()))
+    }
+
+    /// Adds what was read to `facts`, with the runs that made it. A commit
+    /// `made` does not know yet is left out: it could start the automation
+    /// that made it. `opened` gives the run that opened a pull request.
+    pub fn add_to(
+        &self,
+        facts: &mut Facts,
+        made: &Makers,
+        opened: impl Fn(&PullFacts) -> Option<ByRun>,
+    ) {
+        if facts.me.is_empty() {
+            facts.me.clone_from(&self.me);
+        }
+        for p in &self.pulls {
+            let Some(head_by) = made.of(&p.head) else {
+                continue;
+            };
+            let mut p = p.clone();
+            p.head_by = head_by;
+            // Seen on GitHub before its session says so: by its commit.
+            p.by = opened(&p).or(head_by);
+            facts.pulls.push(p);
+        }
+        for h in &self.heads {
+            if let Some(by) = made.of(&h.sha) {
+                let mut h = h.clone();
+                h.by = by;
+                facts.heads.push(h);
+            }
+        }
+    }
+}
+
+/// What a run by hand needs before it can start ([`Event::to_run`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ToRun {
+    /// Nothing: it is about this event, or about none.
+    About(Option<Event>),
+    /// This read from GitHub, for [`Event::from_reading`].
+    Read(Wanted),
+    /// It can't run, in the reader's words.
+    Refused(String),
 }
 
 impl Event {
+    /// What a run by hand is about: pull request `number` of the trigger's
+    /// repository, or the branch's current head, its newest failed run, or the
+    /// session. A trigger that names its pull request takes that one, whatever
+    /// `number` is.
+    pub fn to_run(trigger: &Trigger, number: Option<u64>, facts: &Facts) -> ToRun {
+        if let Some(event) = Self::picked(trigger, number, facts) {
+            return ToRun::About(Some(event));
+        }
+        if !trigger.needs_github() {
+            return ToRun::About(None);
+        }
+        if trigger.wants_pull() && number.is_none() {
+            return ToRun::Refused(t!("automations-pick-pull").to_string());
+        }
+        match Wanted::for_event(trigger, number) {
+            Some(wanted) => ToRun::Read(wanted),
+            None => ToRun::Refused(t!("automations-no-event").to_string()),
+        }
+    }
+
+    /// The same once GitHub answered.
+    pub fn from_reading(
+        trigger: &Trigger,
+        number: Option<u64>,
+        read: Reading,
+    ) -> Result<Self, String> {
+        let facts = Facts {
+            me: read.me,
+            pulls: read.pulls,
+            heads: read.heads,
+            ..Facts::default()
+        };
+        Self::picked(trigger, number, &facts).ok_or_else(|| t!("automations-no-event").to_string())
+    }
+
     /// The event a run by hand is about: pull request `number` for a trigger
     /// about pull requests (one that names its own takes that), else the
     /// branch's head, its newest failed run, or the session. None when `facts`
@@ -435,6 +542,38 @@ mod tests {
     use super::*;
     use crate::automation::{Memory, Outcome, Step, check};
     use serde_json::json;
+
+    #[test]
+    fn a_run_by_hand_says_what_it_still_needs() {
+        let opened = Trigger::PrOpened {
+            repo: REPO.into(),
+            by_others: false,
+        };
+        let none = Facts::default();
+        assert_eq!(
+            Event::to_run(&Trigger::ByHand, None, &none),
+            ToRun::About(None)
+        );
+        assert!(matches!(
+            Event::to_run(&opened, None, &none),
+            ToRun::Refused(_)
+        ));
+        let ToRun::Read(wanted) = Event::to_run(&opened, Some(64), &none) else {
+            panic!("it is not known yet");
+        };
+        assert_eq!(wanted.pulls, [64]);
+        let read = Reading {
+            pulls: vec![PullFacts {
+                repo: REPO.into(),
+                number: 64,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let event = Event::from_reading(&opened, Some(64), read.clone()).unwrap();
+        assert_eq!(event.number, Some(64));
+        assert!(Event::from_reading(&opened, Some(65), read).is_err());
+    }
 
     const REPO: &str = "ArakunAI/arakun";
     const T0: u64 = 1_767_600_000;
@@ -489,6 +628,35 @@ mod tests {
 
     fn read(answer: Value, wanted: &[Wanted]) -> Reading {
         Reading::parse(answer.to_string().as_bytes(), wanted).unwrap()
+    }
+
+    #[test]
+    fn a_server_also_reads_the_pull_requests_that_are_named() {
+        let named = |number| Trigger::PrChecksPass {
+            repo: REPO.into(),
+            number,
+        };
+        let mut off = automation(named(9));
+        off.on = false;
+        let all = [
+            automation(opened(REPO)),
+            automation(named(64)),
+            automation(named(64)),
+            off,
+        ];
+        assert!(Wanted::by(all.iter())[0].pulls.is_empty());
+        let wanted = Wanted::with_named(all.iter());
+        assert_eq!(wanted.len(), 1);
+        assert_eq!((wanted[0].opened, &wanted[0].pulls[..]), (true, &[64][..]));
+        // What was read of one stays until nobody waits for it.
+        let only = Wanted::with_named(all[1..2].iter());
+        let pull = PullFacts {
+            repo: REPO.into(),
+            number: 64,
+            ..Default::default()
+        };
+        assert!(only[0].wants_pull(&pull));
+        assert!(!only[0].wants_pull(&PullFacts { number: 65, ..pull }));
     }
 
     #[test]

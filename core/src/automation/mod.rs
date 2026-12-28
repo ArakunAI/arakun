@@ -16,6 +16,7 @@ mod event;
 mod exit_file;
 mod facts;
 mod github;
+pub mod host;
 mod keys;
 pub mod limits;
 mod memory;
@@ -27,6 +28,7 @@ pub mod sentence;
 mod step;
 mod store;
 mod trigger;
+pub mod worktree;
 
 use std::path::PathBuf;
 
@@ -38,7 +40,7 @@ pub use engine::{Engine, Folder, Host, News};
 pub use event::{Event, EventKind, prompt_with};
 pub use exit_file::ExitFile;
 pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};
-pub use github::{Reading, Wanted, Watched, args as github_args};
+pub use github::{Reading, ToRun, Wanted, Watched, args as github_args};
 pub use memory::{KEYS_KEPT, Memory};
 pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};

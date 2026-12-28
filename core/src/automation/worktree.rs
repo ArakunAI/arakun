@@ -1,0 +1,436 @@
+//! The environments runs work in: a fresh worktree for each run, or the one
+//! on the branch of a pull request. Everything here runs git: not for the UI
+//! thread.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde_json::Value;
+
+use crate::git;
+use crate::linear::env::why;
+use crate::model;
+use crate::t;
+
+/// The longest name a new environment's branch gets from its automation.
+const NAME_MAX: usize = 40;
+
+/// The worktree made or found for a run.
+#[derive(Debug)]
+pub struct Made {
+    pub path: PathBuf,
+    pub branch: String,
+    /// False for one that was there already.
+    pub created: bool,
+    /// Made for this run alone: no other run and no person asked for it.
+    pub fresh: bool,
+}
+
+/// Why git could not make it.
+fn failed(e: anyhow::Error) -> String {
+    let error = e.to_string();
+    t!("automations-environment-failed", why = why(&error)).to_string()
+}
+
+/// The name of an automation as a branch: `Weekly changelog` is
+/// `weekly-changelog`.
+pub fn branch_name(automation: &str) -> String {
+    let mut name = String::new();
+    for c in automation.chars().flat_map(char::to_lowercase) {
+        if c.is_alphanumeric() {
+            name.push(c);
+        } else if !name.is_empty() && !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    let short: String = name.chars().take(NAME_MAX).collect();
+    match short.trim_matches('-') {
+        "" => "automation".into(),
+        short => short.into(),
+    }
+}
+
+/// `name`, or with the first number from 2 that makes it free: `name-2`. One
+/// that is the folder of a branch (`name/x`) is not free to git either.
+fn free_name(name: &str, taken: &[String]) -> String {
+    let is_free = |n: &str| {
+        !taken.iter().any(|t| {
+            let t = t.to_lowercase();
+            t == n || t.strip_prefix(n).is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
+    std::iter::once(name.to_string())
+        .chain((2..).map(|i| format!("{name}-{i}")))
+        .find(|n| is_free(n))
+        .unwrap_or_default()
+}
+
+/// A worktree on a new branch from the project's base, `name` or the next
+/// free one.
+pub fn new_env(repo: &Path, project: &str, name: &str, base: Option<&str>) -> Result<Made, String> {
+    // One at a time, so two runs at once don't pick the same name.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    if !git::has_commits(repo).map_err(failed)? {
+        return Err(t!("automations-no-commits").to_string());
+    }
+    let base = git::new_env_base(repo, base);
+    let branches = git::branches(repo).map_err(failed)?;
+    let remote = branches.remote.iter().filter_map(|b| b.split_once('/'));
+    let taken: Vec<String> = remote
+        .map(|(_, branch)| branch.to_string())
+        .chain(branches.local.iter().cloned())
+        .collect();
+    let branch = free_name(name, &taken);
+    let path = model::worktree_path(project, &branch);
+    git::add_worktree(repo, &path, &branch, base.as_deref(), true).map_err(|e| {
+        // A checkout hook that fails leaves the worktree behind.
+        if path.exists() {
+            let _ = git::remove_worktree(repo, &path, Some(&branch));
+        }
+        failed(e)
+    })?;
+    Ok(Made {
+        path,
+        branch,
+        created: true,
+        fresh: true,
+    })
+}
+
+/// The branch of a pull request, for work without a person looking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullBranch {
+    /// `owner/name`.
+    pub repo: String,
+    pub number: u64,
+    /// The local branch it is checked out on.
+    pub branch: String,
+    /// It is in `repo` itself, so the local one can follow it.
+    pub track: bool,
+    /// Its code comes from someone who can push to the repository anyway, or
+    /// from the reader.
+    pub trusted: bool,
+}
+
+impl PullBranch {
+    /// The path to ask GitHub's API for, for [`PullBranch::of`].
+    pub fn api_path(repo: &str, number: u64) -> String {
+        format!("repos/{repo}/pulls/{number}")
+    }
+
+    /// From GitHub's answer. `is_me` tells whether a login is the reader's; it
+    /// is asked only when that decides something.
+    pub fn of(repo: &str, number: u64, pull: &Value, is_me: impl FnOnce(&str) -> bool) -> Self {
+        let named = |side: &str| pull[side]["repo"]["full_name"].as_str();
+        // A deleted fork has no repository any more.
+        let fork = named("head").is_none() || named("head") != named("base");
+        let trusted = !fork
+            || matches!(
+                pull["author_association"].as_str(),
+                Some("OWNER" | "MEMBER" | "COLLABORATOR")
+            )
+            || is_me(pull["user"]["login"].as_str().unwrap_or_default());
+        Self {
+            repo: repo.into(),
+            number,
+            branch: if fork {
+                // As the app's GitHub tab names it.
+                format!("pr-{number}")
+            } else {
+                pull["head"]["ref"].as_str().unwrap_or_default().to_string()
+            },
+            track: !fork,
+            trusted,
+        }
+    }
+}
+
+/// The worktree of the repository at `root` on `branch`, the local branch of
+/// pull request `number` of `repo`, and whether it was made now. None when no
+/// remote of the repository is `repo`.
+pub fn on_pull(
+    root: &Path,
+    project: &str,
+    repo: &str,
+    number: u64,
+    branch: &str,
+    track: bool,
+) -> anyhow::Result<Option<(PathBuf, bool)>> {
+    let Some(remote) = git::remote_for(root, repo) else {
+        return Ok(None);
+    };
+    let trees = git::worktrees(root)?;
+    if let Some(tree) = trees
+        .into_iter()
+        .find(|t| t.branch.as_deref() == Some(branch))
+    {
+        return Ok(Some((tree.path, false)));
+    }
+    let path = model::worktree_path(project, branch);
+    git::add_pull_worktree(root, &path, &remote, number, branch, track)?;
+    Ok(Some((path, true)))
+}
+
+/// The worktree on the pull request's branch, made when there is none.
+/// `by_itself`: nobody asked for this run.
+pub fn pull_env(
+    repo: &Path,
+    project: &str,
+    pull: &PullBranch,
+    by_itself: bool,
+) -> Result<Made, String> {
+    // An agent and a command run what is in the folder: a hook, a test. Anyone
+    // can open a pull request from a fork, so a person has to ask for that.
+    if by_itself && !pull.trusted {
+        return Err(t!("automations-fork", number = pull.number).to_string());
+    }
+    if !git::branch_arg_ok(repo, &pull.branch) {
+        return Err(t!("automations-bad-branch", number = pull.number).to_string());
+    }
+    let there = on_pull(
+        repo,
+        project,
+        &pull.repo,
+        pull.number,
+        &pull.branch,
+        pull.track,
+    );
+    let Some((path, created)) = there.map_err(failed)? else {
+        let slug = pull.repo.as_str();
+        return Err(t!("automations-other-repository", repo = slug).to_string());
+    };
+    // Files don't change under work that is not committed yet. An untracked
+    // file is often the setup's, and git never overwrites one.
+    let is_work = |c: &git::Change| c.kind != git::ChangeKind::Untracked;
+    if created || git::status(&path).is_ok_and(|changes| !changes.iter().any(is_work)) {
+        catch_up(repo, &path, pull);
+    }
+    Ok(Made {
+        path,
+        branch: pull.branch.clone(),
+        created,
+        fresh: false,
+    })
+}
+
+/// The branch can be behind the pull request, when someone pushed from
+/// elsewhere: moves it forward to there, or the run would work on old code.
+/// One with commits of its own stays as it is.
+fn catch_up(repo: &Path, path: &Path, pull: &PullBranch) {
+    let Some(remote) = git::remote_for(repo, &pull.repo) else {
+        return;
+    };
+    let head = format!("refs/pull/{}/head", pull.number);
+    let _ = git::fetch_ref(path, &remote, &head)
+        .and_then(|()| git::read(path, &["merge", "--ff-only", "--quiet", "FETCH_HEAD"]));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// A repository with a commit, and a clone of it, gone at the end.
+    struct Repos {
+        root: PathBuf,
+        origin: PathBuf,
+        clone: PathBuf,
+        /// Names the folder its worktrees go in.
+        project: String,
+    }
+
+    impl Repos {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("arakun-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            // `remote_for` reads `owner/name` from the end of its address.
+            let origin = root.join("o").join("r");
+            std::fs::create_dir_all(&origin).unwrap();
+            let clone = root.join("clone");
+            run(&origin, &["init", "-qb", "main"]);
+            commit(&origin, "Start");
+            let folder = origin.display().to_string().replace('\\', "/");
+            let url = format!("file:///{}", folder.trim_start_matches('/'));
+            run(&origin, &["clone", "-q", &url, clone.to_str().unwrap()]);
+            Self {
+                project: format!("{name}-{}", std::process::id()),
+                root,
+                origin,
+                clone,
+            }
+        }
+
+        /// Pull request 64 is at the origin's newest commit.
+        fn open_pull(&self) -> String {
+            run(&self.origin, &["update-ref", "refs/pull/64/head", "HEAD"]);
+            run(&self.origin, &["rev-parse", "HEAD"])
+        }
+    }
+
+    impl Drop for Repos {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+            let _ = std::fs::remove_dir_all(model::workspaces_root().join(&self.project));
+        }
+    }
+
+    fn run(dir: &Path, args: &[&str]) -> String {
+        let out = git::git(dir)
+            .args(["-c", "user.name=T", "-c", "user.email=t@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{args:?}: {out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    }
+
+    fn commit(dir: &Path, text: &str) {
+        run(dir, &["commit", "--allow-empty", "-qm", text]);
+    }
+
+    fn pull(branch: &str, trusted: bool) -> PullBranch {
+        PullBranch {
+            repo: "o/r".into(),
+            number: 64,
+            branch: branch.into(),
+            track: false,
+            trusted,
+        }
+    }
+
+    #[test]
+    fn a_forks_code_is_trusted_by_who_wrote_it() {
+        let of = |head: Value, who: &str, mine: bool| {
+            let pull = json!({
+                "head": {"ref": "main", "repo": head},
+                "base": {"ref": "main", "repo": {"full_name": "o/r"}},
+                "user": {"login": "eve"},
+                "author_association": who,
+            });
+            let p = PullBranch::of("o/r", 64, &pull, |login| mine && login == "eve");
+            (p.branch, p.track, p.trusted)
+        };
+        let fork = || json!({"full_name": "eve/r"});
+        // Only someone who can push there has a branch in the repository.
+        assert_eq!(
+            of(json!({"full_name": "o/r"}), "CONTRIBUTOR", false),
+            ("main".into(), true, true)
+        );
+        // A fork's `main` is not this clone's `main`.
+        for (who, mine, trusted) in [
+            ("NONE", false, false),
+            ("CONTRIBUTOR", false, false),
+            ("FIRST_TIME_CONTRIBUTOR", false, false),
+            ("COLLABORATOR", false, true),
+            ("CONTRIBUTOR", true, true),
+        ] {
+            assert_eq!(
+                of(fork(), who, mine),
+                ("pr-64".into(), false, trusted),
+                "{who}"
+            );
+        }
+        assert!(!of(Value::Null, "NONE", false).2);
+    }
+
+    #[test]
+    fn an_automations_name_becomes_a_branch() {
+        for (name, branch) in [
+            ("Weekly changelog", "weekly-changelog"),
+            ("  Fix: failing -- checks!  ", "fix-failing-checks"),
+            ("Überblick", "überblick"),
+            ("../../etc; rm -rf ~", "etc-rm-rf"),
+            ("--force", "force"),
+            ("🦝", "automation"),
+            ("HEAD", "head"),
+        ] {
+            assert_eq!(branch_name(name), branch);
+        }
+        let long = branch_name(&"a long name ".repeat(10));
+        assert!(long.len() <= NAME_MAX && !long.ends_with('-'));
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number() {
+        let taken = ["main", "brief", "Brief-2", "docs/api"].map(String::from);
+        assert_eq!(free_name("tests", &taken), "tests");
+        assert_eq!(free_name("brief", &taken), "brief-3");
+        // Git keeps a branch as a file, and `docs` is a folder by now.
+        assert_eq!(free_name("docs", &taken), "docs-2");
+    }
+
+    #[test]
+    fn each_run_gets_a_fresh_environment_from_the_default_branch() {
+        let repos = Repos::new("run-new");
+        // Pushed after the clone was made, and not in it yet.
+        commit(&repos.origin, "Newer");
+        let newest = run(&repos.origin, &["rev-parse", "HEAD"]);
+        let first = new_env(&repos.clone, &repos.project, "brief", None).unwrap();
+        let second = new_env(&repos.clone, &repos.project, "brief", None).unwrap();
+        assert_eq!((first.branch.as_str(), first.created), ("brief", true));
+        assert_eq!(second.branch, "brief-2");
+        assert_ne!(first.path, second.path);
+        for made in [&first, &second] {
+            assert!(made.fresh);
+            assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), newest);
+        }
+    }
+
+    #[test]
+    fn a_pull_request_gets_the_environment_on_its_branch() {
+        let repos = Repos::new("run-pull");
+        run(&repos.origin, &["checkout", "-qb", "fix"]);
+        commit(&repos.origin, "Fix");
+        let head = repos.open_pull();
+        let get =
+            |pull: &PullBranch, by_itself| pull_env(&repos.clone, &repos.project, pull, by_itself);
+        let made = get(&pull("fix", true), true).unwrap();
+        // The next run on it works there too: no run's own.
+        assert!(made.created && !made.fresh);
+        assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
+        let again = get(&pull("fix", true), true).unwrap();
+        assert_eq!(
+            (again.path.as_path(), again.created),
+            (made.path.as_path(), false)
+        );
+
+        // Someone pushed to the pull request from elsewhere. What the setup
+        // left behind is nobody's work.
+        std::fs::write(made.path.join("built"), "").unwrap();
+        commit(&repos.origin, "From elsewhere");
+        let head = repos.open_pull();
+        assert_eq!(get(&pull("fix", true), true).unwrap().path, made.path);
+        assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
+        // Work that is not committed yet stays as it is.
+        std::fs::write(made.path.join("draft"), "mine").unwrap();
+        run(&made.path, &["add", "draft"]);
+        commit(&repos.origin, "Again");
+        repos.open_pull();
+        get(&pull("fix", true), true).unwrap();
+        assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
+        run(&made.path, &["rm", "-qf", "draft"]);
+        std::fs::remove_file(made.path.join("built")).unwrap();
+
+        // The environment went, its branch stayed, and the pull request moved.
+        git::remove_worktree(&repos.clone, &made.path, None).unwrap();
+        commit(&repos.origin, "More");
+        let head = repos.open_pull();
+        let made = get(&pull("fix", true), true).unwrap();
+        assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
+
+        // Someone else's fork: only when a person asks.
+        let refused = get(&pull("pr-64", false), true);
+        assert!(refused.unwrap_err().contains("fork"));
+        assert!(get(&pull("pr-64", false), false).is_ok());
+        // Not a branch but an option.
+        let bad = get(&pull("--force", true), true);
+        assert!(bad.is_err());
+        // Another repository than the project's.
+        let mut other = pull("fix", true);
+        other.repo = "o/other".into();
+        let why = get(&other, true).unwrap_err();
+        assert!(why.contains("o/other"), "{why}");
+    }
+}

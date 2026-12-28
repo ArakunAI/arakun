@@ -10,14 +10,15 @@ use gpui::{App, AppContext as _, Context, Entity, SharedString, Task, Window};
 
 use super::Shell;
 use super::island::Open;
-use super::linear_events::{Event as TurnEvent, Now as TurnNow, Step as TurnStep, step};
 use crate::agent::swarm::StoppedBy;
 use crate::agent::{AgentKind, Setting, Thread, ThreadEvent, ThreadStatus, plan};
+pub(super) use crate::automation::host::needs_folder;
+use crate::automation::host::{Turn, end_notice, turn};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
     Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host,
     IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
-    Started, Step, StepEnd, StepRun, StepState, TellMe, Trigger, limits,
+    Started, Step, StepEnd, Trigger, limits,
 };
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
@@ -226,7 +227,8 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let session = self.automation_run(run).and_then(at_work).cloned();
+        let session = self.automation_run(run).and_then(Run::session_at_work);
+        let session = session.map(str::to_string);
         let terminal = self.automations.terminals.remove(&run);
         self.with_engine(false, window, cx, |engine, facts, desk| {
             engine.stop(run, facts, desk)
@@ -416,7 +418,14 @@ impl Shell {
                 id,
             ),
             News::Ended { automation, run } => match end_notice(&automation, &run) {
-                Some((kind, body)) => (kind, automation.name.clone(), body, automation.id),
+                Some((true, body)) => {
+                    let name = automation.name.clone();
+                    (AlertKind::Success, name, body, automation.id)
+                }
+                Some((false, body)) => {
+                    let name = automation.name.clone();
+                    (AlertKind::Failure, name, body, automation.id)
+                }
                 None => return,
             },
         };
@@ -488,36 +497,29 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let ev = match ev {
-            ThreadEvent::StatusChanged | ThreadEvent::NeedsPermission => TurnEvent::Status,
-            ThreadEvent::Finished { stop_reason } => TurnEvent::Finished(stop_reason),
-            _ => return,
-        };
         let Some((run, at)) = self.engine().and_then(|e| e.by_session(id)) else {
             return;
         };
-        let (now, error) = turn_now(thread.read(cx));
+        let Some(turn) = turn(thread.read(cx), ev) else {
+            return;
+        };
         self.automations.left_working.retain(|s| s != id);
-        let end = match step(ev, now) {
-            TurnStep::Ask | TurnStep::Working => {
-                let asks = now.asking;
+        let end = match turn {
+            Turn::Works { asks } => {
                 self.with_engine(false, window, cx, |engine, facts, desk| {
                     engine.waits_on_you(run, at, asks, facts, desk)
                 });
                 return;
             }
-            TurnStep::Finished => StepEnd::Done,
-            TurnStep::Failed => StepEnd::Failed(error),
-            TurnStep::Cancelled => {
+            Turn::Ended(end) => end,
+            Turn::Stopped => {
                 self.with_engine(false, window, cx, |engine, facts, desk| {
                     engine.stop(run, facts, desk)
                 });
                 return;
             }
-            // Its subagents still work, and the agent goes on after them by
-            // itself. If it never does, the tick ends the step.
-            TurnStep::Background => return self.automations.left_working.push(id.to_string()),
-            TurnStep::Nothing => return,
+            Turn::LeftWorking => return self.automations.left_working.push(id.to_string()),
+            Turn::Nothing => return,
         };
         self.with_engine(false, window, cx, |engine, facts, desk| {
             engine.step_ended(run, at, end, facts, desk)
@@ -942,36 +944,6 @@ impl Host for Desk<'_, '_> {
     }
 }
 
-/// How the turn of `t` stands, for the rules the Linear tab follows too, and
-/// what went wrong when it failed.
-fn turn_now(t: &Thread) -> (TurnNow, String) {
-    let status = t.status();
-    // Waits for the person to agree to install its adapter.
-    let installs = t.needs_install().is_some();
-    let error = match &status {
-        ThreadStatus::Error(why) if !installs => Some(why.to_string()),
-        _ => None,
-    };
-    let now = TurnNow {
-        working: status == ThreadStatus::Working,
-        failed: error.is_some(),
-        asking: installs
-            || status == ThreadStatus::NeedsInput
-            || t.pending_permission().is_some()
-            || t.pending_question().is_some(),
-        continues: !t.queued().is_empty() && !t.queue_paused(),
-        background: t.left_work_running(),
-    };
-    let error = error.unwrap_or_else(|| t!("automations-agent-stopped").to_string());
-    (now, error)
-}
-
-pub(super) fn needs_folder(a: &Automation) -> bool {
-    a.steps
-        .iter()
-        .any(|s| matches!(s, Step::Agent { .. } | Step::Run { .. }))
-}
-
 fn needs(engine: &Engine, path: &Path) -> bool {
     let names = |a: &Automation| {
         needs_folder(a) && matches!(&a.runs_in, RunsIn::Environment(p) if p == path)
@@ -1027,31 +999,6 @@ pub(super) fn pull_facts(item: &ItemRef, p: &pr::Pull, me: &str) -> PullFacts {
             _ => Vec::new(),
         },
         ..Default::default()
-    }
-}
-
-/// The notice for a run that ended, if the person wants one.
-fn end_notice(a: &Automation, run: &Run) -> Option<(AlertKind, String)> {
-    match (&run.state, a.tell_me) {
-        (RunState::Failed(why), TellMe::Always | TellMe::OnlyProblems) => {
-            let step = run
-                .steps
-                .iter()
-                .enumerate()
-                .find_map(|(i, s)| match &s.state {
-                    StepState::Failed(why) => Some((i + 1, why.clone())),
-                    _ => None,
-                });
-            let body = match step {
-                Some((number, why)) => t!("automations-stopped-at", number = number, why = why),
-                None => t!("palette-cmd-rule-stopped", reason = why.clone()),
-            };
-            Some((AlertKind::Failure, body.to_string()))
-        }
-        (RunState::Done, TellMe::Always) => {
-            Some((AlertKind::Success, t!("automations-finished").to_string()))
-        }
-        _ => None,
     }
 }
 
@@ -1190,13 +1137,6 @@ pub(super) fn when_line(e: &Entry, now: u64) -> SharedString {
     }
 }
 
-/// The session the step of a run that goes on works in, to end it with the
-/// run. Its terminal is in [`Automations::terminals`].
-fn at_work(run: &Run) -> Option<&String> {
-    let goes = |s: &&StepRun| matches!(s.state, StepState::Running | StepState::WaitingOnYou);
-    run.steps.iter().find(goes)?.session.as_ref()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1209,75 +1149,6 @@ mod tests {
         Step::Run {
             command: "make".into(),
         }
-    }
-
-    fn run_with(a: &Automation, state: RunState, steps: Vec<StepState>) -> Run {
-        let mut run = Run::new(1, a, Cause::ByHand, T0);
-        run.state = state;
-        run.steps = steps
-            .into_iter()
-            .map(|state| StepRun {
-                state,
-                ..Default::default()
-            })
-            .collect();
-        run
-    }
-
-    #[test]
-    fn stopping_a_run_ends_the_session_of_the_step_at_work() {
-        let a = Automation::default();
-        let steps = |now| vec![StepState::Done, now, StepState::NotStarted];
-        let mut run = run_with(&a, RunState::Running, steps(StepState::Running));
-        run.steps[0].session = Some("first".into());
-        assert_eq!(at_work(&run), None);
-        run.steps[1].session = Some("second".into());
-        assert_eq!(at_work(&run), Some(&"second".to_string()));
-        run.steps[1].state = StepState::WaitingOnYou;
-        assert_eq!(at_work(&run), Some(&"second".to_string()));
-        // What an earlier step did is over, so nothing of it is stopped.
-        run.steps[1].state = StepState::Done;
-        assert_eq!(at_work(&run), None);
-    }
-
-    #[test]
-    fn a_run_tells_what_its_automation_is_set_to() {
-        let mut a = Automation {
-            name: "Tests".into(),
-            steps: vec![command(), command()],
-            ..Default::default()
-        };
-        let failed = run_with(
-            &a,
-            RunState::Failed("Step 2: exit code 1".into()),
-            vec![StepState::Done, StepState::Failed("exit code 1".into())],
-        );
-        let gone = run_with(
-            &a,
-            RunState::Failed("Its environment is gone".into()),
-            vec![],
-        );
-        let done = run_with(&a, RunState::Done, vec![StepState::Done, StepState::Done]);
-        let stopped = run_with(&a, RunState::Stopped, vec![]);
-        let body = |a: &Automation, run: &Run| end_notice(a, run).map(|(_, body)| body);
-        assert_eq!(
-            end_notice(&a, &failed),
-            Some((AlertKind::Failure, "Stopped at step 2: exit code 1".into()))
-        );
-        assert_eq!(
-            body(&a, &gone).as_deref(),
-            Some("Stopped: Its environment is gone")
-        );
-        assert_eq!((body(&a, &done), body(&a, &stopped)), (None, None));
-        a.tell_me = TellMe::Always;
-        assert_eq!(
-            end_notice(&a, &done),
-            Some((AlertKind::Success, "Finished".into()))
-        );
-        assert!(end_notice(&a, &failed).is_some());
-        assert_eq!(end_notice(&a, &stopped), None);
-        a.tell_me = TellMe::Never;
-        assert_eq!((body(&a, &done), body(&a, &failed)), (None, None));
     }
 
     fn pull() -> ItemRef {
