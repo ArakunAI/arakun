@@ -973,6 +973,8 @@ mod tests {
         assert_eq!(missed(&form), IfMissed::Skip);
         form.set_every(Every::Once);
         assert_eq!(missed(&form), IfMissed::RunOnce);
+        form.set_place(Place::Server("a1".into()));
+        assert_eq!(missed(&form), IfMissed::RunOnce, "a server's too");
         form.set_every(Every::Day);
         assert_eq!(missed(&form), IfMissed::Skip);
 

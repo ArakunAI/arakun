@@ -4,14 +4,13 @@
 
 use std::path::PathBuf;
 
-use futures::channel::oneshot;
 use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window};
 
 use super::Shell;
-use super::automation_cli::{NOT_CHANGED, Wanted, gone, refused, run_reply, window_gone};
+use super::automation_cli::{NOT_CHANGED, Wanted, gone, refused, window_gone};
 use crate::automation::approval::Change;
-use crate::automation::cli::{self, HERE};
-use crate::automation::remote::{Asker, Listed};
+use crate::automation::cli::HERE;
+use crate::automation::remote::Listed;
 use crate::automation::{Automation, Entry, Place, cli_text};
 use crate::control::Reply;
 use crate::model::unix_now;
@@ -52,39 +51,6 @@ impl Shell {
     pub(super) fn server_names(&self) -> Vec<(String, String)> {
         let servers = self.server_targets().into_iter();
         servers.map(|s| (s.id, s.name)).collect()
-    }
-
-    /// Runs `a` on the server that has it, and replies once it started there.
-    pub(super) fn run_there(
-        &mut self,
-        a: &Automation,
-        pull: Option<u64>,
-        session: Option<String>,
-        done: oneshot::Sender<Reply>,
-        cx: &mut Context<Self>,
-    ) {
-        if let Err(why) = cli::run_about(&a.trigger, pull) {
-            let _ = done.send(Reply::err(why));
-            return;
-        }
-        let asker = Some(Asker { session });
-        let Some(ran) = self.run_on_server(a.id, pull, asker, cx) else {
-            let _ = done.send(gone());
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            let ran = ran.await;
-            let reply = this.update(cx, |this, _| match ran {
-                // The server sends how the run stands right after its answer.
-                Ok(run) => match this.automation_run(run) {
-                    Some(run) => run_reply(Some(run)),
-                    None => started(run),
-                },
-                Err(why) => Reply::err(format!("nothing ran: {why}")),
-            });
-            let _ = done.send(reply.unwrap_or_else(|_| window_gone()));
-        })
-        .detach();
     }
 
     /// The main checkout of its project on the server `a` is on, once that is
@@ -195,7 +161,7 @@ pub(super) async fn make_there(
 }
 
 /// Of a run whose server has not said yet how it stands: `run --wait` asks on.
-fn started(run: u64) -> Reply {
+pub(super) fn started(run: u64) -> Reply {
     Reply {
         data: Some(Box::new(serde_json::json!({ "id": run }))),
         ..Reply::ok(format!(

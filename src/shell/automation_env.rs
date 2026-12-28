@@ -9,7 +9,7 @@ use gpui::{AppContext as _, Context, Window};
 use super::automations::{main_env, needs_folder};
 use super::{PendingEnv, Shell};
 use crate::automation::worktree::{Made, branch_name, new_env, pull_env};
-use crate::automation::{Automation, ByRun, Event, ExitFile, Folder, Run, RunsIn, Skip};
+use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
 use crate::github::pr::{ItemKind, ItemRef};
 use crate::github::watched::unattended;
 use crate::model;
@@ -46,7 +46,7 @@ impl Shell {
                         number: event.number.unwrap_or_default(),
                         kind: ItemKind::Pull,
                     },
-                    by_itself: !run.cause.by_a_person(),
+                    cause: run.cause.clone(),
                 }
             }
         };
@@ -222,8 +222,8 @@ impl Shell {
 enum Place {
     /// On a new branch with this name, or the next free one.
     New(String),
-    /// On the branch of a pull request. `by_itself`: nobody asked for this run.
-    Pull { item: ItemRef, by_itself: bool },
+    /// On the branch of a pull request, for a run with this cause.
+    Pull { item: ItemRef, cause: Cause },
 }
 
 impl Place {
@@ -239,9 +239,9 @@ impl Place {
     fn make(&self, repo: &Path, project: &str, base: Option<&str>) -> Result<Made, String> {
         match self {
             Self::New(name) => new_env(repo, project, name, base),
-            Self::Pull { item, by_itself } => {
+            Self::Pull { item, cause } => {
                 let read = unattended(item).map_err(|e| e.text())?;
-                pull_env(repo, project, &read, *by_itself)
+                pull_env(repo, project, &read, cause)
             }
         }
     }

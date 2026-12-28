@@ -733,7 +733,7 @@ fn moment(text: &str, clock: &Clock) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::IfMissed;
+    use super::super::{IfMissed, Place as On};
     use super::*;
     use crate::platform::{LocalTime, civil_from_days, days_from_civil};
 
@@ -924,6 +924,15 @@ mod tests {
         let missed = |line: &str| added(line).unwrap().if_missed;
         assert_eq!(missed("--at 11:00"), IfMissed::RunOnce);
         assert_eq!(missed("--daily 09:00"), IfMissed::Skip);
+        // On a server too: it can be off at that moment as well.
+        let there = Place {
+            on: Some(On::Server("a1".into())),
+            ..place()
+        };
+        let line = flags("--name Ring --notice Hi --at 11:00 --on build-box");
+        let ring = line.add(&there, &clock()).unwrap();
+        assert_eq!(ring.place, On::Server("a1".into()));
+        assert_eq!(ring.if_missed, IfMissed::RunOnce);
         // An edit that makes it a moment, or a schedule again, changes this
         // too, but not a choice of the person's.
         let daily = added("--daily 09:00").unwrap();
@@ -1199,7 +1208,6 @@ mod tests {
 
     #[test]
     fn one_goes_on_a_server_or_back() {
-        use crate::automation::Place as On;
         assert_eq!(flags("--on build-box").on(), Some("build-box"));
         assert_eq!(flags("--daily 09:00").on(), None);
         assert!(wrong("add --on --daily 09:00").contains("--on needs a value"));

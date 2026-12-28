@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
+use super::Cause;
 use crate::git;
 use crate::linear::env::why;
 use crate::model;
@@ -173,16 +174,16 @@ pub fn on_pull(
 }
 
 /// The worktree on the pull request's branch, made when there is none.
-/// `by_itself`: nobody asked for this run.
+/// `cause` is the run's: a fork's needs a person who asked for it.
 pub fn pull_env(
     repo: &Path,
     project: &str,
     pull: &PullBranch,
-    by_itself: bool,
+    cause: &Cause,
 ) -> Result<Made, String> {
     // An agent and a command run what is in the folder: a hook, a test. Anyone
     // can open a pull request from a fork, so a person has to ask for that.
-    if by_itself && !pull.trusted {
+    if !cause.by_a_person() && !pull.trusted {
         return Err(t!("automations-fork", number = pull.number).to_string());
     }
     if !git::branch_arg_ok(repo, &pull.branch) {
@@ -385,12 +386,16 @@ mod tests {
         commit(&repos.origin, "Fix");
         let head = repos.open_pull();
         let get =
-            |pull: &PullBranch, by_itself| pull_env(&repos.clone, &repos.project, pull, by_itself);
-        let made = get(&pull("fix", true), true).unwrap();
+            |pull: &PullBranch, cause: Cause| pull_env(&repos.clone, &repos.project, pull, &cause);
+        let by_itself = || Cause::Event {
+            key: "pull:o/r#64:opened".into(),
+            line: String::new(),
+        };
+        let made = get(&pull("fix", true), by_itself()).unwrap();
         // The next run on it works there too: no run's own.
         assert!(made.created && !made.fresh);
         assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
-        let again = get(&pull("fix", true), true).unwrap();
+        let again = get(&pull("fix", true), by_itself()).unwrap();
         assert_eq!(
             (again.path.as_path(), again.created),
             (made.path.as_path(), false)
@@ -401,14 +406,17 @@ mod tests {
         std::fs::write(made.path.join("built"), "").unwrap();
         commit(&repos.origin, "From elsewhere");
         let head = repos.open_pull();
-        assert_eq!(get(&pull("fix", true), true).unwrap().path, made.path);
+        assert_eq!(
+            get(&pull("fix", true), by_itself()).unwrap().path,
+            made.path
+        );
         assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
         // Work that is not committed yet stays as it is.
         std::fs::write(made.path.join("draft"), "mine").unwrap();
         run(&made.path, &["add", "draft"]);
         commit(&repos.origin, "Again");
         repos.open_pull();
-        get(&pull("fix", true), true).unwrap();
+        get(&pull("fix", true), by_itself()).unwrap();
         assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
         run(&made.path, &["rm", "-qf", "draft"]);
         std::fs::remove_file(made.path.join("built")).unwrap();
@@ -417,20 +425,27 @@ mod tests {
         git::remove_worktree(&repos.clone, &made.path, None).unwrap();
         commit(&repos.origin, "More");
         let head = repos.open_pull();
-        let made = get(&pull("fix", true), true).unwrap();
+        let made = get(&pull("fix", true), by_itself()).unwrap();
         assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
 
-        // Someone else's fork: only when a person asks.
-        let refused = get(&pull("pr-64", false), true);
-        assert!(refused.unwrap_err().contains("fork"));
-        assert!(get(&pull("pr-64", false), false).is_ok());
+        // Someone else's fork: only when a person asks, not their agent.
+        let agent = Cause::Command {
+            session: Some("1a2b".into()),
+        };
+        for cause in [by_itself(), Cause::Schedule, agent] {
+            let refused = get(&pull("pr-64", false), cause);
+            assert!(refused.unwrap_err().contains("fork"));
+        }
+        for cause in [Cause::ByHand, Cause::Command { session: None }] {
+            assert!(get(&pull("pr-64", false), cause).is_ok());
+        }
         // Not a branch but an option.
-        let bad = get(&pull("--force", true), true);
+        let bad = get(&pull("--force", true), by_itself());
         assert!(bad.is_err());
         // Another repository than the project's.
         let mut other = pull("fix", true);
         other.repo = "o/other".into();
-        let why = get(&other, true).unwrap_err();
+        let why = get(&other, by_itself()).unwrap_err();
         assert!(why.contains("o/other"), "{why}");
     }
 }

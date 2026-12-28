@@ -9,7 +9,7 @@ use futures::channel::oneshot;
 use gpui::{AppContext as _, Context, Task, Window};
 
 use super::Shell;
-use super::automation_cli_servers::make_there;
+use super::automation_cli_servers::{make_there, started};
 use super::automations::{main_env, needs_folder};
 use super::commands::action_reply;
 use crate::actions::{self, Act, Caller};
@@ -17,7 +17,7 @@ use crate::agent::secret::Why;
 use crate::agent::{AgentKind, Setting, acp_label};
 use crate::automation::approval::{self, Approval, Change};
 use crate::automation::cli::{self, Cmd, Flags, Place, Wrong};
-use crate::automation::remote::Listed;
+use crate::automation::remote::{Asker, Listed};
 use crate::automation::sentence::Clock;
 use crate::automation::{
     Automation, Cause, Entry, MadeBy, Place as On, Run, RunsIn, Step, cli_text,
@@ -102,14 +102,7 @@ impl Shell {
             .filter(|s| !s.is_empty())
             .map(str::to_string);
         let now = unix_now();
-        let cmd = cli::parse(&words);
-        if let Ok(Cmd::Run { which, pull, .. }) = &cmd
-            && let Ok(a) = self.automation_named(which)
-            && a.place != On::ThisComputer
-        {
-            return self.run_there(&a, *pull, session, done, cx);
-        }
-        let reply = match cmd {
+        let reply = match cli::parse(&words) {
             Ok(Cmd::List { project, json }) => {
                 self.list_automations(&req.cwd, project.as_deref(), json, now)
             }
@@ -142,7 +135,11 @@ impl Shell {
                         cx.spawn(async move |this, cx| {
                             let ran = ran.await;
                             let reply = this.update(cx, |this, _| match ran {
-                                Ok(Some(run)) => run_reply(this.automation_run(run)),
+                                Ok(Some(run)) => match this.automation_run(run) {
+                                    Some(run) => run_reply(Some(run)),
+                                    // Its server says how it stands right after.
+                                    None => started(run),
+                                },
                                 Ok(None) => gone(),
                                 Err(reply) => reply,
                             });
@@ -211,6 +208,9 @@ impl Shell {
     /// event may have to be read from GitHub first, so the run's id, or why
     /// nothing ran, comes later. None: the automation went meanwhile.
     /// A session's run that merges waits for the person's answer to a card.
+    /// A server runs its own and reads the event itself; it is told whose run
+    /// it is, for the same rules. No automation of a server's merges yet
+    /// (`Automation::fits_server`), so none of them asks.
     pub(super) fn run_by_command(
         &mut self,
         id: u64,
@@ -222,7 +222,11 @@ impl Shell {
         if let Some(e) = self.automation(id) {
             cli::run_about(&e.automation.trigger, pull)?;
         }
-        let event = self.event_for_run(id, pull, cx);
+        let there = self.automation_server(id).is_some();
+        let event = match there {
+            true => Task::ready(Ok(None)),
+            false => self.event_for_run(id, pull, cx),
+        };
         let failed = |why: String| Reply::err(format!("{NOT_RUN}: {why}"));
         Ok(cx.spawn_in(window, async move |this, cx| {
             let event = event.await.map_err(failed)?;
@@ -240,14 +244,23 @@ impl Shell {
                 }
                 None => None,
             };
-            this.update_in(cx, |this, window, cx| {
-                if let Some(read) = &read {
-                    this.still_as_read(read, NOT_RUN)?;
-                }
-                this.run_now(id, cause, event, window, cx)
-                    .map_err(|why| failed(format!("it could not be saved: {why}")))
-            })
-            .unwrap_or_else(|_| Err(window_gone()))
+            let ran = this
+                .update_in(cx, |this, window, cx| {
+                    if let Some(read) = &read {
+                        this.still_as_read(read, NOT_RUN)?;
+                    }
+                    if there {
+                        return Ok(this.run_on_server(id, pull, Asker::of(&cause), cx));
+                    }
+                    let ran = this.run_now(id, cause, event, window, cx);
+                    let ran = ran.map_err(|why| format!("it could not be saved: {why}"));
+                    Ok(ran.transpose().map(Task::ready))
+                })
+                .unwrap_or_else(|_| Err(window_gone()))?;
+            match ran {
+                Some(ran) => ran.await.map(Some).map_err(failed),
+                None => Ok(None),
+            }
         }))
     }
 
