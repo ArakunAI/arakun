@@ -20109,6 +20109,18 @@
   "@automations-invalid-too-often": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet. {count} is the shortest time between two runs, 5 minutes."
   },
+  "automations-invalid-server-ci": "A server can't watch CI yet. Run it on this computer",
+  "@automations-invalid-server-ci": {
+    "description": "Automations › editor: why this automation can't run on a server, which starts when CI fails on a branch. CI is GitHub's test runs. A server is another computer of yours that runs Arakun without a window."
+  },
+  "automations-invalid-server-merge": "A server can't merge pull requests yet. Run it on this computer",
+  "@automations-invalid-server-merge": {
+    "description": "Automations › editor: why this automation can't run on a server: one of its steps merges a pull request."
+  },
+  "automations-invalid-server-session": "A server can't see this computer's sessions. Run it on this computer",
+  "@automations-invalid-server-session": {
+    "description": "Automations › editor: why this automation can't run on a server: it starts when a session on this computer finishes."
+  },
   "automations-title": "Automations",
   "@automations-title": {
     "description": "Automations dialog: the dialog's title over the list."
