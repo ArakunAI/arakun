@@ -238,6 +238,8 @@ pub fn permission(p: &PermissionRequest) -> Value {
         "tool_call_id": p.tool_call_id,
         // An automation runs later with nobody watching: all it would do.
         "title": p.automation.as_ref().map_or_else(|| p.title.clone(), |a| a.text()),
+        // The same in parts, for an app that draws the card.
+        "automation": p.automation.as_deref().map(super::automations::approval),
         "options": p.options.iter().map(|o| json!({ "id": o.id, "name": o.name, "kind": o.kind })).collect::<Vec<_>>(),
         // The secret file it would read, and why that matters.
         "secret": p.secret,
@@ -1338,11 +1340,22 @@ fn last_error(all: &[Arc<Entry>]) -> Option<String> {
     })
 }
 
+/// A permission in one line. `call` lets a phone answering from a notice tell
+/// that request from a later one. A list or a watch answers a `permission`
+/// where it stands, so an automation, too long for that, is a kind of its own.
+pub fn permission_asks(p: &PermissionRequest) -> Value {
+    let kind = if p.automation.is_some() {
+        "automation"
+    } else {
+        "permission"
+    };
+    json!({ "kind": kind, "text": p.title, "call": p.tool_call_id })
+}
+
 /// What a waiting session asks, for its line in the inbox.
 pub fn asks(t: &Thread) -> Option<Value> {
-    // `call` lets a phone answering from a notice tell that request from a later one.
     t.pending_permission()
-        .map(|p| json!({ "kind": "permission", "text": p.title, "call": p.tool_call_id }))
+        .map(permission_asks)
         .or_else(|| {
             let q = t.pending_question()?;
             let text = &q.questions.first()?.question;

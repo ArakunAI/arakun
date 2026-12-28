@@ -1,6 +1,7 @@
 //! This computer's automations as a phone shows them: names, triggers, the
 //! switch, and how their runs went. What a step would do stays home: no
-//! prompt, command or notice text is sent, not even inside a reason.
+//! prompt, command or notice text is sent, not even inside a reason. The one
+//! exception is [`approval`]: who allows an automation reads all of it.
 //!
 //! Phone → computer: `automations` watches the list, `automation` one
 //! history, `automations_close` neither; `automation_on` and `automation_run`
@@ -10,14 +11,28 @@
 //! - `automation_ran`: how Run now went.
 //!
 //! `mobile/test/automations/wire.json` has the format; the app's tests read
-//! it too.
+//! it too. `approval.json` beside it is the card's.
 
 use serde_json::{Value, json};
 
+use crate::automation::approval::Approval;
 use crate::automation::{
     Cause, Entry, Event, EventKind, Facts, Run, RunState, Step, StepState, Trigger, limits,
 };
 use crate::t;
+
+/// The card a session shows when its agent asks to add, change or remove an
+/// automation, in the parts the phone draws. It holds the prompts and commands
+/// in full, and goes out only inside the open session's permission.
+pub fn approval(a: &Approval) -> Value {
+    json!({
+        "title": a.title(),
+        "name": a.automation.name,
+        "lines": a.lines().iter().map(|(word, _, text)| json!({ "word": word, "text": text })).collect::<Vec<_>>(),
+        "facts": a.facts().iter().map(|(label, value)| json!({ "label": label, "value": value })).collect::<Vec<_>>(),
+        "note": a.note(),
+    })
+}
 
 /// One row of the list.
 pub struct Row<'a> {
@@ -241,7 +256,7 @@ pub fn needs_notice(run: &Run) -> bool {
 mod tests {
     use super::*;
     use crate::automation::{Automation, Memory, Repeat, Skip, StepRun};
-    use crate::phone::ClientMsg;
+    use crate::phone::{ClientMsg, wire};
     use crate::schedule::Schedule;
 
     const T0: u64 = 1_800_000_000;
@@ -392,6 +407,39 @@ mod tests {
         for secret in [PROMPT, "deploy", "hunter2"] {
             assert!(!all.contains(secret), "{secret} was sent");
         }
+    }
+
+    #[test]
+    fn the_card_to_allow_one_is_whole_and_only_in_the_open_session() {
+        let ask = crate::automation::approval::for_test();
+        let mut p = crate::agent::PermissionRequest::for_test(&ask.headline(), None);
+        assert_eq!(wire::permission(&p)["automation"], Value::Null);
+        assert_eq!(wire::permission_asks(&p)["kind"], "permission");
+        p.automation = Some(Box::new(ask));
+        let card = wire::permission(&p)["automation"].take();
+        assert_eq!(
+            card["lines"][1]["text"],
+            "Ask Claude Code: Read the log.\nFix the cause and push."
+        );
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../mobile/test/automations/approval.json"
+        );
+        if std::env::var_os("ARAKUN_BLESS").is_some() {
+            let text = serde_json::to_string_pretty(&card).unwrap() + "\n";
+            std::fs::write(file, text).unwrap();
+        }
+        let saved = std::fs::read_to_string(file).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&saved).unwrap(), card);
+        // A list's row can't show it all, so it is no permission to answer there.
+        let row = wire::permission_asks(&p);
+        assert_eq!(row["kind"], "automation");
+        assert_eq!(
+            row["text"],
+            "Claude Code wants to add an automation: Fix failing checks"
+        );
+        assert!(!row.to_string().contains("Read the log"));
+        assert!(!super::super::notify::permission_body(&p, None).contains("Read the log"));
     }
 
     #[test]
