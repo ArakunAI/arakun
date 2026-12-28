@@ -165,6 +165,7 @@ See [Features](docs/features.md) for all of it.
 - **Spaces** for work that is not code: add a plain folder, and its sessions run there without git. **New chat** (`Ctrl+Shift+J`) starts one in Chats, a space that needs no folder or project.
 - **Focus**: tell a session it is for code, talk, research, writing or planning, and the agent works that way.
 - **Eight agents built in**: Claude Code, Droid, OpenCode, Codex, Devin, Grok Build, Antigravity and Workers AI, plus Gemini CLI, GitHub Copilot, Qwen Code and the other agents in the ACP registry that install with `npx`.
+- **Automations**: an agent, a command or a merge that starts on a schedule or when something happens, such as checks that fail on your pull request ([Automations](docs/automations.md)).
 - **Project check**: your tests run after each turn that edits files, and failures go back to the agent.
 - **Saved prompts**: `Ctrl+S` in the composer saves the draft; type `!` to pick a saved one.
 - **Pins**: `Alt+P` in the palette pins a row to the top of the sidebar, and `Ctrl+Alt+1`…`9` opens it.
@@ -198,6 +199,7 @@ arakun check                      # run the project check here
 arakun page screenshot            # PNG of the environment's browser tab
 arakun notify "done"              # desktop notification
 arakun ls                         # projects, environments and sessions
+arakun automation list            # what runs by itself here, and how it last went
 arakun linear show ARAKUN-32      # read a Linear issue; also list, state, assign, comment
 arakun doctor                     # what is missing on this computer, and how to fix it
 arakun server serve               # run sessions on this machine without the window
@@ -208,6 +210,7 @@ arakun server serve               # run sessions on this machine without the win
 | | |
 |---|---|
 | [Features](docs/features.md) | Everything Arakun does, view by view |
+| [Automations](docs/automations.md) | Work that starts by itself: triggers, steps, History and limits |
 | [Command line](docs/cli.md) | Every `arakun` command |
 | [Keyboard shortcuts](docs/shortcuts.md) | Every shortcut |
 | [Server](docs/server.md) | `arakun server`: sessions on another machine |

@@ -100,6 +100,25 @@ To tell you when the GitHub CLI and your Arakun account are signed in as differe
 GitHub users, Arakun asks `gh api user` for your login when it checks the GitHub CLI.
 The call goes to GitHub through `gh` only, and the login stays on your computer.
 
+## Automations
+
+What an [automation](automations.md) does, with its prompts and commands, and the runs in
+its History are in two files on the computer it was made on, `automations.json` and
+`automation-runs.json`. A run started by an event keeps one line about it, such as
+"#412 opened".
+
+An agent step sends its prompt to that agent's service, as any session does. When
+something on GitHub or a session started the run, the repository, number, title, branch,
+address and commit it is about go with the prompt.
+
+A sentence for an automation is read on your computer. When Arakun can't read it, it
+offers to ask Claude. Only when you press `Enter` on that offer does it send the sentence,
+the titles of up to 40 sessions, with secrets taken out of the titles, and your local time
+to Anthropic through Claude Code.
+
+Automations that wait for something on GitHub read it through the GitHub CLI, only while
+they are on ([what GitHub is asked](automations.md#what-github-is-asked)).
+
 ## Linear
 
 With "Let Linear start sessions on this computer" on, Arakun's server keeps, for each
@@ -227,9 +246,9 @@ taken out of a reason that quotes it. The app keeps the lists in memory only. It
 back that you turned an automation on or off, or ran it.
 
 The one exception is the card that asks whether an agent may add, change or remove an
-automation. In the open session it holds the prompts and commands in full, so you can read
-what you allow. The sessions list, notices, widgets and watches get one line: who asks,
-and the automation's name.
+automation, or run one that merges. In the open session it holds the prompts and commands
+in full, so you can read what you allow. The sessions list, notices, widgets and watches
+get one line: who asks, and the automation's name.
 
 When a run fails, the computer sends a notice with the automation's name and the reason.
 It goes the way a session's notice does: through Arakun's push service and Apple or
