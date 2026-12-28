@@ -171,6 +171,19 @@ describe("one automation", () => {
     expect(ranLine({ type: "ran", id: 2, error: "disk full" })).toBe("disk full");
   });
 
+  it("says On or Off as its switch stands, before and after a flip", async () => {
+    mockStates[studio.label] = { automations: { list: [nightly, { ...fix, on: false }] } };
+    await show("/automations/1", [studio]);
+    expect(screen.getByRole("switch", { name: "Off, Daily at 09:00" })).not.toBeChecked();
+    expect(screen.queryByText("On")).toBeNull();
+    await show("/automations/2", [studio]);
+    await fireEvent.press(screen.getByRole("switch", { name: "On, Daily at 09:00" }));
+    expect(screen.getByRole("switch", { name: "Off, Daily at 09:00" })).not.toBeChecked();
+    expect(screen.queryByText("On")).toBeNull();
+    await fireEvent.press(screen.getByRole("switch", { name: "Off, Daily at 09:00" }));
+    expect(screen.getByRole("switch", { name: "On, Daily at 09:00" })).toBeChecked();
+  });
+
   it("leaves one that needs a pull request to the computer", async () => {
     await show(url(1), [studio]);
     expect(screen.getByRole("button", { name: "Run now" })).toBeDisabled();

@@ -86,7 +86,7 @@ export function Automation() {
               {a.by_hand ? (
                 <Row title="By hand" detail="Runs only when you start it" />
               ) : (
-                <Toggle title="On" detail={a.trigger} on={a.on} disabled={!connected} onChange={(on) => link?.send({ type: "automation_on", id, on })} />
+                <Toggle title={a.on ? "On" : "Off"} detail={a.trigger} on={a.on} disabled={!connected} onChange={(on) => link?.send({ type: "automation_on", id, on })} />
               )}
             </Group>
             <Button
