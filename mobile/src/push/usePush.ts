@@ -1,11 +1,12 @@
 // Notices on iOS and Android, for as long as the app's screens are up: a tap
-// opens its session or environment, every link to a computer hands it this phone's
+// opens its session, environment or automation, every link to a computer hands it this phone's
 // subscription (or takes it back), the account host gets it too, and signing out forgets the keys.
 import { useRootNavigationState, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useAccount } from "../account/AccountProvider";
 import type { Link } from "../lib/link";
+import { automationRoute } from "../lib/automations";
 import { type NoticeData, startNotices } from "./notices";
 import { followAccount, forgetPush, linked } from "./register";
 
@@ -29,6 +30,7 @@ export function usePush(link: Link | null): void {
     if (!tapped || !ready || opened.current === tapped) return;
     opened.current = tapped;
     if (tapped.environment) return router.push({ pathname: "/computers/[label]", params: { label: tapped.environment } });
+    if (tapped.automation) return router.push(automationRoute(tapped.automation, tapped.computer));
     // The notice may be another computer's: the link says so if it is.
     current.current?.watchNotice(tapped.session);
     router.push({ pathname: "/s/[session]", params: { session: tapped.session } });

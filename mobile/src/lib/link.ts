@@ -5,6 +5,7 @@
 // computer is not there.
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { refusedAutomations, sentAutomation } from "./automations";
 import { type Knock, KNOCK_MS, WAKE_FAILED } from "./cloud";
 import { type Dial, type Machine, RELAY, type RelayLink } from "./globals";
 import {
@@ -178,7 +179,7 @@ export function createLink(opts: LinkOptions): Link {
       }
     }
     // Refused before it came: the screen says so, no toast on top.
-    const refused = msg.type === "error" && refusedOpen(state, msg);
+    const refused = msg.type === "error" && (refusedOpen(state, msg) || refusedAutomations(msg.message));
     set(reduce(state, msg));
     if (msg.type === "started") {
       noticeOpen = "";
@@ -189,6 +190,8 @@ export function createLink(opts: LinkOptions): Link {
     } else if (msg.type === "unsent") {
       // Said under the message itself, not as a toast.
       emit({ type: "unsent", session: msg.id, sent: msg.sent, message: msg.message });
+    } else if (msg.type === "automation_ran") {
+      emit({ ...msg, type: "ran" });
     } else if (msg.type === "error" && !refused) {
       emit({ type: "error", message: msg.message });
       emit({ type: "toast", text: msg.message });
@@ -455,6 +458,8 @@ export function createLink(opts: LinkOptions): Link {
         set(askUndo(state, msg.n, ref));
         raw({ type: "git", ref, place, call: { op: "undo", n: msg.n } });
         return;
+      } else {
+        set(sentAutomation(state, msg));
       }
       raw(msg);
     },

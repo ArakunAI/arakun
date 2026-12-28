@@ -8,7 +8,7 @@ through react-native-web in the browser. It replaced the native iOS and Android 
 has the theme, the kit of parts every screen is made of, the protocol and model,
 sign-in at `/signin`, the account's computers at `/computers`, the session list at
 `/` with its account sheet and its + for a new session, the full New session form at
-`/new`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
+`/new`, automations at `/automations`, Plan limits at `/usage`, Settings at `/settings`, and a gallery of the kit at
 `/gallery`. On iOS and Android it reaches the computer picked through the relay,
 shows notices with the app closed and answers them from their buttons, sends photos
 from the system's picker, opens `arakun://pair?link=…` and pairing codes scanned on the sign-in screen, and sends crash reports once

@@ -1,4 +1,4 @@
-import { actions, answerMessage, category, readAsk, readNotice, subtitle } from "./notice";
+import { actions, answerMessage, category, readAsk, readNotice, subject, subtitle } from "./notice";
 import { decrypt, fromB64url, makeKeys, openSealed, publicKey, PushFailure, readKeys, storeKeys, b64url } from "./webpush";
 
 const b64 = (s: string) => fromB64url(s)!;
@@ -105,6 +105,11 @@ describe("what a notice says", () => {
     // The account host's own is about an environment.
     expect(readNotice({"kind":"keychain","environment":"abcdefghijklmnop","title":"lumen needs your keychain","body":"Open Arakun to unlock it."})).toMatchObject({ kind: "keychain", session: "", environment: "abcdefghijklmnop", title: "lumen needs your keychain" });
     expect(readNotice({ session: "s9", environment: "x" })?.environment).toBe("");
+    // A failed run is about its automation, on the computer that has it.
+    const run = readNotice({ kind: "error", automation: "7", computer: "abc123", title: "Nightly tests", body: "Stopped at step 2: exit code 1" })!;
+    expect(run).toMatchObject({ kind: "error", session: "", environment: "", automation: "7", computer: "abc123" });
+    expect(subject(run)).toBe("automation:abc123:7");
+    expect(readNotice({ session: "s9", automation: "7" })?.automation).toBeUndefined();
     expect(readNotice({ session: "s9" })).toEqual({ kind: "", session: "s9", environment: "", title: "", body: "", env: "", secs: null, ask: null });
   });
 

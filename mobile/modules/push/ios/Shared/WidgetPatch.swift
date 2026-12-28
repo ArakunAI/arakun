@@ -19,8 +19,8 @@ public enum WidgetPatch {
 
     /// `list` with the notice's session as the notice says it is, at unix
     /// second `at`. Nil when the notice changes nothing here: no list yet,
-    /// signed out, another version of the format, or a kind this app does
-    /// not know.
+    /// signed out, another version of the format, a kind this app does not
+    /// know, or no session.
     public static func apply(to list: String?, notice n: PushNotice, at: Int) -> String? {
         guard let list, let parsed = try? JSONSerialization.jsonObject(with: Data(list.utf8)),
               let out = apply(to: parsed, kind: n.kind, session: n.session, title: n.title, body: n.body, at: at),
@@ -31,7 +31,7 @@ public enum WidgetPatch {
 
     static func apply(to list: Any, kind: String, session: String, title: String, body: String, at: Int) -> [String: Any]? {
         guard var out = list as? [String: Any], out["v"] as? Int == version, out["computer"] is String,
-              let status = status(kind)
+              let status = status(kind), !session.isEmpty
         else { return nil }
         let rows = out["sessions"] as? [[String: Any]] ?? []
         let old = rows.first { $0["id"] as? String == session }

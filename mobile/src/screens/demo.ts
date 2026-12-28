@@ -2,6 +2,7 @@
 // sessions for development builds until sign-in and pairing give the app a
 // real one, and the link the screen tests set.
 
+import { sentAutomation, type AutomationRow, type AutomationRun } from "../lib/automations";
 import type { Link } from "../lib/link";
 import { closeSession, emptyLink, openSession, watchSubagent, type Entry, type InboxSession, type LinkEvent, type LinkState, type Place } from "../lib/model";
 
@@ -40,6 +41,7 @@ export function heldLink(over: Partial<LinkState> = {}): HeldLink {
       const msg = m as { type: string; session?: unknown; subagent?: unknown };
       if (msg.type === "open" && typeof msg.session === "string") put(openSession(state, msg.session));
       else if (msg.type === "close") put(closeSession(state));
+      else if (msg.type.startsWith("automation")) put(sentAutomation(state, m as { type: string }));
       else if (msg.type === "subagent") put(watchSubagent(state, typeof msg.subagent === "string" ? msg.subagent : null));
     },
     fetch: () => Promise.reject(new Error("no computer behind a held link")),
@@ -102,6 +104,18 @@ export function demoLink(): HeldLink {
       link.set({ inbox, session: open && open.id === m.session ? { ...open, permission: null } : open });
     }
     if (m.type === "usage") link.set({ usage: { type: "usage", agents: demoUsage(now) } });
+    if (m.type === "automations" && !link.getState().automations) link.set({ automations: { list: demoAutomations(now) } });
+    const list = link.getState().automations?.list ?? [];
+    if (m.type === "automation") link.set({ automation: { id: Number(m.id), runs: demoRuns(now, list.find((a) => a.id === m.id)?.last ?? null) } });
+    if (m.type === "automation_run") {
+      const run: AutomationRun = { id: Math.floor(Date.now() / 1000), state: "running", at: Math.floor(Date.now() / 1000), cause: "by_hand" };
+      const open = link.getState().automation;
+      link.set({
+        automations: { list: list.map((a) => (a.id === m.id ? { ...a, last: run } : a)) },
+        automation: open && open.id === m.id ? { ...open, runs: [run, ...(open.runs ?? [])] } : open,
+      });
+      link.emit({ type: "ran", id: Number(m.id), run });
+    }
   };
   return link;
 }
@@ -149,6 +163,28 @@ const DEMO_TURN: Entry[] = [
   { type: "plan", entries: [{ status: "completed", content: "Find where the ping stops" }, { status: "in_progress", content: "Reconnect when a pong is late" }] },
   { type: "agent", text: "The socket stays **half open** after the laptop sleeps: no close event comes, so the phone waits on a dead link. A ping every 15 s with a 40 s limit fixes it." },
 ];
+
+/** Automations in each state a row can have. */
+function demoAutomations(now: number): AutomationRow[] {
+  const row = { project: "arakun", computer: "studio", on: true, by_hand: false, needs_pull: false };
+  return [
+    { ...row, id: 1, name: "Fix failing checks", trigger: "When checks fail on a pull request of yours", needs_pull: true, last: { id: 12, state: "waiting", at: now - 300, cause: "event", event: "#12: checks failed", session: "a" } },
+    { ...row, id: 2, name: "Find critical bugs", trigger: "Weekdays at 09:00", last: { id: 11, state: "running", at: now - 240, cause: "schedule", session: "c" } },
+    { ...row, id: 3, name: "Run the tests", trigger: "By hand", by_hand: true, last: { id: 10, state: "done", at: now - 7_500, ended: now - 7_200, cause: "by_hand" } },
+    { ...row, id: 4, name: "Deploy the relay", trigger: "When main gets new commits", project: "relay", last: { id: 9, state: "failed", at: now - 3_700, ended: now - 3_600, cause: "event", event: "New commits on main", why: "Stopped at step 2: exit code 1" } },
+    { ...row, id: 5, name: "Weekly changelog", trigger: "Fridays at 16:00", project: "relay", on: false, last: null },
+  ];
+}
+
+function demoRuns(now: number, last: AutomationRun | null): AutomationRun[] {
+  if (!last) return [];
+  return [
+    last,
+    { id: 3, state: "skipped", at: now - 90_000, ended: now - 90_000, cause: "schedule", why: "The last run was still going" },
+    { id: 2, state: "failed", at: now - 180_000, ended: now - 179_940, cause: "by_hand", why: "Stopped at step 2: exit code 1" },
+    { id: 1, state: "done", at: now - 270_000, ended: now - 268_860, cause: "schedule", session: "e" },
+  ];
+}
 
 /** Two agents' plan limits, as the computer would send them. */
 function demoUsage(now: number): unknown[] {

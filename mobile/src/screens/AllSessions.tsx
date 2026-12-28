@@ -6,16 +6,14 @@
 // sleeping cloud environment would wake it. Opening a session picks its
 // computer, whose link is the one already up.
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useState } from "react";
 import { SectionList, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { useAccount } from "../account/AccountProvider";
 import { pick, type Computer } from "../account/picked";
-import { holdLink, peekLink, poolVersion, releaseLink, subscribePool } from "../account/pool";
 import { useAccountCall } from "../account/useAccountCall";
-import type { Link } from "../lib/link";
-import type { InboxSession, LinkState } from "../lib/model";
+import { usePlaces, type Place } from "../account/usePlaces";
+import type { InboxSession } from "../lib/model";
 import type { Show } from "../lib/listPrefs";
 import { connecting, narrow, noneLine, shown, stateGroups, type StateGroup } from "../lib/sessions";
 import { asRow, folded, type Swarm } from "../lib/swarm";
@@ -27,12 +25,6 @@ import { PageHead } from "./PageHead";
 import { SearchField } from "./SearchField";
 import { ListFilters } from "./ListFilters";
 import { DoneRow, GroupHead, RowGap, SessionRow } from "./SessionList";
-
-/** A computer of the account, with its link's state when one is up. */
-export interface Place {
-  computer: Computer;
-  state: LinkState | null;
-}
 
 /** A session, and the computer it is on. */
 export interface Found {
@@ -62,37 +54,6 @@ export function allRows(places: Place[], query = "") {
   for (const { computer, state } of places) if (!state) notes.push({ computer, line: seen(computer) });
   rows.sort((a, b) => (b.s.updated ?? 0) - (a.s.updated ?? 0));
   return { rows, notes: query.trim() ? [] : notes };
-}
-
-/** Holds a link to each online computer of `list` while it shows; the places, with each link's state. */
-function usePlaces(list: Computer[] | null): { places: Place[]; links: Map<string, Link> } {
-  const { session, signedIn } = useAccount();
-  const online = useMemo(() => (list ?? []).filter((c) => c.online), [list]);
-  useEffect(() => {
-    if (!session || !signedIn) return;
-    for (const c of online) holdLink(c, session);
-    return () => {
-      for (const c of online) releaseLink(c.label);
-    };
-  }, [session, signedIn, online]);
-  // A link that comes or goes, and anything a link hears, draws the list again.
-  const version = useSyncExternalStore(subscribePool, poolVersion);
-  const links = useMemo(() => {
-    void version;
-    const m = new Map<string, Link>();
-    for (const c of online) {
-      const l = peekLink(c.label);
-      if (l) m.set(c.label, l);
-    }
-    return m;
-  }, [online, version]);
-  const [, redraw] = useState(0);
-  useEffect(() => {
-    const offs = [...links.values()].map((l) => l.subscribe(() => redraw((n) => n + 1)));
-    return () => offs.forEach((off) => off());
-  }, [links]);
-  const places = (list ?? []).map((computer) => ({ computer, state: links.get(computer.label)?.getState() ?? null }));
-  return { places, links };
 }
 
 export function AllSessions() {

@@ -90,11 +90,15 @@ public struct PushNotice: Equatable, Sendable {
     /// host; a newer one may send another.
     public let kind: String
     /// The session it is about, to open on a tap. Empty when it is about an
-    /// environment.
+    /// environment or an automation.
     public let session: String
     /// The label of the cloud environment it is about, when it is not about a
     /// session.
     public let environment: String
+    /// The id of the automation whose run failed, when it is about neither.
+    public let automation: String
+    /// The label of the computer that has the automation; empty without one.
+    public let computer: String
     public let title: String
     public let body: String
     /// The environment the session runs in; empty from an older computer.
@@ -105,10 +109,12 @@ public struct PushNotice: Equatable, Sendable {
     public let ask: NoticeAsk?
 
     public init(kind: String, session: String, title: String, body: String, env: String = "", secs: Int? = nil,
-                ask: NoticeAsk? = nil, environment: String = "") {
+                ask: NoticeAsk? = nil, environment: String = "", automation: String = "", computer: String = "") {
         self.kind = kind
         self.session = session
         self.environment = environment
+        self.automation = automation
+        self.computer = computer
         self.title = title
         self.body = body
         self.env = env
@@ -124,16 +130,30 @@ public struct PushNotice: Equatable, Sendable {
         return secs >= 60 ? "\(env) \u{b7} \(secs / 60)m \(secs % 60)s" : "\(env) \u{b7} \(secs)s"
     }
 
+    /// What notices are grouped by: a session, an environment or an automation.
+    public var subject: String {
+        !session.isEmpty ? session : !environment.isEmpty ? environment : "automation:\(computer):\(automation)"
+    }
+
+    /// What a tap opens, as `noticeData` in src/push/notices.ts reads it.
+    public var opens: [String: String] {
+        if !session.isEmpty { return ["session": session] }
+        if !environment.isEmpty { return ["environment": environment] }
+        return computer.isEmpty ? ["automation": automation] : ["automation": automation, "computer": computer]
+    }
+
     public var subtitle: String { Self.subtitle(env: env, secs: secs) }
 
     public init?(json data: Data) {
         guard let j = JSON.parse(data), case .object = j else { return nil }
         let session = j["session"].str
         let environment = session.isEmpty ? j["environment"].str : ""
-        guard !(session.isEmpty && environment.isEmpty) else { return nil }
+        let automation = session.isEmpty && environment.isEmpty ? j["automation"].str : ""
+        guard !(session.isEmpty && environment.isEmpty && automation.isEmpty) else { return nil }
         self.init(kind: j["kind"].str, session: session, title: j["title"].str, body: j["body"].str,
                   env: j["env"].str, secs: j["secs"].int.flatMap { $0 >= 0 ? $0 : nil },
-                  ask: j["kind"].str == "input" ? NoticeAsk(j["ask"]) : nil, environment: environment)
+                  ask: j["kind"].str == "input" ? NoticeAsk(j["ask"]) : nil, environment: environment,
+                  automation: automation, computer: automation.isEmpty ? "" : j["computer"].str)
     }
 }
 

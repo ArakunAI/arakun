@@ -189,7 +189,7 @@ function NoticeSettings({ computers }: { computers: number }) {
         {computers > 1 && host ? <Row icon="computer" title="From one computer" detail={`Notifications come only from the computer opened last, ${host}.`} /> : null}
         <Toggle icon="tick02" title="Turn finished" detail="When an agent is done and waits for you." on={notices.done} onChange={(on) => set({ done: on })} />
         <Toggle icon="help-circle" title="Needs permission or answer" detail="When an agent asks to run a tool or asks you a question." on={notices.input} onChange={(on) => set({ input: on })} />
-        <Toggle icon="alert-circle" title="Something went wrong" detail="When a turn stops on an error." on={notices.error} onChange={(on) => set({ error: on })} />
+        <Toggle icon="alert-circle" title="Something went wrong" detail="When a turn stops on an error or an automation fails." on={notices.error} onChange={(on) => set({ error: on })} />
       </Group>
       <Choice title="Only when I'm away for" value={notices.away_after_secs} choices={AWAY} onPick={(n) => set({ away_after_secs: n })} />
       <Choice title="Turns shorter than this stay quiet" value={notices.min_turn_secs} choices={SHORTEST} onPick={(n) => set({ min_turn_secs: n })} />

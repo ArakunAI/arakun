@@ -33,10 +33,14 @@ export interface AskAction {
 export interface PushNotice {
   /** `done`, `input` or `error` from a computer, `keychain` from the account host; a newer one may send another. */
   kind: string;
-  /** The session it is about; empty when it is about an environment. */
+  /** The session it is about; empty when it is about an environment or an automation. */
   session: string;
   /** The label of the cloud environment it is about, when it is not about a session. */
   environment: string;
+  /** The id of the automation whose run failed, when it is about neither. */
+  automation?: string;
+  /** The label of the computer that has the automation; missing when it has none. */
+  computer?: string;
   title: string;
   body: string;
   /** The environment the session runs in; empty from an older computer. */
@@ -78,15 +82,22 @@ export function readAsk(raw: unknown): NoticeAsk | null {
   return null;
 }
 
-/** Null without a session or an environment to open. */
+/** Null without a session, an environment or an automation to open. */
 export function readNotice(raw: unknown): PushNotice | null {
   const j = obj(raw);
   const session = str(j?.session);
   const environment = session ? "" : str(j?.environment);
-  if (!j || !(session || environment)) return null;
+  const automation = session || environment ? "" : str(j?.automation);
+  if (!j || !(session || environment || automation)) return null;
   const kind = str(j.kind);
   const secs = typeof j.secs === "number" && Number.isInteger(j.secs) && j.secs >= 0 ? j.secs : null;
-  return { kind, session, environment, title: str(j.title), body: str(j.body), env: str(j.env), secs, ask: kind === "input" ? readAsk(j.ask) : null };
+  const computer = automation ? str(j.computer) : "";
+  return { kind, session, environment, ...(automation ? { automation } : {}), ...(computer ? { computer } : {}), title: str(j.title), body: str(j.body), env: str(j.env), secs, ask: kind === "input" ? readAsk(j.ask) : null };
+}
+
+/** What notices replace each other by: one per session, environment or automation. */
+export function subject(n: Pick<PushNotice, "session" | "environment" | "automation" | "computer">): string {
+  return n.session || n.environment || `automation:${n.computer ?? ""}:${n.automation ?? ""}`;
 }
 
 /** The environment, and how long the turn took: `app`, `app · 4m 12s` from a minute up, `app · 42s` under it. */

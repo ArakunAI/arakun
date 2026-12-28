@@ -31,6 +31,7 @@ import {
   Status,
   Text,
   toast,
+  SwitchRow,
   Toggle,
   type Mood,
   type SessionState,
@@ -188,6 +189,7 @@ export default function Gallery() {
         <Group label="Notifications">
           <Toggle title="Turn finished" detail="When an agent is done and waits for you." icon="tick02" on={on} onChange={setOn} />
           <Toggle title="Something went wrong" on={false} disabled onChange={() => {}} />
+          <SwitchRow title="Nightly tests" detail="Daily at 02:00" state="failed" line="Failed today 02:04" on={on} onChange={setOn} onPress={() => toast("Nightly tests")} />
         </Group>
         <View style={{ gap: theme.space.md }}>
           <Segments

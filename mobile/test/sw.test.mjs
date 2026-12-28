@@ -86,7 +86,7 @@ test("the environment alone, and no subtitle without one", async () => {
 /// The worker as a browser that shows `maxActions` buttons, with `windows`
 /// open. `answers` is what a page says back to a button. `opens` is the page
 /// a tap opens; `readyFirst` has it say it is ready before `openWindow` returns.
-function worker({ windows = [], maxActions = 2, answers = "done", opens = null, readyFirst = false } = {}) {
+function worker({ windows = [], maxActions = 2, answers = "done", opens = null, readyFirst = false, onOpen = () => {} } = {}) {
   const on = {};
   const shown = [];
   const handed = [];
@@ -98,8 +98,9 @@ function worker({ windows = [], maxActions = 2, answers = "done", opens = null, 
     clients: {
       matchAll: async () => windows,
       claim: async () => {},
-      openWindow: async () => {
+      openWindow: async (url) => {
         opened++;
+        onOpen(url);
         if (opens && readyFirst) on.message({ data: { ready: true }, source: opens });
         return opens;
       },
@@ -191,6 +192,26 @@ test("a page opened for a tap may say it is ready before the worker knows it", a
   assert.equal(w.opened(), 1);
   assert.equal(w.handed[0].reply.option, "ok");
   assert.equal(said.opts.body, "Answered: Allow");
+});
+
+test("a failed run has a notice of its own, which opens its automation", async () => {
+  const urls = [];
+  const w = worker({ onOpen: (url) => urls.push(url) });
+  const failed = { kind: "error", automation: "7", computer: "abc", title: "Nightly tests", body: "Stopped at step 2: exit code 1" };
+  const n = await w.push(failed);
+  assert.equal(n.opts.tag, "arakun-automation-abc-7");
+  await w.click({ data: n.opts.data });
+  // A computer without a label on the relay sends none.
+  const local = await w.push({ ...failed, computer: undefined });
+  await w.click({ data: local.opts.data });
+  assert.deepEqual(urls, ["/automations/7?on=abc", "/automations/7"]);
+
+  const posted = [];
+  const page = { focus() {}, visibilityState: "visible", url: "https://h/" };
+  const open = worker({ windows: [page] });
+  page.postMessage = (m) => posted.push({ ...m });
+  await open.click({ data: n.opts.data });
+  assert.deepEqual(posted, [{ automation: "7", computer: "abc" }]);
 });
 
 test("tapping the notice itself still opens the session", async () => {

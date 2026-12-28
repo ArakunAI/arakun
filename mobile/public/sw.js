@@ -9,7 +9,8 @@ self.addEventListener("activate", (ev) => ev.waitUntil(self.clients.claim()));
 
 // A notice from the computer: { kind, session, title, body, env?, secs?, reply? }. The computer
 // already skips phones looking at that session; this covers the moment in
-// between, when the page is open on it but the computer has not heard yet.
+// between, when the page is open on it but the computer has not heard yet. One
+// about a failed run has { automation, computer? } in place of the session.
 self.addEventListener("push", (ev) => {
   let msg;
   try {
@@ -26,11 +27,11 @@ self.addEventListener("push", (ev) => {
         body: withSubtitle(subtitle(msg.env, msg.secs), msg.body || ""),
         icon: "icon-192.png",
         badge: "icon-192.png",
-        // One notice per session on the shade: a newer one replaces the older.
-        tag: `arakun-${msg.session}`,
+        // One notice per session or automation on the shade: a newer one replaces the older.
+        tag: msg.session ? `arakun-${msg.session}` : `arakun-automation-${msg.computer || ""}-${msg.automation}`,
         renotify: true,
         actions: buttons.map((b, i) => ({ action: String(i), title: b.title })),
-        data: { session: msg.session, title: msg.title || "Arakun", call: buttons.length ? msg.reply.call : "", buttons },
+        data: { session: msg.session, automation: msg.automation, computer: msg.computer, title: msg.title || "Arakun", call: buttons.length ? msg.reply.call : "", buttons },
       });
     })
   );
@@ -90,7 +91,7 @@ const opening = [];
 /// when: a page may say so before `openWindow` gives the worker its id.
 const early = new Map();
 
-// Tapping the notice opens that session: in the page already open, or in a
+// Tapping the notice opens that session or automation: in the page already open, or in a
 // new one. Tapping one of its buttons answers without opening it.
 self.addEventListener("notificationclick", (ev) => {
   ev.notification.close();
@@ -101,12 +102,14 @@ self.addEventListener("notificationclick", (ev) => {
     ev.waitUntil(answer(data, button));
     return;
   }
-  const target = session ? `/#s=${encodeURIComponent(session)}` : "/";
+  const automation = !session && data.automation;
+  const on = automation && data.computer ? `?on=${encodeURIComponent(data.computer)}` : "";
+  const target = session ? `/#s=${encodeURIComponent(session)}` : automation ? `/automations/${encodeURIComponent(automation)}${on}` : "/";
   ev.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
       const win = wins[0];
       if (win) {
-        win.postMessage({ open: session });
+        win.postMessage(automation ? { automation, computer: data.computer } : { open: session });
         return win.focus();
       }
       return self.clients.openWindow(target);

@@ -455,5 +455,46 @@
     },
     "at": 1765900600,
     "want": null
+  },
+  {
+    "name": "a failed run of an automation is no session's",
+    "snapshot": {
+      "v": 1,
+      "at": 1765900000,
+      "computer": "studio",
+      "online": true,
+      "sessions": [
+        {
+          "id": "s2",
+          "title": "Fix the login redirect",
+          "project": "web",
+          "status": "needs_input",
+          "updated": 1765899990,
+          "asks": "Run: npm test",
+          "call": "t1"
+        },
+        {
+          "id": "s1",
+          "title": "Write the release notes",
+          "project": "web",
+          "status": "working",
+          "updated": 1765899500
+        },
+        {
+          "id": "s3",
+          "title": "Untitled session",
+          "status": "idle",
+          "updated": 1765890000
+        }
+      ]
+    },
+    "notice": {
+      "kind": "error",
+      "session": "",
+      "title": "Nightly tests",
+      "body": "Stopped at step 2: exit code 1"
+    },
+    "at": 1765900600,
+    "want": null
   }
 ]

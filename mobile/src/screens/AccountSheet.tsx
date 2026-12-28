@@ -1,5 +1,5 @@
 // The account button at the top right of the list, and the sheet it opens:
-// who is signed in, the computers, Plan limits, Settings and Reconnect, as
+// who is signed in, the computers, Automations, Plan limits, Settings and Reconnect, as
 // docs/design.md "Navigation on mobile" lists them and the phone page's
 // AccountSheet (phone/src/components/shell/AccountSheet.tsx) has them.
 import { useRouter, type Href } from "expo-router";
@@ -86,6 +86,7 @@ function Rows({ close }: { close: () => void }) {
         {signedIn ? <Row icon="settings01" title="Manage computers" chevron onPress={() => go("/computers")} /> : null}
       </Group>
       <Group>
+        <Row icon="flash" title="Automations" detail="What your computers do on their own" chevron onPress={() => go("/automations")} />
         <Row icon="gauge" title="Plan limits" detail="How much of each agent's plan is used" chevron onPress={() => go("/usage")} />
         <Row icon="settings01" title="Settings" chevron onPress={() => go("/settings")} />
         <Row icon="refresh01" title="Reconnect" onPress={reconnect} />
