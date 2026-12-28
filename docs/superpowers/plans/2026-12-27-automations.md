@@ -196,6 +196,14 @@ needs part 4
 `docs/automations.md`, the README link, the paragraph in `docs/features.md`,
 `docs/privacy.md`.
 
+## As built
+
+The stack, bottom to top: parts 1, 2, 3 and 4; the sentences for schedules and
+events (ARAKUN-1601); parts 5, 7, 6, 9 and 8; ARAKUN-1634 (a run an agent starts
+follows the rules of one that starts by itself); ARAKUN-1638 (what the security
+review found); part 10. The spec's "Decided while building" has what changed on the
+way.
+
 ## Who can work at once
 
 Part 1 first. Then parts 2 and 3 together. Then part 4. Then parts 5, 6, 7 and 9
