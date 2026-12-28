@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::pr::ItemRef;
 use super::{Error, GitHub, GitHubEvent, polls, read_only};
-use crate::automation::worktree::PullBranch;
+use crate::automation::worktree::{PullBranch, Source};
 use crate::automation::{Cause, Reading, Wanted, github_args};
 use crate::t;
 
@@ -97,15 +97,23 @@ pub fn read(wanted: &[Wanted]) -> Result<Reading, Error> {
     }
 }
 
+fn is_me(login: &str) -> bool {
+    super::pr::me().is_ok_and(|me| me.eq_ignore_ascii_case(login))
+}
+
+fn api(path: &str) -> Result<Value, String> {
+    let limit = crate::platform::GIT_REMOTE;
+    super::gh_json(&std::env::temp_dir(), &["api", path], limit).map_err(|e| e.text())
+}
+
 /// Reads where the code of pull request `item` is, and for a run with `cause`
 /// whether its author is trusted. Runs `gh`: not for the UI thread.
-pub fn unattended(item: &ItemRef, cause: &Cause) -> Result<PullBranch, Error> {
-    let is_me = |login: &str| super::pr::me().is_ok_and(|me| me.eq_ignore_ascii_case(login));
-    PullBranch::read(&item.repo, item.number, cause, is_me, |path| {
-        super::gh_json::<Value>(
-            &std::env::temp_dir(),
-            &["api", path],
-            crate::platform::GIT_REMOTE,
-        )
-    })
+pub fn unattended(item: &ItemRef, cause: &Cause) -> Result<PullBranch, String> {
+    PullBranch::read(&item.repo, item.number, cause, is_me, api)
+}
+
+/// Whether a run with `cause` may start for `source`, or why not. Runs `gh`:
+/// not for the UI thread.
+pub fn vet(source: &Source, cause: &Cause) -> Result<(), String> {
+    source.vet(cause, is_me, api)
 }

@@ -18,7 +18,7 @@ use crate::agent::{AgentKind, Thread, ThreadEvent, plan};
 use crate::automation::host::{Turn, end_notice, needs_folder, turn};
 use crate::automation::remote::{Asker, Call, Done, Notice, NoticeKind, Refused, Sent, answer};
 use crate::automation::sentence::reminder_title;
-use crate::automation::worktree::{Made, PullBranch, branch_name, new_env, pull_env, pull_to_vet};
+use crate::automation::worktree::{Made, PullBranch, Source, branch_name, new_env, pull_env};
 use crate::automation::{
     Automation, ByRun, Cause, Engine, Entry, Event, Facts, Folder, Host, Invalid, Job, Makers,
     News, NotRun, Reading, Run, RunState, Runner, Runs, RunsIn, SessionFacts, Skip, Started, Step,
@@ -188,26 +188,21 @@ fn read_github(wanted: &[Wanted]) -> Result<Reading, NotRead> {
     gh(&github_args(wanted), |out| Reading::parse(out, wanted))
 }
 
-/// Where the code of a pull request is, and for a run with `cause` whether its
-/// author is trusted.
-fn pull_branch(repo: &str, number: u64, cause: &Cause) -> Result<PullBranch, String> {
-    let api = |path: &str| {
-        let args = ["api".to_string(), path.to_string()];
-        gh(&args, |out| {
-            let answer: serde_json::Value = serde_json::from_slice(out).ok()?;
-            // An error GitHub names has a `message` in place of what was asked.
-            answer["message"].is_null().then_some(answer)
-        })
-    };
-    let is_me = |login: &str| {
-        let me = api("user").ok();
-        me.is_some_and(|me| {
-            me["login"]
-                .as_str()
-                .is_some_and(|me| me.eq_ignore_ascii_case(login))
-        })
-    };
-    PullBranch::read(repo, number, cause, is_me, api).map_err(|e| e.why)
+/// GitHub's API, for [`PullBranch::read`] and [`Source::vet`].
+fn api(path: &str) -> Result<serde_json::Value, String> {
+    let args = ["api".to_string(), path.to_string()];
+    let answer = gh(&args, |out| {
+        let answer: serde_json::Value = serde_json::from_slice(out).ok()?;
+        // An error GitHub names has a `message` in place of what was asked.
+        answer["message"].is_null().then_some(answer)
+    });
+    answer.map_err(|e| e.why)
+}
+
+fn is_me(login: &str) -> bool {
+    let me = api("user").ok();
+    let me = me.as_ref().and_then(|me| me["login"].as_str());
+    me.is_some_and(|me| me.eq_ignore_ascii_case(login))
 }
 
 impl Daemon {
@@ -625,10 +620,10 @@ impl Daemon {
             return Err(t!("palette-rule-folder-gone", folder = folder).to_string());
         }
         let cause = run.cause.clone();
-        let to_vet = pull_to_vet(a, &run.cause, event);
+        let to_vet = Source::to_vet(a, &run.cause, event);
         let ready = to_vet.is_none();
         let vet = move || match to_vet {
-            Some((slug, number)) => pull_branch(&slug, number, &cause)?.lets_work(&cause),
+            Some(source) => source.vet(&cause, is_me, api),
             None => Ok(()),
         };
         let work: MakeEnv = match &a.runs_in {
@@ -668,7 +663,8 @@ impl Daemon {
                     event.ok_or_else(|| t!("automations-no-pull-request").to_string())?;
                 let cause = run.cause.clone();
                 Box::new(move |repo, project| {
-                    pull_env(repo, project, &pull_branch(&slug, number, &cause)?, &cause)
+                    let pull = PullBranch::read(&slug, number, &cause, is_me, api)?;
+                    pull_env(repo, project, &pull, &cause)
                 })
             }
         };

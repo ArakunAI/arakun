@@ -8,10 +8,10 @@ use gpui::{AppContext as _, Context, Window};
 
 use super::automations::{CommandEnd, ExitFrom, main_env, needs_folder};
 use super::{PendingEnv, Shell};
-use crate::automation::worktree::{Made, branch_name, new_env, pull_env, pull_to_vet};
+use crate::automation::worktree::{Made, Source, branch_name, new_env, pull_env};
 use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
 use crate::github::pr::{ItemKind, ItemRef};
-use crate::github::watched::unattended;
+use crate::github::watched::{unattended, vet};
 use crate::model;
 use crate::t;
 
@@ -34,28 +34,32 @@ impl Shell {
         let Some(root) = &a.project else {
             return Err(t!("palette-rule-no-folder").to_string());
         };
-        let asker = pull_to_vet(a, &run.cause, event).map(|(repo, number)| Asker {
-            item: pull_item(repo, number),
+        let vet = Source::to_vet(a, &run.cause, event).map(|source| Vet {
+            source,
             cause: run.cause.clone(),
         });
         let place = match &a.runs_in {
             RunsIn::Main | RunsIn::Environment(_) => {
                 let folder = self.old_folder(a)?;
-                let Some(asker) = asker else {
+                let Some(vet) = vet else {
                     return Ok(Folder::At(folder));
                 };
-                self.vet_run(run.id, a.clone(), asker, show, window, cx);
+                self.vet_run(run.id, a.clone(), vet, show, window, cx);
                 return Ok(Folder::Making);
             }
             RunsIn::NewEachTime => Place::New {
                 branch: branch_name(&a.name),
-                asker,
+                vet,
             },
             RunsIn::PullRequest => {
                 let event = event.filter(|e| e.number.is_some());
                 let event = event.ok_or_else(|| t!("automations-no-pull-request").to_string())?;
                 Place::Pull {
-                    item: pull_item(event.repo.clone(), event.number.unwrap_or_default()),
+                    item: ItemRef {
+                        repo: event.repo.clone(),
+                        number: event.number.unwrap_or_default(),
+                        kind: ItemKind::Pull,
+                    },
                     cause: run.cause.clone(),
                 }
             }
@@ -108,12 +112,12 @@ impl Shell {
     }
 
     /// Starts run `run` of `a` in the folder that is there already, once
-    /// GitHub said whose pull request it is about.
+    /// GitHub said whose work it is about.
     fn vet_run(
         &mut self,
         run: u64,
         a: Automation,
-        asker: Asker,
+        vet: Vet,
         show: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -121,7 +125,7 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let vetted = cx
                 .background_spawn(crate::guard::task_or(
-                    async move { asker.vet() },
+                    async move { vet.passes() },
                     |panicked| Err(panicked.to_string()),
                 ))
                 .await;
@@ -265,31 +269,22 @@ enum Place {
     New {
         branch: String,
         /// Looked into before anything is made.
-        asker: Option<Asker>,
+        vet: Option<Vet>,
     },
     /// On the branch of a pull request, for a run with this cause.
     Pull { item: ItemRef, cause: Cause },
 }
 
-/// The pull request an unattended run is about.
-struct Asker {
-    item: ItemRef,
+/// What an unattended run is about, to be looked into before it starts.
+struct Vet {
+    source: Source,
     cause: Cause,
 }
 
-impl Asker {
-    /// Whether the run may start. Runs `gh`: not for the UI thread.
-    fn vet(&self) -> Result<(), String> {
-        let read = unattended(&self.item, &self.cause).map_err(|e| e.text())?;
-        read.lets_work(&self.cause)
-    }
-}
-
-fn pull_item(repo: String, number: u64) -> ItemRef {
-    ItemRef {
-        repo,
-        number,
-        kind: ItemKind::Pull,
+impl Vet {
+    /// Runs `gh`: not for the UI thread.
+    fn passes(&self) -> Result<(), String> {
+        vet(&self.source, &self.cause)
     }
 }
 
@@ -305,12 +300,12 @@ impl Place {
     /// Runs git and `gh`: not for the UI thread.
     fn make(&self, repo: &Path, project: &str, base: Option<&str>) -> Result<Made, String> {
         match self {
-            Self::New { branch, asker } => {
-                asker.as_ref().map_or(Ok(()), Asker::vet)?;
+            Self::New { branch, vet } => {
+                vet.as_ref().map_or(Ok(()), Vet::passes)?;
                 new_env(repo, project, branch, base)
             }
             Self::Pull { item, cause } => {
-                let read = unattended(item, cause).map_err(|e| e.text())?;
+                let read = unattended(item, cause)?;
                 pull_env(repo, project, &read, cause)
             }
         }

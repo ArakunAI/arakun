@@ -20061,6 +20061,10 @@
   "@automations-setup-stopped": {
     "description": "Automations › History: why a run failed: someone closed the terminal the setup script ran in."
   },
+  "automations-fork-ci": "The failed run is of a pull request from a fork, so nothing works on it by itself",
+  "@automations-fork-ci": {
+    "description": "Automations › History: why a run failed. It waits for CI to fail on a branch, and the CI run that failed was for the pull request of someone who can't push to the repository."
+  },
   "automations-can-not-tell": "Arakun can't tell how it ended",
   "@automations-can-not-tell": {
     "description": "Automations › History: why a command step in a server's environment failed: the server stopped or let go of its terminal before it said the exit code. Later steps do not run."
