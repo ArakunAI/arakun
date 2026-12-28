@@ -321,9 +321,10 @@ arakun automation edit build-box:7 --on this-computer
 ```
 
 `--on <server>` puts one on a server and `--on this-computer` brings it back. A server's
-automations have ids like `build-box:7`. When two servers share a name, give `--on` the
-server's id; the error lists them. Changing or running one needs the server to be
-connected.
+automations have ids like `build-box:7`. When two servers share a name,
+`arakun automation list` prints the server's id in place of the name, as in
+`3fa1b2c4d5e6:7`; every command, and `--on`, takes a server's id wherever it takes its
+name. Changing or running one needs the server to be connected.
 
 With `--wait`, `run` exits with how the run ended: 0 done, 1 failed or stopped, 2
 skipped. Without it, 0 means that the run started or got in line. A wrong flag exits
