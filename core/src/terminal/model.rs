@@ -883,6 +883,25 @@ impl Terminal {
         self.typed.load(Ordering::Acquire)
     }
 
+    /// The shell runs something in the foreground: another process group than
+    /// the shell's own holds the terminal. A command the terminal was opened
+    /// with is the shell itself, so it does not count.
+    #[cfg(unix)]
+    pub fn runs_a_program(&self) -> bool {
+        if self.remote.is_some() || self.exit_code.is_some() {
+            return false;
+        }
+        // SAFETY: tcgetpgrp only reads the descriptor, which the PTY keeps open.
+        let pgrp = unsafe { libc::tcgetpgrp(self.pty_fd) };
+        pgrp > 0 && pgrp != self.pid as i32
+    }
+
+    /// ConPTY has no foreground process group to ask.
+    #[cfg(not(unix))]
+    pub fn runs_a_program(&self) -> bool {
+        false
+    }
+
     /// Raw bytes to the PTY (no bracketed paste, no scroll reset).
     pub fn write_input(&self, bytes: &[u8]) {
         self.shared.write(Cow::Owned(bytes.to_vec()));

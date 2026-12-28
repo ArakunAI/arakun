@@ -1,7 +1,7 @@
-//! Removes old environments by themselves (`crate::cleanup`): a pull request
-//! merged or closed, nothing to lose, and unused for the days picked in
-//! Settings > Branches. A merged one's branch goes with it when that is on. Before the user picked, it suggests the setting once,
-//! the first time an environment would have gone.
+//! Removes old environments by themselves (`crate::cleanup`): their work is in
+//! a finished pull request or in another branch, nothing to lose, and unused
+//! for the days picked in Settings > Branches. Before the user picked, it
+//! suggests the setting once, the first time an environment would have gone.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -10,13 +10,20 @@ use gpui::{AppContext as _, Context, Window};
 
 use super::Shell;
 use super::island::Open;
-use crate::cleanup::{self, Choice, Seen};
+use crate::cleanup::{self, Choice, Goes, Seen, Verdict, size};
 use crate::island::AlertKind;
 use crate::model::{Status, unix_now};
 use crate::t;
 
 /// Asks git and GitHub about the old environments at most this often.
 const EVERY: Duration = Duration::from_secs(3600);
+
+/// An environment unused for long enough, before git and GitHub are asked.
+struct Old {
+    repo: PathBuf,
+    path: PathBuf,
+    seen: Seen,
+}
 
 #[derive(Default)]
 pub(super) struct Watch {
@@ -52,17 +59,19 @@ impl Shell {
             return;
         }
         self.cleanup.last = Some(Instant::now());
-        let found = self.old_envs(days);
+        // Finds what runs in them now, for the check right before one goes.
+        self.refresh_running(true, cx);
+        let found = self.old_envs(days, cx);
         if found.is_empty() {
             return;
         }
         self.cleanup.busy = true;
         cx.spawn_in(window, async move |this, cx| {
-            let removable: Vec<(PathBuf, PathBuf)> = cx
+            let removable: Vec<Old> = cx
                 .background_spawn(async move {
                     found
                         .into_iter()
-                        .filter(|(_, path)| cleanup::removable(path).is_some())
+                        .filter(|o| cleanup::removable(&o.repo, &o.path, &o.seen).is_some())
                         .collect()
                 })
                 .await;
@@ -70,27 +79,34 @@ impl Shell {
                 return;
             };
             // One at a time, so each is asked about right before it goes.
-            let mut removed: Vec<PathBuf> = Vec::new();
-            let mut branches_deleted = 0;
-            for (repo, path) in go {
-                // A commit or an edit may have come since the first check.
-                let dir = path.clone();
-                let Some(pr) = cx
-                    .background_spawn(async move { cleanup::removable(&dir) })
-                    .await
-                else {
-                    continue;
+            let mut removed: Vec<Removed> = Vec::new();
+            for Old { repo, path, seen } in go {
+                // A commit or an edit may have come since the first check, and
+                // an environment removed since may have held this one's work.
+                let (from, dir) = (repo.clone(), path.clone());
+                let found = cx
+                    .background_spawn(async move {
+                        let branches = cleanup::checked_out_branches(&from);
+                        cleanup::survey(&from, &dir, &seen, &branches)
+                    })
+                    .await;
+                let why = match &found.verdict {
+                    Verdict::Goes(why) => why.clone(),
+                    kept => {
+                        let why = kept.text(false);
+                        eprintln!("arakun: kept the environment {}: {why}", path.display());
+                        continue;
+                    }
                 };
                 // That took a while too: it may be on screen by now, have an
                 // agent at work or an automation set to it, or the setting
                 // was turned off. Git itself refuses when a file changed, and
                 // the removal looks for new ignored files again.
-                let found = (repo.clone(), path.clone());
                 if !this
-                    .update(cx, |this, _| {
-                        let goes = this.still_old(&found);
+                    .update(cx, |this, cx| {
+                        let goes = this.still_old(&path, cx);
                         if goes {
-                            this.cleanup.removing = Some(found.1.clone());
+                            this.cleanup.removing = Some(path.clone());
                         }
                         goes
                     })
@@ -99,7 +115,7 @@ impl Shell {
                     continue;
                 }
                 let dir = path.clone();
-                let branch_in = (pr.merged() && cleanup::delete_branches()).then_some(pr.head);
+                let branch_in = why.branch_in(cleanup::delete_branches());
                 let gone = cx
                     .background_spawn(async move {
                         cleanup::remove_clean_worktree(&repo, &dir, branch_in.as_deref())
@@ -119,9 +135,20 @@ impl Shell {
                         this.forget_envs(std::slice::from_ref(&path), window, cx);
                     }
                 });
-                if let Ok(deleted) = gone {
-                    removed.push(path);
-                    branches_deleted += usize::from(deleted);
+                if let Ok(branch_deleted) = gone {
+                    eprintln!(
+                        "arakun: removed the environment {} ({}, build output {}): {}",
+                        path.display(),
+                        size::label(found.size),
+                        size::label(found.build_output),
+                        found.verdict.text(branch_deleted)
+                    );
+                    removed.push(Removed {
+                        name: crate::model::dir_name(&path),
+                        why,
+                        branch_deleted,
+                        size: found.size,
+                    });
                 }
             }
             let _ = this.update_in(cx, |this, _, cx| {
@@ -129,13 +156,13 @@ impl Shell {
                 if removed.is_empty() {
                     return;
                 }
-                let names: Vec<String> =
-                    removed.iter().map(|p| crate::model::dir_name(p)).collect();
+                let names: Vec<&str> = removed.iter().map(|r| r.name.as_str()).collect();
                 let title = t!("cleanup-removed-environments", count = removed.len());
                 let body = t!(
-                    "cleanup-removed-environments-body",
+                    "cleanup-removed-environments-freed",
                     names = names.join(", "),
-                    branches = branches_note(removed.len(), branches_deleted)
+                    why = why_note(&removed),
+                    size = size::label(removed.iter().map(|r| r.size).sum())
                 );
                 this.notify(
                     AlertKind::Info,
@@ -243,9 +270,8 @@ impl Shell {
             .collect()
     }
 
-    /// (repository, worktree) of each environment unused for `days`, before
-    /// git and GitHub are asked.
-    fn old_envs(&self, days: u8) -> Vec<(PathBuf, PathBuf)> {
+    /// Each environment nobody uses, unused for `days`.
+    fn old_envs(&self, days: u8, cx: &gpui::App) -> Vec<Old> {
         let now = unix_now();
         self.projects
             .iter()
@@ -254,12 +280,15 @@ impl Shell {
                 p.environments
                     .iter()
                     .enumerate()
-                    .filter(move |(ei, e)| {
-                        let seen =
-                            self.seen(p, e, pi == self.active_project && *ei == p.active_env);
-                        cleanup::candidate(seen, days, now)
+                    .filter_map(move |(ei, e)| {
+                        let visible = pi == self.active_project && ei == p.active_env;
+                        let seen = self.seen(p, e, visible, cx);
+                        cleanup::candidate(seen, days, now).then(|| Old {
+                            repo: p.path.clone(),
+                            path: e.path.clone(),
+                            seen,
+                        })
                     })
-                    .map(|(_, e)| (p.path.clone(), e.path.clone()))
             })
             .collect()
     }
@@ -269,6 +298,7 @@ impl Shell {
         p: &crate::model::Project,
         e: &crate::model::Environment,
         visible: bool,
+        cx: &gpui::App,
     ) -> Seen {
         Seen {
             scheduled: p
@@ -281,8 +311,22 @@ impl Shell {
                 || e.sessions
                     .iter()
                     .any(|s| matches!(s.status, Status::Working | Status::NeedsInput)),
+            running: self.process_runs(e, cx),
             used: e.last_used(),
         }
+    }
+
+    /// A process started from `e` still runs: a server the last look found, or
+    /// a command in one of its terminals. An idle shell does not count.
+    fn process_runs(&self, e: &crate::model::Environment, cx: &gpui::App) -> bool {
+        self.running.iter().any(|s| s.env == e.path)
+            || e.terminals.iter().any(|tab| {
+                let terminal = tab.terminal.read(cx);
+                let started_with = tab.command.is_some()
+                    && terminal.has_exited().is_none()
+                    && !super::commands::run_waiting(&terminal.recent_text(4));
+                started_with || terminal.runs_a_program()
+            })
     }
 
     /// Whether the cleanup is removing the environment at `path` right now.
@@ -290,22 +334,18 @@ impl Shell {
         self.cleanup.removing.as_deref() == Some(path)
     }
 
-    /// Whether the app itself still lets `found` (repository, worktree) go.
-    fn still_old(&self, found: &(PathBuf, PathBuf)) -> bool {
+    /// Whether the app itself still lets the environment at `path` go.
+    fn still_old(&self, path: &std::path::Path, cx: &gpui::App) -> bool {
         cleanup::choice()
             .days()
-            .is_some_and(|days| self.old_envs(days).contains(found))
+            .is_some_and(|days| self.old_envs(days, cx).iter().any(|o| o.path == path))
     }
 
     /// What git and GitHub found removable: suggests the setting when it is
     /// still unpicked, or returns the environments that may go now. Anything
     /// that changed while they were asked (an agent started, the environment
     /// was opened, the setting turned off) keeps an environment.
-    fn cleanup_found(
-        &mut self,
-        found: Vec<(PathBuf, PathBuf)>,
-        cx: &mut Context<Self>,
-    ) -> Vec<(PathBuf, PathBuf)> {
+    fn cleanup_found(&mut self, found: Vec<Old>, cx: &mut Context<Self>) -> Vec<Old> {
         let choice = cleanup::choice();
         let Some(days) = choice.days() else {
             if choice == Choice::Unset && !found.is_empty() {
@@ -313,7 +353,7 @@ impl Shell {
                 let n = found.len();
                 let title = t!("cleanup-suggest");
                 let body = t!(
-                    "cleanup-suggest-body",
+                    "cleanup-suggest-unused",
                     count = n,
                     days = cleanup::SUGGEST_DAYS
                 );
@@ -327,8 +367,31 @@ impl Shell {
             }
             return Vec::new();
         };
-        let still = self.old_envs(days);
-        found.into_iter().filter(|f| still.contains(f)).collect()
+        let mut still = self.old_envs(days, cx);
+        still.retain(|o| found.iter().any(|f| f.path == o.path));
+        still
+    }
+}
+
+/// An environment the cleanup removed.
+struct Removed {
+    name: String,
+    why: Goes,
+    branch_deleted: bool,
+    /// Bytes it took on disk.
+    size: u64,
+}
+
+/// Why `removed` went and what happened to their branches.
+fn why_note(removed: &[Removed]) -> String {
+    let deleted = removed.iter().filter(|r| r.branch_deleted).count();
+    let had_pull_request = |r: &Removed| matches!(r.why, Goes::Merged { .. } | Goes::Closed);
+    match removed {
+        all if all.iter().all(had_pull_request) => branches_note(all.len(), deleted),
+        [one] => Verdict::Goes(one.why.clone())
+            .text(one.branch_deleted)
+            .into(),
+        _ => t!("cleanup-work-elsewhere", count = deleted).into(),
     }
 }
 
@@ -347,7 +410,34 @@ fn branches_note(removed: usize, deleted: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::branches_note;
+    use super::{Removed, branches_note, why_note};
+    use crate::cleanup::Goes;
+
+    #[test]
+    fn the_notice_does_not_name_a_pull_request_nobody_opened() {
+        let removed = |why, branch_deleted| Removed {
+            name: "env".into(),
+            why,
+            branch_deleted,
+            size: 0,
+        };
+        let merged = || removed(Goes::Merged { head: "abc".into() }, true);
+        let in_main = || {
+            let branch = "main".into();
+            removed(Goes::InDefault { branch }, true)
+        };
+        assert_eq!(why_note(&[merged()]), branches_note(1, 1));
+        assert_eq!(
+            why_note(&[in_main()]),
+            "No commits of its own: everything is in main."
+        );
+        let both = why_note(&[merged(), in_main(), removed(Goes::Closed, false)]);
+        assert_eq!(
+            both,
+            "Their work is in a finished pull request or in another branch. \
+             2 branches are deleted."
+        );
+    }
 
     #[test]
     fn the_notice_says_which_branches_went() {

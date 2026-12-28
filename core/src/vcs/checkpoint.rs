@@ -776,6 +776,24 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_cleanup_of_an_environment_takes_its_checkpoints_and_history() {
+        let repo = Repo::new("cleaned");
+        let env = repo.worktree("lilac");
+        let refs = || repo.git(&["for-each-ref", &format!("{REFS}/lilac/")]);
+        let turns = repo.0.join(".git/arakun/turns/lilac");
+        take(&env, &turn(Kind::TurnEnd)).unwrap();
+        std::fs::create_dir_all(&turns).unwrap();
+        // Git refuses while a file is uncommitted: nothing is forgotten.
+        std::fs::write(env.join("w.txt"), "w\n").unwrap();
+        assert!(crate::git::remove_clean_worktree(&repo.0, &env).is_err());
+        assert_ne!(refs(), "");
+        std::fs::remove_file(env.join("w.txt")).unwrap();
+        crate::git::remove_clean_worktree(&repo.0, &env).unwrap();
+        assert_eq!(refs(), "");
+        assert!(!turns.exists());
+    }
+
+    #[test]
     fn old_checkpoints_go_but_not_named_ones_or_the_newest() {
         let at = |n: u64, at: u64, kind: Kind| Listed {
             n,

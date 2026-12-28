@@ -9387,8 +9387,8 @@
   "@settings-row-remove-old-environments-title": {
     "description": "Settings › Branches › After merge: the name of a setting."
   },
-  "settings-row-remove-old-environments-description": "Removes an environment's folder once its pull request is merged or closed and nobody opened it for this long. Environments with uncommitted files, commits that aren't in the pull request or a working agent stay.",
-  "@settings-row-remove-old-environments-description": {
+  "settings-row-remove-old-environments-hint": "Removes an environment's folder once its work is merged or closed, nothing in it can be lost, and nobody opened it for this long.",
+  "@settings-row-remove-old-environments-hint": {
     "description": "Settings › Branches › After merge: the help text under Remove old environments. \"This long\" is the time picked beside it."
   },
   "settings-row-remove-old-environments-keywords": "cleanup clean up remove delete old stale environments",
@@ -18781,9 +18781,9 @@
   "@cleanup-removed-environments": {
     "description": "Alert title: the daily cleanup removed old environments. count is how many."
   },
-  "cleanup-removed-environments-body": "{names}. {branches}",
-  "@cleanup-removed-environments-body": {
-    "description": "Alert text: the daily cleanup removed old environments. names lists their folder names, branches is one of the cleanup-branch(es) texts on what happened to their branches."
+  "cleanup-removed-environments-freed": "{names}. {why} {size} freed.",
+  "@cleanup-removed-environments-freed": {
+    "description": "Alert text: the cleanup removed old environments. names lists their folder names, why is one or two sentences on why they went and what happened to their branches, size is the disk space, such as 1.8 GB."
   },
   "cleanup-removed-sessions": "{count, plural, one {Removed an archived session} other {Removed # archived sessions}}",
   "@cleanup-removed-sessions": {
@@ -18797,29 +18797,109 @@
   "@cleanup-suggest": {
     "description": "Alert title: offers the daily cleanup of old environments, once."
   },
-  "cleanup-suggest-body": "{count, plural, one {# environment has} other {# environments have}} a finished pull request and sat unused for {days, plural, one {# day} other {# days}}. Settings > Branches can remove such environments for you.",
-  "@cleanup-suggest-body": {
-    "description": "Alert text: offers the daily cleanup of old environments. count is how many could go, days how long they sat unused."
+  "cleanup-suggest-unused": "{count, plural, one {# environment has nothing to lose and was} other {# environments have nothing to lose and were}} not used for {days, plural, one {# day} other {# days}}. Settings > Branches can remove such environments for you.",
+  "@cleanup-suggest-unused": {
+    "description": "Alert text: offers the cleanup of old environments. Their work is in a finished pull request or in another branch. count is how many could go, days how long they sat unused."
   },
   "cleanup-branch-kept": "Its pull request is done and its branch is kept.",
   "@cleanup-branch-kept": {
-    "description": "Alert text after cleanup-removed-environments-body: one environment went and its branch stays."
+    "description": "Alert text, the why in cleanup-removed-environments-freed: one environment went and its branch stays."
   },
   "cleanup-branch-deleted": "Its pull request was merged and its branch is deleted.",
   "@cleanup-branch-deleted": {
-    "description": "Alert text after cleanup-removed-environments-body: one environment went and its merged branch too."
+    "description": "Alert text, the why in cleanup-removed-environments-freed: one environment went and its merged branch too."
   },
   "cleanup-branches-kept": "Their pull requests are done and their branches are kept.",
   "@cleanup-branches-kept": {
-    "description": "Alert text after cleanup-removed-environments-body: several environments went and their branches stay."
+    "description": "Alert text, the why in cleanup-removed-environments-freed: several environments went and their branches stay."
   },
   "cleanup-branches-deleted": "Their pull requests were merged and their branches are deleted.",
   "@cleanup-branches-deleted": {
-    "description": "Alert text after cleanup-removed-environments-body: several environments went and all their merged branches too."
+    "description": "Alert text, the why in cleanup-removed-environments-freed: several environments went and all their merged branches too."
   },
   "cleanup-branches-some-deleted": "Their pull requests are done. {count, plural, one {# merged branch is deleted} other {# merged branches are deleted}}, the others are kept.",
   "@cleanup-branches-some-deleted": {
-    "description": "Alert text after cleanup-removed-environments-body: several environments went and some of their branches too. count is how many branches were deleted."
+    "description": "Alert text, the why in cleanup-removed-environments-freed: several environments went and some of their branches too. count is how many branches were deleted."
+  },
+  "cleanup-goes-merged": "Pull request merged. Its branch is kept.",
+  "@cleanup-goes-merged": {
+    "description": "Why an environment can be removed, one line under its branch in the cleanup's list, and in the alert after it was removed."
+  },
+  "cleanup-goes-merged-branch-too": "Pull request merged. Its branch is deleted too.",
+  "@cleanup-goes-merged-branch-too": {
+    "description": "Why an environment can be removed, one line under its branch in the cleanup's list, and in the alert after it was removed."
+  },
+  "cleanup-goes-closed": "Pull request closed. Its branch is kept.",
+  "@cleanup-goes-closed": {
+    "description": "Why an environment can be removed, one line under its branch in the cleanup's list: its pull request was closed without a merge."
+  },
+  "cleanup-goes-in-default": "No commits of its own: everything is in {branch}.",
+  "@cleanup-goes-in-default": {
+    "description": "Why an environment can be removed, one line under its branch in the cleanup's list. branch is the default branch, such as main."
+  },
+  "cleanup-goes-in-branch": "Every commit is in {branch}.",
+  "@cleanup-goes-in-branch": {
+    "description": "Why an environment can be removed, one line under its branch in the cleanup's list. branch is a branch another environment has checked out."
+  },
+  "cleanup-kept-checkout": "This is the main checkout.",
+  "@cleanup-kept-checkout": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list: it is the project's own folder."
+  },
+  "cleanup-kept-on-screen": "It is on screen.",
+  "@cleanup-kept-on-screen": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list."
+  },
+  "cleanup-kept-agent": "An agent is working here.",
+  "@cleanup-kept-agent": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list: an agent works in it or waits for an answer."
+  },
+  "cleanup-kept-automation": "An automation runs here.",
+  "@cleanup-kept-automation": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list."
+  },
+  "cleanup-kept-process": "A process started here still runs.",
+  "@cleanup-kept-process": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list, such as a dev server in its terminal."
+  },
+  "cleanup-kept-locked": "Git has it locked.",
+  "@cleanup-kept-locked": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list: someone ran git worktree lock on it."
+  },
+  "cleanup-kept-git": "Git can't check it.",
+  "@cleanup-kept-git": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list: git failed, or lacks a commit it was asked about."
+  },
+  "cleanup-kept-uncommitted": "{count, plural, one {# uncommitted file.} other {# uncommitted files.}}",
+  "@cleanup-kept-uncommitted": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list. count is how many files."
+  },
+  "cleanup-kept-ignored": "A file git ignores would be lost: {file}",
+  "@cleanup-kept-ignored": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list. file is the file's path, such as .env.local."
+  },
+  "cleanup-kept-open": "Its pull request is open.",
+  "@cleanup-kept-open": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list."
+  },
+  "cleanup-kept-outside-merged": "{count, plural, one {# commit is} other {# commits are}} not in its merged pull request.",
+  "@cleanup-kept-outside-merged": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list. count is how many commits."
+  },
+  "cleanup-kept-outside-closed": "{count, plural, one {# commit is} other {# commits are}} not in its closed pull request.",
+  "@cleanup-kept-outside-closed": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list. count is how many commits."
+  },
+  "cleanup-kept-nowhere-else": "No pull request, and {count, plural, one {# commit is} other {# commits are}} in no other branch.",
+  "@cleanup-kept-nowhere-else": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list. count is how many commits."
+  },
+  "cleanup-kept-github": "GitHub can't be asked.",
+  "@cleanup-kept-github": {
+    "description": "Why an environment stays, one line under its branch in the cleanup's list: offline, or the gh command is missing or not signed in."
+  },
+  "cleanup-work-elsewhere": "Their work is in a finished pull request or in another branch. {count, plural, =0 {Their branches are kept.} one {# branch is deleted.} other {# branches are deleted.}}",
+  "@cleanup-work-elsewhere": {
+    "description": "Alert text: several old environments went, some of them without a pull request. count is how many of their branches were deleted."
   },
   "panel-workspace": "Workspace",
   "@panel-workspace": {

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clean up environments</title>
+<meta name="description" content="Mockup: the Clean up dialog, its rows in Settings > Branches, and the arakun clean command.">
+<style>
+  :root {
+    --ground: #0b0b0b; --panel: #141414; --raised: #1c1c1c; --ink: #ffffff; --mute: #9a9a9a;
+    --line: #2a2a2a; --accent: #ffb547; --on-accent: #151515; --danger: #ff6b5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --ground: #f6f6f6; --panel: #ffffff; --raised: #f1f1f1; --ink: #0b0b0b; --mute: #5c5c5c; --line: #e3e3e3; --danger: #c4321f; color-scheme: light; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px; background: var(--ground); color: var(--ink);
+    font: 14px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: min(760px, 100%); margin: 0 auto; display: grid; gap: 40px; }
+  h1 { margin: 0 0 4px; font-size: 26px; font-weight: 600; letter-spacing: -0.02em; }
+  h2 { margin: 0 0 12px; font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+  p.lead { margin: 0; color: var(--mute); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .srow { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border-top: 1px solid var(--line); }
+  .srow:first-child { border-top: 0; }
+  .srow small, .why, .sub { display: block; color: var(--mute); font-size: 12.5px; }
+  .new { font: 500 10px/1 "Geist Mono", monospace; color: var(--accent); border: 1px solid var(--accent); border-radius: 4px; padding: 2px 4px; margin-left: 6px; vertical-align: 2px; }
+  .seg { display: inline-flex; background: var(--raised); border-radius: 8px; padding: 2px; flex: none; }
+  .seg span { padding: 4px 10px; border-radius: 6px; font-size: 12.5px; color: var(--mute); white-space: nowrap; }
+  .seg span.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line); }
+  button { font: inherit; font-weight: 500; padding: 7px 13px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button[aria-pressed="true"] { border-color: var(--accent); }
+  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 24px 60px rgb(0 0 0 / .35); }
+  .dhead { padding: 18px 20px 12px; }
+  .dhead h3 { margin: 0 0 2px; font-size: 17px; font-weight: 600; }
+  .list { max-height: 400px; overflow: auto; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .group { padding: 10px 20px 6px; font: 500 11px/1 "Geist Mono", monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); position: sticky; top: 0; background: var(--panel); }
+  .item { display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; padding: 9px 20px; }
+  .item .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .name code { font: 12px "Geist Mono", monospace; color: var(--mute); margin-left: 6px; }
+  .size { font: 12.5px "Geist Mono", monospace; color: var(--mute); text-align: right; }
+  .item.kept .name { color: var(--mute); }
+  input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; margin: 0; }
+  .dfoot { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 20px; }
+  .dfoot .sum { color: var(--mute); font-size: 12.5px; }
+  .center { padding: 44px 20px; text-align: center; color: var(--mute); }
+  .skel { height: 12px; border-radius: 6px; background: var(--raised); }
+  .err { color: var(--danger); }
+  pre { margin: 0; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: auto; font: 12.5px/1.6 "Geist Mono", ui-monospace, monospace; }
+  pre b { color: var(--accent); font-weight: 500; } pre i { color: var(--mute); font-style: normal; }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <header>
+    <h1>Clean up environments</h1>
+    <p class="lead">Mockup with made-up data. Three surfaces: the rows in Settings › Branches, the Clean up dialog, and the <code>arakun clean</code> command.</p>
+  </header>
+
+  <section>
+    <h2>Settings › Branches, After a merge</h2>
+    <div class="card">
+      <div class="srow">
+        <div>Remove old environments<small>When the work is merged or closed and nothing in it can be lost.</small></div>
+        <div class="seg"><span>Off</span><span class="on">1 day</span><span>7 days</span><span>14 days</span><span>30 days</span></div>
+      </div>
+      <div class="srow">
+        <div>Delete merged branches<small>With the environment, when the pull request was merged.</small></div>
+        <div class="seg"><span class="on">On</span><span>Off</span></div>
+      </div>
+      <div class="srow">
+        <div>Free build output<span class="new">NEW</span><small>In environments nobody used for this long. Folders such as target and node_modules; the next build makes them again.</small></div>
+        <div class="seg"><span>Off</span><span class="on">3 days</span><span>7 days</span><span>14 days</span></div>
+      </div>
+      <div class="srow">
+        <div>Clean up now<span class="new">NEW</span><small>See what can go and how much space it frees.</small></div>
+        <button type="button">Clean up…</button>
+      </div>
+    </div>
+    <p class="sub" style="margin-top:8px">"1 day" is new in the first row. The other rows of the card are unchanged and left out here.</p>
+  </section>
+
+  <section>
+    <h2>The Clean up dialog</h2>
+    <div class="tabs" role="group" aria-label="State of the dialog">
+      <button type="button" data-state="normal" aria-pressed="true">Normal</button>
+      <button type="button" data-state="loading" aria-pressed="false">Looking</button>
+      <button type="button" data-state="empty" aria-pressed="false">Nothing to remove</button>
+      <button type="button" data-state="error" aria-pressed="false">Some failed</button>
+    </div>
+    <div class="dialog" role="dialog" aria-label="Clean up">
+      <div class="dhead">
+        <h3>Clean up</h3>
+        <span class="sub" id="headsub">arakun · 23 environments, 41.2 GB</span>
+      </div>
+
+      <div id="s-normal">
+        <div class="list">
+          <div class="group">Can be removed · 6</div>
+          <label class="item"><input type="checkbox" checked data-gb="1.8"><span><span class="name">fix/needs-you-clears-after-secret-prompt <code>env-stormy-lynx</code></span><span class="why">Pull request merged. Its branch is deleted too.</span></span><span class="size">1.8 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="2.1"><span><span class="name">feat/keychain-save-secret-prompt <code>env-shiny-hill</code></span><span class="why">Pull request merged. Its branch is deleted too.</span></span><span class="size">2.1 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="1.6"><span><span class="name">docs/automations-mockups <code>env-leafy-shore</code></span><span class="why">Pull request closed. Its branch is kept.</span></span><span class="size">1.6 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="0.2"><span><span class="name">env/fuzzy-comet <code>env-fuzzy-comet</code></span><span class="why">No commits of its own: everything is in main.</span></span><span class="size">0.2 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="1.4"><span><span class="name">pr/subagent-ids <code>.claude/worktrees/agent-a0057ce2</code></span><span class="why">Every commit is in feat/subagent-stability-and-ux.</span></span><span class="size">1.4 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="0.9"><span><span class="name">env-quiet-otter</span><span class="why">A leftover folder git no longer knows. It holds only build output.</span></span><span class="size">0.9 GB</span></label>
+
+          <div class="group">Build output only · 3</div>
+          <label class="item"><input type="checkbox" checked data-gb="1.7"><span><span class="name">feat/automations-4-window <code>env-teal-compass</code></span><span class="why">Kept: its pull request is open. Unused for 5 days; target and node_modules can go.</span></span><span class="size">1.7 GB</span></label>
+          <label class="item"><input type="checkbox" checked data-gb="1.5"><span><span class="name">feat/automations-1-model <code>env-smooth-yak</code></span><span class="why">Kept: its pull request is open. Unused for 4 days; target can go.</span></span><span class="size">1.5 GB</span></label>
+          <label class="item"><input type="checkbox" data-gb="1.9"><span><span class="name">feat/vcs-for-agents-in-arakun <code>env-merry-kestrel</code></span><span class="why">Kept: 3 uncommitted files. Used yesterday, so not picked; target can go.</span></span><span class="size">1.9 GB</span></label>
+
+          <div class="group">Kept · 14</div>
+          <div class="item kept"><span></span><span><span class="name">chore/clean-up-stale-worktrees <code>env-dusky-willow</code></span><span class="why">An agent is working here.</span></span><span class="size">2.4 GB</span></div>
+          <div class="item kept"><span></span><span><span class="name">feat/keychain-phone-card <code>env-sturdy-lagoon</code></span><span class="why">A file git ignores would be lost: .env.local</span></span><span class="size">1.9 GB</span></div>
+          <div class="item kept"><span></span><span><span class="name">feat/default-model-and-effort <code>env-nimble-oak</code></span><span class="why">2 commits are not in its merged pull request.</span></span><span class="size">2.0 GB</span></div>
+          <div class="item kept"><span></span><span><span class="name">docs/automations-design <code>env-glassy-glade</code></span><span class="why">No pull request, and 4 commits are in no other branch.</span></span><span class="size">0.3 GB</span></div>
+          <div class="item kept"><span></span><span><span class="name">fix/otp-emails-sent-unprompted <code>env-gleeful-buffalo</code></span><span class="why">An automation runs here.</span></span><span class="size">1.8 GB</span></div>
+          <div class="item kept"><span></span><span><span class="why">…and 9 more</span></span><span></span></div>
+        </div>
+        <div class="dfoot">
+          <span class="sum" id="sum" aria-live="polite"></span>
+          <span style="display:flex;gap:8px"><button type="button">Cancel</button><button type="button" class="primary" id="go"></button></span>
+        </div>
+      </div>
+
+      <div id="s-loading" hidden>
+        <div class="list" aria-busy="true">
+          <div class="group">Asking git and GitHub about 23 environments…</div>
+          <div class="item"><span></span><div class="skel" style="width:62%"></div><div class="skel" style="width:48px"></div></div>
+          <div class="item"><span></span><div class="skel" style="width:48%"></div><div class="skel" style="width:48px"></div></div>
+          <div class="item"><span></span><div class="skel" style="width:70%"></div><div class="skel" style="width:48px"></div></div>
+          <div class="item"><span></span><div class="skel" style="width:40%"></div><div class="skel" style="width:48px"></div></div>
+        </div>
+        <div class="dfoot"><span class="sum">Rows fill in as each answer comes.</span><span style="display:flex;gap:8px"><button type="button">Cancel</button><button type="button" class="primary" disabled>Clean up</button></span></div>
+      </div>
+
+      <div id="s-empty" hidden>
+        <div class="list"><div class="center"><b style="color:var(--ink)">Nothing to remove</b><br>Every environment is in use or holds work that is nowhere else.<br>The list of what is kept, each with its reason, follows below as in Normal.</div></div>
+        <div class="dfoot"><span class="sum">23 environments, 41.2 GB</span><button type="button">Close</button></div>
+      </div>
+
+      <div id="s-error" hidden>
+        <div class="list">
+          <div class="group">Removed · 7</div>
+          <div class="item kept"><span></span><span><span class="name">7 environments and folders</span><span class="why">9.3 GB freed. 2 merged branches deleted.</span></span><span class="size">9.3 GB</span></div>
+          <div class="group">Not removed · 2</div>
+          <div class="item"><span></span><span><span class="name">feat/keychain-save-secret-prompt <code>env-shiny-hill</code></span><span class="why err">A file changed while it was checked. Nothing was removed.</span></span><span class="size">2.1 GB</span></div>
+          <div class="item"><span></span><span><span class="name">env-quiet-otter</span><span class="why err">Could not delete the folder: permission denied.</span></span><span class="size">0.9 GB</span></div>
+        </div>
+        <div class="dfoot"><span class="sum">Offline, GitHub can't be asked: environments with a pull request are then kept, with that as the reason.</span><button type="button">Close</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>The command</h2>
+<pre><i>$</i> arakun clean
+<b>Can be removed</b>
+  1.8 GB  env-stormy-lynx     fix/needs-you-clears-after-secret-prompt   pull request merged
+  2.1 GB  env-shiny-hill      feat/keychain-save-secret-prompt           pull request merged
+  0.2 GB  env-fuzzy-comet     env/fuzzy-comet                            everything is in main
+  0.9 GB  env-quiet-otter     (leftover folder)                          only build output
+<b>Build output only</b>
+  1.7 GB  env-teal-compass    feat/automations-4-window                  unused for 5 days
+<b>Kept</b>
+  2.4 GB  env-dusky-willow    chore/clean-up-stale-worktrees             an agent is working here
+  1.9 GB  env-sturdy-lagoon   feat/keychain-phone-card                   ignored file: .env.local
+  <i>…12 more (--all)</i>
+
+Would free 6.7 GB. Nothing was removed: run `arakun clean --yes` to remove it.</pre>
+    <p class="sub" style="margin-top:8px">Without <code>--yes</code> it only lists. <code>--json</code> prints the same as data, <code>--no-build-output</code> leaves build output alone, and a path or branch limits it to those environments.</p>
+  </section>
+</main>
+<script type="module">
+  const states = ["normal", "loading", "empty", "error"];
+  for (const b of document.querySelectorAll(".tabs button")) {
+    b.addEventListener("click", () => {
+      for (const s of states) document.getElementById("s-" + s).hidden = s !== b.dataset.state;
+      for (const o of document.querySelectorAll(".tabs button")) o.setAttribute("aria-pressed", String(o === b));
+    });
+  }
+  const boxes = [...document.querySelectorAll("#s-normal input")];
+  function total() {
+    const on = boxes.filter(b => b.checked);
+    const gb = on.reduce((n, b) => n + Number(b.dataset.gb), 0).toFixed(1);
+    document.getElementById("sum").textContent = on.length ? `${on.length} picked, frees ${gb} GB` : "Nothing picked";
+    const go = document.getElementById("go");
+    go.textContent = on.length ? `Clean up, free ${gb} GB` : "Clean up";
+    go.disabled = !on.length;
+  }
+  boxes.forEach(b => b.addEventListener("change", total));
+  total();
+</script>
+</html>
