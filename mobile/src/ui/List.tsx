@@ -128,7 +128,9 @@ export function Toggle({ title, detail, icon, on, onChange, disabled }: TogglePr
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={detail ? `${title}, ${detail}` : title}
-      accessibilityState={{ checked: on, disabled: !!disabled }}
+      // The web leaves out accessibilityState, and the knob is hidden there.
+      aria-checked={on}
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => onChange(!on)}
       style={({ pressed, hovered }: PressState) => [styles.row, styles.within, pad, (pressed || hovered) && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
@@ -225,7 +227,8 @@ export function SwitchRow({ title, detail, line, state, onPress, on, onChange, d
         <Pressable
           accessibilityRole="switch"
           accessibilityLabel={title}
-          accessibilityState={{ checked: !!on, disabled: !!disabled }}
+          aria-checked={!!on}
+          accessibilityState={{ disabled: !!disabled }}
           disabled={disabled}
           onPress={() => onChange(!on)}
           style={(s: PressState) => [styles.within, styles.middle, { minWidth: theme.size.touch, paddingLeft: theme.space.sm, paddingRight: end }, lit(s), disabled && styles.faint]}
