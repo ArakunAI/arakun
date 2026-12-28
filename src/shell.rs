@@ -28,6 +28,7 @@ mod arrange;
 mod automation_cli;
 mod automation_env;
 mod automation_github;
+mod automation_tidy;
 mod automations;
 mod beta_card;
 mod branches;

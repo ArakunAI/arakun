@@ -9,7 +9,7 @@ use gpui::{AppContext as _, Context, Window};
 
 use super::automations::{main_env, needs_folder};
 use super::{PendingEnv, Shell};
-use crate::automation::{Automation, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
+use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
 use crate::git;
 use crate::github::pr::{ItemKind, ItemRef};
 use crate::github::watched::{Unattended, unattended};
@@ -27,6 +27,8 @@ struct Made {
     branch: String,
     /// False for one that was there already.
     created: bool,
+    /// Made for this run alone: no other run and no person asked for it.
+    fresh: bool,
 }
 
 impl Shell {
@@ -152,6 +154,7 @@ impl Shell {
             path,
             branch,
             created,
+            fresh,
         } = made;
         if self.being_cleaned_up(&path) {
             let gone = Err(Skip::EnvironmentGone.describe());
@@ -166,6 +169,16 @@ impl Shell {
                 return self.run_folder_made(run, Err(gone.to_string()), show, window, cx);
             }
         };
+        // Only one made for this run alone goes by itself later on.
+        let made_for = self.automation_run(run).filter(|_| fresh).map(|r| ByRun {
+            run,
+            automation: r.automation,
+        });
+        if made_for.is_some()
+            && let Some(env) = self.find_env_mut(&path)
+        {
+            env.made_for = made_for;
+        }
         // The sandbox learns of the folder before an agent starts there.
         self.save(cx);
         let Some(script) = setup else {
@@ -312,6 +325,7 @@ fn new_env(repo: &Path, project: &str, name: &str, base: Option<&str>) -> Result
         path,
         branch,
         created: true,
+        fresh: true,
     })
 }
 
@@ -346,6 +360,7 @@ fn pull_env(
         path,
         branch: target.branch.clone(),
         created,
+        fresh: false,
     })
 }
 
@@ -475,6 +490,7 @@ mod tests {
         assert_eq!(second.branch, "brief-2");
         assert_ne!(first.path, second.path);
         for made in [&first, &second] {
+            assert!(made.fresh);
             assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), newest);
         }
     }
@@ -488,7 +504,8 @@ mod tests {
         let get =
             |pull: &Unattended, by_itself| pull_env(&repos.clone, &repos.project, pull, by_itself);
         let made = get(&pull("fix", true), true).unwrap();
-        assert!(made.created);
+        // The next run on it works there too: no run's own.
+        assert!(made.created && !made.fresh);
         assert_eq!(run(&made.path, &["rev-parse", "HEAD"]), head);
         let again = get(&pull("fix", true), true).unwrap();
         assert_eq!(

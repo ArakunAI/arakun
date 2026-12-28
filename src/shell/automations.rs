@@ -292,7 +292,7 @@ impl Shell {
 
     /// Shows what the engine has to say, and has the lists drawn again when
     /// something changed.
-    fn automations_told(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+    fn automations_told(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(why) = self.automations.not_moved.take() {
             self.notify_from(
                 AlertKind::Failure,
@@ -328,6 +328,9 @@ impl Shell {
             );
         }
         for news in news {
+            if let News::Ended { automation, .. } = &news {
+                self.tidy_after_run(automation, window, cx);
+            }
             self.tell_automation_news(news, cx);
         }
         let changed = self.automations.changed.clone();

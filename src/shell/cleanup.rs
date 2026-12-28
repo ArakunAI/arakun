@@ -9,7 +9,7 @@ mod dialog;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use gpui::{AppContext as _, AsyncApp, Context, WeakEntity, Window};
+use gpui::{AppContext as _, AsyncApp, AsyncWindowContext, Context, WeakEntity, Window};
 
 use super::Shell;
 use super::island::Open;
@@ -32,7 +32,10 @@ struct Old {
 pub(super) struct Watch {
     last: Option<Instant>,
     /// A check or a removal is running.
-    busy: bool,
+    pub(super) busy: bool,
+    /// Automations with a run that ended: the environments made for their
+    /// older runs are looked at next (`automation_tidy`).
+    pub(super) tidy: Vec<u64>,
     /// The worktrees git is removing right now, for the automatic cleanup or
     /// one a person asked for. Until it is gone, or git refused, it can't be
     /// opened and no session starts in it.
@@ -123,44 +126,11 @@ impl Shell {
                         continue;
                     }
                 };
-                // That took a while too: it may be on screen by now, have an
-                // agent at work or an automation set to it, or the setting
-                // was turned off. Git itself refuses when a file changed, and
-                // the removal looks for new ignored files again.
-                if !this
-                    .update(cx, |this, cx| {
-                        let goes = this.still_old(&path, cx);
-                        if goes {
-                            this.cleanup.removing.push(path.clone());
-                        }
-                        goes
-                    })
-                    .unwrap_or(false)
-                {
-                    continue;
-                }
-                let dir = path.clone();
+                // The setting may have been turned off, too.
+                let still = |this: &Self, cx: &gpui::App| this.still_old(&path, cx);
                 let branch_in = why.branch_in(cleanup::delete_branches());
-                let gone = cx
-                    .background_spawn(async move {
-                        cleanup::remove_clean_worktree(&repo, &dir, branch_in.as_deref())
-                    })
-                    .await;
-                if let Err(e) = &gone {
-                    eprintln!(
-                        "arakun: could not remove the old environment {}: {e}",
-                        path.display()
-                    );
-                }
-                // Out of the lists at once, not after the others were
-                // checked: it must not be picked while its folder is gone.
-                let _ = this.update_in(cx, |this, window, cx| {
-                    this.cleanup.removing.retain(|p| *p != path);
-                    if gone.is_ok() {
-                        this.forget_envs(std::slice::from_ref(&path), window, cx);
-                    }
-                });
-                if let Ok(branch_deleted) = gone {
+                let gone = remove_env(&this, &repo, &path, branch_in, still, cx).await;
+                if let Some(branch_deleted) = gone {
                     eprintln!(
                         "arakun: removed the environment {} ({}, build output {}): {}",
                         path.display(),
@@ -176,8 +146,9 @@ impl Shell {
                     });
                 }
             }
-            let _ = this.update_in(cx, |this, _, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 this.cleanup.busy = false;
+                this.tidy_made_envs(window, cx);
                 if removed.is_empty() {
                     return;
                 }
@@ -441,11 +412,17 @@ impl Shell {
             .collect()
     }
 
-    fn seen(&self, e: &crate::model::Environment, visible: bool, cx: &gpui::App) -> Seen {
+    pub(super) fn seen(&self, e: &crate::model::Environment, active: bool, cx: &gpui::App) -> Seen {
+        // A split can show the tabs of several environments.
+        let beside = || {
+            let tabs = self.visible_tabs().into_iter();
+            tabs.filter_map(|i| self.strip.tabs.get(i))
+                .any(|t| t.env.as_ref() == Some(&e.path))
+        };
         Seen {
             scheduled: self.automation_needs(&e.path),
             is_checkout: e.is_checkout,
-            visible,
+            visible: active || beside(),
             busy: e.git_busy.is_some()
                 || e.sessions
                     .iter()
@@ -533,6 +510,53 @@ fn why_note(removed: &[Removed]) -> String {
             .into(),
         _ => t!("cleanup-work-elsewhere", count = deleted).into(),
     }
+}
+
+/// Removes the environment at `path` of the repository `repo` and takes it off
+/// the lists, when `goes` still says so: asking git and GitHub took a while,
+/// and by now it may be on screen, have an agent at work or an automation set
+/// to it. Git itself refuses when a file changed, and the removal looks for
+/// new ignored files again. Gives whether its branch went too; None when the
+/// environment stays.
+pub(super) async fn remove_env(
+    this: &WeakEntity<Shell>,
+    repo: &Path,
+    path: &Path,
+    branch_in: Option<String>,
+    goes: impl FnOnce(&Shell, &gpui::App) -> bool,
+    cx: &mut AsyncWindowContext,
+) -> Option<bool> {
+    let goes = this.update(cx, |this, cx| {
+        let goes = goes(this, cx) && !this.cleanup.has(path);
+        if goes {
+            this.cleanup.removing.push(path.to_path_buf());
+        }
+        goes
+    });
+    if !goes.unwrap_or(false) {
+        return None;
+    }
+    let (from, dir) = (repo.to_path_buf(), path.to_path_buf());
+    let gone = cx
+        .background_spawn(async move {
+            cleanup::remove_clean_worktree(&from, &dir, branch_in.as_deref())
+        })
+        .await;
+    if let Err(e) = &gone {
+        eprintln!(
+            "arakun: could not remove the old environment {}: {e}",
+            path.display()
+        );
+    }
+    // Out of the lists at once, not after the others were checked: it must
+    // not be picked while its folder is gone.
+    let _ = this.update_in(cx, |this, window, cx| {
+        this.cleanup.removing.retain(|p| p != path);
+        if gone.is_ok() {
+            this.forget_envs(&[path.to_path_buf()], window, cx);
+        }
+    });
+    gone.ok()
 }
 
 /// The folders that are unused wherever they are listed. A folder can be an

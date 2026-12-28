@@ -379,6 +379,9 @@ pub struct EnvState {
     /// The rail shows the branch, not the folder.
     #[serde(default, skip_serializing_if = "is_false")]
     pub follow_branch: bool,
+    /// The run it was made for (`Environment::made_for`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_for: Option<crate::automation::ByRun>,
     #[serde(default)]
     pub agent: Option<String>,
     /// Native Droid settings picked on the New session tab, as (key, value).
@@ -1307,6 +1310,7 @@ pub fn snapshot_with(
                             placeholder: e.placeholder.clone(),
                             follow_branch: e.follow_branch,
                             used: e.used,
+                            made_for: e.made_for,
                             agent: Some(e.agent.id().into()),
                             focus: e.focus,
                             captain_next: e.captain_next,
@@ -1518,6 +1522,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     let mut env = Environment::new(e.path, None, e.is_main);
                     env.placeholder = e.placeholder;
                     env.follow_branch = e.follow_branch;
+                    env.made_for = e.made_for;
                     // Unknown in an older file: counted from now, so nothing
                     // looks old the first time the cleanup runs.
                     if e.used > 0 {
@@ -2469,6 +2474,30 @@ mod tests {
         space.environments[0].captain_next = false;
         let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
         assert!(!String::from_utf8_lossy(&bytes).contains("captain_next"));
+    }
+
+    #[test]
+    fn an_environment_remembers_the_run_it_was_made_for_after_a_restart() {
+        let mut space = new_space(Path::new("/tmp/arakun-made-for-test"));
+        let made = crate::automation::ByRun {
+            run: 4,
+            automation: 2,
+        };
+        let path = std::path::PathBuf::from("/tmp/arakun-made-for-test-env");
+        let mut env = Environment::new(path, Some("brief".into()), false);
+        env.made_for = Some(made);
+        space.environments.push(env);
+        let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
+        let (projects, _, _, _, _) = restore(serde_json::from_slice(&bytes).unwrap());
+        let marks: Vec<_> = projects[0]
+            .environments
+            .iter()
+            .map(|e| e.made_for)
+            .collect();
+        assert_eq!(marks, [None, Some(made)]);
+        // A file from before the mark: nobody's automation made it.
+        let old: EnvState = serde_json::from_str(r#"{"path":"/tmp/x"}"#).unwrap();
+        assert_eq!(old.made_for, None);
     }
 
     #[test]
