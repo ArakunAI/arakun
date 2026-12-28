@@ -1,13 +1,14 @@
 // The two automation screens: every computer's rows with their switches, and
 // one automation's History with Run now; and what they say instead.
 import { act, fireEvent, renderRouter, screen } from "expo-router/testing-library";
-import { Alert, Text } from "react-native";
+import { Text } from "react-native";
 
 import { pick, pickedComputer } from "../account/picked";
 import { closeAll } from "../account/pool";
 import type { AutomationRow, AutomationRun } from "../lib/automations";
 import { LinkContext } from "../lib/link";
 import type { LinkState } from "../lib/model";
+import { tokens } from "../theme";
 import { lastToast, LOADING_DELAY_MS } from "../ui";
 import { Automation, ranLine } from "./Automation";
 import { Automations } from "./Automations";
@@ -210,17 +211,54 @@ describe("one automation", () => {
     expect(sent(studio)).toContainEqual({ type: "automation_run", id: 5 });
   });
 
-  it("asks before it merges a pull request, which does not wait for the checks", async () => {
-    const asked = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    mockStates[studio.label] = { automations: { list: [row(6, "Merge when green", { merges: 64 })] } };
-    await show(url(6), [studio]);
-    await fireEvent.press(screen.getByRole("button", { name: "Run now" }));
-    expect(asked).toHaveBeenCalledWith("Merge #64 now?", "Run now does not wait for its checks.", expect.anything());
+  describe("one that merges a pull request", () => {
     const ran = { type: "automation_run", id: 6 };
-    expect(sent(studio)).not.toContainEqual(ran);
-    await act(async () => asked.mock.calls[0][2]!.find((b) => b.text === "Merge #64")!.onPress!());
-    expect(sent(studio)).toContainEqual(ran);
-    asked.mockRestore();
+    const hold = () => screen.queryByRole("button", { name: "Hold to merge #64, or press twice" });
+    const holdFor = async (ms: number) => {
+      await fireEvent(hold()!, "pressIn");
+      await act(async () => void jest.advanceTimersByTime(ms));
+    };
+    beforeEach(async () => {
+      mockStates[studio.label] = { automations: { list: [row(6, "Merge when green", { merges: 64 })] } };
+      await show(url(6), [studio]);
+      await fireEvent.press(screen.getByRole("button", { name: "Run now" }));
+    });
+
+    it("asks first, and runs once the yes is held", async () => {
+      expect(screen.getByRole("header", { name: "Merge #64 now?" })).toBeTruthy();
+      expect(screen.getByText("Run now does not wait for its checks.")).toBeTruthy();
+      await holdFor(tokens.motion.hold - 1);
+      expect(sent(studio)).not.toContainEqual(ran);
+      await act(async () => void jest.advanceTimersByTime(1));
+      expect(sent(studio).filter((m) => (m as { type: string }).type === "automation_run")).toEqual([ran]);
+      expect(hold()).toBeNull();
+    });
+
+    it("runs nothing after a tap or Cancel", async () => {
+      await holdFor(200);
+      await fireEvent(hold()!, "pressOut");
+      await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+      await act(async () => void jest.advanceTimersByTime(tokens.motion.hold * 2));
+      expect(hold()).toBeNull();
+      expect(sent(studio)).not.toContainEqual(ran);
+    });
+
+    it("takes the question back when it would merge another one, or the computer goes", async () => {
+      await holdFor(200);
+      await act(async () => mockLinks[studio.label].set({ automations: { list: [row(6, "Merge when green", { merges: 65 })] } }));
+      await act(async () => void jest.advanceTimersByTime(tokens.motion.hold));
+      expect(screen.queryByRole("header", { name: /^Merge #/ })).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Run now" }));
+      expect(screen.getByRole("header", { name: "Merge #65 now?" })).toBeTruthy();
+      await act(async () => mockLinks[studio.label].set({ connected: false }));
+      expect(screen.queryByRole("header", { name: /^Merge #/ })).toBeNull();
+      await act(async () => {
+        mockLinks[studio.label].set({ connected: true });
+        mockLinks[studio.label].emit({ type: "linked" });
+      });
+      expect(screen.queryByRole("header", { name: /^Merge #/ })).toBeNull();
+      expect(sent(studio)).not.toContainEqual(ran);
+    });
   });
 
   it("says when it was removed, or its computer can't be reached", async () => {

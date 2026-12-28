@@ -238,8 +238,8 @@ The phone page, iOS and Android all use one model:
   A row says what starts it and how its last run went, and has its switch; one that runs
   by hand has none. One that can't start says why, as on the computer: `Needs GitHub`,
   or in red what is wrong with its schedule. It opens the automation's History, with Run
-  now, which asks before it merges a pull request. They are made and changed on the
-  computer.
+  now. One that merges a pull request asks first in a sheet, `Merge #64 now?`, with
+  Cancel and "Hold to merge #64". They are made and changed on the computer.
 - **A session** opens over the list. Back returns to the list where it was: the swipe
   on iOS, the system Back on Android, and the browser's Back on the phone page.
   Holding the Back button lists the other sessions that need you and the pinned ones,

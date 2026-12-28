@@ -2,7 +2,7 @@
 // started a session opens it. What its steps say stays on the computer.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState, type ReactElement } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { pick } from "../account/picked";
@@ -10,7 +10,7 @@ import { blocked, runLine, runMark, runWord, type AutomationRun } from "../lib/a
 import type { LinkEvent } from "../lib/model";
 import { openSession } from "../lib/start";
 import { useTheme } from "../theme";
-import { ask, Button, Empty, Failed, Group, Loading, OfflineBanner, Row, Text, toast, Toggle } from "../ui";
+import { Button, Empty, Failed, Group, HoldButton, Loading, OfflineBanner, Row, Sheet, Text, toast, Toggle } from "../ui";
 import { placeNote } from "./Automations";
 import { useAutomationPlaces, useLastHeard, useNow, useWatched } from "./automationPlaces";
 import { seen } from "./Computers";
@@ -39,11 +39,16 @@ export function Automation() {
   useWatched([link], id);
 
   const [asked, setAsked] = useState(false);
+  // The pull request the person is asked to merge.
+  const [merging, setMerging] = useState<number | null>(null);
   useEffect(() => {
     if (!link) return;
     return link.subscribeEvents((e) => {
       // A run asked for before the link broke gets no answer.
-      if (e.type === "linked") setAsked(false);
+      if (e.type === "linked") {
+        setAsked(false);
+        setMerging(null);
+      }
       if (e.type !== "ran" || e.id !== id) return;
       setAsked(false);
       const line = ranLine(e);
@@ -63,15 +68,9 @@ export function Automation() {
     router.push({ pathname: "/s/[session]", params: { session: run.session } });
   };
   const run = () => {
+    setMerging(null);
     setAsked(true);
     link?.send({ type: "automation_run", id });
-  };
-  const runNow = () => {
-    if (!a?.merges) return run();
-    ask(`Merge #${a.merges} now?`, "Run now does not wait for its checks.", [
-      { text: "Cancel", style: "cancel" },
-      { text: `Merge #${a.merges}`, style: "destructive", onPress: run },
-    ]);
   };
   const stuck = a && place ? blocked(a, place.name) : null;
   const again = () => (link ? link.retryNow() : retry());
@@ -107,18 +106,34 @@ export function Automation() {
               icon="play"
               busy={asked && connected}
               disabled={!connected || a.needs_pull}
-              onPress={runNow}
+              onPress={() => (a.merges ? setMerging(a.merges) : run())}
             />
             {a.needs_pull ? (
               <Text variant="callout" tone="textSubtle">
                 Run this one from Arakun on the computer, where you choose the pull request.
               </Text>
             ) : null}
+            {a.merges ? <MergeSheet number={a.merges} open={connected && merging === a.merges} onClose={() => setMerging(null)} onYes={run} /> : null}
             <History runs={history?.runs ?? null} connected={connected} now={now} onOpen={open} />
           </>
         ) : null)}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Asks before a run that merges a pull request, with the hold that allows a permission. */
+function MergeSheet({ number, open, onClose, onYes }: { number: number; open: boolean; onClose: () => void; onYes: () => void }) {
+  const theme = useTheme();
+  return (
+    <Sheet open={open} title={`Merge #${number} now?`} onClose={onClose}>
+      <Text tone="textMuted">Run now does not wait for its checks.</Text>
+      <View style={[styles.answers, { gap: theme.space.md }]}>
+        <Button kind="outline" label="Cancel" onPress={onClose} />
+        {/* Another pull request starts another hold. */}
+        <HoldButton key={number} verb={`merge #${number}`} onDone={onYes} />
+      </View>
+    </Sheet>
   );
 }
 
@@ -145,4 +160,5 @@ function History({ runs, connected, now, onOpen }: { runs: AutomationRun[] | nul
 const styles = StyleSheet.create({
   page: { flex: 1 },
   grow: { flexGrow: 1 },
+  answers: { flexDirection: "row", alignItems: "center" },
 });
