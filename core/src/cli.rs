@@ -163,6 +163,18 @@ pub const COMMANDS: &[Command] = &[
         "notices [--unseen]",
         "the notices Arakun has shown, newest first",
     ),
+    agent(
+        "clean",
+        "clean [--yes] [--no-build-output] [--all] [--json] [<path or branch>…]",
+        "list the environments and leftover folders that can go, why the others stay, and the \
+         space it frees. --yes removes them and frees the build output of environments unused \
+         for 3 days or named here; --no-build-output leaves build output alone; --all prints \
+         every kept one; a path, folder name or branch limits it to those. Exits 1 when \
+         --yes could not remove something, or keeps one named here",
+        "`arakun clean` lists old environments (git worktrees) that can go without losing work, \
+         and `arakun clean --yes` removes them: use it to remove old worktrees, not `git \
+         worktree remove` or `rm`.",
+    ),
     user(
         "ls",
         "ls [--json]",

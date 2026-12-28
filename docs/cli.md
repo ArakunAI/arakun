@@ -124,6 +124,16 @@ Usage:
                                feature in Arakun itself (up to 4000 characters;
                                - reads stdin; needs usage telemetry on)
   arakun notices [--unseen]    the notices Arakun has shown, newest first
+  arakun clean [--yes] [--no-build-output] [--all] [--json] [<path or branch>…]
+                               list the environments and leftover folders that
+                               can go, why the others stay, and the space it
+                               frees. --yes removes them and frees the build
+                               output of environments unused for 3 days or named
+                               here; --no-build-output leaves build output
+                               alone; --all prints every kept one; a path,
+                               folder name or branch limits it to those. Exits 1
+                               when --yes could not remove something, or keeps
+                               one named here
   arakun ls [--json]           list projects, environments and their sessions;
                                --json prints them as JSON, adding the ids of
                                each environment's tabs and panes

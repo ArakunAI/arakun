@@ -87,6 +87,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         "agent" => matches!(arg(0), "new" | "send" | "stop" | "log" | "status"),
         // Every remove waits for a person to allow it in the window.
         "marketplace" => arg(0) == "remove",
+        // `--yes` deletes folders outside the sandbox.
+        "clean" => arg(0) == crate::cleanup::cli::LIST,
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
@@ -109,6 +111,7 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
     // `arakun agent` is refused by its subcommand: some of them get through.
     let command = match req.cmd.as_str() {
         "agent" if !arg(0).is_empty() => format!("agent {}", arg(0)),
+        "clean" => "clean --yes".into(),
         cmd => cmd.to_string(),
     };
     Err(format!(
@@ -860,6 +863,13 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                 return stopped(cmd, stop);
             }
         },
+        "clean" => match crate::cleanup::cli::Asked::parse(&rest) {
+            Ok(asked) => {
+                let req = request("clean", asked.args());
+                return answered(&req, send, |reply| clean_said(reply, &asked));
+            }
+            Err(stop) => return stopped(first, stop),
+        },
         "show" if rest.is_empty() => request("show", Vec::new()),
         "show" => return usage("arakun show"),
         "quit" if rest.is_empty() => request("quit", Vec::new()),
@@ -1088,6 +1098,10 @@ fn reply_wait(req: &Request) -> Duration {
     // up after 5 minutes; the margin lets that answer arrive.
     if matches!(req.cmd.as_str(), "action" | "marketplace") {
         return Duration::from_secs(5 * 60 + 15);
+    }
+    // It reads the size of every file, and deletes some gigabytes with --yes.
+    if req.cmd == "clean" {
+        return Duration::from_secs(60 * 60);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
         req.args
@@ -2242,9 +2256,42 @@ fn action_run(req: &Request, json: bool, send: Sender) -> Cli {
     let Some(asked) = &req.action else {
         return Cli::Exit(2);
     };
+    answered(req, send, |reply| action_said(reply, asked, json))
+}
+
+/// `arakun clean`'s output for the window's `reply`: its answer as text or,
+/// with `--json`, as it came; else why there is none.
+fn clean_said(reply: &Reply, asked: &crate::cleanup::cli::Asked) -> Said {
+    let Some(data) = reply.data.as_deref().filter(|_| reply.ok) else {
+        return Said {
+            out: String::new(),
+            err: format!("arakun: {}\n", reply.message),
+            exit: 1,
+        };
+    };
+    match serde_json::from_value::<crate::cleanup::cli::Answer>(data.clone()) {
+        Ok(answer) => Said {
+            out: if asked.json {
+                format!("{data:#}\n")
+            } else {
+                answer.text(asked)
+            },
+            err: String::new(),
+            exit: answer.failed(asked).into(),
+        },
+        Err(e) => Said {
+            out: String::new(),
+            err: format!("arakun: could not read the answer: {e}\n"),
+            exit: 1,
+        },
+    }
+}
+
+/// Sends `req` and prints what `say` makes of the answer.
+fn answered(req: &Request, send: Sender, say: impl Fn(&Reply) -> Said) -> Cli {
     match send(req) {
         Ok(reply) => {
-            let said = action_said(&reply, asked, json);
+            let said = say(&reply);
             print!("{}", said.out);
             eprint!("{}", said.err);
             Cli::Exit(said.exit)
@@ -3379,7 +3426,86 @@ mod tests {
     }
 
     #[test]
+    fn clean_prints_the_answer_and_fails_when_something_stayed() {
+        use crate::cleanup::cli::Answer;
+        use crate::cleanup::report::{Ended, Group, Kind, Outcome, Report, Row};
+        let row = Row {
+            group: Group::Remove,
+            kind: Kind::Environment,
+            project: "arakun".into(),
+            repo: "/code".into(),
+            path: "/envs/env-a".into(),
+            branch: Some("feat/a".into()),
+            size: 5000,
+            build_output: 0,
+            unused_days: Some(1),
+            reason: "Pull request merged.".into(),
+            picked: true,
+        };
+        let reply = |ended: Option<Ended>| {
+            let row = row.clone();
+            let results = ended.map(|ended| vec![Outcome { row, ended }]);
+            let rows = Report::default();
+            let answer = Answer::new(rows, results);
+            Reply {
+                data: Some(Box::new(serde_json::to_value(answer).unwrap())),
+                ..Reply::ok("")
+            }
+        };
+        let said = |words: &[&str], reply: &Reply| {
+            let asked = crate::cleanup::cli::Asked::parse(&strings(words)).unwrap();
+            clean_said(reply, &asked)
+        };
+        let listed = said(&[], &reply(None));
+        assert_eq!(
+            (listed.out.as_str(), listed.exit),
+            ("Nothing to remove.\n", 0)
+        );
+        let stayed = reply(Some(Ended::NotDone {
+            why: "It is on screen.".into(),
+        }));
+        let out = said(&["--yes"], &stayed);
+        assert!(out.out.contains("It is on screen."), "{out:?}");
+        assert_eq!(out.exit, 1);
+        let json = said(&["--yes", "--json"], &stayed);
+        let read: serde_json::Value = serde_json::from_str(&json.out).unwrap();
+        assert_eq!(read["results"][0]["result"], "not-done");
+        assert_eq!(json.exit, 1);
+
+        // Named and kept: nothing was picked, and it is still there.
+        let kept = Row {
+            group: Group::Kept,
+            picked: false,
+            reason: "2 uncommitted files.".into(),
+            ..row.clone()
+        };
+        let answer = Answer::new(Report { rows: vec![kept] }, Some(Vec::new()));
+        let kept = Reply {
+            data: Some(Box::new(serde_json::to_value(answer).unwrap())),
+            ..Reply::ok("")
+        };
+        let out = said(&["--yes", "feat/a"], &kept);
+        assert!(out.out.contains("2 uncommitted files."), "{out:?}");
+        assert_eq!(out.exit, 1);
+        assert_eq!(said(&["--yes"], &kept).exit, 0);
+
+        let (cli, sent) = cli_against(&["clean", "--yes", "feat/a"], stayed);
+        assert!(matches!(cli, Cli::Exit(1)));
+        assert_eq!(sent[0].cmd, "clean");
+        assert_eq!(sent[0].args.last().unwrap(), "feat/a");
+        let none = said(&["nope"], &Reply::err("no environment is called nope"));
+        assert_eq!(none.err, "arakun: no environment is called nope\n");
+        assert_eq!((none.out.as_str(), none.exit), ("", 1));
+    }
+
+    #[test]
     fn a_sandboxed_agent_only_asks_for_what_stays_inside() {
+        let clean = |a: &[&str]| -> Vec<&'static str> {
+            let args = crate::cleanup::cli::Asked::parse(&strings(a))
+                .unwrap()
+                .args();
+            args.into_iter().map(|a| &*a.leak()).collect()
+        };
         let req = |cmd: &str, args: &[&str]| Request {
             cmd: cmd.into(),
             args: args.iter().map(|a| a.to_string()).collect(),
@@ -3414,6 +3540,10 @@ mod tests {
                 "{sub}"
             );
         }
+        assert!(sandbox_allows(&req("clean", &clean(&[]))).is_ok());
+        let refused = sandbox_allows(&req("clean", &clean(&["--yes", "list"]))).unwrap_err();
+        assert!(refused.starts_with("`arakun clean --yes` is not available"));
+        assert!(sandbox_allows(&req("clean", &[])).is_err());
         let refused = sandbox_allows(&req("agent", &["approve", "s1", "r1"])).unwrap_err();
         assert!(refused.starts_with("`arakun agent approve` is not available"));
     }

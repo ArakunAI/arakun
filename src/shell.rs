@@ -34,6 +34,7 @@ mod canvas_ask;
 mod checks;
 #[cfg(feature = "chief")]
 mod chief;
+mod clean_cli;
 mod cleanup;
 #[cfg(feature = "cloudflare")]
 mod cloudflare;

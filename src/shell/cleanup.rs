@@ -3,10 +3,12 @@
 //! for the days picked in Settings > Branches. Before the user picked, it
 //! suggests the setting once, the first time an environment would have gone.
 
-use std::path::PathBuf;
+mod asked;
+
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use gpui::{AppContext as _, Context, Window};
+use gpui::{AppContext as _, AsyncApp, Context, WeakEntity, Window};
 
 use super::Shell;
 use super::island::Open;
@@ -30,12 +32,31 @@ pub(super) struct Watch {
     last: Option<Instant>,
     /// A check or a removal is running.
     busy: bool,
-    /// The worktree git is removing right now. Until it is gone, or git
-    /// refused, it can't be opened and no session starts in it.
-    removing: Option<PathBuf>,
-    /// The environment whose build output is being deleted right now. It is
-    /// not removed meanwhile.
-    freeing: Option<PathBuf>,
+    /// The worktrees git is removing right now, for the automatic cleanup or
+    /// one a person asked for. Until it is gone, or git refused, it can't be
+    /// opened and no session starts in it.
+    removing: Vec<PathBuf>,
+    /// The environments whose build output is being deleted right now. They
+    /// are not removed meanwhile.
+    freeing: Vec<PathBuf>,
+}
+
+impl Watch {
+    /// A cleanup is removing the environment at `path` or freeing its build
+    /// output right now, so another one leaves it alone.
+    fn has(&self, path: &Path) -> bool {
+        self.removing.iter().chain(&self.freeing).any(|p| p == path)
+    }
+}
+
+/// Finds what runs in the environments right now. The list is only as new as
+/// the last look, and there was none yet when the window has just opened.
+async fn look_at_running(this: &WeakEntity<Shell>, cx: &mut AsyncApp) -> anyhow::Result<()> {
+    let scope = this.update(cx, |this, cx| this.running_scope(cx))?;
+    let running = cx
+        .background_spawn(async move { crate::running::scan(&scope) })
+        .await;
+    this.update(cx, |this, _| this.running = running)
 }
 
 impl Shell {
@@ -109,7 +130,7 @@ impl Shell {
                     .update(cx, |this, cx| {
                         let goes = this.still_old(&path, cx);
                         if goes {
-                            this.cleanup.removing = Some(path.clone());
+                            this.cleanup.removing.push(path.clone());
                         }
                         goes
                     })
@@ -133,7 +154,7 @@ impl Shell {
                 // Out of the lists at once, not after the others were
                 // checked: it must not be picked while its folder is gone.
                 let _ = this.update_in(cx, |this, window, cx| {
-                    this.cleanup.removing = None;
+                    this.cleanup.removing.retain(|p| *p != path);
                     if gone.is_ok() {
                         this.forget_envs(std::slice::from_ref(&path), window, cx);
                     }
@@ -267,22 +288,18 @@ impl Shell {
         cx.spawn_in(window, async move |this, cx| {
             let (mut freed, mut count) = (0u64, 0usize);
             for path in envs {
-                // What runs in it is only known from the last look, and there
-                // was none yet when the window has just opened.
-                let Ok(scope) = this.update(cx, |this, cx| this.running_scope(cx)) else {
+                if look_at_running(&this, cx).await.is_err() {
                     return;
-                };
-                let running = cx
-                    .background_spawn(async move { crate::running::scan(&scope) })
-                    .await;
+                }
                 // The ones before it took a while: it may be in use by now,
                 // on its way out, or the setting turned off.
                 let goes = this.update(cx, |this, cx| {
-                    this.running = running;
-                    let goes = !this.being_cleaned_up(&path)
+                    let goes = !this.cleanup.has(&path)
                         && build_output::days()
                             .is_some_and(|days| this.unused_envs(days, cx).contains(&path));
-                    this.cleanup.freeing = goes.then(|| path.clone());
+                    if goes {
+                        this.cleanup.freeing.push(path.clone());
+                    }
                     goes
                 });
                 match goes {
@@ -290,14 +307,17 @@ impl Shell {
                     Ok(false) => continue,
                     Err(_) => return,
                 }
+                let dir = path.clone();
                 let bytes = cx
-                    .background_spawn(async move { build_output::free(&path) })
+                    .background_spawn(async move { build_output::free(&dir) })
                     .await;
+                let _ = this.update(cx, |this, _| {
+                    this.cleanup.freeing.retain(|p| *p != path);
+                });
                 freed = freed.saturating_add(bytes);
                 count += usize::from(bytes > 0);
             }
             let _ = this.update(cx, |this, cx| {
-                this.cleanup.freeing = None;
                 if count == 0 {
                     return;
                 }
@@ -457,16 +477,16 @@ impl Shell {
     }
 
     /// Whether the cleanup is removing the environment at `path` right now.
-    pub(super) fn being_cleaned_up(&self, path: &std::path::Path) -> bool {
-        self.cleanup.removing.as_deref() == Some(path)
+    pub(super) fn being_cleaned_up(&self, path: &Path) -> bool {
+        self.cleanup.removing.iter().any(|p| p == path)
     }
 
     /// Whether the app itself still lets the environment at `path` go.
-    fn still_old(&self, path: &std::path::Path, cx: &gpui::App) -> bool {
+    fn still_old(&self, path: &Path, cx: &gpui::App) -> bool {
         cleanup::choice()
             .days()
             .is_some_and(|days| self.old_envs(days, cx).iter().any(|o| o.path == path))
-            && self.cleanup.freeing.as_deref() != Some(path)
+            && !self.cleanup.has(path)
     }
 
     /// What git and GitHub found removable: suggests the setting when it is
