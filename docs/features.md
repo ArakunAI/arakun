@@ -15,8 +15,8 @@ you added, with three shortcuts worth knowing. Open it again with "Show onboardi
 the palette (`Ctrl+K`).
 
 If Arakun can't read one of its files in its [data folder](storage-and-env.md) (`state.json`, `settings.json`, `history.json`,
-`prompts.json`, the palette's to-dos, rules and pins, the sidebar layout or a memory
-store), say one written by a newer version or edited by hand, it renames it to
+`prompts.json`, the automations, the palette's to-dos and pins, the sidebar layout or a
+memory store), say one written by a newer version or edited by hand, it renames it to
 `<name>.corrupt-<time>` and starts that part fresh, with a notice that says so. Nothing
 saves over the copy. To restore it, quit Arakun first (it saves on quit), keep a second
 copy of it, rename it back, and start a version that can read it.
@@ -1737,28 +1737,15 @@ Arakun starts, any draft that has not changed for 90 days goes.
   connector Claude Code has for the service, or else opens the Marketplace on a plugin
   or MCP server for it with its install form, or else asks the agent to request the key
   through a private card. The card never asks for a key itself.
-- **Automations.** What Arakun does for you by itself. Each has a trigger: by hand, a
-  schedule, or something that happens (a pull request is opened or merged, its checks
-  pass or fail, CI fails or new commits come on a branch, a session finishes). And it
-  has steps, done in order: an agent prompt, a command in a terminal, a notice, or the
-  merge of a pull request. The **Automations** tab lists them by project, with a filter
-  for the ones that are on or failed. Beside the list are the picked one's steps, where
-  it runs, when it runs next and its **History**: how each run ended, what started it,
-  how long it took and the session or terminal it opened. **New automation** starts from
-  a sentence ("every weekday at 9, review yesterday's commits"), one of eight templates
-  or an empty editor; the same sentence in the palette makes one too. **Run now** on one
-  that waits for any pull request asks which, and on one that merges it asks before it
-  does. **Stop** ends a run with its agent or command. A run that fails shows a notice
-  with the step it stopped at. At most 3 agents of automations work at once and more
-  runs wait in line; the tab's ⋯ menu sets that from 1 to 20. An automation that an
-  event started 6 times in an hour turns itself off, and one whose environment is gone
-  fails instead of running in the main checkout. Its keys are in
-  [Shortcuts](shortcuts.md). `arakun automation` works with them from a terminal
-  ([Automations](cli.md#automations)). With a server paired, **Runs on** in the editor
-  puts one there, and the [server](server.md) runs it with the window closed. An agent can
-  use the command too: to add, change or remove one it asks you first, with a card in its
-  session that shows every step in full. The phone shows the same card when you open the
-  session, and you can answer it there.
+- **Automations.** What Arakun does for you by itself: an agent, a command, a notice or a
+  merge, by hand, on a schedule or when something happens on GitHub or in a session. The
+  tab lists them by project, with each one's steps, its next time and its **History**:
+  how every run ended and why one was skipped. Make one from a sentence ("every weekday
+  at 9, review yesterday's commits"), a template or an empty editor, in the palette, or
+  with `arakun automation`. An agent can add one too, after you allow it on a card in its
+  session. With a server paired, **Runs on** in the editor puts one there, and the
+  [server](server.md) runs it with the window closed. [Automations](automations.md) has
+  the triggers, where runs happen, the limits, and why one didn't run.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:

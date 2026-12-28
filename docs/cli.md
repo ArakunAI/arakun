@@ -76,7 +76,8 @@ secret, only whether a sign-in is there.
 ## Automations
 
 `arakun automation` lists, runs, adds and changes the automations of the project the
-current folder is in:
+current folder is in. [Automations](automations.md) says what they are, what starts them
+and where they run.
 
 ```sh
 arakun automation list
