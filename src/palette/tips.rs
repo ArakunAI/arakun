@@ -141,16 +141,16 @@ mod tests {
             Some("call Dani")
         );
         assert!(
-            super::super::rules::parse(
+            crate::automation::sentence::parse(
                 find(Text::Key("palette-tip-automations")).example,
                 Some("o/r"),
                 &[]
             )
             .is_some()
         );
-        let clock = super::super::rules::Clock::system(1_800_000_000);
+        let clock = crate::automation::sentence::Clock::system(1_800_000_000);
         assert!(
-            super::super::rules::parse_reminder(
+            crate::automation::sentence::parse_reminder(
                 find(Text::Key("palette-tip-reminders")).example,
                 &clock
             )

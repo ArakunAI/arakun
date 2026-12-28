@@ -81,6 +81,8 @@ pub(super) enum Open {
     #[cfg(feature = "cloudflare")]
     Cloudflare,
     Usage,
+    /// An automation, where its runs are.
+    Automation(u64),
     /// The page that says how to install an agent's CLI, in the system browser.
     Install(crate::agent::AgentKind),
     /// Settings, at Branches.
@@ -127,6 +129,7 @@ impl Open {
             #[cfg(feature = "cloudflare")]
             Open::Cloudflare => "open:cloudflare".into(),
             Open::Usage => "open:usage".into(),
+            Open::Automation(id) => format!("open:automation:{id}").into(),
             Open::Install(kind) => format!("open:install:{}", kind.id()).into(),
             Open::BranchSettings => "open:settings:branches".into(),
             Open::Feedback {
@@ -191,6 +194,7 @@ impl Open {
             #[cfg(feature = "cloudflare")]
             ("cloudflare", "") => Some(Open::Cloudflare),
             ("usage", "") => Some(Open::Usage),
+            ("automation", id) => Some(Open::Automation(id.parse().ok()?)),
             ("install", id) => crate::agent::AgentKind::parse(id).map(Open::Install),
             ("settings", "branches") => Some(Open::BranchSettings),
             ("feedback", "") => Some(Open::Feedback {
@@ -454,6 +458,7 @@ impl Shell {
             #[cfg(feature = "cloudflare")]
             Some(Open::Cloudflare) => self.open_cloudflare_tab(window, cx),
             Some(Open::Usage) => self.open_usage_tab(window, cx),
+            Some(Open::Automation(id)) => self.open_automation(id, window, cx),
             Some(Open::Install(kind)) => cx.open_url(kind.install_url()),
             Some(Open::Feedback {
                 error_event,
@@ -525,7 +530,12 @@ impl Shell {
     }
 
     /// The project at `root` in front, if it is still open.
-    fn show_project(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn show_project(
+        &mut self,
+        root: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(pi) = self.projects.iter().position(|p| p.path == root) else {
             return false;
         };
@@ -1466,6 +1476,7 @@ mod tests {
             #[cfg(feature = "cloudflare")]
             Open::Cloudflare,
             Open::Usage,
+            Open::Automation(7),
             Open::Install(crate::agent::AgentKind::Droid),
             Open::Install(crate::agent::AgentKind::WorkersAi),
             Open::BranchSettings,
@@ -1524,6 +1535,8 @@ mod tests {
             "open:terminal:3",
             "open:task:",
             "open:usage:more",
+            "open:automation:",
+            "open:automation:x",
             "open:pilot:",
             "open:notice:",
             "open:notice:n1",

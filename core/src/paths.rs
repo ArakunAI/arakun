@@ -101,7 +101,7 @@ files! {
     own folder WIDGETS = "widgets", "Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring)";
     own file AUTOMATIONS = "automations.json", "Automations: their triggers, steps and where they run";
     own file AUTOMATION_RUNS = "automation-runs.json", "Each automation's last runs, and the runs that wait in line";
-    own file RULES = "rules.json", "`Ctrl+K` rules";
+    own file RULES = "rules.json", "The automations made in the palette up to 0.51. The first start after it moves them to `automations.json`";
     own file PINS = "pins.json", "Pins: rows of the palette (`Alt+P`), and links, commands and files from Arrange sidebar";
     own file PROFILES = "profiles.json", "Profiles: the groups of projects of the sidebar's Profiles layout";
     own file TODOS = "todos.json", "Your to-dos, added from the palette";

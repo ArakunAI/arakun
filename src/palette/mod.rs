@@ -6,10 +6,10 @@
 //!
 //! Pure parts live beside it with their tests: `rank` (fuzzy match,
 //! frecency), `query` (prefixes and chips), `clip` (clipboard), `pins`,
-//! `rules` (automations from a sentence), `sources` (files, symbols, memory),
-//! `actions` (what → offers), `answer` (quick answers), `cloud` (work for
-//! the cloud agent), `now` (the home: requests, the session on screen,
-//! profiles). `view` draws it, `top` the row it is on.
+//! `sources` (files, symbols, memory), `actions` (what → offers),
+//! `answer` (quick answers), `cloud` (work for the cloud agent), `now` (the
+//! home: requests, the session on screen, profiles). `view` draws it, `top`
+//! the row it is on. Sentences are read by `automation::sentence`.
 
 pub mod actions;
 pub mod answer;
@@ -21,7 +21,6 @@ pub mod pins;
 pub mod preview;
 pub mod query;
 pub mod rank;
-pub mod rules;
 pub mod sources;
 pub mod tips;
 pub mod todos;
@@ -39,6 +38,7 @@ use gpui::{
     ScrollHandle, SharedString, Subscription, Task, Window,
 };
 
+use crate::automation::{self, sentence};
 use crate::input::{InputEvent, TextInput};
 use crate::l10n::Text;
 use crate::memory::Scope as MemScope;
@@ -149,7 +149,7 @@ pub enum PaletteEvent {
         answer: String,
     },
     /// A confirmed automation.
-    AddRule(rules::Draft),
+    AddRule(sentence::Draft),
     /// A confirmed merge from the palette, of the head commit the
     /// confirmation showed: a push since then is not merged unseen.
     Merge {
@@ -232,7 +232,7 @@ pub enum Card {
     OfferAnswer,
     /// A sentence the parser could not read as a rule: Enter has the model read it.
     OfferRule,
-    Rule(rules::Draft),
+    Rule(sentence::Draft),
     /// "to-do: …": Enter adds it.
     Todo(String),
     /// A merge to confirm: the pull request, its title and the head commit
@@ -330,7 +330,7 @@ pub struct Palette {
     answer: Option<answer::Answer>,
     answer_task: Option<Task<()>>,
     /// A rule the small model read from a sentence the parser could not: (sentence, rule).
-    model_rule: Option<(String, rules::Draft)>,
+    model_rule: Option<(String, sentence::Draft)>,
     rule_task: Option<Task<()>>,
     /// The sentence the model is reading as a rule, while it reads.
     reading_rule: Option<String>,
@@ -1673,7 +1673,7 @@ impl Palette {
         if q.is_empty() || self.reading_rule.as_deref() == Some(q.as_str()) {
             return;
         }
-        let repo = self.repo_for(rules::pr_number(&q));
+        let repo = self.repo_for(sentence::pr_number(&q));
         let sentence = q.clone();
         let sessions = self.seed.sessions.clone();
         let titles: Vec<String> = sessions.iter().map(|(_, t)| t.clone()).collect();
@@ -1691,7 +1691,7 @@ impl Palette {
                     return;
                 }
                 this.reading_rule = None;
-                match result.and_then(|v| rules::from_json(&v, repo.as_deref(), &sessions)) {
+                match result.and_then(|v| sentence::from_json(&v, repo.as_deref(), &sessions)) {
                     Ok(d) => {
                         this.model_rule = Some((sentence, d));
                         this.refilter(cx);
@@ -2276,12 +2276,12 @@ impl Palette {
         {
             return out;
         }
-        if let Some(text) = todos::parse(q).or_else(|| rules::timeless_reminder(q)) {
+        if let Some(text) = todos::parse(q).or_else(|| sentence::timeless_reminder(q)) {
             out.push(Card::Todo(text));
             return out;
         }
-        let repo = self.repo_for(rules::pr_number(q));
-        if let Some(d) = rules::parse(q, repo.as_deref(), &self.seed.sessions).or_else(|| {
+        let repo = self.repo_for(sentence::pr_number(q));
+        if let Some(d) = sentence::parse(q, repo.as_deref(), &self.seed.sessions).or_else(|| {
             self.model_rule
                 .as_ref()
                 .filter(|(s, _)| s == q)
@@ -2304,7 +2304,8 @@ impl Palette {
             return out;
         }
         // Offers only: the model hears nothing until Enter on one of these.
-        if self.offers() && (self.reading_rule.as_deref() == Some(q) || rules::sounds_like_rule(q))
+        if self.offers()
+            && (self.reading_rule.as_deref() == Some(q) || sentence::sounds_like_rule(q))
         {
             out.push(Card::OfferRule);
         }
@@ -2328,9 +2329,9 @@ impl Palette {
 
     /// The rows under an automation draft: the pull request it watches, and
     /// handing the sentence to an agent instead.
-    fn rule_now(&self, d: &rules::Draft, q: &str) -> Vec<Item> {
+    fn rule_now(&self, d: &sentence::Draft, q: &str) -> Vec<Item> {
         let mut out = Vec::new();
-        if let rules::Trigger::PrChecksPass { repo, number } | rules::Trigger::PrMerged { repo, number } = &d.trigger
+        if let automation::Trigger::PrChecksPass { repo, number } | automation::Trigger::PrMerged { repo, number } = &d.trigger
             && let Some(mut pull) = self
                 .seed
                 .items

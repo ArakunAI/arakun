@@ -4607,10 +4607,6 @@
   "@palette-rule-no-folder": {
     "description": "Automations dialog: why a rule failed when it was saved without a folder to run in."
   },
-  "palette-rule-interrupted": "Arakun closed before its steps finished",
-  "@palette-rule-interrupted": {
-    "description": "Automations dialog: why a rule failed when Arakun was closed while it ran."
-  },
   "palette-rule-notice-checks-passed": "#{number}: checks passed",
   "@palette-rule-notice-checks-passed": {
     "description": "Notice when a rule fires: the pull request's checks passed. $number is the pull request's number."
@@ -4703,7 +4699,7 @@
   "@palette-rule-error-steps-list": {
     "description": "Command palette: the model's answer had no list of steps."
   },
-  "palette-rule-error-merge-needs-checks": "only a checks-pass rule can merge",
+  "palette-rule-error-merge-needs-checks": "only an automation that waits for checks to pass can merge",
   "@palette-rule-error-merge-needs-checks": {
     "description": "Command palette: the model's rule merges, but does not wait for checks to pass."
   },
@@ -4711,7 +4707,7 @@
   "@palette-rule-error-bad-step": {
     "description": "Command palette: the model's rule has a step that is unknown or empty. $kind is the model's word for it, in quotes."
   },
-  "palette-rule-error-step-count": "a rule needs one to four steps",
+  "palette-rule-error-step-count": "an automation needs one to four steps",
   "@palette-rule-error-step-count": {
     "description": "Command palette: the model's rule has no steps or too many."
   },
@@ -5247,10 +5243,6 @@
   "@palette-cmd-cloud-agent": {
     "description": "The title of notices about the cloud agent."
   },
-  "palette-cmd-rule-did-not-run": "Did not run: {reason}",
-  "@palette-cmd-rule-did-not-run": {
-    "description": "Notice when an automation could not start. $reason says why."
-  },
   "palette-cmd-rules-not-saved": "Automations not saved",
   "@palette-cmd-rules-not-saved": {
     "description": "Notice when the automations could not be saved."
@@ -5271,17 +5263,9 @@
   "@palette-cmd-rule-not-loaded": {
     "description": "Why an automation stopped: the pull request's latest commit isn't read yet."
   },
-  "palette-cmd-rule-app-closed": "Arakun closed",
-  "@palette-cmd-rule-app-closed": {
-    "description": "Why an automation stopped: the app was closed."
-  },
-  "palette-cmd-rule-read-only": "Read-only here: did not merge",
-  "@palette-cmd-rule-read-only": {
-    "description": "Notice from an automation whose merge this Arakun refused, because it only reads GitHub."
-  },
   "palette-cmd-rule-read-only-why": "read-only here: did not merge",
   "@palette-cmd-rule-read-only-why": {
-    "description": "Why an automation stopped: the same as palette-cmd-rule-read-only, inside a sentence."
+    "description": "Why an automation stopped, inside a sentence: this Arakun only reads from GitHub."
   },
   "palette-cmd-rule-not-merged": "#{number} is not merged yet",
   "@palette-cmd-rule-not-merged": {
@@ -5703,7 +5687,7 @@
   "@palette-automation-rings": {
     "description": "Command palette: under a reminder draft. $time is a clock time. The island is Arakun's floating status bar."
   },
-  "palette-automation-understood": "Understood as one rule. Nothing runs until you confirm.",
+  "palette-automation-understood": "Understood as one automation. Nothing runs until you confirm.",
   "@palette-automation-understood": {
     "description": "Command palette: under an automation draft."
   },
@@ -6303,7 +6287,7 @@
   "@palette-preview-quick-offer-text": {
     "description": "Command palette preview of the quick answer offer: what is sent where. Anthropic, Claude Code and Claude are names."
   },
-  "palette-preview-automation-offer-text": "Enter sends the sentence and your session titles to Anthropic through Claude Code, which reads it as a rule. You still confirm the rule before it waits. Nothing is sent before.",
+  "palette-preview-automation-offer-text": "Enter sends the sentence and your session titles to Anthropic through Claude Code, which reads it as an automation. You still confirm it before it waits. Nothing is sent before.",
   "@palette-preview-automation-offer-text": {
     "description": "Command palette preview of the automation offer: what is sent where. Anthropic and Claude Code are names."
   },
@@ -19689,14 +19673,6 @@
   "@automations-main-checkout": {
     "description": "Automations dialog › where it runs: the project's main folder, listed before its environments."
   },
-  "automations-cancel-unsaved": "Cancel not saved yet",
-  "@automations-cancel-unsaved": {
-    "description": "Notice title: an automation was cancelled but the rules file could not be saved."
-  },
-  "automations-cancel-unsaved-body": "The automation won't run now, but if Arakun closes before it saves, it comes back. Arakun keeps trying. {why}",
-  "@automations-cancel-unsaved-body": {
-    "description": "Notice body under \"Cancel not saved yet\". {why} is the error from saving the file."
-  },
   "automations-schedule-manual": "Manual",
   "@automations-schedule-manual": {
     "description": "Automations tab: the schedule of an automation that runs only when started by hand."
@@ -19853,6 +19829,30 @@
   "@automations-run-not-saved": {
     "description": "Automations › History: why a run stopped: Arakun can't write what the run does, so it starts no more steps. $why is the system's error."
   },
+  "automations-stopped-at": "Stopped at step {number}: {why}",
+  "@automations-stopped-at": {
+    "description": "Notice body, under the automation's name: a run failed. $number is the step's place, from 1; $why is why, such as “exit code 1”."
+  },
+  "automations-finished": "Finished",
+  "@automations-finished": {
+    "description": "Notice body, under the automation's name: a run went well. Only for an automation set to always tell."
+  },
+  "automations-agent-stopped": "The agent stopped with an error",
+  "@automations-agent-stopped": {
+    "description": "Automations › History: why an agent step failed when the agent said nothing else."
+  },
+  "automations-no-new-environment": "This version of Arakun can't make an environment for a run yet",
+  "@automations-no-new-environment": {
+    "description": "Automations › History: why a run failed: it is set to work in a new environment or in the pull request's."
+  },
+  "automations-not-moved": "Your automations couldn't be read",
+  "@automations-not-moved": {
+    "description": "Notice title: the automations of an older Arakun could not be read at the start."
+  },
+  "automations-not-moved-body": "They are still on disk, and Arakun tries again the next time it starts. {why}",
+  "@automations-not-moved-body": {
+    "description": "Notice body, under automations-not-moved. $why is the system's error."
+  },
   "automations-invalid-name": "Give it a name",
   "@automations-invalid-name": {
     "description": "Automations › editor: beside Save, why the automation can't be saved yet."
@@ -19921,14 +19921,6 @@
   "@automations-save": {
     "description": "Automations dialog › editor footer: saves the automation."
   },
-  "automations-rules-heading": "Waiting for something · made in the palette",
-  "@automations-rules-heading": {
-    "description": "Automations dialog › list: heading over the rules made from a sentence in the command palette, which wait for something to happen."
-  },
-  "automations-saved-heading": "Saved",
-  "@automations-saved-heading": {
-    "description": "Automations dialog › list: heading over the saved automations, under the palette's rules."
-  },
   "automations-empty-title": "No automations yet",
   "@automations-empty-title": {
     "description": "Automations dialog › list: title of the empty state."
@@ -19937,41 +19929,41 @@
   "@automations-empty-body": {
     "description": "Automations dialog › list: text of the empty state."
   },
-  "automations-rule-when": "When {trigger} · {steps}",
-  "@automations-rule-when": {
-    "description": "Automations dialog › palette rule: the rule's summary line. {trigger} is what it waits for, like \"#12 is merged\"; {steps} what it then does."
-  },
   "automations-rule-then": "{first}, then {next}",
   "@automations-rule-then": {
-    "description": "Automations dialog › palette rule: joins a rule's steps in order. {first} is the steps so far, {next} the next step."
+    "description": "Automations dialog: joins an automation's steps in order. {first} is the steps so far, {next} the next step."
   },
   "automations-rule-expires": "expires {when}",
   "@automations-rule-expires": {
-    "description": "Automations dialog › palette rule: when a waiting rule gives up. {when} is a time, like \"tomorrow 09:00\"."
+    "description": "Automations dialog: when an automation stops waiting. {when} is a time, like \"tomorrow 09:00\"."
   },
   "automations-rule-running": "running",
   "@automations-rule-running": {
-    "description": "Automations dialog › palette rule: state of a rule whose steps are running."
+    "description": "Automations dialog: how the last run stands: its steps are running."
   },
   "automations-rule-done": "done",
   "@automations-rule-done": {
-    "description": "Automations dialog › palette rule: state of a rule that has run."
-  },
-  "automations-rule-expired": "expired",
-  "@automations-rule-expired": {
-    "description": "Automations dialog › palette rule: state of a rule whose wait ran out."
-  },
-  "automations-rule-cancelled": "cancelled",
-  "@automations-rule-cancelled": {
-    "description": "Automations dialog › palette rule: state of a cancelled rule."
+    "description": "Automations dialog: how the last run went: well."
   },
   "automations-rule-failed": "failed: {why}",
   "@automations-rule-failed": {
-    "description": "Automations dialog › palette rule: state of a rule that failed. {why} is the reason."
+    "description": "Automations dialog: how the last run went: it failed. {why} is the reason."
   },
-  "automations-rule-cancel": "Cancel",
-  "@automations-rule-cancel": {
-    "description": "Automations dialog › palette rule: button that cancels a waiting rule."
+  "automations-run-queued": "waiting for its turn",
+  "@automations-run-queued": {
+    "description": "Automations dialog: how the last run stands; also a notice after Run now. More runs wait than may work at once."
+  },
+  "automations-run-waits": "waiting on you",
+  "@automations-run-waits": {
+    "description": "Automations dialog: how the last run stands: its agent asks for a permission or an answer."
+  },
+  "automations-run-skipped": "skipped: {why}",
+  "@automations-run-skipped": {
+    "description": "Automations dialog: how the last run went. $why is why it was skipped, a short sentence."
+  },
+  "automations-run-stopped": "stopped",
+  "@automations-run-stopped": {
+    "description": "Automations dialog: how the last run went: the person or a restart cut it short."
   },
   "automations-in-env": "in {env}",
   "@automations-in-env": {
@@ -30520,6 +30512,10 @@
   },
   "action-toggle-todo": "Ticks a to-do off, or opens it again.",
   "@action-toggle-todo": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-open-automation": "Opens the Automations of the project an automation is in.",
+  "@action-open-automation": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
   "action-rerun-ci": "Runs a CI run again.",

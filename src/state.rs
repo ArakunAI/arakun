@@ -554,6 +554,9 @@ pub struct SessionState {
     /// The session whose agent started it with `arakun agent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
+    /// The run of an automation that started it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_run: Option<crate::automation::ByRun>,
     /// Its opener gets its last message when a turn ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reports: bool,
@@ -1389,6 +1392,7 @@ pub fn snapshot_with(
                                     settled_at: s.settled_at,
                                     unread: s.unread,
                                     opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
+                                    by_run: s.by_run,
                                     reports: s.reports,
                                     lean: s.lean,
                                     captain: s.captain,
@@ -1615,6 +1619,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.settled_at = s.settled_at;
                             session.unread = s.unread;
                             session.opened_by = s.opened_by.map(Into::into);
+                            session.by_run = s.by_run;
                             session.reports = s.reports;
                             session.lean = s.lean;
                             session.captain = s.captain;
@@ -2378,7 +2383,6 @@ mod tests {
         assert_eq!((a.name.as_str(), a.body.as_str()), ("Tests", "cargo test"));
         assert!(a.agent.is_none() && a.enabled && a.env.is_none());
         assert_eq!(a.schedule, crate::schedule::Schedule::Manual);
-        assert_eq!(a.next_run(crate::model::unix_now()), None);
     }
 
     fn test_layout() -> Layout {
@@ -2476,6 +2480,11 @@ mod tests {
         env.sessions.push(chief);
         let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
         worker.opened_by = Some("chief".into());
+        let by_run = crate::automation::ByRun {
+            run: 4,
+            automation: 2,
+        };
+        worker.by_run = Some(by_run);
         (worker.reports, worker.lean) = (true, true);
         env.sessions.push(worker);
         let bytes = snapshot(std::slice::from_ref(&space), 0, test_layout());
@@ -2483,6 +2492,10 @@ mod tests {
         let sessions = &projects[0].environments[0].sessions;
         assert_eq!(sessions[0].opened_by, None);
         assert_eq!(sessions[1].opened_by.as_deref(), Some("chief"));
+        assert_eq!(
+            (sessions[0].by_run, sessions[1].by_run),
+            (None, Some(by_run))
+        );
         assert!(sessions[1].reports && !sessions[0].reports);
         assert!(sessions[1].lean && !sessions[0].lean);
         assert!(sessions[0].captain && !sessions[1].captain);

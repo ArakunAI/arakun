@@ -307,7 +307,7 @@ hours is how long the rule waits, 24 unless the sentence says. If the sentence i
 Unused trigger fields are 0 or empty strings.";
 
 /// Asks the small model to read a sentence as a rule; the answer is JSON
-/// in `rules::schema()`, still to be checked with `rules::from_json`.
+/// in `sentence::schema()`, still to be checked with `sentence::from_json`.
 pub fn start_rule(
     sentence: String,
     sessions: Vec<String>,
@@ -341,7 +341,7 @@ pub fn rule_body(sentence: &str, sessions: &[String]) -> Value {
         "max_tokens": 300,
         "output_config": {
             "effort": "low",
-            "format": {"type": "json_schema", "schema": super::rules::schema()}
+            "format": {"type": "json_schema", "schema": crate::automation::sentence::schema()}
         },
         "thinking": {"type": "disabled"},
         "system": RULE_SYSTEM,

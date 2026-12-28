@@ -141,7 +141,7 @@ impl Shell {
                     repo: p.path.clone(),
                     path: e.path.clone(),
                     branch: e.checked_out().map(str::to_string),
-                    seen: self.seen(p, e, pi == self.active_project && ei == p.active_env, cx),
+                    seen: self.seen(e, pi == self.active_project && ei == p.active_env, cx),
                 })
                 .collect()
         };

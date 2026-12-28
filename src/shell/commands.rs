@@ -1254,6 +1254,10 @@ fn act_from(
         #[cfg(feature = "canvas")]
         "canvas-open" => Act::CanvasOpen,
         "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
+        "open-automation" => {
+            let id = actions::number(def, "automation", &text("automation"))?;
+            Act::OpenAutomation(u64::from(id))
+        }
         "rerun-ci" => {
             let (root, id) = run("run", env)?;
             Act::RerunCi { root, id }

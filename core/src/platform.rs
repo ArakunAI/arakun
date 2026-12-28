@@ -170,14 +170,33 @@ pub fn shell_command(script: &str) -> Command {
 /// priority, then `[exit N]`, then an interactive shell (on Unix after Enter), so the
 /// output stays readable even when the command calls `exit` or is stopped with Ctrl+C.
 pub fn run_then_shell(command: &str) -> Vec<String> {
+    run_then_shell_with(command, None)
+}
+
+/// [`run_then_shell`], which also writes the command's exit code to `code_file`
+/// (`automation::ExitFile`). The file appears whole: it gets its name once it is
+/// written. The command doesn't learn the path, and what it prints can't pass for
+/// a code.
+pub fn run_then_shell_telling(command: &str, code_file: &Path) -> Vec<String> {
+    run_then_shell_with(command, Some(code_file))
+}
+
+fn run_then_shell_with(command: &str, code_file: Option<&Path>) -> Vec<String> {
     #[cfg(windows)]
     {
+        let tell = code_file.map_or(String::new(), |file| {
+            let file = file.display().to_string().replace('\'', "''");
+            format!(
+                "Set-Content -LiteralPath '{file}.new' -Value $arakunCode\n\
+                 Move-Item -Force -LiteralPath '{file}.new' -Destination '{file}'\n"
+            )
+        });
         // Children inherit the priority class; the shell gets its own back afterwards.
         let script = format!(
             "$arakunMe = Get-Process -Id $PID; $arakunMe.PriorityClass = 'BelowNormal'; $global:LASTEXITCODE = 0\n\
              try {{\n{command}\n}} finally {{\n\
              $arakunCode = if ($?) {{ [int]$LASTEXITCODE }} elseif ($LASTEXITCODE) {{ $LASTEXITCODE }} else {{ 1 }}\n\
-             $arakunMe.PriorityClass = 'Normal'\n\
+             $arakunMe.PriorityClass = 'Normal'\n{tell}\
              Write-Host (\"`n\" + [char]27 + \"[2m[exit $arakunCode]\" + [char]27 + \"[0m\")\n}}"
         );
         vec![
@@ -192,14 +211,18 @@ pub fn run_then_shell(command: &str) -> Vec<String> {
     {
         // The shell waits for Enter: a login shell's banner (fastfetch and the
         // like) would otherwise push the output off screen as soon as it ends.
+        const SCRIPT: &str = "trap : INT\nnice -n 10 sh -c \"$1\"\ncode=$?\n\
+            if [ -n \"$3\" ]; then printf %d \"$code\" >\"$3.new\" && mv -f \"$3.new\" \"$3\"; fi\n\
+            printf '\\n\\033[2m[exit %d]\\033[0m\\n\\033[2m%s\\033[0m' \"$code\" \"$2\"\n\
+            read _ || true\nexec \"${SHELL:-/bin/sh}\" -l";
         vec![
             "sh".to_string(),
             "-c".to_string(),
-            "trap : INT\nnice -n 10 sh -c \"$1\"\ncode=$?\nprintf '\\n\\033[2m[exit %d]\\033[0m\\n\\033[2m%s\\033[0m' \"$code\" \"$2\"\nread _ || true\nexec \"${SHELL:-/bin/sh}\" -l"
-                .to_string(),
+            SCRIPT.to_string(),
             "sh".to_string(),
             command.to_string(),
             RUN_SHELL_HINT.to_string(),
+            code_file.map_or(String::new(), |file| file.display().to_string()),
         ]
     }
 }

@@ -2311,30 +2311,38 @@ impl Shell {
             }
             MenuTarget::Automations => {
                 if self.has_projects() {
-                    let count = self.project().automations.len();
-                    for ai in 0..count {
-                        let automation = self.project().automations[ai].clone();
-                        let id: SharedString = format!("cm-auto-{ai}").into();
-                        let when = match automation.next_run(model::unix_now()) {
-                            Some(next) => crate::schedule::when(next, model::unix_now()),
-                            None => automation.schedule.describe(),
-                        };
+                    let now = model::unix_now();
+                    let rows = self.automation_rows(&self.project().path);
+                    let count = rows.len();
+                    for (i, row) in rows.into_iter().enumerate() {
+                        let a = &row.entry.automation;
+                        let when = super::automations::when_line(&row.entry, now);
+                        let runs_agent = a
+                            .steps
+                            .iter()
+                            .any(|s| matches!(s, crate::automation::Step::Agent { .. }));
+                        // By hand there is no pull request to merge: it opens.
+                        let merges = a
+                            .steps
+                            .iter()
+                            .any(|s| matches!(s, crate::automation::Step::Merge { .. }));
+                        let id = a.id;
                         panel = panel.child(
                             ui::menu_item(
-                                id,
-                                if automation.agent.is_some() {
-                                    "play"
-                                } else {
-                                    "flash"
-                                },
-                                format!("{}  ·  {when}", automation.name),
+                                SharedString::from(format!("cm-auto-{i}")),
+                                if runs_agent { "play" } else { "flash" },
+                                format!("{}  ·  {when}", a.name),
                                 false,
                                 true,
                             )
                             .on_click(cx.listener(
                                 move |this, _, window, cx| {
                                     this.menu = None;
-                                    this.run_automation(this.active_project, ai, true, window, cx);
+                                    if merges {
+                                        this.open_automation(id, window, cx);
+                                    } else {
+                                        this.run_automation(id, window, cx);
+                                    }
                                 },
                             )),
                         );

@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 /// Everything the triggers are checked against.
 #[derive(Clone, Debug, Default)]
 pub struct Facts {
@@ -33,7 +35,7 @@ impl Facts {
 }
 
 /// The run of an automation that made a session, a pull request or a commit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ByRun {
     pub run: u64,
     pub automation: u64,

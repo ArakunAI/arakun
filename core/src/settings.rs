@@ -19,6 +19,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::AgentKind;
+use crate::automation::limits::{DEFAULT_AT_ONCE, MOST_AT_ONCE};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -95,6 +96,10 @@ pub struct General {
     /// The most workers a swarm lists; a start over it is refused.
     #[serde(deserialize_with = "swarm_in_all")]
     pub swarm_in_all: u16,
+    /// The most agents of automations that work at once; more runs wait in
+    /// line (`automation::limits`).
+    #[serde(deserialize_with = "automations_at_once")]
+    pub automations_at_once: u16,
     /// Each session row in the sidebar has a line under its title that says
     /// what the session does or asks; a small model writes it when a turn ends
     /// (see the app's `headline`).
@@ -150,6 +155,7 @@ impl Default for General {
             agent_sessions: AgentSessions::Nested,
             swarm_at_once: SWARM_AT_ONCE,
             swarm_in_all: SWARM_IN_ALL,
+            automations_at_once: DEFAULT_AT_ONCE as u16,
             headlines: true,
             sessions_button: true,
             tab_environments: true,
@@ -277,6 +283,12 @@ fn swarm_at_once<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error
 
 fn swarm_in_all<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
     Ok(above_zero(d)?.unwrap_or(SWARM_IN_ALL))
+}
+
+/// The same for automations, never above the most a person may choose.
+fn automations_at_once<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u16, D::Error> {
+    let at_once = above_zero(d)?.unwrap_or(DEFAULT_AT_ONCE as u16);
+    Ok(at_once.min(MOST_AT_ONCE as u16))
 }
 
 /// Where web links open.
@@ -941,6 +953,21 @@ mod tests {
     }
 
     #[test]
+    fn automations_at_once_stay_from_1_to_20() {
+        let read = |json: &str| {
+            let json = format!(r#"{{"general":{{"automations_at_once":{json}}}}}"#);
+            let s: Settings = serde_json::from_str(&json).unwrap();
+            s.general.automations_at_once
+        };
+        assert_eq!((read("1"), read("\"7\""), read("20")), (1, 7, 20));
+        assert_eq!(read("300"), 20);
+        for wrong in ["0", "-1", "\"many\"", "null"] {
+            assert_eq!(read(wrong), 3, "{wrong}");
+        }
+        assert_eq!(Settings::default().general.automations_at_once, 3);
+    }
+
+    #[test]
     fn an_empty_file_is_the_defaults() {
         let s: Settings = serde_json::from_str("{}").unwrap();
         assert_eq!(s, Settings::default());
@@ -997,6 +1024,7 @@ mod tests {
         s.general.agent_sessions = AgentSessions::Listed;
         s.general.swarm_at_once = 8;
         s.general.swarm_in_all = 48;
+        s.general.automations_at_once = 5;
         s.general.headlines = false;
         s.general.sessions_button = false;
         s.general.tab_environments = false;

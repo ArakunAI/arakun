@@ -348,7 +348,7 @@ impl Shell {
                 let visible = pi == self.active_project && ei == p.active_env;
                 let unused = e.remote.is_none()
                     && !e.making
-                    && cleanup::candidate(self.seen(p, e, visible, cx), days, now);
+                    && cleanup::candidate(self.seen(e, visible, cx), days, now);
                 (e.path.clone(), unused)
             })
         });
@@ -430,7 +430,7 @@ impl Shell {
                     .enumerate()
                     .filter_map(move |(ei, e)| {
                         let visible = pi == self.active_project && ei == p.active_env;
-                        let seen = self.seen(p, e, visible, cx);
+                        let seen = self.seen(e, visible, cx);
                         cleanup::candidate(seen, days, now).then(|| Old {
                             repo: p.path.clone(),
                             path: e.path.clone(),
@@ -441,18 +441,9 @@ impl Shell {
             .collect()
     }
 
-    fn seen(
-        &self,
-        p: &crate::model::Project,
-        e: &crate::model::Environment,
-        visible: bool,
-        cx: &gpui::App,
-    ) -> Seen {
+    fn seen(&self, e: &crate::model::Environment, visible: bool, cx: &gpui::App) -> Seen {
         Seen {
-            scheduled: p
-                .automations
-                .iter()
-                .any(|a| a.enabled && a.env.as_deref() == Some(e.path.as_path())),
+            scheduled: self.automation_needs(&e.path),
             is_checkout: e.is_checkout,
             visible,
             busy: e.git_busy.is_some()
