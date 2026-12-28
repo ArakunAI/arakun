@@ -21,6 +21,8 @@
 # Line Tools), libjpeg-turbo, fontconfig and fonts metric-compatible with Arial, Times and
 # Courier for the lienzo tests (on macOS fontconfig and jpeg-turbo through Homebrew), and
 # the Rust version in rust-toolchain.toml with clippy and rustfmt, through rustup.
+# On macOS also the compiled dependencies of another worktree, if this one has no build yet
+# (tools/warm-target.sh).
 # It builds without the browser, as CI does; for CEF see --browser and docs/browser.md.
 # Running it again is safe.
 set -eu
@@ -44,7 +46,7 @@ while [ $# -gt 0 ]; do
     --ci-tools) ci_tools=1 ;;
     --hooks) hooks=1 ;;
     --build) build=1 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "setup-dev: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -511,6 +513,15 @@ if [ $check = 1 ]; then
 fi
 # Things this script does not install itself (Node, a distribution without apt, dnf or pacman).
 [ $missing = 1 ] && { say "done, but see 'missing' above"; exit 1; }
+
+# --- compiled dependencies from another worktree ---
+# Before --build, which then compiles only Arakun's own crates.
+if [ "$os" = Darwin ] && "$here/tools/warm-target.sh" --check >/dev/null 2>&1; then
+  say "compiled dependencies"
+  if ask "copy the ones another worktree has (tools/warm-target.sh)?"; then
+    "$here/tools/warm-target.sh" || true
+  fi
+fi
 
 # --- warm build ---
 if [ $build = 1 ]; then

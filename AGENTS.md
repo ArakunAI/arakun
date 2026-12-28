@@ -198,6 +198,9 @@ processes.
   (`--check` only reports), or on Windows
   `powershell -ExecutionPolicy Bypass -File tools\setup-dev.ps1 -Yes -Relay`. If it
   asks for a sudo password, give the user the command it prints.
+- **First build in a new worktree on a Mac**: run `tools/warm-target.sh` before it, to
+  reuse the crates another worktree compiled
+  ([Faster builds on a Mac](CONTRIBUTING.md#faster-builds-on-a-mac)).
 - **Issues**: [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md) (Linear
   fields, epics) and [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 - **Domain words**: [GLOSSARY.md](GLOSSARY.md) and `docs/adr/`;
