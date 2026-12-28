@@ -4507,6 +4507,26 @@
   "@palette-rule-trigger-session": {
     "description": "Automations: what a rule waits for. $title is the agent session's title."
   },
+  "palette-rule-trigger-opened": "a pull request is opened",
+  "@palette-rule-trigger-opened": {
+    "description": "Command palette, an automation draft, after the word When: any pull request in the project's repository is opened, the user's own too."
+  },
+  "palette-rule-trigger-opened-by-others": "someone else opens a pull request",
+  "@palette-rule-trigger-opened-by-others": {
+    "description": "Command palette, an automation draft, after the word When: a pull request that the user did not open."
+  },
+  "palette-rule-trigger-checks-fail": "checks fail on a pull request of yours",
+  "@palette-rule-trigger-checks-fail": {
+    "description": "Command palette, an automation draft, after the word When: CI checks fail on any open pull request the user wrote."
+  },
+  "palette-rule-trigger-branch": "{branch} gets new commits",
+  "@palette-rule-trigger-branch": {
+    "description": "Command palette, an automation draft, after the word When: $branch is a git branch name."
+  },
+  "palette-rule-trigger-default-branch": "the default branch gets new commits",
+  "@palette-rule-trigger-default-branch": {
+    "description": "Command palette, an automation draft, after the word When: the repository's default branch, whatever its name."
+  },
   "palette-rule-trigger-at": "At {time}",
   "@palette-rule-trigger-at": {
     "description": "Automations: what a reminder waits for. $time is a time like 17:05 or \"tomorrow 09:00\"."
@@ -4623,6 +4643,22 @@
   "@palette-rule-notice-session": {
     "description": "Notice when a rule fires: the agent session finished. $title is the session's title."
   },
+  "palette-rule-notice-opened": "A pull request was opened",
+  "@palette-rule-notice-opened": {
+    "description": "The text of a notice an automation shows: a pull request was opened in the project's repository."
+  },
+  "palette-rule-notice-checks-failed": "Checks failed on a pull request of yours",
+  "@palette-rule-notice-checks-failed": {
+    "description": "The text of a notice an automation shows: checks failed on a pull request the user wrote."
+  },
+  "palette-rule-notice-branch": "New commits on {branch}",
+  "@palette-rule-notice-branch": {
+    "description": "The text of a notice an automation shows: a branch got new commits on GitHub. $branch is its name."
+  },
+  "palette-rule-notice-default-branch": "New commits on the default branch",
+  "@palette-rule-notice-default-branch": {
+    "description": "The text of a notice an automation shows: the repository's default branch got new commits on GitHub."
+  },
   "palette-rule-reminder": "Reminder",
   "@palette-rule-reminder": {
     "description": "Reminders: the title of a reminder's notice and of a reminder without a message."
@@ -4694,6 +4730,14 @@
   "palette-rule-error-unknown-trigger": "unknown trigger {kind}",
   "@palette-rule-error-unknown-trigger": {
     "description": "Command palette: the model's rule waits for something unknown. $kind is the model's word for it, in quotes."
+  },
+  "palette-rule-error-schedule": "a schedule needs how often, or days and a time",
+  "@palette-rule-error-schedule": {
+    "description": "Command palette: the model's schedule lacks a part, such as its time, or has one that can't be."
+  },
+  "palette-rule-error-branch": "a branch name has no spaces",
+  "@palette-rule-error-branch": {
+    "description": "Command palette: the model's automation watches a branch whose name can't be one."
   },
   "palette-rule-error-steps-list": "steps must be a list",
   "@palette-rule-error-steps-list": {
@@ -6314,6 +6358,18 @@
   "palette-prop-rings": "Rings",
   "@palette-prop-rings": {
     "description": "Command palette preview of a reminder draft: the label of when it rings."
+  },
+  "palette-prop-next-run": "Next run",
+  "@palette-prop-next-run": {
+    "description": "Command palette preview of an automation draft: the label of when its schedule runs first."
+  },
+  "palette-prop-repeats": "Repeats",
+  "@palette-prop-repeats": {
+    "description": "Command palette preview of an automation draft: the label of how often it runs. The value is palette-repeats-every-time."
+  },
+  "palette-repeats-every-time": "every time",
+  "@palette-repeats-every-time": {
+    "description": "Command palette preview of an automation draft: it runs each time what it waits for happens, not only once."
   },
   "palette-prop-expires": "Expires",
   "@palette-prop-expires": {
@@ -19695,7 +19751,7 @@
   },
   "automations-schedule-minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
   "@automations-schedule-minutes": {
-    "description": "Automations tab: an automation's schedule, as in \"Every 30 minutes\". {count} is 5 or more."
+    "description": "Automations tab: an automation's schedule, as in \"Every 30 minutes\". {count} is under 5 only beside the text that it can't be saved."
   },
   "automations-schedule-hours": "{count, plural, one {Every hour} other {Every # hours}}",
   "@automations-schedule-hours": {

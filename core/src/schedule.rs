@@ -35,7 +35,7 @@ pub enum Schedule {
         minute: u8,
     },
     /// Every `count` minutes, counted from midnight where that divides the
-    /// day. Fewer than [`LEAST_MINUTES`] runs as that many.
+    /// day. Fewer than [`LEAST_MINUTES`] can't be saved, and never runs.
     Minutes {
         count: u16,
     },
@@ -159,11 +159,9 @@ impl Schedule {
                 time = format!("{hour:02}:{minute:02}")
             )
             .to_string(),
-            Self::Minutes { count } => crate::t!(
-                "automations-schedule-minutes",
-                count = count.max(LEAST_MINUTES)
-            )
-            .to_string(),
+            Self::Minutes { count } => {
+                crate::t!("automations-schedule-minutes", count = count).to_string()
+            }
             Self::Hours { count } => {
                 crate::t!("automations-schedule-hours", count = count.max(1)).to_string()
             }
@@ -205,7 +203,11 @@ impl Schedule {
         let after = i64::try_from(after).ok()?;
         let at = match *self {
             Self::Manual => None,
-            Self::Minutes { count } => zone.every(after, count.max(LEAST_MINUTES).into(), 0),
+            // `validate` does not see a file changed by hand: such a count
+            // must not start agents every minute, nor run at another pace
+            // than it says.
+            Self::Minutes { count } if count < LEAST_MINUTES => None,
+            Self::Minutes { count } => zone.every(after, count.into(), 0),
             Self::Hours { count } => zone.every(after, i64::from(count.max(1)) * 60, 0),
             Self::Hourly { minute } => zone.every(after, 60, minute.min(59).into()),
             Self::Daily { hour, minute } => zone.on_days(after, Days::ALL, hour, minute),
@@ -544,14 +546,30 @@ mod tests {
             ["15/1 11:00", "15/1 15:00", "15/1 19:00"]
         );
         assert_eq!(
-            run(Schedule::Minutes { count: 1 }),
-            ["15/1 09:10", "15/1 09:15", "15/1 09:20"],
-            "five minutes at least"
+            run(Schedule::Minutes { count: 5 }),
+            ["15/1 09:10", "15/1 09:15", "15/1 09:20"]
         );
         assert_eq!(
             run(Schedule::Hours { count: 0 }),
             ["15/1 10:00", "15/1 11:00", "15/1 12:00"]
         );
+    }
+
+    #[test]
+    fn an_interval_too_short_to_save_says_so_and_never_runs() {
+        for (count, text) in [
+            (0, "Every 0 minutes"),
+            (1, "Every minute"),
+            (2, "Every 2 minutes"),
+            (4, "Every 4 minutes"),
+        ] {
+            let short = Schedule::Minutes { count };
+            assert_eq!(short.describe(), text);
+            assert_eq!(short.next_after(NOW), None, "{text}");
+        }
+        let least = Schedule::Minutes { count: 5 };
+        assert_eq!(least.describe(), "Every 5 minutes");
+        assert!(least.next_after(NOW).is_some());
     }
 
     #[test]
@@ -718,7 +736,6 @@ mod tests {
         };
         for (s, text) in [
             (Schedule::Minutes { count: 30 }, "Every 30 minutes"),
-            (Schedule::Minutes { count: 2 }, "Every 5 minutes"),
             (Schedule::Hours { count: 1 }, "Every hour"),
             (Schedule::Hours { count: 4 }, "Every 4 hours"),
             (days(&[4, 1]), "Mon, Thu at 09:00"),

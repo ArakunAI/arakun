@@ -300,10 +300,14 @@ pub fn start(ctx: Context) -> (Answer, mpsc::Receiver<Event>, Job) {
 const RULE_SYSTEM: &str = "You turn one sentence into an automation rule for Arakun, a desktop app for coding agents. \
 Triggers: pr_checks_pass (a pull request's checks pass; needs its number), pr_merged (needs its number), \
 ci_failed (CI fails on a branch; needs the branch), session_finished (an agent session finishes; give its title as session), \
-at (a reminder or timer: minutes is how many minutes from now, counted from the local time given; its step is notify with what to remember). \
+at (a reminder or timer: minutes is how many minutes from now, counted from the local time given; its step is notify with what to remember), \
+schedule (again and again; fill in every and what it needs), pr_opened (someone opens a pull request), \
+checks_fail_on_mine (checks fail on any pull request of the user's), branch_moves (a branch gets new commits). \
+repeat: every_time for schedule, pr_opened, checks_fail_on_mine and branch_moves; for ci_failed too, unless the sentence says once; once for the rest. \
 Steps, in order: merge (only after pr_checks_pass; text is squash, merge or rebase), notify (text is the notice), \
 run (text is a shell command), agent (text is the prompt for a new agent session). \
-hours is how long the rule waits, 24 unless the sentence says. If the sentence is not a rule, set understood to false. \
+hours is how long the rule waits: 24 for once and 0 for every_time, unless the sentence says. \
+If the sentence is not a rule, or asks for a time or an event that is not listed, set understood to false. \
 Unused trigger fields are 0 or empty strings.";
 
 /// Asks the small model to read a sentence as a rule; the answer is JSON

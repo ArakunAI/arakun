@@ -503,7 +503,11 @@ impl Palette {
                                                 "palette-automation-rings",
                                                 time = sentence::clock(*at)
                                             ),
-                                            _ => t!("palette-automation-understood"),
+                                            // "Every 2 minutes" is read, but can't be saved.
+                                            _ => match d.validate() {
+                                                Ok(()) => t!("palette-automation-understood"),
+                                                Err(why) => why.describe().into(),
+                                            },
                                         })
                                         .into_any_element(),
                                 ),
@@ -1441,8 +1445,17 @@ fn trigger_text(trigger: &automation::Trigger) -> String {
             t!("palette-rule-trigger-session", title = title.as_str())
         }
         Trigger::At { at } => t!("palette-rule-trigger-at", time = sentence::clock(*at)),
-        // No sentence makes the others.
-        other => return other.describe(),
+        Trigger::PrOpened {
+            by_others: true, ..
+        } => t!("palette-rule-trigger-opened-by-others"),
+        Trigger::PrOpened { .. } => t!("palette-rule-trigger-opened"),
+        Trigger::ChecksFailOnMine { .. } => t!("palette-rule-trigger-checks-fail"),
+        Trigger::BranchMoves {
+            branch: Some(branch),
+            ..
+        } => t!("palette-rule-trigger-branch", branch = branch.as_str()),
+        Trigger::BranchMoves { .. } => t!("palette-rule-trigger-default-branch"),
+        Trigger::Schedule(_) | Trigger::ByHand => return trigger.describe(),
     }
     .to_string()
 }
@@ -1450,6 +1463,36 @@ fn trigger_text(trigger: &automation::Trigger) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_trigger_reads_on_from_the_word_when() {
+        for (text, want) in [
+            (
+                "when a pull request is opened, look it over",
+                "someone else opens a pull request",
+            ),
+            (
+                "when any pull request is opened, look it over",
+                "a pull request is opened",
+            ),
+            (
+                "tell me when checks fail on my prs",
+                "checks fail on a pull request of yours",
+            ),
+            (
+                "tell me when main gets new commits",
+                "main gets new commits",
+            ),
+            (
+                "tell me when the default branch gets new commits",
+                "the default branch gets new commits",
+            ),
+            ("every weekday at 9, tidy the docs", "Weekdays at 09:00"),
+        ] {
+            let draft = sentence::parse(text, Some("o/r"), &[]).unwrap();
+            assert_eq!(trigger_text(&draft.trigger), want);
+        }
+    }
 
     #[test]
     fn more_than_nine_pins_show_the_ninth_key() {

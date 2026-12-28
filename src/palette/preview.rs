@@ -518,11 +518,29 @@ impl Palette {
                     automation::Trigger::At { at } => {
                         props.child(kit::prop(t!("palette-prop-rings"), sentence::clock(*at)))
                     }
-                    _ => props.child(kit::prop(
+                    // The next time shows that nine was read as nine.
+                    automation::Trigger::Schedule(schedule) => {
+                        let now = crate::memory::now();
+                        match schedule.next_after(now) {
+                            Some(at) => props.child(kit::prop(
+                                t!("palette-prop-next-run"),
+                                crate::schedule::when(at, now),
+                            )),
+                            None => props,
+                        }
+                    }
+                    _ if d.repeat == automation::Repeat::EveryTime => props.child(kit::prop(
+                        t!("palette-prop-repeats"),
+                        t!("palette-repeats-every-time"),
+                    )),
+                    _ => props,
+                };
+                if d.hours > 0 {
+                    props = props.child(kit::prop(
                         t!("palette-prop-expires"),
                         t!("palette-expires-in", hours = d.hours),
-                    )),
-                };
+                    ));
+                }
                 vec![
                     props.into_any_element(),
                     kit::preview_text(t!("palette-preview-automation-text")).into_any_element(),
