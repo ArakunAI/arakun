@@ -20657,9 +20657,9 @@
   "@automations-template-review": {
     "description": "Automations tab › templates: a name, also the new automation's name."
   },
-  "automations-template-review-about": "An agent writes up what to check before the merge. It only reads.",
+  "automations-template-review-about": "An agent writes up what to check before the merge. It only reads. Skips forks of people who can't push to the repository.",
   "@automations-template-review-about": {
-    "description": "Automations tab › templates: what Look over new pull requests does."
+    "description": "Automations tab › templates: what Look over new pull requests does. The last sentence says that a pull request from a fork starts nothing by itself, unless its author can push to the repository or is the reader."
   },
   "automations-template-bugs-about": "An agent looks for serious bugs in yesterday's commits.",
   "@automations-template-bugs-about": {

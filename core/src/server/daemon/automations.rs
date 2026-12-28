@@ -18,7 +18,7 @@ use crate::agent::{AgentKind, Thread, ThreadEvent, plan};
 use crate::automation::host::{Turn, end_notice, needs_folder, turn};
 use crate::automation::remote::{Asker, Call, Done, Notice, NoticeKind, Refused, Sent, answer};
 use crate::automation::sentence::reminder_title;
-use crate::automation::worktree::{Made, PullBranch, branch_name, new_env, pull_env};
+use crate::automation::worktree::{Made, PullBranch, branch_name, new_env, pull_env, pull_to_vet};
 use crate::automation::{
     Automation, ByRun, Cause, Engine, Entry, Event, Facts, Folder, Host, Invalid, Job, Makers,
     News, NotRun, Reading, Run, RunState, Runner, Runs, RunsIn, SessionFacts, Skip, Started, Step,
@@ -624,18 +624,43 @@ impl Daemon {
             let folder = root.display().to_string();
             return Err(t!("palette-rule-folder-gone", folder = folder).to_string());
         }
+        let cause = run.cause.clone();
+        let to_vet = pull_to_vet(a, &run.cause, event);
+        let ready = to_vet.is_none();
+        let vet = move || match to_vet {
+            Some((slug, number)) => pull_branch(&slug, number)?.lets_work(&cause),
+            None => Ok(()),
+        };
         let work: MakeEnv = match &a.runs_in {
-            RunsIn::Main => return Ok(Folder::At(root)),
-            RunsIn::Environment(path) => {
-                let here = self.store.place(path).is_some() && path.is_dir();
-                return match here && !self.being_deleted(path) {
-                    true => Ok(Folder::At(path.clone())),
-                    false => Err(Skip::EnvironmentGone.describe()),
-                };
+            RunsIn::Main | RunsIn::Environment(_) => {
+                let folder = self.automation_old_folder(a, &root)?;
+                if ready {
+                    return Ok(Folder::At(folder));
+                }
+                let (run, a) = (run.id, a.clone());
+                cx.spawn(async move |this, cx| {
+                    let vetted = cx
+                        .background_spawn(crate::guard::task_or(async move { vet() }, |panicked| {
+                            Err(panicked.to_string())
+                        }))
+                        .await;
+                    let _ = this.update(cx, |this, cx| {
+                        // Looked up again: it can be gone by now.
+                        let folder = vetted.and_then(|()| this.automation_old_folder(&a, &root));
+                        this.with_automations(cx, |engine, facts, desk| {
+                            engine.folder_made(run, folder, facts, desk)
+                        });
+                    });
+                })
+                .detach();
+                return Ok(Folder::Making);
             }
             RunsIn::NewEachTime => {
                 let branch = branch_name(&a.name);
-                Box::new(move |repo, project| new_env(repo, project, &branch, None))
+                Box::new(move |repo, project| {
+                    vet()?;
+                    new_env(repo, project, &branch, None)
+                })
             }
             RunsIn::PullRequest => {
                 let event = event.and_then(|e| Some((e.repo.clone(), e.number?)));
@@ -675,6 +700,19 @@ impl Daemon {
         })
         .detach();
         Ok(Folder::Making)
+    }
+
+    /// The project's folder `root`, or the environment `a` names.
+    fn automation_old_folder(&self, a: &Automation, root: &Path) -> Result<PathBuf, String> {
+        let RunsIn::Environment(path) = &a.runs_in else {
+            return Ok(root.to_path_buf());
+        };
+        let here = self.store.place(path).is_some() && path.is_dir();
+        if here && !self.being_deleted(path) {
+            Ok(path.clone())
+        } else {
+            Err(Skip::EnvironmentGone.describe())
+        }
     }
 
     /// Makes the environment of run `run` a place, with its project's agent

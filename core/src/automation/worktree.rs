@@ -7,7 +7,8 @@ use std::sync::Mutex;
 
 use serde_json::Value;
 
-use super::Cause;
+use super::host::needs_folder;
+use super::{Automation, Cause, Event};
 use crate::git;
 use crate::linear::env::why;
 use crate::model;
@@ -145,6 +146,33 @@ impl PullBranch {
             trusted,
         }
     }
+
+    /// Whether a run with this cause may work for the pull request, or why
+    /// not. An agent and a command run what is in the folder, a hook or a
+    /// test, and an agent does what it reads. Anyone can open a pull request
+    /// from a fork, so a person has to ask for that.
+    pub fn lets_work(&self, cause: &Cause) -> Result<(), String> {
+        if cause.by_a_person() || self.trusted {
+            return Ok(());
+        }
+        Err(t!("automations-fork", number = self.number).to_string())
+    }
+}
+
+/// The pull request whose author decides whether a run of `a` may start: its
+/// repository and number. None when a person asked for the run, when it is
+/// about no pull request, and when nothing in it works in a folder: a notice
+/// may tell of anyone's.
+///
+/// It holds wherever the run works. In a folder of the project's own code, an
+/// agent still reads what a stranger wrote in the pull request, with the
+/// person's keys around it.
+pub fn pull_to_vet(a: &Automation, cause: &Cause, event: Option<&Event>) -> Option<(String, u64)> {
+    if cause.by_a_person() || !needs_folder(a) {
+        return None;
+    }
+    let event = event?;
+    Some((event.repo.clone(), event.number?))
 }
 
 /// The worktree of the repository at `root` on `branch`, the local branch of
@@ -181,11 +209,7 @@ pub fn pull_env(
     pull: &PullBranch,
     cause: &Cause,
 ) -> Result<Made, String> {
-    // An agent and a command run what is in the folder: a hook, a test. Anyone
-    // can open a pull request from a fork, so a person has to ask for that.
-    if !cause.by_a_person() && !pull.trusted {
-        return Err(t!("automations-fork", number = pull.number).to_string());
-    }
+    pull.lets_work(cause)?;
     if !git::branch_arg_ok(repo, &pull.branch) {
         return Err(t!("automations-bad-branch", number = pull.number).to_string());
     }
@@ -447,5 +471,65 @@ mod tests {
         other.repo = "o/other".into();
         let why = get(&other, by_itself()).unwrap_err();
         assert!(why.contains("o/other"), "{why}");
+    }
+
+    #[test]
+    fn a_strangers_pull_request_is_looked_into_wherever_the_run_works() {
+        use crate::automation::facts::PullFacts;
+        use crate::automation::{EventKind, Repeat, RunsIn, Step, Trigger};
+        let command = || Step::Run {
+            command: "make".into(),
+        };
+        let agent = || Step::Agent {
+            prompt: "Review it".into(),
+            agent: None,
+            model: None,
+        };
+        let notice = || Step::Notify {
+            text: "A new one".into(),
+        };
+        let automation = |runs_in: RunsIn, steps: Vec<Step>| Automation {
+            runs_in,
+            steps,
+            repeat: Repeat::EveryTime,
+            trigger: Trigger::PrOpened {
+                repo: "o/r".into(),
+                by_others: false,
+            },
+            ..Default::default()
+        };
+        let opened = Event::pull(
+            EventKind::Opened,
+            &PullFacts {
+                repo: "o/r".into(),
+                number: 64,
+                ..Default::default()
+            },
+        );
+        let vets = |a: &Automation, cause: &Cause| pull_to_vet(a, cause, Some(&opened));
+        let by_event = opened.cause();
+        let by_agent = Cause::Command {
+            session: Some("1a2b".into()),
+        };
+        for place in [
+            RunsIn::Main,
+            RunsIn::Environment("/w/a".into()),
+            RunsIn::NewEachTime,
+            RunsIn::PullRequest,
+        ] {
+            for steps in [vec![agent()], vec![notice(), command()]] {
+                let a = automation(place.clone(), steps);
+                for cause in [&by_event, &by_agent] {
+                    let asked = vets(&a, cause);
+                    assert_eq!(asked, Some(("o/r".into(), 64)), "{place:?}");
+                }
+                // The person who asks has seen whose it is.
+                assert_eq!(vets(&a, &Cause::ByHand), None);
+                assert_eq!(vets(&a, &Cause::Command { session: None }), None);
+                assert_eq!(pull_to_vet(&a, &Cause::Schedule, None), None);
+            }
+            // It may still tell of it.
+            assert_eq!(vets(&automation(place, vec![notice()]), &by_event), None);
+        }
     }
 }
