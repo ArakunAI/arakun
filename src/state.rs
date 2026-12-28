@@ -821,6 +821,7 @@ pub const CHAT_FILES: &[&str] = &[
     "pins.json",
     "todos.json",
     "rules.json",
+    "automations.json",
 ];
 
 /// Makes the data dir and what `CHAT_FILES` names private to the user, for
@@ -2258,7 +2259,13 @@ mod tests {
         crate::history::write_to(&dir.join("history.json"), br#"["a private prompt"]"#);
         crate::prompts::store_to(&dir.join("prompts.json"), &[]);
         crate::memory::update(&dir.join("memory").join("global.json"), "", |_| (true, ())).unwrap();
-        for name in ["sidebar.json", "pins.json", "todos.json", "rules.json"] {
+        for name in [
+            "sidebar.json",
+            "pins.json",
+            "todos.json",
+            "rules.json",
+            "automations.json",
+        ] {
             crate::stored::write_soon(&dir.join(name), b"{}".to_vec(), "test");
         }
         crate::durable::flush();

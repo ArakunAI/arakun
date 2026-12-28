@@ -166,6 +166,8 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Notice history | `%LOCALAPPDATA%\arakun\notices.json` |
 | Saved palettes | `%LOCALAPPDATA%\arakun\palettes.json` |
 | Community widgets: each version's files under `<author>/<name>/<version>`, and `widgets.toml` with where each shows and what you allowed it (its tokens are in the keyring) | `%LOCALAPPDATA%\arakun\widgets\` |
+| Automations: their triggers, steps and where they run | `%LOCALAPPDATA%\arakun\automations.json` |
+| Each automation's last runs, and the runs that wait in line | `%LOCALAPPDATA%\arakun\automation-runs.json` |
 | `Ctrl+K` rules | `%LOCALAPPDATA%\arakun\rules.json` |
 | Pins: rows of the palette (`Alt+P`), and links, commands and files from Arrange sidebar | `%LOCALAPPDATA%\arakun\pins.json` |
 | Profiles: the groups of projects of the sidebar's Profiles layout | `%LOCALAPPDATA%\arakun\profiles.json` |

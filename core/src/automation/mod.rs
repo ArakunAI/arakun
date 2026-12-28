@@ -6,16 +6,24 @@
 //! them are saved, so a field added later needs a default: a file from an
 //! older Arakun must still load.
 
+mod memory;
+mod moved;
 mod run;
+mod runs;
 mod step;
+mod store;
 mod trigger;
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use memory::{KEYS_KEPT, Memory};
+pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};
+pub use runs::Runs;
 pub use step::Step;
+pub use store::{Entry, Store};
 pub use trigger::Trigger;
 
 use crate::schedule::{LEAST_MINUTES, Schedule};
