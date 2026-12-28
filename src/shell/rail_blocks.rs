@@ -1024,8 +1024,9 @@ impl Shell {
                     let _ = this.run_action(Act::NewSession, Caller::Person, None, window, cx);
                 }))
                 .into_any_element(),
-            // Narrowed, Chats stays among the project tiles.
-            Piece::WorkChats if narrow => return None,
+            // Narrowed, Chats stays among the project tiles; with profiles,
+            // All projects lists it.
+            Piece::WorkChats if narrow || self.sidebar.profiles() => return None,
             Piece::WorkChats => self.render_work_chats_tabs(cx),
             Piece::Search => {
                 if narrow {
