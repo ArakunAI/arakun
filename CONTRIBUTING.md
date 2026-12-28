@@ -104,6 +104,23 @@ You only need the `browser` feature (and CEF) if you work on `src/browser` or
 `arakun page`. Dependencies are optimized in dev builds as well, so the first build takes
 a while and later ones are quick.
 
+### Faster builds on a Mac
+
+- **Start a new worktree warm.** `tools/warm-target.sh` fills an empty `target/` with the
+  third-party crates another worktree has compiled, so the first build compiles only
+  Arakun's own. It copies from a worktree with the same `Cargo.lock` that is not building
+  at that moment. The copies are APFS clones: they take seconds, use no disk space until a
+  file changes, and a build in one worktree never changes another's files.
+  `tools/setup-dev.sh` offers it too. To have it in every new environment, make
+  `tools/warm-target.sh` the project's setup script in Arakun. Run it before the first
+  build: it leaves a `target/` that already has one alone.
+- **Let your terminal skip the check of new programs.** macOS checks each new program the
+  first time it runs, which took about 150 ms on an M1 Max, and a first build runs many
+  build scripts. Programs started by an app under System Settings > Privacy & Security >
+  Developer Tools skip it. Add the app you build from: your terminal, or Arakun if its
+  agents build. If the list is not there, `sudo spctl developer-mode enable-terminal`
+  adds it.
+
 ### Optional parts
 
 A part of the app that is not central sits behind a cargo feature, so a build can
