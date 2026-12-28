@@ -31,6 +31,8 @@ pub enum Cmd {
     },
     Run {
         which: String,
+        /// The pull request it runs on, for a trigger that names none.
+        pull: Option<u64>,
         wait: bool,
     },
     /// How run `0` stands: what `run --wait` asks until it ended. Not in the
@@ -155,7 +157,7 @@ pub fn parse(args: &[String]) -> Result<Cmd, Wrong> {
     let which = (named > 0).then(|| which.join(" "));
     let need = || which.clone().ok_or(Wrong::Usage);
     let mut words = Words(flags.iter());
-    let (mut project, mut json, mut wait) = (None, false, false);
+    let (mut project, mut json, mut wait, mut pull) = (None, false, false, None);
     let (mut count, mut given) = (HISTORY, Flags::default());
     let sub = sub.as_str();
     while let Some(flag) = words.0.next() {
@@ -165,6 +167,7 @@ pub fn parse(args: &[String]) -> Result<Cmd, Wrong> {
             ("list" | "add", "--project") => project = Some(words.value(flag)?),
             ("history", "-n") => count = words.number(flag)?,
             ("run", "--wait") => wait = true,
+            ("run", "--pr") => pull = Some(words.number(flag)?),
             ("add" | "edit", flag) => given.take(flag, &mut words)?,
             _ => return Err(Wrong::Flag(flag.clone())),
         }
@@ -187,6 +190,7 @@ pub fn parse(args: &[String]) -> Result<Cmd, Wrong> {
         },
         "run" => Cmd::Run {
             which: need()?,
+            pull,
             wait,
         },
         "run-state" => Cmd::RunState(need()?.parse().map_err(|_| Wrong::Usage)?),
@@ -207,6 +211,25 @@ pub fn parse(args: &[String]) -> Result<Cmd, Wrong> {
         "remove" => Cmd::Remove { which: need()? },
         _ => return Err(Wrong::Usage),
     })
+}
+
+/// Whether a command can run an automation with this trigger on pull request
+/// `pull`, or on what the trigger itself names; else what to say.
+pub fn run_about(trigger: &Trigger, pull: Option<u64>) -> Result<(), String> {
+    let named = trigger.pull().map(|(_, number)| number);
+    match (pull, named) {
+        (None, None) if trigger.from_pull() => Err(
+            "say which pull request to run it on: arakun automation run <name or id> --pr <number>"
+                .into(),
+        ),
+        (Some(_), None) if !trigger.from_pull() => {
+            Err("no pull request starts it: leave out --pr".into())
+        }
+        (Some(given), Some(named)) if given != named => Err(format!(
+            "it is about #{named}, not #{given}: leave out --pr"
+        )),
+        _ => Ok(()),
+    }
 }
 
 /// The flags still to read.
@@ -1027,13 +1050,16 @@ mod tests {
                 json: false
             })
         );
-        assert_eq!(
-            show("run 7 --wait"),
+        let run = |pull, wait| {
             Ok(Cmd::Run {
-                which: "7".into(),
-                wait: true
+                which: "Look over".into(),
+                pull,
+                wait,
             })
-        );
+        };
+        assert_eq!(show("run Look over --wait"), run(None, true));
+        assert_eq!(show("run Look over --pr 12"), run(Some(12), false));
+        assert_eq!(show("run Look|over --wait --pr #12"), run(Some(12), true));
         assert_eq!(
             show("off Tests"),
             Ok(Cmd::Switch {
@@ -1042,6 +1068,33 @@ mod tests {
             })
         );
         assert_eq!(show("run-state 12"), Ok(Cmd::RunState(12)));
+    }
+
+    #[test]
+    fn a_run_is_about_the_pull_request_its_trigger_can_have() {
+        let about = |line: &str, pull| run_about(&trigger(line), pull);
+        for line in ["--when opened", "--when checks-fail"] {
+            assert_eq!(about(line, Some(12)), Ok(()), "{line}");
+            let why = about(line, None).unwrap_err();
+            assert!(why.contains("--pr <number>"), "{line}: {why}");
+        }
+        for line in ["--when merged --pr 3", "--when checks-pass --pr 3"] {
+            assert_eq!(about(line, None), Ok(()), "{line}");
+            assert_eq!(about(line, Some(3)), Ok(()), "{line}");
+            // Running it on #3 anyway would look as if it ran on #12.
+            let why = about(line, Some(12)).unwrap_err();
+            assert!(why.contains("#3"), "{line}: {why}");
+        }
+        for line in [
+            "--by-hand",
+            "--daily 09:00",
+            "--when branch-moves",
+            "--when ci-fails --branch main",
+        ] {
+            assert_eq!(about(line, None), Ok(()), "{line}");
+            let why = about(line, Some(12)).unwrap_err();
+            assert!(why.contains("leave out --pr"), "{line}: {why}");
+        }
     }
 
     #[test]
@@ -1077,6 +1130,8 @@ mod tests {
         assert!(wrong("add --agent nobody --prompt Hi").contains("`nobody`"));
         assert!(wrong("edit 7").contains("what to change"));
         assert!(wrong("history 7 -n few").contains("a number"));
+        assert!(wrong("run 7 --pr").contains("--pr needs a value"));
+        assert!(wrong("run 7 --pr x").contains("a number"));
     }
 
     #[test]

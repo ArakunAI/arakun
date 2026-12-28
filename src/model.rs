@@ -862,6 +862,10 @@ pub struct Environment {
     pub status_error: Option<SharedString>,
     /// Unix seconds it was last on screen, for the cleanup of old environments.
     pub used: u64,
+    /// The run this was made for, by an automation that runs in a new
+    /// environment each time. Only one with this goes when newer runs have
+    /// theirs (`shell::automation_tidy`).
+    pub made_for: Option<crate::automation::ByRun>,
     /// A folder on a paired server, not here. Its sessions run there; nothing
     /// of it is saved, the server's inbox brings it back each time.
     pub remote: Option<Remote>,
@@ -1571,6 +1575,7 @@ impl Environment {
             git_problem: None,
             status_error: None,
             used: unix_now(),
+            made_for: None,
             remote: None,
             making: false,
         };

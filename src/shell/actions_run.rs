@@ -288,16 +288,31 @@ impl Shell {
                 self.open_automation(id, window, cx);
             }
             Act::RunAutomation(id) | Act::ToggleAutomation(id) | Act::RemoveAutomation(id) => {
-                let Some(on) = self.automation(id).map(|e| e.automation.on) else {
+                let found = self.automation(id).map(|e| &e.automation);
+                let Some((on, github)) = found.map(|a| (a.on, a.trigger.needs_github())) else {
                     // l10n: CLI reply to `arakun action`, printed in a terminal.
                     return Err(Refusal::NotFound(format!("there is no automation {id}")));
                 };
                 match act {
                     Act::RunAutomation(_) if !command => self.run_automation(id, window, cx),
-                    Act::RunAutomation(_) => {
+                    Act::RunAutomation(_) if !github => {
                         let cause = Cause::Command { session: None };
                         self.run_now(id, cause, None, window, cx)
                             .map_err(Refusal::NotNow)?;
+                    }
+                    // What it runs on is read first, after the reply.
+                    Act::RunAutomation(_) => {
+                        let ran = self
+                            .run_by_command(id, None, None, window, cx)
+                            .map_err(Refusal::BadArgument)?;
+                        cx.spawn(async move |this, cx| {
+                            if let Err(why) = ran.await {
+                                let _ = this.update(cx, |this, cx| {
+                                    this.tell_automation(id, &why, cx);
+                                });
+                            }
+                        })
+                        .detach();
                     }
                     Act::ToggleAutomation(_) => {
                         self.set_automation_on(id, !on, window, cx);

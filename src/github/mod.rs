@@ -30,6 +30,7 @@ pub mod pr;
 mod prompts;
 pub mod pulse;
 pub mod queue;
+pub mod watched;
 
 /// How many notifications one read asks for.
 const PER_PAGE: usize = 50;
@@ -542,19 +543,29 @@ pub(crate) fn gh_run(
     stdin: Option<&[u8]>,
     timeout: Duration,
 ) -> Result<Vec<u8>, Error> {
-    let mut cmd = git::gh(dir);
-    cmd.args(args);
-    // gh may give up before it reads all of stdin; what it wrote says why.
-    let out =
-        crate::platform::output_within(&mut cmd, stdin, timeout).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => Error::Connection(GitHubCli::new().missing()),
-            std::io::ErrorKind::TimedOut => Error::Other(e.to_string()),
-            _ => Error::Other(t!("github-gh-could-not-run", error = e.to_string()).to_string()),
-        })?;
+    let out = gh_answer(dir, args, stdin, timeout)?;
     if !out.status.success() {
         return Err(gh_failed(&out.stderr, out.status));
     }
     Ok(out.stdout)
+}
+
+/// [`gh_run`], with all it printed also when it failed: an error is only that
+/// it could not run to its end.
+fn gh_answer(
+    dir: &std::path::Path,
+    args: &[impl AsRef<std::ffi::OsStr>],
+    stdin: Option<&[u8]>,
+    timeout: Duration,
+) -> Result<std::process::Output, Error> {
+    let mut cmd = git::gh(dir);
+    cmd.args(args);
+    // gh may give up before it reads all of stdin; what it wrote says why.
+    crate::platform::output_within(&mut cmd, stdin, timeout).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Error::Connection(GitHubCli::new().missing()),
+        std::io::ErrorKind::TimedOut => Error::Other(e.to_string()),
+        _ => Error::Other(t!("github-gh-could-not-run", error = e.to_string()).to_string()),
+    })
 }
 
 /// `gh` printed something that isn't the JSON asked for.
@@ -867,6 +878,8 @@ fn news(
 pub enum GitHubEvent {
     /// Unread notifications that weren't there at the last read.
     New(Vec<Notification>),
+    /// What automations wait for, as it is now.
+    Read(Vec<crate::automation::Wanted>, crate::automation::Reading),
 }
 
 pub struct GitHub {
@@ -927,6 +940,7 @@ pub struct GitHub {
     /// Merged pull requests (`queue::key_of`) whose notifications are marked
     /// read as they come, newest last.
     merged: VecDeque<String>,
+    reads: watched::Reads,
     _poll: Task<()>,
 }
 
@@ -1004,6 +1018,7 @@ impl GitHub {
             poll_wake,
             extra_people: Vec::new(),
             merged: VecDeque::new(),
+            reads: watched::Reads::default(),
             _poll: poll,
         }
     }
@@ -1142,6 +1157,7 @@ impl GitHub {
         self.busy = true;
         self.last_start = Some(Instant::now());
         cx.notify();
+        self.read_watched(cx);
         let want_all = self.show_all;
         let now = crate::model::unix_now();
         let today = queue::day_key(queue::day_start(now, 0));

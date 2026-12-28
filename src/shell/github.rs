@@ -397,7 +397,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let GitHubEvent::New(new) = ev;
+        let new = match ev {
+            GitHubEvent::New(new) => new,
+            GitHubEvent::Read(wanted, reading) => {
+                return self.automations_read(wanted, reading.clone(), window, cx);
+            }
+        };
         if self.watching_github(window) {
             return;
         }
@@ -480,7 +485,7 @@ pub fn open_terminal_link(url: &str, window: &mut Window, cx: &mut App) -> bool 
 /// first one wins) and the worktree on its branch, made when there is none
 /// (then true).
 /// None when no project has a remote pointing at the repository.
-fn pull_env(
+pub(super) fn pull_env(
     roots: &[(PathBuf, String)],
     on: &github::pr::PullTarget,
 ) -> anyhow::Result<Option<(PathBuf, PathBuf, bool)>> {

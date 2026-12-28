@@ -381,8 +381,9 @@ pub const COMMANDS: &[Command] = &[
     ),
     user(
         "automation run",
-        "automation run <name or id> [--wait]",
-        "run it now, also when it is off; --wait returns when the run ends, also after its \
+        "automation run <name or id> [--pr N] [--wait]",
+        "run it now, also when it is off; --pr says on which pull request, for one that starts \
+         when any is opened or its checks fail; --wait returns when the run ends, also after its \
          time in line, and exits 0 done, 1 failed or stopped, 2 skipped",
     ),
     user(
