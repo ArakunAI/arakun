@@ -185,16 +185,17 @@ The project's setup script runs first in an environment that was just made. If i
 the run fails. On a server no setup script runs.
 
 An automation that runs in a new environment each time keeps the environments of its last
-5 runs; when a run ends, older ones are removed with their sessions, unless they have
-uncommitted or untracked files, local files such as .env, commits that are not on a
-remote branch, an open pull request, a session that is working or waiting for you, or are
-on screen.
+5 runs. When a run ends, older ones are removed with their sessions, by the rules of every
+cleanup: one goes when its pull request is merged or closed, or when it has no pull request
+and every commit is in the default branch on GitHub or in a branch another environment has
+checked out. One stays that has uncommitted or untracked files, local files such as .env,
+an open pull request, a process that still runs, a session that is working or waiting for
+you, or is on screen.
 
-So in some projects they pile up. In a project without a remote no commit is on a remote
-branch, and every environment is kept. The same goes for a project whose setup script
-writes a file such as `.env`. A server also keeps one until its commits are in the default
-branch on GitHub, and one with a session that opened a pull request. Delete these
-yourself.
+So in some projects they pile up: one whose setup script writes a file such as `.env`, or
+one whose base branch is not the default branch. A server keeps one until its commits are
+in the default branch on GitHub, and one with a session that opened a pull request. Delete
+these yourself.
 
 ### Pull requests from forks
 
