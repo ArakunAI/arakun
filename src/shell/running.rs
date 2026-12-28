@@ -18,7 +18,7 @@ const EVERY: Duration = Duration::from_secs(10);
 impl Shell {
     /// What Arakun knows before it looks: its terminals and the folders of
     /// the environments on this machine.
-    fn running_scope(&self, cx: &App) -> Scope {
+    pub(super) fn running_scope(&self, cx: &App) -> Scope {
         let mut scope = Scope {
             app: std::process::id(),
             terminals: Vec::new(),

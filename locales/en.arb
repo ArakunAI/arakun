@@ -9377,7 +9377,7 @@
   },
   "settings-card-branches-after-merge": "After merge",
   "@settings-card-branches-after-merge": {
-    "description": "Settings › Branches: the caption of a card of settings, above Archive after merge, Remove old environments, Delete merged branches, Remove archived sessions after."
+    "description": "Settings › Branches: the caption of a card of settings, above Archive after merge, Remove old environments, Delete merged branches, Free build output, Remove archived sessions after."
   },
   "settings-row-archive-after-merge-keywords": "merge merged archive settle resolve threads review pull request",
   "@settings-row-archive-after-merge-keywords": {
@@ -9406,6 +9406,18 @@
   "settings-row-delete-merged-branches-keywords": "cleanup clean up remove delete branch branches merged local git",
   "@settings-row-delete-merged-branches-keywords": {
     "description": "Settings search: more words that find Delete merged branches, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-free-build-output-title": "Free build output",
+  "@settings-row-free-build-output-title": {
+    "description": "Settings › Branches › After merge: the name of a setting. Build output is what a build or a package manager makes, such as the folders target and node_modules. To free it is to delete it and get the disk space back."
+  },
+  "settings-row-free-build-output-description": "In environments nobody used for this long, deletes the folders git ignores and a build makes again, such as target and node_modules. The main checkout, the environment on screen and one with a working agent keep theirs.",
+  "@settings-row-free-build-output-description": {
+    "description": "Settings › Branches › After merge: the help text under Free build output. \"This long\" is the time picked beside it. target and node_modules are folder names: keep them."
+  },
+  "settings-row-free-build-output-keywords": "cleanup clean up free disk space build output target node_modules cache delete",
+  "@settings-row-free-build-output-keywords": {
+    "description": "Settings search: more words that find Free build output, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
   },
   "settings-row-remove-archived-sessions-title": "Remove archived sessions after",
   "@settings-row-remove-archived-sessions-title": {
@@ -18800,6 +18812,14 @@
   "cleanup-removed-sessions-body": "Archived for more than {time}, with their transcripts. Settings > Branches says how long archived sessions stay.",
   "@cleanup-removed-sessions-body": {
     "description": "Alert text: the daily cleanup removed archived sessions. time is the setting's time span in lower case, such as 30 days."
+  },
+  "cleanup-freed-build-output": "Freed {size} of build output",
+  "@cleanup-freed-build-output": {
+    "description": "Alert title: the daily cleanup deleted build output, folders such as target and node_modules. size is the disk space that came back, such as 9.6 GB."
+  },
+  "cleanup-freed-build-output-body": "In {count, plural, one {# environment} other {# environments}} unused for {days, plural, one {# day} other {# days}} or more. The next build makes it again.",
+  "@cleanup-freed-build-output-body": {
+    "description": "Alert text after cleanup-freed-build-output: where the build output was. count is how many environments, days the time picked in Settings › Branches › Free build output."
   },
   "cleanup-suggest": "Remove old environments by themselves?",
   "@cleanup-suggest": {

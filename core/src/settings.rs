@@ -212,6 +212,13 @@ pub struct Branches {
         deserialize_with = "above_zero"
     )]
     pub remove_archived_sessions: Option<u16>,
+    /// Days an environment sits unused before its build output goes
+    /// (`cleanup::build_output`); `None` leaves it.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "days_above_zero"
+    )]
+    pub free_build_output: Option<u8>,
 }
 
 impl Default for Branches {
@@ -222,6 +229,7 @@ impl Default for Branches {
             remove_old_environments: Cleanup::Unset,
             delete_merged_branches: true,
             remove_archived_sessions: None,
+            free_build_output: None,
         }
     }
 }
@@ -238,6 +246,11 @@ fn above_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u16>, D::
         serde_json::Value::String(s) => s.trim().parse::<u16>().ok().filter(|&d| d > 0),
         _ => None,
     })
+}
+
+/// [`above_zero`], for a setting that counts no further than 255 days.
+fn days_above_zero<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u8>, D::Error> {
+    Ok(above_zero(d)?.map(|days| days.min(u16::from(u8::MAX)) as u8))
 }
 
 /// The workers of one swarm that work at once, unless Settings says another
@@ -865,6 +878,29 @@ mod tests {
         on.branches.remove_archived_sessions = Some(30);
         let json = serde_json::to_value(&on).unwrap();
         assert_eq!(json["branches"]["remove_archived_sessions"], 30);
+    }
+
+    #[test]
+    fn build_output_stays_unless_a_number_of_days_is_set() {
+        let read = |json: &str| -> Option<u8> {
+            let s: Settings =
+                serde_json::from_str(&format!(r#"{{"branches":{{"free_build_output":{json}}}}}"#))
+                    .unwrap();
+            s.branches.free_build_output
+        };
+        assert_eq!(read("3"), Some(3));
+        assert_eq!(read("\"14\""), Some(14));
+        assert_eq!(read("1000"), Some(255));
+        assert_eq!(read("0"), None);
+        assert_eq!(read("\"off\""), None);
+        assert_eq!(read("null"), None);
+        // Off, as it comes, leaves nothing in the file.
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert!(json["branches"].get("free_build_output").is_none());
+        let mut on = Settings::default();
+        on.branches.free_build_output = Some(7);
+        let json = serde_json::to_value(&on).unwrap();
+        assert_eq!(json["branches"]["free_build_output"], 7);
     }
 
     #[test]

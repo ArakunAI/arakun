@@ -83,6 +83,12 @@ A **cloud machine** stopping with its disk saved, to wake later where it left of
 An open **Turn** does not survive it and shows as interrupted.
 _Avoid_: suspend, pause, shut down
 
+**Build output**:
+The folders of an **environment** that git ignores and a build or a package manager
+makes again, such as `target` and `node_modules`. To free it is to delete them; the
+environment stays.
+_Avoid_: artifacts (an artifact is a page an agent made), cache, junk
+
 **Checkpoint**:
 The files of an **environment** at one moment, kept to go back to. Arakun makes one
 when a **turn** starts and when it ends; a person or an agent can make one with a

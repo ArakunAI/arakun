@@ -373,6 +373,15 @@ copy of it, rename it back, and start a version that can read it.
   environment without a pull request goes when origin's default branch has all of it,
   whatever this setting says, and stays otherwise. Its remote branch
   on GitHub is left alone. `arakun server` removes no worktrees, so it deletes no branches.
+- **Build output freed.** Settings › Branches › Free build output (Off, 3, 7 or 14 days)
+  deletes the build output of an environment that sat unused that long: the folders git
+  ignores that a build or a package manager makes again (`target/`, `node_modules/`,
+  `dist/`, `.venv/` and the like). The environment stays. A folder that holds a committed
+  file or another git worktree stays too, and a link is removed without touching what it
+  points to. The main checkout is never touched, nor is an environment that is on screen,
+  has an agent working or waiting for you, has an automation that is on, or has a dev
+  server or terminal command still running. Arakun looks when it starts and then once a
+  day, and a notice says how much space came back. Off by default.
 - **Archived sessions removed.** Settings › Branches › Remove archived sessions after
   (Off, 30 days, 90 days or 1 year) removes an archived session once that long has passed
   since it was archived or last used, whichever is later. Its transcript, its linked note

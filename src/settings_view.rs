@@ -18,6 +18,7 @@ use gpui::{
 use crate::agent::AgentKind;
 use crate::agent::claude_auth;
 use crate::agent::plan::{self, PlanUsage};
+use crate::cleanup::build_output;
 use crate::env_name;
 use crate::input::{InputEvent, TextInput};
 use crate::settings_registry::{self as reg, Group, Id, Section};
@@ -2027,6 +2028,23 @@ impl SettingsDialog {
                         })),
                     );
                 }
+                let current_output_days = build_output::days().unwrap_or(0);
+                let mut output_days = ui::segmented();
+                for (i, d) in build_output::CHOICES.into_iter().enumerate() {
+                    output_days = output_days.child(
+                        ui::segment(
+                            (reg::entry(Id::FreeBuildOutput).key, i),
+                            None,
+                            crate::cleanup::label(d),
+                            d == current_output_days,
+                        )
+                        // action: none, it picks a value in this row, which `open-setting` opens.
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            build_output::set_days(d);
+                            cx.notify();
+                        })),
+                    );
+                }
                 let current_session_days = crate::cleanup::session_days().unwrap_or(0);
                 let mut session_days = ui::segmented();
                 for (i, d) in crate::cleanup::SESSION_CHOICES.into_iter().enumerate() {
@@ -2076,6 +2094,10 @@ impl SettingsDialog {
                         self.switch_row(Id::DeleteMergedBranches, cx),
                     ));
                 }
+                after_merge.push((
+                    Id::FreeBuildOutput,
+                    reg_stacked(Id::FreeBuildOutput, output_days),
+                ));
                 after_merge.push((
                     Id::RemoveArchivedSessions,
                     reg_stacked(Id::RemoveArchivedSessions, session_days),

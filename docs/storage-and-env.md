@@ -45,6 +45,10 @@ folder. Arakun removes it when it holds only build output (`target/`, `node_modu
 and the like) and nothing in it changed for a day, and an alert says how much space that
 freed. A leftover folder with any other file in it stays.
 
+If Settings › Branches › Free build output is set (`branches.free_build_output` in
+`settings.json`, in days), Arakun also deletes the build output of environments unused
+that long. See [Build output freed](features.md#workspace).
+
 <!-- paths: generated from core/src/paths.rs -->
 
 ### This Arakun's own
