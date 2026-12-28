@@ -302,11 +302,9 @@ impl Form {
     /// The fields a sentence was read as. They are checked before a save, so
     /// it may be read wrong.
     pub fn from_draft(draft: &Draft, project: Option<&Path>, now: u64) -> Self {
-        let usual = draft.trigger.default_repeat();
-        let once = draft.trigger.repeats().contains(&Repeat::Once);
         let a = Automation {
             name: draft.title.clone(),
-            repeat: if once { Repeat::Once } else { usual },
+            repeat: draft.repeat,
             trigger: draft.trigger.clone(),
             steps: draft.steps.clone(),
             project: project.map(Into::into),
@@ -1022,6 +1020,45 @@ mod tests {
         let a = form.automation(&projects(), NOW).unwrap();
         // The sentence's repository is the one the person was in.
         assert_eq!(a.trigger.pull(), Some(("a/b", 64)));
+    }
+
+    #[test]
+    fn a_sentence_fills_in_its_schedule_and_how_often() {
+        let read = |text: &str| {
+            let d = sentence::parse(text, Some("a/b"), &[]).unwrap();
+            Form::from_draft(&d, Some(Path::new("/code/arakun")), NOW)
+        };
+        let form = read("Every weekday at 9, review yesterday's commits");
+        assert_eq!(
+            (form.when, form.repeat),
+            (When::Schedule, Repeat::EveryTime)
+        );
+        let a = form.automation(&projects(), NOW).unwrap();
+        assert_eq!(
+            a.trigger,
+            Trigger::Schedule(Schedule::Weekdays { hour: 9, minute: 0 })
+        );
+
+        let form = read("When someone opens a pull request, review it");
+        assert_eq!(form.event, Some(Happening::Opened));
+        assert_eq!(form.repeat, Repeat::EveryTime);
+
+        // This one may stop after the first time, and only does when told to.
+        let failed = |repeat| {
+            let mut d = sentence::parse("when CI fails on main, fix it", Some("a/b"), &[]).unwrap();
+            d.repeat = repeat;
+            Form::from_draft(&d, None, NOW).repeat
+        };
+        assert_eq!(failed(Repeat::EveryTime), Repeat::EveryTime);
+        assert_eq!(failed(Repeat::Once), Repeat::Once);
+
+        let form = read("Every 2 minutes, run make check");
+        assert_eq!(form.minutes, "2");
+        assert_eq!(
+            form.schedule_line(NOW).unwrap(),
+            Invalid::TooOften.describe()
+        );
+        assert!(form.automation(&projects(), NOW).is_err());
     }
 
     #[test]
