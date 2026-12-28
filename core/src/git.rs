@@ -416,8 +416,21 @@ pub fn add_worktree(
 /// Removes the worktree at `path` only while it has nothing uncommitted: git
 /// refuses otherwise. For a removal nobody confirmed.
 pub fn remove_clean_worktree(repo: &Path, path: &Path) -> Result<()> {
-    run(git(repo).args(["worktree", "remove"]).arg(path), GIT_LOCAL)?;
+    remove_and_forget(repo, path, git(repo).args(["worktree", "remove"]).arg(path))
+}
+
+/// Runs `remove`, which removes the worktree at `path`, then drops git's record
+/// of it and the environment's checkpoints and history.
+fn remove_and_forget(repo: &Path, path: &Path, remove: &mut Command) -> Result<()> {
+    // Read while the folder still says which worktree it is.
+    let environment = crate::vcs::checkpoint::environment_of(path).filter(|e| e != "main");
+    // Either way the ignored build output goes too, which can be gigabytes.
+    run(remove, GIT_LONG)?;
     let _ = run(git(repo).args(["worktree", "prune"]), GIT_LOCAL);
+    if let Some(environment) = environment {
+        crate::vcs::checkpoint::forget(repo, &environment);
+        crate::vcs::history::forget(repo, &environment);
+    }
     Ok(())
 }
 
@@ -544,18 +557,12 @@ fn status_within(cmd: &mut Command, limit: Duration) -> Option<ExitStatus> {
 }
 
 pub fn remove_worktree(repo: &Path, path: &Path, delete_branch: Option<&str>) -> Result<()> {
-    // Read while the folder still says which worktree it is.
-    let environment = crate::vcs::checkpoint::environment_of(path).filter(|e| e != "main");
     // Deletes the whole folder, untracked builds and dependencies too.
-    run(
+    remove_and_forget(
+        repo,
+        path,
         git(repo).args(["worktree", "remove", "--force"]).arg(path),
-        GIT_LONG,
     )?;
-    let _ = run(git(repo).args(["worktree", "prune"]), GIT_LOCAL);
-    if let Some(environment) = environment {
-        crate::vcs::checkpoint::forget(repo, &environment);
-        crate::vcs::history::forget(repo, &environment);
-    }
     if let Some(branch) = delete_branch {
         run(git(repo).args(["branch", "-D", branch]), GIT_LOCAL)?;
     }
