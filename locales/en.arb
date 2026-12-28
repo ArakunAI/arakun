@@ -19619,7 +19619,7 @@
   },
   "automations-schedule-minutes": "{count, plural, one {Every minute} other {Every # minutes}}",
   "@automations-schedule-minutes": {
-    "description": "Automations tab: an automation's schedule, as in \"Every 30 minutes\". {count} is 5 or more."
+    "description": "Automations tab: an automation's schedule, as in \"Every 30 minutes\". {count} is under 5 only beside the text that it can't be saved."
   },
   "automations-schedule-hours": "{count, plural, one {Every hour} other {Every # hours}}",
   "@automations-schedule-hours": {
