@@ -1261,7 +1261,7 @@ impl Tint {
             Tint::Green => theme::success().into(),
             Tint::Blue => theme::link().into(),
             Tint::Amber => theme::accent(),
-            Tint::Violet => gpui::rgb(theme::CATEGORY[3]).into(),
+            Tint::Violet => theme::violet().into(),
             Tint::Teal => gpui::rgb(theme::CATEGORY[5]).into(),
             Tint::Red => theme::error().into(),
             Tint::Neutral => theme::text_subtle(),
