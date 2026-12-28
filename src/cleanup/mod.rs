@@ -6,6 +6,8 @@
 //! lost.
 
 pub mod build_output;
+pub mod cli;
+pub mod report;
 mod rules;
 pub mod size;
 pub mod strays;
@@ -14,7 +16,8 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use rules::{
-    Goes, Seen, Verdict, candidate, checked_out_branches, removable, remove_clean_worktree, survey,
+    Goes, Kept, Seen, Survey, Verdict, candidate, checked_out_branches, removable,
+    remove_clean_worktree, survey,
 };
 
 /// The choices Settings and the setup offer, in days; 0 is off.

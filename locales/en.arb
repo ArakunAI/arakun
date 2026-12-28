@@ -18925,6 +18925,26 @@
   "@cleanup-kept-github": {
     "description": "Why an environment stays, one line under its branch in the cleanup's list: offline, or the gh command is missing or not signed in."
   },
+  "cleanup-leftover-build-output": "A leftover folder with only build output.",
+  "@cleanup-leftover-build-output": {
+    "description": "Why a folder can be removed, one line under its name in the cleanup's list: git has no worktree in it and a build makes again all it holds."
+  },
+  "cleanup-leftover-files": "A leftover folder with files.",
+  "@cleanup-leftover-files": {
+    "description": "Why a folder stays, one line under its name in the cleanup's list: git has no worktree in it, and it holds files Arakun can't tell whose they are."
+  },
+  "cleanup-failed-gone": "It is no longer there.",
+  "@cleanup-failed-gone": {
+    "description": "Why the cleanup did nothing with an environment or folder the person picked: it went since the list was made."
+  },
+  "cleanup-failed-busy": "Another cleanup is at work on it.",
+  "@cleanup-failed-busy": {
+    "description": "Why the cleanup did nothing with an environment the person picked: the automatic cleanup, or one asked for elsewhere, is removing it or freeing its build output right now."
+  },
+  "cleanup-failed-build-output": "Its build output could not be deleted.",
+  "@cleanup-failed-build-output": {
+    "description": "Why the cleanup freed nothing in an environment the person picked."
+  },
   "cleanup-work-elsewhere": "Their work is in a finished pull request or in another branch. {count, plural, =0 {Their branches are kept.} one {# branch is deleted.} other {# branches are deleted.}}",
   "@cleanup-work-elsewhere": {
     "description": "Alert text: several old environments went, some of them without a pull request. count is how many of their branches were deleted."

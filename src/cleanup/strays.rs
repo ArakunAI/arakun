@@ -16,6 +16,7 @@ use super::size;
 use crate::git;
 use crate::housekeep::DAY;
 use crate::platform::canonicalize;
+use crate::t;
 use crate::vcs::{checkpoint, history};
 
 /// A folder among a project's environments that git has no worktree for.
@@ -197,6 +198,19 @@ fn remove(repo: &Path, folder: &Path, now: SystemTime) -> Vec<Leftover> {
     found
 }
 
+/// Removes the leftover folder at `path` in `folder` for a person who asked,
+/// so without the wait of the daily pass, and returns the bytes that gave
+/// back. Fails when it is no leftover folder or holds more than build output.
+pub fn remove_asked(repo: &Path, folder: &Path, path: &Path) -> anyhow::Result<u64> {
+    let listed = leftovers(repo, folder).iter().any(|l| l == path);
+    anyhow::ensure!(listed, t!("cleanup-failed-gone"));
+    anyhow::ensure!(only_build_output(path), t!("cleanup-leftover-files"));
+    let size = size::on_disk(path);
+    // Does not follow links.
+    std::fs::remove_dir_all(path)?;
+    Ok(size)
+}
+
 /// Forgets the checkpoints and history of environments git has no record of.
 fn forget_gone(repo: &Path) {
     // Listed before the environments that exist, so one made in between is
@@ -353,6 +367,24 @@ mod tests {
         assert!(p.folder.join("env-notes/target/bin").exists());
         assert!(p.folder.join("env-src/src/main.rs").exists());
         assert!(p.folder.join("env-target/target").exists());
+    }
+
+    #[test]
+    fn a_folder_goes_at_once_when_a_person_asks_unless_it_holds_files() {
+        let p = Project::new("asked");
+        p.file("env-new/target/bin");
+        p.file("env-notes/target/bin");
+        p.file("env-notes/notes.md");
+        let env = p.env("env-plain");
+        std::fs::create_dir_all(env.join("target")).unwrap();
+        let ask = |path: &Path| remove_asked(&p.repo, &p.folder, path);
+        assert!(ask(&p.folder.join("env-new")).unwrap() >= 10_000);
+        assert!(!p.folder.join("env-new").exists());
+        for kept in [&p.folder.join("env-notes"), &env, &p.repo, &p.folder] {
+            assert!(ask(kept).is_err(), "{kept:?}");
+            assert!(kept.exists());
+        }
+        assert!(ask(&p.folder.join("env-new")).is_err(), "gone already");
     }
 
     fn sorted(mut all: Vec<(String, bool)>) -> Vec<(String, bool)> {

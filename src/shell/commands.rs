@@ -77,6 +77,13 @@ impl Shell {
                     });
                     continue;
                 }
+                // It asks GitHub about every environment, so it answers later.
+                if req.cmd == "clean" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.clean_command(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "page" {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.page_command(req, done, window, cx)

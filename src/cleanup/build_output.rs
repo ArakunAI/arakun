@@ -50,6 +50,25 @@ pub fn free(dir: &Path) -> u64 {
         .sum()
 }
 
+/// The real path of every worktree of the repository at `dir`; None when git
+/// can't say or one can't be looked up, as it may be in a folder that would go.
+///
+/// Compare them only with paths from `fs::canonicalize`, as these are. On
+/// Windows `platform::canonicalize` keeps the `\\?\` prefix of a long path
+/// only, so a worktree deep in a folder would not match that folder.
+pub(super) fn real_worktrees(dir: &Path) -> Option<Vec<PathBuf>> {
+    let mut real = Vec::new();
+    for worktree in git::worktree_paths(dir).ok()? {
+        match worktree.canonicalize() {
+            Ok(path) => real.push(path),
+            // Its folder is gone, and nothing in it can be lost.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(real)
+}
+
 /// The folders, and links in the place of one, that may go. Empty when git
 /// can't say.
 fn folders(dir: &Path) -> Vec<PathBuf> {
@@ -61,25 +80,13 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
         "--directory",
         "-z",
     ];
-    let (Ok(listed), Ok(worktrees), Ok(root)) = (
+    let (Ok(listed), Some(worktrees), Ok(root)) = (
         git::read(dir, &args),
-        git::worktree_paths(dir),
+        real_worktrees(dir),
         dir.canonicalize(),
     ) else {
         return Vec::new();
     };
-    // Compared with real paths from the same `fs::canonicalize`. On Windows
-    // `platform::canonicalize` keeps the `\\?\` prefix of a long path only, so
-    // a worktree deep in a folder would not match that folder.
-    let mut real_worktrees = Vec::new();
-    for worktree in worktrees {
-        match worktree.canonicalize() {
-            Ok(real) => real_worktrees.push(real),
-            // Its folder is gone, and nothing in it can be lost.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Vec::new(),
-        }
-    }
     listed
         .split('\0')
         .filter(|entry| {
@@ -100,7 +107,7 @@ fn folders(dir: &Path) -> Vec<PathBuf> {
             // Git does not say that a worktree is in an ignored folder.
             meta.is_dir()
                 && path.canonicalize().is_ok_and(|real| {
-                    real.starts_with(&root) && !real_worktrees.iter().any(|w| w.starts_with(&real))
+                    real.starts_with(&root) && !worktrees.iter().any(|w| w.starts_with(&real))
                 })
         })
         .collect()

@@ -382,6 +382,20 @@ copy of it, rename it back, and start a version that can read it.
   has an agent working or waiting for you, has an automation that is on, or has a dev
   server or terminal command still running. Arakun looks when it starts and then once a
   day, and a notice says how much space came back. Off by default.
+- **Clean up from a terminal.** `arakun clean` asks the running window about every
+  environment of the projects on this computer and prints three groups with their sizes:
+  what can be removed, environments that stay but whose build output can go, and what is
+  kept, each with the reason. It removes nothing. `arakun clean --yes` removes the first
+  group and frees the build output of environments unused for 3 days or more, checking
+  each one again right before, and says what went, what did not and why, and how much space
+  came back. The rules are those of the automatic removal, without the days of waiting.
+  A folder among a project's environments that git has no worktree for goes when it holds
+  only build output, and is listed as kept when it holds anything else.
+  A branch, a folder name or a path limits it to those environments, and then frees build
+  output used more recently too. `--no-build-output` leaves build output alone, `--all`
+  prints every kept environment and `--json` prints it all as data. With `--yes` the
+  exit code is 1 when something could not be removed, or when one you named is kept. An
+  agent in a sandbox may list, not remove.
 - **Archived sessions removed.** Settings › Branches › Remove archived sessions after
   (Off, 30 days, 90 days or 1 year) removes an archived session once that long has passed
   since it was archived or last used, whichever is later. Its transcript, its linked note
