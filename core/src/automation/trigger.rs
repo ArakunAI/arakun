@@ -110,6 +110,12 @@ impl Trigger {
             || matches!(self, Self::PrOpened { .. } | Self::ChecksFailOnMine { .. })
     }
 
+    /// Whether it is about any pull request, so a run by hand has to be told
+    /// which.
+    pub fn wants_pull(&self) -> bool {
+        self.from_pull() && self.pull().is_none()
+    }
+
     /// Whether it learns what happened from GitHub, so it waits while GitHub
     /// is signed out.
     pub fn needs_github(&self) -> bool {

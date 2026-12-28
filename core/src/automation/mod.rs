@@ -257,6 +257,14 @@ impl Automation {
         }
         Ok(())
     }
+
+    /// The pull request a run by hand merges, without waiting for its checks:
+    /// the person is asked first.
+    pub fn merges_now(&self) -> Option<u64> {
+        let merges = |s: &Step| matches!(s, Step::Merge { .. });
+        let (_, number) = self.trigger.pull()?;
+        (self.trigger.can_merge() && self.steps.iter().any(merges)).then_some(number)
+    }
 }
 
 #[cfg(test)]

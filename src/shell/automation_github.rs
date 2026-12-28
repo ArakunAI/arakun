@@ -271,7 +271,7 @@ impl Shell {
         if let Some(event) = Event::picked(&trigger, number, &facts) {
             return Task::ready(Ok(Some(event)));
         }
-        if trigger.from_pull() && trigger.pull().is_none() && number.is_none() {
+        if trigger.wants_pull() && number.is_none() {
             return Task::ready(Err(t!("automations-pick-pull").to_string()));
         }
         let nothing = || t!("automations-no-event").to_string();

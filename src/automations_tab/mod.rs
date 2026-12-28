@@ -27,7 +27,7 @@ use gpui::{
 };
 
 use crate::agent::AgentKind;
-use crate::automation::{Automation, Entry, Run, Step};
+use crate::automation::{Automation, Entry, Run};
 use crate::input::{InputEvent, TextInput};
 use crate::model::unix_now;
 use crate::t;
@@ -154,19 +154,7 @@ enum Then {
 
 /// Whether Run now has to ask the person something first.
 pub fn asks_first(a: &Automation) -> bool {
-    wants_pull(a) || merges(a).is_some()
-}
-
-/// Whether its trigger is about any pull request, so a run by hand needs one.
-fn wants_pull(a: &Automation) -> bool {
-    a.trigger.from_pull() && a.trigger.pull().is_none()
-}
-
-/// The pull request it merges.
-fn merges(a: &Automation) -> Option<u64> {
-    let merges = |s: &Step| matches!(s, Step::Merge { .. });
-    let (_, number) = a.trigger.pull()?;
-    (a.trigger.can_merge() && a.steps.iter().any(merges)).then_some(number)
+    a.trigger.wants_pull() || a.merges_now().is_some()
 }
 
 pub struct AutomationsTab {
@@ -508,7 +496,7 @@ impl AutomationsTab {
             return;
         };
         let a = &row.entry.automation;
-        if wants_pull(a) {
+        if a.trigger.wants_pull() {
             let number = cx.new(|cx| TextInput::new("412", cx).mono());
             let sub = cx.subscribe_in(
                 &number,
@@ -533,7 +521,7 @@ impl AutomationsTab {
                 busy: false,
                 _sub: sub,
             });
-        } else if let Some(number) = merges(a) {
+        } else if let Some(number) = a.merges_now() {
             self.question = Some(Question::Merge(number));
         } else {
             self.press_run(id, None, cx);
@@ -879,7 +867,7 @@ fn now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::automation::Trigger;
+    use crate::automation::{Step, Trigger};
 
     pub fn project(path: &str) -> ProjectInfo {
         let name = rows::folder_name(Path::new(path));
@@ -916,7 +904,7 @@ mod tests {
             repo: repo(),
             number: 64,
         };
-        assert_eq!(merges(&on(passes(), merge())), Some(64));
+        assert_eq!(on(passes(), merge()).merges_now(), Some(64));
         // It names its pull request, and only tells about it.
         assert!(!asks_first(&on(passes(), vec![])));
         let moves = Trigger::BranchMoves {
