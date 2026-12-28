@@ -36,6 +36,7 @@ pub mod keychain;
 pub mod l10n;
 pub mod linear;
 pub mod logos;
+pub mod lowered;
 pub mod mascot;
 pub mod model;
 pub mod password_manager;

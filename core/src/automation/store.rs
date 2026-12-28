@@ -148,10 +148,7 @@ impl Store {
                 made: now,
                 ..automation
             },
-            memory: Memory {
-                since: now,
-                ..Default::default()
-            },
+            memory: Memory::made(now),
         })
     }
 
@@ -201,8 +198,7 @@ impl Store {
             return false;
         };
         if on && !entry.automation.on {
-            entry.memory.since = now;
-            entry.memory.off_by_limit = false;
+            entry.memory.turned_on(&entry.automation.trigger, now);
         }
         entry.automation.on = on;
         true
@@ -244,7 +240,10 @@ pub(super) fn write(path: &Path, saved: &impl Serialize) -> Result<(), String> {
 pub(super) mod tests {
     use serde_json::json;
 
-    use super::super::{Cause, Repeat, Run, RunState, Step, Trigger};
+    use super::super::limits::{self, Admit};
+    use super::super::{
+        Cause, Facts, FailedRun, Outcome, Repeat, Run, RunState, Step, Trigger, check,
+    };
     use super::*;
     use crate::schedule::Schedule;
     use crate::stored::tests::{kept, scratch};
@@ -460,6 +459,73 @@ pub(super) mod tests {
             }
         );
         assert!(!store.change(named("Not there"), NOW));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_that_ran_once_waits_again_when_turned_on() {
+        let (dir, _, mut store) = open("automations-once-again");
+        let once = Automation {
+            trigger: Trigger::CiFailed {
+                branch: "main".into(),
+                project: Some("/code/arakun".into()),
+            },
+            repeat: Repeat::Once,
+            ..tests_at_nine()
+        };
+        let id = store.add(once, NOW);
+        let mut facts = Facts::default();
+        let check_at = |store: &mut Store, facts: &Facts, now| {
+            let entry = store.get_mut(id).unwrap();
+            check(&entry.automation, &mut entry.memory, facts, now)
+        };
+        let failed = |id, at| FailedRun {
+            project: "/code/arakun".into(),
+            branch: "main".into(),
+            id,
+            at,
+            ..Default::default()
+        };
+        facts.failed_runs.push(failed(1, NOW + 1));
+        assert!(matches!(
+            check_at(&mut store, &facts, NOW + 2),
+            Outcome::Fire(_)
+        ));
+        assert_eq!(check_at(&mut store, &facts, NOW + 3), Outcome::Ended);
+        store.set_on(id, false, NOW + 3);
+        store.set_on(id, true, NOW + 10);
+        assert!(matches!(
+            check_at(&mut store, &facts, NOW + 11),
+            Outcome::Wait(_)
+        ));
+        facts.failed_runs.push(failed(2, NOW + 12));
+        assert!(matches!(
+            check_at(&mut store, &facts, NOW + 13),
+            Outcome::Fire(_)
+        ));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn one_a_limit_turned_off_gets_a_new_hour_when_turned_on() {
+        let (dir, _, mut store) = open("automations-limit-again");
+        let id = store.add(tests_at_nine(), NOW);
+        let event = |store: &mut Store, now| {
+            let entry = store.get_mut(id).unwrap();
+            let cause = Cause::Event {
+                key: format!("run:{now}"),
+                line: String::new(),
+            };
+            let (a, memory) = (&mut entry.automation, &mut entry.memory);
+            limits::admit(a, memory, &cause, &[], 3, false, now)
+        };
+        for i in 0..6 {
+            assert_eq!(event(&mut store, NOW + i), Admit::Start);
+        }
+        assert_eq!(event(&mut store, NOW + 6), Admit::TurnedOff);
+        store.set_on(id, true, NOW + 60);
+        assert_eq!(event(&mut store, NOW + 61), Admit::Start);
+        assert!(store.get(id).unwrap().automation.on);
         let _ = std::fs::remove_dir_all(dir);
     }
 

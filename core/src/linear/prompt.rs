@@ -33,14 +33,14 @@ pub fn title(d: &Detail) -> String {
 /// The identifier, and a title outside the data block, must stay on one
 /// line: a line break in them could start a line that reads like the user's
 /// own instruction.
-fn one_line(s: &str) -> String {
+pub(crate) fn one_line(s: &str) -> String {
     s.split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|w| !w.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-fn short_title(s: &str) -> String {
+pub(crate) fn short_title(s: &str) -> String {
     let mut t = one_line(s);
     if let Some((end, _)) = t.char_indices().nth(TITLE_LIMIT) {
         t.truncate(end);
@@ -50,7 +50,7 @@ fn short_title(s: &str) -> String {
 }
 
 /// Only a plain https link goes in the prompt; anything else is left out.
-fn safe_url(url: &str) -> Option<&str> {
+pub(crate) fn safe_url(url: &str) -> Option<&str> {
     let ok =
         url.starts_with("https://") && !url.chars().any(|c| c.is_whitespace() || c.is_control());
     ok.then_some(url)
@@ -58,11 +58,17 @@ fn safe_url(url: &str) -> Option<&str> {
 
 /// Linear's text must not be able to end a data block early.
 fn escape(s: &str) -> String {
+    escape_close(s, CLOSE_START)
+}
+
+/// `s` with a backslash in every tag that starts with `close` (such as
+/// `</linear_`, lower case), so it can't end the data block it goes in.
+pub(crate) fn escape_close(s: &str, close: &str) -> String {
     // ASCII lowercasing keeps every byte offset, so matches index `s` too.
     let lower = s.to_ascii_lowercase();
     let mut out = String::with_capacity(s.len());
     let mut last = 0;
-    for (i, _) in lower.match_indices(CLOSE_START) {
+    for (i, _) in lower.match_indices(close) {
         // Keep the tag's own case; only the slash gets its backslash.
         out.push_str(&s[last..i]);
         out.push_str("<\\/");

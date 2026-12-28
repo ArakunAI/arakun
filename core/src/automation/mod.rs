@@ -6,10 +6,17 @@
 //! them are saved, so a field added later needs a default: a file from an
 //! older Arakun must still load.
 
+mod check;
+mod event;
+mod facts;
+mod keys;
+pub mod limits;
 mod memory;
 mod moved;
 mod run;
+mod runner;
 mod runs;
+pub mod sentence;
 mod step;
 mod store;
 mod trigger;
@@ -18,9 +25,13 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+pub use check::{Firing, GRACE_SECS, Outcome, check, merge_blocker};
+pub use event::{Event, EventKind, prompt_with};
+pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};
 pub use memory::{KEYS_KEPT, Memory};
 pub use moved::move_old;
 pub use run::{Cause, Run, RunState, Skip, StepRun, StepState};
+pub use runner::{Active, Job, Journal, Runner, Started, StepEnd};
 pub use runs::Runs;
 pub use step::Step;
 pub use store::{Entry, Store};
@@ -109,13 +120,15 @@ pub enum Place {
     Server(String),
 }
 
-/// What happens when it fires while its last run still goes.
+/// What happens when it fires while its last run still goes. For an event
+/// that is the last run on the same pull request, branch or session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IfRunning {
     #[default]
     Skip,
-    /// One run waits at most; a second is skipped.
+    /// One run waits at most (for an event, one for each of those); a second
+    /// is skipped.
     Wait,
 }
 
