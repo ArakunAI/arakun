@@ -197,6 +197,22 @@ impl Shell {
         .unwrap_or(Ok(None))
     }
 
+    /// [`Shell::run_now`] by a person who is not at this computer: nothing
+    /// comes on screen here. It is about what the trigger names, if anything.
+    pub(super) fn run_from_afar(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Option<u64>, String> {
+        self.with_engine(false, window, cx, |engine, facts, desk| {
+            let trigger = engine.store().get(id).map(|e| &e.automation.trigger);
+            let event = trigger.and_then(|t| crate::phone::automations::about_now(t, facts));
+            engine.run_now(id, Cause::ByHand, event, desk)
+        })
+        .unwrap_or(Ok(None))
+    }
+
     /// Stops a run at work or in line. Its session or terminal stays open.
     pub(super) fn stop_automation_run(
         &mut self,
@@ -368,6 +384,7 @@ impl Shell {
             );
         }
         for news in news {
+            self.phone_automation_news(&news, window, cx);
             if let News::Ended { automation, .. } = &news {
                 self.tidy_after_run(automation, window, cx);
             }

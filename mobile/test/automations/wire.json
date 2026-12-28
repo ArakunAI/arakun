@@ -1,0 +1,155 @@
+{
+  "list": {
+    "type": "automations",
+    "list": [
+      {
+        "id": 7,
+        "name": "Fix failing checks",
+        "trigger": "When checks fail on a pull request of yours",
+        "project": "arakun",
+        "computer": "studio-mac",
+        "on": true,
+        "by_hand": false,
+        "needs_pull": true,
+        "last": {
+          "id": 31,
+          "state": "waiting",
+          "at": 1800000000,
+          "cause": "event",
+          "event": "#412: checks failed",
+          "session": "1a2b"
+        }
+      },
+      {
+        "id": 8,
+        "name": "Morning brief",
+        "trigger": "Weekdays at 09:00",
+        "project": "arakun",
+        "computer": "studio-mac",
+        "on": true,
+        "by_hand": false,
+        "needs_pull": false,
+        "last": {
+          "id": 30,
+          "state": "done",
+          "at": 1800000000,
+          "cause": "schedule",
+          "ended": 1800001140
+        }
+      },
+      {
+        "id": 9,
+        "name": "Run the tests",
+        "trigger": "By hand",
+        "project": null,
+        "computer": "studio-mac",
+        "on": true,
+        "by_hand": true,
+        "needs_pull": false,
+        "last": null
+      },
+      {
+        "id": 10,
+        "name": "Keep up with main",
+        "trigger": "When main moves",
+        "project": "storefront",
+        "computer": "studio-mac",
+        "on": false,
+        "by_hand": false,
+        "needs_pull": false,
+        "last": {
+          "id": 29,
+          "state": "failed",
+          "at": 1800000000,
+          "cause": "by_hand",
+          "why": "Stopped at step 2: exit code 1",
+          "ended": 1800000060
+        },
+        "limit": 6
+      }
+    ]
+  },
+  "none_here": {
+    "type": "automations",
+    "list": [],
+    "unsupported": true
+  },
+  "history": {
+    "type": "automation",
+    "id": 7,
+    "runs": [
+      {
+        "id": 31,
+        "state": "waiting",
+        "at": 1800000000,
+        "cause": "event",
+        "event": "#412: checks failed",
+        "session": "1a2b"
+      },
+      {
+        "id": 30,
+        "state": "done",
+        "at": 1800000000,
+        "cause": "schedule",
+        "ended": 1800001140
+      },
+      {
+        "id": 29,
+        "state": "failed",
+        "at": 1800000000,
+        "cause": "by_hand",
+        "why": "Stopped at step 2: exit code 1",
+        "ended": 1800000060
+      },
+      {
+        "id": 28,
+        "state": "skipped",
+        "at": 1800000000,
+        "cause": "event",
+        "why": "The last run was still going",
+        "event": "#411 opened"
+      },
+      {
+        "id": 27,
+        "state": "queued",
+        "at": 1800000000,
+        "cause": "command"
+      },
+      {
+        "id": 26,
+        "state": "stopped",
+        "at": 1800000000,
+        "cause": "by_hand"
+      },
+      {
+        "id": 25,
+        "state": "running",
+        "at": 1800000000,
+        "cause": "by_hand"
+      }
+    ]
+  },
+  "gone": {
+    "type": "automation",
+    "id": 7,
+    "runs": [],
+    "gone": true
+  },
+  "ran": {
+    "type": "automation_ran",
+    "id": 7,
+    "run": {
+      "id": 28,
+      "state": "skipped",
+      "at": 1800000000,
+      "cause": "event",
+      "why": "The last run was still going",
+      "event": "#411 opened"
+    }
+  },
+  "not_ran": {
+    "type": "automation_ran",
+    "id": 7,
+    "error": "Automations not saved"
+  }
+}
