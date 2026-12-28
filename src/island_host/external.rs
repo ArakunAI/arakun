@@ -194,6 +194,7 @@ impl Sessions {
                 elapsed: SharedString::default(),
                 cost: SharedString::default(),
                 updated: s.updated,
+                stops: false,
             })
             .collect()
     }

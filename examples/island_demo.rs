@@ -58,6 +58,7 @@ mod demo {
             elapsed: elapsed.to_string().into(),
             cost: cost.to_string().into(),
             updated: 0,
+            stops: false,
         };
         Feed {
             rows: vec![
