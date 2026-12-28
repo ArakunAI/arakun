@@ -194,9 +194,16 @@ impl Event {
         .to_string()
     }
 
+    /// Its run's cause. The checks passed on one commit, and a run can wait in
+    /// line over a restart, so that key has the commit after it. The key that
+    /// tells whether an automation fired has not: checks pass once.
     pub fn cause(&self) -> Cause {
+        let key = match self.kind {
+            EventKind::ChecksPass if !self.sha.is_empty() => format!("{}:{}", self.key, self.sha),
+            _ => self.key.clone(),
+        };
         Cause::Event {
-            key: self.key.clone(),
+            key,
             line: self.line(),
         }
     }
@@ -256,6 +263,19 @@ impl Event {
 }
 
 impl Cause {
+    /// The pull request whose checks passed, for a run that waits on that, as
+    /// its repository, its number and the commit. No commit in a file from
+    /// before it was kept.
+    pub(super) fn checks_passed(&self) -> Option<(&str, u64, Option<&str>)> {
+        let Cause::Event { key, .. } = self else {
+            return None;
+        };
+        let (repo, rest) = key.strip_prefix("pull:")?.split_once('#')?;
+        let (number, what) = rest.split_once(':')?;
+        let sha = what.strip_prefix(EventKind::ChecksPass.name())?;
+        Some((repo, number.parse().ok()?, sha.strip_prefix(':')))
+    }
+
     /// What the event is about: its pull request, its session or its branch.
     /// Two runs of one automation on different subjects don't get in each
     /// other's way. None when it was no event.
@@ -491,5 +511,31 @@ mod tests {
         ] {
             assert_eq!(Event::find(bad, &none), None, "{bad:?}");
         }
+    }
+
+    /// It names the commit, for a run that waits in line over a restart, and
+    /// an Arakun that knows the key without it still reads it.
+    #[test]
+    fn the_cause_of_passed_checks_has_the_commit() {
+        let event = Event::pull(EventKind::ChecksPass, &pull());
+        let cause = event.cause();
+        let repo = "arakunai/arakun";
+        assert_eq!(cause.checks_passed(), Some((repo, 64, Some("abc123"))));
+        let Cause::Event { key, .. } = &cause else {
+            panic!("{cause:?}");
+        };
+        assert_eq!(key, "pull:arakunai/arakun#64:checks-pass:abc123");
+        assert_eq!(Event::find(key, &Facts::default()).unwrap().sha, "abc123");
+        assert_eq!(cause.subject().as_deref(), Some("pull:arakunai/arakun#64"));
+
+        let old = Cause::Event {
+            key: event.key,
+            line: String::new(),
+        };
+        assert_eq!(old.checks_passed(), Some((repo, 64, None)));
+        for kind in [EventKind::Merged, EventKind::Opened, EventKind::ChecksFail] {
+            assert_eq!(Event::pull(kind, &pull()).cause().checks_passed(), None);
+        }
+        assert_eq!(Cause::ByHand.checks_passed(), None);
     }
 }

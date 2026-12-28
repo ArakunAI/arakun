@@ -19965,6 +19965,10 @@
   "@automations-skipped-environment-gone": {
     "description": "Automations › History: why a run was skipped. An environment is a checkout to work in, and this one was removed."
   },
+  "automations-skipped-changed": "The pull request may have changed since its checks passed",
+  "@automations-skipped-changed": {
+    "description": "Automations › History: why a run was skipped. It waited in line while Arakun was closed, and the pull request is not at the commit whose checks passed any more, or they ran again."
+  },
   "automations-wait-github": "Needs GitHub",
   "@automations-wait-github": {
     "description": "Automations: what an automation that is on waits for, under its name. Its trigger needs GitHub, which is signed out or not read yet."

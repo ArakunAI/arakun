@@ -37,7 +37,8 @@ pub struct Live {
     pub stage: Stage,
     /// Whether an agent of it is at work or still to come.
     pub agent: bool,
-    /// In line until its plan has room again; others go before it.
+    /// In line until its plan has room again, or its pull request is read;
+    /// others go before it.
     pub held: bool,
 }
 

@@ -989,10 +989,9 @@ fn needs(engine: &Engine, path: &Path) -> bool {
 /// The pull requests the automations that are on wait on.
 fn watched_pulls(engine: &Engine) -> Vec<ItemRef> {
     engine
-        .store()
+        .watching()
         .iter()
-        .filter(|e| e.automation.on)
-        .filter_map(|e| e.automation.trigger.pull())
+        .filter_map(|a| a.trigger.pull())
         .map(|(repo, number)| ItemRef {
             repo: repo.to_string(),
             number,

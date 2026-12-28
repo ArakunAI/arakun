@@ -145,9 +145,8 @@ impl Automations {
     }
 
     fn wanted(&self) -> Vec<Wanted> {
-        let entries = self.engine.iter().flat_map(|e| e.store().iter());
-        let all: Vec<&Automation> = entries.map(|e| &e.automation).collect();
-        Wanted::with_named(all.into_iter())
+        let all = self.engine.as_ref().map(Engine::watching);
+        Wanted::with_named(all.unwrap_or_default().iter())
     }
 }
 

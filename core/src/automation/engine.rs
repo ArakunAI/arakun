@@ -9,8 +9,8 @@ use super::limits::{
     Admit, Live, MOST_PER_HOUR, Stage, admit, counts, next_in_line, turned_off, usage_skips,
 };
 use super::{
-    Active, Automation, Cause, Entry, Event, Facts, Firing, Invalid, Memory, Outcome, Place, Run,
-    RunState, Runner, Runs, Skip, StepEnd, Store, Trigger, check, move_old,
+    Active, Automation, Cause, Checks, Entry, Event, EventKind, Facts, Firing, Invalid, Memory,
+    Outcome, Place, Run, RunState, Runner, Runs, Skip, StepEnd, Store, Trigger, check, move_old,
 };
 use crate::t;
 
@@ -162,6 +162,58 @@ impl Engine {
 
     fn changed(&mut self) {
         self.changes += 1;
+    }
+
+    /// The automations whose events have to be read, each as one that is on:
+    /// those that are, and those with a run in line that [`Engine::unsure`]
+    /// holds, as a `once` automation is off by then.
+    pub fn watching(&self) -> Vec<Automation> {
+        let unsure = |id| {
+            self.runs
+                .line()
+                .any(|r| r.automation == id && self.unsure(r))
+        };
+        self.store
+            .iter()
+            .map(|e| &e.automation)
+            .filter(|a| a.on || unsure(a.id))
+            .map(|a| Automation {
+                on: true,
+                ..a.clone()
+            })
+            .collect()
+    }
+
+    /// Whether `run`, in line since before a restart, waits on checks that
+    /// passed then. The pull request may have changed since, so it is held
+    /// until the facts show it ([`Engine::settle`]).
+    fn unsure(&self, run: &Run) -> bool {
+        run.cause.checks_passed().is_some() && !self.events.contains_key(&run.id)
+    }
+
+    /// Lets the runs go on whose pull request is still at the commit that
+    /// passed, and skips those where it is not. A merge is of that commit or
+    /// of none.
+    fn settle(&mut self, facts: &Facts) {
+        let unsure = self.runs.line().filter(|r| self.unsure(r));
+        for run in unsure.cloned().collect::<Vec<_>>() {
+            let Some((repo, number, sha)) = run.cause.checks_passed() else {
+                continue;
+            };
+            // Not read yet.
+            let Some(pull) = facts.pull(repo, number) else {
+                continue;
+            };
+            if pull.checks == Checks::Passed && sha == Some(pull.head.as_str()) {
+                let event = Event::pull(EventKind::ChecksPass, pull);
+                self.events.insert(run.id, event);
+                continue;
+            }
+            let why = Skip::Other(t!("automations-skipped-changed").to_string());
+            let skipped = Run::skipped(run.id, run.automation, run.cause, why, run.started);
+            let _ = self.runs.put(skipped);
+            self.changed();
+        }
     }
 
     // ---- the list ----
@@ -376,9 +428,9 @@ impl Engine {
         };
         let memory = &mut entry.memory;
         for (_, firing, _) in left {
-            match &firing.cause {
-                Cause::Event { key, .. } => {
-                    memory.fired.retain(|k| k != key);
+            match &firing.event {
+                Some(event) => {
+                    memory.fired.retain(|k| *k != event.key);
                     memory.recent.pop();
                 }
                 _ => {
@@ -439,13 +491,16 @@ impl Engine {
     fn live(&self, host: &dyn Host) -> Vec<Live> {
         let line = self.runs.line().filter_map(|run| {
             let a = &self.store.get(run.automation)?.automation;
-            Some(Live::in_line(a, run, host.nearly_used(a)))
+            let mut live = Live::in_line(a, run, host.nearly_used(a));
+            live.held |= self.unsure(run);
+            Some(live)
         });
         self.active.iter().map(Active::live).chain(line).collect()
     }
 
     /// Starts the runs in line that can go now.
     fn next(&mut self, facts: &Facts, host: &mut dyn Host) {
+        self.settle(facts);
         while !self.unsaved() {
             let live = self.live(host);
             let Some(at) = next_in_line(&live, host.at_once()) else {
@@ -700,7 +755,7 @@ impl Entry {
 mod tests {
     use super::*;
     use crate::automation::{
-        ByRun, Checks, FailedRun, Job, PullFacts, Repeat, SessionFacts, Started, Step, StepState,
+        ByRun, FailedRun, Job, PullFacts, Repeat, SessionFacts, Started, Step, StepState,
     };
     use crate::schedule::Schedule;
 
@@ -1383,5 +1438,95 @@ mod tests {
         assert!(desk.started.is_empty());
         let entry = engine.store().get(id).unwrap();
         assert_eq!(entry.memory.recent, [0u64; 0]);
+    }
+
+    fn pull_at(head: &str, checks: Checks) -> Facts {
+        Facts {
+            pulls: vec![PullFacts {
+                repo: "ArakunAI/arakun".into(),
+                number: 64,
+                head: head.into(),
+                open: true,
+                checks,
+                mergeable: "MERGEABLE".into(),
+                review: "APPROVED".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    /// A run that merges #64 once an agent looked, in line when Arakun closed:
+    /// its checks passed on `abc`. Gives the automation's id.
+    fn closed_in_line(dir: &Dir) -> u64 {
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        desk.at_once = 1;
+        let first = automation("First", Trigger::ByHand, vec![agent()]);
+        let first = engine.add(first, T0).unwrap();
+        let none = Facts::default();
+        engine
+            .run_now(first, Cause::ByHand, None, &none, &mut desk)
+            .unwrap();
+        let green = Trigger::PrChecksPass {
+            repo: "ArakunAI/arakun".into(),
+            number: 64,
+        };
+        let method = "squash".to_string();
+        let steps = vec![Step::Merge { method }, agent()];
+        let id = engine.add(automation("Merge", green, steps), T0).unwrap();
+        engine.tick(&pull_at("abc", Checks::Passed), &mut desk);
+        assert_eq!(states(&engine, id), [RunState::Queued]);
+        assert_eq!(desk.started, ["agent First"]);
+        id
+    }
+
+    #[test]
+    fn a_run_in_line_over_a_restart_merges_the_commit_that_passed() {
+        let dir = Dir::new("restart-same");
+        let id = closed_in_line(&dir);
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        // Not known yet: it waits, holds up no other, and is read.
+        let other = automation("Other", Trigger::ByHand, vec![agent()]);
+        let other = engine.add(other, T0).unwrap();
+        let none = Facts::default();
+        engine.tick(&none, &mut desk);
+        engine
+            .run_now(other, Cause::ByHand, None, &none, &mut desk)
+            .unwrap();
+        assert_eq!(desk.started, ["agent Other"]);
+        assert_eq!(states(&engine, id), [RunState::Queued]);
+        assert!(engine.watching().iter().any(|a| a.id == id && a.on));
+
+        engine.tick(&pull_at("abc", Checks::Passed), &mut desk);
+        assert_eq!(desk.started, ["agent Other", "merge squash"]);
+        assert_eq!(desk.events[1].as_ref().unwrap().sha, "abc");
+        assert!(!engine.watching().iter().any(|a| a.id == id));
+    }
+
+    #[test]
+    fn a_run_in_line_over_a_restart_never_merges_another_commit() {
+        for (now, saved) in [
+            (pull_at("def", Checks::Passed), true),
+            (pull_at("abc", Checks::Failed), true),
+            (pull_at("abc", Checks::Running), true),
+            // From a file that does not have the commit.
+            (pull_at("abc", Checks::Passed), false),
+        ] {
+            let dir = Dir::new("restart-other");
+            let id = closed_in_line(&dir);
+            if !saved {
+                let path = dir.0.join("runs.json");
+                let runs = std::fs::read_to_string(&path).unwrap();
+                let without = runs.replace(":checks-pass:abc", ":checks-pass");
+                assert_ne!(runs, without);
+                std::fs::write(&path, without).unwrap();
+            }
+            let (mut engine, mut desk) = (dir.engine(), Desk::default());
+            engine.tick(&now, &mut desk);
+            assert!(desk.started.is_empty(), "{now:?}");
+            let why = "The pull request may have changed since its checks passed";
+            let skipped = RunState::Skipped(Skip::Other(why.into()));
+            assert_eq!(states(&engine, id), [skipped]);
+        }
     }
 }
