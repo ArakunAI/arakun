@@ -119,6 +119,8 @@ pub enum SettingsEvent {
     RestartToUpdate,
     /// Close Settings and open the feedback form.
     SendFeedback,
+    /// Open the Clean up dialog over Settings.
+    CleanUp,
     /// Close Settings and open the Profile dialog, which has the GitHub sign-in.
     OpenProfile,
     /// Close Settings and open the form that connects arakun-pilot.
@@ -349,6 +351,7 @@ pub struct SettingsDialog {
     save_error: Option<(Id, SharedString)>,
     /// The agent whose default model is being chosen, its list open.
     choosing_default: Option<AgentKind>,
+    clean_up_focus: FocusHandle,
     /// Whether arakun-pilot has settings, for the Account section.
     pilot: bool,
     /// The extension views the sidebar shows.
@@ -603,6 +606,7 @@ impl SettingsDialog {
             sent_log: None,
             save_error: None,
             choosing_default: None,
+            clean_up_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             pilot,
             views_on,
             project,
@@ -1465,6 +1469,11 @@ impl SettingsDialog {
         self.show(Section::Branches, cx);
     }
 
+    /// Puts the keyboard back on the button the Clean up dialog came from.
+    pub fn focus_clean_up(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.clean_up_focus, cx);
+    }
+
     /// Moves an open dialog to Tabs; its pending edits stay.
     pub fn show_tabs(&mut self, cx: &mut Context<Self>) {
         self.show(Section::Tabs, cx);
@@ -2098,6 +2107,16 @@ impl SettingsDialog {
                     Id::FreeBuildOutput,
                     reg_stacked(Id::FreeBuildOutput, output_days),
                 ));
+                let clean_up = ui::button(
+                    reg::entry(Id::CleanUpNow).key,
+                    t!("settings-row-clean-up-now-button"),
+                    ButtonKind::Outline,
+                    true,
+                )
+                .track_focus(&self.clean_up_focus)
+                // action: none, the window runs `clean-up` for it.
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CleanUp)));
+                after_merge.push((Id::CleanUpNow, reg_row(Id::CleanUpNow, clean_up)));
                 after_merge.push((
                     Id::RemoveArchivedSessions,
                     reg_stacked(Id::RemoveArchivedSessions, session_days),

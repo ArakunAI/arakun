@@ -4703,6 +4703,14 @@
   "@palette-cmd-add-project-blurb": {
     "description": "Command palette: help text in the preview of \"Add project\"."
   },
+  "palette-cmd-clean-up": "Clean up environments",
+  "@palette-cmd-clean-up": {
+    "description": "Command palette: the command that opens the Clean up dialog."
+  },
+  "palette-cmd-clean-up-blurb": "See which environments can go and how much space that frees.",
+  "@palette-cmd-clean-up-blurb": {
+    "description": "Command palette: help text in the preview of \"Clean up environments\". Also what the action does, in the list of actions."
+  },
   "palette-cmd-onboarding": "Show onboarding",
   "@palette-cmd-onboarding": {
     "description": "Command palette: the command that shows the first-launch setup again."
@@ -9418,6 +9426,22 @@
   "settings-row-free-build-output-keywords": "cleanup clean up free disk space build output target node_modules cache delete",
   "@settings-row-free-build-output-keywords": {
     "description": "Settings search: more words that find Free build output, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-clean-up-now-title": "Clean up now",
+  "@settings-row-clean-up-now-title": {
+    "description": "Settings › Branches › After merge: the name of a row with a button that opens the Clean up dialog."
+  },
+  "settings-row-clean-up-now-description": "See what can go and how much space it frees.",
+  "@settings-row-clean-up-now-description": {
+    "description": "Settings › Branches › After merge: the help text under Clean up now."
+  },
+  "settings-row-clean-up-now-keywords": "cleanup clean up environments branches remove delete old free disk space build output folders",
+  "@settings-row-clean-up-now-keywords": {
+    "description": "Settings search: more words that find Clean up now, in Branches, besides its name and help text. Space-separated search words in lower case: keep them short, and add the words a reader of your language would type. English still finds it."
+  },
+  "settings-row-clean-up-now-button": "Clean up…",
+  "@settings-row-clean-up-now-button": {
+    "description": "Settings › Branches › After merge › Clean up now: the button that opens the Clean up dialog."
   },
   "settings-row-remove-archived-sessions-title": "Remove archived sessions after",
   "@settings-row-remove-archived-sessions-title": {
@@ -18948,6 +18972,138 @@
   "cleanup-work-elsewhere": "Their work is in a finished pull request or in another branch. {count, plural, =0 {Their branches are kept.} one {# branch is deleted.} other {# branches are deleted.}}",
   "@cleanup-work-elsewhere": {
     "description": "Alert text: several old environments went, some of them without a pull request. count is how many of their branches were deleted."
+  },
+  "clean-up-title": "Clean up",
+  "@clean-up-title": {
+    "description": "The Clean up dialog's title. It lists the environments and folders on this computer that can be removed."
+  },
+  "clean-up-list": "Environments",
+  "@clean-up-list": {
+    "description": "The Clean up dialog: what screen readers call its list."
+  },
+  "clean-up-looking": "Asking git and GitHub about each environment…",
+  "@clean-up-looking": {
+    "description": "The Clean up dialog, under its title while the list fills in."
+  },
+  "clean-up-looking-note": "Each row shows once its answer comes.",
+  "@clean-up-looking-note": {
+    "description": "The Clean up dialog, beside its buttons while the list fills in."
+  },
+  "clean-up-found": "{count, plural, one {# environment} other {# environments}}, {size}",
+  "@clean-up-found": {
+    "description": "The Clean up dialog, under its title: how many environments and folders it lists, and the disk space all of them take. size is like 41.2 GB."
+  },
+  "clean-up-progress": "Cleaning up, {done} of {count}",
+  "@clean-up-progress": {
+    "description": "The Clean up dialog, under its title while it removes what was picked. done is how many it is through, count how many were picked."
+  },
+  "clean-up-ended": "Cleaned up {done} of {count}",
+  "@clean-up-ended": {
+    "description": "The Clean up dialog, under its title once it is through. done is how many went, count how many were picked."
+  },
+  "clean-up-group-remove": "Can be removed",
+  "@clean-up-group-remove": {
+    "description": "The Clean up dialog: the title over the environments that can go whole. Shown in capitals, with their number after it."
+  },
+  "clean-up-group-build-output": "Build output only",
+  "@clean-up-group-build-output": {
+    "description": "The Clean up dialog: the title over the environments that stay but whose build output, such as the folders target and node_modules, can be deleted. Shown in capitals, with their number after it."
+  },
+  "clean-up-group-kept": "Kept",
+  "@clean-up-group-kept": {
+    "description": "The Clean up dialog: the title over the environments that stay. Shown in capitals, with their number after it."
+  },
+  "clean-up-group-not-removed": "Not removed",
+  "@clean-up-group-not-removed": {
+    "description": "The Clean up dialog, once it is through: the title over what was picked but stayed. Shown in capitals, with their number after it."
+  },
+  "clean-up-row": "{name}. {reason} {size}",
+  "@clean-up-row": {
+    "description": "The Clean up dialog: a row as screen readers say it. name is a branch or a folder, reason a sentence on why it can go or stays, size like 1.8 GB."
+  },
+  "clean-up-unused": "{reason} {days, plural, =0 {Used in the last day.} one {Unused for # day.} other {Unused for # days.}}",
+  "@clean-up-unused": {
+    "description": "The Clean up dialog, a row under Build output only: why the environment stays, a full sentence, then how long nobody used it."
+  },
+  "clean-up-removing": "Removing…",
+  "@clean-up-removing": {
+    "description": "The Clean up dialog: the row of the environment or folder it is removing now."
+  },
+  "clean-up-emptying": "Deleting its build output…",
+  "@clean-up-emptying": {
+    "description": "The Clean up dialog: the row of the environment whose build output it is deleting now."
+  },
+  "clean-up-more": "…and {count} more",
+  "@clean-up-more": {
+    "description": "The Clean up dialog: the row that shows the rest of the kept environments. count is how many are hidden."
+  },
+  "clean-up-fewer": "Show fewer",
+  "@clean-up-fewer": {
+    "description": "The Clean up dialog: the row that hides the rest of the kept environments again."
+  },
+  "clean-up-picked": "{count, plural, =0 {Nothing picked} other {# picked}}",
+  "@clean-up-picked": {
+    "description": "The Clean up dialog, beside its buttons: how many rows are checked."
+  },
+  "clean-up-start": "Clean up, free {size}",
+  "@clean-up-start": {
+    "description": "The Clean up dialog's main button: removes the checked rows. size is the disk space that gives back, like 9.6 GB."
+  },
+  "clean-up-start-none": "Clean up",
+  "@clean-up-start-none": {
+    "description": "The Clean up dialog's main button while nothing is checked. It is off then."
+  },
+  "clean-up-close": "Close",
+  "@clean-up-close": {
+    "description": "The Clean up dialog: the button that closes it when there is nothing to pick."
+  },
+  "clean-up-close-note": "You can close this. The cleanup goes on.",
+  "@clean-up-close-note": {
+    "description": "The Clean up dialog, beside its Close button while it removes what was picked."
+  },
+  "clean-up-nothing": "Nothing to remove",
+  "@clean-up-nothing": {
+    "description": "The Clean up dialog: the heading when every environment is kept."
+  },
+  "clean-up-nothing-body": "Every environment is in use or holds work that is nowhere else.",
+  "@clean-up-nothing-body": {
+    "description": "The Clean up dialog, under Nothing to remove. The kept environments follow, each with its own reason."
+  },
+  "clean-up-no-environments": "There are no environments on this computer.",
+  "@clean-up-no-environments": {
+    "description": "The Clean up dialog, under Nothing to remove, when no project is open."
+  },
+  "clean-up-did-remove": "Removed {count, plural, one {# environment} other {# environments}}",
+  "@clean-up-did-remove": {
+    "description": "The Clean up dialog and an alert, as a title: what the cleanup did."
+  },
+  "clean-up-did-remove-both": "Removed {count, plural, one {# environment} other {# environments}} and {folders, plural, one {# leftover folder} other {# leftover folders}}",
+  "@clean-up-did-remove-both": {
+    "description": "The Clean up dialog and an alert, as a title: what the cleanup did. A leftover folder is one a removed environment left behind."
+  },
+  "clean-up-did-remove-body": "{size} freed.{branches, plural, =0 {} one { # branch deleted.} other { # branches deleted.}}{emptied, plural, =0 {} one { Build output deleted in # more environment.} other { Build output deleted in # more environments.}}",
+  "@clean-up-did-remove-body": {
+    "description": "The Clean up dialog and an alert, under what was removed. size is like 9.3 GB. The space before each sentence after the first stays."
+  },
+  "clean-up-did-empty-body": "In {count, plural, one {# environment} other {# environments}}. The next build makes it again.",
+  "@clean-up-did-empty-body": {
+    "description": "The Clean up dialog and an alert, under \"Freed 3.2 GB of build output\": in how many environments."
+  },
+  "clean-up-did-nothing": "Nothing was removed",
+  "@clean-up-did-nothing": {
+    "description": "The Clean up dialog and an alert, as a title: all that was picked stayed."
+  },
+  "clean-up-did-nothing-body": "Everything picked stayed as it was.",
+  "@clean-up-did-nothing-body": {
+    "description": "The Clean up dialog and an alert, under Nothing was removed."
+  },
+  "clean-up-alert-stayed": "{name} stayed: {why}",
+  "@clean-up-alert-stayed": {
+    "description": "The alert after a cleanup, when one picked environment or folder was not removed. name is a branch or a folder, why a full sentence."
+  },
+  "clean-up-alert-stayed-many": "{count} stayed as they were.",
+  "@clean-up-alert-stayed-many": {
+    "description": "The alert after a cleanup, when several picked environments or folders were not removed."
   },
   "panel-workspace": "Workspace",
   "@panel-workspace": {

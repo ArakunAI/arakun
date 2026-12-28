@@ -1564,6 +1564,14 @@ impl Shell {
             Target::AddProject,
         );
         add(
+            "clean-up",
+            "delete02",
+            Text::Key("palette-cmd-clean-up"),
+            &[],
+            Text::Key("palette-cmd-clean-up-blurb"),
+            Target::CleanUp,
+        );
+        add(
             "onboarding",
             "sparkles",
             Text::Key("palette-cmd-onboarding"),
@@ -2535,6 +2543,7 @@ fn act_for(
         Target::NewTerminal => Act::NewTerminal,
         Target::NewBrowserTab => Act::NewBrowser,
         Target::AddProject => Act::AddProject,
+        Target::CleanUp => Act::CleanUp,
         Target::Onboarding => Act::Onboarding,
         Target::MoreAgents => Act::MoreAgents,
         Target::ToggleDock => Act::ToggleDock,
@@ -2776,6 +2785,7 @@ mod tests {
             Target::NewTerminal,
             Target::NewBrowserTab,
             Target::AddProject,
+            Target::CleanUp,
             Target::Onboarding,
             Target::MoreAgents,
             Target::ToggleDock,
@@ -2866,6 +2876,7 @@ mod tests {
                     Target::NewTerminal => "NewTerminal",
                     Target::NewBrowserTab => "NewBrowserTab",
                     Target::AddProject => "AddProject",
+                    Target::CleanUp => "CleanUp",
                     Target::Onboarding => "Onboarding",
                     Target::MoreAgents => "MoreAgents",
                     Target::ToggleDock => "ToggleDock",

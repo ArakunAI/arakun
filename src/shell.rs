@@ -287,6 +287,12 @@ enum Modal {
     Approval(Entity<crate::approval_dialog::ApprovalDialog>),
     /// A session to read and answer without opening it (`quick_view`).
     QuickView(Entity<quick_view::QuickView>),
+    /// What can be cleaned up, and the Settings it was opened from
+    /// (`cleanup::dialog`).
+    CleanUp(
+        Entity<crate::dialogs::clean_up::CleanUpDialog>,
+        Option<Box<(Modal, Subscription)>>,
+    ),
 }
 
 /// A dialog as it was last drawn, so it can be drawn again on its way out.
@@ -3629,6 +3635,9 @@ impl Shell {
                     this.close_modal(window, cx);
                     this.open_tasks_tab(window, cx);
                 }
+                SettingsEvent::CleanUp => {
+                    let _ = this.run_action(Act::CleanUp, Caller::Person, None, window, cx);
+                }
                 SettingsEvent::OpenProfile => {
                     this.close_modal(window, cx);
                     this.open_profile(window, cx);
@@ -4127,6 +4136,9 @@ impl Shell {
     }
 
     fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.back_to_settings(window, cx) {
+            return;
+        }
         // The backdrop closes the sign-in dialog without its own dismiss:
         // give up a code still waiting on GitHub here too.
         if matches!(self.modal, Some((Modal::TeamsSignIn(_), _))) {
@@ -5159,6 +5171,7 @@ impl Modal {
             Modal::Context(e) => e.clone().into(),
             Modal::Approval(e) => e.clone().into(),
             Modal::QuickView(e) => e.clone().into(),
+            Modal::CleanUp(e, _) => e.clone().into(),
         }
     }
 }

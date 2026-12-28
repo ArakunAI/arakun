@@ -4,6 +4,7 @@
 //! suggests the setting once, the first time an environment would have gone.
 
 mod asked;
+mod dialog;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};

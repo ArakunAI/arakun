@@ -1,5 +1,7 @@
 //! "New environment" and "Delete environment" dialogs.
 
+pub mod clean_up;
+
 use crate::ui::{Type, Typography as _};
 use std::path::PathBuf;
 

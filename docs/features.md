@@ -381,6 +381,15 @@ copy of it, rename it back, and start a version that can read it.
   has an agent working or waiting for you, has an automation that is on, or has a dev
   server or terminal command still running. Arakun looks when it starts and then once a
   day, and a notice says how much space came back. Off by default.
+- **Clean up now.** Settings › Branches › Clean up now, or **Clean up environments** in the
+  palette, lists every environment of the projects on this computer with its reason and
+  its size, in three groups: what can be removed, environments that stay but whose build
+  output can go, and what is kept. The rows come in as `git` and GitHub answer. What can
+  be removed is checked, and so is the build output of environments unused for 3 days or
+  more; the button says how much space the checked rows free. Each one is checked again
+  right before it goes. After that the dialog says what went, and what stayed and why.
+  Closing it earlier does not stop the cleanup: a notice then says the same. ↑ and ↓ move
+  in the list, Space checks a row, Enter cleans up and Escape closes.
 - **Clean up from a terminal.** `arakun clean` asks the running window about every
   environment of the projects on this computer and prints three groups with their sizes:
   what can be removed, environments that stay but whose build output can go, and what is
