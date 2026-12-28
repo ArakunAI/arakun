@@ -16,7 +16,7 @@ pub use rules::{
 };
 
 /// The choices Settings and the setup offer, in days; 0 is off.
-pub const CHOICES: [u8; 4] = [0, 7, 14, 30];
+pub const CHOICES: [u8; 5] = [0, 1, 7, 14, 30];
 /// What the one-time suggestion counts with, before the user picked.
 pub const SUGGEST_DAYS: u8 = 14;
 

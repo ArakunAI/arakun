@@ -349,7 +349,7 @@ copy of it, rename it back, and start a version that can read it.
   also marks read the notifications of every merged pull request it reads. Each merge is
   archived once, within a week of it; threads that fail to resolve are tried again at the
   next few checks. On by default; turn off Settings › Branches › Archive after merge.
-- **Old environments removed.** Settings › Branches › Remove old environments (Off, 7,
+- **Old environments removed.** Settings › Branches › Remove old environments (Off, 1, 7,
   14 or 30 days) removes an environment's worktree once its work is done and it sat unused
   that long. Its work is done when its pull request is merged or closed and has every
   commit, or when it has no pull request and every commit is in origin's default branch or
