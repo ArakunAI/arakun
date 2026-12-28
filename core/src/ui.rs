@@ -790,7 +790,14 @@ pub fn stop_window_move<E: gpui::InteractiveElement>(e: E) -> E {
 
 /// What a press on a drag area does: moves the window, and on macOS a double
 /// click zooms or minimizes it, whichever the user picked in System Settings.
+///
+/// Nothing on Windows, where `WindowControlArea::Drag` moves the window. The
+/// root calls this for every press no control stopped (`stop_window_move`), and
+/// a move started there takes the release, so the control under it never clicks.
 pub fn drag_window(ev: &gpui::MouseDownEvent, window: &mut Window) {
+    if cfg!(windows) {
+        return;
+    }
     if cfg!(target_os = "macos") && ev.click_count == 2 {
         window.titlebar_double_click();
     } else {
