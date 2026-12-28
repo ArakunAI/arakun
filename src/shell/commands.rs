@@ -84,6 +84,13 @@ impl Shell {
                     });
                     continue;
                 }
+                // An agent's change waits for a person's answer.
+                if req.cmd == "automation" {
+                    let _ = this.update_in(cx, |this, window, cx| {
+                        this.automation_command(req, done, window, cx)
+                    });
+                    continue;
+                }
                 if req.cmd == "page" {
                     let _ = this.update_in(cx, |this, window, cx| {
                         this.page_command(req, done, window, cx)
@@ -1126,6 +1133,7 @@ fn act_from(
     let named = |name: &str| given(name).unwrap_or_default();
     let pull = |name: &str| pull_named(def.name, name, named(name));
     let run = |name: &str, env: Option<&Path>| window.run(def.name, name, named(name), env);
+    let automation = || actions::number(def, "automation", named("automation")).map(u64::from);
     let line = match given("line") {
         None => None,
         Some(value) => match value.trim().parse::<u32>() {
@@ -1254,10 +1262,10 @@ fn act_from(
         #[cfg(feature = "canvas")]
         "canvas-open" => Act::CanvasOpen,
         "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
-        "open-automation" => {
-            let id = actions::number(def, "automation", &text("automation"))?;
-            Act::OpenAutomation(u64::from(id))
-        }
+        "open-automation" => Act::OpenAutomation(automation()?),
+        "run-automation" => Act::RunAutomation(automation()?),
+        "toggle-automation" => Act::ToggleAutomation(automation()?),
+        "remove-automation" => Act::RemoveAutomation(automation()?),
         "rerun-ci" => {
             let (root, id) = run("run", env)?;
             Act::RerunCi { root, id }

@@ -25,6 +25,7 @@ mod active;
 pub(crate) mod agent_cli;
 mod agent_sandbox;
 mod arrange;
+mod automation_cli;
 mod automations;
 mod beta_card;
 mod branches;

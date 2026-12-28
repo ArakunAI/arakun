@@ -34,6 +34,9 @@ const EXEMPT: &[&str] = &[
     "src/keychain_store/fixture.rs",
     // The command line, which stays English.
     "core/src/cli.rs",
+    "core/src/automation/cli.rs",
+    "core/src/automation/cli_text.rs",
+    "src/shell/automation_cli.rs",
     "src/control.rs",
     "src/artifacts/cli.rs",
     "src/cleanup/cli.rs",

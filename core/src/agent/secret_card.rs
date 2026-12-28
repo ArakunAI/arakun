@@ -243,6 +243,7 @@ impl Thread {
     /// Ends every request and closes the address.
     pub(super) fn close_secret_route(&mut self, cx: &mut Context<Self>) {
         self.cancel_secrets(Why::Closed, cx);
+        self.cancel_automation_asks(Why::Closed, cx);
         self.secrets.route = None;
         self.secrets.server = None;
         self.secrets._pump = None;
@@ -261,7 +262,7 @@ impl Thread {
         self.waits_for_person(cx);
     }
 
-    fn waits_for_person(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn waits_for_person(&mut self, cx: &mut Context<Self>) {
         if self.status == ThreadStatus::Working {
             self.set_status(ThreadStatus::NeedsInput, cx);
         }
@@ -300,6 +301,7 @@ impl Thread {
             session: None,
             secret: None,
             keychain: Some(asked.name),
+            automation: None,
             fs_read: None,
         });
         self.secrets.keychain.push(Waiting {

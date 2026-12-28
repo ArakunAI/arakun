@@ -200,6 +200,8 @@ pub(super) enum Fold {
     Phase,
     /// A row's details, or an Agent call's subagent steps.
     Row,
+    /// The card that asks about an automation.
+    Ask,
 }
 
 /// A fold on its way open or shut: when it started, and which way.

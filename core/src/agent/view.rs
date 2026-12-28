@@ -49,6 +49,7 @@ mod anim;
 mod arakun_cmd;
 mod artifact_cards;
 mod asks;
+mod automation_card;
 mod cards;
 mod diffs;
 mod find_bar;
@@ -543,6 +544,8 @@ pub struct ThreadView {
     active: bool,
     /// Entries and folds still on their way in.
     entrances: Arrivals,
+    /// The card about an automation, also while it leaves.
+    automation_card: Option<automation_card::AutomationCard>,
     /// The transcript easing down to a new entry, while it follows the end.
     glide: Option<Glide>,
     /// Redraws the live turn's elapsed time while the agent works.
@@ -697,6 +700,7 @@ impl ThreadView {
             jump_view: Default::default(),
             active: window.is_window_active(),
             entrances: Arrivals::new(seen),
+            automation_card: None,
             glide: None,
             tick: None,
             rendered: true,
@@ -2186,19 +2190,23 @@ impl ThreadView {
 
     /// What the agent waits on when no turn shows it. A server sends its
     /// questions apart from the transcript, which may not load at all.
-    fn unshown_asks(&self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let t = self.thread.read(cx);
+    fn unshown_asks(&mut self, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let thread = self.thread.clone();
+        let t = thread.read(cx);
         if (0..self.turns.len()).any(|ix| self.is_live(ix, t)) {
             return None;
         }
+        let automation = self.automation_ask(window, cx);
         let permission = t.pending_permission().filter(|p| {
-            !t.entries()
-                .iter()
-                .any(|e| matches!(&**e, Entry::Tool(tc) if tc.id == p.tool_call_id))
+            p.automation.is_none()
+                && !t
+                    .entries()
+                    .iter()
+                    .any(|e| matches!(&**e, Entry::Tool(tc) if tc.id == p.tool_call_id))
         });
         // The question has its card above the input.
         let secret = t.pending_secret();
-        if permission.is_none() && secret.is_none() {
+        if permission.is_none() && secret.is_none() && automation.is_none() {
             return None;
         }
         let cwd = t.shown_cwd().to_path_buf();
@@ -2211,6 +2219,7 @@ impl ThreadView {
                 .children(permission.map(|p| {
                     self.waiting_card(self.permission_card(p, None, &cwd, window, cx), cx)
                 }))
+                .children(automation)
                 .children(secret.map(|r| self.waiting_secret(r, window, cx)))
                 .into_any_element(),
         )
@@ -2677,6 +2686,7 @@ impl ThreadView {
         // A permission for a tool this turn never announced still needs a card.
         if let Some(p) = &permission
             && live
+            && p.automation.is_none()
             && !entries
                 .iter()
                 .any(|e| matches!(&**e, Entry::Tool(tc) if tc.id == p.tool_call_id))
@@ -2686,6 +2696,10 @@ impl ThreadView {
                     .px(crate::ui::sp(16.))
                     .child(self.waiting_card(self.permission_card(p, None, &cwd, window, cx), cx)),
             );
+        }
+
+        if live && let Some(card) = self.automation_ask(window, cx) {
+            col = col.child(div().px(crate::ui::sp(16.)).child(card));
         }
 
         // The card itself waits above the input.
@@ -3783,6 +3797,7 @@ impl Render for ThreadView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rendered = true;
         self.flush_pending(window, cx);
+        self.sync_automation_card(cx);
         self.step_glide(window);
         self.step_travel(window, cx);
         let spacing = crate::ui::space_scale();

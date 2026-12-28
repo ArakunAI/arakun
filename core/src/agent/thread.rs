@@ -27,12 +27,15 @@ use super::loops::{self, Stuck};
 use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
+use crate::automation::approval::Approval;
 use crate::t;
 use crate::vcs::{checkpoint, history};
 
 // Children of this module so they can reach the private state of `Thread`.
 #[path = "acp.rs"]
 mod acp;
+#[path = "automation_card.rs"]
+mod automation_card;
 #[path = "diff_pack.rs"]
 mod diff_pack;
 #[path = "native.rs"]
@@ -44,6 +47,7 @@ mod secret_card;
 pub use secret_card::AgentPlace;
 #[path = "subagents.rs"]
 mod subagents;
+pub use automation_card::AUTOMATION_WAIT;
 pub use native::{
     AskUserRequest, Backend, ModelInfo, NativeSettings, Question, RewindPlan, Setting,
     SettingOption, SpecPlan, apply_setting, effort_name, fmt_count, setting_label, setting_options,
@@ -518,10 +522,10 @@ impl PermissionOption {
 }
 
 impl PermissionRequest {
-    /// Whether it is answered only with the session in view: a plan, or use
-    /// of the keychain.
+    /// Whether it is answered only with the session in view: a plan, use of
+    /// the keychain, or an automation.
     pub fn in_session(&self) -> bool {
-        self.plan.is_some() || self.keychain.is_some()
+        self.plan.is_some() || self.keychain.is_some() || self.automation.is_some()
     }
 
     /// A request for tests in other modules, which cannot set `rpc_id`.
@@ -536,6 +540,7 @@ impl PermissionRequest {
             session: None,
             secret: None,
             keychain: None,
+            automation: None,
             fs_read: None,
         }
     }
@@ -557,6 +562,9 @@ pub struct PermissionRequest {
     /// The keychain's secret the agent wants, when Arakun asks whether the
     /// project may use the keychain (`super::secret::AskedKeychain`).
     pub keychain: Option<String>,
+    /// What the agent asks to do with an automation, when this is
+    /// [`Thread::ask_automation`]'s card.
+    pub automation: Option<Box<Approval>>,
     /// Set when Arakun asks itself, before it answers the agent's
     /// `fs/read_text_file` with these params: `rpc_id` is that request's.
     fs_read: Option<Value>,
@@ -1117,6 +1125,7 @@ pub struct Thread {
     native: native::State,
     /// What the agent asked for with `request_secret`.
     secrets: secret_card::Secrets,
+    automation_asks: Vec<automation_card::Waiting>,
     cwd: PathBuf,
     meta: SessionMeta,
     status: ThreadStatus,
@@ -1828,6 +1837,7 @@ impl Thread {
             fetched_images: HashMap::new(),
             native: native::State::default(),
             secrets: secret_card::Secrets::default(),
+            automation_asks: Vec::new(),
             session_id: meta.session_id.clone(),
             title_locked: !meta.title.is_empty(),
             meta,
@@ -2435,6 +2445,7 @@ impl Thread {
     pub fn shutdown(&mut self) {
         // Dropping the route ends what the agent waits on as cancelled.
         self.secrets = secret_card::Secrets::default();
+        self.automation_asks.clear();
         self._setup = None;
         self._prompt = None;
         self._pump = None;
@@ -3455,6 +3466,7 @@ impl Thread {
                 session: None,
                 secret: permission["secret"].as_str().map(str::to_string),
                 keychain: None,
+                automation: None,
                 fs_read: None,
             });
         let question = native::remote_question(question);
@@ -3501,6 +3513,7 @@ impl Thread {
         }
         // The user moved on: the card's question is no longer theirs to answer.
         self.cancel_secrets(super::secret::Why::NewMessage, cx);
+        self.cancel_automation_asks(super::secret::Why::NewMessage, cx);
         if !self.title_locked && self.meta.title.is_empty() {
             self.meta.title = summarize(&prompt);
             cx.emit(ThreadEvent::TitleChanged);
@@ -3949,7 +3962,7 @@ impl Thread {
         let asking = !self.permissions.is_empty()
             || !self.native.questions.is_empty()
             || self.pending_secret().is_some();
-        let working = self.backend == Backend::Native
+        let working = (self.backend == Backend::Native && !self.rests_after_ask())
             || self.prompt_running()
             || self.auto_turn
             || self.cancelling
@@ -3972,7 +3985,8 @@ impl Thread {
     }
 
     /// Stamps the turn's duration on its prompt and drops requests nobody
-    /// answered, but those of subagents still running.
+    /// answered, but those of subagents still running and those about an
+    /// automation.
     fn settle_turn(&mut self, cx: &mut Context<Self>) {
         self.stamp_turn(cx);
         let reply = self.permission_cancelled();
@@ -3983,7 +3997,9 @@ impl Thread {
                 .and_then(|s| self.subagent(s))
                 .is_some_and(|s| s.state.is_running())
         };
-        let (keep, gone): (Vec<_>, Vec<_>) = asks.into_iter().partition(running);
+        // A command can wait longer than the agent waits for it.
+        let stays = |p: &PermissionRequest| p.automation.is_some() || running(p);
+        let (keep, gone): (Vec<_>, Vec<_>) = asks.into_iter().partition(stays);
         self.permissions = keep.into();
         for req in gone {
             self.reply_to(&req, &reply, cx);
@@ -4407,6 +4423,8 @@ impl Thread {
             cx.emit(ThreadEvent::Remote(RemoteAction::Cancel));
             return;
         }
+        // First: with its turn over, a session may wait on nothing else.
+        self.cancel_automation_asks(super::secret::Why::Stopped, cx);
         self.urgent = 0;
         self.drop_limit_wait(cx);
         let stopping = self.is_busy() || self.in_background();
@@ -5189,6 +5207,7 @@ impl Thread {
                 self.lease = None;
                 self.caller = None;
                 self.permissions.clear();
+                self.automation_asks.clear();
                 self.native.questions.clear();
                 self._prompt = None;
                 self.turn_started = None;
@@ -5297,6 +5316,7 @@ impl Thread {
                     session: child.as_ref().map(|(id, _)| id.clone()),
                     secret,
                     keychain: None,
+                    automation: None,
                     fs_read: None,
                 };
                 if let Some((_, thread)) = &child {
@@ -5454,6 +5474,7 @@ impl Thread {
             session: None,
             secret: Some(secret),
             keychain: None,
+            automation: None,
             fs_read: Some(params),
         });
         if let Some(&ix) = self.tool_index.get(&tool_call_id) {
@@ -5472,6 +5493,13 @@ impl Thread {
                 .as_str()
                 .or_else(|| reply["selectedOption"].as_str());
             self.keychain_answered(chosen, cx);
+            return;
+        }
+        if req.automation.is_some() {
+            let chosen = reply["outcome"]["optionId"]
+                .as_str()
+                .or_else(|| reply["selectedOption"].as_str());
+            self.automation_answered(&req.tool_call_id, chosen);
             return;
         }
         let Some(params) = req.fs_read.clone() else {

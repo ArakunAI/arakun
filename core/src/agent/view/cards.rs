@@ -299,7 +299,7 @@ impl ThreadView {
     /// The answers to a request: the ones that reject on the left, the ones
     /// that allow on the right, ending with the one Enter picks. Each keeps
     /// the digit of its place in the agent's list, so 1 answers what it did.
-    fn permission_options(
+    pub(super) fn permission_options(
         &self,
         p: &PermissionRequest,
         id: &'static str,
@@ -378,6 +378,9 @@ impl ThreadView {
         }
         if p.keychain.is_some() {
             return t!("agent-view-jump-ask-keychain");
+        }
+        if p.automation.is_some() {
+            return t!("agent-view-jump-ask-automation");
         }
         let tool = t.entries().iter().find_map(|e| match &**e {
             Entry::Tool(tool) if tool.id == p.tool_call_id => Some(tool),

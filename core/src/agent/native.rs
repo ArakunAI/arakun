@@ -2073,6 +2073,7 @@ impl Thread {
         self.set_status(ThreadStatus::Idle, cx);
         self._prompt = None;
         self.cancel_secrets(super::super::secret::Why::TurnEnded, cx);
+        self.automation_still_asks(cx);
         cx.emit(ThreadEvent::Finished {
             stop_reason: stop.into(),
         });
@@ -2475,6 +2476,7 @@ impl Thread {
                     session: None,
                     secret: None,
                     keychain: None,
+                    automation: None,
                     fs_read: None,
                 });
                 if let Some(&ix) = self.tool_index.get(&tool_call_id) {

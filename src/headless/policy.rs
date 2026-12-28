@@ -2002,6 +2002,8 @@ fn arakun(c: &Call, out: &mut Vec<Finding>) {
                 args.get(1).copied(),
                 Some("search" | "get" | "list" | "context" | "scripts")
             ) => {}
+        Some("automation") if matches!(args.get(1).copied(), Some("list" | "show" | "history")) => {
+        }
         Some("github") if args.get(1) == Some(&"draft") => {
             github_draft(args, &c.cmd.reads, c.cwd, c.cx, out, c.line)
         }

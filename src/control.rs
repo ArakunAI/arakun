@@ -19,6 +19,7 @@ use futures::channel::{mpsc, oneshot};
 #[cfg(windows)]
 use uds_windows::{UnixListener, UnixStream};
 
+use arakun_core::automation::cli as automation;
 pub(crate) use arakun_core::cli::is_help;
 pub use arakun_core::control_message::{ActionRequest, Reply, Request};
 
@@ -89,6 +90,8 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
         "marketplace" => arg(0) == "remove",
         // `--yes` deletes folders outside the sandbox.
         "clean" => arg(0) == crate::cleanup::cli::LIST,
+        // An automation runs outside the sandbox, so it may only read them.
+        "automation" => matches!(arg(0), "list" | "show" | "history"),
         // Asking for the check is fine; setting it would run a command outside.
         "check" => arg(0).is_empty(),
         // A file:// page could show it what the sandbox hides.
@@ -108,9 +111,9 @@ pub fn sandbox_allows(req: &Request) -> Result<(), String> {
     if ok {
         return Ok(());
     }
-    // `arakun agent` is refused by its subcommand: some of them get through.
+    // These are refused by their subcommand: some of them get through.
     let command = match req.cmd.as_str() {
-        "agent" if !arg(0).is_empty() => format!("agent {}", arg(0)),
+        cmd @ ("agent" | "automation") if !arg(0).is_empty() => format!("{cmd} {}", arg(0)),
         "clean" => "clean --yes".into(),
         cmd => cmd.to_string(),
     };
@@ -644,7 +647,9 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     if usage_of(first).is_some() && rest.first().is_some_and(|a| is_help(a)) {
         return stopped(first, Stop::Help);
     }
-    if matches!(first.as_str(), "agent" | "action") && rest.get(1).is_some_and(|a| is_help(a)) {
+    if matches!(first.as_str(), "agent" | "action" | "automation")
+        && rest.get(1).is_some_and(|a| is_help(a))
+    {
         let sub = format!("{first} {}", rest[0]);
         return match crate::cli::help(&sub) {
             Some(help) => {
@@ -853,6 +858,27 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
                 return stopped(&cmd, stop);
             }
         },
+        "automation" => match automation::parse(&rest) {
+            Ok(cmd) => {
+                let session = std::env::var(crate::agent::SESSION_VAR).ok();
+                let req = request("automation", automation_args(&rest, session));
+                if let automation::Cmd::Run { wait, .. } = cmd {
+                    return automation_run(&req, wait, send);
+                }
+                req
+            }
+            Err(wrong) => {
+                let stop = match wrong {
+                    automation::Wrong::Help => Stop::Help,
+                    automation::Wrong::Flag(flag) => Stop::Flag(flag),
+                    automation::Wrong::Usage => Stop::Usage,
+                    automation::Wrong::Says(why) => Stop::Message(why),
+                };
+                let sub = rest.first().map(|sub| format!("automation {sub}"));
+                let sub = sub.filter(|s| usage_of(s).is_some());
+                return stopped(sub.as_deref().unwrap_or("automation"), stop);
+            }
+        },
         "marketplace" => match marketplace_args(&rest) {
             Ok(args) => request("marketplace", args),
             Err(stop) => {
@@ -985,7 +1011,7 @@ fn side_flag(cmd: &str, args: &[String]) -> (bool, Vec<String>) {
     let is_flag = |a: &String| matches!(a.as_str(), "-s" | "--side");
     if matches!(
         cmd,
-        "run" | "notify" | "agent" | "feedback" | "peer-review" | "action"
+        "run" | "notify" | "agent" | "feedback" | "peer-review" | "action" | "automation"
     ) {
         let lead = args.iter().take_while(|a| is_flag(a)).count();
         return (lead > 0, args[lead..].to_vec());
@@ -1102,6 +1128,11 @@ fn reply_wait(req: &Request) -> Duration {
     // It reads the size of every file, and deletes some gigabytes with --yes.
     if req.cmd == "clean" {
         return Duration::from_secs(60 * 60);
+    }
+    // An agent's change waits for a person to answer its card.
+    let changes = |sub: &String| matches!(sub.as_str(), "add" | "edit" | "remove" | "on" | "off");
+    if req.cmd == "automation" && req.args.first().is_some_and(changes) {
+        return crate::agent::AUTOMATION_WAIT + Duration::from_secs(15);
     }
     let run = (req.cmd == "run" && req.args.len() > 1).then(|| {
         req.args
@@ -2305,6 +2336,69 @@ fn answered(req: &Request, send: Sender, say: impl Fn(&Reply) -> Said) -> Cli {
             fail("arakun is not running")
         }
         Err(e) => fail(&format!("could not reach arakun: {e}")),
+    }
+}
+
+/// `arakun automation`'s words as they are sent: the subcommand, the session
+/// whose agent ran it or nothing, and the rest as typed.
+fn automation_args(rest: &[String], session: Option<String>) -> Vec<String> {
+    let mut args = rest.to_vec();
+    args.insert(1, session.unwrap_or_default().trim().to_string());
+    args
+}
+
+/// How often `arakun automation run --wait` asks how the run stands.
+const RUN_POLL: Duration = Duration::from_millis(500);
+
+/// `arakun automation run`: starts it, and with `wait` stays until it ended.
+/// What it waits on goes to stderr, so stdout has the outcome alone.
+fn automation_run(req: &Request, wait: bool, send: Sender) -> Cli {
+    let reply = |req: &Request| match send(req) {
+        Ok(reply) if reply.ok => Ok(reply),
+        Ok(reply) => {
+            fail(&reply.message);
+            Err(reply.code.as_deref().map_or(1, crate::actions::exit_code))
+        }
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            fail("arakun is not running");
+            Err(1)
+        }
+        Err(e) => {
+            fail(&format!("could not reach arakun: {e}"));
+            Err(1)
+        }
+    };
+    let mut now = match reply(req) {
+        Ok(reply) => reply,
+        Err(code) => return Cli::Exit(code),
+    };
+    let mut said = String::new();
+    loop {
+        let data = now.data.as_deref();
+        let exit = data.and_then(|d| d["exit"].as_i64());
+        let id = data.and_then(|d| d["id"].as_u64());
+        let (None, Some(id), true) = (exit, id, wait) else {
+            println!("{}", now.message);
+            return Cli::Exit(exit.unwrap_or(0) as i32);
+        };
+        if now.message != said {
+            eprintln!("{}", now.message);
+            said.clone_from(&now.message);
+        }
+        std::thread::sleep(RUN_POLL);
+        let state = Request {
+            args: vec!["run-state".into(), String::new(), id.to_string()],
+            ..req.clone()
+        };
+        now = match reply(&state) {
+            Ok(reply) => reply,
+            Err(code) => return Cli::Exit(code),
+        };
     }
 }
 
@@ -3579,6 +3673,128 @@ mod tests {
         ));
         assert_eq!(parse(&["add", "plugin", "x"]), Err(Stop::Usage));
         assert_eq!(parse(&[]), Err(Stop::Usage));
+    }
+
+    fn automation(args: &[&str]) -> Request {
+        Request {
+            cmd: "automation".into(),
+            args: strings(args),
+            cwd: "/".into(),
+            side: false,
+            action: None,
+            sandboxed: true,
+        }
+    }
+
+    #[test]
+    fn a_sandboxed_agent_only_reads_automations() {
+        for sub in ["list", "show", "history"] {
+            assert!(
+                sandbox_allows(&automation(&[sub, "", "7"])).is_ok(),
+                "{sub}"
+            );
+        }
+        for sub in ["add", "edit", "remove", "on", "off", "run", "run-state", ""] {
+            let refused = sandbox_allows(&automation(&[sub, "", "7"]));
+            assert!(refused.is_err(), "{sub}");
+        }
+        let why = sandbox_allows(&automation(&["add"])).unwrap_err();
+        assert!(why.contains("`arakun automation add`"), "{why}");
+    }
+
+    #[test]
+    fn a_change_waits_as_long_as_its_card() {
+        for sub in ["add", "edit", "remove", "on", "off"] {
+            let wait = reply_wait(&automation(&[sub, "s", "7"]));
+            assert!(wait > crate::agent::AUTOMATION_WAIT, "{sub}");
+        }
+        assert_eq!(
+            reply_wait(&automation(&["list", ""])),
+            Duration::from_secs(90)
+        );
+    }
+
+    #[test]
+    fn an_automation_command_says_which_session_ran_it() {
+        let words = strings(&["show", "Morning", "brief"]);
+        assert_eq!(
+            automation_args(&words, Some("1a2b ".into())),
+            ["show", "1a2b", "Morning", "brief"]
+        );
+        assert_eq!(automation_args(&words, None)[1], "");
+    }
+
+    #[test]
+    fn a_mistyped_automation_never_reaches_the_window() {
+        for args in [
+            &["automation"][..],
+            &["automation", "add", "--name", "A", "--every", "soon"],
+            &["automation", "add", "--bogus"],
+            &["automation", "show"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(2)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+        for args in [
+            &["automation", "--help"][..],
+            &["automation", "add", "--help"],
+        ] {
+            let (cli, sent) = cli_against(args, Reply::ok(""));
+            assert!(matches!(cli, Cli::Exit(0)), "{args:?}");
+            assert!(sent.is_empty(), "{args:?}");
+        }
+        // A dash in a command line of a step is not one of `arakun`'s own flags.
+        let (_, sent) = cli_against(
+            &[
+                "automation",
+                "add",
+                "--name",
+                "A",
+                "--by-hand",
+                "--run",
+                "du -s .",
+            ],
+            Reply::ok(""),
+        );
+        assert_eq!(sent[0].args.last().map(String::as_str), Some("du -s ."));
+        assert!(!sent[0].side);
+    }
+
+    /// A run that goes through `states`, as the window tells each time.
+    fn run_through(args: &[&str], states: &[(&str, Option<i32>)]) -> (Cli, Vec<Request>) {
+        let seen = std::cell::RefCell::new(Vec::new());
+        let left = std::cell::RefCell::new(states.iter());
+        let cli = cli_with(strings(args), &|req: &Request| {
+            seen.borrow_mut().push(req.clone());
+            let (says, exit) = left.borrow_mut().next().expect("asked after it ended");
+            Ok(Reply {
+                data: Some(Box::new(serde_json::json!({"id": 31, "exit": exit}))),
+                ..Reply::ok(format!("run 31: {says}"))
+            })
+        });
+        (cli, seen.into_inner())
+    }
+
+    #[test]
+    fn run_exits_with_how_the_run_ended_when_it_waits() {
+        let going = [("in line", None), ("running", None)];
+        let (cli, sent) = run_through(&["automation", "run", "7"], &going[..1]);
+        assert!(matches!(cli, Cli::Exit(0)), "started is enough");
+        assert_eq!(sent.len(), 1);
+        for (last, code) in [("done", 0), ("failed: Step 1", 1), ("skipped: it runs", 2)] {
+            let mut states = going.to_vec();
+            states.push((last, Some(code)));
+            let (cli, sent) = run_through(&["automation", "run", "7", "--wait"], &states);
+            let Cli::Exit(got) = cli else {
+                panic!("{last} did not exit");
+            };
+            assert_eq!(got, code, "{last}");
+            assert_eq!(sent.len(), 3);
+            assert_eq!(sent[2].args, ["run-state", "", "31"]);
+        }
+        let (cli, _) = run_through(&["automation", "run", "7"], &[("skipped: x", Some(2))]);
+        assert!(matches!(cli, Cli::Exit(2)), "skipped at once is known");
     }
 
     #[test]

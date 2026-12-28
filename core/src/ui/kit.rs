@@ -2101,15 +2101,7 @@ pub fn rule_line(
         .flex()
         .items_center()
         .gap(crate::ui::sp(8.))
-        .child(
-            div()
-                .flex_none()
-                .w(px(44.))
-                .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(Tint::Violet.color())
-                .child(word.into() as SharedString),
-        )
+        .child(rule_word(word))
         .child(
             div()
                 .flex()
@@ -2123,6 +2115,49 @@ pub fn rule_line(
                 .child(icon(icon_name, 13.).text_color(theme::text_muted()))
                 .child(text.into()),
         )
+}
+
+/// A [`rule_line`] that shows all of `text`, over as many lines as it takes.
+pub fn rule_lines(
+    word: impl Into<SharedString>,
+    icon_name: &str,
+    text: impl IntoElement,
+) -> gpui::Div {
+    div()
+        .flex()
+        .items_start()
+        .gap(crate::ui::sp(8.))
+        .child(rule_word(word).line_height(px(24.)))
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .min_w_0()
+                .gap(crate::ui::sp(6.))
+                .px(crate::ui::sp(8.))
+                .py(px(3.))
+                .rounded(crate::ui::rad(7.))
+                .bg(theme::fill_hover())
+                .text_color(theme::text())
+                .line_height(px(18.))
+                .child(
+                    icon(icon_name, 13.)
+                        .flex_none()
+                        .mt(px(2.5))
+                        .text_color(theme::text_muted()),
+                )
+                .child(div().min_w_0().child(text)),
+        )
+}
+
+fn rule_word(word: impl Into<SharedString>) -> gpui::Div {
+    div()
+        .flex_none()
+        .w(px(44.))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(Tint::Violet.color())
+        .child(word.into() as SharedString)
 }
 
 /// A source an answer read: `CI #4812`, `memory #325`.

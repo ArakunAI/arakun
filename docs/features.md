@@ -38,7 +38,7 @@ copy of it, rename it back, and start a version that can read it.
   arrows), Space opens a dialog with what it asks or its last reply and a box to answer
   without opening it. A permission or a question with choices lists them by number:
   click one, or type its number and press Enter. A plan to approve, use of the
-  keychain, several questions or a secret are answered in the session: the quick view
+  keychain, an automation, several questions or a secret are answered in the session: the quick view
   shows what is asked, and for a secret it has no box at all. With nothing waiting, text goes to the session as a
   reply. An empty Enter opens the session, Up and Down show the session above or
   below, and Esc closes it. By default a project with nothing running folds (Settings can keep it open or
@@ -1736,7 +1736,10 @@ Arakun starts, any draft that has not changed for 90 days goes.
   command's exit code. A run that fails shows a notice with the step it stopped at. At
   most 3 agents of automations work at once; more runs wait in line. An automation that
   an event started 6 times in an hour turns itself off, and one whose environment is
-  gone fails instead of running in the main checkout.
+  gone fails instead of running in the main checkout. `arakun automation` works with them
+  from a terminal ([Automations](cli.md#automations)). An agent can use it too: to add,
+  change or remove one it asks you first, with a card in its session that shows every
+  step in full.
 - **Teams.** A pilot, only for the accounts it is turned on for; the agents and the
   rest of Arakun never need it. Click the User row of the sidebar (or Settings ›
   Account) for the Profile dialog. **Sign in** there opens a dialog that asks how:

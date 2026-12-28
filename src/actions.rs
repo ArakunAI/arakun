@@ -189,6 +189,13 @@ const HISTORY_ENTRY: &[Arg] = &[arg(
 )];
 const ONE_TO_NINE: &[Arg] = &[arg("n", ArgKind::Number { min: 1, max: 9 })];
 const PULL: &[Arg] = &[arg("pull", ArgKind::Pull)];
+const AUTOMATION: &[Arg] = &[arg(
+    "automation",
+    ArgKind::Number {
+        min: 1,
+        max: u32::MAX,
+    },
+)];
 const RUN: &[Arg] = &[arg("run", ArgKind::Run)];
 
 use Class::{Guarded, Irreversible};
@@ -426,13 +433,22 @@ pub static ACTIONS: &[Def] = &[
         Text::Key("action-open-automation"),
         Window,
     )
-    .takes(&[arg(
-        "automation",
-        ArgKind::Number {
-            min: 1,
-            max: u32::MAX,
-        },
-    )]),
+    .takes(AUTOMATION),
+    plain("run-automation", Text::Key("action-run-automation"), Window).takes(AUTOMATION),
+    def(
+        "toggle-automation",
+        Text::Key("action-toggle-automation"),
+        Guarded,
+        Window,
+    )
+    .takes(AUTOMATION),
+    def(
+        "remove-automation",
+        Text::Key("action-remove-automation"),
+        Guarded,
+        Window,
+    )
+    .takes(AUTOMATION),
     // CI and GitHub
     def("rerun-ci", Text::Key("action-rerun-ci"), Irreversible, Env).takes(RUN),
     plain("fix-run", Text::Key("action-fix-run"), Env).takes(RUN),
@@ -723,6 +739,10 @@ pub enum Act {
     ToggleTodo(u64),
     /// An automation, by id, with its settings and its last run.
     OpenAutomation(u64),
+    RunAutomation(u64),
+    ToggleAutomation(u64),
+    /// Deletes an automation with its history.
+    RemoveAutomation(u64),
     RerunCi {
         root: PathBuf,
         id: u64,
@@ -841,6 +861,9 @@ impl Act {
             Act::CanvasOpen => "canvas-open",
             Act::ToggleTodo(_) => "toggle-todo",
             Act::OpenAutomation(_) => "open-automation",
+            Act::RunAutomation(_) => "run-automation",
+            Act::ToggleAutomation(_) => "toggle-automation",
+            Act::RemoveAutomation(_) => "remove-automation",
             Act::RerunCi { .. } => "rerun-ci",
             Act::FixRun { .. } => "fix-run",
             Act::OpenPull(_) => "open-pull",
@@ -1394,6 +1417,9 @@ mod tests {
             Act::CanvasOpen,
             Act::ToggleTodo(1),
             Act::OpenAutomation(1),
+            Act::RunAutomation(1),
+            Act::ToggleAutomation(1),
+            Act::RemoveAutomation(1),
             Act::RerunCi {
                 root: "/p".into(),
                 id: 1,
@@ -1505,6 +1531,9 @@ mod tests {
                 | Act::OpenMemory
                 | Act::ToggleTodo(_)
                 | Act::OpenAutomation(_)
+                | Act::RunAutomation(_)
+                | Act::ToggleAutomation(_)
+                | Act::RemoveAutomation(_)
                 | Act::RerunCi { .. }
                 | Act::FixRun { .. }
                 | Act::OpenPull(_)
