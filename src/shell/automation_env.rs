@@ -280,7 +280,7 @@ struct Asker {
 impl Asker {
     /// Whether the run may start. Runs `gh`: not for the UI thread.
     fn vet(&self) -> Result<(), String> {
-        let read = unattended(&self.item).map_err(|e| e.text())?;
+        let read = unattended(&self.item, &self.cause).map_err(|e| e.text())?;
         read.lets_work(&self.cause)
     }
 }
@@ -310,7 +310,7 @@ impl Place {
                 new_env(repo, project, branch, base)
             }
             Self::Pull { item, cause } => {
-                let read = unattended(item).map_err(|e| e.text())?;
+                let read = unattended(item, cause).map_err(|e| e.text())?;
                 pull_env(repo, project, &read, cause)
             }
         }

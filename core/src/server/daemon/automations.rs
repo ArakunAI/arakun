@@ -188,8 +188,9 @@ fn read_github(wanted: &[Wanted]) -> Result<Reading, NotRead> {
     gh(&github_args(wanted), |out| Reading::parse(out, wanted))
 }
 
-/// Where the code of a pull request is and whose it is.
-fn pull_branch(repo: &str, number: u64) -> Result<PullBranch, String> {
+/// Where the code of a pull request is, and for a run with `cause` whether its
+/// author is trusted.
+fn pull_branch(repo: &str, number: u64, cause: &Cause) -> Result<PullBranch, String> {
     let api = |path: &str| {
         let args = ["api".to_string(), path.to_string()];
         gh(&args, |out| {
@@ -198,7 +199,6 @@ fn pull_branch(repo: &str, number: u64) -> Result<PullBranch, String> {
             answer["message"].is_null().then_some(answer)
         })
     };
-    let pull = api(&PullBranch::api_path(repo, number)).map_err(|e| e.why)?;
     let is_me = |login: &str| {
         let me = api("user").ok();
         me.is_some_and(|me| {
@@ -207,7 +207,7 @@ fn pull_branch(repo: &str, number: u64) -> Result<PullBranch, String> {
                 .is_some_and(|me| me.eq_ignore_ascii_case(login))
         })
     };
-    Ok(PullBranch::of(repo, number, &pull, is_me))
+    PullBranch::read(repo, number, cause, is_me, api).map_err(|e| e.why)
 }
 
 impl Daemon {
@@ -628,7 +628,7 @@ impl Daemon {
         let to_vet = pull_to_vet(a, &run.cause, event);
         let ready = to_vet.is_none();
         let vet = move || match to_vet {
-            Some((slug, number)) => pull_branch(&slug, number)?.lets_work(&cause),
+            Some((slug, number)) => pull_branch(&slug, number, &cause)?.lets_work(&cause),
             None => Ok(()),
         };
         let work: MakeEnv = match &a.runs_in {
@@ -668,7 +668,7 @@ impl Daemon {
                     event.ok_or_else(|| t!("automations-no-pull-request").to_string())?;
                 let cause = run.cause.clone();
                 Box::new(move |repo, project| {
-                    pull_env(repo, project, &pull_branch(&slug, number)?, &cause)
+                    pull_env(repo, project, &pull_branch(&slug, number, &cause)?, &cause)
                 })
             }
         };

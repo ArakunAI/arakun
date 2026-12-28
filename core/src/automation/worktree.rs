@@ -116,24 +116,25 @@ pub struct PullBranch {
 }
 
 impl PullBranch {
-    /// The path to ask GitHub's API for, for [`PullBranch::of`].
-    pub fn api_path(repo: &str, number: u64) -> String {
-        format!("repos/{repo}/pulls/{number}")
-    }
-
-    /// From GitHub's answer. `is_me` tells whether a login is the reader's; it
-    /// is asked only when that decides something.
-    pub fn of(repo: &str, number: u64, pull: &Value, is_me: impl FnOnce(&str) -> bool) -> Self {
+    /// Reads it with `api`, which asks GitHub's API for a path. For a fork's
+    /// pull request that would start a run with `cause` nobody asked for,
+    /// `is_me` tells whether a login is the reader's, and when it is not,
+    /// GitHub is asked once whether that login can push.
+    pub fn read<E>(
+        repo: &str,
+        number: u64,
+        cause: &Cause,
+        is_me: impl FnOnce(&str) -> bool,
+        api: impl Fn(&str) -> Result<Value, E>,
+    ) -> Result<Self, E> {
+        let pull = api(&format!("repos/{repo}/pulls/{number}"))?;
         let named = |side: &str| pull[side]["repo"]["full_name"].as_str();
         // A deleted fork has no repository any more.
         let fork = named("head").is_none() || named("head") != named("base");
-        let trusted = !fork
-            || matches!(
-                pull["author_association"].as_str(),
-                Some("OWNER" | "MEMBER" | "COLLABORATOR")
-            )
-            || is_me(pull["user"]["login"].as_str().unwrap_or_default());
-        Self {
+        let author = pull["user"]["login"].as_str().unwrap_or_default();
+        let trusted =
+            !fork || !cause.by_a_person() && (is_me(author) || can_push(repo, author, &api));
+        Ok(Self {
             repo: repo.into(),
             number,
             branch: if fork {
@@ -144,7 +145,7 @@ impl PullBranch {
             },
             track: !fork,
             trusted,
-        }
+        })
     }
 
     /// Whether a run with this cause may work for the pull request, or why
@@ -157,6 +158,20 @@ impl PullBranch {
         }
         Err(t!("automations-fork", number = self.number).to_string())
     }
+}
+
+/// Whether `login` can push to `repo`. The `author_association` of a pull
+/// request does not tell: every member of an organization is a MEMBER, also
+/// one who can only read this repository. No when GitHub doesn't say, as when
+/// the reader can't push there either.
+fn can_push<E>(repo: &str, login: &str, api: impl Fn(&str) -> Result<Value, E>) -> bool {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+    if login.is_empty() || !login.chars().all(is_name) {
+        return false;
+    }
+    // Maintain reads as write here, and triage as read.
+    let path = format!("repos/{repo}/collaborators/{login}/permission");
+    api(&path).is_ok_and(|p| matches!(p["permission"].as_str(), Some("admin" | "write")))
 }
 
 /// The pull request whose author decides whether a run of `a` may start: its
@@ -325,39 +340,77 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_forks_code_is_trusted_by_who_wrote_it() {
-        let of = |head: Value, who: &str, mine: bool| {
-            let pull = json!({
-                "head": {"ref": "main", "repo": head},
-                "base": {"ref": "main", "repo": {"full_name": "o/r"}},
-                "user": {"login": "eve"},
-                "author_association": who,
-            });
-            let p = PullBranch::of("o/r", 64, &pull, |login| mine && login == "eve");
-            (p.branch, p.track, p.trusted)
+    /// GitHub's answers about pull request 64 of `o/r` by `eve`, a member of
+    /// the organization, and the paths it was asked.
+    fn read(
+        head: Value,
+        permission: Result<Value, ()>,
+        cause: &Cause,
+        me: &str,
+    ) -> (PullBranch, Vec<String>) {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let api = |path: &str| {
+            asked.borrow_mut().push(path.to_string());
+            match path {
+                "repos/o/r/pulls/64" => Ok(json!({
+                    "head": {"ref": "main", "repo": head},
+                    "base": {"ref": "main", "repo": {"full_name": "o/r"}},
+                    "user": {"login": "eve"},
+                    "author_association": "MEMBER",
+                })),
+                "repos/o/r/collaborators/eve/permission" => permission.clone(),
+                _ => Err(()),
+            }
         };
+        let pull = PullBranch::read("o/r", 64, cause, |login| login == me, api).unwrap();
+        (pull, asked.into_inner())
+    }
+
+    #[test]
+    fn a_forks_code_is_trusted_when_its_author_can_push() {
         let fork = || json!({"full_name": "eve/r"});
-        // Only someone who can push there has a branch in the repository.
-        assert_eq!(
-            of(json!({"full_name": "o/r"}), "CONTRIBUTOR", false),
-            ("main".into(), true, true)
-        );
-        // A fork's `main` is not this clone's `main`.
-        for (who, mine, trusted) in [
-            ("NONE", false, false),
-            ("CONTRIBUTOR", false, false),
-            ("FIRST_TIME_CONTRIBUTOR", false, false),
-            ("COLLABORATOR", false, true),
-            ("CONTRIBUTOR", true, true),
+        let may = |permission: &str| Ok(json!({"permission": permission, "user": {}}));
+        let by_itself = Cause::Schedule;
+        for (answer, trusted) in [
+            (may("admin"), true),
+            (may("write"), true),
+            // A member of the organization who can only read this repository.
+            (may("read"), false),
+            (may("none"), false),
+            (Ok(json!({})), false),
+            // GitHub does not say.
+            (Err(()), false),
         ] {
-            assert_eq!(
-                of(fork(), who, mine),
-                ("pr-64".into(), false, trusted),
-                "{who}"
-            );
+            let (pull, asked) = read(fork(), answer.clone(), &by_itself, "bob");
+            assert_eq!(pull.trusted, trusted, "{answer:?}");
+            assert_eq!(asked.len(), 2);
+            assert_eq!(pull.lets_work(&by_itself).is_ok(), trusted);
+            // A fork's `main` is not this clone's `main`.
+            assert_eq!((pull.branch.as_str(), pull.track), ("pr-64", false));
         }
-        assert!(!of(Value::Null, "NONE", false).2);
+        assert!(!read(Value::Null, may("none"), &by_itself, "bob").0.trusted);
+    }
+
+    #[test]
+    fn github_is_asked_about_an_author_only_when_that_decides() {
+        let fork = || json!({"full_name": "eve/r"});
+        let asked = |head, cause: &Cause, me| {
+            let (pull, asked) = read(head, Err(()), cause, me);
+            assert!(pull.lets_work(cause).is_ok());
+            asked.len()
+        };
+        // In the repository itself: only someone who can push has a branch.
+        let own = json!({"full_name": "o/r"});
+        assert_eq!(asked(own.clone(), &Cause::Schedule, "bob"), 1);
+        let (pull, _) = read(own, Err(()), &Cause::Schedule, "bob");
+        assert_eq!((pull.branch.as_str(), pull.track), ("main", true));
+        // The reader's own fork, and a person who asked for the run.
+        assert_eq!(asked(fork(), &Cause::Schedule, "eve"), 1);
+        assert_eq!(asked(fork(), &Cause::ByHand, "bob"), 1);
+        // A login goes into a path.
+        let never = |_: &str| -> Result<Value, ()> { panic!("asked") };
+        assert!(!can_push("o/r", "../../x", never));
+        assert!(!can_push("o/r", "", never));
     }
 
     #[test]
