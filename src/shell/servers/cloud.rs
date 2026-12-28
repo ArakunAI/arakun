@@ -11,6 +11,7 @@
 
 use super::unlock::Given;
 use super::*;
+use crate::agent::AgentPlace;
 use crate::cloud::{self, CloudAct};
 use crate::keychain_store::Environment;
 use crate::servers_view::{
@@ -248,6 +249,37 @@ fn labels(state: &CloudState) -> Vec<String> {
     match state {
         CloudState::Ready { machines, .. } => machines.iter().map(|m| m.label.clone()).collect(),
         _ => Vec::new(),
+    }
+}
+
+/// Where an agent on the server with this label is. `answered` is whether the
+/// account has said which environments it has.
+fn place_of(label: Option<&str>, state: &CloudState, answered: bool) -> AgentPlace {
+    let Some(label) = label else {
+        return AgentPlace::Own;
+    };
+    let machines = match state {
+        CloudState::Ready { machines, .. } => machines.as_slice(),
+        _ if answered => &[],
+        _ => return AgentPlace::Unknown,
+    };
+    match machines.iter().find(|m| m.label == label) {
+        Some(m) => AgentPlace::Cloud {
+            label: label.to_string(),
+            name: m.name.clone(),
+        },
+        None => AgentPlace::Own,
+    }
+}
+
+impl ServersLink {
+    /// Where the agents of the server `id` are.
+    pub(super) fn agent_place(&self, id: &str) -> AgentPlace {
+        let label = self.saved.iter().find(|s| s.id == id);
+        let label = label.and_then(|s| s.label());
+        let cloud = &self.cloud;
+        let answered = cloud.asked.is_some() && cloud._task.is_none() && cloud.row.error.is_none();
+        place_of(label, &cloud.row.state, answered)
     }
 }
 
@@ -573,6 +605,21 @@ impl Shell {
         }));
     }
 
+    /// Asks again after an answer that did not come. One under way stays.
+    pub(in crate::shell) fn servers_ask_cloud_again(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .servers
+            .as_ref()
+            .is_some_and(|l| l.cloud._task.is_none())
+        {
+            self.servers_ask_cloud(window, cx);
+        }
+    }
+
     fn servers_cloud_read(
         &mut self,
         asked: (String, String),
@@ -619,6 +666,7 @@ impl Shell {
         // Drawn first: that is where the setups learn where they stand.
         self.sync_servers_view(cx);
         self.servers_keys_read(cx);
+        self.keychain_cards_changed(cx);
         let Some(cloud) = self.servers.as_mut().map(|l| &mut l.cloud) else {
             return;
         };
@@ -636,6 +684,39 @@ impl Shell {
         }
         if woke {
             self.servers_list_machines(window, cx);
+        }
+    }
+
+    /// Tells the sessions' secret cards that the keychain, or what is known of
+    /// the cloud environments, changed.
+    pub(in crate::shell) fn keychain_cards_changed(&mut self, cx: &mut Context<Self>) {
+        let environments = self.projects.iter().flat_map(|p| &p.environments);
+        for e in environments {
+            let place = e.remote.as_ref().zip(self.servers.as_ref());
+            let place = place.map(|(r, link)| link.agent_place(&r.server));
+            for live in e.sessions.iter().filter_map(|s| s.live.as_ref()) {
+                if let Some(place) = place.clone() {
+                    live.thread.update(cx, |t, _| t.set_remote_place(place));
+                }
+                live.view.update(cx, |v, cx| v.keychain_changed(cx));
+            }
+        }
+    }
+
+    /// Opens the page of the cloud environment `label` in the Computers tab.
+    pub(in crate::shell) fn open_cloud_environment(
+        &mut self,
+        label: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_servers_tab(window, cx);
+        let saved = self.servers.as_ref().map(|l| l.saved.as_slice());
+        let id = saved
+            .and_then(|s| s.iter().find(|s| s.label() == Some(label)))
+            .map(|s| s.id.clone());
+        if let Some(id) = id {
+            self.views.servers.update(cx, |v, cx| v.pick(&id, cx));
         }
     }
 
@@ -1310,6 +1391,24 @@ mod tests {
         assert!(pending.is_empty());
         assert!(row.calls.is_empty());
         assert_eq!(row.error, Some(gave_up.to_string()));
+    }
+
+    #[test]
+    fn a_card_knows_which_server_is_a_cloud_environment() {
+        let state = fixture();
+        let there = AgentPlace::Cloud {
+            label: "cloudcloudcloud2".into(),
+            name: "Cloud".into(),
+        };
+        assert_eq!(place_of(Some("cloudcloudcloud2"), &state, true), there);
+        // While it is asked again, what is known still counts.
+        assert_eq!(place_of(Some("cloudcloudcloud2"), &state, false), there);
+        let other = |state: &CloudState, answered| place_of(Some("build-box"), state, answered);
+        assert_eq!(other(&state, true), AgentPlace::Own);
+        assert_eq!(other(&CloudState::Hidden, true), AgentPlace::Own);
+        assert_eq!(other(&CloudState::Hidden, false), AgentPlace::Unknown);
+        // A server without a label is never one.
+        assert_eq!(place_of(None, &CloudState::Hidden, false), AgentPlace::Own);
     }
 
     #[test]

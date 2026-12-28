@@ -5,7 +5,11 @@
 
 use std::sync::{Arc, RwLock};
 
-use super::{AnyKeychain, Change, Draft, Entry, Environment, Open, Problem, State};
+use super::{
+    AnyKeychain, Change, Contents, Draft, Entry, Environment, Open, Problem, RecoveryCode, State,
+    device_name,
+};
+use crate::cloud;
 use crate::secret::Secret;
 
 /// The signed-in account's keychain and its cloud environments.
@@ -43,24 +47,123 @@ pub fn for_computers() -> Result<Vec<Entry>, Problem> {
     Ok(secrets)
 }
 
-/// Whether a secret can be saved now for an agent here, or for one in the
-/// cloud environment `label`. An environment the person has not unlocked is
-/// left out: it would get every other secret with this one.
-pub fn takes(label: Option<&str>) -> bool {
-    matches!(open(), Ok(Some(o)) if !o.offline && label.is_none_or(|l| o.contents.trusts(l)))
+/// What a card can do with the keychain for an agent on the person's computers
+/// or servers, or in the cloud environment `label`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Access {
+    /// A secret can be saved now. These are the ones it has.
+    Open(Vec<Kept>),
+    /// The account has no keychain.
+    NoneYet,
+    SignedOut,
+    /// This computer cannot open it.
+    Shut,
+    /// It can be read at most, not changed.
+    Offline,
+    /// The person has not unlocked the environment: it would get every other
+    /// secret with this one.
+    Locked,
+    Failed(Problem),
 }
+
+/// A secret the keychain has, without its value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    /// The secret as it is, to put a new value in.
+    pub draft: Draft,
+    /// Whether an agent in the place that was asked about gets it.
+    pub here: bool,
+}
+
+pub fn access(label: Option<&str>) -> Access {
+    let c = match opened(label) {
+        Ok(contents) => contents,
+        Err(why) => return why,
+    };
+    let there = label.map(|l| c.for_cloud(l));
+    let here = |s: &Entry| match &there {
+        Some(there) => there.iter().any(|t| t.id == s.id),
+        None => s.computers,
+    };
+    let kept = |s: &Entry| Kept {
+        draft: s.draft(),
+        here: here(s),
+    };
+    Access::Open(c.secrets.iter().map(kept).collect())
+}
+
+/// What the keychain has, when it can be changed for an agent in that place,
+/// or else why not.
+fn opened(label: Option<&str>) -> Result<Contents, Access> {
+    let reach = reach().ok_or(Access::SignedOut)?;
+    let open = match reach.keychain().state() {
+        Ok(State::Open(open)) => open,
+        Ok(State::None { .. }) => return Err(Access::NoneYet),
+        Ok(State::Outside(_)) => return Err(Access::Shut),
+        Err(Problem::Cloud(cloud::Error::SignedOut)) => return Err(Access::SignedOut),
+        Err(Problem::Cloud(cloud::Error::Unreachable(_))) => return Err(Access::Offline),
+        Err(e) => return Err(Access::Failed(e)),
+    };
+    if open.offline {
+        return Err(Access::Offline);
+    }
+    if label.is_some_and(|l| !open.contents.trusts(l)) {
+        return Err(Access::Locked);
+    }
+    Ok(open.contents)
+}
+
+/// Makes the person's keychain and saves the first secrets in it. The code is
+/// theirs to see also when saving failed: it is shown only once.
+#[allow(clippy::type_complexity)]
+pub fn make_and_save(
+    drafts: Vec<Draft>,
+    label: Option<&str>,
+) -> Result<(RecoveryCode, Result<Vec<Secret>, Problem>), Problem> {
+    let k = reach().ok_or(Problem::NotOpen)?.keychain();
+    let code = k.make(&device_name())?;
+    // The card said that the environment gets what is saved from there, and
+    // the keychain has nothing else yet.
+    let listed = match label {
+        Some(l) => k.change(&Change::Trust(l.to_string())).map(|_| ()),
+        None => Ok(()),
+    };
+    Ok((code, listed.and_then(|()| save(drafts, label))))
+}
+
+/// The code of a keychain that a card made, until the app shows it. It is not
+/// in the session's view, which can close before that.
+pub struct UnseenCode(pub RecoveryCode);
+
+impl gpui::Global for UnseenCode {}
 
 /// Saves the secrets of one card, all or none, and returns what the agent
 /// that waits gets for each: its value here, or its placeholder in the cloud
-/// environment `label`. After an error the same drafts can be saved again.
+/// environment `label`. After an error the same drafts can be saved again,
+/// but not over a secret that another device changed since they were made.
 pub fn save(drafts: Vec<Draft>, label: Option<&str>) -> Result<Vec<Secret>, Problem> {
     let reach = reach().ok_or(Problem::NotOpen)?;
     let k = reach.keychain();
-    if !takes(label) {
-        return Err(Problem::NotOpen);
+    let mut contents = opened(label).map_err(|_| Problem::NotOpen)?;
+    let as_it_was = |d: &&Draft| {
+        let same = |s: &Entry| s.id == d.id && Some(s.changed) == d.was;
+        d.was.is_none() || contents.secrets.iter().any(same)
+    };
+    if let Some(d) = drafts.iter().find(|d| !as_it_was(d)) {
+        return Err(Problem::Changed(d.name.clone()));
     }
     let ids: Vec<String> = drafts.iter().map(|d| d.id.clone()).collect();
-    k.change(&Change::SaveAll(drafts))?;
+    let all = Change::SaveAll(drafts);
+    if let Some(l) = label {
+        // Told before it is saved: a secret chosen for the environment can
+        // have the same variable, and that one goes first.
+        contents.apply(&all, 0)?;
+        let there = contents.for_cloud(l);
+        if !ids.iter().all(|id| there.iter().any(|s| s.id == *id)) {
+            return Err(Problem::NotThere);
+        }
+    }
+    k.change(&all)?;
     let State::Open(open) = k.state()? else {
         return Err(Problem::NotOpen);
     };
@@ -166,6 +269,10 @@ pub(crate) mod tests {
         }
     }
 
+    fn takes(label: Option<&str>) -> bool {
+        matches!(access(label), Access::Open(_))
+    }
+
     fn names() -> Vec<String> {
         let list = for_computers().unwrap();
         list.into_iter().map(|s| s.name).collect()
@@ -238,6 +345,114 @@ pub(crate) mod tests {
         chosen.cloud = Cloud::Only(vec!["cloudcloudcloud1".into()]);
         k.change(&Change::Save(chosen)).unwrap();
         let every = draft("Every", "NPM_TOKEN", true);
-        assert!(matches!(save(vec![every], there), Err(Problem::NotGiven)));
+        let refused = save(vec![every], there);
+        assert!(matches!(refused, Err(Problem::NotThere)));
+        let Ok(State::Open(open)) = k.state() else {
+            panic!("not open");
+        };
+        assert!(open.contents.secrets.iter().all(|s| s.name != "Every"));
+    }
+
+    #[test]
+    fn a_card_hears_why_the_keychain_takes_nothing() {
+        let (_held, me) = signed_in();
+        let there = Some("cloudcloudcloud1");
+        assert_eq!(access(None), Access::NoneYet);
+        let k = me.keychain();
+        k.make("Laptop").unwrap();
+        assert_eq!(access(None), Access::Open(Vec::new()));
+        assert_eq!(access(there), Access::Locked);
+
+        // Another computer of the account.
+        let other = Pretend {
+            line: me.line.clone(),
+            drawer: Drawer::default(),
+            given: Arc::default(),
+        };
+        set_reach(Some(Arc::new(other)));
+        assert_eq!(access(None), Access::Shut);
+        set_reach(Some(me.clone()));
+
+        me.line.cut(true);
+        assert_eq!(access(None), Access::Offline);
+        assert_eq!(access(there), Access::Offline);
+        set_reach(None);
+        assert_eq!(access(None), Access::SignedOut);
+        assert_eq!(access(there), Access::SignedOut);
+    }
+
+    #[test]
+    fn a_card_sees_what_there_is_without_the_values() {
+        let (_held, me) = signed_in();
+        let k = me.keychain();
+        k.make("Laptop").unwrap();
+        k.change(&Change::Trust("cloudcloudcloud1".into())).unwrap();
+        let mut local = draft("Local", "", true);
+        (local.hosts, local.cloud) = (Vec::new(), Cloud::Only(Vec::new()));
+        for d in [local, draft("Away", "AWAY", false)] {
+            k.change(&Change::Save(d)).unwrap();
+        }
+        let here = |label| {
+            let Access::Open(kept) = access(label) else {
+                panic!("not open");
+            };
+            assert!(kept.iter().all(|k| k.draft.value.is_none()));
+            let here = kept.into_iter().filter(|k| k.here);
+            here.map(|k| k.draft.name).collect::<Vec<_>>()
+        };
+        assert_eq!(here(None), ["Local"]);
+        assert_eq!(here(Some("cloudcloudcloud1")), ["Away"]);
+    }
+
+    #[test]
+    fn a_secret_that_changed_elsewhere_is_not_replaced() {
+        let (_held, me) = signed_in();
+        me.keychain().make("Laptop").unwrap();
+        let first = draft("Stripe", "STRIPE_API_KEY", true);
+        save(vec![first.clone()], None).unwrap();
+        let Access::Open(kept) = access(None) else {
+            panic!("not open");
+        };
+        let new = Draft {
+            value: Some("newer".into()),
+            ..kept[0].draft.clone()
+        };
+        let stale = Draft {
+            was: new.was.map(|at| at - 1),
+            ..new.clone()
+        };
+        let refused = save(vec![stale], None);
+        assert!(matches!(refused, Err(Problem::Changed(name)) if name == "Stripe"));
+        assert_eq!(save(vec![new.clone()], None).unwrap()[0].expose(), "newer");
+
+        me.keychain().change(&Change::Delete(first.id)).unwrap();
+        assert!(matches!(save(vec![new], None), Err(Problem::Changed(_))));
+        assert!(names().is_empty());
+    }
+
+    #[test]
+    fn a_first_secret_makes_the_keychain() {
+        let (_held, me) = signed_in();
+        let there = Some("cloudcloudcloud1");
+        let d = draft("Stripe", "STRIPE_API_KEY", true);
+        let (code, saved) = make_and_save(vec![d.clone()], there).unwrap();
+        assert_eq!(saved.unwrap()[0].expose(), "stand-in for Stripe");
+        assert!(takes(None) && takes(there));
+        assert!(!takes(Some("cloudcloudcloud2")));
+        // The code is the one of this keychain.
+        let other = Keychain::new(ACCOUNT, me.line.clone(), Drawer::default());
+        other.recover(&code, "Phone").unwrap();
+        assert!(matches!(make_and_save(vec![d], None), Err(Problem::Exists)));
+    }
+
+    #[test]
+    fn the_code_is_kept_when_the_first_secret_is_refused() {
+        let (_held, _me) = signed_in();
+        let mut bad = draft("Stripe", "STRIPE_API_KEY", true);
+        bad.hosts = vec!["localhost".into()];
+        let (_code, saved) = make_and_save(vec![bad], None).unwrap();
+        assert!(matches!(saved, Err(Problem::Refused(_))));
+        // The keychain is there, so the next try only saves.
+        assert_eq!(access(None), Access::Open(Vec::new()));
     }
 }

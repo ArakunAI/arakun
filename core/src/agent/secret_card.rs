@@ -36,13 +36,24 @@ struct RemoteSecret {
     answered: bool,
 }
 
+/// Where a session's agent is, for what the person's keychain can give it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum AgentPlace {
+    /// On this computer, or on a server of the person's own.
+    #[default]
+    Own,
+    /// In a cloud environment, by its label in the account and its name.
+    Cloud { label: String, name: String },
+    /// On a server that may be a cloud environment: the account has not said.
+    Unknown,
+}
+
 /// What a chat keeps for its requests.
 #[derive(Default)]
 pub(super) struct Secrets {
     /// A server's session: the request its server shows.
     remote: Option<RemoteSecret>,
-    /// The label its server has in the account: a cloud environment has one.
-    label: Option<String>,
+    place: AgentPlace,
     /// Where this chat's calls arrive while its agent runs.
     route: Option<Route>,
     /// Arakun's MCP server for this chat's session, when there is one.
@@ -362,23 +373,18 @@ impl Thread {
         !self.remote
     }
 
-    /// Where the card may save to the keychain: `Some(None)` for a session
-    /// here, and the environment's label for one in the cloud, which still has
-    /// to be one the keychain lists ([`crate::keychain::agents::takes`]).
-    /// A keychain's secret has one value.
-    pub fn keychain_place(&self) -> Option<Option<&str>> {
-        if self.pending_secret()?.fields.len() != 1 || !self.secret_private() {
-            return None;
-        }
-        if self.remote {
-            return self.secrets.label.as_deref().map(Some);
-        }
-        Some(None)
+    /// Where the agent that waits is, when the card may offer the keychain: on
+    /// every private connection. What the keychain says about the place is
+    /// [`crate::keychain::agents::access`]'s to answer.
+    pub fn keychain_place(&self) -> Option<&AgentPlace> {
+        self.pending_secret()
+            .filter(|_| self.secret_private())
+            .map(|_| &self.secrets.place)
     }
 
-    /// The label of a server's session's server in the account.
-    pub fn set_remote_label(&mut self, label: Option<&str>) {
-        self.secrets.label = label.map(str::to_string);
+    /// Where the agent of a server's session is.
+    pub fn set_remote_place(&mut self, place: AgentPlace) {
+        self.secrets.place = place;
     }
 
     /// What a server's session waits on, as the server sent it
@@ -833,5 +839,33 @@ mod tests {
         assert!(!outcome.text().contains(VALUE));
         assert!(outcome.text().contains(&files[0].1));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_keychain_is_offered_on_every_private_connection() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        assert_eq!(t.keychain_place(), None);
+        let two = json!({
+            "label": "Staging DB", "reason": "To run the migration.",
+            "fields": [{"name": "user"}, {"name": "pw"}],
+        });
+        let (_route, _answer, asked) = ask(&two);
+        let mut there = asked.request.clone();
+        t.secrets.push(asked, None);
+        assert_eq!(t.keychain_place(), Some(&AgentPlace::Own));
+
+        // A server's session, over a private connection and over another one.
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        there.id = 7;
+        let mut remote = |private| {
+            t.secrets.remote = Some(RemoteSecret {
+                request: there.clone(),
+                private,
+                answered: false,
+            });
+            t.keychain_place().cloned()
+        };
+        assert_eq!(remote(true), Some(AgentPlace::Own));
+        assert_eq!(remote(false), None);
     }
 }

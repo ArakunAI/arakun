@@ -503,8 +503,11 @@ impl Shell {
                 }
                 ThreadViewEvent::OpenSession(id) => this.open_session_anywhere(id, window, cx),
                 ThreadViewEvent::AddNote { .. } => {}
-                // Only a session's own view gets the unread divider.
-                ThreadViewEvent::Recap { .. } | ThreadViewEvent::EditUnsent => {}
+                // Only a session's own view gets the unread divider, and the
+                // secret card.
+                ThreadViewEvent::Recap { .. }
+                | ThreadViewEvent::EditUnsent
+                | ThreadViewEvent::Keychain(_) => {}
                 // A subagent takes no prompts: with nothing to connect with,
                 // the Marketplace's search shows that.
                 ThreadViewEvent::Connect { service } => {

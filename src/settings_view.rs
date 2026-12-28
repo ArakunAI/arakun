@@ -1492,6 +1492,19 @@ impl SettingsDialog {
         }
     }
 
+    /// Moves an open dialog to Keychain, on the recovery code of the keychain
+    /// that a session's card made.
+    pub fn show_keychain_code(
+        &mut self,
+        code: crate::keychain::RecoveryCode,
+        cx: &mut Context<Self>,
+    ) {
+        self.show(Section::Keychain, cx);
+        if let Some(page) = &self.keychain {
+            page.update(cx, |p, cx| p.show_code(code, None, cx));
+        }
+    }
+
     fn show(&mut self, section: Section, cx: &mut Context<Self>) {
         // A search that leaves the section out would show its own empty page.
         if !listed(section, &self.query(cx)) {

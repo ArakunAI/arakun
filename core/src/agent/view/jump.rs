@@ -554,8 +554,13 @@ impl ThreadView {
 
     /// The secret card. A permission is waited on first, so it is that one's
     /// card the button goes to when both are up.
-    pub(super) fn waiting_secret(&self, r: &SecretRequest, cx: &Context<Self>) -> AnyElement {
-        let card = self.secret_card(r, cx);
+    pub(super) fn waiting_secret(
+        &self,
+        r: &SecretRequest,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let card = self.secret_card(r, window, cx);
         if self.thread.read(cx).pending_permission().is_some() {
             return card;
         }

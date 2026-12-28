@@ -100,6 +100,8 @@ fn start() -> Pretend {
                 "ask" => Ok(false),
                 _ => device(&mine).change(&Change::Trust("cloudcloudcloud3".into())),
             })
+            // Read once more: the last copy is the keychain as it is now.
+            .and_then(|_| device(&mine).state())
             .map(|_| line.cut(other == "offline")),
     };
     if let Err(e) = made {
@@ -116,9 +118,7 @@ fn fill_mine(mine: &Device, phone: &Device, line: &Line) -> Result<(), core::Pro
     for asking in waiting(mine) {
         mine.approve(&asking.id)?;
     }
-    Device::new(ACCOUNT, line.clone(), Drawer::default()).ask_to_join("Studio Mac")?;
-    // Kept as the last copy, for a start without a connection.
-    mine.state().map(|_| ())
+    Device::new(ACCOUNT, line.clone(), Drawer::default()).ask_to_join("Studio Mac")
 }
 
 fn fill(k: &Device) -> Result<(), core::Problem> {

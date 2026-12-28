@@ -2,7 +2,7 @@
 //! questions, secrets and rewinds.
 
 use super::*;
-use crate::agent::PermissionOption;
+use crate::agent::{AgentPlace, PermissionOption};
 use crate::ui::Type;
 
 impl ThreadView {
@@ -682,23 +682,36 @@ impl ThreadView {
     /// `request_secret`: masked inputs the agent never sees, with Save and
     /// Decline. What is typed goes to `secret::keep`, and the agent gets a
     /// handle, or to `secret::file` after the card said so, and it gets a path.
-    pub(super) fn secret_card(&self, req: &SecretRequest, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn secret_card(
+        &self,
+        req: &SecretRequest,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         // A server reached over plain http: only Decline, nothing to type.
         let private = self.thread.read(cx).secret_private();
         let ready = private && self.secret_ready(cx);
         let state = self.secret.as_ref().filter(|s| s.id == req.id);
         let error = state.and_then(|s| s.error.clone());
-        let can_keep = private && self.thread.read(cx).can_keep_secrets();
-        let keep = state.is_some_and(|s| s.keep);
         let manager = state.is_some_and(|s| s.manager);
         let reading = state.is_some_and(|s| s.reading);
         let note = state.and_then(|s| s.note.clone());
-        let keychain = state.and_then(|s| s.keychain.as_ref());
-        let to_keychain = keychain.is_some_and(|k| k.on);
+        let to_keychain = state.is_some_and(|s| s.to_keychain());
+        let makes = state.is_some_and(|s| s.makes_keychain());
+        let keep = state.is_some_and(|s| s.keep == Keep::Project);
+        let keep_rows = match private && state.is_some() {
+            true => self.keep_rows(window, cx),
+            false => Vec::new(),
+        };
         // A cloud environment's: the value stays out of it.
-        let cloud = to_keychain && self.thread.read(cx).is_remote();
-        let button = |id: &'static str, label: &'static str, primary: bool, on: bool| {
-            crate::ui::labelled(div().id(id), gpui::Role::Button, label)
+        let cloud = to_keychain
+            && matches!(
+                self.thread.read(cx).keychain_place(),
+                Some(AgentPlace::Cloud { .. })
+            );
+        let button = |id: &'static str, label: SharedString, primary: bool, on: bool| {
+            crate::ui::labelled(div().id(id), gpui::Role::Button, label.clone())
+                .when(on, |d| d.map(crate::ui::focusable))
                 .flex()
                 .items_center()
                 .h(px(24.))
@@ -892,61 +905,35 @@ impl ThreadView {
                             })
                     }),
             )
-            .when(can_keep, |d| {
-                d.child(
-                    save_switch("secret-keep", t!("agent-view-cards-secret-keep"), keep)
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_keep_secret(cx))),
-                )
-            })
-            .when(keychain.is_some() && !manager, |d| {
-                let label = t!("agent-view-cards-secret-keychain");
-                d.child(
-                    save_switch("secret-keychain", label, to_keychain)
-                        // action: none, a switch on this session's secret card.
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_secret_to_keychain(cx))),
-                )
-            })
-            .when_some(state.filter(|_| keep || to_keychain), |d, s| {
-                d.child(labelled_field(
-                    t!("agent-view-cards-secret-name"),
-                    s.name.clone(),
-                ))
-            })
-            .when_some(keychain.filter(|k| k.on), |d, k| {
-                d.child(labelled_field(t!("keychain-hosts"), k.hosts.clone()))
-                    .child(
-                        labelled_field(t!("keychain-variable-label"), k.variable.clone()).child(
-                            div()
-                                .ty(Type::Caption)
-                                .text_color(theme::text_faint())
-                                .child(t!("agent-view-cards-secret-keychain-hint")),
-                        ),
-                    )
-            })
+            .children(keep_rows)
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap(crate::ui::sp(6.))
                     .pl(crate::ui::sp(22.))
-                    .child(button("secret-save", "Save", true, ready).when(ready, |d| {
-                        d.on_click(cx.listener(|this, _, _, cx| this.save_secret(cx)))
-                    }))
                     .child(
-                        button("secret-decline", "Decline", false, true)
+                        button("secret-save", self.save_label(cx), true, ready).when(ready, |d| {
+                            d.on_click(cx.listener(|this, _, _, cx| this.save_secret(cx)))
+                        }),
+                    )
+                    .child(
+                        button("secret-decline", t!("keychain-decline"), false, true)
                             .on_click(cx.listener(|this, _, _, cx| this.decline_secret(cx))),
                     )
                     .when(manager && private, |d| {
-                        d.child(button("secret-check", "Check", false, !reading).when(
-                            !reading,
-                            |d| {
-                                d.on_click(
-                                    cx.listener(|this, _, _, cx| this.check_secret_references(cx)),
-                                )
-                            },
-                        ))
+                        d.child(
+                            button("secret-check", "Check".into(), false, !reading).when(
+                                !reading,
+                                |d| {
+                                    d.on_click(cx.listener(|this, _, _, cx| {
+                                        this.check_secret_references(cx)
+                                    }))
+                                },
+                            ),
+                        )
                         .child(
-                            button("secret-refresh", "Refresh", false, !reading).when(
+                            button("secret-refresh", "Refresh".into(), false, !reading).when(
                                 !reading,
                                 |d| {
                                     d.on_click(cx.listener(|this, _, _, cx| {
@@ -960,6 +947,9 @@ impl ThreadView {
                     .child(div().min_w_0().ty(Type::Caption).map(|d| {
                         match (&error, &note) {
                             (Some(e), _) => d.text_color(theme::danger()).child(e.clone()),
+                            _ if reading && makes => d
+                                .text_color(theme::text_faint())
+                                .child(t!("keychain-making")),
                             _ if reading && to_keychain => d
                                 .text_color(theme::text_faint())
                                 .child(t!("agent-view-cards-secret-keychain-saving")),
@@ -1155,48 +1145,6 @@ fn option_order(options: &[PermissionOption]) -> Vec<usize> {
     order.extend((0..options.len()).filter(|&i| options[i].is_allow() && Some(i) != enter));
     order.extend(enter);
     order
-}
-
-/// A switch of the secret card, with its name beside it.
-fn save_switch(id: &'static str, label: SharedString, on: bool) -> gpui::Stateful<Div> {
-    crate::ui::as_switch(div().id(id), label.clone(), on)
-        .ml(crate::ui::sp(22.))
-        .flex()
-        .items_center()
-        .gap(crate::ui::sp(8.))
-        .cursor_pointer()
-        .ty(Type::Label)
-        .text_color(theme::text_muted())
-        .child(crate::ui::switch(on))
-        .child(label)
-}
-
-/// A line of text on the secret card that is not a secret itself.
-fn labelled_field(label: SharedString, input: Entity<TextInput>) -> Div {
-    div()
-        .pl(crate::ui::sp(22.))
-        .flex()
-        .flex_col()
-        .gap(crate::ui::sp(4.))
-        .child(
-            div()
-                .ty(Type::Caption)
-                .text_color(theme::text_subtle())
-                .child(label),
-        )
-        .child(
-            div()
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .px(crate::ui::sp(8.))
-                .rounded(crate::ui::rad(8.))
-                .border_1()
-                .border_color(theme::border_strong())
-                .bg(theme::fill_raised())
-                .ty(Type::Body)
-                .child(input),
-        )
 }
 
 /// What a request is for.

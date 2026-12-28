@@ -1575,6 +1575,13 @@ impl ServersView {
         }
     }
 
+    /// Shows the page of `server`.
+    pub fn pick(&mut self, server: &str, cx: &mut Context<Self>) {
+        self.pick = Pick::Server(server.to_string());
+        self.menu = None;
+        cx.notify();
+    }
+
     /// The form to clone a repository on `server`, or add one of its folders.
     pub fn add_place(&mut self, server: &str, window: &mut Window, cx: &mut Context<Self>) {
         // What was typed for another server is not meant for this one.

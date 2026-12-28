@@ -848,14 +848,6 @@
   "@agent-view-cards-secret-manager-hint": {
     "description": "Chat › secret card: beside the Password manager choice. Keep 1Password and the op:// example as they are."
   },
-  "agent-view-cards-secret-keep": "Save for this project",
-  "@agent-view-cards-secret-keep": {
-    "description": "Chat › secret card: the switch that saves the secret so the project's agents can ask for it again."
-  },
-  "agent-view-cards-secret-name": "Name, for agents to ask for it again",
-  "@agent-view-cards-secret-name": {
-    "description": "Chat › secret card: the label above the name a saved secret gets."
-  },
   "agent-view-cards-secret-reading": "Reading from the password manager…",
   "@agent-view-cards-secret-reading": {
     "description": "Chat › secret card: while Arakun reads the references from the password manager."
@@ -868,14 +860,6 @@
   "@agent-view-cards-secret-handle": {
     "description": "Chat › secret card: beside the buttons; the agent gets a one-use stand-in for the secret, not the secret."
   },
-  "agent-view-cards-secret-keychain": "Save to keychain",
-  "@agent-view-cards-secret-keychain": {
-    "description": "Chat › secret card: the switch that saves the secret to the user's Arakun keychain, for all their projects and cloud environments."
-  },
-  "agent-view-cards-secret-keychain-hint": "Every cloud environment you unlock gets it, and so can agents on your computers. Settings › Keychain changes that.",
-  "@agent-view-cards-secret-keychain-hint": {
-    "description": "Chat › secret card: under the fields of Save to keychain."
-  },
   "agent-view-cards-secret-keychain-saving": "Saving to your keychain…",
   "@agent-view-cards-secret-keychain-saving": {
     "description": "Chat › secret card: beside the buttons, while the secret goes to the keychain."
@@ -883,6 +867,134 @@
   "agent-view-cards-secret-placeholder": "The agent gets a placeholder, never the value",
   "@agent-view-cards-secret-placeholder": {
     "description": "Chat › secret card: beside the buttons, for an agent in a cloud environment. It works in place of the secret only in requests to the secret's hosts."
+  },
+  "agent-view-keep": "Keep it",
+  "@agent-view-keep": {
+    "description": "Chat › secret card: above the choice of where the secret is kept: Only this time, This project or Keychain."
+  },
+  "agent-view-keep-once": "Only this time",
+  "@agent-view-keep-once": {
+    "description": "Chat › secret card, under Keep it: the first choice. The secret is not saved."
+  },
+  "agent-view-keep-project": "This project",
+  "@agent-view-keep-project": {
+    "description": "Chat › secret card, under Keep it: the choice that saves the secret for the project's agents, on this computer."
+  },
+  "agent-view-keep-keychain": "Keychain",
+  "@agent-view-keep-keychain": {
+    "description": "Chat › secret card, under Keep it: the choice that saves the secret in the user's Arakun keychain."
+  },
+  "agent-view-keep-once-hint": "The agent gets it for this. Next time you type it again.",
+  "@agent-view-keep-once-hint": {
+    "description": "Chat › secret card, under Keep it: what Only this time does."
+  },
+  "agent-view-keep-once-known": "Save this {name} to your keychain, and agents in your other projects can ask for it too.",
+  "@agent-view-keep-once-known": {
+    "description": "Chat › secret card, under Keep it: with Only this time chosen, when Arakun knows the key that was typed. {name} is the kind of key, such as Stripe test key."
+  },
+  "agent-view-keep-project-hint": "Agents in this project can ask for it again. It stays on this computer.",
+  "@agent-view-keep-project-hint": {
+    "description": "Chat › secret card, under Keep it: what This project does."
+  },
+  "agent-view-keep-keychain-hint": "Agents in every project can ask for it, on all your devices.",
+  "@agent-view-keep-keychain-hint": {
+    "description": "Chat › secret card, under Keep it: what Keychain does."
+  },
+  "agent-view-keep-works-at": "Works at {hosts}, on your computers and in every cloud environment.",
+  "@agent-view-keep-works-at": {
+    "description": "Chat › secret card, under Keep it › Keychain: where the secret will work. {hosts} is a list such as api.stripe.com, files.stripe.com. The link Change follows it."
+  },
+  "agent-view-keep-works-below": "Works at the hosts below, on your computers and in every cloud environment.",
+  "@agent-view-keep-works-below": {
+    "description": "Chat › secret card, under Keep it › Keychain: where the secret will work, before a host is filled in. The field Works at these hosts is below it."
+  },
+  "agent-view-keep-works-computers": "Works on your computers only.",
+  "@agent-view-keep-works-computers": {
+    "description": "Chat › secret card, under Keep it › Keychain: where the secret will work. The link Change follows it."
+  },
+  "agent-view-keep-change": "Change",
+  "@agent-view-keep-change": {
+    "description": "Chat › secret card, under Keep it › Keychain: a link after the line that says where the secret works. Unfolds the switch and the fields that change it."
+  },
+  "agent-view-keep-less": "Less",
+  "@agent-view-keep-less": {
+    "description": "Chat › secret card, under Keep it › Keychain: the link Change while it is unfolded. Folds the fields away."
+  },
+  "agent-view-keep-cloud": "Use it in cloud environments too",
+  "@agent-view-keep-cloud": {
+    "description": "Chat › secret card, under Keep it › Keychain: a switch. Off, the secret works on the user's computers only."
+  },
+  "agent-view-keep-cloud-hint": "Agents in cloud environments cannot read it. They can use it at these hosts only.",
+  "@agent-view-keep-cloud-hint": {
+    "description": "Chat › secret card, under Keep it › Keychain: under the fields Works at these hosts and Variable."
+  },
+  "agent-view-keep-suggests": "The agent suggests {hosts}.",
+  "@agent-view-keep-suggests": {
+    "description": "Chat › secret card, under Keep it › Keychain: under the hosts field. {hosts} is a list such as api.example.com. The link Use follows it."
+  },
+  "agent-view-keep-use": "Use",
+  "@agent-view-keep-use": {
+    "description": "Chat › secret card, under Keep it › Keychain: a link after The agent suggests, that puts those hosts in the field."
+  },
+  "agent-view-keep-variable-of": "Variable for {field}",
+  "@agent-view-keep-variable-of": {
+    "description": "Chat › secret card, under Keep it › Keychain: the label above a variable name, on a card with several fields. {field} is the field's label, such as Password."
+  },
+  "agent-view-keep-none": "You have no keychain yet. Arakun makes one, encrypted on this computer, and then shows you its recovery code.",
+  "@agent-view-keep-none": {
+    "description": "Chat › secret card, under Keep it › Keychain: when the account has no keychain. The button is Make it and save."
+  },
+  "agent-view-keep-none-cloud": "You have no keychain yet. Arakun makes one, encrypted on this computer, and then shows you its recovery code. {name} gets what you save in it.",
+  "@agent-view-keep-none-cloud": {
+    "description": "Chat › secret card, under Keep it › Keychain: when the account has no keychain and the agent runs in a cloud environment. {name} is that environment."
+  },
+  "agent-view-keep-make": "Make it and save",
+  "@agent-view-keep-make": {
+    "description": "Chat › secret card, under Keep it › Keychain: the button that makes the keychain and saves the secret in it."
+  },
+  "agent-view-keep-signed-out": "Sign in to your Arakun account to use a keychain. What you typed stays here.",
+  "@agent-view-keep-signed-out": {
+    "description": "Chat › secret card, under Keep it › Keychain: when nobody is signed in. The button Sign in is beside it."
+  },
+  "agent-view-keep-shut": "This computer cannot open your keychain yet. Let it in under Settings › Keychain. What you typed stays here.",
+  "@agent-view-keep-shut": {
+    "description": "Chat › secret card, under Keep it › Keychain: when this computer is not approved for the keychain. The button Open Keychain is beside it."
+  },
+  "agent-view-keep-open-keychain": "Open Keychain",
+  "@agent-view-keep-open-keychain": {
+    "description": "Chat › secret card, under Keep it › Keychain: the button that opens Settings › Keychain."
+  },
+  "agent-view-keep-offline-project": "No connection, so your keychain cannot be changed now. Keep it for this project and move it later.",
+  "@agent-view-keep-offline-project": {
+    "description": "Chat › secret card, under Keep it › Keychain: without a connection, when This project is also a choice."
+  },
+  "agent-view-keep-offline": "No connection, so your keychain cannot be changed now. What you typed stays here.",
+  "@agent-view-keep-offline": {
+    "description": "Chat › secret card, under Keep it › Keychain: without a connection."
+  },
+  "agent-view-keep-failed": "Could not read your keychain. {error} What you typed stays here.",
+  "@agent-view-keep-failed": {
+    "description": "Chat › secret card, under Keep it › Keychain: when reading the keychain failed. {error} is a whole sentence that says why."
+  },
+  "agent-view-keep-locked": "{name} does not get your secrets yet. Unlock it first. It then gets the others too.",
+  "@agent-view-keep-locked": {
+    "description": "Chat › secret card, under Keep it › Keychain: when the agent runs in a cloud environment that is locked. {name} is that environment; the others are the other secrets."
+  },
+  "agent-view-keep-open-environment": "Open {name}",
+  "@agent-view-keep-open-environment": {
+    "description": "Chat › secret card, under Keep it › Keychain: the button that opens the page of the cloud environment {name}, where it can be unlocked."
+  },
+  "agent-view-keep-replace": "Replace",
+  "@agent-view-keep-replace": {
+    "description": "Chat › secret card, under Keep it › Keychain: the Save button when the keychain already has a secret with this name."
+  },
+  "agent-view-keep-replaces": "{count, plural, one {Your keychain already has {names}. This value takes its place. Where it works stays the same.} other {Your keychain already has {names}. These values take their place. Where they work stays the same.}}",
+  "@agent-view-keep-replaces": {
+    "description": "Chat › secret card, under Keep it › Keychain: when the keychain already has a secret with this name. {names} is a list of the {count} secrets."
+  },
+  "agent-view-keep-not-there": "{place} does not get {names} from your keychain. Give it another name, or change where it works under Settings › Keychain.",
+  "@agent-view-keep-not-there": {
+    "description": "Chat › secret card, under Keep it › Keychain: when the keychain has a secret with this name that the cloud environment {place} may not have. {names} is that secret, or a list of them."
   },
   "agent-view-footer-sign-in-terminal": "Sign in in a terminal",
   "@agent-view-footer-sign-in-terminal": {
@@ -22593,6 +22705,14 @@
   "keychain-busy": "Another device changed the keychain at the same time. Try again.",
   "@keychain-busy": {
     "description": "An error when a save lost to other devices several times."
+  },
+  "keychain-not-there": "The cloud environment would not get it: a secret chosen for that environment has the same variable. Change one of the two.",
+  "@keychain-not-there": {
+    "description": "Chat › secret card: why a secret was not saved to the user's Arakun keychain, for an agent in a cloud environment."
+  },
+  "keychain-changed": "Another device just changed {name}. Look at it again before you replace it.",
+  "@keychain-changed": {
+    "description": "Chat › secret card, and Settings › Keychain: why a secret was not replaced. {name} is the secret."
   },
   "keychain-not-asking": "That device no longer asks to join.",
   "@keychain-not-asking": {
