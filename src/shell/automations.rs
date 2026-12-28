@@ -1428,6 +1428,72 @@ mod tests {
     }
 
     #[test]
+    fn a_sentence_about_github_fires_on_what_the_poll_reads() {
+        use crate::automation::{BranchHead, Checks, Memory, Outcome, Wanted, check};
+        let theirs = PullFacts {
+            repo: "o/r".into(),
+            number: 65,
+            author: "dani".into(),
+            open: true,
+            opened_at: T0 + 30,
+            ..Default::default()
+        };
+        let mine = PullFacts {
+            number: 66,
+            author: "rik".into(),
+            head: "b2".into(),
+            checks: Checks::Failed,
+            checks_were: Checks::Running,
+            checks_at: T0 + 60,
+            ..theirs.clone()
+        };
+        let head = BranchHead {
+            repo: "o/r".into(),
+            branch: "main".into(),
+            is_default: true,
+            sha: "c3".into(),
+            moved_at: T0 + 60,
+            ..Default::default()
+        };
+        let facts = Facts {
+            me: "rik".into(),
+            pulls: vec![theirs, mine],
+            heads: vec![head],
+            ..Default::default()
+        };
+        for (text, key) in [
+            (
+                "when a pull request is opened, look it over",
+                "pull:o/r#65:opened",
+            ),
+            (
+                "when checks fail on my pull requests, fix them",
+                "pull:o/r#66:checks-fail:b2",
+            ),
+            ("when main gets new commits, run npm test", "head:c3"),
+            (
+                "when the default branch gets new commits, run npm test",
+                "head:c3",
+            ),
+        ] {
+            let draft = sentence::parse(text, Some("o/r"), &[]).unwrap();
+            let a = from_draft(&draft, Some(("/work/app".into(), None)), T0);
+            assert_eq!(a.validate(), Ok(()), "{text}");
+            // The poll asks about it, and what it reads starts it.
+            assert_eq!(Wanted::by([&a].into_iter()).len(), 1, "{text}");
+            let fired = check(&a, &mut Memory::made(T0), &facts, T0 + 61);
+            let Outcome::Fire(fired) = fired else {
+                panic!("{text} did not fire");
+            };
+            let keys: Vec<_> = fired
+                .iter()
+                .filter_map(|f| f.event.as_ref().map(|e| e.key.as_str()))
+                .collect();
+            assert_eq!(keys, [key], "{text}");
+        }
+    }
+
+    #[test]
     fn only_one_that_does_as_much_stands_in_for_a_new_one() {
         let made = |text: &str, project: &str| {
             let draft = sentence::parse(text, Some("o/r"), &[]).unwrap();
