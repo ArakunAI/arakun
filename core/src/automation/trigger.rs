@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use super::Repeat;
+use super::{IfMissed, Repeat};
 use crate::model::unix_now;
 use crate::schedule::{self, Schedule};
 use crate::t;
@@ -85,6 +85,15 @@ impl Trigger {
     /// The repeat it gets unless the person picks another.
     pub fn default_repeat(&self) -> Repeat {
         self.repeats().first().copied().unwrap_or_default()
+    }
+
+    /// What happens when it was missed, unless the person picks another. A
+    /// moment comes only once: nobody wants a reminder dropped.
+    pub fn default_if_missed(&self) -> IfMissed {
+        match self {
+            Self::At { .. } => IfMissed::RunOnce,
+            _ => IfMissed::Skip,
+        }
     }
 
     /// The one pull request it names: repository and number.

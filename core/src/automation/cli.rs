@@ -428,6 +428,10 @@ impl Flags {
             // An edit of a part, such as its branch, leaves how often as it was.
             if new || std::mem::discriminant(&trigger) != std::mem::discriminant(&a.trigger) {
                 a.repeat = trigger.default_repeat();
+                // One that is not the usual was the person's choice.
+                if a.if_missed == a.trigger.default_if_missed() {
+                    a.if_missed = trigger.default_if_missed();
+                }
             }
             a.trigger = trigger;
         }
@@ -729,6 +733,7 @@ fn moment(text: &str, clock: &Clock) -> Result<u64, String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::IfMissed;
     use super::*;
     use crate::platform::{LocalTime, civil_from_days, days_from_civil};
 
@@ -912,6 +917,28 @@ mod tests {
             let why = added(&format!("--at {at}")).unwrap_err();
             assert!(why.contains("--at takes a moment"), "{at}: {why}");
         }
+    }
+
+    #[test]
+    fn a_moment_that_was_missed_still_comes() {
+        let missed = |line: &str| added(line).unwrap().if_missed;
+        assert_eq!(missed("--at 11:00"), IfMissed::RunOnce);
+        assert_eq!(missed("--daily 09:00"), IfMissed::Skip);
+        // An edit that makes it a moment, or a schedule again, changes this
+        // too, but not a choice of the person's.
+        let daily = added("--daily 09:00").unwrap();
+        let once = edited(&daily, "--at mon|11:00").unwrap();
+        assert_eq!(once.if_missed, IfMissed::RunOnce);
+        let again = edited(&once, "--daily 09:00").unwrap();
+        assert_eq!(again.if_missed, IfMissed::Skip);
+        let mut chosen = once;
+        chosen.if_missed = IfMissed::Skip;
+        let later = edited(&chosen, "--at 12:00").unwrap();
+        assert_eq!(later.if_missed, IfMissed::Skip);
+        let mut chosen = daily;
+        chosen.if_missed = IfMissed::RunOnce;
+        let other = edited(&chosen, "--by-hand").unwrap();
+        assert_eq!(other.if_missed, IfMissed::RunOnce);
     }
 
     #[test]

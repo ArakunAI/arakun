@@ -246,7 +246,8 @@ pub struct Form {
     /// The person chose where it runs, so nothing else changes it.
     pub place_chosen: bool,
     pub if_running: IfRunning,
-    pub if_missed: IfMissed,
+    /// What the person chose; None follows the trigger.
+    missed: Option<IfMissed>,
     pub tell_me: TellMe,
     pub ends: Ends,
 }
@@ -294,7 +295,7 @@ impl Form {
             place: a.place.clone(),
             place_chosen: true,
             if_running: a.if_running,
-            if_missed: a.if_missed,
+            missed: Some(a.if_missed).filter(|v| *v != a.trigger.default_if_missed()),
             tell_me: a.tell_me,
             ends: a.ends.map_or(Ends::Never, Ends::At),
         };
@@ -311,11 +312,7 @@ impl Form {
             trigger: draft.trigger.clone(),
             steps: draft.steps.clone(),
             project: project.map(Into::into),
-            // A reminder rings however late: nobody wants it dropped.
-            if_missed: match draft.trigger {
-                Trigger::At { .. } => IfMissed::RunOnce,
-                _ => IfMissed::Skip,
-            },
+            if_missed: draft.trigger.default_if_missed(),
             ends: (draft.hours > 0).then(|| now + draft.hours * 3600),
             ..Default::default()
         };
@@ -554,6 +551,21 @@ impl Form {
         };
     }
 
+    pub fn set_if_missed(&mut self, v: IfMissed) {
+        self.missed = Some(v);
+    }
+
+    /// What the person chose, else what is usual for the trigger.
+    pub fn if_missed(&self) -> IfMissed {
+        let once = self.when == When::Schedule && self.every == Every::Once;
+        let usual = if once {
+            IfMissed::RunOnce
+        } else {
+            IfMissed::Skip
+        };
+        self.missed.unwrap_or(usual)
+    }
+
     // ---- what the fields allow ----
 
     /// Whether a merge step has a pull request to merge.
@@ -711,7 +723,7 @@ impl Form {
             runs_in: self.runs_in.clone(),
             place: self.place.clone(),
             if_running: self.if_running,
-            if_missed: self.if_missed,
+            if_missed: self.if_missed(),
             tell_me: self.tell_me,
             ends: match self.ends {
                 _ if !self.waits() => None,
@@ -949,6 +961,30 @@ mod tests {
             Some(Problem::NoDate)
         );
         assert_eq!(problem(Every::Once, |f| f.date = "2027-02-28".into()), None);
+    }
+
+    #[test]
+    fn a_moment_that_was_missed_still_comes_unless_the_person_says_otherwise() {
+        let mut form = Form::empty(Some(Path::new("/code/arakun")), NOW);
+        form.name = "Ring".into();
+        form.steps[0].text = "Ring".into();
+        form.set_when(When::Schedule);
+        let missed = |f: &Form| f.automation(&projects(), NOW).unwrap().if_missed;
+        assert_eq!(missed(&form), IfMissed::Skip);
+        form.set_every(Every::Once);
+        assert_eq!(missed(&form), IfMissed::RunOnce);
+        form.set_every(Every::Day);
+        assert_eq!(missed(&form), IfMissed::Skip);
+
+        form.set_if_missed(IfMissed::Skip);
+        form.set_every(Every::Once);
+        assert_eq!(missed(&form), IfMissed::Skip, "chosen under More");
+        // It stays chosen once it is saved.
+        let old = form.automation(&projects(), NOW).unwrap();
+        assert_eq!(missed(&Form::from_automation(&old, NOW)), IfMissed::Skip);
+        form.set_if_missed(IfMissed::RunOnce);
+        form.set_every(Every::Day);
+        assert_eq!(missed(&form), IfMissed::RunOnce);
     }
 
     #[test]
