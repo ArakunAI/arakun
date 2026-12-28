@@ -21,9 +21,9 @@ use crate::automation::sentence::reminder_title;
 use crate::automation::worktree::{Made, PullBranch, Source, branch_name, new_env, pull_env};
 use crate::automation::{
     Automation, ByRun, Cause, Engine, Entry, Event, Facts, Folder, Host, Invalid, Job, Makers,
-    News, NotRun, Reading, Run, RunState, Runner, Runs, RunsIn, SessionFacts, Skip, Started, Step,
-    StepEnd, Store as Saved, TellMe, ToRun, Trigger, Wanted, Watched, Worked, github_args, limits,
-    who_made,
+    News, NoFolder, NotRun, Reading, Run, RunState, Runner, Runs, RunsIn, SessionFacts, Skip,
+    Started, Step, StepEnd, Store as Saved, TellMe, ToRun, Trigger, Wanted, Watched, Worked,
+    github_args, limits, who_made,
 };
 use crate::connection::{Connection as _, github::GitHubCli};
 use crate::git;
@@ -51,7 +51,7 @@ const ENVIRONMENTS_KEPT: usize = 5;
 const SIZE: (u16, u16) = (120, 40);
 
 /// Makes a run's environment, for the project at a folder with a name.
-type MakeEnv = Box<dyn FnOnce(&Path, &str) -> Result<Made, String> + Send>;
+type MakeEnv = Box<dyn FnOnce(&Path, &str) -> Result<Made, NoFolder> + Send>;
 
 pub(super) struct Automations {
     /// Away only while it starts a step, which needs the whole server.
@@ -608,16 +608,18 @@ impl Daemon {
         a: &Automation,
         event: Option<&Event>,
         cx: &mut Context<Self>,
-    ) -> Result<Folder, String> {
+    ) -> Result<Folder, NoFolder> {
         if !needs_folder(a) {
             return Ok(Folder::None);
         }
         let Some(root) = a.project.clone() else {
-            return Err(t!("palette-rule-no-folder").to_string());
+            return Err(t!("palette-rule-no-folder").to_string().into());
         };
         if self.store.place(&root).is_none() || !root.is_dir() {
             let folder = root.display().to_string();
-            return Err(t!("palette-rule-folder-gone", folder = folder).to_string());
+            return Err(t!("palette-rule-folder-gone", folder = folder)
+                .to_string()
+                .into());
         }
         let cause = run.cause.clone();
         let to_vet = Source::to_vet(a, &run.cause, event);
@@ -636,12 +638,13 @@ impl Daemon {
                 cx.spawn(async move |this, cx| {
                     let vetted = cx
                         .background_spawn(crate::guard::task_or(async move { vet() }, |panicked| {
-                            Err(panicked.to_string())
+                            Err(panicked.to_string().into())
                         }))
                         .await;
                     let _ = this.update(cx, |this, cx| {
                         // Looked up again: it can be gone by now.
-                        let folder = vetted.and_then(|()| this.automation_old_folder(&a, &root));
+                        let folder =
+                            vetted.and_then(|()| Ok(this.automation_old_folder(&a, &root)?));
                         this.with_automations(cx, |engine, facts, desk| {
                             engine.folder_made(run, folder, facts, desk)
                         });
@@ -654,7 +657,7 @@ impl Daemon {
                 let branch = branch_name(&a.name);
                 Box::new(move |repo, project| {
                     vet()?;
-                    new_env(repo, project, &branch, None)
+                    Ok(new_env(repo, project, &branch, None)?)
                 })
             }
             RunsIn::PullRequest => {
@@ -683,12 +686,12 @@ impl Daemon {
                         let meta = PlaceMeta::read(&made.path);
                         Ok((made, meta))
                     },
-                    |panicked| Err(panicked.to_string()),
+                    |panicked| Err(panicked.to_string().into()),
                 ))
                 .await;
             let _ = this.update(cx, |this, cx| {
-                let folder =
-                    made.and_then(|(made, meta)| this.automation_env(run, &root, made, meta, cx));
+                let folder = made
+                    .and_then(|(made, meta)| Ok(this.automation_env(run, &root, made, meta, cx)?));
                 this.with_automations(cx, |engine, facts, desk| {
                     engine.folder_made(run, folder, facts, desk)
                 });
@@ -1037,6 +1040,7 @@ impl Daemon {
         let how = match &run.state {
             RunState::Failed(_) => "failed",
             RunState::Stopped => "was stopped",
+            RunState::Skipped(_) => "was skipped",
             _ => "is done",
         };
         eprintln!(
@@ -1297,7 +1301,7 @@ impl Host for Desk<'_, '_> {
         run: &Run,
         a: &Automation,
         event: Option<&Event>,
-    ) -> Result<Folder, String> {
+    ) -> Result<Folder, NoFolder> {
         self.daemon.automation_folder(run, a, event, self.cx)
     }
 

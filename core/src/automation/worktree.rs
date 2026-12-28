@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use serde_json::Value;
 
 use super::host::needs_folder;
-use super::{Automation, Cause, Event};
+use super::{Automation, Cause, Event, NoFolder, Skip};
 use crate::git;
 use crate::linear::env::why;
 use crate::model;
@@ -152,11 +152,11 @@ impl PullBranch {
     /// not. An agent and a command run what is in the folder, a hook or a
     /// test, and an agent does what it reads. Anyone can open a pull request
     /// from a fork, so a person has to ask for that.
-    pub fn lets_work(&self, cause: &Cause) -> Result<(), String> {
+    pub fn lets_work(&self, cause: &Cause) -> Result<(), NoFolder> {
         if cause.by_a_person() || self.trusted {
             return Ok(());
         }
-        Err(t!("automations-fork", number = self.number).to_string())
+        Err(NoFolder::Skipped(Skip::StrangersFork(Some(self.number))))
     }
 }
 
@@ -225,7 +225,7 @@ impl Source {
         cause: &Cause,
         is_me: impl FnOnce(&str) -> bool,
         api: impl Fn(&str) -> Result<Value, String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), NoFolder> {
         match self {
             Self::Pull { repo, number } => {
                 PullBranch::read(repo, *number, cause, is_me, api)?.lets_work(cause)
@@ -243,7 +243,7 @@ impl Source {
                 if is_me(owner) || can_push(repo, owner, &api) {
                     return Ok(());
                 }
-                Err(t!("automations-fork-ci").to_string())
+                Err(NoFolder::Skipped(Skip::StrangersFork(None)))
             }
         }
     }
@@ -282,10 +282,12 @@ pub fn pull_env(
     project: &str,
     pull: &PullBranch,
     cause: &Cause,
-) -> Result<Made, String> {
+) -> Result<Made, NoFolder> {
     pull.lets_work(cause)?;
     if !git::branch_arg_ok(repo, &pull.branch) {
-        return Err(t!("automations-bad-branch", number = pull.number).to_string());
+        return Err(t!("automations-bad-branch", number = pull.number)
+            .to_string()
+            .into());
     }
     let there = on_pull(
         repo,
@@ -297,7 +299,9 @@ pub fn pull_env(
     );
     let Some((path, created)) = there.map_err(failed)? else {
         let slug = pull.repo.as_str();
-        return Err(t!("automations-other-repository", repo = slug).to_string());
+        return Err(t!("automations-other-repository", repo = slug)
+            .to_string()
+            .into());
     };
     // Files don't change under work that is not committed yet. An untracked
     // file is often the setup's, and git never overwrites one.
@@ -569,8 +573,9 @@ mod tests {
             session: Some("1a2b".into()),
         };
         for cause in [by_itself(), Cause::Schedule, agent] {
-            let refused = get(&pull("pr-64", false), cause);
-            assert!(refused.unwrap_err().contains("fork"));
+            let refused = get(&pull("pr-64", false), cause).unwrap_err();
+            let fork = Skip::StrangersFork(Some(64));
+            assert_eq!(refused, NoFolder::Skipped(fork));
         }
         for cause in [Cause::ByHand, Cause::Command { session: None }] {
             assert!(get(&pull("pr-64", false), cause).is_ok());
@@ -581,7 +586,9 @@ mod tests {
         // Another repository than the project's.
         let mut other = pull("fix", true);
         other.repo = "o/other".into();
-        let why = get(&other, by_itself()).unwrap_err();
+        let NoFolder::Failed(why) = get(&other, by_itself()).unwrap_err() else {
+            panic!("that is a mistake to hear of");
+        };
         assert!(why.contains("o/other"), "{why}");
     }
 

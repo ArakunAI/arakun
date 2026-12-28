@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 
 pub use check::{Firing, GRACE_SECS, Outcome, check, merge_blocker};
 pub use commits::{Makers, Worked, who_made};
-pub use engine::{Engine, Folder, Host, News, NotRun};
+pub use engine::{Engine, Folder, Host, News, NoFolder, NotRun};
 pub use event::{Event, EventKind, prompt_with};
 pub use exit_file::ExitFile;
 pub use facts::{BranchHead, ByRun, Checks, Facts, FailedRun, PullFacts, SessionFacts};

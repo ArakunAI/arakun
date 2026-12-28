@@ -9,7 +9,9 @@ use gpui::{AppContext as _, Context, Window};
 use super::automations::{CommandEnd, ExitFrom, main_env, needs_folder};
 use super::{PendingEnv, Shell};
 use crate::automation::worktree::{Made, Source, branch_name, new_env, pull_env};
-use crate::automation::{Automation, ByRun, Cause, Event, ExitFile, Folder, Run, RunsIn, Skip};
+use crate::automation::{
+    Automation, ByRun, Cause, Event, ExitFile, Folder, NoFolder, Run, RunsIn, Skip,
+};
 use crate::github::pr::{ItemKind, ItemRef};
 use crate::github::watched::{unattended, vet};
 use crate::model;
@@ -27,12 +29,12 @@ impl Shell {
         show: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Folder, String> {
+    ) -> Result<Folder, NoFolder> {
         if !needs_folder(a) {
             return Ok(Folder::None);
         }
         let Some(root) = &a.project else {
-            return Err(t!("palette-rule-no-folder").to_string());
+            return Err(t!("palette-rule-no-folder").to_string().into());
         };
         let vet = Source::to_vet(a, &run.cause, event).map(|source| Vet {
             source,
@@ -66,10 +68,12 @@ impl Shell {
         };
         let Some(project) = self.projects.iter().find(|p| &p.path == root) else {
             let folder = root.display().to_string();
-            return Err(t!("palette-rule-folder-gone", folder = folder).to_string());
+            return Err(t!("palette-rule-folder-gone", folder = folder)
+                .to_string()
+                .into());
         };
         if project.is_remote() {
-            return Err(t!("automations-server-environment").to_string());
+            return Err(t!("automations-server-environment").to_string().into());
         }
         let (repo, name, base) = (
             project.path.clone(),
@@ -88,7 +92,7 @@ impl Shell {
             let made = cx
                 .background_spawn(crate::guard::task_or(
                     async move { place.make(&at, &name, base.as_deref()) },
-                    |panicked| Err(panicked.to_string()),
+                    |panicked| Err(panicked.to_string().into()),
                 ))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -126,12 +130,12 @@ impl Shell {
             let vetted = cx
                 .background_spawn(crate::guard::task_or(
                     async move { vet.passes() },
-                    |panicked| Err(panicked.to_string()),
+                    |panicked| Err(panicked.to_string().into()),
                 ))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 // Looked up again: it can be gone by now.
-                let folder = vetted.and_then(|()| this.old_folder(&a));
+                let folder = vetted.and_then(|()| Ok(this.old_folder(&a)?));
                 this.run_folder_made(run, folder, show, window, cx);
             });
         })
@@ -182,7 +186,7 @@ impl Shell {
             fresh,
         } = made;
         if self.being_cleaned_up(&path) {
-            let gone = Err(Skip::EnvironmentGone.describe());
+            let gone = Err(Skip::EnvironmentGone.describe().into());
             return self.run_folder_made(run, gone, show, window, cx);
         }
         let setup = match self.list_env(repo, &branch, &path, created, cx) {
@@ -191,7 +195,7 @@ impl Shell {
             Err(_) => {
                 let folder = repo.display().to_string();
                 let gone = t!("palette-rule-folder-gone", folder = folder);
-                return self.run_folder_made(run, Err(gone.to_string()), show, window, cx);
+                return self.run_folder_made(run, Err(gone.to_string().into()), show, window, cx);
             }
         };
         // Only one made for this run alone goes by itself later on.
@@ -213,7 +217,9 @@ impl Shell {
         };
         let exit = match ExitFile::new() {
             Ok(exit) => exit,
-            Err(e) => return self.run_folder_made(run, Err(e.to_string()), show, window, cx),
+            Err(e) => {
+                return self.run_folder_made(run, Err(e.to_string().into()), show, window, cx);
+            }
         };
         let terminal = self
             .run_and_tell(&path, &script, Vec::new(), &exit.path(), false, window, cx)
@@ -221,7 +227,7 @@ impl Shell {
             .map(|tab| tab.terminal.entity_id());
         let Some(terminal) = terminal else {
             let failed = t!("palette-cmd-rule-no-terminal", command = script);
-            return self.run_folder_made(run, Err(failed.to_string()), show, window, cx);
+            return self.run_folder_made(run, Err(failed.to_string().into()), show, window, cx);
         };
         let env = path.clone();
         // Stopping the run ends its setup too.
@@ -237,11 +243,11 @@ impl Shell {
                 this.automations.terminals.remove(&run);
                 let made = match end {
                     CommandEnd::Exited(0) => Ok(path),
-                    CommandEnd::Exited(code) => {
-                        Err(t!("automations-setup-failed", code = code).to_string())
-                    }
+                    CommandEnd::Exited(code) => Err(t!("automations-setup-failed", code = code)
+                        .to_string()
+                        .into()),
                     CommandEnd::Closed | CommandEnd::Unknown => {
-                        Err(t!("automations-setup-stopped").to_string())
+                        Err(t!("automations-setup-stopped").to_string().into())
                     }
                 };
                 this.run_folder_made(run, made, show, window, cx);
@@ -252,7 +258,7 @@ impl Shell {
     fn run_folder_made(
         &mut self,
         run: u64,
-        made: Result<PathBuf, String>,
+        made: Result<PathBuf, NoFolder>,
         show: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -283,7 +289,7 @@ struct Vet {
 
 impl Vet {
     /// Runs `gh`: not for the UI thread.
-    fn passes(&self) -> Result<(), String> {
+    fn passes(&self) -> Result<(), NoFolder> {
         vet(&self.source, &self.cause)
     }
 }
@@ -298,11 +304,11 @@ impl Place {
     }
 
     /// Runs git and `gh`: not for the UI thread.
-    fn make(&self, repo: &Path, project: &str, base: Option<&str>) -> Result<Made, String> {
+    fn make(&self, repo: &Path, project: &str, base: Option<&str>) -> Result<Made, NoFolder> {
         match self {
             Self::New { branch, vet } => {
                 vet.as_ref().map_or(Ok(()), Vet::passes)?;
-                new_env(repo, project, branch, base)
+                Ok(new_env(repo, project, branch, base)?)
             }
             Self::Pull { item, cause } => {
                 let read = unattended(item, cause)?;

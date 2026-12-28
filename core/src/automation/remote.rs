@@ -390,7 +390,7 @@ mod tests {
             _: &Run,
             _: &Automation,
             _: Option<&crate::automation::Event>,
-        ) -> Result<crate::automation::Folder, String> {
+        ) -> Result<crate::automation::Folder, crate::automation::NoFolder> {
             Ok(crate::automation::Folder::None)
         }
         fn nearly_used(&self, _: &Automation) -> bool {

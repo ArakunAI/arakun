@@ -74,6 +74,9 @@ pub enum Skip {
     StillRunning,
     UsageNearLimit,
     EnvironmentGone,
+    /// It is about the code of someone who can't push to the repository: pull
+    /// request `.0`, or a CI run. Anyone can open one, so it is no failure.
+    StrangersFork(Option<u64>),
     Other(String),
 }
 
@@ -84,6 +87,10 @@ impl Skip {
             Self::StillRunning => t!("automations-skipped-still-running").to_string(),
             Self::UsageNearLimit => t!("automations-skipped-usage").to_string(),
             Self::EnvironmentGone => t!("automations-skipped-environment-gone").to_string(),
+            Self::StrangersFork(Some(number)) => {
+                t!("automations-fork", number = *number).to_string()
+            }
+            Self::StrangersFork(None) => t!("automations-fork-ci").to_string(),
             Self::Other(why) => why.clone(),
         }
     }
@@ -208,6 +215,14 @@ mod tests {
             (Skip::StillRunning, "The last run was still going"),
             (Skip::UsageNearLimit, "The plan's limit is nearly used"),
             (Skip::EnvironmentGone, "Its environment is gone"),
+            (
+                Skip::StrangersFork(Some(64)),
+                "#64 comes from a fork. Use Run now to let this work on its code",
+            ),
+            (
+                Skip::StrangersFork(None),
+                "The failed run is of a pull request from a fork, so nothing works on it by itself",
+            ),
             (Skip::Other("No network".into()), "No network"),
         ] {
             assert_eq!(skip.describe(), text);

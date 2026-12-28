@@ -17,8 +17,8 @@ use crate::automation::host::{Turn, end_notice, turn};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
     Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Folder, Host, Invalid,
-    Job, News, NotRun, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Started,
-    Step, StepEnd, Trigger, limits,
+    Job, News, NoFolder, NotRun, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
+    Started, Step, StepEnd, Trigger, limits,
 };
 use crate::github::pr::{self, ItemRef};
 use crate::island::AlertKind;
@@ -960,7 +960,7 @@ impl Host for Desk<'_, '_> {
         run: &Run,
         a: &Automation,
         event: Option<&Event>,
-    ) -> Result<Folder, String> {
+    ) -> Result<Folder, NoFolder> {
         self.shell
             .run_folder(run, a, event, self.show, self.window, self.cx)
     }

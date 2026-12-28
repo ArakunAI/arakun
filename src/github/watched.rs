@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::pr::ItemRef;
 use super::{Error, GitHub, GitHubEvent, polls, read_only};
 use crate::automation::worktree::{PullBranch, Source};
-use crate::automation::{Cause, Reading, Wanted, github_args};
+use crate::automation::{Cause, NoFolder, Reading, Wanted, github_args};
 use crate::t;
 
 /// The reads for automations.
@@ -114,6 +114,6 @@ pub fn unattended(item: &ItemRef, cause: &Cause) -> Result<PullBranch, String> {
 
 /// Whether a run with `cause` may start for `source`, or why not. Runs `gh`:
 /// not for the UI thread.
-pub fn vet(source: &Source, cause: &Cause) -> Result<(), String> {
+pub fn vet(source: &Source, cause: &Cause) -> Result<(), NoFolder> {
     source.vet(cause, is_me, api)
 }

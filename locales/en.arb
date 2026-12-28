@@ -20063,7 +20063,7 @@
   },
   "automations-fork-ci": "The failed run is of a pull request from a fork, so nothing works on it by itself",
   "@automations-fork-ci": {
-    "description": "Automations › History: why a run failed. It waits for CI to fail on a branch, and the CI run that failed was for the pull request of someone who can't push to the repository."
+    "description": "Automations › History: why a run was skipped. It waits for CI to fail on a branch, and the CI run that failed was for the pull request of someone who can't push to the repository."
   },
   "automations-can-not-tell": "Arakun can't tell how it ended",
   "@automations-can-not-tell": {
@@ -20079,7 +20079,7 @@
   },
   "automations-fork": "#{number} comes from a fork. Use Run now to let this work on its code",
   "@automations-fork": {
-    "description": "Automations › History: why a run failed. Someone who can't push to the repository wrote the code of pull request $number, so nothing runs it by itself. Run now is the button that starts an automation by hand."
+    "description": "Automations › History: why a run was skipped. Someone who can't push to the repository wrote the code of pull request $number, so nothing runs it by itself. Run now is the button that starts an automation by hand."
   },
   "automations-bad-branch": "The branch of #{number} has a name Git doesn't take",
   "@automations-bad-branch": {

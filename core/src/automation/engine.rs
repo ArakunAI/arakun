@@ -23,7 +23,7 @@ pub trait Host: Runner {
         run: &Run,
         a: &Automation,
         event: Option<&Event>,
-    ) -> Result<Folder, String>;
+    ) -> Result<Folder, NoFolder>;
 
     /// Whether the plan the agent of `a` uses is nearly used
     /// (`limits::nearly_used`).
@@ -44,6 +44,21 @@ pub enum Folder {
     /// It is being made. The host says how that went with
     /// [`Engine::folder_made`]; the run goes on meanwhile and starts no step.
     Making,
+}
+
+/// Why a run has no folder to work in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoFolder {
+    /// Something is wrong, in the reader's words: the run fails.
+    Failed(String),
+    /// Nothing is wrong, but it may not start.
+    Skipped(Skip),
+}
+
+impl From<String> for NoFolder {
+    fn from(why: String) -> Self {
+        Self::Failed(why)
+    }
 }
 
 /// What the person may want to hear, for the host to show.
@@ -640,7 +655,7 @@ impl Engine {
     pub fn folder_made(
         &mut self,
         run: u64,
-        folder: Result<PathBuf, String>,
+        folder: Result<PathBuf, NoFolder>,
         facts: &Facts,
         host: &mut dyn Host,
     ) {
@@ -803,7 +818,7 @@ mod tests {
         now: u64,
         started: Vec<String>,
         events: Vec<Option<Event>>,
-        folder: Result<Folder, String>,
+        folder: Result<Folder, NoFolder>,
         nearly_used: bool,
         at_once: usize,
     }
@@ -862,7 +877,12 @@ mod tests {
     }
 
     impl Host for Desk {
-        fn folder(&mut self, _: &Run, _: &Automation, _: Option<&Event>) -> Result<Folder, String> {
+        fn folder(
+            &mut self,
+            _: &Run,
+            _: &Automation,
+            _: Option<&Event>,
+        ) -> Result<Folder, NoFolder> {
             self.folder.clone()
         }
 
@@ -1131,7 +1151,7 @@ mod tests {
     fn an_environment_that_is_gone_fails_the_run() {
         let dir = Dir::new("gone");
         let (mut engine, mut desk) = (dir.engine(), Desk::default());
-        desk.folder = Err("Its environment is gone".into());
+        desk.folder = Err("Its environment is gone".to_string().into());
         let id = engine
             .add(
                 automation("Test", Trigger::ByHand, vec![command("make")]),
@@ -1179,7 +1199,12 @@ mod tests {
         assert_eq!(desk.started.len(), 1);
 
         let third = run(&mut engine, &mut desk);
-        engine.folder_made(third, Err("disk full".into()), &facts, &mut desk);
+        engine.folder_made(
+            third,
+            Err(NoFolder::Failed("disk full".into())),
+            &facts,
+            &mut desk,
+        );
         assert_eq!(
             states(&engine, id),
             [
@@ -1528,5 +1553,63 @@ mod tests {
             let skipped = RunState::Skipped(Skip::Other(why.into()));
             assert_eq!(states(&engine, id), [skipped]);
         }
+    }
+
+    fn stranger() -> NoFolder {
+        NoFolder::Skipped(Skip::StrangersFork(Some(64)))
+    }
+
+    fn opened(numbers: std::ops::Range<u64>, at: u64) -> Facts {
+        let pull = |number| PullFacts {
+            repo: "o/r".into(),
+            number,
+            open: true,
+            opened_at: at,
+            ..Default::default()
+        };
+        Facts {
+            pulls: numbers.map(pull).collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_strangers_fork_is_skipped_without_a_word() {
+        let dir = Dir::new("fork");
+        let (mut engine, mut desk) = (dir.engine(), Desk::default());
+        let look = Trigger::PrOpened {
+            repo: "o/r".into(),
+            by_others: false,
+        };
+        let id = engine
+            .add(automation("Look", look, vec![agent()]), T0)
+            .unwrap();
+        // Known at once, and only after GitHub was asked.
+        for (number, asked) in [(1, false), (2, true)] {
+            desk.now += 10;
+            desk.folder = if asked {
+                Ok(Folder::Making)
+            } else {
+                Err(stranger())
+            };
+            let facts = opened(number..number + 1, desk.now - 1);
+            engine.tick(&facts, &mut desk);
+            if asked {
+                let run = engine.active()[0].run().id;
+                engine.folder_made(run, Err(stranger()), &facts, &mut desk);
+            }
+            let skipped = RunState::Skipped(Skip::StrangersFork(Some(64)));
+            assert_eq!(states(&engine, id)[0], skipped);
+            assert!(engine.active().is_empty());
+        }
+        for news in engine.take_news() {
+            let News::Ended { automation, run } = news else {
+                panic!("{news:?}");
+            };
+            assert_eq!(crate::automation::host::end_notice(&automation, &run), None);
+        }
+        assert!(desk.started.is_empty());
+        // As written.
+        assert_eq!(states(&dir.engine(), id).len(), 2);
     }
 }
