@@ -17,6 +17,7 @@
 //! which the computer keeps hashed and can revoke. Every connection brings that
 //! token inside the sealed channel.
 
+pub mod automations;
 pub mod e2e;
 pub mod host;
 pub mod identity;
@@ -559,6 +560,25 @@ pub enum ClientMsg {
     },
     /// Stop watching Teams: the list and the open channel.
     TeamsClose,
+    /// Watch the computer's automations: answered with `automations` now and
+    /// again on every change. A server runs none yet and says so.
+    Automations,
+    /// Watch the history of automation `id`, answered with `automation`. It
+    /// takes the place of the one watched before.
+    Automation {
+        id: u64,
+    },
+    /// Stop watching the automations and the history.
+    AutomationsClose,
+    /// Turns automation `id` on or off. Answered with `automations`.
+    AutomationOn {
+        id: u64,
+        on: bool,
+    },
+    /// Runs automation `id` now. Answered with `automation_ran`.
+    AutomationRun {
+        id: u64,
+    },
     Ping,
 }
 
@@ -1930,6 +1950,7 @@ const PAGE_ROUTES: &[&str] = &[
     "settings",
     "computers",
     "all",
+    "automations",
     "signin",
     "pair",
     "gallery",

@@ -76,6 +76,8 @@ function Routes() {
           {/* Its header runs across the pane, so it keeps its own words narrow. */}
           <Stack.Screen name="s/[session]" options={{ contentStyle: ground }} />
           <Stack.Screen name="usage" />
+          <Stack.Screen name="automations/index" />
+          <Stack.Screen name="automations/[id]" />
           <Stack.Screen name="settings/index" />
         </Stack.Protected>
         <Stack.Protected guard={!local}>

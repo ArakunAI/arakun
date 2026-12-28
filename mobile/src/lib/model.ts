@@ -2,6 +2,7 @@
 // The screen's own state (what is typed, which sheet is open) lives in React;
 // this is only what came over the link.
 
+import { type AutomationHistory, type AutomationMessage, type AutomationRun, type Automations, refusedAutomations } from "./automations";
 import type { SessionStatus } from "./format";
 
 export type Entry = Record<string, unknown>;
@@ -20,7 +21,7 @@ export interface InboxSession {
   updated?: number;
   added?: number;
   removed?: number;
-  /** What a waiting session asks, so the inbox alone says it. `call` is the request's tool call id (missing from an older computer). */
+  /** What a waiting session asks, so the inbox alone says it. An `automation` is allowed only in its session, which shows all of it. `call` is the request's tool call id (missing from an older computer). */
   asks?: { kind: string; text: string; call?: string };
   /** Its pull request, when it has one. */
   pr?: string | null;
@@ -150,6 +151,7 @@ export type ServerMessage =
   | { type: "artifact_page"; place: string; name: string; id?: number; title?: string; html?: string; error?: string }
   /** The answer to git call `ref`: what it gave, or why not. */
   | { type: "git"; ref: number; ok?: unknown; error?: string; timed_out?: boolean }
+  | AutomationMessage
   /** `id` is the session it is about, when the computer says. */
   | { type: "error"; message: string; id?: string };
 
@@ -258,6 +260,10 @@ export interface LinkState {
   settings: Setting[] | null;
   /** The last answer about a New session form's choices; the form checks env and agent. */
   options: OptionsMessage | null;
+  /** The computer's automations, once asked for; the last ones heard while it is away. */
+  automations: Automations | null;
+  /** The automation whose history is open. */
+  automation: AutomationHistory | null;
 }
 
 /**
@@ -271,6 +277,7 @@ export interface LinkState {
  * - `unsent`: a prompt this phone sent (`sent`, its id) did not reach `session`.
  * - `linked`: the computer answered; the screen sends what it needs again.
  * - `answered`: whether an answer sent from a notice reached its request.
+ * - `ran`: how Run now on an automation went.
  * - `unpaired`: no token, or the computer refused it; `message` says why ("" for none).
  * - `closed`: the relay ended the link for good (`signed_out`, `refused`,
  *   `untrusted`); `detail` is its reason.
@@ -284,6 +291,7 @@ export type LinkEvent =
   | { type: "linked" }
   | { type: "wake-refused"; message: string }
   | { type: "answered"; id: string; tool_call_id: string; ok: boolean }
+  | { type: "ran"; id: number; run?: AutomationRun; gone?: boolean; error?: string }
   | { type: "unpaired"; message: string }
   | { type: "closed"; kind: string; detail: string };
 
@@ -302,6 +310,8 @@ export function emptyLink(): LinkState {
     waking: false,
     wakeRefused: "",
     options: null,
+    automations: null,
+    automation: null,
     ...sessionParts(),
   };
 }
@@ -493,7 +503,12 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       return { ...s, options: msg };
     case "started":
       return openSession(s, msg.id);
+    case "automations":
+      return { ...s, automations: { list: msg.list, ...(msg.unsupported ? { cannot: "server" as const } : {}) } };
+    case "automation":
+      return s.automation?.id === msg.id ? { ...s, automation: { id: msg.id, runs: msg.runs, gone: msg.gone } } : s;
     case "error":
+      if (refusedAutomations(msg.message)) return { ...s, automations: { list: [], cannot: "old" } };
       if (refusedOpen(s, msg)) return { ...s, session: { ...s.session, gone: true } };
       // An older computer refuses the ask for an artifact by name.
       if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {

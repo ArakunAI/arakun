@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui::{App, AppContext as _, Context, Entity, SharedString, Window};
+use gpui::{App, AppContext as _, Context, Entity, SharedString, Task, Window};
 
 use super::Shell;
 use super::island::Open;
@@ -197,6 +197,28 @@ impl Shell {
         .unwrap_or(Ok(None))
     }
 
+    /// [`Shell::run_now`] by a person who is not at this computer: nothing
+    /// comes on screen here. It is about what the trigger names, such as a
+    /// branch's current head, which may have to be read from GitHub first.
+    pub(super) fn run_from_afar(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Option<u64>, String>> {
+        let event = self.event_for_run(id, None, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let event = event.await?;
+            this.update_in(cx, |this, window, cx| {
+                this.with_engine(false, window, cx, |engine, _, desk| {
+                    engine.run_now(id, Cause::ByHand, event, desk)
+                })
+                .unwrap_or(Ok(None))
+            })
+            .unwrap_or(Ok(None))
+        })
+    }
+
     /// Stops a run at work or in line. Its session or terminal stays open.
     pub(super) fn stop_automation_run(
         &mut self,
@@ -368,6 +390,7 @@ impl Shell {
             );
         }
         for news in news {
+            self.phone_automation_news(&news, window, cx);
             if let News::Ended { automation, .. } = &news {
                 self.tidy_after_run(automation, window, cx);
             }

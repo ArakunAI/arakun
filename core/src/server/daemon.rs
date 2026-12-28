@@ -3587,6 +3587,14 @@ impl Daemon {
                 );
             }
             ClientMsg::TeamsClose => {}
+            // A server runs no automations yet.
+            ClientMsg::Automations
+            | ClientMsg::Automation { .. }
+            | ClientMsg::AutomationOn { .. }
+            | ClientMsg::AutomationRun { .. } => {
+                self.transport.send(client, phone::automations::none_here());
+            }
+            ClientMsg::AutomationsClose => {}
             // Handled by `host::dispatch`.
             ClientMsg::Upload { .. }
             | ClientMsg::Settings { .. }

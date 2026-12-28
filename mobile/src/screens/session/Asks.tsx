@@ -9,7 +9,7 @@ import { LinkContext, type Link } from "../../lib/link";
 import type { ClientMessage, Session } from "../../lib/model";
 import { useTheme } from "../../theme";
 import { feel, toast } from "../../ui";
-import { type Permission, PermissionCard } from "./PermissionCard";
+import { type Permission, PermissionCard, permissionLine } from "./PermissionCard";
 import { type Question, QuestionCard } from "./QuestionCard";
 import { SecretCard } from "./SecretCard";
 import type { SecretRequest } from "./SecretParts";
@@ -58,7 +58,7 @@ export function Asks({ session: s, place, onAnswer, answered }: AsksProps) {
   const showP = p && !answered.includes(p.tool_call_id) ? p : null;
   const showQ = q && !answered.includes(q.tool_call_id) ? q : null;
   const showS = secret && !answered.includes(`secret:${secret.id}`) ? secret : null;
-  useAnnounce(showP?.tool_call_id ?? null, `Asks permission: ${showP?.title ?? ""}`);
+  useAnnounce(showP?.tool_call_id ?? null, `Asks permission: ${showP ? permissionLine(showP) : ""}`);
   useAnnounce(showQ?.tool_call_id ?? null, `Question: ${showQ?.questions[0]?.question ?? ""}`);
   useAnnounce(showS ? `secret:${showS.id}` : null, `Secret: ${showS?.label ?? ""}`);
   if (!showP && !showQ && !showS) return null;
@@ -72,7 +72,9 @@ export function Asks({ session: s, place, onAnswer, answered }: AsksProps) {
           tool={s.entries.find((e) => e.type === "tool" && e.id === showP.tool_call_id)}
           onAnswer={(option) => {
             const o = showP.options.find((x) => x.id === option);
-            if (!onAnswer({ type: "permission", session: s.id, option }, showP.tool_call_id) || !o) return;
+            // An automation runs later, unseen: allow the one read here, never one that took its place.
+            const call = showP.automation ? { call: showP.tool_call_id } : {};
+            if (!onAnswer({ type: "permission", session: s.id, option, ...call }, showP.tool_call_id) || !o) return;
             // Allow was felt when its hold completed.
             if (!o.kind.startsWith("allow")) feel("light");
             toast(o.kind.startsWith("allow") ? `${o.name} ✓` : o.name);

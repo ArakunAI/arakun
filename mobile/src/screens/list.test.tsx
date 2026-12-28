@@ -386,6 +386,13 @@ describe("a permission in the list", () => {
     expect(screen.getAllByRole("button", { name: /^Deny/ })).toHaveLength(1);
   });
 
+  it("opens the session for an automation, which one line can't show enough of to allow", async () => {
+    const text = "Claude Code wants to add an automation: Fix failing checks";
+    await show(heldLink({ inbox: [row("g", "needs_input", { asks: { kind: "automation", text, call: "c3" } })] as LinkState["inbox"], host: "mbp" }));
+    expect(rowOf("g").props.accessibilityLabel).toContain(`Needs you · ${text}`);
+    expect(screen.queryByRole("button", { name: /allow|deny/i })).toBeNull();
+  });
+
   it("denies with the request's reject-once option, without leaving the list", async () => {
     const link = heldLink({ inbox: asking, host: "mbp" });
     const router = await show(link);

@@ -1,0 +1,33 @@
+{
+  "title": "Claude Code wants to add an automation",
+  "name": "Fix failing checks",
+  "lines": [
+    {
+      "word": "WHEN",
+      "text": "Checks fail on a pull request of yours"
+    },
+    {
+      "word": "DO",
+      "text": "Ask Claude Code: Read the log.\nFix the cause and push."
+    },
+    {
+      "word": "THEN",
+      "text": "Run make check"
+    }
+  ],
+  "facts": [
+    {
+      "label": "Runs in",
+      "value": "arakun · the pull request's environment"
+    },
+    {
+      "label": "Permissions",
+      "value": "Accept edits"
+    },
+    {
+      "label": "Repeats",
+      "value": "Every time, until you turn it off"
+    }
+  ],
+  "note": "It starts by itself from then on. You find it in Automations."
+}

@@ -184,6 +184,7 @@ const PAGE_ROUTES = new Set([
   "settings",
   "computers",
   "all",
+  "automations",
   "signin",
   "pair",
   "gallery",

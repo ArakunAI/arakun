@@ -130,6 +130,10 @@ thumb.
 - **The list on a phone**: a session that waits on a permission shows the request
   with Deny and "Hold to allow" in its row, so it is answered without opening the
   session. "Always allow…" is only in the session.
+- **An automation an agent asks to add, change or remove** is answered only in its
+  session, on a phone too. The card there shows all of it: WHEN, DO and THEN with the whole
+  prompt, where it runs and what follows. It scrolls inside when long and says so, with
+  Don't allow and "Hold to allow" always in reach under it.
 - **Desktop**: the card has keyboard focus, so Enter allows and Esc denies. The
   title says who asks and what ("Claude Code wants to run a command"); the command,
   the address or the diff shows once under it. The answers that reject come first,
@@ -229,7 +233,13 @@ The phone page, iOS and Android all use one model:
 - **The computer's name** is the title. With an account and more than one computer,
   tapping it switches computers.
 - **The account button** at the top right opens a sheet with the signed-in account,
-  the computers, Plan limits, Settings and Reconnect.
+  the computers, Automations, Plan limits, Settings and Reconnect.
+- **Automations** are listed by computer and project, for every computer of the account.
+  A row says what starts it and how its last run went, and has its switch; one that runs
+  by hand has none. One that can't start says why, as on the computer: `Needs GitHub`,
+  or in red what is wrong with its schedule. It opens the automation's History, with Run
+  now. One that merges a pull request asks first in a sheet, `Merge #64 now?`, with
+  Cancel and "Hold to merge #64". They are made and changed on the computer.
 - **A session** opens over the list. Back returns to the list where it was: the swipe
   on iOS, the system Back on Android, and the browser's Back on the phone page.
   Holding the Back button lists the other sessions that need you and the pinned ones,
@@ -244,7 +254,7 @@ From 900 points wide (a browser on a laptop, a tablet held sideways) the list is
 sidebar, with the screen next to it:
 
 - **The sidebar** has the computer's name, New session, the search, the project
-  filter, every session, and Plan limits, Settings and the account at the bottom. Its
+  filter, every session, and Automations, Plan limits, Settings and the account at the bottom. Its
   groups are Needs you, Working and Done. A captain's row has the helm, and its line
   starts with its workers. The list shows in one place only, never in the pane as well.
 - **With no session open**, the pane is a new session's message box. On the way in, the

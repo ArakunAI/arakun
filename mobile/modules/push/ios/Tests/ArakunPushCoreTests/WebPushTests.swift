@@ -100,6 +100,15 @@ struct WebPushTests {
         #expect(PushNotice(json: Data(#"{"session":"s9","environment":"x"}"#.utf8))?.environment == "")
     }
 
+    @Test func aNoticeCanBeAboutAFailedRun() throws {
+        let n = try #require(PushNotice(json: Data(#"{"kind":"error","automation":"7","computer":"abc123","title":"Nightly tests","body":"Stopped at step 2: exit code 1"}"#.utf8)))
+        #expect(n.automation == "7" && n.computer == "abc123" && n.session.isEmpty && n.environment.isEmpty)
+        #expect(n.subject == "automation:abc123:7")
+        #expect(n.opens == ["automation": "7", "computer": "abc123"])
+        let session = try #require(PushNotice(json: Data(#"{"session":"s9","automation":"7","computer":"x"}"#.utf8)))
+        #expect(session.automation.isEmpty && session.computer.isEmpty && session.opens == ["session": "s9"])
+    }
+
     @Test func keysAreKeptAndReadBack() {
         let k = PushKeys.generate()
         #expect(k.publicKey.count == 65 && k.publicKey.first == 4)

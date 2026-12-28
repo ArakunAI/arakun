@@ -96,6 +96,7 @@ mod panel_pr;
 mod panes;
 mod parts;
 mod phone;
+mod phone_automations;
 mod phone_teams;
 mod pinned;
 #[cfg(feature = "posthog")]

@@ -26,6 +26,13 @@ describe("a notice once shown", () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ environment: "abcdefghijklmnop" }));
   });
 
+  it("opens the automation whose run failed", () => {
+    const open = jest.fn();
+    startNotices(open);
+    N.addNotificationResponseReceivedListener.mock.calls[0][0](response({ automation: "7", computer: "abc123", kind: "error" }));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ automation: "7", computer: "abc123" }));
+  });
+
   it("opens the session of the tap that launched the app", () => {
     N.getLastNotificationResponse.mockReturnValueOnce(response({ session: "s2", kind: "input" }));
     const open = jest.fn();

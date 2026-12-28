@@ -10,7 +10,7 @@ export { Glass, useLiquidGlass, type GlassProps } from "./Glass";
 export { feel, type Touch } from "./haptics";
 export { HoldButton, type HoldButtonProps } from "./HoldButton";
 export { Icon, type IconName, type IconProps } from "./Icon";
-export { Group, Row, Toggle, type GroupProps, type RowProps, type ToggleProps } from "./List";
+export { Group, Row, SwitchRow, Toggle, type GroupProps, type RowProps, type SwitchRowProps, type ToggleProps } from "./List";
 export { useReduceMotion } from "./motion";
 export { Overlay, type OverlayProps } from "./Overlay";
 export { usePageMarks } from "./pageMarks";

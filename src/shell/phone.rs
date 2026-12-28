@@ -69,6 +69,8 @@ pub(super) struct PhoneLink {
     watching: HashMap<ClientId, SharedString>,
     /// What phones watch of Teams.
     pub(super) teams: super::phone_teams::PhoneTeams,
+    /// What phones watch of the automations.
+    pub(super) automations: super::phone_automations::PhoneAutomations,
     /// What each watched session's entries were last sent as, to send a
     /// streaming reply's new words only.
     entry_stream: wire::EntryStream,
@@ -1214,6 +1216,7 @@ impl Shell {
             access,
             watching: HashMap::new(),
             teams: Default::default(),
+            automations: super::phone_automations::PhoneAutomations::new(self, cx),
             entry_stream: wire::EntryStream::default(),
             hidden: HashSet::new(),
             dirty: HashMap::new(),
@@ -1376,6 +1379,7 @@ impl Shell {
             Incoming::Disconnected(id) => {
                 self.phone_stop_watching(id, cx);
                 self.phone_teams_forget(id, cx);
+                self.phone_automations_forget(id);
                 self.servers_phone_left(Some(id));
                 if let Some(link) = &mut self.phone {
                     link.hidden.remove(&id);
@@ -1839,6 +1843,11 @@ impl Shell {
             | ClientMsg::TeamsOpen { .. }
             | ClientMsg::TeamsSend { .. }
             | ClientMsg::TeamsClose) => self.phone_teams(client, msg, cx),
+            msg @ (ClientMsg::Automations
+            | ClientMsg::Automation { .. }
+            | ClientMsg::AutomationsClose
+            | ClientMsg::AutomationOn { .. }
+            | ClientMsg::AutomationRun { .. }) => self.phone_automations(client, msg, window, cx),
             ClientMsg::ArtifactPage { place, name, id } => {
                 self.phone_artifact_page(client, place, name, id, cx)
             }
@@ -2645,6 +2654,13 @@ impl Shell {
         }
     }
 
+    /// Whether the app is in the background on this phone.
+    pub(super) fn phone_hidden(&self, client: ClientId) -> bool {
+        self.phone
+            .as_ref()
+            .is_some_and(|l| l.hidden.contains(&client))
+    }
+
     fn phone_send_watchers(&self, id: &SharedString, msg: String) {
         let Some(link) = &self.phone else {
             return;
@@ -2673,15 +2689,15 @@ impl Shell {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(link) = &mut self.phone else {
+        let Some(link) = &self.phone else {
             return;
         };
         // Phones with this session on screen see the change already.
-        let looking: HashSet<String> = link
+        let looking: Vec<ClientId> = link
             .watching
             .iter()
             .filter(|(client, watched)| *watched == id && !link.hidden.contains(client))
-            .filter_map(|(client, _)| link.server.device_of(*client))
+            .map(|(client, _)| *client)
             .collect();
         let c = notify::Candidate {
             session: id.to_string(),
@@ -2692,6 +2708,25 @@ impl Shell {
                 reply,
             ),
         };
+        self.offer_notice(c, &looking, window, cx);
+    }
+
+    /// Sends a notice to the phones that want it, now or once the person is
+    /// away, except to the ones `looking` at what it is about.
+    pub(super) fn offer_notice(
+        &mut self,
+        c: notify::Candidate,
+        looking: &[ClientId],
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(link) = &mut self.phone else {
+            return;
+        };
+        let looking: HashSet<String> = looking
+            .iter()
+            .filter_map(|client| link.server.device_of(*client))
+            .collect();
         let now = link.notifier.offer(
             c,
             &link.access.lock().unwrap().devices,
@@ -2769,6 +2804,9 @@ impl Shell {
     /// notice is about: still waiting for an answer, or not at work again.
     /// One a phone has on screen is seen.
     fn phone_still(&self, pid: &str, kind: Kind, cx: &App) -> bool {
+        if let Some(id) = phone::automations::of_notice(pid) {
+            return self.phone_automation_failed(id);
+        }
         let Some(link) = &self.phone else {
             return false;
         };

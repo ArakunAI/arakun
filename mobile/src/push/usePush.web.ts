@@ -1,10 +1,11 @@
 // Notices on the page, through its service worker (public/sw.js) and the
-// browser's push service: a tap opens its session, a button on a notice is
+// browser's push service: a tap opens its session or automation, a button on a notice is
 // answered here, and a computer that lost this browser's subscription gets it
 // again while the browser still allows notices.
 import { useRouter } from "expo-router";
 import { useEffect, useRef } from "react";
 
+import { automationRoute } from "../lib/automations";
 import type { Link } from "../lib/link";
 import { notifyState, subscribePush } from "../lib/push";
 import { answerForWorker } from "../lib/reply";
@@ -32,6 +33,7 @@ export function usePush(link: Link | null): void {
         current.current?.watchNotice(id);
         router.push({ pathname: "/s/[session]", params: { session: id } });
       }
+      if (ev.data?.automation) router.push(automationRoute(String(ev.data.automation), ev.data.computer ? String(ev.data.computer) : undefined));
       // A button on a notice: answered here, without changing the screen.
       if (ev.data?.reply) void answerForWorker(ev.data.reply, ev.ports[0]);
     };

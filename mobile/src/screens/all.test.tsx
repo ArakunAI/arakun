@@ -6,8 +6,9 @@ import { Text } from "react-native";
 
 import { pickedComputer, pick } from "../account/picked";
 import { closeAll, LINGER_MS } from "../account/pool";
+import type { Place } from "../account/usePlaces";
 import type { InboxSession, LinkState } from "../lib/model";
-import { allRows, AllSessions, type Place } from "./AllSessions";
+import { allRows, AllSessions } from "./AllSessions";
 import type { HeldLink } from "./demo";
 import { testAccount } from "./test-account";
 

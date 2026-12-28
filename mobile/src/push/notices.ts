@@ -17,10 +17,13 @@ import { channelOf } from "./register";
 
 /** What a shown notice carries for a tap or a button. */
 export interface NoticeData {
-  /** Empty when it is about an environment. */
+  /** Empty when it is about an environment or an automation. */
   session: string;
   /** The label of a cloud environment. */
   environment?: string;
+  /** The id of an automation, and the label of the computer that has it. */
+  automation?: string;
+  computer?: string;
   kind: string;
   ask?: unknown;
   /** What the computer said, kept once an answer's outcome is shown above it. */
@@ -31,8 +34,10 @@ export function noticeData(raw: unknown): NoticeData | null {
   const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   const session = typeof d?.session === "string" ? d.session : "";
   const environment = typeof d?.environment === "string" && !session ? d.environment : "";
-  if (!d || !(session || environment)) return null;
-  return { session, ...(environment ? { environment } : {}), kind: typeof d.kind === "string" ? d.kind : "", ask: d.ask, said: typeof d.said === "string" ? d.said : undefined };
+  const automation = typeof d?.automation === "string" && !session && !environment ? d.automation : "";
+  if (!d || !(session || environment || automation)) return null;
+  const computer = automation && typeof d.computer === "string" ? d.computer : "";
+  return { session, ...(environment ? { environment } : {}), ...(automation ? { automation } : {}), ...(computer ? { computer } : {}), kind: typeof d.kind === "string" ? d.kind : "", ask: d.ask, said: typeof d.said === "string" ? d.said : undefined };
 }
 
 /** The account as a background wake finds it: read from the Keychain or the Keystore. */
@@ -96,7 +101,7 @@ export async function answer(response: Notifications.NotificationResponse): Prom
 }
 
 /**
- * Starts listening; `open` shows a session or an environment. Called once the app's screens
+ * Starts listening; `open` shows a session, an environment or an automation. Called once the app's screens
  * are up. A tap that launched the app comes as the last response.
  */
 export function startNotices(open: (to: NoticeData) => void): () => void {

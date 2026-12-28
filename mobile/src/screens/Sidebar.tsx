@@ -39,7 +39,8 @@ const STATE: Record<NonNullable<InboxSession["status"]>, SessionState> = {
 
 const WORD: Record<SessionState, string> = { working: "Working", needsYou: "Needs you", failed: "Failed", done: "Done" };
 
-const PLACES: { to: "/usage" | "/settings"; label: string; icon: IconName }[] = [
+const PLACES: { to: "/automations" | "/usage" | "/settings"; label: string; icon: IconName }[] = [
+  { to: "/automations", label: "Automations", icon: "flash" },
   { to: "/usage", label: "Plan limits", icon: "gauge" },
   { to: "/settings", label: "Settings", icon: "settings01" },
 ];
@@ -318,7 +319,7 @@ export function Sidebar() {
       <RowSheet s={holding} link={link} onClose={() => setHolding(null)} />
       <View style={{ paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md, gap: theme.space.xxs, borderTopWidth: StyleSheet.hairlineWidth, borderColor: theme.color.borderSubtle }}>
         {PLACES.map((p) => (
-          <Item key={p.to} label={p.label} on={path === p.to} onPress={() => router.navigate(p.to)}>
+          <Item key={p.to} label={p.label} on={path === p.to || path.startsWith(`${p.to}/`)} onPress={() => router.navigate(p.to)}>
             <Icon name={p.icon} size={18} tone="textMuted" />
             <Text variant="callout" style={styles.grow}>
               {p.label}

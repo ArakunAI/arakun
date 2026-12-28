@@ -1,9 +1,10 @@
 import { Children, Fragment, type ReactNode } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Switch, View } from "react-native";
 
 import { useTheme } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import type { PressState } from "./pointer";
+import { StatusMark, type SessionState } from "./Status";
 import { Text } from "./Text";
 
 export interface GroupProps {
@@ -57,21 +58,26 @@ export interface RowProps {
   trailing?: ReactNode;
   /** One of a set of choices: a check at the end when it is the one picked. */
   selected?: boolean;
+  /** A state's mark before the title, which says the state in words. */
+  state?: SessionState;
   /** Can't be picked now: faint, and no press. */
   disabled?: boolean;
 }
 
 /** One row in a `Group`. With `onPress` it is a button named by its title. */
-export function Row({ title, detail, value, icon, onPress, chevron, danger, trailing, selected, disabled }: RowProps) {
+export function Row({ title, detail, value, icon, onPress, chevron, danger, trailing, selected, state, disabled }: RowProps) {
   const theme = useTheme();
   const tone = danger ? "error" : "text";
   const inner = (
     <>
       {icon ? <Icon name={icon} size={20} tone={danger ? "error" : "textMuted"} /> : null}
       <View style={[styles.grow, { gap: theme.space.xxs }]}>
-        <Text variant="bodyStrong" tone={tone}>
-          {title}
-        </Text>
+        <View style={[styles.row, { gap: theme.space.sm }]}>
+          {state ? <StatusMark state={state} /> : null}
+          <Text variant="bodyStrong" tone={tone} style={styles.shrink}>
+            {title}
+          </Text>
+        </View>
         {detail ? (
           <Text variant="callout" tone="textSubtle">
             {detail}
@@ -122,7 +128,9 @@ export function Toggle({ title, detail, icon, on, onChange, disabled }: TogglePr
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={detail ? `${title}, ${detail}` : title}
-      accessibilityState={{ checked: on, disabled: !!disabled }}
+      // The web leaves out accessibilityState, and the knob is hidden there.
+      aria-checked={on}
+      accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={() => onChange(!on)}
       style={({ pressed, hovered }: PressState) => [styles.row, styles.within, pad, (pressed || hovered) && { backgroundColor: theme.color.fillHover }, disabled && styles.faint]}
@@ -136,18 +144,101 @@ export function Toggle({ title, detail, icon, on, onChange, disabled }: TogglePr
           </Text>
         ) : null}
       </View>
-      {/* Drawn only: the row above is what a screen reader and a tap reach. */}
-      <Switch
-        value={on}
-        disabled={disabled}
-        pointerEvents="none"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        trackColor={{ false: theme.color.fillSelected, true: theme.color.accent }}
-        thumbColor={theme.color.raised}
-        ios_backgroundColor={theme.color.fillSelected}
-      />
+      <Knob on={on} disabled={disabled} />
     </Pressable>
+  );
+}
+
+// react-native-web takes the thumb's color while on from a prop of its own, teal
+// without it, and draws a checkbox that Tab would stop at inside the row.
+const onWeb = (thumb: string) => (Platform.OS === "web" ? { activeThumbColor: thumb, ref: untabbed } : {});
+const untabbed = (input: unknown) => (input as HTMLElement | null)?.setAttribute("tabindex", "-1");
+
+/** Drawn only: what it sits in is what a screen reader and a tap reach. */
+function Knob({ on, disabled }: { on: boolean; disabled?: boolean }) {
+  const theme = useTheme();
+  // In the dark, `raised` is the color of the row under it.
+  const thumb = theme.dark ? theme.color.text : theme.color.raised;
+  return (
+    <Switch
+      value={on}
+      disabled={disabled}
+      pointerEvents="none"
+      // The web knows neither of the two native ones.
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      trackColor={{ false: theme.color.fillSelected, true: theme.color.accent }}
+      thumbColor={thumb}
+      ios_backgroundColor={theme.color.fillSelected}
+      {...onWeb(thumb)}
+    />
+  );
+}
+
+export interface SwitchRowProps {
+  title: string;
+  /** The line under the title. */
+  detail?: string;
+  /** The detail says what is wrong, not what it is. */
+  wrong?: boolean;
+  /** How it stands now, under the detail, with a state's mark before it. */
+  line?: string;
+  state?: SessionState;
+  /** Opens its page. */
+  onPress: () => void;
+  /** The switch at the end; left out, the row has none. */
+  on?: boolean;
+  onChange?: (on: boolean) => void;
+  /** The switch can't be turned now. */
+  disabled?: boolean;
+  /** What it shows may be out of date. */
+  faint?: boolean;
+}
+
+/** A row that opens a page and holds a switch of its own: two controls, side by side. */
+export function SwitchRow({ title, detail, wrong, line, state, onPress, on, onChange, disabled, faint }: SwitchRowProps) {
+  const theme = useTheme();
+  const pad = { minHeight: theme.size.touch, paddingVertical: theme.space.lg, paddingLeft: theme.space.lg + theme.space.xxs };
+  const end = theme.space.lg + theme.space.xxs;
+  const lit = ({ pressed, hovered }: PressState) => (pressed || hovered) && { backgroundColor: theme.color.fillHover };
+  return (
+    <View style={[styles.row, styles.stretch]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, detail, line].filter(Boolean).join(", ")}
+        onPress={onPress}
+        style={(s: PressState) => [styles.grow, styles.within, styles.middle, pad, { gap: theme.space.xxs, paddingRight: onChange ? theme.space.sm : end }, lit(s), faint && styles.dim]}
+      >
+        <Text variant="bodyStrong">{title}</Text>
+        {detail ? (
+          <Text variant="callout" tone={wrong ? "error" : "textSubtle"}>
+            {detail}
+          </Text>
+        ) : null}
+        {line ? (
+          <View style={[styles.row, { gap: theme.space.sm }]}>
+            {state ? <StatusMark state={state} /> : null}
+            <Text variant="caption" tone={state === "failed" ? "error" : state === "needsYou" ? "text" : "textSubtle"} style={styles.shrink}>
+              {line}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+      {onChange ? (
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityLabel={title}
+          aria-checked={!!on}
+          accessibilityState={{ disabled: !!disabled }}
+          disabled={disabled}
+          onPress={() => onChange(!on)}
+          style={(s: PressState) => [styles.within, styles.middle, { minWidth: theme.size.touch, paddingLeft: theme.space.sm, paddingRight: end }, lit(s), disabled && styles.faint]}
+        >
+          <Knob on={!!on} disabled={disabled} />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -157,8 +248,12 @@ const styles = StyleSheet.create({
   // The group cuts off what is drawn outside it, the focus ring too.
   within: { outlineOffset: -2 },
   row: { flexDirection: "row", alignItems: "center" },
+  stretch: { alignItems: "stretch" },
+  middle: { justifyContent: "center" },
   grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
   // A long value gives way to the title, and is cut at its end.
   value: { flexShrink: 1, maxWidth: "60%" },
   faint: { opacity: 0.4 },
+  dim: { opacity: 0.6 },
 });

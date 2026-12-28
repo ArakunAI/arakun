@@ -14,11 +14,11 @@ const STATUS: Record<string, WatchRow["status"]> = { input: "needs_input", error
 /**
  * `list` with the notice's session as the notice says it is, at unix second
  * `at`; null when the notice changes nothing here: signed out, another
- * version of the format, or a kind this app does not know.
+ * version of the format, a kind this app does not know, or no session.
  */
 export function patch(list: WatchSnapshot, n: Pick<PushNotice, "kind" | "session" | "title" | "body">, at: number): WatchSnapshot | null {
   const status = STATUS[n.kind];
-  if (list.v !== WATCH_V || list.computer === null || !status) return null;
+  if (list.v !== WATCH_V || list.computer === null || !status || !n.session) return null;
   const old = list.sessions.find((r) => r.id === n.session);
   // What it asked is answered or replaced: the old words and the old request go.
   const asks = status === "needs_input" ? n.body : status === "error" ? "Stopped with an error" : "";

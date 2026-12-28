@@ -4,7 +4,7 @@ import { AccessibilityInfo, Animated, Dimensions } from "react-native";
 
 import { Card } from "./Card";
 import { Chip } from "./Chip";
-import { Group, Row, Toggle } from "./List";
+import { Group, Row, SwitchRow, Toggle } from "./List";
 import { Overlay } from "./Overlay";
 import { closesOnRelease, Sheet } from "./Sheet";
 import { Status, StatusMark } from "./Status";
@@ -234,6 +234,33 @@ describe("Toggle", () => {
     expect(onChange).toHaveBeenLastCalledWith(true);
     await fireEvent.press(screen.getByRole("switch", { name: "Needs you" }));
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("SwitchRow", () => {
+  it("is a button that opens and a switch next to it, each with its name", async () => {
+    const onPress = jest.fn();
+    const onChange = jest.fn();
+    await render(
+      <Group label="Automations">
+        <SwitchRow title="Nightly tests" detail="Daily at 02:00" state="failed" line="Failed today 02:04" onPress={onPress} on onChange={onChange} />
+        <SwitchRow title="Run the tests" detail="By hand" onPress={onPress} />
+        <SwitchRow title="Changelog" onPress={onPress} on={false} onChange={onChange} disabled />
+      </Group>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Nightly tests, Daily at 02:00, Failed today 02:04" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("switch", { name: "Nightly tests" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("switch", { name: "Nightly tests" }));
+    expect(onChange).toHaveBeenLastCalledWith(false);
+    // Nothing to turn off, so no switch.
+    expect(screen.queryByRole("switch", { name: "Run the tests" })).toBeNull();
+    // Can't be turned now, and still opens.
+    await fireEvent.press(screen.getByRole("switch", { name: "Changelog" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    await fireEvent.press(screen.getByRole("button", { name: "Changelog" }));
+    expect(onPress).toHaveBeenCalledTimes(2);
   });
 });
 

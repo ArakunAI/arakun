@@ -14,7 +14,7 @@ import { wakeWatchWidgets } from "../watch/widgets";
 import { patch } from "../widgets/patch";
 
 import { keptKeys } from "./keys.android";
-import { actions, category, readNotice, subtitle, type PushNotice } from "./notice";
+import { actions, category, readNotice, subject, subtitle, type PushNotice } from "./notice";
 import { allows, answer } from "./notices";
 import { isOnScreen } from "./onScreen";
 import { channelOf, makeChannels, wanted } from "./register";
@@ -55,6 +55,13 @@ export function patchWidgets(n: Pick<PushNotice, "kind" | "session" | "title" | 
   wakeWatchWidgets(next);
 }
 
+/** What a tap opens. */
+function about(n: PushNotice): Record<string, string> {
+  if (n.session) return { session: n.session };
+  if (n.environment) return { environment: n.environment };
+  return { automation: n.automation ?? "", ...(n.computer ? { computer: n.computer } : {}) };
+}
+
 async function show(n: PushNotice): Promise<void> {
   await makeChannels();
   let categoryIdentifier: string | undefined;
@@ -71,14 +78,14 @@ async function show(n: PushNotice): Promise<void> {
       })),
     );
   }
-  // One notice per session or environment: the newest says what is left to do.
+  // One notice per session, environment or automation: the newest says what is left to do.
   await Notifications.scheduleNotificationAsync({
-    identifier: n.session || n.environment,
+    identifier: subject(n),
     content: {
       title: n.title || "Arakun",
       subtitle: subtitle(n.env, n.secs) || undefined,
       body: n.body,
-      data: { ...(n.session ? { session: n.session } : { environment: n.environment }), kind: n.kind, ...(n.ask ? { ask: n.ask } : {}) },
+      data: { ...about(n), kind: n.kind, ...(n.ask ? { ask: n.ask } : {}) },
       categoryIdentifier,
     },
     trigger: { channelId: channelOf(n.kind) },

@@ -2,6 +2,7 @@ import { emptyLink, type Entry, type InboxSession, type LinkState, type Session 
 import snapshotFixture from "../../test/watch/snapshot.json";
 import sessionFixture from "../../test/watch/session.json";
 import commandsFixture from "../../test/watch/commands.json";
+import approval from "../../test/automations/approval.json";
 import signedOutFixture from "../../test/watch/signed-out.json";
 import snapshotFullFixture from "../../test/watch/snapshot-full.json";
 import snapshotOldFixture from "../../test/watch/snapshot-old.json";
@@ -94,6 +95,17 @@ describe("watchSession asks", () => {
     const out = watchSession(live({ session: open({ permission: null, secret }) }));
     expect(out?.ask).toEqual({ kind: "phone", text: "Asks for: Stripe key" });
     expect(JSON.stringify(out)).not.toContain("To test payments");
+  });
+
+  it("names an automation and sends it to the phone, without its prompt", () => {
+    const permission = { tool_call_id: "p9", title: "PROMPT in full", options: [{ id: "y", name: "Allow", kind: "allow_once" }], automation: approval };
+    const out = watchSession(live({ session: open({ permission }) }));
+    expect(out?.ask).toEqual({ kind: "phone", call: "p9", text: "Claude Code wants to add an automation: Fix failing checks" });
+    expect(JSON.stringify(out)).not.toMatch(/PROMPT|Read the log/);
+    const row = { id: "g", title: "Tidy", agent: "claude", status: "needs_input" as const, asks: { kind: "automation", text: "Claude Code wants to add an automation: Fix failing checks", call: "p9" } };
+    const listed = snapshot(live({ inbox: [row] }), "studio", 0).sessions[0];
+    expect(listed).toMatchObject({ asks: row.asks.text });
+    expect(listed).not.toHaveProperty("call");
   });
 
   it("has no ask when nothing waits", () => {
