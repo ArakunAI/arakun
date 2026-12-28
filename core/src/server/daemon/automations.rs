@@ -49,6 +49,9 @@ const ENVIRONMENTS_KEPT: usize = 5;
 /// A command step's terminal. Nobody looks at it while it runs.
 const SIZE: (u16, u16) = (120, 40);
 
+/// Makes a run's environment, for the project at a folder with a name.
+type MakeEnv = Box<dyn FnOnce(&Path, &str) -> Result<Made, String> + Send>;
+
 pub(super) struct Automations {
     /// Away only while it starts a step, which needs the whole server.
     engine: Option<Engine>,
@@ -611,7 +614,7 @@ impl Daemon {
             let folder = root.display().to_string();
             return Err(t!("palette-rule-folder-gone", folder = folder).to_string());
         }
-        let work: Box<dyn FnOnce(&Path, &str) -> Result<Made, String> + Send> = match &a.runs_in {
+        let work: MakeEnv = match &a.runs_in {
             RunsIn::Main => return Ok(Folder::At(root)),
             RunsIn::Environment(path) => {
                 let here = self.store.place(path).is_some() && path.is_dir();
