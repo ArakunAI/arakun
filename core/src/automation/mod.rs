@@ -7,6 +7,8 @@
 //! older Arakun must still load.
 
 mod check;
+pub mod cli;
+pub mod cli_text;
 mod engine;
 mod event;
 mod exit_file;
