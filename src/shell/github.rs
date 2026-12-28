@@ -397,7 +397,12 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let GitHubEvent::New(new) = ev;
+        let new = match ev {
+            GitHubEvent::New(new) => new,
+            GitHubEvent::Read(wanted, reading) => {
+                return self.automations_read(wanted, reading.clone(), window, cx);
+            }
+        };
         if self.watching_github(window) {
             return;
         }

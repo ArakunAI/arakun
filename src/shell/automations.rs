@@ -13,9 +13,9 @@ use super::{Modal, Shell};
 use crate::agent::{AgentKind, Setting, Thread, ThreadEvent, ThreadStatus, plan};
 use crate::automation::sentence::{Draft, clock, reminder_title};
 use crate::automation::{
-    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, FailedRun, Host,
-    IfMissed, Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts,
-    Skip, Started, Step, StepEnd, StepState, TellMe, Trigger, limits,
+    Automation, ByRun, Cause, Checks, Engine, Entry, Event, ExitFile, Facts, Host, IfMissed,
+    Invalid, Job, News, PullFacts, Repeat, Run, RunState, Runner, RunsIn, SessionFacts, Skip,
+    Started, Step, StepEnd, StepState, TellMe, Trigger, limits,
 };
 use crate::automations_view::{AutomationsDialog, AutomationsEvent, Row};
 use crate::github::pr::{self, ItemRef};
@@ -36,7 +36,8 @@ pub(crate) struct AutomationsChanged(pub u64);
 
 pub(super) struct Automations {
     /// Away only while it starts a step, which needs the whole window.
-    engine: Option<Engine>,
+    pub(super) engine: Option<Engine>,
+    pub(super) github: super::automation_github::FromGitHub,
     changed: Entity<AutomationsChanged>,
     /// Sessions of runs whose turn ended with subagents still at work.
     left_working: Vec<String>,
@@ -51,6 +52,7 @@ impl Automations {
         let (engine, not_moved) = Engine::load(unix_now());
         Self {
             engine: Some(engine),
+            github: Default::default(),
             changed: cx.new(|_| AutomationsChanged(0)),
             left_working: Vec::new(),
             not_moved,
@@ -62,6 +64,7 @@ impl Automations {
 
 impl Shell {
     pub(super) fn start_scheduler(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_automation_reads(cx);
         self._scheduler = Some(cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor().timer(TICK).await;
@@ -270,11 +273,18 @@ impl Shell {
     }
 
     pub(super) fn automations_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_automation_reads(cx);
         if self.automations.ticks.is_multiple_of(PULLS_EVERY) {
             self.fetch_automation_pulls(cx);
         }
         self.automations.ticks = self.automations.ticks.wrapping_add(1);
         self.end_settled_turns(window, cx);
+        self.look_up_commits(window, cx);
+        self.check_automations(window, cx);
+    }
+
+    /// Fires what can fire now, and starts what waits in line.
+    pub(super) fn check_automations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.with_engine(false, window, cx, |engine, facts, desk| {
             engine.tick(facts, desk)
         });
@@ -322,6 +332,7 @@ impl Shell {
         }
         let changed = self.automations.changed.clone();
         if changed.read(cx).0 != changes {
+            self.sync_automation_reads(cx);
             changed.update(cx, |seen, cx| {
                 seen.0 = changes;
                 cx.notify();
@@ -352,7 +363,7 @@ impl Shell {
 
     /// What the automations are checked against, from GitHub's last poll, CI
     /// and the sessions. Nothing is read for it.
-    fn automation_facts(&self, engine: &Engine, cx: &App) -> Facts {
+    pub(super) fn automation_facts(&self, engine: &Engine, cx: &App) -> Facts {
         let gh = self.github.read(cx);
         let mut facts = Facts {
             me: gh.me().unwrap_or("").to_string(),
@@ -363,21 +374,7 @@ impl Shell {
                 facts.pulls.push(pull_facts(&item, p, &facts.me));
             }
         }
-        let ci = self.ci.read(cx);
-        for p in &self.projects {
-            let runs = ci.repo(&p.path).into_iter().flat_map(|repo| &repo.runs);
-            for run in runs.filter(|r| r.state() == crate::ci::State::Failed) {
-                facts.failed_runs.push(FailedRun {
-                    project: p.path.clone(),
-                    branch: run.head_branch.clone(),
-                    id: run.id,
-                    at: crate::ci::parse_time(&run.updated_at).unwrap_or(0),
-                    url: run.url.clone(),
-                    sha: run.head_sha.clone(),
-                    by: None,
-                });
-            }
-        }
+        self.add_github_facts(engine, &mut facts, cx);
         let environments = self.projects.iter().flat_map(|p| &p.environments);
         for s in environments.flat_map(|e| &e.sessions) {
             facts.sessions.push(SessionFacts {
@@ -655,9 +652,20 @@ impl Shell {
     // ---- the dialog ----
 
     /// Runs it because the person pressed Run, and says so when it can't now.
+    /// A branch trigger runs on the branch's current head; for one about pull
+    /// requests, [`Shell::run_automation_on`] takes the one they picked.
     pub(super) fn run_automation(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.automation(id).map(|e| e.automation.name.clone());
-        let skipped = match self.run_now(id, Cause::ByHand, None, window, cx) {
+        self.run_automation_on(id, None, window, cx);
+    }
+
+    pub(super) fn run_by_hand(
+        &mut self,
+        id: u64,
+        event: Option<Event>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let skipped = match self.run_now(id, Cause::ByHand, event, window, cx) {
             Ok(Some(run)) => match self.automation_run(run).map(|r| &r.state) {
                 Some(RunState::Skipped(why)) => why.describe(),
                 Some(RunState::Queued) => t!("automations-run-queued").to_string(),
@@ -666,9 +674,15 @@ impl Shell {
             // Not saved: its own notice says so.
             _ => return,
         };
+        self.tell_automation(id, &skipped, cx);
+    }
+
+    /// A notice about automation `id`.
+    pub(super) fn tell_automation(&self, id: u64, text: &str, cx: &mut Context<Self>) {
+        let name = self.automation(id).map(|e| e.automation.name.clone());
         let open = Some(Open::Automation(id));
         let name = name.unwrap_or_default();
-        self.notify_from(AlertKind::Info, &name, &skipped, open, None, "arakun", cx);
+        self.notify_from(AlertKind::Info, &name, text, open, None, "arakun", cx);
     }
 
     /// The Automations dialog on the project of automation `id`.
@@ -888,6 +902,12 @@ impl Runner for Desk<'_, '_> {
             .and_then(|e| e.terminals.get(at))
             .ok_or_else(failed)?;
         let (terminal, number) = (tab.terminal.entity_id(), tab.number);
+        let by = ByRun {
+            run: job.run.id,
+            automation: job.automation.id,
+        };
+        let github = &mut self.shell.automations.github;
+        github.command_ran(by, folder.to_path_buf());
         self.shell.watch_command(
             (job.run.id, job.step),
             folder.to_path_buf(),

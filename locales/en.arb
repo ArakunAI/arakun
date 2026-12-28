@@ -19997,6 +19997,14 @@
   "@automations-no-new-environment": {
     "description": "Automations › History: why a run failed: it is set to work in a new environment or in the pull request's."
   },
+  "automations-pick-pull": "Choose a pull request to run it on",
+  "@automations-pick-pull": {
+    "description": "Automations: a notice after Run now on an automation that a pull request starts, when none was chosen."
+  },
+  "automations-no-event": "Nothing on GitHub to run it on",
+  "@automations-no-event": {
+    "description": "Automations: a notice after Run now: the pull request, the branch or a failed run was not found on GitHub."
+  },
   "automations-not-moved": "Your automations couldn't be read",
   "@automations-not-moved": {
     "description": "Notice title: the automations of an older Arakun could not be read at the start."
