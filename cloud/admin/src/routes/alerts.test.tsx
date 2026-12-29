@@ -21,7 +21,7 @@ beforeAll(stubDialog);
 beforeEach(() => {
   calls.length = 0;
   refusal = null;
-  state = { channel: null, webhook: null, failed: null, bot: null, operators: [], kinds: { access: true, beta: true, widgets: true, cloud: true, reminder: true } };
+  state = { channel: null, webhook: null, failed: null, bot: null, operators: [], kinds: { access: true, beta: true, widgets: true, artifacts: true, cloud: true, reminder: true } };
   vi.stubGlobal(
     "fetch",
     vi.fn<typeof fetch>(async (input, init) => {

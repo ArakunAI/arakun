@@ -29,7 +29,6 @@ import { ARTIFACTS_FLAG } from "./access_requests";
 import { session } from "./auth";
 import {
   BodyTimeout,
-  NUMERIC_ID,
   bodyBytes,
   error,
   now,
@@ -48,8 +47,6 @@ export const MAX_TITLE = 200;
 /// How long the whole page has to arrive. 10 MB over a slow line takes a
 /// while; a client that only trickles bytes is cut off.
 export const UPLOAD_DEADLINE_MS = 120_000;
-/// The operator's list stops here.
-const MAX_LIST = 500;
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
 /// The ID in a link, as cloud/artifacts/worker/index.ts takes it.
 export const SHARE_ID = /^[a-z2-7]{24}$/;
@@ -270,13 +267,14 @@ export async function drop(
 
 // The operator's side, behind the admin door (admin.ts).
 //
-//   GET    /admin/artifacts/shares[?account_id=]  → [share with account_id and login], newest first
-//   DELETE /admin/artifacts/shares/<id>           → 204; the link stops working
+//   DELETE /admin/artifacts/shares/<id>  → 204; the link stops working
 //
 // Removing is how a page that should not be on our domain comes down. To stop
-// the account sharing more, take its `artifacts` flag away or block it.
+// the account sharing more, take its `artifacts` flag away or block it. No
+// route lists what people shared: an operator sees an artifact once someone
+// reports it (artifact_reports.ts).
 
-/// The answer for an admin route under /admin/artifacts/shares, or null.
+/// The answer for DELETE /admin/artifacts/shares/<id>, or null.
 export async function adminShares(
   request: Request,
   env: Env,
@@ -284,57 +282,31 @@ export async function adminShares(
   ctx: ExecutionContext,
   op: Operator,
 ): Promise<Response | null> {
-  const { pathname } = url;
-  if (pathname === "/admin/artifacts/shares" && request.method === "GET")
-    return listAll(env, url);
-  const one = /^\/admin\/artifacts\/shares\/([^/]+)$/.exec(pathname);
-  if (one && request.method === "DELETE")
-    return removeAny(env, ctx, op, one[1]!);
-  return null;
+  const one = /^\/admin\/artifacts\/shares\/([^/]+)$/.exec(url.pathname);
+  if (!one || request.method !== "DELETE") return null;
+  if (!env.ARTIFACTS) return error(503, NOT_SET_UP);
+  return (await removeShare(env, ctx, op, one[1]!))
+    ? new Response(null, { status: 204 })
+    : error(404, "no such shared artifact");
 }
 
-async function listAll(env: Env, url: URL): Promise<Response> {
-  const text = url.searchParams.get("account_id");
-  const account =
-    text === null ? null : NUMERIC_ID.test(text) ? Number(text) : NaN;
-  if (account !== null && !Number.isSafeInteger(account))
-    return error(400, "account_id must be a positive integer");
-  const base = shareOrigin(env) ?? "";
-  const rows = await env.DB.prepare(
-    `SELECT a.id, a.title, a.size, a.created_at, a.account_id, u.login
-     FROM artifact_shares a JOIN accounts u ON u.id = a.account_id
-     WHERE ?1 IS NULL OR a.account_id = ?1
-     ORDER BY a.created_at DESC, a.id LIMIT ?2`,
-  )
-    .bind(account, MAX_LIST)
-    .all<ShareRow & { account_id: number; login: string }>();
-  return Response.json(
-    rows.results.map((r) => ({
-      ...shareJson(base, r),
-      account_id: r.account_id,
-      login: r.login,
-    })),
-  );
-}
-
-async function removeAny(
+/// Removes anyone's share, and says whether there was one to remove.
+export async function removeShare(
   env: Env,
   ctx: ExecutionContext,
   op: Operator,
   id: string,
-): Promise<Response> {
-  if (!env.ARTIFACTS) return error(503, NOT_SET_UP);
-  const row = SHARE_ID.test(id)
-    ? await env.DB.prepare(
-        "SELECT account_id FROM artifact_shares WHERE id = ?",
-      )
-        .bind(id)
-        .first<{ account_id: number }>()
-    : null;
-  if (!row) return error(404, "no such shared artifact");
+): Promise<boolean> {
+  if (!env.ARTIFACTS || !SHARE_ID.test(id)) return false;
+  const row = await env.DB.prepare(
+    "SELECT account_id FROM artifact_shares WHERE id = ?",
+  )
+    .bind(id)
+    .first<{ account_id: number }>();
+  if (!row) return false;
   await drop(env.ARTIFACTS, env, id);
   await record(env, ctx, op, "artifacts.share.remove", row.account_id, {
     share_id: id,
   });
-  return new Response(null, { status: 204 });
+  return true;
 }

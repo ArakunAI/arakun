@@ -249,8 +249,9 @@ export default defineConfig(({ mode }) => {
         PUSH_LIMIT: rateLimit("1013", "1014", 30, 60),
         // Feedback from the app, which needs no sign-in, so per client IP: a
         // person sends one now and then; 5 a minute leaves room for that and
-        // none for a script. Widget reports and install counts use it too,
-        // under keys of their own (widgets.ts).
+        // none for a script. Widget reports, install counts and artifact
+        // reports use it too, under keys of their own (widgets.ts,
+        // artifact_reports.ts).
         FEEDBACK_LIMIT: rateLimit("1015", "1016", 5, 60),
         // The /linear calls one user makes: some ask Linear, so 30 a minute.
         LINEAR_LIMIT: rateLimit("1017", "1018", 30, 60),

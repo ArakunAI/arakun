@@ -9,6 +9,7 @@ import { toast } from "./components/Toasts";
 import type {
   AlertKind,
   Alerts,
+  ArtifactReports,
   BetaPlatform,
   BetaSignup,
   BetaStores,
@@ -26,7 +27,6 @@ import type {
   NoticeCreated,
   NoticeRow,
   Plans,
-  ShareRow,
   StoppedAnswer,
   UserDetail,
   UserPage,
@@ -94,12 +94,10 @@ export const cloudStopQuery = queryOptions({
   queryFn: () => api<CloudStop>("GET", "cloud/stop"),
 });
 
-/// Every shared artifact, newest first, or one account's.
-export const sharesQuery = (accountId?: number) =>
-  queryOptions({
-    queryKey: ["shares", accountId ?? "all"],
-    queryFn: () => api<ShareRow[]>("GET", `artifacts/shares${search({ account_id: accountId })}`),
-  });
+export const artifactReportsQuery = queryOptions({
+  queryKey: ["artifact-reports"],
+  queryFn: () => api<ArtifactReports>("GET", "artifacts/reports"),
+});
 
 export const widgetReportsQuery = queryOptions({
   queryKey: ["widget-reports"],
@@ -143,6 +141,8 @@ export interface Pending {
   beta: number | null;
   /// Widget reports nobody has decided.
   widgets: number | null;
+  /// Reports about shared artifacts nobody has decided.
+  artifactReports: number | null;
 }
 
 /// The count of a list. Query keeps the last answer when a refresh fails, and
@@ -151,19 +151,25 @@ function countOf(query: { isError: boolean; data: unknown[] | undefined }): numb
   return query.isError ? null : (query.data?.length ?? null);
 }
 
+/// The open reports, counted by the Worker past the 200 it lists.
+function openOf(query: { isError: boolean; data: { open: number } | undefined }): number | null {
+  return query.isError ? null : (query.data?.open ?? null);
+}
+
 /// A count as the panel shows it: "500+" for a list that was cut off.
 export function countText(n: number): string {
   return n >= LIST_CAP ? `${LIST_CAP}+` : String(n);
 }
 
 export function usePending(): Pending {
-  const [cloud, teams, artifacts, beta, widgets] = useQueries({
+  const [cloud, teams, artifacts, beta, widgets, artifactReports] = useQueries({
     queries: [
       requestsQuery("cloud", "pending"),
       requestsQuery("teams", "pending"),
       requestsQuery("artifacts", "pending"),
       signupsQuery({ status: "pending" }),
       widgetReportsQuery,
+      artifactReportsQuery,
     ],
   });
   return {
@@ -171,8 +177,8 @@ export function usePending(): Pending {
     teams: countOf(teams),
     artifacts: countOf(artifacts),
     beta: countOf(beta),
-    // Open reports only, counted by the Worker past the 200 it lists.
-    widgets: widgets.isError || !widgets.data ? null : widgets.data.open,
+    widgets: openOf(widgets),
+    artifactReports: openOf(artifactReports),
   };
 }
 
@@ -184,7 +190,7 @@ const ANY_USER: QueryKey = ["user"];
 const NOTICES: QueryKey = ["notices"];
 const CLOUD_MACHINES: QueryKey = ["cloud-machines"];
 const CLOUD_STOP: QueryKey = ["cloud-stop"];
-const SHARES: QueryKey = ["shares"];
+const ARTIFACT_REPORTS: QueryKey = ["artifact-reports"];
 const WIDGET_REPORTS: QueryKey = ["widget-reports"];
 const LOG: QueryKey = ["log"];
 
@@ -376,8 +382,20 @@ export function useRemoveShare() {
   return useMutation({
     mutationFn: (id: string) => api<void>("DELETE", `artifacts/shares/${encodeURIComponent(id)}`),
     onSuccess: async () => {
-      await invalidate(client, [SHARES]);
+      await invalidate(client, [ARTIFACT_REPORTS]);
       toast("Removed the shared artifact");
+    },
+  });
+}
+
+/// Marks every open report of a shared artifact decided. The artifact stays.
+export function useCloseArtifactReports() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>("PUT", `artifacts/shares/${encodeURIComponent(id)}/reports/close`),
+    onSuccess: async () => {
+      await invalidate(client, [ARTIFACT_REPORTS]);
+      toast("Marked the reports decided");
     },
   });
 }

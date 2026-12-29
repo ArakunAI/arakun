@@ -16,7 +16,7 @@
 // decision that asks App Store Connect is answered at once, and the card
 // changes when it is made.
 //
-// Admitting, declining and pulling open a dialog first. Admitting's shows the
+// Admitting, declining, pulling and removing open a dialog first. Admitting's shows the
 // sign-up's email, which stays out of the channel: a dialog is seen only by
 // whoever pressed. Each decision is in the admin log
 // under the operator's email, as made in Discord.
@@ -25,6 +25,8 @@
 
 import { DECLINE_COOLDOWN_DAYS, decideAccess, kindOf } from "./access_requests";
 import type { Operator } from "./admin_log";
+import { closeArtifactReports, removeReported } from "./artifact_reports";
+import { SHARE_ID } from "./artifact_shares";
 import { INVITE_IN, decideBeta, isPlatform, pendingEmail, storeConnected, type Platform } from "./beta";
 import { ACTION_ROW, IS_COMPONENTS_V2, TEXT, connectedChannel, linkButton, panelUrl, plain } from "./discord_alerts";
 import { finishPress, operatorOf } from "./discord_bot";
@@ -108,6 +110,8 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
   const already = () => updated(sent, env, "Already decided. Nothing was changed.", GRAY);
   const settled = (changed: boolean, what: string, color = GREEN) => (changed ? updated(sent, env, `${what} by ${name}`, color) : already());
 
+  const closed = (reports: number) => settled(reports > 0, reports === 1 ? "Report closed" : `${reports} reports closed`);
+
   const decide = async (platform: Platform, decision: "admit" | "decline"): Promise<object> => {
     const make = async () => {
       const changed = await decideBeta(env, ctx, Number(rest), platform, decision, by, op, true);
@@ -142,13 +146,17 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
       }
       return decide(subject, "admit");
     }
+    case "artifact.close":
+    case "artifact.remove": {
+      if (!SHARE_ID.test(subject)) return unknown();
+      if (action === "artifact.close") return closed(await closeArtifactReports(env, ctx, op, subject));
+      if (!dialogSent) return removeDialog(id);
+      return settled(await removeReported(env, ctx, op, subject), "Artifact removed");
+    }
     case "reports.close":
     case "version.pull": {
       if (!WIDGET_ID.test(subject) || !VERSION.test(rest)) return unknown();
-      if (action === "reports.close") {
-        const reports = await closeReports(env, ctx, op, subject, rest);
-        return settled(reports > 0, reports === 1 ? "Report closed" : `${reports} reports closed`);
-      }
+      if (action === "reports.close") return closed(await closeReports(env, ctx, op, subject, rest));
       if (!dialogSent) return pullDialog(id, rest);
       const reason = typed(data).trim();
       if (reason === "" || reason.length > MAX_TEXT) return reply("Pulling a version needs a reason. Nothing was changed.");
@@ -195,6 +203,11 @@ function admitDialog(id: string, email: string, where: string | null): object {
     ? `Add ${who} as a tester in ${where} first. Admitting tells them the invite is on its way.`
     : `Admitting adds ${who} to the TestFlight group, and Apple sends the invite.`;
   return { type: OPEN_DIALOG, data: { custom_id: id, title: "Admit this sign-up?", components: [{ type: TEXT, content }] } };
+}
+
+function removeDialog(id: string): object {
+  const content = "Its link stops working for everyone. This can't be undone.";
+  return { type: OPEN_DIALOG, data: { custom_id: id, title: "Remove this artifact?", components: [{ type: TEXT, content }] } };
 }
 
 function pullDialog(id: string, version: string): object {
@@ -245,6 +258,7 @@ function updated(sent: Json, env: Env, outcome: string, color: number): { type: 
 function page(sent: Json): string {
   const [action = "", subject = ""] = String(field(sent, "data")?.["custom_id"] ?? "").split(":");
   if (action.startsWith("access.")) return `/${subject}`;
+  if (action.startsWith("artifact.")) return "/artifact-reports";
   return action.startsWith("beta.") ? "/beta" : "/widgets";
 }
 

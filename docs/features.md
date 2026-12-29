@@ -1697,7 +1697,8 @@ Arakun starts, any draft that has not changed for 90 days goes.
   `artifacts.arakun.dev/` and a random name, that anyone can open without signing in.
   Arakun asks first, uploads the page as Export HTML would write it (at most 10 MB) and
   copies the link; the link shows the artifact as it was then, and Stop sharing removes
-  it. If the upload gets no answer, Arakun looks for the link in your shared artifacts
+  it. Anyone who opens the link can press **Report** above the page to tell us about
+  one that is harmful. If the upload gets no answer, Arakun looks for the link in your shared artifacts
   before it says it failed, and offers Check again while it cannot tell. A link made
   after you moved on is taken down; if that fails it stays on screen with Remove link. Sharing needs an Arakun account, and we turn it on by hand for now: the first
   time, Share offers Request access and says where the request stands. It will be part

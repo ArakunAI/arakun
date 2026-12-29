@@ -12,13 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as AlertsRouteImport } from './routes/alerts'
+import { Route as ArtifactReportsRouteImport } from './routes/artifact-reports'
 import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as BetaRouteImport } from './routes/beta'
 import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as CloudEnvironmentsRouteImport } from './routes/cloud-environments'
 import { Route as MachinesRouteImport } from './routes/machines'
 import { Route as NoticesRouteImport } from './routes/notices'
-import { Route as SharesRouteImport } from './routes/shares'
 import { Route as TeamsRouteImport } from './routes/teams'
 import { Route as WidgetsRouteImport } from './routes/widgets'
 import { Route as UsersIndexRouteImport } from './routes/users.index'
@@ -37,6 +37,11 @@ const ActivityRoute = ActivityRouteImport.update({
 const AlertsRoute = AlertsRouteImport.update({
   id: '/alerts',
   path: '/alerts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ArtifactReportsRoute = ArtifactReportsRouteImport.update({
+  id: '/artifact-reports',
+  path: '/artifact-reports',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ArtifactsRoute = ArtifactsRouteImport.update({
@@ -69,11 +74,6 @@ const NoticesRoute = NoticesRouteImport.update({
   path: '/notices',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SharesRoute = SharesRouteImport.update({
-  id: '/shares',
-  path: '/shares',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TeamsRoute = TeamsRouteImport.update({
   id: '/teams',
   path: '/teams',
@@ -99,13 +99,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/alerts': typeof AlertsRoute
+  '/artifact-reports': typeof ArtifactReportsRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/cloud': typeof CloudRoute
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
   '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
@@ -115,13 +115,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/alerts': typeof AlertsRoute
+  '/artifact-reports': typeof ArtifactReportsRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/cloud': typeof CloudRoute
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
   '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
@@ -132,13 +132,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/alerts': typeof AlertsRoute
+  '/artifact-reports': typeof ArtifactReportsRoute
   '/artifacts': typeof ArtifactsRoute
   '/beta': typeof BetaRoute
   '/cloud': typeof CloudRoute
   '/cloud-environments': typeof CloudEnvironmentsRoute
   '/machines': typeof MachinesRoute
   '/notices': typeof NoticesRoute
-  '/shares': typeof SharesRoute
   '/teams': typeof TeamsRoute
   '/widgets': typeof WidgetsRoute
   '/users/$accountId': typeof UsersAccountIdRoute
@@ -150,13 +150,13 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/alerts'
+    | '/artifact-reports'
     | '/artifacts'
     | '/beta'
     | '/cloud'
     | '/cloud-environments'
     | '/machines'
     | '/notices'
-    | '/shares'
     | '/teams'
     | '/widgets'
     | '/users/$accountId'
@@ -166,13 +166,13 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/alerts'
+    | '/artifact-reports'
     | '/artifacts'
     | '/beta'
     | '/cloud'
     | '/cloud-environments'
     | '/machines'
     | '/notices'
-    | '/shares'
     | '/teams'
     | '/widgets'
     | '/users/$accountId'
@@ -182,13 +182,13 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/alerts'
+    | '/artifact-reports'
     | '/artifacts'
     | '/beta'
     | '/cloud'
     | '/cloud-environments'
     | '/machines'
     | '/notices'
-    | '/shares'
     | '/teams'
     | '/widgets'
     | '/users/$accountId'
@@ -199,13 +199,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
   AlertsRoute: typeof AlertsRoute
+  ArtifactReportsRoute: typeof ArtifactReportsRoute
   ArtifactsRoute: typeof ArtifactsRoute
   BetaRoute: typeof BetaRoute
   CloudRoute: typeof CloudRoute
   CloudEnvironmentsRoute: typeof CloudEnvironmentsRoute
   MachinesRoute: typeof MachinesRoute
   NoticesRoute: typeof NoticesRoute
-  SharesRoute: typeof SharesRoute
   TeamsRoute: typeof TeamsRoute
   WidgetsRoute: typeof WidgetsRoute
   UsersAccountIdRoute: typeof UsersAccountIdRoute
@@ -233,6 +233,13 @@ declare module '@tanstack/react-router' {
       path: '/alerts'
       fullPath: '/alerts'
       preLoaderRoute: typeof AlertsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/artifact-reports': {
+      id: '/artifact-reports'
+      path: '/artifact-reports'
+      fullPath: '/artifact-reports'
+      preLoaderRoute: typeof ArtifactReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/artifacts': {
@@ -277,13 +284,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof NoticesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/shares': {
-      id: '/shares'
-      path: '/shares'
-      fullPath: '/shares'
-      preLoaderRoute: typeof SharesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/teams': {
       id: '/teams'
       path: '/teams'
@@ -319,13 +319,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
   AlertsRoute: AlertsRoute,
+  ArtifactReportsRoute: ArtifactReportsRoute,
   ArtifactsRoute: ArtifactsRoute,
   BetaRoute: BetaRoute,
   CloudRoute: CloudRoute,
   CloudEnvironmentsRoute: CloudEnvironmentsRoute,
   MachinesRoute: MachinesRoute,
   NoticesRoute: NoticesRoute,
-  SharesRoute: SharesRoute,
   TeamsRoute: TeamsRoute,
   WidgetsRoute: WidgetsRoute,
   UsersAccountIdRoute: UsersAccountIdRoute,

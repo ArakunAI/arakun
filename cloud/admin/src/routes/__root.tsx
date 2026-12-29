@@ -39,9 +39,9 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   },
   { title: "Cloud", items: [{ to: "/cloud-environments", label: "Cloud environments" }] },
   {
-    title: "Published",
+    title: "Reports",
     items: [
-      { to: "/shares", label: "Shared artifacts" },
+      { to: "/artifact-reports", label: "Artifact reports", pending: "artifactReports" },
       { to: "/widgets", label: "Widget reports", pending: "widgets" },
     ],
   },

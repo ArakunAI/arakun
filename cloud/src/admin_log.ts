@@ -32,6 +32,7 @@ export type LogAction =
   | "artifacts.grant"
   | "artifacts.decline"
   | "artifacts.share.remove"
+  | "artifacts.report.close"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"
@@ -256,6 +257,8 @@ export function staffMessage(
         return `declined the artifact sharing request of ${account}`;
       case "artifacts.share.remove":
         return `removed a shared artifact of ${account}`;
+      case "artifacts.report.close":
+        return `closed the reports of a shared artifact of ${account}`;
       case "cloud.machine.sleep":
         return `put the cloud machine ${name("label", MACHINE_LABEL)} of ${account} to sleep`;
       case "cloud.stop_all":

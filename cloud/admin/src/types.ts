@@ -206,6 +206,7 @@ export type LogAction =
   | "artifacts.grant"
   | "artifacts.decline"
   | "artifacts.share.remove"
+  | "artifacts.report.close"
   | "cloud.machine.sleep"
   | "cloud.stop_all"
   | "cloud.resume_all"
@@ -247,7 +248,7 @@ export interface LogPage {
   next: number | null;
 }
 
-export type AlertKind = "access" | "beta" | "widgets" | "cloud" | "reminder";
+export type AlertKind = "access" | "beta" | "widgets" | "artifacts" | "cloud" | "reminder";
 
 /// A Discord account an operator linked as theirs.
 export interface DiscordOperator {
@@ -306,17 +307,29 @@ export interface NewNotice {
   expires_at?: number;
 }
 
-/// A row of GET /admin/artifacts/shares[?account_id=]: `listAll` in cloud/src/artifact_shares.ts.
-export interface ShareRow {
-  id: string;
-  /// The public link.
+/// A row of GET /admin/artifacts/reports: `list` in cloud/src/artifact_reports.ts.
+export interface ArtifactReport {
+  id: number;
+  share_id: string;
+  /// misleading, harmful, private, copied or other.
+  reason: string;
+  /// What the person who reported it added.
+  note: string | null;
+  created_at: number;
+  closed_at: number | null;
+  closed_by: string | null;
+  /// The shared artifact: its public link, its title and whose it is.
   url: string;
   title: string;
-  /// In bytes.
-  size: number;
-  created_at: number;
   account_id: number;
   login: string;
+}
+
+export interface ArtifactReports {
+  /// The newest 200, open ones first.
+  reports: ArtifactReport[];
+  /// Every open report, also those past the list.
+  open: number;
 }
 
 /// A row of GET /admin/widgets/reports: `listReports` in cloud/src/widgets.ts.

@@ -2,6 +2,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { SANDBOX, fetchShare } from "../api";
+import { Report } from "../components/Report";
 import { Wordmark } from "./__root";
 
 export const Route = createFileRoute("/$id")({
@@ -31,6 +32,7 @@ function Shared() {
         <a className="bar-link" href={raw} target="_blank" rel="noreferrer">
           Open full page
         </a>
+        <Report id={share.id} />
       </header>
       <iframe className="frame" title={share.title} src={raw} sandbox={SANDBOX} referrerPolicy="no-referrer" />
     </div>

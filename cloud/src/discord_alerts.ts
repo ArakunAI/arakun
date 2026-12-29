@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Alerts in Discord about what needs an operator: a new access request, beta
-// sign-up or widget report, a cloud limit passed (alerts.ts), and once a day
+// sign-up, widget report or artifact report, a cloud limit passed (alerts.ts), and once a day
 // what has waited more than a day. An operator connects one place in the admin
 // panel, a channel the Arakun bot posts in (discord_bot.ts) or a plain Discord
 // webhook, and picks the kinds:
@@ -39,7 +39,7 @@ const FAILED_KEY = "discord_alerts:failed";
 /// (alerts.ts).
 export const SENT_PREFIX = "alert:discord:";
 
-export const ALERT_KINDS = ["access", "beta", "widgets", "cloud", "reminder"] as const;
+export const ALERT_KINDS = ["access", "beta", "widgets", "artifacts", "cloud", "reminder"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 type Kinds = Record<AlertKind, boolean>;
 
@@ -247,6 +247,7 @@ export async function remind(env: Env, nowMs: number): Promise<void> {
     { name: "Artifact sharing", from: "artifact_access_requests WHERE status = 'pending' AND requested_at" },
     { name: "Phone betas", from: "beta_signups WHERE status = 'pending' AND requested_at" },
     { name: "Widget reports", from: "widget_reports WHERE closed_at IS NULL AND created_at" },
+    { name: "Artifact reports", from: "artifact_reports WHERE closed_at IS NULL AND created_at" },
   ];
   const counts = await env.DB.batch<{ n: number }>(queues.map((q) => env.DB.prepare(`SELECT COUNT(*) AS n FROM ${q.from} < ?`).bind(before)));
   const waiting = queues.map((q, i) => ({ name: q.name, n: counts[i]!.results[0]!.n })).filter((q) => q.n > 0);

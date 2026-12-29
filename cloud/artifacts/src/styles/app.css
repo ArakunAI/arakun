@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE) */
-/* The page's look. Every value is a token from tokens.css; only 0, 1, 100%
+/* The page's look. Every value is a token from tokens.css; only 0, 0.5, 1, 100%
    and 100vh are written out. */
 
 *,
@@ -103,6 +103,118 @@ a {
 .bar-link {
   flex: none;
   font-size: var(--text-sm);
+}
+
+.bar-report {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-underline-offset: var(--space-1);
+  cursor: pointer;
+}
+
+.bar-report:hover {
+  color: var(--color-text);
+}
+
+/* The report: a modal question over the shared page. */
+.report {
+  width: 100%;
+  max-width: var(--dialog-width);
+  padding: var(--space-5);
+  border: var(--line) solid var(--color-line-strong);
+  border-radius: var(--radius-xl);
+  background: var(--color-raised);
+  color: var(--color-text);
+}
+
+.report::backdrop {
+  background: var(--color-backdrop);
+}
+
+.report h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.report fieldset {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.report legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.report-reason {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.report-reason input {
+  flex: none;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.report-note {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.report-note textarea {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: var(--line) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-ground);
+  color: var(--color-text);
+  font: inherit;
+  resize: vertical;
+}
+
+.report-error {
+  color: var(--color-error);
+}
+
+.report-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.button {
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: var(--line) solid var(--color-line-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button.primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .frame {

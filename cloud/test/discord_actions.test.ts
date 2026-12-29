@@ -262,3 +262,41 @@ describe("a widget report", () => {
     expect(await pulled()).toBe("It crashes");
   });
 });
+
+describe("an artifact report", () => {
+  const share = "a".repeat(24);
+  const open = () => env.DB.prepare("SELECT COUNT(*) AS n FROM artifact_reports WHERE closed_at IS NULL").first<number>("n");
+  const kept = () => env.DB.prepare("SELECT 1 FROM artifact_shares WHERE id = ?").bind(share).first();
+  beforeEach(async () => {
+    const { id } = await person(7401, "maker");
+    await env.DB.prepare("INSERT INTO artifact_shares (id, account_id, title, size, created_at) VALUES (?, ?, 'Plans', 1, 1)").bind(share, id).run();
+    await env.ARTIFACTS!.put(share, "<h1>Plans</h1>");
+    for (const reason of ["harmful", "other"]) {
+      const res = await send("POST", "/artifacts/report", { "CF-Connecting-IP": freshIp(), ...json }, JSON.stringify({ id: share, reason }));
+      expect(res.status).toBe(202);
+    }
+  });
+
+  it("closes with the others of its artifact, which stays", async () => {
+    const answer = await press(idOf("Close reports"));
+    expect(shown(answer.data)).toMatchObject({ text: expect.stringContaining("**2 reports closed by ada\\_l**"), link: "https://admin.example/artifact-reports" });
+    expect(await open()).toBe(0);
+    expect(await kept()).not.toBeNull();
+    expect((await logged())[0]).toMatchObject({ action: "artifacts.report.close", operator_login: "ada@example.com", detail: { share_id: share, reports: 2, via: "discord" } });
+    // The card is older than the decision: the artifact stays.
+    expect(shown((await submit(idOf("Remove artifact"))).data).text).toContain("Already decided");
+    expect(await kept()).not.toBeNull();
+  });
+
+  it("removes the artifact only after the dialog", async () => {
+    const id = idOf("Remove artifact");
+    expect(await press(id)).toMatchObject({ type: 9, data: { title: "Remove this artifact?" } });
+    expect(await kept()).not.toBeNull();
+    expect(shown((await submit(id)).data).text).toContain("**Artifact removed by ada\\_l**");
+    expect(await kept()).toBeNull();
+    expect(await env.ARTIFACTS!.head(share)).toBeNull();
+    expect(await open()).toBe(0);
+    expect((await logged())[0]).toMatchObject({ action: "artifacts.share.remove", detail: { share_id: share, via: "discord" } });
+    expect(shown((await submit(id)).data).text).toContain("Already decided");
+  });
+});

@@ -85,7 +85,10 @@ cloud/
                         and the operator's side of them
   src/artifact_shares.ts artifacts shared by link: POST|GET /artifacts/shares,
                         DELETE /artifacts/shares/<id>, and the operator's
-                        GET /admin/artifacts/shares, DELETE /admin/artifacts/shares/<id>
+                        DELETE /admin/artifacts/shares/<id>
+  src/artifact_reports.ts reports about a shared artifact: POST /artifacts/report, and the
+                        operator's GET /admin/artifacts/reports,
+                        PUT /admin/artifacts/shares/<id>/reports/close
   src/cloud_machine.ts  the CloudMachine Durable Object: one container running
                         arakun-server per cloud machine, its key, start, sleep and wake
   src/cloud_machines.ts the account's cloud machines: /cloud/machines, /cloud/usage,
@@ -1036,7 +1039,7 @@ printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET" |
 ## The admin panel
 
 `admin/` is a second Worker, `arakun-admin`, with its own package. It serves a React page
-for operators (users, cloud access, phone betas, machines, notices, alerts in Discord,
+for operators (users, cloud access, phone betas, machines, reports, notices, alerts in Discord,
 the activity log).
 Cloudflare Access sits in front of `admin.arakun.dev` and signs operators in; the panel
 has no sign-in of its own. The browser never holds `ADMIN_SECRET`: the admin Worker
@@ -1241,7 +1244,8 @@ Two Workers share the work, and one R2 bucket:
 - The cloud Worker knows the account. It writes the page into the bucket under the
   ID, with its title, and keeps a row in `artifact_shares` that says whose it is.
 - The artifacts Worker (`cloud/artifacts`), on `artifacts.arakun.ai`, only reads
-  the bucket. It has no database, no session and no secret.
+  the bucket. It has no database, no session and no secret. It passes reports about
+  a page to the cloud Worker over the `CLOUD` service binding.
 
 A shared page is script we did not write. The artifacts Worker serves it at
 `/raw/<id>` with a `sandbox` policy that leaves out `allow-same-origin`, so the
@@ -1251,13 +1255,28 @@ pages. Its forms post nowhere, and only this host may frame it. `/<id>` is our o
 page, built with TanStack Router like the admin panel: a bar with the title and a note
 that the page is a person's, not Arakun's, and the shared page in a frame below.
 
-To take a page down, as when one should not be on our domain:
+#### Reports
+
+A link is for whoever it was sent to, so the admin panel lists no shared artifacts and
+no route does. An operator sees one only after someone reports it.
+
+The bar above a shared artifact has a **Report** button, which asks for a reason and an
+optional note. It needs no sign-in: each address gets 5 reports a minute, and the address
+is not kept. The artifacts Worker takes a report only from its own origin. The shared
+page's origin is `null`, so it can't report in a visitor's name.
+
+The admin panel shows the reports under **Artifact reports**, with the artifact's title,
+link and account. **Remove artifact** takes the page down, and its reports go with it;
+**Mark decided** closes its reports and leaves it. A report is also posted to Discord (see
+Alerts in Discord). With curl, also for a page someone wrote to us about:
 
 ```sh
 read -rs ADMIN_SECRET
 auth() { printf 'Authorization: Bearer %s\n' "$ADMIN_SECRET"; }
-# every shared artifact, newest first, with its account. ?account_id= for one account's
-auth | curl -fsS -H @- "https://<host>/admin/artifacts/shares"
+# the reports, open ones first, with the artifact's link and account
+auth | curl -fsS -H @- "https://<host>/admin/artifacts/reports"
+# leave an artifact and close its reports
+auth | curl -fsS -X PUT -H @- "https://<host>/admin/artifacts/shares/<id>/reports/close"
 # remove one: the link stops working at once, and the log says who did it
 auth | curl -fsS -X DELETE -H @- "https://<host>/admin/artifacts/shares/<id>"
 ```
@@ -1278,6 +1297,9 @@ npx cf r2 objects put abcdefghijklmnopqrstuvwx --bucket-name arakun-artifacts-de
 # in cloud/artifacts/, then open http://localhost:8789/abcdefghijklmnopqrstuvwx
 npm run dev
 ```
+
+To send a report too, run the cloud Worker with the same `CLOUDFLARE_DEV_REGISTRY_PATH`
+(see Running both Workers locally).
 
 `npm run check`, `npm test` and `npm run build` in `cloud/artifacts` are the checks CI
 runs. `npm run deploy` deploys the hosted Worker by hand with `cf`, Cloudflare's CLI
@@ -1978,6 +2000,7 @@ hears of what needs an operator (`src/discord_alerts.ts`). Each kind is on until
 | `access` | on a new request for cloud access, Teams or artifact sharing |
 | `beta` | on a new sign-up for a phone app beta |
 | `widgets` | on a widget report, when that version has no other open report |
+| `artifacts` | on a report of a shared artifact, when it has no other open report |
 | `cloud` | with the two cloud alerts above |
 | `reminder` | once a day (04:17 UTC), how much has waited more than 24 hours; nothing when nothing has |
 
@@ -2033,8 +2056,9 @@ account to it (`src/discord_bot.ts`). Set it up once:
 6. Each operator presses **Link my Discord account** on the same screen.
 
 A linked operator can then decide on the card (`src/discord_actions.ts`): approve or
-decline an access request, admit or decline a beta sign-up, and close a widget version's reports or
-pull the version, which closes them too. A press counts only when Discord signed it, it
+decline an access request, admit or decline a beta sign-up, close a widget version's reports or
+pull the version, which closes them too, and close a shared artifact's reports or remove the
+artifact. A press counts only when Discord signed it, it
 comes from the connected channel and what it decides is still open. The admin log has it
 under the operator's email, with `"via": "discord"`. Whoever takes over a linked Discord
 account can do the same, so operators need two-factor sign-in there.
@@ -2437,7 +2461,9 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `POST /artifacts/shares?title=<title>` with a session of an account with the `artifacts` flag, the page as the body                                            | Shares it: `201 {id, url, title, size, created_at}`, `url` being the link. The title is cut to 200 characters, `Untitled` when empty. `400` for an empty body, `401` without a session, `403 {error: "blocked"}` for a blocked account, `403 {error: "access required"}` without the flag, `408` when the page takes over two minutes to arrive, `409` at 100 shared artifacts or when the share was removed while it uploaded, `413` for a page over 10 MB, `429` after 10 a minute, `503` where sharing is not set up.                                                                                                                                                                                            |
 | `GET /artifacts/shares` with the session                                                                                                                       | `200 {shares: [{id, url, title, size, created_at}], limit}`, newest first; `limit` is how many the account may have.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `DELETE /artifacts/shares/<id>` with the session                                                                                                               | Removes it, and its link stops working: `204`. `404` for another account's or none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `GET /admin/artifacts/shares[?account_id=]` with `ADMIN_SECRET`                                                                                                | `200 [{id, url, title, size, created_at, account_id, login}]`, newest first, at most 500.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `POST /artifacts/report` with `{id, reason, note?}`                                                                                                            | Reports a shared artifact: `202 {ok: true}`. `reason` is `misleading`, `harmful`, `private`, `copied` or `other`; `note` is at most 500 characters. No session. `404` for no such shared artifact, `429` after 5 a minute from one address.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `GET /admin/artifacts/reports` with `ADMIN_SECRET`                                                                                                             | `200 {reports: [{id, share_id, reason, note, created_at, closed_at, closed_by, url, title, account_id, login}], open}`: open ones first, then the newest, at most 200. `open` counts every open one.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `PUT /admin/artifacts/shares/<id>/reports/close` with `ADMIN_SECRET`                                                                                           | Closes every open report of the artifact: `204`, and an `artifacts.report.close` entry in the log. `404` when none is open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `DELETE /admin/artifacts/shares/<id>` with `ADMIN_SECRET`                                                                                                      | Removes it: `204`, and an `artifacts.share.remove` entry in the log. `404` for none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `GET /cloud/machines` with a session of an account with the `cloud` flag                                                                                       | `200 [{label, name, running, snapshot, disk_gone, last_active, task_ms, stopped, run_limit_minutes, run_limit_default}]`, `stopped` the limit that keeps it asleep or null. `snapshot` is a disk to wake from; `disk_gone` is true for one asleep past the 30 days Cloudflare keeps a snapshot, until its next start, which is clean. `run_limit_minutes` is how long one task may run, or null for no limit; `run_limit_default` is true while that is the plan's `cloudTaskMinutes` because the owner has not chosen. `copy_at` is when the copy of its files was saved, in Unix milliseconds, or null. `401` without a session, `403` for a blocked account or one without the flag, `503` where cloud machines are not set up.                                                                    |
 | `POST /cloud/machines`, `{"name"?: "...", "from"?: {"label", "checkpoint"}}`                                                                                                                     | Makes a machine and starts it: `201` with its state, as in the list. With `from` it starts with that checkpoint's files. Without a name it is the first of `Cloud`, `Cloud 2`, … the account does not use. `400` for a name not of 1 to 100 characters, `403 {error, max_machines}` when the account has as many cloud machines as its plan's `cloudMachines`, `409` when it has as many machines as its plan allows, counting its cloud machines that have not registered yet, `429` after 10 makes and wakes a minute.                                                                                                                                                                                                                                                |

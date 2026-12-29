@@ -200,19 +200,13 @@ describe("an account's shared artifacts", () => {
 });
 
 describe("the operator's side", () => {
-  it("lists every share with its account, and removes one with a log entry", async () => {
+  it("lists no shares, and removes one by its ID with a log entry", async () => {
     const me = await sharer(5010, "maker");
-    const other = await sharer(5011, "other");
     const mine = await (await share(me.session, PAGE, "Mine")).json<Share>();
-    await share(other.session, PAGE, "Theirs");
+    expect((await call("GET", "/admin/artifacts/shares", ADMIN)).status).toBe(404);
+    expect((await call("GET", `/admin/artifacts/shares?account_id=${me.account_id}`, ADMIN)).status).toBe(404);
 
-    expect((await call("GET", "/admin/artifacts/shares")).status).toBe(401);
-    const all = await (await call("GET", "/admin/artifacts/shares", ADMIN)).json<(Share & { account_id: number; login: string })[]>();
-    expect(all.map((s) => s.login).sort()).toEqual(["maker", "other"]);
-    const one = await (await call("GET", `/admin/artifacts/shares?account_id=${me.account_id}`, ADMIN)).json<Share[]>();
-    expect(one).toMatchObject([{ id: mine.id, title: "Mine", account_id: me.account_id, url: `${ORIGIN}/${mine.id}` }]);
-    expect((await call("GET", "/admin/artifacts/shares?account_id=x", ADMIN)).status).toBe(400);
-
+    expect((await call("DELETE", `/admin/artifacts/shares/${mine.id}`)).status).toBe(401);
     expect((await call("DELETE", `/admin/artifacts/shares/${mine.id}`, ADMIN)).status).toBe(204);
     expect(await env.ARTIFACTS!.head(mine.id)).toBeNull();
     expect((await call("DELETE", `/admin/artifacts/shares/${mine.id}`, ADMIN)).status).toBe(404);

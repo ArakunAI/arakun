@@ -53,6 +53,8 @@ function words({ action, detail }: LogEntry): string {
       return "declined artifact sharing";
     case "artifacts.share.remove":
       return "removed a shared artifact";
+    case "artifacts.report.close":
+      return "decided the reports of a shared artifact";
     case "cloud.machine.sleep":
       return "put a cloud environment to sleep";
     case "cloud.stop_all":

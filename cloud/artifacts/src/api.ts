@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// What the page asks of its Worker (worker/index.ts): only what a shared
-// artifact is called. The artifact itself loads in a frame, from /raw/<id>.
+// What the page asks of its Worker (worker/index.ts): what a shared artifact
+// is called, and to pass a report on. The artifact itself loads in a frame,
+// from /raw/<id>.
 
 /// GET /api/shares/<id>. Times are Unix seconds.
 export interface Share {
@@ -26,4 +27,32 @@ export async function fetchShare(id: string): Promise<Share | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`The server answered ${res.status}.`);
   return (await res.json()) as Share;
+}
+
+/// Why someone reports an artifact, as the cloud Worker takes it (REASONS in
+/// ../../src/artifact_reports.ts), with the words the dialog shows.
+export const REASONS = [
+  { key: "misleading", label: "It pretends to be someone else or asks for a password" },
+  { key: "harmful", label: "It is harmful or illegal" },
+  { key: "private", label: "It shows private information" },
+  { key: "copied", label: "It copies someone's work" },
+  { key: "other", label: "Something else" },
+] as const;
+export type Reason = (typeof REASONS)[number]["key"];
+/// The longest note, as the cloud Worker takes it.
+export const MAX_NOTE = 500;
+
+/// Reports a shared artifact to Arakun. Throws a sentence to show when it was
+/// not taken.
+export async function sendReport(id: string, reason: Reason, note: string): Promise<void> {
+  let status: number;
+  try {
+    status = (await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, reason, note }) })).status;
+  } catch {
+    throw new Error("The report was not sent. Check your connection and try again.");
+  }
+  if (status === 202) return;
+  if (status === 404) throw new Error("This artifact is no longer shared.");
+  if (status === 429) throw new Error("Too many reports from your network. Try again in a minute.");
+  throw new Error("The report was not sent. Try again.");
 }

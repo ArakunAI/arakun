@@ -362,6 +362,15 @@ your phone's address at Apple or Google, and a public key it seals the notice wi
 you turn notifications off or sign out. Apple and Google learn that a notice came, not
 which environment it names.
 
+## Shared artifacts
+
+An artifact you share by link is on Arakun's servers until you stop sharing it. Anyone
+with the link can open it. Our admin panel does not list what people share: it shows an
+artifact, with its title, link and account, only after someone reports it.
+
+**Report** above a shared artifact sends the reason and the note you type, if any. It needs
+no account, and Arakun does not keep who sent it. Reports are deleted with the artifact.
+
 ## Phone app betas
 
 When you sign up for the iOS or Android beta, Arakun keeps the email you give and what
