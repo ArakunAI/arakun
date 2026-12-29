@@ -4,10 +4,20 @@
 use super::*;
 use crate::t;
 
-/// Rows the completion list shows before it scrolls.
+/// Rows the notes' list shows before it scrolls.
 pub(super) const COMPLETION_ROWS: usize = 8;
-/// Matches the list keeps; the rest are only counted.
+/// Matches the `@` and `!` lists keep; the rest are only counted. The `/`
+/// list keeps every command: a skill past the cut could not be reached.
 const COMPLETION_MAX: usize = 50;
+/// The share of the pane's or window's height the completion list's rows may take.
+const ROWS_SHARE: f32 = 0.4;
+
+/// Rows the completion list shows before it scrolls, in a pane or window
+/// `room` pixels high: more where there is room, so a long list of skills
+/// can be read without scrolling much.
+pub(super) fn rows_for(room: f32) -> usize {
+    ((room * ROWS_SHARE / ui::MENU_ROW_H) as usize).clamp(4, 14)
+}
 /// `git ls-files` is re-read at most this often while completing.
 const FILE_INDEX_TTL: Duration = Duration::from_secs(30);
 
@@ -30,8 +40,9 @@ pub(in crate::shell) struct Completion {
     token_start: usize,
     token_end: usize,
     pub(super) kind: Kind,
-    pub(super) items: Vec<CompletionItem>,
-    /// Every match; `items` keeps the first `COMPLETION_MAX` of them.
+    /// Shared, as the list is copied every frame it is drawn.
+    pub(super) items: Arc<[CompletionItem]>,
+    /// Every match; the `@` and `!` lists keep the first `COMPLETION_MAX`.
     pub(super) total: usize,
     pub(super) selected: usize,
     /// What the list says when it has no rows: still reading, no match, or an
@@ -45,8 +56,8 @@ pub(in crate::shell) struct CompletionItem {
     pub(super) label: SharedString,
     /// A file's folder, a command's description, a prompt's first words.
     pub(super) detail: Option<SharedString>,
-    /// The bytes of `label` that the typed letters matched.
-    pub(super) matched: Option<std::ops::Range<usize>>,
+    /// The bytes of `label` that the typed letters matched, in order.
+    pub(super) matched: Vec<std::ops::Range<usize>>,
     /// Where a command comes from, at the end of its row.
     pub(super) source: Option<SharedString>,
     pub(super) icon: Option<&'static str>,
@@ -289,7 +300,8 @@ impl Composer {
             // unseen under it.
             self.notes_open = None;
             // A new list starts at its first row.
-            self.completion_scroll.scroll_to_item(0);
+            self.completion_scroll
+                .scroll_to_item(0, gpui::ScrollStrategy::Top);
             // Why it has no rows, once: the list never takes the focus.
             if let Some(note) = c.note.clone().filter(|n| said.as_ref() != Some(n)) {
                 cx.emit(ComposerEvent::Announce(note));
@@ -323,7 +335,8 @@ impl Composer {
             if name.contains(char::is_whitespace) {
                 return None;
             }
-            let (items, total) = self.command_items(&name.to_lowercase(), cx);
+            let items = self.command_items(&name.to_lowercase(), cx);
+            let total = items.len();
             let note = items
                 .is_empty()
                 .then(|| self.no_commands(name.is_empty(), cx));
@@ -331,7 +344,7 @@ impl Composer {
                 token_start,
                 token_end,
                 kind: Kind::Commands,
-                items,
+                items: items.into(),
                 total,
                 selected: 0,
                 note,
@@ -353,7 +366,7 @@ impl Composer {
                 token_start,
                 token_end,
                 kind: Kind::Files,
-                items,
+                items: items.into(),
                 total,
                 selected: 0,
                 note,
@@ -404,7 +417,10 @@ impl Composer {
                     label: format!("!{}", p.name).into(),
                     detail: Some(first.to_string().into()),
                     // Past the `!`.
-                    matched: find_ignoring_case(&p.name, &typed).map(|r| r.start + 1..r.end + 1),
+                    matched: find_ignoring_case(&p.name, &typed)
+                        .map(|r| r.start + 1..r.end + 1)
+                        .into_iter()
+                        .collect(),
                     source: None,
                     icon: p.pinned.then_some("pin"),
                     insert: p.text.clone(),
@@ -423,21 +439,16 @@ impl Composer {
             token_start: 0,
             token_end: draft.len(),
             kind: Kind::Prompts,
-            items,
+            items: items.into(),
             total,
             selected: 0,
             note,
         }
     }
 
-    /// The commands starting with `name` (lowercase): `/stage`, the session's
-    /// own, and the skills where its agent reads them. With them, how many
-    /// there are in all.
-    fn command_items(
-        &mut self,
-        name: &str,
-        cx: &mut Context<Self>,
-    ) -> (Vec<CompletionItem>, usize) {
+    /// The commands matching `name` (lowercase), all of them: `/stage`, the
+    /// session's own, and the skills where its agent reads them.
+    fn command_items(&mut self, name: &str, cx: &mut Context<Self>) -> Vec<CompletionItem> {
         let agent = self.frame.agent.label();
         let thread = self.frame.thread.clone();
         let skills = self.frame.skills.and_then(|s| self.skill_index(s, cx));
@@ -457,16 +468,16 @@ impl Composer {
         // there has: once the session said, its own list counts.
         let skills = skills.filter(|s| !(s.mirrored && known));
         let skills = skills.as_ref().map_or(&[][..], |s| s.skills.as_slice());
-        let all = command_choices(stage.as_ref(), skills, reported, name);
-        let total = all.len();
-        let items = all
+        command_choices(stage.as_ref(), skills, reported, name)
             .into_iter()
-            .take(COMPLETION_MAX)
-            .map(|(c, source)| CompletionItem {
+            .map(|(c, source, matched)| CompletionItem {
                 label: format!("/{}", c.name).into(),
                 detail: c.description.clone().map(SharedString::from),
-                // Past the slash: the name starts with what was typed.
-                matched: find_ignoring_case(&c.name, name).map(|r| r.start + 1..r.end + 1),
+                // Past the slash.
+                matched: matched
+                    .into_iter()
+                    .map(|r| r.start + 1..r.end + 1)
+                    .collect(),
                 source: Some(match source {
                     // l10n: the app's own name
                     Source::Arakun => "Arakun".into(),
@@ -477,8 +488,7 @@ impl Composer {
                 insert: format!("/{} ", c.name),
                 prompt: None,
             })
-            .collect();
-        (items, total)
+            .collect()
     }
 
     pub(super) fn accept_completion(&mut self, cx: &mut Context<Self>) {
@@ -560,7 +570,7 @@ fn file_items(files: &[String], prefix: &str) -> (Vec<CompletionItem>, usize) {
             CompletionItem {
                 label: name.to_string().into(),
                 detail: (!folder.is_empty()).then(|| folder.to_string().into()),
-                matched: find_ignoring_case(name, prefix),
+                matched: find_ignoring_case(name, prefix).into_iter().collect(),
                 source: None,
                 icon: Some(super::paste::file_icon(Path::new(f))),
                 insert: format!("@{f} "),
@@ -592,25 +602,127 @@ enum Source {
     Agent,
 }
 
-/// The `/` commands matching `name` (lowercase), each name once: `stage`,
-/// then the skills read from the environment's folders, the project's
-/// first, then what the session reported. The session's list is long with
-/// plugins, and a bare `/` would show none of the project's skills first.
+/// A description is searched from this many letters on: one or two are in
+/// nearly every description.
+const DESCRIPTION_FROM: usize = 3;
+
+/// The `/` commands matching `name` (lowercase), each name once, with the
+/// bytes of the name that matched. A bare `/` lists them as they come:
+/// `stage`, then the skills read from the environment's folders, the
+/// project's first, then what the session reported. The session's list is
+/// long with plugins, and would show none of the project's skills first.
+///
+/// With letters typed the best match comes first, as in the palette: the
+/// name itself, a name that starts with them, a word in it that does, any
+/// other part of it, the first letters of its words (`dr` for
+/// `design-review`), its letters in order, then the description. When
+/// nothing matches, one typing slip is let through.
 fn command_choices<'a>(
     stage: Option<&'a crate::agent::Choice>,
     skills: &'a [crate::agent::Choice],
     reported: &'a [crate::agent::Choice],
     name: &str,
-) -> Vec<(&'a crate::agent::Choice, Source)> {
+) -> Vec<(
+    &'a crate::agent::Choice,
+    Source,
+    Vec<std::ops::Range<usize>>,
+)> {
+    use crate::palette::rank;
     let mut seen = std::collections::HashSet::new();
-    stage
+    let all: Vec<_> = stage
         .into_iter()
         .map(|c| (c, Source::Arakun))
         .chain(skills.iter().map(|c| (c, Source::Skill)))
         .chain(reported.iter().map(|c| (c, Source::Agent)))
         .filter(|(c, _)| seen.insert(c.name.to_lowercase()))
-        .filter(|(c, _)| name.is_empty() || c.name.to_lowercase().starts_with(name))
-        .collect()
+        .collect();
+    if name.is_empty() {
+        return all.into_iter().map(|(c, s)| (c, s, Vec::new())).collect();
+    }
+    // A pasted path (`/usr/bin/env`) is a message, not a search: only a name
+    // that starts with it is offered, so Enter still sends it.
+    if name.contains('/') {
+        return all
+            .into_iter()
+            .filter(|(c, _)| c.name.to_lowercase().starts_with(name))
+            .map(|(c, s)| {
+                (
+                    c,
+                    s,
+                    find_ignoring_case(&c.name, name).into_iter().collect(),
+                )
+            })
+            .collect();
+    }
+    let described = name.chars().count() >= DESCRIPTION_FROM;
+    let detail = |c: &'a crate::agent::Choice| -> &'a str {
+        match &c.description {
+            Some(d) if described => d,
+            _ => "",
+        }
+    };
+    let mut hits: Vec<_> = all
+        .iter()
+        .filter_map(|&(c, s)| {
+            let hit = rank::score_row(&c.name, detail(c), name);
+            let short = initials(&c.name, name)
+                .filter(|_| hit.as_ref().is_none_or(|h| h.score < INITIALS_SCORE));
+            let (score, ranges) = match (short, hit) {
+                (Some(ranges), _) => (INITIALS_SCORE, ranges),
+                (None, Some(hit)) => (hit.score, hit.ranges),
+                (None, None) => return None,
+            };
+            // `/review` is `review` before `review-pr`, whichever list had it first.
+            let whole = if c.name.to_lowercase() == name {
+                1000
+            } else {
+                0
+            };
+            Some((score + whole, c, s, ranges))
+        })
+        .collect();
+    if hits.is_empty() {
+        hits = all
+            .iter()
+            .filter_map(|&(c, s)| {
+                let hit = rank::score_slips(&c.name, detail(c), name)?;
+                Some((hit.score, c, s, hit.ranges))
+            })
+            .collect();
+    }
+    // Stable: equal matches stay in the order of a bare `/`.
+    hits.sort_by_key(|h| std::cmp::Reverse(h.0));
+    hits.into_iter().map(|(_, c, s, r)| (c, s, r)).collect()
+}
+
+/// What a match by initials scores: under the typed letters in one piece
+/// near the start of a name (`rank::score_row` gives those 100 and more),
+/// over its scattered letters and the description.
+const INITIALS_SCORE: i32 = 95;
+
+/// The first letters of words of `name` next to each other that spell
+/// `typed` (lowercase, two letters or more), as their bytes in `name`: `dr`
+/// in `design-review`, `cc` in `next-cache-components`.
+fn initials(name: &str, typed: &str) -> Option<Vec<std::ops::Range<usize>>> {
+    let want: Vec<char> = typed.chars().collect();
+    if want.len() < 2 {
+        return None;
+    }
+    let mut before = None;
+    let firsts: Vec<(usize, char)> = name
+        .char_indices()
+        .filter(|&(_, c)| {
+            let first = c.is_alphanumeric() && !before.is_some_and(char::is_alphanumeric);
+            before = Some(c);
+            first
+        })
+        .collect();
+    firsts.windows(want.len()).find_map(|run| {
+        run.iter()
+            .zip(&want)
+            .all(|((_, c), w)| c.to_lowercase().eq(std::iter::once(*w)))
+            .then(|| run.iter().map(|&(at, c)| at..at + c.len_utf8()).collect())
+    })
 }
 
 /// Whether the agent of `session` in `env` sees the skills on this computer,
@@ -650,7 +762,7 @@ mod tests {
         let names = |name: &str| -> Vec<String> {
             command_choices(Some(&stage), &skills, &reported, name)
                 .into_iter()
-                .map(|(c, _)| c.name.clone())
+                .map(|(c, _, _)| c.name.clone())
                 .collect()
         };
         let bare = names("");
@@ -660,6 +772,132 @@ mod tests {
         // Each name once, whichever list had it first.
         assert_eq!(names("lf"), ["lfg"]);
         assert_eq!(names("plugin:19"), ["plugin:19"]);
+    }
+
+    fn described(name: &str, description: &str) -> crate::agent::Choice {
+        crate::agent::Choice {
+            id: name.into(),
+            name: name.into(),
+            description: (!description.is_empty()).then(|| description.into()),
+        }
+    }
+
+    /// The names `typed` finds among `skills`, best first.
+    fn found(skills: &[crate::agent::Choice], typed: &str) -> Vec<String> {
+        command_choices(None, skills, &[], typed)
+            .into_iter()
+            .map(|(c, _, _)| c.name.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_command_is_found_by_any_part_of_its_name() {
+        let skills = [
+            described("code-review", ""),
+            described("plugin:review", ""),
+            described("preview", ""),
+            described("review-pr", ""),
+            described("review", ""),
+            described("deploy", ""),
+        ];
+        // The name itself, a name that starts with it, a word in a name that
+        // does (the nearer the start the better), then inside a word.
+        assert_eq!(
+            found(&skills, "review"),
+            [
+                "review",
+                "review-pr",
+                "code-review",
+                "plugin:review",
+                "preview"
+            ]
+        );
+        // The letters that matched are marked, in the name's own bytes.
+        let marks = command_choices(None, &skills, &[], "review");
+        assert_eq!(marks[2].2, [std::ops::Range { start: 5, end: 11 }]);
+    }
+
+    #[test]
+    fn letters_in_order_and_initials_find_a_name() {
+        let skills = [
+            described("design-review", ""),
+            described("next-cache-components", ""),
+            described("deploy", ""),
+        ];
+        let hits = command_choices(None, &skills, &[], "desrev");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].0.name, "design-review");
+        assert_eq!(hits[0].2, [0..3, 7..10]);
+        // The first letters of its words, also from a later word on.
+        assert_eq!(found(&skills, "ncc"), ["next-cache-components"]);
+        assert_eq!(found(&skills, "cc"), ["next-cache-components"]);
+        let hits = command_choices(None, &skills, &[], "dr");
+        assert_eq!(hits[0].0.name, "design-review");
+        assert_eq!(hits[0].2, [0..1, 7..8]);
+        // Letters spread too thin mean nothing.
+        assert_eq!(found(&skills, "dgw"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn letters_in_one_piece_come_before_initials() {
+        let skills = [described("design-review", ""), described("draft", "")];
+        assert_eq!(found(&skills, "dr"), ["draft", "design-review"]);
+    }
+
+    #[test]
+    fn a_description_finds_a_skill_after_the_names_from_three_letters() {
+        let skills = [
+            described("lfg", "Take a task to a ready pull request"),
+            described("request-review", "Ask someone to look"),
+            described("tdd", "Build or fix test-first"),
+        ];
+        assert_eq!(found(&skills, "request"), ["request-review", "lfg"]);
+        // Found by its description, a row marks nothing in its name.
+        assert!(
+            command_choices(None, &skills, &[], "request")[1]
+                .2
+                .is_empty()
+        );
+        // Two letters are in nearly every description: names only.
+        assert_eq!(found(&skills, "re"), ["request-review"]);
+        assert_eq!(found(&skills, "to"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn one_typing_slip_still_finds_a_command_when_nothing_else_matches() {
+        let skills = [described("review", ""), described("deploy", "")];
+        assert_eq!(found(&skills, "reveiw"), ["review"]);
+        assert_eq!(found(&skills, "zzzz"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_pasted_path_matches_only_the_start_of_a_name() {
+        let skills = [
+            described("bin", "Runs /usr/bin/env"),
+            described("usr/bin", ""),
+        ];
+        // Enter must still send `/usr/local/bin`, so nothing loose matches it.
+        assert_eq!(found(&skills, "usr/local"), Vec::<String>::new());
+        assert_eq!(found(&skills, "usr/b"), ["usr/bin"]);
+    }
+
+    #[test]
+    fn the_command_list_keeps_every_match() {
+        let skills: Vec<_> = (0..300)
+            .map(|i| described(&format!("skill-{i:03}"), ""))
+            .collect();
+        assert_eq!(found(&skills, "").len(), 300);
+        assert_eq!(found(&skills, "skill").len(), 300);
+        // Equal matches stay in the order they were read.
+        assert_eq!(found(&skills, "skill")[..2], ["skill-000", "skill-001"]);
+    }
+
+    #[test]
+    fn the_list_shows_more_rows_where_there_is_room() {
+        assert_eq!(rows_for(240.), 4);
+        assert_eq!(rows_for(600.), 8);
+        assert_eq!(rows_for(900.), 12);
+        assert_eq!(rows_for(2000.), 14);
     }
 
     #[test]
@@ -673,7 +911,7 @@ mod tests {
         let (skills, reported) = ([choice("lfg")], [choice("lfg"), choice("resume")]);
         let from: Vec<_> = command_choices(Some(&stage), &skills, &reported, "")
             .into_iter()
-            .map(|(c, source)| (c.name.as_str(), source))
+            .map(|(c, source, _)| (c.name.as_str(), source))
             .collect();
         assert_eq!(
             from,
@@ -736,7 +974,7 @@ mod tests {
         );
         assert_eq!(total, 2);
         // The typed letters are marked in the name.
-        assert_eq!(items[0].matched, Some(0..4));
+        assert_eq!(items[0].matched, [std::ops::Range { start: 0, end: 4 }]);
     }
 
     #[test]
@@ -744,7 +982,7 @@ mod tests {
         let files = ["src/shell/view.rs"].map(String::from);
         let (items, _) = file_items(&files, "shell");
         assert_eq!(items[0].label.as_ref(), "view.rs");
-        assert_eq!(items[0].matched, None);
+        assert!(items[0].matched.is_empty());
     }
 
     #[test]
@@ -784,7 +1022,7 @@ mod tests {
             token_start: 0,
             token_end: 1,
             kind,
-            items: Vec::new(),
+            items: Vec::new().into(),
             total: 0,
             selected: 0,
             note: Some("…".into()),

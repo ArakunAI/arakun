@@ -300,7 +300,7 @@ pub(super) struct Composer {
     /// list stays closed until either changes.
     dismissed: Option<(usize, String)>,
     /// Keeps the selected row of the completion list in view.
-    completion_scroll: ScrollHandle,
+    completion_scroll: gpui::UniformListScrollHandle,
     /// The completion list on its way out.
     completion_leaving: ui::motion::Leaving<Completion>,
     /// How wide the bar's parts were last drawn (`view::Measured`).
@@ -365,7 +365,7 @@ impl Composer {
             caret: Default::default(),
             completion: None,
             dismissed: None,
-            completion_scroll: ScrollHandle::new(),
+            completion_scroll: gpui::UniformListScrollHandle::new(),
             completion_leaving: Default::default(),
             measured: Default::default(),
             notes_open: None,
@@ -878,7 +878,8 @@ impl Composer {
         let Some(c) = &self.completion else {
             return;
         };
-        self.completion_scroll.scroll_to_item(c.selected);
+        self.completion_scroll
+            .scroll_to_item(c.selected, gpui::ScrollStrategy::Nearest);
         if let Some(item) = c.selected_item() {
             cx.emit(ComposerEvent::Announce(item.spoken()));
         }

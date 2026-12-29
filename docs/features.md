@@ -510,7 +510,11 @@ sees the project's skills.
   Beside, as a tab, a plain click opens the tab and `Ctrl+click` the viewer.
 - **Completion.** In the composer, `@` in any word lists the environment's files, and
   `/` as the first word lists the agent's commands and the skills it reads, each with
-  where it comes from. The list opens over the composer, so nothing under it moves.
+  where it comes from. What you type after the `/` finds a command by any part of its
+  name, by the first letters of its words (`/dr` for `design-review`) or, from three
+  letters, by a word in its description. The best match comes first, and one mistyped
+  letter still finds it. The list holds every command and skill and shows more rows in
+  a taller window. It opens over the composer, so nothing under it moves.
   `Up` and `Down` move, `Enter` or `Tab` puts the selected row in the draft and `Esc`
   closes it. A list with no rows says why: the files are still being read, nothing
   matches, or the agent lists its commands only once the session starts.

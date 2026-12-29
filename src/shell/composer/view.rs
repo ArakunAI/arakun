@@ -135,10 +135,16 @@ impl Render for Composer {
         let gone = self
             .completion_leaving
             .track(self.completion.as_ref(), window);
+        // In a pane the list takes a share of it; on the start screen, of the window.
+        let most = completion::rows_for(
+            self.frame
+                .room
+                .unwrap_or_else(|| window.viewport_size().height.into()),
+        );
         let completion = match (&self.completion, gone) {
             (Some(open), _) => Some(
                 ui::motion::rise(
-                    self.render_completion(open, cx),
+                    self.render_completion(open, most, cx),
                     "completion-in",
                     LIST_TRAVEL,
                     ui::motion::FAST,
@@ -149,7 +155,7 @@ impl Render for Composer {
                 let (opacity, offset) =
                     ui::motion::leave_at(t, ui::motion::From::Below, LIST_TRAVEL);
                 Some(ui::motion::inert(
-                    self.render_completion(&closed, cx)
+                    self.render_completion(&closed, most, cx)
                         .opacity(opacity)
                         .mb(px(-offset)),
                 ))
@@ -335,6 +341,7 @@ impl Composer {
     fn render_completion(
         &self,
         comp: &Completion,
+        most: usize,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let title = match comp.kind {
@@ -342,10 +349,14 @@ impl Composer {
             Kind::Commands => t!("composer-list-commands"),
             Kind::Prompts => t!("composer-list-prompts"),
         };
-        let rows = comp.items.iter().enumerate().map(|(i, item)| {
-            let selected = i == comp.selected;
+        // Only the rows in view are built: the `/` list holds every command
+        // and skill, which can be hundreds.
+        let (items, kind, at) = (comp.items.clone(), comp.kind, comp.selected);
+        let row = move |i: usize, cx: &mut Context<Self>| {
+            let item = &items[i];
+            let selected = i == at;
             let name = StyledText::new(item.label.clone()).with_highlights(
-                item.matched.clone().map(|range| {
+                item.matched.iter().cloned().map(|range| {
                     (
                         range,
                         HighlightStyle {
@@ -362,6 +373,8 @@ impl Composer {
                 .flex_none()
                 .items_center()
                 .gap(crate::ui::sp(8.))
+                // A virtual list does not stretch its rows.
+                .w_full()
                 .h(px(ui::MENU_ROW_H))
                 .px(crate::ui::sp(8.))
                 .rounded(ui::menu_row_radius())
@@ -378,7 +391,7 @@ impl Composer {
                         d.child(icon(name, 14.).flex_none().text_color(theme::text_subtle()))
                     }
                     // A prompt without a pin keeps the pin's room, so names line up.
-                    None if comp.kind == Kind::Prompts => d.child(div().flex_none().w(px(14.))),
+                    None if kind == Kind::Prompts => d.child(div().flex_none().w(px(14.))),
                     None => d,
                 })
                 .child(
@@ -389,7 +402,7 @@ impl Composer {
                         .whitespace_nowrap()
                         .map(|d| {
                             // Paths read as words; commands and prompts are typed.
-                            if comp.kind == Kind::Files {
+                            if kind == Kind::Files {
                                 d.ty(Type::Body)
                             } else {
                                 d.font_family(theme::FONT_MONO).ty(Type::Mono)
@@ -427,7 +440,7 @@ impl Composer {
                     }
                     this.accept_completion(cx);
                 }))
-        });
+        };
         let keys = |keys: &[&str], what: SharedString| ui::key_hint(keys, what);
         let footer = match (comp.kind, comp.items.is_empty()) {
             // Nothing to pick: only how a prompt gets saved.
@@ -463,14 +476,15 @@ impl Composer {
                     .child(note.clone()),
             ),
             None => d.child(
-                div()
-                    .id("completion-rows")
-                    .flex()
-                    .flex_col()
-                    .max_h(px(ui::MENU_ROW_H * completion::COMPLETION_ROWS as f32))
-                    .overflow_y_scroll()
-                    .track_scroll(&self.completion_scroll)
-                    .children(rows),
+                uniform_list(
+                    "completion-rows",
+                    comp.items.len(),
+                    cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+                        range.map(|i| row(i, cx)).collect::<Vec<_>>()
+                    }),
+                )
+                .track_scroll(&self.completion_scroll)
+                .h(px(ui::MENU_ROW_H * comp.items.len().min(most) as f32)),
             ),
         })
         .when(!footer.is_empty(), |d| {
