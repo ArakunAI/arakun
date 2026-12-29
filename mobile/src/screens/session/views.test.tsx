@@ -404,6 +404,16 @@ describe("subagents", () => {
     expect(link.sent).not.toContainEqual({ type: "close" });
   });
 
+  it("keeps an open subagent's name, state and latest step when a resume gives it a new id", async () => {
+    const link = heldLink({ session: subagentSession(), subagents: [explore] });
+    await show(link);
+    await press(/^Explore, Done/);
+    const resumed = { ...explore, id: "sub1:generation:2", earlier: ["sub1"], state: "running", ended: null };
+    await act(async () => link.set(reduce(link.getState(), { type: "subagents", id: "a", subagents: [resumed] })));
+    expect(within(screen.getByLabelText("Explore")).getByText(/^Working · /)).toBeTruthy();
+    expect(link.getState().subagent?.id).toBe("sub1");
+  });
+
   it("asks for a subagent's older entries", async () => {
     const link = heldLink({ session: subagentSession(), subagents: [explore] });
     await show(link);
@@ -439,5 +449,7 @@ describe("a subagent card's details", () => {
     const open = { id: "sub1", loaded: true, count: 2, from: 0, entries: [{ type: "tool", command: "cargo build" }, { type: "thought", text: "hm" }] };
     expect(latestStep(explore, entries, open)).toBe("Thinking");
     expect(latestStep(explore, [], null)).toBe("");
+    // Opened under the id it had before a resume.
+    expect(latestStep({ ...explore, id: "sub1:generation:2", earlier: ["sub1"] }, entries, open)).toBe("Thinking");
   });
 });

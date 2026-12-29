@@ -111,6 +111,8 @@ export interface Subagent {
   host?: string | null;
   /** What it waits on you for, while it does. An older computer never sends it. */
   asks?: string | null;
+  /** The ids it had before a resume gave it a new one. Left out without any, and by an older computer. */
+  earlier?: string[];
 }
 
 /** The transcript of the subagent open on this phone: entries `from..from+entries.length` of `count`. */
@@ -354,13 +356,18 @@ function page(from: number, entries: Entry[], msg: { from: number; entries: Entr
   return { from, entries: entries.slice(0, msg.from - from).concat(msg.entries) };
 }
 
+/** Whether `id` names subagent `a`, now or before a resume. */
+export function answersTo(a: Subagent, id: string): boolean {
+  return a.id === id || !!a.earlier?.includes(id);
+}
+
 /** The subagent that tool entry `e` started, if the computer listed one for it. */
 export function subagentOf(e: Entry, subagents: Subagent[]): Subagent | undefined {
   if (e.type !== "tool" || typeof e.id !== "string") return undefined;
   const id = e.id;
   // AIR leaves the Agent call out and stands in for it with `subagent:<child>`.
-  const child = id.startsWith("subagent:") ? id.slice("subagent:".length) : null;
-  return subagents.find((a) => a.call === id || a.id === id || a.id === child);
+  const child = id.startsWith("subagent:") ? id.slice("subagent:".length) : id;
+  return subagents.find((a) => a.call === id || answersTo(a, child));
 }
 
 /** The session `id` opened, filled from its inbox row until the computer answers. */

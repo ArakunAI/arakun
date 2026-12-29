@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 
 import { useLink, type Link } from "../../lib/link";
-import type { ClientMessage, Session } from "../../lib/model";
+import { answersTo, type ClientMessage, type Session } from "../../lib/model";
 import { mode } from "../../lib/start";
 import { toast, type TableData } from "../../ui";
 import { ChangesPanel, usePanelRoom } from "./ChangesPanel";
@@ -89,14 +89,15 @@ export function useOpens(link: Link, s: Session, connected: boolean, onPanelClos
     viewNode = <ArtifactView name={view.name} page={page} onClose={close} />;
   }
 
+  const opened = agents.open;
   const layer = (
     <>
       <SessionSheets sheet={sheet} session={s} send={send} open={setSheet} />
-      {agents.open ? (
+      {opened ? (
         <SubagentView
           agent={s.agent}
-          subagent={agents.list.find((a) => a.id === agents.open?.id)}
-          transcript={agents.open}
+          subagent={agents.list.find((a) => answersTo(a, opened.id))}
+          transcript={opened}
           handlers={handlers}
           inOpen={agents.inOpen}
           loadingOlder={agents.loadingOlder}
