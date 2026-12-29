@@ -223,6 +223,7 @@ arakun server serve               # run sessions on this machine without the win
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
 | [Build from source](docs/building.md) | Building the app, the server, the phone page and the iOS and Android app |
 | [Windows](docs/windows.md) | What is different on Windows |
+| [Testing a release by hand](docs/hand-test.md) | Steps to try a release on a real computer, and how to report the result |
 
 ## Contributing
 
