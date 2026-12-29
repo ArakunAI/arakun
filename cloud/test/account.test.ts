@@ -154,6 +154,7 @@ describe("exporting an account", () => {
     )
       .bind(me.account_id)
       .run();
+    await env.DB.prepare("INSERT INTO cloud_github (account_id, installation_id) VALUES (?, 77)").bind(me.account_id).run();
     await call("PUT", `/admin/users/${me.account_id}/flags/artifacts`, ADMIN);
     const shared = await call(
       "POST",
@@ -166,6 +167,7 @@ describe("exporting an account", () => {
       await call("GET", "/me/export", as(me.session))
     ).json<{
       access_requests: { cloud: unknown };
+      cloud_github: unknown;
       shared_artifacts: { url: string }[];
     }>();
     expect(body.access_requests.cloud).toMatchObject({
@@ -175,6 +177,7 @@ describe("exporting an account", () => {
       gh_following: 5,
       terms_version: "2026-01",
     });
+    expect(body.cloud_github).toEqual({ installation_id: 77 });
     expect(body.shared_artifacts.map((s) => s.url)).toEqual([url]);
   });
 

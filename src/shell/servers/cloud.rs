@@ -39,6 +39,10 @@ const UNANSWERED_WAIT: Duration = Duration::from_secs(10 * 60);
 /// How long a wake or a stop the service answered is waited for in the list.
 const ANSWERED_WAIT: Duration = Duration::from_secs(30);
 
+/// What the account said: its environments, the rest of each by its label,
+/// and `CloudRow::github`.
+type CloudRead = (CloudState, BTreeMap<String, CloudMore>, Option<bool>);
+
 /// The cloud environments, as last asked.
 #[derive(Default)]
 pub(in crate::shell) struct Cloud {
@@ -186,6 +190,8 @@ fn make_asked(row: &mut CloudRow, from: Option<String>, now: Instant) {
         from,
         ..Setup::making(now)
     });
+    // It may have been removed on GitHub since the last one.
+    row.github = None;
 }
 
 /// Starts the setup of `label` over, for a wake that tries its start again.
@@ -208,6 +214,16 @@ fn setup_of<'a>(row: &'a mut CloudRow, label: &str) -> Option<&'a mut Setup> {
     row.setups
         .iter_mut()
         .find(|s| s.label.as_deref() == Some(label))
+}
+
+/// Whether the account is asked if GitHub is connected: while a setup has not
+/// heard yet, and while the person is at GitHub's page.
+fn asks_github(row: &CloudRow, now: Instant) -> bool {
+    match row.github {
+        Some(true) => false,
+        Some(false) => row.setups.iter().any(|s| s.at_github(now)),
+        None => row.setups.iter().any(|s| !s.over && s.error.is_none()),
+    }
 }
 
 /// The person skipped the sign-in: the setup ends, saying no agent is
@@ -306,6 +322,16 @@ fn read(base: &str, token: &str) -> Result<CloudState, cloud::Error> {
         machines: list,
         usage,
     })
+}
+
+/// Whether GitHub is connected. `known` stays where the service could not say.
+fn read_github(base: &str, token: &str, known: Option<bool>) -> Option<bool> {
+    if crate::arakun_teams::fixture().is_some() {
+        let at = FIXTURE_GITHUB.load(Ordering::Relaxed);
+        let gone = Duration::from_millis(fixture_clock().saturating_sub(at));
+        return Some(at > 0 && gone >= FIXTURE_AT_GITHUB);
+    }
+    cloud::cloud_github(base, token).unwrap_or(known)
 }
 
 /// What each environment's page shows besides its state. Where the service
@@ -462,6 +488,11 @@ pub(super) const FIXTURE_ONLINE: Duration = Duration::from_secs(40);
 /// since this run's fixture clock started; 0 before it did.
 static FIXTURE_MADE: AtomicU64 = AtomicU64::new(0);
 
+/// When the fixture's person went to GitHub, on the same clock, and how long
+/// they are there.
+static FIXTURE_GITHUB: AtomicU64 = AtomicU64::new(0);
+const FIXTURE_AT_GITHUB: Duration = Duration::from_secs(8);
+
 fn fixture_clock() -> u64 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
@@ -591,12 +622,19 @@ impl Shell {
         };
         let asked = (base.clone(), token.clone());
         let known = cloud.row.more.clone();
+        let github = cloud.row.github;
+        let ask_github = asks_github(&cloud.row, Instant::now());
         cloud._task = Some(cx.spawn_in(window, async move |this, cx| {
             let read = cx
                 .background_spawn(async move {
                     let state = read(&base, &token)?;
                     let more = read_more(&base, &token, &labels(&state), &known);
-                    Ok((state, more))
+                    let github = if ask_github {
+                        read_github(&base, &token, github)
+                    } else {
+                        github
+                    };
+                    Ok((state, more, github))
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -623,7 +661,7 @@ impl Shell {
     fn servers_cloud_read(
         &mut self,
         asked: (String, String),
-        read: Result<(CloudState, BTreeMap<String, CloudMore>), cloud::Error>,
+        read: Result<CloudRead, cloud::Error>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -636,8 +674,9 @@ impl Shell {
         }
         cloud._task = None;
         match read {
-            Ok((state, more)) => {
+            Ok((state, more, github)) => {
                 cloud.row.state = state;
+                cloud.row.github = github;
                 cloud.row.more = more;
                 cloud.row.error = None;
             }
@@ -796,6 +835,17 @@ impl Shell {
                 self.servers_list_machines(window, cx);
                 return;
             }
+            ServersEvent::CloudConnectGitHub { label } => {
+                self.servers_cloud_github(base, token, label.clone(), window, cx);
+                return;
+            }
+            ServersEvent::CloudSkipGitHub { label } => {
+                if let Some(setup) = setup_of(&mut link.cloud.row, label) {
+                    setup.github_skipped = true;
+                }
+                self.sync_servers_view(cx);
+                return;
+            }
             ServersEvent::CloudSkipSignIn { label } => {
                 sign_in_skipped(&mut link.cloud.row, label);
                 self.sync_servers_view(cx);
@@ -934,6 +984,69 @@ impl Shell {
                 this.servers_ask_cloud(window, cx);
                 if listed {
                     this.servers_list_machines(window, cx);
+                }
+                this.sync_servers_view(cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Opens the page on GitHub that connects it, in the person's browser,
+    /// where they are signed in to GitHub. The account is then asked until it
+    /// is connected.
+    fn servers_cloud_github(
+        &mut self,
+        base: String,
+        token: String,
+        label: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(link) = &mut self.servers else {
+            return;
+        };
+        let call = CloudCall::GitHub;
+        if link.cloud.row.taken(&call) {
+            return;
+        }
+        link.cloud.row.calls.push(call.clone());
+        link.cloud.row.error = None;
+        let asked = link.cloud.asked.clone();
+        self.sync_servers_view(cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let done = if crate::arakun_teams::fixture().is_some() {
+                FIXTURE_GITHUB.store(fixture_clock(), Ordering::Relaxed);
+                Ok(None)
+            } else {
+                cx.background_spawn(async move { cloud::cloud_github_link(&base, &token) })
+                    .await
+                    .map(Some)
+            };
+            let _ = this.update_in(cx, |this, window, cx| {
+                let Some(link) = &mut this.servers else {
+                    return;
+                };
+                // Signed in again as someone else meanwhile: not their link.
+                if link.cloud.asked != asked {
+                    return;
+                }
+                let row = &mut link.cloud.row;
+                row.calls.retain(|c| *c != call);
+                match done {
+                    Ok(url) => {
+                        if let Some(setup) = setup_of(row, &label) {
+                            setup.github_opened = Some(Instant::now());
+                        }
+                        if let Some(url) = url {
+                            cx.open_url(&url);
+                        }
+                        this.servers_ask_cloud(window, cx);
+                    }
+                    Err(cloud::Error::SignedOut) => {
+                        this.teams.update(cx, |t, cx| t.session_ended(cx));
+                        return;
+                    }
+                    Err(e) => row.error = Some(e.to_string()),
                 }
                 this.sync_servers_view(cx);
             });
@@ -1518,6 +1631,26 @@ mod tests {
         assert_eq!(row.setups.len(), 2);
         assert_eq!(row.setups[0].label.as_deref(), Some(LABEL));
         assert_eq!(row.setups[1], Setup::making(now));
+    }
+
+    #[test]
+    fn github_is_asked_about_in_a_setup_until_it_is_connected() {
+        let now = Instant::now();
+        let mut row = CloudRow::default();
+        assert!(!asks_github(&row, now));
+        make_asked(&mut row, None, now);
+        assert!(asks_github(&row, now));
+        // Not connected: again only once the person went to GitHub.
+        row.github = Some(false);
+        assert!(!asks_github(&row, now));
+        row.setups[0].github_opened = Some(now);
+        assert!(asks_github(&row, now));
+        row.github = Some(true);
+        assert!(!asks_github(&row, now));
+        // The next environment asks afresh.
+        make_asked(&mut row, None, now);
+        assert_eq!(row.github, None);
+        assert!(asks_github(&row, now));
     }
 
     #[test]

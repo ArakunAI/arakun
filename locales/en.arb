@@ -3623,6 +3623,30 @@
   "@computers-cloud-step-keychain": {
     "description": "Computers tab › Cloud: a step of making a cloud environment, while the app gives it the secrets of the person's keychain. Their names show under it."
   },
+  "computers-cloud-step-github": "Connect GitHub",
+  "@computers-cloud-step-github": {
+    "description": "Computers tab › Cloud: a step of making a cloud environment, and the button under it, which opens a page on GitHub in the browser."
+  },
+  "computers-cloud-github-ask": "Choose the repositories that git and gh can use there. This opens GitHub in your browser. You can also skip this.",
+  "@computers-cloud-github-ask": {
+    "description": "Computers tab › Cloud: under the Connect GitHub step of making a cloud environment, above its Connect GitHub and Skip buttons. git and gh are commands; keep them."
+  },
+  "computers-cloud-github-opening": "Opening GitHub…",
+  "@computers-cloud-github-opening": {
+    "description": "Computers tab › Cloud: the Connect GitHub button while Arakun gets the link."
+  },
+  "computers-cloud-github-waiting": "Install the Arakun Cloud app in your browser. This step ends by itself.",
+  "@computers-cloud-github-waiting": {
+    "description": "Computers tab › Cloud: under the Connect GitHub step once the page on GitHub was opened. Arakun Cloud is the name of an app on GitHub."
+  },
+  "computers-cloud-github-again": "Open GitHub again",
+  "@computers-cloud-github-again": {
+    "description": "Computers tab › Cloud: the Connect GitHub button once the page on GitHub was opened."
+  },
+  "computers-cloud-github-skipped": "Skipped. A push that is refused there shows the link to connect it.",
+  "@computers-cloud-github-skipped": {
+    "description": "Computers tab › Cloud: under the Connect GitHub step after Skip. A push is a git push."
+  },
   "computers-cloud-step-sign-in": "Sign in an agent",
   "@computers-cloud-step-sign-in": {
     "description": "Computers tab › Cloud: the last step of making a cloud environment, where the person signs Claude Code or Codex in there, or skips it."

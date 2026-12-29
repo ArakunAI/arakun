@@ -458,6 +458,9 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     query(
       "SELECT id, name, envelope IS NOT NULL AS approved, created_at FROM keychain_devices WHERE account_id = ?1 ORDER BY created_at, id",
     ),
+    query(
+      "SELECT installation_id FROM cloud_github WHERE account_id = ?1 AND installation_id IS NOT NULL",
+    ),
   ]);
   const base = shareOrigin(env);
   const rows = (i: number) => rowsOf<Record<string, unknown>>(results[i]);
@@ -481,6 +484,7 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
     cloud_usage: rows(11),
     cloud_stop: rows(12)[0] ?? null,
     cloud_hosts: rows(27),
+    cloud_github: rows(30)[0] ?? null,
     access_requests: {
       cloud: rows(13)[0] ?? null,
       teams: rows(14)[0] ?? null,

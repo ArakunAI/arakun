@@ -1092,6 +1092,40 @@ pub fn cloud_usage(base: &str, session: &str) -> Result<CloudUsage, Error> {
     get(base, session, "/cloud/usage", SMALL_LIMIT)
 }
 
+/// Whether the Arakun Cloud GitHub App is installed for the account: git and
+/// `gh` in a cloud environment reach GitHub through it. `None` from a service
+/// without the app, or from before the question.
+pub fn cloud_github(base: &str, session: &str) -> Result<Option<bool>, Error> {
+    #[derive(Deserialize)]
+    struct Wire {
+        connected: bool,
+    }
+    let path = "/cloud/github";
+    let (status, body) = send(base, "GET", path, Some(session), None, SMALL_LIMIT)?;
+    if matches!(status, 404 | 503) {
+        return Ok(None);
+    }
+    json(status, &body).map(|w: Wire| Some(w.connected))
+}
+
+/// The page on GitHub that installs the app for this account, good for an
+/// hour.
+pub fn cloud_github_link(base: &str, session: &str) -> Result<String, Error> {
+    #[derive(Deserialize)]
+    struct Wire {
+        url: String,
+    }
+    let path = "/cloud/github/connect";
+    let (status, body) = send(base, "POST", path, Some(session), None, SMALL_LIMIT)?;
+    let wire: Wire = json(status, &body)?;
+    // It is handed to a browser: nothing but a page of GitHub may come of it.
+    if wire.url.starts_with("https://github.com/") {
+        Ok(wire.url)
+    } else {
+        Err(unreadable())
+    }
+}
+
 /// Makes another cloud environment, which starts in the background: the
 /// first start takes a few minutes. The service names it, and refuses one
 /// past the plan's count with the sentence to show.
@@ -2701,6 +2735,50 @@ mod tests {
             linear_link(&base, "s", "lin_api_x"),
             Err(Error::NeedsGitHub)
         );
+    }
+
+    #[test]
+    fn github_is_connected_or_not_or_unknown_to_the_service() {
+        let (base, rx) = serve(200, r#"{"connected": true}"#);
+        assert_eq!(cloud_github(&base, "s"), Ok(Some(true)));
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("GET /cloud/github HTTP/1.1\r\n")
+        );
+        let (base, _rx) = serve(200, r#"{"connected": false}"#);
+        assert_eq!(cloud_github(&base, "s"), Ok(Some(false)));
+        for status in [404, 503] {
+            let (base, _rx) = serve(status, r#"{"error": "not found"}"#);
+            assert_eq!(cloud_github(&base, "s"), Ok(None));
+        }
+        // GitHub did not answer the service: that is not "not connected".
+        let (base, _rx) = serve(502, r#"{"error": "could not reach GitHub"}"#);
+        assert!(cloud_github(&base, "s").is_err());
+    }
+
+    #[test]
+    fn the_link_that_connects_github_leads_to_github_only() {
+        let (base, rx) = serve(
+            200,
+            r#"{"url": "https://github.com/apps/arakun-cloud/installations/new?state=x"}"#,
+        );
+        assert_eq!(
+            cloud_github_link(&base, "s").as_deref(),
+            Ok("https://github.com/apps/arakun-cloud/installations/new?state=x")
+        );
+        assert!(
+            rx.recv()
+                .unwrap()
+                .starts_with("POST /cloud/github/connect HTTP/1.1\r\n")
+        );
+        for body in [
+            r#"{"url": "file:///etc/passwd"}"#,
+            r#"{"url": "https://github.com.example.com/"}"#,
+        ] {
+            let (base, _rx) = serve(200, body);
+            assert!(cloud_github_link(&base, "s").is_err());
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@ import { admin } from "./admin";
 import { beta } from "./beta";
 import { accessRequests } from "./access_requests";
 import { artifactShares } from "./artifact_shares";
+import { cloudGitHub } from "./cloud_github_connect";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
 import { emailAuth } from "./email_auth";
@@ -217,6 +218,8 @@ async function route(
     if (asked) return asked;
     const shared = await artifactShares(request, env, url);
     if (shared) return shared;
+    const github = await cloudGitHub(request, env, url);
+    if (github) return github;
     const cloudMachine = await cloudMachines(request, env, url, ctx);
     if (cloudMachine) return cloudMachine;
     const signup = await beta(request, env, url, ctx);

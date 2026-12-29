@@ -16,10 +16,14 @@ offers cloud environments: servers Arakun runs for you, so sessions keep working
 your computer off. Access is given by hand: ask for it there, with what you would use it
 for. With access, **New cloud environment** makes one. The first start takes a few
 minutes, and its card shows the steps: start the environment, install Arakun and the
-agents, connect to it, and sign an agent in. The step under way shows how long it has run,
-and says so when it takes longer than usual; a step that fails says why, with **Try
-again** or **Connect again**. The last step offers **Sign in to Claude** and **Sign in to
-Codex**, which open a terminal in the environment's `/work` with `claude /login` or
+agents, connect to it, connect GitHub, and sign an agent in. The step under way shows how
+long it has run, and says so when it takes longer than usual; a step that fails says why, with **Try
+again** or **Connect again**. **Connect GitHub** opens GitHub in your browser, where you
+choose the repositories that git and `gh` can use there. The step ends by itself once
+the Arakun Cloud GitHub App is installed, is done already when it was before, and has a
+**Skip**. For an organization you do not own, GitHub asks an owner to approve the app
+first. No GitHub token is kept in the environment. The last step offers **Sign in to
+Claude** and **Sign in to Codex**, which open a terminal in the environment's `/work` with `claude /login` or
 `codex login`, and **Skip**. The sign-in stays on the environment's own disk: nothing is
 copied from this computer. The card says when an agent is signed in there, and its button
 goes. The step ends by itself when one already is, as after making the environment from a

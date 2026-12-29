@@ -1472,6 +1472,18 @@ production), 10 a minute per account; a stop is never refused.
   `message`, which gh prints; an installation that has not accepted the
   permissions below links to its settings page to accept them. Every call the
   Worker makes to the GitHub App API gives up after 10 seconds.
+- **Connecting GitHub** (`src/cloud_github_connect.ts`). The setup of a cloud
+  environment in the desktop app asks the owner to install the GitHub App.
+  `GET /cloud/github` answers `{connected}`: whether it is on the owner's own GitHub
+  account, or came back from an organization. `POST /cloud/github/connect` answers
+  `{url}`, the install link with a `state` that works once, within an hour. GitHub sends
+  the browser to `GET /cloud/github/installed`, the app's Setup URL, with that `state`
+  and the installation's ID. The ID can be made up, so the Worker keeps it
+  (`cloud_github`, `migrations/0038_cloud_github.sql`) only when the owner's GitHub user
+  can write to one of the installation's first five repositories. It gives no access:
+  each git and API request is still checked as above. The first two answer `503`
+  without the app's settings, and the desktop app then leaves the step out. They count
+  on `CLOUD_MACHINE_LIMIT` under a key of their own.
 - **Lifecycle** (`docs/adr/0007-a-cloud-machine-wakes-for-a-task-not-a-connection.md`).
   A device at the machine's door wakes it, from its snapshot when there is one,
   and so does `POST /cloud/machines/<label>/wake`. A device that asks for a wake
@@ -1726,7 +1738,10 @@ copies began has none. So:
 The GitHub App: on GitHub, make an app with the repository permissions Contents
 (read and write), Metadata (read), Pull requests (read and write), Issues (read and
 write), Checks (read), Actions (read) and Commit statuses (read), no webhook,
-installable by any account. Adding a permission to the app asks every installation to
+installable by any account. Set its Setup URL to
+`https://<account host>/cloud/github/installed` and turn on "Redirect on update":
+without it the setup of a cloud environment sees an install on a person's own account,
+but not one on an organization. Adding a permission to the app asks every installation to
 accept it; until one does, `gh` on its repositories is refused with the link to accept
 (git goes on as before). Put
 its ID and its name in the URL (`github.com/apps/<slug>`) in `cloudflare.config.ts` as
