@@ -220,6 +220,7 @@ arakun server serve               # run sessions on this machine without the win
 | [Privacy](docs/privacy.md) | Hidden secrets, redacted mode, crash reports and usage counts, what the cloud keeps |
 | [Terms for cloud environments](docs/cloud-terms.md) | What a cloud environment may be used for, and what happens when the rules are broken |
 | [Updates and verification](docs/updates-and-verification.md) | The updater, nightly builds, signatures |
+| [Versions and compatibility](docs/compatibility.md) | What a version number means, what keeps working, and which versions work together |
 | [Storage and environment variables](docs/storage-and-env.md) | Every file Arakun keeps, and every variable it reads |
 | [Build from source](docs/building.md) | Building the app, the server, the phone page and the iOS and Android app |
 | [Windows](docs/windows.md) | What is different on Windows |
