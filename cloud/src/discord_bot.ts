@@ -59,14 +59,14 @@ function authorizeUrl(params: Record<string, string>): string {
 }
 
 /// Calls Discord, or answers null when it could not be reached.
-async function ask(method: string, path: string, authorization: string, body?: URLSearchParams | object): Promise<Response | null> {
+async function ask(method: string, path: string, authorization: string | null, body?: URLSearchParams | object): Promise<Response | null> {
   const form = body instanceof URLSearchParams;
   try {
     return await fetch(API + path, {
       method,
       redirect: "manual",
       headers: {
-        Authorization: authorization,
+        ...(authorization !== null && { Authorization: authorization }),
         "User-Agent": USER_AGENT,
         ...(body && { "Content-Type": form ? "application/x-www-form-urlencoded" : "application/json" }),
       },
@@ -98,6 +98,16 @@ export async function postAsBot(env: Env, channel: string, message: object): Pro
   if (res.ok) return null;
   log.warn("Discord refused an alert", { status: res.status });
   return refusal(res.status);
+}
+
+/// Finishes a press that was answered with "later": changes the card it was
+/// on, or sends a message. The press's own token allows it, for 15 minutes.
+export async function finishPress(app: string, token: string, how: "card" | "message", data: object): Promise<void> {
+  const path = `/webhooks/${encodeURIComponent(app)}/${encodeURIComponent(token)}`;
+  const res = await (how === "card" ? ask("PATCH", `${path}/messages/@original`, null, data) : ask("POST", path, null, data));
+  if (!res) return;
+  await discard(res);
+  if (!res.ok) log.warn("Discord refused the outcome of a press", { status: res.status });
 }
 
 /// The channel an operator named, as the bot sees it, or why it can't be used.

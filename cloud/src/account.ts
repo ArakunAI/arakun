@@ -417,7 +417,7 @@ async function exportAccount(request: Request, env: Env): Promise<Response> {
       "SELECT status, requested_at, decided_at, reason, gh_login, gh_created_at, gh_public_repos, gh_followers, gh_following FROM artifact_access_requests WHERE account_id = ?1",
     ),
     query(
-      "SELECT platform, email, status, requested_at, decided_at FROM beta_signups WHERE account_id = ?1 ORDER BY platform",
+      "SELECT platform, email, status, requested_at, decided_at, invited_at FROM beta_signups WHERE account_id = ?1 ORDER BY platform",
     ),
     query(
       "SELECT id, title, size, created_at FROM artifact_shares WHERE account_id = ?1 ORDER BY created_at, id",

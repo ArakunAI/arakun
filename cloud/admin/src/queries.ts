@@ -11,6 +11,7 @@ import type {
   Alerts,
   BetaPlatform,
   BetaSignup,
+  BetaStores,
   ClosedAnswer,
   CloudMachineRow,
   CloudStop,
@@ -60,6 +61,11 @@ export const signupsQuery = ({ status, platform }: { status: SignupStatus; platf
     queryKey: ["signups", { status, platform }],
     queryFn: () => api<BetaSignup[]>("GET", `beta/signups${search({ platform, status })}`),
   });
+
+export const betaStoresQuery = queryOptions({
+  queryKey: ["beta-stores"],
+  queryFn: () => api<BetaStores>("GET", "beta/stores"),
+});
 
 export const usersQuery = ({ q, after }: { q?: string; after?: string }) =>
   queryOptions({
@@ -230,14 +236,24 @@ export function useDecline(kind: AccessKind) {
 
 type SignupDecision = { accountId: number; platform: BetaPlatform; decision: "admit" | "decline" };
 
-/// Admits or declines a beta sign-up. Admitting invites no one: the operator
-/// adds the email in the store first.
+/// Admits or declines a beta sign-up. With the store connected, the Worker
+/// changes its testers too; without it, the operator does that first.
 export function useDecideSignup() {
   return useAccountChange(
     ({ accountId, platform, decision }: SignupDecision) => api<BetaSignup>("PUT", `beta/signups/${accountId}/${platform}/${decision}`),
     (v) => v.accountId,
     [SIGNUPS],
     (v) => (v.decision === "admit" ? "Admitted to the beta" : "Declined for the beta"),
+  );
+}
+
+/// Has the store send an admitted tester's invite again.
+export function useInviteAgain() {
+  return useAccountChange(
+    ({ accountId, platform }: Omit<SignupDecision, "decision">) => api<BetaSignup>("POST", `beta/signups/${accountId}/${platform}/invite`),
+    (v) => v.accountId,
+    [SIGNUPS],
+    () => "Sent the invite again",
   );
 }
 

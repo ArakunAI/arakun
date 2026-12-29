@@ -12,6 +12,10 @@
 // - what it decides is still open. A card can be older than a decision made
 //   in the panel, and pressing it must not undo that.
 //
+// Discord waits 3 seconds for an answer, and a store can take longer. So a
+// decision that asks App Store Connect is answered at once, and the card
+// changes when it is made.
+//
 // Admitting, declining and pulling open a dialog first. Admitting's shows the
 // sign-up's email, which stays out of the channel: a dialog is seen only by
 // whoever pressed. Each decision is in the admin log
@@ -21,9 +25,11 @@
 
 import { DECLINE_COOLDOWN_DAYS, decideAccess, kindOf } from "./access_requests";
 import type { Operator } from "./admin_log";
-import { INVITE_IN, decideBeta, isPlatform, pendingEmail } from "./beta";
+import { INVITE_IN, decideBeta, isPlatform, pendingEmail, storeConnected, type Platform } from "./beta";
 import { ACTION_ROW, IS_COMPONENTS_V2, TEXT, connectedChannel, linkButton, panelUrl, plain } from "./discord_alerts";
-import { operatorOf } from "./discord_bot";
+import { finishPress, operatorOf } from "./discord_bot";
+import { StoreError } from "./stores/app_store";
+import { report } from "./telemetry";
 import { NUMERIC_ID, bodyText, error, isObject, now, utf8, type Env } from "./util";
 import { MAX_TEXT, VERSION, WIDGET_ID, closeReports, pullReported } from "./widgets";
 
@@ -41,6 +47,7 @@ const PRESS = 3;
 const DIALOG_SENT = 5;
 const PONG = 1;
 const REPLY = 4;
+const UPDATE_LATER = 6;
 const UPDATE_CARD = 7;
 const OPEN_DIALOG = 9;
 const ONLY_THEM = 1 << 6;
@@ -101,6 +108,16 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
   const already = () => updated(sent, env, "Already decided. Nothing was changed.", GRAY);
   const settled = (changed: boolean, what: string, color = GREEN) => (changed ? updated(sent, env, `${what} by ${name}`, color) : already());
 
+  const decide = async (platform: Platform, decision: "admit" | "decline"): Promise<object> => {
+    const make = async () => {
+      const changed = await decideBeta(env, ctx, Number(rest), platform, decision, by, op, true);
+      return decision === "admit" ? settled(changed, "Admitted") : settled(changed, "Declined", GRAY);
+    };
+    if (!storeConnected(env, platform)) return make();
+    ctx.waitUntil(finish(sent, make));
+    return { type: UPDATE_LATER };
+  };
+
   switch (action) {
     case "access.grant":
     case "access.decline": {
@@ -114,16 +131,16 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
     case "beta.decline": {
       if (!isPlatform(subject) || !NUMERIC_ID.test(rest)) return unknown();
       if (!dialogSent) return declineDialog(id, "Decline this sign-up?", "sign up");
-      return settled(await decideBeta(env, ctx, Number(rest), subject, "decline", by, op, true), "Declined", GRAY);
+      return decide(subject, "decline");
     }
     case "beta.admit": {
       if (!isPlatform(subject) || !NUMERIC_ID.test(rest)) return unknown();
       if (!dialogSent) {
         const email = await pendingEmail(env, Number(rest), subject);
         if (email === null) return already();
-        return admitDialog(id, email, INVITE_IN[subject]);
+        return admitDialog(id, email, storeConnected(env, subject) ? null : INVITE_IN[subject]);
       }
-      return settled(await decideBeta(env, ctx, Number(rest), subject, "admit", by, op, true), "Admitted");
+      return decide(subject, "admit");
     }
     case "reports.close":
     case "version.pull": {
@@ -141,12 +158,26 @@ async function answer(sent: Json, env: Env, ctx: ExecutionContext): Promise<obje
   return unknown();
 }
 
+/// Makes a decision after the answer: the card shows it, or whoever pressed
+/// reads why it was not made.
+async function finish(sent: Json, make: () => Promise<{ data: object }>): Promise<void> {
+  const app = String(sent["application_id"] ?? "");
+  const token = String(sent["token"] ?? "");
+  try {
+    await finishPress(app, token, "card", (await make()).data);
+  } catch (e) {
+    if (!(e instanceof StoreError)) report("a decision made in Discord failed", e);
+    const why = e instanceof StoreError ? `${plain(e.message)} The sign-up was not decided.` : "Something went wrong. Look at the sign-up in the admin panel.";
+    await finishPress(app, token, "message", reply(why).data);
+  }
+}
+
 function unknown(): object {
   return reply("This button no longer works. Decide in the admin panel.");
 }
 
 /// A message only the person who pressed sees.
-function reply(content: string): object {
+function reply(content: string): { type: number; data: object } {
   return { type: REPLY, data: { flags: ONLY_THEM, content, allowed_mentions: { parse: [] } } };
 }
 
@@ -156,8 +187,13 @@ function declineDialog(id: string, title: string, again: string): object {
   return { type: OPEN_DIALOG, data: { custom_id: id, title, components: [{ type: TEXT, content }] } };
 }
 
-function admitDialog(id: string, email: string, where: string): object {
-  const content = `Add **${plain(email)}** as a tester in ${where} first. Admitting tells them the invite is on its way.`;
+/// `where` is the store to add the tester in by hand, or null when admitting
+/// does that.
+function admitDialog(id: string, email: string, where: string | null): object {
+  const who = `**${plain(email)}**`;
+  const content = where
+    ? `Add ${who} as a tester in ${where} first. Admitting tells them the invite is on its way.`
+    : `Admitting adds ${who} to the TestFlight group, and Apple sends the invite.`;
   return { type: OPEN_DIALOG, data: { custom_id: id, title: "Admit this sign-up?", components: [{ type: TEXT, content }] } };
 }
 
@@ -184,7 +220,7 @@ function typed(data: Json | null): string {
 }
 
 /// The card as it was, with what became of it in place of its buttons.
-function updated(sent: Json, env: Env, outcome: string, color: number): object {
+function updated(sent: Json, env: Env, outcome: string, color: number): { type: number; data: object } {
   const components = field(sent, "message")?.["components"];
   const card = Array.isArray(components) && isObject(components[0]) ? components[0] : {};
   const parts = Array.isArray(card["components"]) ? (card["components"] as unknown[]).filter((c) => isObject(c) && c["type"] !== ACTION_ROW) : [];

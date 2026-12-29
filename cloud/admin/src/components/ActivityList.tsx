@@ -75,6 +75,10 @@ function words({ action, detail }: LogEntry): string {
       if (has("platform"))
         return `declined for the ${platformName(detail!.platform)} beta`;
       break;
+    case "beta.invite":
+      if (has("platform"))
+        return `sent the ${platformName(detail!.platform)} beta invite again`;
+      break;
     case "operator.totp.add":
       return "set up an authenticator app";
     case "operator.totp.replace":

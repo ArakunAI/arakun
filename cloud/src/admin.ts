@@ -37,6 +37,8 @@
 //   GET    /admin/beta/signups                    → sign-ups for the phone app betas, pending first, ?platform= ?status=
 //   PUT    /admin/beta/signups/<account_id>/<platform>/admit   → marks one admitted, { by? }
 //   PUT    /admin/beta/signups/<account_id>/<platform>/decline → declines one, { by? }
+//   POST   /admin/beta/signups/<account_id>/<platform>/invite  → has the store send the invite again
+//   GET    /admin/beta/stores                     → which stores the Worker can change, { ios, android }
 //   …      /admin/alerts[/…]                      → the Discord alerts: the webhook, a test and the kinds (discord_alerts.ts)
 //   …      /admin/widgets/…                        → list, sign and pull community widgets, and decide reports (widgets.ts)
 //
@@ -57,7 +59,7 @@
 import { adminDeleteAccount } from "./account";
 import { listLog, operator, record, type Operator } from "./admin_log";
 import { getUser, listNotices, listPlans, listUsers } from "./admin_lists";
-import { decideSignup, listSignups } from "./beta";
+import { decideSignup, inviteAgain, listSignups, listStores } from "./beta";
 import {
   KIND_KEYS,
   decideRequest,
@@ -191,6 +193,11 @@ export async function admin(
   }
   if (path === "/admin/beta/signups" && request.method === "GET")
     return listSignups(env, url);
+  if (path === "/admin/beta/stores" && request.method === "GET")
+    return listStores(env);
+  const invite = /^\/admin\/beta\/signups\/([^/]+)\/([^/]+)\/invite$/.exec(path);
+  if (invite && request.method === "POST")
+    return inviteAgain(env, ctx, invite[1]!, invite[2]!, op);
   const signup =
     /^\/admin\/beta\/signups\/([^/]+)\/([^/]+)\/(admit|decline)$/.exec(path);
   if (signup && request.method === "PUT")

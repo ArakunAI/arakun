@@ -362,6 +362,15 @@ your phone's address at Apple or Google, and a public key it seals the notice wi
 you turn notifications off or sign out. Apple and Google learn that a notice came, not
 which environment it names.
 
+## Phone app betas
+
+When you sign up for the iOS or Android beta, Arakun keeps the email you give and what
+GitHub's public profile says about your account, for the person who decides. If you are
+admitted to the iOS beta, your email goes to Apple, which adds you to the app's testers
+in TestFlight and sends you the invite. If you are taken off the beta later, you are
+removed from those testers. Deleting your Arakun account deletes the sign-up here but
+does not take you out of TestFlight: choose **Stop Testing** in the TestFlight app for that.
+
 ## Cloud environments
 
 <!--

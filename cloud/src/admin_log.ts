@@ -39,6 +39,7 @@ export type LogAction =
   | "cloud.release"
   | "beta.admit"
   | "beta.decline"
+  | "beta.invite"
   | "operator.totp.add"
   | "operator.totp.replace"
   | "operator.totp.reset"
@@ -269,6 +270,8 @@ export function staffMessage(
         return `admitted ${account} to the ${platformName(detail["platform"])} beta`;
       case "beta.decline":
         return `declined the ${platformName(detail["platform"])} beta sign-up of ${account}`;
+      case "beta.invite":
+        return `sent ${account} the ${platformName(detail["platform"])} beta invite again`;
       case "operator.totp.add":
         return `set up a sign-in code for ${operatorAccount}`;
       case "operator.totp.replace":

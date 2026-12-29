@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoute, stubDialog } from "../test-utils";
-import type { BetaSignup } from "../types";
+import type { BetaSignup, BetaStores } from "../types";
 
 const NOW = Math.floor(Date.now() / 1000);
 const DAY = 86400;
@@ -18,6 +18,8 @@ function signup(over: Partial<BetaSignup> & { account_id: number; login: string 
     decided_at: null,
     decided_by: null,
     retry_at: null,
+    invited_at: null,
+    invite_error: null,
     blocked: false,
     github: { login: over.login, created_at: NOW - 400 * DAY, age_days: 400, public_repos: 12, followers: 34, following: 5 },
     ...over,
@@ -27,6 +29,7 @@ function signup(over: Partial<BetaSignup> & { account_id: number; login: string 
 let signups: BetaSignup[];
 const calls: string[] = [];
 let fail: string | null;
+let stores: BetaStores;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -41,6 +44,14 @@ const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
     const status = url.searchParams.get("status");
     const platform = url.searchParams.get("platform");
     return json(signups.filter((s) => s.status === status && (platform === null || s.platform === platform)));
+  }
+  if (url.pathname === "/api/beta/stores") return json(stores);
+  const again = /^\/api\/beta\/signups\/(\d+)\/ios\/invite$/.exec(url.pathname);
+  if (again && method === "POST") {
+    if (fail) return json({ error: fail }, 502);
+    const s = signups.find((q) => q.account_id === Number(again[1]))!;
+    Object.assign(s, { invited_at: NOW, invite_error: null });
+    return json(s);
   }
   const act = /^\/api\/beta\/signups\/(\d+)\/(ios|android)\/(admit|decline)$/.exec(url.pathname);
   if (act && method === "PUT") {
@@ -57,6 +68,7 @@ beforeAll(stubDialog);
 beforeEach(() => {
   calls.length = 0;
   fail = null;
+  stores = { ios: false, android: false };
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   signups = [
@@ -149,6 +161,40 @@ describe("Phone betas", () => {
     await userEvent.click(ios.getByRole("button", { name: "Admit" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: /Admit octocat/ })).getByRole("button", { name: "Admit" }));
     expect((await ios.findByRole("alert")).textContent).toBe("no sign-up from this account for this platform");
+  });
+
+  it("says that Admit does it all where the store is connected", async () => {
+    stores = { ios: true, android: false };
+    renderRoute("/beta?platform=ios");
+    const ios = within(await screen.findByRole("listitem", { name: "octocat iOS" }));
+    expect(await screen.findByText("Admit adds them in the store and sends the invite.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
+    await userEvent.click(ios.getByRole("button", { name: "Admit" }));
+    const dialog = within(screen.getByRole("dialog", { name: /Admit octocat/ }));
+    expect(dialog.getByText(/^This adds/)).toBeTruthy();
+    fail = "App Store Connect: The group is full.";
+    await userEvent.click(dialog.getByRole("button", { name: "Admit" }));
+    expect((await ios.findByRole("alert")).textContent).toBe(fail);
+    await userEvent.click(screen.getByRole("link", { name: "Both" }));
+    expect(await screen.findByText(/^On iOS, Admit adds them .* On Android, add the email/)).toBeTruthy();
+  });
+
+  it("shows why an invite failed, and sends it again", async () => {
+    stores = { ios: true, android: false };
+    signups = [signup({ account_id: 1003, login: "inside", status: "admitted", decided_at: NOW - DAY, invite_error: "There is no build to test." })];
+    renderRoute("/beta?status=admitted");
+    const inside = within(await screen.findByRole("listitem", { name: "inside iOS" }));
+    expect(inside.getByRole("alert").textContent).toBe("There is no build to test.");
+    await userEvent.click(await inside.findByRole("button", { name: "Send the invite again" }));
+    expect(await inside.findByText(/invite sent/)).toBeTruthy();
+    expect(inside.queryByRole("alert")).toBeNull();
+    expect(calls).toContain("POST /api/beta/signups/1003/ios/invite");
+  });
+
+  it("offers no invite where testers are added by hand", async () => {
+    renderRoute("/beta?status=admitted");
+    await screen.findByRole("listitem", { name: "inside iOS" });
+    expect(screen.queryByRole("button", { name: "Send the invite again" })).toBeNull();
   });
 
   it("says so when nothing is pending", async () => {

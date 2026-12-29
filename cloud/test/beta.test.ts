@@ -4,7 +4,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { describe, expect, it } from "vitest";
 import { DECLINE_COOLDOWN_DAYS } from "../src/access_requests";
 import worker from "../src/index";
-import { ADMIN, as, call, github, nowSeconds, roomInWindow, signIn, webhook } from "./helpers";
+import { ADMIN, appStore, as, call, github, nowSeconds, roomInWindow, signIn, webhook } from "./helpers";
 
 const DAY = 24 * 60 * 60;
 
@@ -199,6 +199,108 @@ describe("the operator", () => {
     expect((await call("GET", "/admin/beta/signups", as(me.session))).status).toBe(401);
     expect((await call("PUT", `/admin/beta/signups/${me.account_id}/ios/admit`, as(me.session))).status).toBe(401);
     expect((await signups(me.session))["ios"]).toMatchObject({ status: "pending" });
+  });
+});
+
+describe("with App Store Connect connected", () => {
+  async function send(method: string, path: string, headers: Record<string, string> = ADMIN): Promise<Response> {
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request(`https://teams.test${path}`, { method, headers }), { ...env, ...appStore.env() }, ctx);
+    await waitOnExecutionContext(ctx);
+    return res;
+  }
+  const act = (id: number, what: "admit" | "decline" | "invite", platform = "ios") =>
+    send(what === "invite" ? "POST" : "PUT", `/admin/beta/signups/${id}/${platform}/${what}`);
+  const row = (id: number) =>
+    env.DB.prepare("SELECT status, store_ref, invited_at, invite_error FROM beta_signups WHERE account_id = ? AND platform = 'ios'").bind(id).first();
+  const actions = async () => (await env.DB.prepare("SELECT action FROM admin_log ORDER BY id").all<{ action: string }>()).results.map((r) => r.action);
+
+  it("says which stores are connected", async () => {
+    expect(await (await send("GET", "/admin/beta/stores")).json()).toEqual({ ios: true, android: false });
+    expect(await (await call("GET", "/admin/beta/stores", ADMIN)).json()).toEqual({ ios: false, android: false });
+    expect((await call("GET", "/admin/beta/stores")).status).toBe(401);
+  });
+
+  it("admits into the TestFlight group once, and a decline takes them out", async () => {
+    const me = await user(3301, "flight");
+    await signUp(me.session, "ios");
+    const res = await act(me.account_id, "admit");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: "admitted", invited_at: expect.any(Number), invite_error: null });
+    expect([...appStore.group].map((id) => appStore.testers.get(id))).toEqual(["flight@example.com"]);
+    const asked = appStore.calls.length;
+    expect((await act(me.account_id, "admit")).status).toBe(200);
+    expect(appStore.calls).toHaveLength(asked);
+
+    expect(await (await act(me.account_id, "decline")).json()).toMatchObject({ status: "declined", invited_at: null });
+    expect(appStore.group.size).toBe(0);
+    expect(await row(me.account_id)).toMatchObject({ store_ref: null });
+    expect(await actions()).toEqual(["beta.admit", "beta.decline"]);
+  });
+
+  it("changes nothing when the store fails, and answers its reason", async () => {
+    const me = await user(3302, "refused");
+    await signUp(me.session, "ios");
+    appStore.refuses = { status: 422, detail: "The group is full." };
+    const res = await act(me.account_id, "admit");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({ error: "App Store Connect: The group is full." });
+    expect(await row(me.account_id)).toEqual({ status: "pending", store_ref: null, invited_at: null, invite_error: null });
+
+    appStore.refuses = null;
+    await act(me.account_id, "admit");
+    appStore.refuses = { status: 403, detail: "Not allowed." };
+    expect((await act(me.account_id, "decline")).status).toBe(502);
+    expect(await row(me.account_id)).toMatchObject({ status: "admitted", store_ref: "tester-1" });
+    expect(await actions()).toEqual(["beta.admit"]);
+  });
+
+  it("invites again, and keeps why it failed until one works", async () => {
+    const me = await user(3303, "again");
+    await signUp(me.session, "ios");
+    expect((await act(me.account_id, "invite")).status).toBe(409);
+    await act(me.account_id, "admit");
+    await env.DB.prepare("UPDATE beta_signups SET invited_at = 1").run();
+    appStore.refuses = { status: 409, detail: "There is no build to test." };
+    expect((await act(me.account_id, "invite")).status).toBe(502);
+    expect(await row(me.account_id)).toMatchObject({ status: "admitted", invited_at: 1, invite_error: "App Store Connect: There is no build to test." });
+    appStore.refuses = null;
+    const body = (await (await act(me.account_id, "invite")).json()) as { invited_at: number };
+    expect(body).toMatchObject({ invite_error: null });
+    expect(body.invited_at).toBeGreaterThan(1);
+    expect(await actions()).toEqual(["beta.admit", "beta.invite"]);
+    expect((await act(1, "invite")).status).toBe(404);
+    expect((await act(me.account_id, "invite", "android")).status).toBe(409);
+  });
+
+  it("finds a tester added by hand before, to invite and to remove", async () => {
+    const me = await user(3304, "byhand");
+    await signUp(me.session, "ios");
+    await decide(me.account_id, "ios", "admit");
+    appStore.testers.set("manual", "byhand@example.com");
+    appStore.group.add("manual");
+    expect((await act(me.account_id, "invite")).status).toBe(200);
+    expect(await row(me.account_id)).toMatchObject({ store_ref: "manual" });
+    await env.DB.prepare("UPDATE beta_signups SET store_ref = NULL").run();
+    expect((await act(me.account_id, "decline")).status).toBe(200);
+    expect(appStore.group.size).toBe(0);
+  });
+
+  it("takes the tester back out when the email changed while Apple answered", async () => {
+    const me = await user(3305, "swift");
+    await signUp(me.session, "ios");
+    appStore.meanwhile = () => signUp(me.session, "ios", "new@example.com");
+    const res = await act(me.account_id, "admit");
+    expect(res.status).toBe(409);
+    expect(await row(me.account_id)).toMatchObject({ status: "pending" });
+    expect(appStore.group.size).toBe(0);
+  });
+
+  it("leaves Android to the operator", async () => {
+    const me = await user(3306, "droid");
+    await signUp(me.session, "android");
+    expect(await (await act(me.account_id, "admit", "android")).json()).toMatchObject({ status: "admitted", invited_at: null });
+    expect(appStore.calls).toHaveLength(0);
   });
 });
 
