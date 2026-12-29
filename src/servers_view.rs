@@ -25,7 +25,7 @@ use crate::model::Status;
 use crate::servers::balance::{Balance, Preference};
 use crate::t;
 use crate::theme;
-use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon};
+use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon, motion};
 
 pub enum ServersEvent {
     /// Ask the operator for access to cloud environments, with what for.
@@ -56,6 +56,11 @@ pub enum ServersEvent {
     CloudReconnect,
     /// Open a terminal on a cloud environment that signs `agent` in there.
     CloudSignIn { label: String, agent: SignInAgent },
+    /// Open the page on GitHub that gives cloud environments access to
+    /// repositories, from the setup of the one with this label.
+    CloudConnectGitHub { label: String },
+    /// Go on with a cloud environment's setup without GitHub.
+    CloudSkipGitHub { label: String },
     /// End a cloud environment's setup without signing an agent in.
     CloudSkipSignIn { label: String },
     /// Pair with the server this link is for, copying the MCP sign-ins
@@ -289,6 +294,8 @@ pub enum CloudState {
 pub enum CloudCall {
     Ask,
     Make,
+    /// The link that connects GitHub.
+    GitHub,
     /// A wake, stop or removal of the environment with this label. A wake or
     /// a stop lasts until the account shows it done, which can be after the
     /// call itself gave up.
@@ -411,6 +418,10 @@ pub struct CloudRow {
     /// The environments made in this app session, followed through their
     /// setup. A restart forgets them, and their cards show one line again.
     pub setups: Vec<Setup>,
+    /// Whether GitHub is connected for the account, asked during a setup.
+    /// `None` while not known, and from a service that cannot connect it: a
+    /// setup then has no step for it.
+    pub github: Option<bool>,
     /// The rest of each environment, by its label.
     pub more: BTreeMap<String, CloudMore>,
     pub keys: BTreeMap<String, Keys>,
@@ -430,6 +441,9 @@ pub enum SetupStep {
     /// This app gives it its secrets. It runs beside the others, which do
     /// not wait for it.
     Keychain,
+    /// The person installs the GitHub App git and `gh` work through there, or
+    /// skips it. Only where the service has the app.
+    GitHub,
     /// The person signs an agent in there, in a terminal, or skips it.
     SignIn,
 }
@@ -449,6 +463,7 @@ impl SetupStep {
             SetupStep::Install => t!("computers-cloud-step-install"),
             SetupStep::Connect => t!("computers-cloud-step-connect"),
             SetupStep::Keychain => t!("computers-cloud-step-keychain"),
+            SetupStep::GitHub => t!("computers-cloud-step-github"),
             SetupStep::SignIn => t!("computers-cloud-step-sign-in"),
         }
     }
@@ -460,8 +475,8 @@ impl SetupStep {
         match self {
             SetupStep::Start | SetupStep::Connect | SetupStep::Keychain => Duration::from_secs(60),
             SetupStep::Install => Duration::from_secs(150),
-            // It waits on the person, who takes the time they need.
-            SetupStep::SignIn => Duration::MAX,
+            // They wait on the person, who takes the time they need.
+            SetupStep::GitHub | SetupStep::SignIn => Duration::MAX,
         }
     }
 }
@@ -522,6 +537,10 @@ impl SignInAgent {
     }
 }
 
+/// How long GitHub is asked about after its page was opened: a person may
+/// stop there, and opens it again to go on.
+pub const GITHUB_WAIT: Duration = Duration::from_secs(15 * 60);
+
 /// The folder a cloud environment adds for sessions on its first start
 /// (`cloud/machine/entrypoint.sh`), where the sign-in terminal opens.
 pub const CLOUD_WORK: &str = "/work";
@@ -536,6 +555,10 @@ pub struct Setup {
     /// When each step, in the order of `SetupStep::ALL`, was first seen
     /// running.
     pub since: [Option<Instant>; 4],
+    /// When the page that connects GitHub was last opened from it.
+    pub github_opened: Option<Instant>,
+    /// The person skipped connecting GitHub.
+    pub github_skipped: bool,
     /// The agents a sign-in terminal was opened for, last one last.
     pub opened: Vec<SignInAgent>,
     /// The person skipped the sign-in.
@@ -554,6 +577,16 @@ impl Setup {
             since: [Some(now), None, None, None],
             ..Setup::default()
         }
+    }
+
+    /// Whether the person was sent to GitHub a short while ago, so the
+    /// account is asked whether it is connected.
+    pub fn at_github(&self, now: Instant) -> bool {
+        !self.over
+            && !self.github_skipped
+            && self
+                .github_opened
+                .is_some_and(|t| now.saturating_duration_since(t) < GITHUB_WAIT)
     }
 }
 
@@ -575,6 +608,8 @@ pub struct SetupSeen<'a> {
     pub signed_in: &'a [SignInAgent],
     /// What it has from the keychain.
     pub keys: Option<&'a Keys>,
+    /// `CloudRow::github`.
+    pub github: Option<bool>,
 }
 
 impl SetupSeen<'_> {
@@ -649,6 +684,10 @@ pub fn setup_steps(setup: &Setup, seen: SetupSeen) -> [StepState; 4] {
         return running(1);
     }
     match seen.reach {
+        // GitHub comes first; an agent's sign-in waits for it.
+        Some(Reach::Connected) if seen.github == Some(false) && !setup.github_skipped => {
+            [Done, Done, Done, Waiting]
+        }
         Some(Reach::Connected)
             if setup.skipped
                 || !setup.opened.is_empty()
@@ -690,12 +729,13 @@ pub fn setup_seen<'a>(state: &'a ServersState, setup: &Setup) -> SetupSeen<'a> {
             .and_then(|s| s.signed_in.as_deref())
             .unwrap_or_default(),
         keys: state.cloud.keys.get(label),
+        github: state.cloud.github,
     }
 }
 
 /// Stamps when each step of each setup was first seen running, and ends the
-/// setups whose every step is done. Returns whether a step still runs, so
-/// the account is asked again soon.
+/// setups whose every step is done. Returns whether a step still runs or the
+/// person is at GitHub, so the account is asked again soon.
 pub fn track_setups(state: &mut ServersState, now: Instant) -> bool {
     let mut setups = std::mem::take(&mut state.cloud.setups);
     let mut running = false;
@@ -708,6 +748,7 @@ pub fn track_setups(state: &mut ServersState, now: Instant) -> bool {
             }
         }
         setup.over = steps.iter().all(|s| *s == StepState::Done);
+        running |= state.cloud.github == Some(false) && setup.at_github(now);
     }
     state.cloud.setups = setups;
     running
@@ -771,6 +812,29 @@ pub fn keychain_line(steps: &[StepState; 4], keys: Option<&Keys>) -> Option<Step
     Some(StepLine {
         step: SetupStep::Keychain,
         note: (state == StepState::Done && !names.is_empty()).then(|| names.join(", ")),
+        state,
+        elapsed: None,
+        slow: false,
+    })
+}
+
+/// The line of GitHub in a setup card, where the service can connect it. It
+/// asks once this app is connected to the environment.
+pub fn github_line(
+    setup: &Setup,
+    steps: &[StepState; 4],
+    connected: Option<bool>,
+) -> Option<StepLine> {
+    let skipped = setup.github_skipped;
+    let state = match connected? {
+        true => StepState::Done,
+        false if steps[2] == StepState::Done && !skipped => StepState::Asking,
+        false => StepState::Waiting,
+    };
+    Some(StepLine {
+        step: SetupStep::GitHub,
+        note: (skipped && state == StepState::Waiting)
+            .then(|| t!("computers-cloud-github-skipped").to_string()),
         state,
         elapsed: None,
         slow: false,
@@ -890,7 +954,7 @@ impl CloudRow {
                 ..
             } => false,
             CloudCall::Do { label: l, .. } => l == label,
-            CloudCall::Ask | CloudCall::Make => false,
+            CloudCall::Ask | CloudCall::Make | CloudCall::GitHub => false,
         })
     }
 
@@ -2440,6 +2504,14 @@ impl ServersView {
         if let Some(line) = keychain_line(&steps, keys) {
             lines.insert(3, line);
         }
+        let github = github_line(setup, &steps, seen.github);
+        let ask_github = github
+            .as_ref()
+            .is_some_and(|l| l.state == StepState::Asking);
+        if let Some(line) = github {
+            // Before the sign-in, the last one.
+            lines.insert(lines.len() - 1, line);
+        }
         let caption = |t: String, color| ui::text(Type::Caption, color, t);
         let rows = lines.into_iter().map(|line| {
             let (mark, color): (AnyElement, gpui::Hsla) = match &line.state {
@@ -2506,6 +2578,18 @@ impl ServersView {
                     },
                 )
         });
+        let mut rows: Vec<AnyElement> = rows.map(|r| r.into_any_element()).collect();
+        if ask_github {
+            // Under its own step, over the sign-in that waits for it.
+            let ask = motion::enter(
+                self.github_view(setup, cx).pl(ui::sp(16.)),
+                "computers-cloud-github-in",
+                motion::From::Above,
+                4.,
+                motion::BASE,
+            );
+            rows.insert(rows.len() - 1, ask.into_any_element());
+        }
         let action = setup_action(setup, seen, &steps).map(|action| {
             let (name, busy) = match action {
                 SetupAction::MakeAgain if self.state.cloud.making() => {
@@ -2541,8 +2625,80 @@ impl ServersView {
             .gap(ui::sp(6.))
             .children(rows)
             .when_some(action, |d, b| d.child(div().flex().child(b)))
-            .when(asking, |d| d.child(self.sign_in_view(setup, cx)))
+            .when(asking, |d| {
+                d.child(motion::enter(
+                    div().child(self.sign_in_view(setup, cx)),
+                    "computers-cloud-sign-in-in",
+                    motion::From::Above,
+                    4.,
+                    motion::BASE,
+                ))
+            })
             .into_any_element()
+    }
+
+    /// Connecting GitHub: a button that opens its page in the browser, and
+    /// Skip. The step is done by itself once the app is installed there.
+    fn github_view(&self, setup: &Setup, cx: &mut Context<Self>) -> gpui::Div {
+        let column = div().flex().flex_col().gap(ui::sp(6.));
+        let Some(label) = setup.label.clone() else {
+            return column;
+        };
+        let opened = setup.github_opened.is_some();
+        let opening = self.state.cloud.calls.contains(&CloudCall::GitHub);
+        let (line, name) = if opened {
+            (
+                t!("computers-cloud-github-waiting"),
+                t!("computers-cloud-github-again"),
+            )
+        } else {
+            (
+                t!("computers-cloud-github-ask"),
+                t!("computers-cloud-step-github"),
+            )
+        };
+        let name = if opening {
+            t!("computers-cloud-github-opening")
+        } else {
+            name
+        };
+        let skip = label.clone();
+        column
+            .child(ui::text(Type::Caption, theme::text_subtle(), line))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(ui::sp(6.))
+                    .child(
+                        ui::button(
+                            "computers-cloud-github-connect",
+                            name,
+                            ButtonKind::Outline,
+                            !opening,
+                        )
+                        // action: none, it acts on the setup of this card.
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(ServersEvent::CloudConnectGitHub {
+                                label: label.clone(),
+                            })
+                        })),
+                    )
+                    .child(
+                        ui::button(
+                            "computers-cloud-github-skip",
+                            t!("computers-cloud-sign-in-skip"),
+                            ButtonKind::Ghost,
+                            true,
+                        )
+                        // action: none, it acts on the setup of this card.
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(ServersEvent::CloudSkipGitHub {
+                                label: skip.clone(),
+                            })
+                        })),
+                    ),
+            )
     }
 
     /// The sign-in: a button per agent, which opens a terminal there with its
@@ -5855,6 +6011,73 @@ mod tests {
         assert_eq!(waits.state, StepState::Waiting);
         assert_eq!(line(&keys(KeysState::New)), None);
         assert_eq!(keychain_line(&steps, None), None);
+    }
+
+    #[test]
+    fn github_is_asked_for_before_the_sign_in_and_only_where_it_can_be_connected() {
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        let at = |state: &ServersState, setup: &Setup| {
+            let seen = setup_seen(state, setup);
+            let steps = setup_steps(setup, seen);
+            let line = github_line(setup, &steps, seen.github);
+            (line.map(|l| l.state), steps[3].clone())
+        };
+        // A service without the app: no step, and the sign-in asks.
+        assert_eq!(at(&state, &made()), (None, StepState::Asking));
+        state.cloud.github = Some(false);
+        // An agent signed in there does not end the setup before GitHub.
+        state.servers[0].signed_in = Some(vec![SignInAgent::Claude]);
+        assert_eq!(
+            at(&state, &made()),
+            (Some(StepState::Asking), StepState::Waiting)
+        );
+        state.servers[0].signed_in = Some(vec![]);
+        // Connected, on any computer of the account: done by itself.
+        state.cloud.github = Some(true);
+        assert_eq!(
+            at(&state, &made()),
+            (Some(StepState::Done), StepState::Asking)
+        );
+        // Skipped: it says so, and the sign-in asks.
+        state.cloud.github = Some(false);
+        let skipped = Setup {
+            github_skipped: true,
+            ..made()
+        };
+        assert_eq!(
+            at(&state, &skipped),
+            (Some(StepState::Waiting), StepState::Asking)
+        );
+        let steps = setup_steps(&skipped, setup_seen(&state, &skipped));
+        assert!(
+            github_line(&skipped, &steps, Some(false))
+                .unwrap()
+                .note
+                .is_some()
+        );
+        // Not before this app is connected to the environment.
+        let early = setup_steps(&made(), SetupSeen::default());
+        let line = github_line(&made(), &early, Some(false)).unwrap();
+        assert_eq!((line.state, line.note), (StepState::Waiting, None));
+    }
+
+    #[test]
+    fn the_account_is_asked_again_while_the_person_is_at_github() {
+        let mut state = connected_state(Reach::Connected, vec![place(CLOUD_WORK)]);
+        state.cloud.github = Some(false);
+        state.cloud.setups = vec![made()];
+        let now = Instant::now();
+        // It asks the person, who did not go there yet.
+        assert!(!track_setups(&mut state, now));
+        state.cloud.setups[0].github_opened = Some(now);
+        assert!(track_setups(&mut state, now));
+        // Not for ever, and not once it is connected or skipped.
+        assert!(!track_setups(&mut state, now + GITHUB_WAIT));
+        state.cloud.github = Some(true);
+        assert!(!track_setups(&mut state, now));
+        state.cloud.github = Some(false);
+        state.cloud.setups[0].github_skipped = true;
+        assert!(!track_setups(&mut state, now));
     }
 
     fn both() -> Option<SignInOffer> {

@@ -1667,6 +1667,8 @@ impl Shell {
             | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudKeychain { .. }
             | ServersEvent::CloudReconnect
+            | ServersEvent::CloudConnectGitHub { .. }
+            | ServersEvent::CloudSkipGitHub { .. }
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. } => {
                 self.servers_cloud_event(ev, window, cx);
@@ -1762,6 +1764,8 @@ impl Shell {
             | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudKeychain { .. }
             | ServersEvent::CloudReconnect
+            | ServersEvent::CloudConnectGitHub { .. }
+            | ServersEvent::CloudSkipGitHub { .. }
             | ServersEvent::CloudSignIn { .. }
             | ServersEvent::CloudSkipSignIn { .. }
             | ServersEvent::OpenHere { .. }
