@@ -5,13 +5,15 @@
 //
 //   GET /api/shares/<id>  → { id, title, size, created_at }, or 404
 //   GET /raw/<id>         → the page itself, sandboxed
+//   POST /api/report      → passes a report about a page to the cloud Worker
+//                           (../../src/artifact_reports.ts), with its answer
 //   GET anything else     → the React page, which frames /raw/<id> at /<id>
 //
 // With CANONICAL_HOST set, any other host answers 301 to the same path and
 // query there, so a link on artifacts.arakun.dev keeps working after links
 // moved to artifacts.arakun.ai (docs/adr/0008).
 //
-// Anyone with a link may read; nothing here is written. The ID is the only
+// Anyone with a link may read; nothing is written here. The ID is the only
 // key: 120 random bits, so a link cannot be guessed, and nothing lists them.
 //
 // A shared page is script we did not write, on a host under arakun.dev. So it
@@ -19,9 +21,10 @@
 // `allow-same-origin`: the browser gives it an origin of its own that matches
 // nothing. It cannot read or set a cookie for arakun.dev, reach this host's
 // storage, or call another Arakun host as a page of ours. That holds when the
-// page is opened by itself at /raw/<id> too, not only inside the frame.
+// page is opened by itself at /raw/<id> too, not only inside the frame. Its
+// requests come from the origin `null`, so it cannot report in a visitor's name.
 
-import { guarded, nameService, requestFields } from "../../src/telemetry";
+import { guarded, nameService, report, requestFields } from "../../src/telemetry";
 import { SANDBOX } from "./sandbox";
 
 nameService("arakun-artifacts");
@@ -73,8 +76,9 @@ export default {
 async function answer(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
-  if (request.method !== "GET" && request.method !== "HEAD") return error(405, "method not allowed");
   const canonical = env.CANONICAL_HOST?.toLowerCase();
+  if (request.method === "POST" && pathname === "/api/report" && (!canonical || url.hostname === canonical)) return passReport(request, env, url);
+  if (request.method !== "GET" && request.method !== "HEAD") return error(405, "method not allowed");
   if (canonical && url.hostname !== canonical) return moved(url, canonical);
   const about = /^\/api\/shares\/([^/]+)$/.exec(pathname);
   if (about) return describe(env, about[1]!);
@@ -83,6 +87,23 @@ async function answer(request: Request, env: Env): Promise<Response> {
   if (raw) return page(request, env, raw[1]!);
   if (pathname.startsWith("/raw/")) return error(404, "not found");
   return app(request, env);
+}
+
+/// A report from our own page, on to the cloud Worker, which checks it,
+/// its size too, and keeps it. The visitor's address goes with it, for the limit there; no
+/// cookie and no other header does.
+async function passReport(request: Request, env: Env, url: URL): Promise<Response> {
+  if (request.headers.get("Origin") !== url.origin) return error(403, "the request comes from another origin");
+  const headers = new Headers({ "Content-Type": "application/json" });
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (ip) headers.set("CF-Connecting-IP", ip);
+  try {
+    const res = await env.CLOUD.fetch(`${env.CLOUD_ORIGIN}/artifacts/report`, { method: "POST", headers, body: request.body, redirect: "manual" });
+    return json(await res.json(), res.status);
+  } catch (e) {
+    report("the cloud did not take a report", e, requestFields(request));
+    return error(502, "the report could not be sent");
+  }
 }
 
 /// The same path and query on the canonical host. Kept by caches and

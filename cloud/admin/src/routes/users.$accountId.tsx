@@ -8,7 +8,6 @@ import { ActivityList } from "../components/ActivityList";
 import { Avatar } from "../components/Avatar";
 import { Confirm } from "../components/Confirm";
 import { NoticeForm } from "../components/NoticeForm";
-import { Shares } from "../components/Shares";
 import { Block, Failure, Flags, Hold, Plan, SignOut } from "../components/UserControls";
 import { Time } from "../components/Time";
 import { githubUrl, parseId } from "../format";
@@ -189,10 +188,6 @@ function Known({ id, detail }: { id: number; detail: UserDetail }) {
       {cloud_request && <Request title="Cloud access request" request={cloud_request} />}
       {teams_request && <Request title="Teams access request" request={teams_request} />}
       {artifacts_request && <Request title="Artifact sharing request" request={artifacts_request} />}
-
-      <Section title="Shared artifacts">
-        <Shares accountId={id} />
-      </Section>
 
       <Section title="Notices">
         {notices.length === 0 ? <Empty>No notice for this account.</Empty> : (

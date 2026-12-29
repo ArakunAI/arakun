@@ -10,6 +10,7 @@ import { account } from "./account";
 import { admin } from "./admin";
 import { beta } from "./beta";
 import { accessRequests } from "./access_requests";
+import { artifactReports } from "./artifact_reports";
 import { artifactShares } from "./artifact_shares";
 import { cloudMachines } from "./cloud_machines";
 import { feedback } from "./feedback";
@@ -215,6 +216,9 @@ async function route(
     // Before teams(), which refuses /teams/access to the account that asks.
     const asked = await accessRequests(request, env, url, ctx);
     if (asked) return asked;
+    // Before artifactShares(), which answers 404 for the rest of /artifacts.
+    const reported = await artifactReports(request, env, url, ctx);
+    if (reported) return reported;
     const shared = await artifactShares(request, env, url);
     if (shared) return shared;
     const cloudMachine = await cloudMachines(request, env, url, ctx);

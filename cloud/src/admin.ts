@@ -24,8 +24,9 @@
 //   PUT    /admin/teams/requests/<account_id>/grant   → grants one and the `teams` flag, { by? }
 //   PUT    /admin/teams/requests/<account_id>/decline → declines a pending one, { by? }
 //   …      /admin/artifacts/requests[/…]          → requests for sharing artifacts, the same way, with the `artifacts` flag
-//   GET    /admin/artifacts/shares                → shared artifacts, newest first, ?account_id= (artifact_shares.ts)
-//   DELETE /admin/artifacts/shares/<id>           → removes one: its link stops working
+//   GET    /admin/artifacts/reports               → reported shared artifacts (artifact_reports.ts)
+//   PUT    /admin/artifacts/shares/<id>/reports/close → marks the open reports of one decided
+//   DELETE /admin/artifacts/shares/<id>           → removes a shared artifact: its link stops working (artifact_shares.ts)
 //   GET    /admin/cloud/machines                  → every cloud machine, its owner and whether it runs (cloud_machines.ts)
 //   POST   /admin/cloud/machines/<label>/sleep    → stops one now, after a snapshot
 //   GET    /admin/cloud/stop                      → whether every cloud machine is stopped, { stopped, reason }
@@ -66,6 +67,7 @@ import {
   kindOf,
   listRequests,
 } from "./access_requests";
+import { adminArtifactReports } from "./artifact_reports";
 import { adminShares } from "./artifact_shares";
 import {
   holdAccount,
@@ -212,6 +214,8 @@ export async function admin(
     );
   const share = await adminShares(request, env, url, ctx, op);
   if (share) return share;
+  const reported = await adminArtifactReports(request, env, url, ctx, op);
+  if (reported) return reported;
   const alerts = await adminAlerts(request, env, url, ctx, op);
   if (alerts) return alerts;
   const widget = await adminWidgets(request, env, url, ctx, op);

@@ -38,6 +38,7 @@ const KINDS: { kind: AlertKind; title: string; text: string }[] = [
   { kind: "access", title: "Access requests", text: "Someone asks for cloud access, Teams or artifact sharing." },
   { kind: "beta", title: "Beta sign-ups", text: "Someone signs up for the iOS or Android beta." },
   { kind: "widgets", title: "Widget reports", text: "Someone reports a community widget. One post per version until its reports are decided." },
+  { kind: "artifacts", title: "Artifact reports", text: "Someone reports a shared artifact. One post per artifact until its reports are decided." },
   {
     kind: "cloud",
     title: "Cloud limits",

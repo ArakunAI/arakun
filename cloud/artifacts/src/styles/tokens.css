@@ -25,7 +25,12 @@
   --color-line: #1f1f1f;
   --color-text: #f2f2f2;
   --color-text-muted: #a3a3a3;
+  --color-line-strong: #2b2b2b;
+  --color-backdrop: rgb(0 0 0 / 0.6);
+  --color-accent: #ffb547;
   --color-accent-ink: #ffb547;
+  --color-on-accent: #151515;
+  --color-error: #f85149;
   --color-link: #86a6f2;
   /* Behind a shared page that sets no background of its own. */
   --color-page: #ffffff;
@@ -45,8 +50,13 @@
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 24px;
   --space-6: 32px;
   --space-8: 64px;
+  --radius-md: 8px;
+  --radius-xl: 16px;
+  --control-height: 32px;
+  --dialog-width: 420px;
   --line: 1px;
   --focus-ring: 2px;
   --reading-width: 60ch;
@@ -60,7 +70,9 @@
     --color-line: #ebebeb;
     --color-text: #0b0b0b;
     --color-text-muted: #595959;
+    --color-line-strong: #dcdcdc;
     --color-accent-ink: #995c00;
+    --color-error: #cf222e;
     --color-link: #3b5fc0;
   }
 }

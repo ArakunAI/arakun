@@ -9,7 +9,7 @@ import { ADMIN, as, call, discordHook, freshIp, github, pushover, shown, signIn,
 
 const NOW = Date.UTC(2026, 11, 22, 12);
 const DAY = 86_400;
-const ON = { access: true, beta: true, widgets: true, cloud: true, reminder: true };
+const ON = { access: true, beta: true, widgets: true, artifacts: true, cloud: true, reminder: true };
 /// The state without a bot.
 const BARE = { channel: null, bot: null, operators: [] };
 const panel = { ...env, ADMIN_URL: "https://admin.example/" } as typeof env;
@@ -200,6 +200,38 @@ describe("widget reports", () => {
     expect(shown(discordHook.posts[1]!)).toMatchObject({ text: expect.stringContaining("\nOpen reports: 3"), link: "https://admin.example/widgets" });
     await env.DB.prepare("UPDATE widget_reports SET closed_at = 1").run();
     await report("1.2.0");
+    expect(discordHook.posts).toHaveLength(3);
+  });
+});
+
+describe("artifact reports", () => {
+  it("are posted once for an artifact until they are decided, with nothing a person wrote", async () => {
+    await connect();
+    const [one, two] = ["a".repeat(24), "b".repeat(24)] as const;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO accounts (id, login, created_at, last_seen_at) VALUES (1, 'maker', 1, 0)"),
+      ...[one, two].map((id) => env.DB.prepare("INSERT INTO artifact_shares (id, account_id, title, size, created_at) VALUES (?, 1, 'Secret plans', 1, 1)").bind(id)),
+    ]);
+    const report = async (id: string) => {
+      const res = await send("POST", "/artifacts/report", { "CF-Connecting-IP": freshIp() }, { id, reason: "harmful", note: "my own words" });
+      expect(res.status).toBe(202);
+    };
+    await report(one);
+    await report(one);
+    await report(two);
+    expect(titles()).toEqual(["Shared artifact reported", "Shared artifact reported"]);
+    expect(shown(discordHook.posts[1]!)).toEqual({
+      text: "### Shared artifact reported\nReason: harmful or illegal\nOpen reports: 3",
+      folded: "",
+      link: "https://admin.example/artifact-reports",
+    });
+    expect(JSON.stringify(discordHook.posts)).not.toMatch(/Secret plans|my own words|maker/);
+    await env.DB.prepare("UPDATE artifact_reports SET closed_at = 1").run();
+    await report(one);
+    expect(discordHook.posts).toHaveLength(3);
+    await admin("PUT", "/kinds", { artifacts: false });
+    await env.DB.prepare("UPDATE artifact_reports SET closed_at = 1").run();
+    await report(one);
     expect(discordHook.posts).toHaveLength(3);
   });
 });

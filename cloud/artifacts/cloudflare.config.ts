@@ -2,8 +2,9 @@
 // Arakun's artifact share server, a third Worker: it serves the artifacts
 // people shared by link, at `artifacts.arakun.ai/<id>`. The cloud Worker
 // writes each page into the R2 bucket (../src/artifact_shares.ts); this one
-// only reads it. It has no database, no session and no secret, on a host of
-// its own: a shared page is script we did not write.
+// only reads it, and passes reports about a page to the cloud Worker. It has no
+// database, no session and no secret, on a host of its own: a shared page is
+// script we did not write.
 // `--mode prod` is the hosted Worker (`npm run deploy`); every other mode is
 // the one for development and tests. Not `production`: Vite builds in that
 // mode by default, and a plain build would then be the hosted Worker.
@@ -47,6 +48,9 @@ export default defineConfig(({ mode }) => {
         ASSETS: bindings.assets(),
         // The same bucket the cloud Worker writes to.
         ARTIFACTS: bindings.r2({ name: prod ? "arakun-artifacts" : "arakun-artifacts-dev" }),
+        // Where a report about a page goes (../src/artifact_reports.ts).
+        CLOUD: bindings.worker({ worker: prod ? "arakun-cloud" : "arakun-cloud-dev" }),
+        CLOUD_ORIGIN: bindings.text(prod ? "https://app.arakun.ai" : "http://localhost:8787"),
         ...(prod && {
           // Links name artifacts.arakun.ai (the cloud Worker's
           // ARTIFACTS_ORIGIN), so artifacts.arakun.dev sends each request

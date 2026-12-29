@@ -108,6 +108,53 @@ describe("GET /api/shares/<id>", () => {
   });
 });
 
+describe("POST /api/report", () => {
+  const HOST = "https://artifacts.test";
+  const BODY = JSON.stringify({ id: ID, reason: "harmful", note: "" });
+  let seen: { url: string; method: string; headers: Headers; body: string }[] = [];
+  let answer: () => Response;
+  const CLOUD = {
+    fetch: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const req = new Request(input, init);
+      seen.push({ url: req.url, method: req.method, headers: req.headers, body: await req.text() });
+      return answer();
+    },
+  } as unknown as Fetcher;
+  const send = (headers: Record<string, string>, over: Partial<Env> = {}) =>
+    worker.fetch(new Request(`${HOST}/api/report`, { method: "POST", headers, body: BODY }), { ...env, CLOUD, CLOUD_ORIGIN: "https://cloud.test", ...over });
+
+  beforeEach(() => {
+    seen = [];
+    answer = () => Response.json({ ok: true }, { status: 202 });
+  });
+
+  it("goes to the cloud Worker with the visitor's address and nothing else of theirs", async () => {
+    const res = await send({ Origin: HOST, "CF-Connecting-IP": "10.0.0.1", Cookie: "a=b", Authorization: "Bearer x" });
+    expect(res.status).toBe(202);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ url: "https://cloud.test/artifacts/report", method: "POST", body: BODY });
+    expect(seen[0]!.headers.get("CF-Connecting-IP")).toBe("10.0.0.1");
+    expect(seen[0]!.headers.get("Cookie")).toBeNull();
+    expect(seen[0]!.headers.get("Authorization")).toBeNull();
+  });
+
+  it("answers what the cloud Worker did, and 502 when it did not", async () => {
+    answer = () => Response.json({ error: "too many requests" }, { status: 429 });
+    expect((await send({ Origin: HOST })).status).toBe(429);
+    answer = () => {
+      throw new Error("down");
+    };
+    expect((await send({ Origin: HOST })).status).toBe(502);
+  });
+
+  it("is refused from a shared page, whose origin is null, and on the old host", async () => {
+    expect((await send({})).status).toBe(403);
+    for (const Origin of ["null", "https://elsewhere.test"]) expect((await send({ Origin })).status).toBe(403);
+    expect((await send({ Origin: HOST }, { CANONICAL_HOST: "artifacts.arakun.ai" })).status).toBe(405);
+    expect(seen).toEqual([]);
+  });
+});
+
 describe("the rest", () => {
   it("takes nothing but GET and HEAD", async () => {
     await store();
