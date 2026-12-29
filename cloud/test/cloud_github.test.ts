@@ -25,7 +25,7 @@ import {
 import { sweepCopies } from "../src/cloud_copy";
 import { MachineLife, newMachineKey, type MachineRecord } from "../src/cloud_machine";
 import { fromB64url } from "../src/util";
-import { ADMIN, call, signIn, signInByEmail } from "./helpers";
+import { ADMIN, as, call, signIn, signInByEmail } from "./helpers";
 
 let nextId = 90_000;
 
@@ -53,6 +53,13 @@ const app = {
   /// What the API's own requests looked like when they reached api.github.com,
   /// with their bodies.
   api: [] as { method: string; path: string; auth: string | null; body: string }[],
+  /// Installation ID → the account it is on and the repositories it covers,
+  /// for connecting GitHub in a setup.
+  installs: new Map<number, { account: { id: number; login: string }; repos: string[]; suspended?: boolean }>(),
+  /// How often GitHub was asked about an installation by its ID.
+  looked: 0,
+  /// GitHub's App API is down.
+  down: false,
 };
 
 const ALL_GRANTED = { ...API_WRITE, contents: "write" };
@@ -73,6 +80,9 @@ beforeEach(() => {
   app.grants.clear();
   app.orgs.clear();
   app.api = [];
+  app.installs.clear();
+  app.looked = 0;
+  app.down = false;
   const prior = vi.mocked(globalThis.fetch).getMockImplementation()!;
   vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const req = new Request(input, init);
@@ -85,6 +95,24 @@ beforeEach(() => {
       return new Response("pack", { status: 200 });
     }
     if (url.hostname !== "api.github.com") return prior(input, init);
+    const install = (id: number | undefined) => {
+      if (app.down) return Response.json({ message: "Server Error" }, { status: 500 });
+      const on = id === undefined ? undefined : app.installs.get(id);
+      return on
+        ? Response.json({ id, account: on.account, suspended_at: on.suspended ? "2026-12-01T00:00:00Z" : null })
+        : Response.json({ message: "Not Found" }, { status: 404 });
+    };
+    const byId = /^\/app\/installations\/(\d+)$/.exec(url.pathname);
+    if (byId) {
+      app.looked++;
+      return install(Number(byId[1]));
+    }
+    const byLogin = /^\/users\/([^/]+)\/installation$/.exec(url.pathname);
+    if (byLogin) return install([...app.installs].find(([, on]) => on.account.login === byLogin[1])?.[0]);
+    if (url.pathname === "/installation/repositories") {
+      const minted = app.minted[Number(auth.replace("Bearer ghs_", "")) - 1]!;
+      return Response.json({ repositories: app.installs.get(minted.installation)!.repos.map((full_name) => ({ full_name })) });
+    }
     let m = /^\/repos\/([^/]+)\/([^/]+)\/installation$/.exec(url.pathname);
     if (m && req.method === "GET") {
       app.jwts.push(auth.replace(/^Bearer /, ""));
@@ -571,5 +599,131 @@ describe("the handler of a machine's api.github.com traffic", () => {
     const { label } = await machine();
     const res = await (await handler(label)).fetch(new Request("https://uploads.github.com/repos/octo/hello/releases/1/assets"));
     expect(res.status).toBe(421);
+  });
+});
+
+describe("connecting GitHub in the setup of a cloud environment", () => {
+  const INSTALLED = "/cloud/github/installed";
+
+  /// An account with the `cloud` flag, signed in with GitHub.
+  async function me(): Promise<{ session: string; accountId: number; githubId: number; login: string }> {
+    const o = await owner();
+    return { ...o, session: (await signIn(o.githubId, o.login)).session };
+  }
+
+  async function connected(session: string): Promise<boolean> {
+    const res = await call("GET", "/cloud/github", as(session));
+    expect(res.status).toBe(200);
+    return (await res.json<{ connected: boolean }>()).connected;
+  }
+
+  /// The `state` of a new install link.
+  async function link(session: string): Promise<string> {
+    const res = await call("POST", "/cloud/github/connect", as(session));
+    expect(res.status).toBe(200);
+    const url = new URL((await res.json<{ url: string }>()).url);
+    expect(url.origin + url.pathname).toBe(installUrl(env));
+    return url.searchParams.get("state")!;
+  }
+
+  async function back(state: string, id: number | string, more = ""): Promise<string> {
+    const res = await call("GET", `${INSTALLED}?installation_id=${id}&setup_action=install&state=${state}${more}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("text/html");
+    return res.text();
+  }
+
+  it("sees an install on the owner's own GitHub account without the way back", async () => {
+    const o = await me();
+    expect(await connected(o.session)).toBe(false);
+    app.installs.set(501, { account: { id: o.githubId, login: o.login }, repos: [] });
+    expect(await connected(o.session)).toBe(true);
+    // Suspended on GitHub, it gives no access.
+    app.installs.get(501)!.suspended = true;
+    expect(await connected(o.session)).toBe(false);
+  });
+
+  it("does not take the install of whoever has the owner's old login now", async () => {
+    const o = await me();
+    app.installs.set(502, { account: { id: o.githubId + 1_000_000, login: o.login }, repos: [] });
+    expect(await connected(o.session)).toBe(false);
+  });
+
+  it("keeps an install on an organization where the owner can write, until it is removed", async () => {
+    const o = await me();
+    app.installs.set(503, { account: { id: 9, login: "octo-org" }, repos: ["octo-org/app"] });
+    give("octo-org", "app", o.login, "admin", 503);
+    expect(await back(await link(o.session), 503)).toContain("GitHub is connected");
+    expect(await connected(o.session)).toBe(true);
+    // The token that checked it is for metadata only, and ended.
+    expect(app.minted[0]!.body).toEqual({ permissions: { metadata: "read" } });
+    expect(app.revoked).toEqual(["ghs_1"]);
+    app.installs.delete(503);
+    expect(await connected(o.session)).toBe(false);
+    expect(await env.DB.prepare("SELECT installation_id FROM cloud_github WHERE account_id = ?").bind(o.accountId).first("installation_id")).toBeNull();
+  });
+
+  it("refuses an install the owner cannot write to, whatever ID the address names", async () => {
+    const o = await me();
+    app.installs.set(504, { account: { id: 9, login: "octo-org" }, repos: ["octo-org/public"] });
+    give("octo-org", "public", o.login, "read", 504);
+    const said = await back(await link(o.session), 504);
+    expect(said).toContain("did not connect");
+    // It does not say whose the installation is.
+    expect(said).not.toContain("octo-org");
+    expect(app.revoked).toEqual(["ghs_1"]);
+    expect(await connected(o.session)).toBe(false);
+  });
+
+  it("takes a link once, for an hour, and only the newest", async () => {
+    const o = await me();
+    app.installs.set(505, { account: { id: 9, login: "octo-org" }, repos: ["octo-org/app"] });
+    give("octo-org", "app", o.login, "write", 505);
+    const old = await link(o.session);
+    const state = await link(o.session);
+    await back(old, 505);
+    await back("x".repeat(43), 505);
+    await back("<script>", "<script>");
+    expect(app.looked).toBe(0);
+    await env.DB.prepare("UPDATE cloud_github SET state_until = 1").run();
+    await back(state, 505);
+    expect(app.looked).toBe(0);
+    const fresh = await link(o.session);
+    await back(fresh, 505);
+    expect(app.looked).toBe(1);
+    await back(fresh, 505);
+    expect(app.looked).toBe(1);
+  });
+
+  it("never shows what the address says, and says when an owner has to approve", async () => {
+    expect(await back("<script>", "<script>", "&setup_action=<script>")).not.toContain("<script>");
+    const res = await call("GET", `${INSTALLED}?setup_action=request`);
+    expect(await res.text()).toContain("asked an owner of the organization");
+  });
+
+  it("says so when GitHub does not answer, and does not call that not connected", async () => {
+    const o = await me();
+    const state = await link(o.session);
+    app.down = true;
+    expect(await back(state, 506)).toContain("could not check");
+    expect((await call("GET", "/cloud/github", as(o.session))).status).toBe(502);
+  });
+
+  it("is for an account with cloud access and a GitHub account", async () => {
+    expect((await call("GET", "/cloud/github")).status).toBe(401);
+    const without = await signIn(nextId++, "no-flag");
+    expect((await call("GET", "/cloud/github", as(without.session))).status).toBe(403);
+    const mail = await signInByEmail("cloud@example.com");
+    await call("PUT", `/admin/users/${mail.account_id}/flags/${CLOUD_FLAG}`, ADMIN);
+    const refused = await call("POST", "/cloud/github/connect", as(mail.session));
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: "github required" });
+  });
+
+  it("goes with the account", async () => {
+    const o = await me();
+    await link(o.session);
+    await env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(o.accountId).run();
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_github").first<number>("n")).toBe(0);
   });
 });

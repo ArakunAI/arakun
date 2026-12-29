@@ -92,7 +92,7 @@ export const TOKEN_MARGIN_MS = 10 * 60 * 1000;
 /// soon; long enough that one clone asks once.
 export const ANONYMOUS_MS = 2 * 60 * 1000;
 
-const API = "https://api.github.com";
+export const API = "https://api.github.com";
 const USER_AGENT = "arakun-cloud";
 /// The Accept and version GitHub's REST API asks for.
 const API_HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": USER_AGENT };
@@ -337,16 +337,16 @@ export async function githubUserOf(env: Env, accountId: number): Promise<number 
 }
 
 /// A call to the GitHub App API that gives up after GITHUB_TIMEOUT_MS.
-function appFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export function appFetch(url: string, init: RequestInit = {}): Promise<Response> {
   return fetch(url, { ...init, signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS) });
 }
 
-function bearer(token: string): Record<string, string> {
+export function bearer(token: string): Record<string, string> {
   return { ...API_HEADERS, Authorization: `Bearer ${token}` };
 }
 
 /// The permission levels that may push, as GitHub's `permission` field names them.
-const WRITES = new Set(["admin", "maintain", "write"]);
+export const WRITES = new Set(["admin", "maintain", "write"]);
 
 /// A token for one repository on behalf of the owner's GitHub user, or the
 /// reason there is none. Asks GitHub four times: where the app is installed,
@@ -393,7 +393,7 @@ export async function mintToken(env: Env, githubUser: number, req: GitRequest): 
 }
 
 /// Ends a token we made and will not use.
-async function revoke(token: string): Promise<void> {
+export async function revoke(token: string): Promise<void> {
   try {
     await appFetch(`${API}/installation/token`, { method: "DELETE", headers: bearer(token) });
   } catch (e) {
