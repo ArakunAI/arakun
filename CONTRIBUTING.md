@@ -687,7 +687,9 @@ as the project's description says. Only proofread text ships, and a language shi
     `feat(phone): answer permission prompts`.
   - **Breaking changes** (a CLI flag, a setting or a stored file format that no longer
     works as before): add `!` after the type or scope, and a `BREAKING CHANGE:` line in
-    the body that says what to do instead.
+    the body that says what to do instead. From 1.0.0 on, a breaking change to something
+    [Versions and compatibility](docs/compatibility.md) covers waits for a major release:
+    deprecate the old way first and keep it working.
 
   Give the pull request title the same format. Pull requests are squashed, so the title
   becomes the commit message on `main`. The **Pull request title** check fails on a title

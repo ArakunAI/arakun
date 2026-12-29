@@ -43,6 +43,10 @@ is new for them and whether to update.
   App, Usage, Privacy, Windows, macOS, Linux). Each area once. Small fixes go together
   in Fixes, last.
 - One or two short, plain sentences per area. Present tense, "you" for the reader.
+- A release that deprecates something says so in an area named **Going away**: what goes,
+  what to use instead, and the first version that may drop it. There you may name the
+  command, field or setting. See
+  [How something goes away](../docs/compatibility.md#how-something-goes-away).
 - No pull request numbers, names, links, emoji or marketing words ("exciting",
   "seamless", "powerful").
 - The title names the one to three biggest changes, under 60 characters, in sentence
