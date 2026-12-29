@@ -1280,6 +1280,35 @@ impl ProcessTree {
         let _ = cmd;
     }
 
+    /// Starts a [`prepare`](Self::prepare)d command with no signals blocked. macOS blocks
+    /// most signals on the GCD threads that background work runs on, and a child inherits
+    /// that: it would never get [`terminate`](Self::terminate)'s SIGTERM, and git would
+    /// hang on a helper it ends with one. Cleared on this thread around the spawn, not in
+    /// `pre_exec`, which costs a fork (see [`prepare_short`](Self::prepare_short)).
+    pub fn spawn(cmd: &mut Command) -> std::io::Result<std::process::Child> {
+        #[cfg(unix)]
+        {
+            // SAFETY: both sets are initialized before they are read, and only the calling
+            // thread's mask changes, until it is put back below.
+            let before = unsafe {
+                let mut none: libc::sigset_t = std::mem::zeroed();
+                let mut before: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut none);
+                libc::sigemptyset(&mut before);
+                libc::pthread_sigmask(libc::SIG_SETMASK, &none, &mut before);
+                before
+            };
+            let child = cmd.spawn();
+            // SAFETY: `before` is the mask this thread had.
+            unsafe {
+                libc::pthread_sigmask(libc::SIG_SETMASK, &before, std::ptr::null_mut());
+            }
+            child
+        }
+        #[cfg(not(unix))]
+        cmd.spawn()
+    }
+
     /// The tree rooted at `child`, which was spawned from a [`prepare`](Self::prepare)d command.
     pub fn adopt(child: &std::process::Child) -> Self {
         #[cfg(windows)]
@@ -1605,7 +1634,7 @@ pub fn output_until(
     } else {
         ProcessTree::prepare_made(cmd);
     }
-    let mut child = cmd.spawn()?;
+    let mut child = ProcessTree::spawn(cmd)?;
     let tree = ProcessTree::adopt(&child);
     if let (Some(bytes), Some(mut stdin)) = (input, child.stdin.take()) {
         let bytes = bytes.to_vec();
@@ -2905,6 +2934,41 @@ mod tests {
         assert_eq!(err.kind(), std::io::ErrorKind::TimedOut);
         assert!(dir.join("cleaned").exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A GCD thread blocks SIGTERM. A command that inherits that hangs when it ends a
+    /// helper with it, as `git fetch` does for a branch origin does not have.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_hears_signals_the_calling_thread_blocks() {
+        use std::os::unix::process::ExitStatusExt as _;
+        // A thread of its own: the mask must not stay on one the tests share.
+        let (status, still_blocked) = std::thread::spawn(|| {
+            // SAFETY: the sets are initialized before use, and only this thread's mask changes.
+            unsafe {
+                let mut term: libc::sigset_t = std::mem::zeroed();
+                libc::sigemptyset(&mut term);
+                libc::sigaddset(&mut term, libc::SIGTERM);
+                libc::pthread_sigmask(libc::SIG_BLOCK, &term, std::ptr::null_mut());
+            }
+            let out = output_within(
+                Command::new("sh").args(["-c", "kill -TERM $$; exit 7"]),
+                None,
+                Duration::from_secs(20),
+            )
+            .unwrap();
+            // SAFETY: a null new set only reads the mask.
+            let still_blocked = unsafe {
+                let mut now: libc::sigset_t = std::mem::zeroed();
+                libc::pthread_sigmask(libc::SIG_BLOCK, std::ptr::null(), &mut now);
+                libc::sigismember(&now, libc::SIGTERM) == 1
+            };
+            (out.status, still_blocked)
+        })
+        .join()
+        .unwrap();
+        assert_eq!(status.signal(), Some(libc::SIGTERM), "{status}");
+        assert!(still_blocked, "the thread lost its own mask");
     }
 
     #[cfg(unix)]

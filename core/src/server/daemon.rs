@@ -6593,7 +6593,8 @@ fn run_bounded(
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
     crate::platform::ProcessTree::prepare(git);
-    let mut child = git.spawn().map_err(|e| format!("could not run git: {e}"))?;
+    let mut child =
+        crate::platform::ProcessTree::spawn(git).map_err(|e| format!("could not run git: {e}"))?;
     let tree = crate::platform::ProcessTree::adopt(&child);
     // Read as it comes, so a full pipe does not stop git.
     let mut stderr = child.stderr.take();

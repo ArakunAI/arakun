@@ -574,7 +574,7 @@ fn run_check(
     if std::env::var_os("CARGO_BUILD_JOBS").is_none() {
         cmd.env("CARGO_BUILD_JOBS", check_jobs().to_string());
     }
-    let spawned = cmd.spawn();
+    let spawned = crate::platform::ProcessTree::spawn(&mut cmd);
     // The pipe ends only when every writer is gone, ours included.
     drop(cmd);
     let mut child = spawned?;

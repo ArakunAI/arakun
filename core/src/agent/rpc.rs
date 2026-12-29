@@ -201,9 +201,8 @@ impl Connection {
         // responsive while it works.
         ProcessTree::prepare(&mut cmd);
         crate::platform::lower_priority(&mut cmd);
-        let mut child = cmd
-            .spawn()
-            .with_context(|| format!("starting {}", spec.display()))?;
+        let mut child =
+            ProcessTree::spawn(&mut cmd).with_context(|| format!("starting {}", spec.display()))?;
         let tree = ProcessTree::adopt(&child);
         let pid = child.id() as i32;
         let stdin = child.stdin.take().context("agent stdin")?;

@@ -168,8 +168,7 @@ fn batch(cwd: &Path, calls: &[(&str, Value)]) -> Result<Vec<Result<Value, String
         .stderr(Stdio::null());
     // Ending droid alone would leave what it started holding stdout, and the reader with it.
     crate::platform::ProcessTree::prepare_made(&mut cmd);
-    let mut child = cmd
-        .spawn()
+    let mut child = crate::platform::ProcessTree::spawn(&mut cmd)
         .with_context(|| format!("starting {}", spec.display()))?;
     let tree = crate::platform::ProcessTree::adopt(&child);
     let mut stdin = child.stdin.take().context("droid stdin")?;
