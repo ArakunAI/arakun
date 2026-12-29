@@ -1785,7 +1785,7 @@ fn run_streaming(
         .stderr(Stdio::piped());
     crate::platform::ProcessTree::prepare(cmd);
     crate::platform::lower_priority(cmd);
-    let mut child = cmd.spawn()?;
+    let mut child = crate::platform::ProcessTree::spawn(cmd)?;
     let tree = crate::platform::ProcessTree::adopt(&child);
     // Bounded, so a command that writes faster than this keeps up waits rather than
     // pile up chunks; the readers end when `rx` goes with the return.
