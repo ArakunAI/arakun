@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
 // Sign-ups for the phone app betas. The stores cap testers and each one is
-// invited by email, so they are admitted by hand: an account signs up here for
-// a platform, and the operator adds the email in App Store Connect (TestFlight)
-// or Play Console (testing track), then marks the sign-up admitted at
-// /admin/beta/signups (admin.ts calls the functions at the bottom).
+// invited by email, so the operator decides each sign-up at
+// /admin/beta/signups (admin.ts calls the functions at the bottom). With App
+// Store Connect connected (stores/app_store.ts), admitting on iOS adds the
+// tester there and Apple sends the invite. Without it, and on Android, the
+// operator adds the email in the store first.
 //
 //   GET  /beta             → { email, ios: signup, android: signup }
 //   POST /beta/<platform>  → 201 with the signup, after signing up, { email? }
@@ -18,7 +19,9 @@
 import { record, type Operator } from "./admin_log";
 import { githubIdOf, session } from "./auth";
 import { DECLINE_COOLDOWN_DAYS, NO_LOGIN, accountAgeDays, githubSignals, postToWebhook, profileFields, profileLines, type Signals } from "./access_requests";
+import { primary } from "./d1_replicas";
 import { alertDiscord } from "./discord_alerts";
+import * as appStore from "./stores/app_store";
 import { DAY, GITHUB_ID_OF, GITHUB_LOGIN, NUMERIC_ID, error, isObject, jsonBody, now, type Env } from "./util";
 import { report } from "./telemetry";
 
@@ -218,14 +221,33 @@ function retryAt(decidedAt: number): number {
 //   PUT /admin/beta/signups/<account_id>/<platform>/admit    { by? } → signup
 //   PUT /admin/beta/signups/<account_id>/<platform>/decline  { by? } → signup; it may sign up again at retry_at
 //
-// Admitting does not invite anyone: add the email in App Store Connect or Play
-// Console first, then admit, so the app says "admitted" only once the invite
-// is on its way. Either decision takes a sign-up in any state: admitting a
-// declined one is a change of mind, and declining an admitted one removes a
-// tester (remove them in the store too).
+//   POST /admin/beta/signups/<account_id>/<platform>/invite → signup, after the store sent the invite again
+//   GET /admin/beta/stores → { ios, android }: whether the Worker can change that store's testers
+//
+// With the store connected, admitting adds the tester there and declining an
+// admitted one removes them. The store goes first: when it fails, the answer
+// is 502 with its reason and the sign-up stays as it was. Without it, admitting
+// invites no one: add the email in the store first, then admit, so the app says
+// "admitted" only once the invite is on its way, and remove a tester there too.
+// Either decision takes a sign-up in any state: admitting a declined one is a
+// change of mind.
+
+/// The store the Worker can change for this platform, or null when the
+/// operator does it by hand.
+function storeOf(env: Env, platform: Platform): typeof appStore | null {
+  return platform === "ios" && appStore.connected(env) ? appStore : null;
+}
+
+export function storeConnected(env: Env, platform: Platform): boolean {
+  return storeOf(env, platform) !== null;
+}
+
+export function listStores(env: Env): Response {
+  return Response.json({ ios: storeConnected(env, "ios"), android: storeConnected(env, "android") });
+}
 
 const SIGNUP_COLUMNS = `b.account_id, ${GITHUB_ID_OF("b.account_id")} AS github_id, u.login, b.platform, b.email, b.status, b.requested_at, b.decided_at, b.decided_by,
-  b.gh_login, b.gh_created_at, b.gh_public_repos, b.gh_followers, b.gh_following,
+  b.invited_at, b.invite_error, b.gh_login, b.gh_created_at, b.gh_public_repos, b.gh_followers, b.gh_following,
   u.blocked_at IS NOT NULL AS blocked
   FROM beta_signups b JOIN accounts u ON u.id = b.account_id`;
 
@@ -239,6 +261,8 @@ interface SignupRow {
   requested_at: number;
   decided_at: number | null;
   decided_by: string | null;
+  invited_at: number | null;
+  invite_error: string | null;
   gh_login: string;
   gh_created_at: number | null;
   gh_public_repos: number | null;
@@ -260,6 +284,10 @@ function signupJson(r: SignupRow) {
     decided_at: r.decided_at,
     decided_by: r.decided_by,
     retry_at: r.status === "declined" ? retryAt(r.decided_at!) : null,
+    // When the store last took the tester or sent the invite again; null when
+    // it was not asked. The error is of a later try that failed.
+    invited_at: r.invited_at,
+    invite_error: r.invite_error,
     blocked: r.blocked === 1,
     // As GitHub said when the account signed up.
     github: {
@@ -302,19 +330,80 @@ export async function decideSignup(
   decision: "admit" | "decline",
   op: Operator,
 ): Promise<Response> {
-  const id = NUMERIC_ID.test(idText) ? Number(idText) : NaN;
-  if (!Number.isSafeInteger(id)) return error(400, "the account ID must be a positive integer");
-  if (!isPlatform(platform)) return error(400, `platform must be one of ${PLATFORMS.join(", ")}`);
+  const id = accountIdOf(idText);
+  if (id === null) return error(400, NO_ID);
+  if (!isPlatform(platform)) return error(400, NO_PLATFORM);
   const body = request.headers.get("Content-Length") === "0" || !request.body ? {} : await jsonBody(request, MAX_BODY);
   if (!isObject(body)) return error(400, 'expected {"by": "..."} or no body');
   const by = body["by"];
   if (by !== undefined && by !== null && (typeof by !== "string" || by.length > MAX_BY)) {
     return error(400, `by must be text of at most ${MAX_BY} characters`);
   }
-  await decideBeta(env, ctx, id, platform, decision, by ?? null, op);
+  try {
+    await decideBeta(env, ctx, id, platform, decision, by ?? null, op);
+  } catch (e) {
+    if (e instanceof appStore.StoreError) return error(e.status, e.message);
+    throw e;
+  }
+  return oneSignup(env, id, platform);
+}
+
+const NO_ID = "the account ID must be a positive integer";
+const NO_PLATFORM = `platform must be one of ${PLATFORMS.join(", ")}`;
+const NO_SIGNUP = "no sign-up from this account for this platform";
+
+function accountIdOf(text: string): number | null {
+  const id = NUMERIC_ID.test(text) ? Number(text) : NaN;
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+async function oneSignup(env: Env, id: number, platform: Platform): Promise<Response> {
   const row = await env.DB.prepare(`SELECT ${SIGNUP_COLUMNS} WHERE b.account_id = ?1 AND b.platform = ?2`).bind(id, platform).first<SignupRow>();
-  if (!row) return error(404, "no sign-up from this account for this platform");
-  return Response.json(signupJson(row));
+  return row ? Response.json(signupJson(row)) : error(404, NO_SIGNUP);
+}
+
+/// Has the store send an admitted tester's invite again.
+export async function inviteAgain(env: Env, ctx: ExecutionContext, idText: string, platform: string, op: Operator): Promise<Response> {
+  const id = accountIdOf(idText);
+  if (id === null) return error(400, NO_ID);
+  if (!isPlatform(platform)) return error(400, NO_PLATFORM);
+  const store = storeOf(env, platform);
+  if (!store) return error(409, "the store is not connected: send the invite there");
+  const row = await testerOf(env, id, platform);
+  if (!row) return error(404, NO_SIGNUP);
+  if (row.status !== "admitted") return error(409, "only an admitted sign-up has an invite");
+  // Only a row that is still admitted: a decline meanwhile has cleared these.
+  const save = (ref: string | null, invitedAt: number | null, failed: string | null) =>
+    env.DB.prepare(
+      `UPDATE beta_signups SET store_ref = COALESCE(?3, store_ref), invited_at = COALESCE(?4, invited_at), invite_error = ?5
+       WHERE account_id = ?1 AND platform = ?2 AND status = 'admitted'`,
+    )
+      .bind(id, platform, ref, invitedAt, failed)
+      .run();
+  let ref = row.store_ref;
+  try {
+    // One admitted by hand has no ref yet: adding them again finds it.
+    ref ??= await store.addTester(env, row.email);
+    await store.reinvite(env, ref, row.email);
+  } catch (e) {
+    if (!(e instanceof appStore.StoreError)) throw e;
+    await save(ref, null, e.message);
+    return error(e.status, e.message);
+  }
+  await save(ref, now(), null);
+  await record(env, ctx, op, "beta.invite", id, { platform });
+  return oneSignup(env, id, platform);
+}
+
+interface Tester {
+  email: string;
+  status: Status;
+  store_ref: string | null;
+}
+
+/// Asks the primary: what it says decides whether the store is called.
+async function testerOf(env: Env, id: number, platform: Platform): Promise<Tester | null> {
+  return primary(env.DB).prepare("SELECT email, status, store_ref FROM beta_signups WHERE account_id = ?1 AND platform = ?2").bind(id, platform).first<Tester>();
 }
 
 /// Where the operator adds a tester for each platform.
@@ -330,7 +419,8 @@ export async function pendingEmail(env: Env, id: number, platform: Platform): Pr
 
 /// Makes and logs the decision, and says whether it changed anything. With
 /// `pendingOnly`, it takes only a pending sign-up: a card in Discord can be
-/// older than a decision made since.
+/// older than a decision made since. Throws StoreError, with nothing changed,
+/// when the store does not do its part.
 export async function decideBeta(
   env: Env,
   ctx: ExecutionContext,
@@ -342,15 +432,31 @@ export async function decideBeta(
   pendingOnly = false,
 ): Promise<boolean> {
   const to: Status = decision === "admit" ? "admitted" : "declined";
+  const row = await testerOf(env, id, platform);
   // Deciding the same way twice changes nothing: it keeps the time and name
-  // of the first, and the log gets no second entry.
+  // of the first, the store is not asked, and the log gets no second entry.
+  if (!row || row.status === to || (pendingOnly && row.status !== "pending")) return false;
+  const store = storeOf(env, platform);
+  let ref: string | null = null;
+  if (store && to === "admitted") ref = await store.addTester(env, row.email);
+  else if (store && (row.status === "admitted" || row.store_ref !== null)) await store.removeTester(env, row.store_ref, row.email);
+  // Without the store, the ref stays for a removal once it is connected again.
+  const keepRef = store ? "?6" : "COALESCE(?6, store_ref)";
+  // Only the sign-up the store was asked about: it may have been decided, or
+  // its email changed, while the store answered.
   const updated = await env.DB.prepare(
-    `UPDATE beta_signups SET status = ?3, decided_at = ?4, decided_by = ?5
-     WHERE account_id = ?1 AND platform = ?2 AND status ${pendingOnly ? "= 'pending'" : "!= ?3"}`,
+    `UPDATE beta_signups SET status = ?3, decided_at = ?4, decided_by = ?5, store_ref = ${keepRef}, invited_at = ?7, invite_error = NULL
+     WHERE account_id = ?1 AND platform = ?2 AND status = ?8 AND email = ?9`,
   )
-    .bind(id, platform, to, now(), by)
+    .bind(id, platform, to, now(), by, ref, ref === null ? null : now(), row.status, row.email)
     .run();
-  if (updated.meta.changes === 0) return false;
+  if (updated.meta.changes === 0) {
+    const latest = await testerOf(env, id, platform);
+    // The same decision, made twice at once.
+    if (latest?.status === to && latest.email === row.email) return false;
+    if (store && ref !== null) await store.removeTester(env, ref, row.email);
+    throw new appStore.StoreError("The sign-up changed while it was being decided. Look at it again.", 409);
+  }
   await record(env, ctx, op, `beta.${decision}`, id, { platform });
   return true;
 }

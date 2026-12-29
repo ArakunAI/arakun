@@ -3,7 +3,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CLOUD_TERMS } from "../src/access_requests";
 import worker from "../src/index";
-import { ADMIN, as, call, discordBot, freshIp, github, shown, signIn, type CardComponent } from "./helpers";
+import { ADMIN, appStore, as, call, discordBot, freshIp, github, shown, signIn, type CardComponent } from "./helpers";
 
 const ADA = "523456789012345678";
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -179,6 +179,29 @@ describe("a beta sign-up", () => {
     expect(JSON.stringify(answer)).not.toContain("someone@");
     expect(await status("beta_signups", id)).toEqual({ status: "admitted", decided_by: "ada@example.com" });
     expect((await logged())[0]).toMatchObject({ action: "beta.admit", operator_login: "ada@example.com", detail: { via: "discord" } });
+  });
+
+  it("joins the TestFlight group after the press is answered, and a failure tells only the presser", async () => {
+    const { id, session } = await person(7305, "octocat");
+    await signUp(session);
+    const admit = idOf("Admit");
+    const says = async (type: number, data: object) =>
+      (await interact({ type, application_id: "223456789012345678", token: "press-token", data: { custom_id: admit, ...data }, ...from({}) }, undefined, appStore.env())).json<Answer>();
+    expect(JSON.stringify((await says(3, {})).data.components)).toContain("to the TestFlight group");
+
+    appStore.refuses = { status: 422, detail: "The group is full." };
+    expect(await says(5, { components: [] })).toEqual({ type: 6 });
+    expect(discordBot.later).toEqual([
+      { line: "POST /webhooks/223456789012345678/press-token", body: expect.objectContaining({ flags: 64, content: "App Store Connect: The group is full. The sign-up was not decided." }) },
+    ]);
+    expect(await status("beta_signups", id)).toMatchObject({ status: "pending" });
+
+    appStore.refuses = null;
+    expect(await says(5, { components: [] })).toEqual({ type: 6 });
+    expect(discordBot.later[1]!.line).toBe("PATCH /webhooks/223456789012345678/press-token/messages/@original");
+    expect(shown(discordBot.later[1]!.body as never).text).toContain("**Admitted by ada\\_l**");
+    expect(await status("beta_signups", id)).toMatchObject({ status: "admitted" });
+    expect(appStore.group.size).toBe(1);
   });
 
   it("that was declined since opens no dialog and stays declined", async () => {

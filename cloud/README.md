@@ -66,6 +66,8 @@ cloud/
                         PUT|DELETE /admin/users/<account_id>/cloud/stop,
                         GET /admin/beta/signups,
                         PUT /admin/beta/signups/<account_id>/<platform>/admit|decline,
+                        POST /admin/beta/signups/<account_id>/<platform>/invite,
+                        GET /admin/beta/stores,
                         GET /admin/log
   src/admin_lists.ts    GET /admin/users, GET /admin/users/<account_id>,
                         GET /admin/notices, GET /admin/plans
@@ -76,6 +78,8 @@ cloud/
   src/admin_log.ts      the admin log: record() and GET /admin/log
   src/beta.ts           sign-ups for the phone app betas: GET /beta, POST /beta/<platform>,
                         and the operator's side of them
+  src/stores/app_store.ts  TestFlight's testers, through the App Store Connect API
+  src/jwt.ts            the tokens signed for Apple and Google
   src/access_requests.ts requests for cloud access, Teams and artifact sharing:
                         GET|POST /cloud/access, /teams/access and /artifacts/access,
                         and the operator's side of them
@@ -599,6 +603,20 @@ admin secret cannot grant flags or make sessions in production.
    # Google: a service account's JSON key from the Firebase project, with the
    # Firebase Cloud Messaging API Admin role.
    npx cf workers secrets update FCM_SERVICE_ACCOUNT --worker arakun-cloud --type secret_text < service-account.json
+   ```
+
+   Optionally, the App Store Connect key that lets **Admit** add iOS testers to
+   TestFlight (see Phone app betas). Without all four, they are added by hand:
+
+   ```sh
+   # App Store Connect → Users and Access → Integrations → Team Keys: a key with the
+   # App Manager role. Its .p8 file, its key ID and the issuer ID above the keys.
+   npx cf workers secrets update ASC_KEY --worker arakun-cloud --type secret_text < AuthKey_XXXXXXXXXX.p8
+   npx cf workers secrets update ASC_KEY_ID --worker arakun-cloud
+   npx cf workers secrets update ASC_ISSUER_ID --worker arakun-cloud
+   # The external TestFlight group's ID, from its page's URL. Apple sends no invite
+   # until the group has a build that passed beta review.
+   npx cf workers secrets update ASC_BETA_GROUP --worker arakun-cloud
    ```
 
    Optionally, a Linear API key that turns the app's feedback into customer
@@ -1837,27 +1855,35 @@ gh workflow run cloud-check.yml
 ## Phone app betas
 
 The iOS app is tested through TestFlight and the Android app through a Play testing
-track. Both invite testers by email and cap how many there are, so testers are
-admitted by hand. The desktop app's Phone tab calls `POST /beta/ios` or
+track. Both invite testers by email and cap how many there are, so an operator
+decides each sign-up. The desktop app's Phone tab calls `POST /beta/ios` or
 `POST /beta/android` with the email to invite: an Apple ID for TestFlight, a Google
 account for Play. With no email it takes the account's verified GitHub email. One
 sign-up per GitHub account and platform. Sent again while pending, it changes the
 email. A declined account may sign up again after 30 days.
 
-Admitting invites no one. To admit someone:
+With the four `ASC_*` secrets set, admitting an iOS sign-up adds its email to the
+external TestFlight group and Apple sends the invite. Declining an admitted one takes
+them out of the group, also when they were added by hand. If App Store Connect fails,
+the answer is `502` with Apple's reason and the sign-up stays as it was, so it is safe
+to try again. **Send the invite again** on an admitted sign-up has Apple email it once
+more; the panel shows when the invite went, or why the last try failed.
+
+On Android, and on iOS without those secrets, admitting invites no one. To admit
+someone there:
 
 1. List the pending sign-ups and look at the account (age, repositories, followers).
 2. Add the email as a tester: in App Store Connect under TestFlight → External
    Testing (or Internal), or in Play Console under Testing → the track's testers list.
 3. Mark it admitted, so the app says the invite is on its way.
 
-To remove a tester, remove them in the store, then decline the sign-up.
+To remove a tester there, remove them in the store, then decline the sign-up.
 
 The admin panel's **Phone betas** screen does this: it lists sign-ups by status and
-platform, copies one platform's emails at once to paste into the store, and asks
-before it admits or declines. With the bot connected (see Alerts in Discord), a
-sign-up's card can admit it too: its dialog, seen only by whoever pressed, shows the
-email to add. Without the panel, use curl as below.
+platform, copies one platform's emails at once to paste into a store that is not
+connected, and asks before it admits or declines. With the bot connected (see Alerts
+in Discord), a sign-up's card can admit it too: its dialog, seen only by whoever
+pressed, shows the email. Without the panel, use curl as below.
 
 With `BETA_REQUESTS_WEBHOOK` set and no webhook connected in the admin panel (see
 Alerts in Discord), each new sign-up is posted to that Discord webhook,
@@ -1877,6 +1903,9 @@ auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<yo
 # decline one, pending or admitted
 auth | curl -fsS -X PUT -H @- -H "Content-Type: application/json" -d '{"by":"<you>"}' \
   "https://<host>/admin/beta/signups/<account_id>/android/decline"
+# which stores are connected, and an admitted tester's invite once more
+auth | curl -fsS -H @- "https://<host>/admin/beta/stores"
+auth | curl -fsS -X POST -H @- "https://<host>/admin/beta/signups/<account_id>/ios/invite"
 ```
 
 To see who has which flag:
@@ -2423,8 +2452,10 @@ the checks on them, are in [PROTOCOL.md](PROTOCOL.md).
 | `PUT /admin/cloud/requests/<account_id>/decline` with `ADMIN_SECRET`, `{"by"?: "..."}`                                                                         | Declines a pending request: `200` with the request. `404` without a request, `409` if it is not pending.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `GET /beta` with the session                                                                                                                                   | `200 {email, ios, android}`: `email` is the account's verified GitHub email or `null`, and each platform is `{status, email, requested_at, decided_at, retry_at}`. `status` is `none`, `pending`, `admitted` or `declined`; `retry_at` is set only for `declined`. `401` without a session.                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `POST /beta/<ios\|android>` with the session, `{"email"?: "..."}`                                                                                              | Signs up: `201` with the platform's shape, `pending`. While pending, changes the email: `200`. `400` for an address that does not look like one or is over 254 characters, or no email when GitHub gave none. `401`, `403 {error: "blocked"}`, `404` for another platform, `409 {error, ...}` when `already admitted` or `declined recently`, `429` after 5 a minute.                                                                                                                                                                                                                                                                                                                                               |
-| `GET /admin/beta/signups[?platform=][&status=]` with `ADMIN_SECRET`                                                                                            | `200 [{account_id, github_id, login, platform, email, status, requested_at, decided_at, decided_by, retry_at, blocked, github: {...}}]`, pending first.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `PUT /admin/beta/signups/<account_id>/<platform>/admit\|decline` with `ADMIN_SECRET`, `{"by"?: "..."}`                                                         | Marks it admitted or declined, from any state: `200` with the sign-up. The same decision again keeps its first time and name. `404` without a sign-up.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /admin/beta/signups[?platform=][&status=]` with `ADMIN_SECRET`                                                                                            | `200 [{account_id, github_id, login, platform, email, status, requested_at, decided_at, decided_by, retry_at, invited_at, invite_error, blocked, github: {...}}]`, pending first.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `PUT /admin/beta/signups/<account_id>/<platform>/admit\|decline` with `ADMIN_SECRET`, `{"by"?: "..."}`                                                         | Marks it admitted or declined, from any state: `200` with the sign-up. The same decision again keeps its first time and name. `404` without a sign-up, `409` when it changed meanwhile, `502` with the reason when App Store Connect fails; neither changes it.                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /admin/beta/signups/<account_id>/<platform>/invite` with `ADMIN_SECRET`                                                                                  | Has the store send the invite again: `200` with the sign-up. `404` without a sign-up, `409` when it is not admitted or the store is not connected, `502` with the reason when App Store Connect fails.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `GET /admin/beta/stores` with `ADMIN_SECRET`                                                                                                                   | `200 {ios, android}`: whether the Worker can change that store's testers.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `POST /push/v1/{apns,apns-sandbox,fcm}/<token>` with a Web Push request (`Content-Encoding: aes128gcm`, `Authorization: vapid t=..., k=...`, `TTL`, `Urgency`) | `201` once Apple or Google took it. `401` for a missing or bad VAPID token (wrong signature, audience or expiry), `404` for a token that is not one, `410` when Apple or Google say the token is gone, `413` for a body over 2800 bytes, `415` without `aes128gcm`, `429` after 30 a minute for one token or when the service is busy, `502` when it refuses or cannot be reached, `503` without its keys.                                                                                                                                                                                                                                                                                                          |
 | `POST /push/v1/{apns-live,apns-live-sandbox}/<token>`, the same request with `Arakun-Live: update` or `end`                                                    | As above, and `400` without a known `Arakun-Live`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `PUT /push/subscription` with a session of the iOS or Android app, `{endpoint, keys: {p256dh, auth}, kinds?}`                                                  | Keeps the app's subscription for the Worker's own notices: `204`. `kinds` lists the ones it can read, `teams` and `keychain`; without it, `teams`. `endpoint` is this host's `/push/v1/<service>/<token>`; `p256dh` a P-256 key, uncompressed, and `auth` 16 bytes, both base64url. A second call from the session, or another session's call with the same token, replaces it. `400` for anything else, `401` without a session, `403` for a session that is not the app's.                                                                                                                                                                                                                                                                                                                                    |

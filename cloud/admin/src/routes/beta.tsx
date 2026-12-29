@@ -6,8 +6,8 @@ import { useState } from "react";
 import { Confirm } from "../components/Confirm";
 import { Time } from "../components/Time";
 import { age, githubUrl, platformName } from "../format";
-import { signupsQuery, useDecideSignup, type SignupStatus } from "../queries";
-import type { BetaPlatform, BetaSignup } from "../types";
+import { betaStoresQuery, signupsQuery, useDecideSignup, useInviteAgain, type SignupStatus } from "../queries";
+import type { BetaPlatform, BetaSignup, BetaStores } from "../types";
 import { Avatar } from "../components/Avatar";
 
 interface BetaSearch {
@@ -35,6 +35,21 @@ const STORE: Record<BetaPlatform, string> = {
   android: "Play Console (the testing track's testers)",
 };
 
+/// Until the Worker says otherwise, the operator adds testers by hand: that is
+/// safe to do with a connected store too.
+const BY_HAND: BetaStores = { ios: false, android: false };
+
+/// What admitting does on the platforms shown.
+function lead(stores: BetaStores, platform: BetaPlatform | undefined): string {
+  const shown: BetaPlatform[] = platform ? [platform] : ["ios", "android"];
+  const byHand = shown.filter((p) => !stores[p]);
+  if (byHand.length === 0) return "Admit adds them in the store and sends the invite.";
+  if (byHand.length === shown.length)
+    return "Admitting invites no one. Add the email as a tester in the store first, then admit, so the app tells the person the invite is on its way.";
+  const connected = shown.filter((p) => stores[p]);
+  return `On ${connected.map(platformName).join()}, Admit adds them in the store and sends the invite. On ${byHand.map(platformName).join()}, add the email as a tester in the store first, then admit.`;
+}
+
 export const Route = createFileRoute("/beta")({
   validateSearch: (search: Record<string, unknown>): BetaSearch => ({
     status: search.status === "admitted" || search.status === "declined" ? search.status : undefined,
@@ -47,6 +62,7 @@ function Betas() {
   const { status = "pending", platform } = Route.useSearch();
   const tab = TABS.find((t) => t.status === status)!;
   const signups = useQuery(signupsQuery({ status, platform }));
+  const stores = useQuery(betaStoresQuery).data ?? BY_HAND;
   const searchFor = (s: SignupStatus, p: BetaPlatform | undefined): BetaSearch => ({
     ...(s === "pending" ? {} : { status: s }),
     ...(p ? { platform: p } : {}),
@@ -55,7 +71,7 @@ function Betas() {
     <>
       <PageHead
         title="Phone betas"
-        lead="Admitting invites no one. Add the email as a tester in the store first, then admit, so the app tells the person the invite is on its way."
+        lead={lead(stores, platform)}
       />
       <Tabs
         label="Sign-up status"
@@ -73,10 +89,10 @@ function Betas() {
         <Empty>{tab.empty}</Empty>
       ) : (
         <>
-          {platform && <CopyEmails emails={signups.data.map((s) => s.email)} />}
+          {platform && !stores[platform] && <CopyEmails emails={signups.data.map((s) => s.email)} />}
           <ul className="requests">
             {signups.data.map((s) => (
-              <Signup key={`${s.account_id}-${s.platform}`} signup={s} />
+              <Signup key={`${s.account_id}-${s.platform}`} signup={s} connected={stores[s.platform]} />
             ))}
           </ul>
         </>
@@ -125,8 +141,10 @@ function number(n: number | null): string | null {
   return n === null ? null : String(n);
 }
 
-function Signup({ signup: s }: { signup: BetaSignup }) {
+function Signup({ signup: s, connected }: { signup: BetaSignup; connected: boolean }) {
   const decide = useDecideSignup();
+  const invite = useInviteAgain();
+  const busy = decide.isPending || invite.isPending;
   const { github } = s;
   const url = githubUrl(s.login);
   const name = s.login || `Account ${s.account_id}`;
@@ -165,19 +183,31 @@ function Signup({ signup: s }: { signup: BetaSignup }) {
             <Time at={s.decided_at} />
           </>
         )}
+        {s.invited_at !== null && (
+          <>
+            {" "}
+            · invite sent <Time at={s.invited_at} />
+          </>
+        )}
       </p>
       <div className="request-actions">
         {s.status !== "admitted" && (
           <Confirm
             title={`Admit ${name} to the ${which} beta?`}
             body={
-              <p>
-                Add <span className="mono">{s.email}</span> as a tester in {STORE[s.platform]} first. Admitting only tells the app the invite is
-                on its way.
-              </p>
+              connected ? (
+                <p>
+                  This adds <span className="mono">{s.email}</span> as a tester in {STORE[s.platform]} and sends the invite.
+                </p>
+              ) : (
+                <p>
+                  Add <span className="mono">{s.email}</span> as a tester in {STORE[s.platform]} first. Admitting only tells the app the invite is
+                  on its way.
+                </p>
+              )
             }
             confirmLabel="Admit"
-            disabled={decide.isPending}
+            disabled={busy}
             onConfirm={() => act("admit")}
           >
             Admit
@@ -187,7 +217,11 @@ function Signup({ signup: s }: { signup: BetaSignup }) {
           <Confirm
             title={s.status === "admitted" ? `Remove ${name} from the ${which} beta?` : `Decline ${name}?`}
             body={
-              s.status === "admitted" ? (
+              s.status === "admitted" && connected ? (
+                <p>
+                  This removes <span className="mono">{s.email}</span> from the testers in {STORE[s.platform]}. They can sign up again in 30 days.
+                </p>
+              ) : s.status === "admitted" ? (
                 <p>
                   Remove <span className="mono">{s.email}</span> from the testers in {STORE[s.platform]} too. They can sign up again in 30
                   days.
@@ -198,15 +232,18 @@ function Signup({ signup: s }: { signup: BetaSignup }) {
             }
             confirmLabel={s.status === "admitted" ? "Remove" : "Decline"}
             danger
-            disabled={decide.isPending}
+            disabled={busy}
             onConfirm={() => act("decline")}
           >
             {s.status === "admitted" ? "Remove" : "Decline"}
           </Confirm>
         )}
-        {decide.error && (
-          <Failure error={decide.error} />
+        {s.status === "admitted" && connected && (
+          <button type="button" className="button" disabled={busy} onClick={() => invite.mutate({ accountId: s.account_id, platform: s.platform })}>
+            Send the invite again
+          </button>
         )}
+        <Failure error={decide.error ?? invite.error ?? (s.invite_error === null ? null : new Error(s.invite_error))} />
       </div>
     </li>
   );

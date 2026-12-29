@@ -154,6 +154,11 @@ export interface BetaSignup {
   decided_by: string | null;
   /// When a declined account may sign up again; null otherwise.
   retry_at: number | null;
+  /// When the store last took the tester or sent the invite again; null when
+  /// they were added by hand.
+  invited_at: number | null;
+  /// Why the last try to send the invite again failed; null once one is sent.
+  invite_error: string | null;
   blocked: boolean;
   /// What GitHub said about the account when it signed up. Null where it did not say.
   github: {
@@ -165,6 +170,9 @@ export interface BetaSignup {
     following: number | null;
   };
 }
+
+/// GET /admin/beta/stores: whether the Worker can change that store's testers.
+export type BetaStores = Record<BetaPlatform, boolean>;
 
 /// A row of GET /admin/notices (an array) and of a user's notices.
 export interface NoticeRow {
@@ -205,6 +213,7 @@ export type LogAction =
   | "cloud.release"
   | "beta.admit"
   | "beta.decline"
+  | "beta.invite"
   | "operator.totp.add"
   | "operator.totp.replace"
   | "operator.totp.reset"

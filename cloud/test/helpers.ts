@@ -2,7 +2,8 @@
 // A fake GitHub and short ways to call the Worker under test.
 import { env, SELF } from "cloudflare:test";
 import { vi } from "vitest";
-import { b64url, sha256 } from "../src/util";
+import { forgetToken } from "../src/stores/app_store";
+import { b64url, fromB64url, sha256, utf8 } from "../src/util";
 
 export const ADMIN = { Authorization: "Bearer test-secret" };
 
@@ -87,6 +88,8 @@ export const discordBot = {
   /// OAuth code → the account that gave it. Good once.
   codes: new Map<string, { id: string; username: string }>(),
   revoked: [] as string[],
+  /// What the Worker sent after it had answered a press.
+  later: [] as { line: string; body: Record<string, unknown> }[],
 };
 
 async function discordReply(req: Request): Promise<Response> {
@@ -103,6 +106,10 @@ async function discordReply(req: Request): Promise<Response> {
     if (path === `/channels/${discordBot.channel}`) return Response.json({ id: discordBot.channel, type: 0, name: "operators" });
     return Response.json({}, { status: 404 });
   }
+  if (path.startsWith("/webhooks/")) {
+    discordBot.later.push({ line: `${req.method} ${path}`, body: await req.json() });
+    return Response.json({});
+  }
   if (path === "/users/@me") {
     const user: unknown = JSON.parse(atob(auth!.replace("Bearer ", "")));
     return Response.json(user);
@@ -118,6 +125,65 @@ async function discordReply(req: Request): Promise<Response> {
   if (path !== "/oauth2/token" || !user || form.get("redirect_uri") !== "https://admin.example/alerts") return Response.json({ error: "invalid_grant" }, { status: 400 });
   discordBot.codes.delete(code);
   return Response.json({ access_token: btoa(JSON.stringify(user)) });
+}
+
+/// App Store Connect with one external TestFlight group.
+export const appStore = {
+  /// The Worker's keys for it. They reuse the test's push key.
+  env: () => ({ ASC_KEY: env.APNS_KEY!, ASC_KEY_ID: "ASC123", ASC_ISSUER_ID: "issuer-1", ASC_BETA_GROUP: "group-1" }),
+  calls: [] as { line: string; body: unknown; authorization: string }[],
+  /// Apple's ID of each tester it knows → their email.
+  testers: new Map<string, string>(),
+  /// The IDs of those in the group.
+  group: new Set<string>(),
+  /// "throw": the network fails; or how Apple refuses each change.
+  refuses: null as "throw" | { status: number; detail: string } | null,
+  /// Runs before Apple answers a change, for what happens meanwhile.
+  meanwhile: null as (() => Promise<unknown>) | null,
+};
+
+async function appStoreReply(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  const text = await req.text();
+  const body = text ? (JSON.parse(text) as { data: { id: string }[] & { attributes: { email: string } } }) : null;
+  const line = `${req.method} ${url.pathname}`;
+  appStore.calls.push({ line, body, authorization: req.headers.get("Authorization") ?? "" });
+  const no = (status: number, detail: string) => Response.json({ errors: [{ status: String(status), code: "TEST", detail }] }, { status });
+  if (appStore.refuses === "throw") throw new TypeError("Network connection lost.");
+  if (req.method !== "GET") {
+    const during = appStore.meanwhile;
+    appStore.meanwhile = null;
+    await during?.();
+    if (appStore.refuses) return no(appStore.refuses.status, appStore.refuses.detail);
+  }
+  const find = (email: string) => [...appStore.testers].filter(([, e]) => e.toLowerCase().includes(email.toLowerCase()));
+  if (line === "GET /v1/betaTesters") {
+    return Response.json({ data: find(url.searchParams.get("filter[email]")!).map(([id, email]) => ({ type: "betaTesters", id, attributes: { email } })) });
+  }
+  if (line === "POST /v1/betaTesters") {
+    const { email } = body!.data.attributes;
+    if (find(email).length > 0) return no(409, "The tester exists.");
+    const id = `tester-${appStore.testers.size + 1}`;
+    appStore.testers.set(id, email);
+    appStore.group.add(id);
+    return Response.json({ data: { type: "betaTesters", id, attributes: { email } } }, { status: 201 });
+  }
+  if (line === "GET /v1/betaGroups/group-1/app") return Response.json({ data: { type: "apps", id: "app-1" } });
+  if (line === "POST /v1/betaTesterInvitations") return Response.json({ data: { type: "betaTesterInvitations", id: "invite-1" } }, { status: 201 });
+  const id = body?.data[0]?.id ?? "";
+  if (url.pathname !== "/v1/betaGroups/group-1/relationships/betaTesters" || !appStore.testers.has(id)) return no(404, "There is no such resource.");
+  if (req.method === "POST") appStore.group.add(id);
+  else appStore.group.delete(id);
+  return new Response(null, { status: 204 });
+}
+
+/// A token signed with the test's APNS_KEY, opened and checked.
+export async function readJwt(jwt: string): Promise<{ ok: boolean; header: unknown; claims: Record<string, unknown> }> {
+  const [head, claims, sig] = jwt.split(".") as [string, string, string];
+  const key = await crypto.subtle.importKey("jwk", JSON.parse(env.TEST_APNS_PUBLIC), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, fromB64url(sig)!, utf8(`${head}.${claims}`));
+  const decode = (part: string) => JSON.parse(new TextDecoder().decode(fromB64url(part)!));
+  return { ok, header: decode(head), claims: decode(claims) };
 }
 
 /// Pushover, where the cloud alerts go, and the form of each notice it was sent.
@@ -151,6 +217,13 @@ export function fakeGitHub(): void {
   discordBot.refuses = null;
   discordBot.codes.clear();
   discordBot.revoked = [];
+  discordBot.later = [];
+  appStore.calls = [];
+  appStore.testers.clear();
+  appStore.group.clear();
+  appStore.refuses = null;
+  appStore.meanwhile = null;
+  forgetToken();
   pushover.sent = [];
   pushover.outage = null;
   resetLinear();
@@ -167,6 +240,7 @@ export function fakeGitHub(): void {
       return found ? Response.json(found) : Response.json({ message: "Not Found" }, { status: 404 });
     }
     if (req.url.startsWith("https://api.linear.app/")) return linearReply(req);
+    if (req.url.startsWith("https://api.appstoreconnect.apple.com/")) return appStoreReply(req);
     if (req.url === pushover.url && req.method === "POST") {
       pushover.sent.push(Object.fromEntries([...(await req.formData())].map(([k, v]) => [k, String(v)])));
       if (pushover.outage === "throw") throw new TypeError("Network connection lost.");

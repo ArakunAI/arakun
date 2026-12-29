@@ -164,6 +164,16 @@ declare namespace Cloudflare {
     /// Cloud Messaging, from `cf workers secrets update FCM_SERVICE_ACCOUNT`. Unset =
     /// no push to Android.
     FCM_SERVICE_ACCOUNT?: string;
+    /// The App Store Connect API key that changes TestFlight's testers
+    /// (src/stores/app_store.ts): the .p8 file's text, from `cf workers secrets
+    /// update ASC_KEY`. Unset (or any ASC_* unset) = testers are added by hand.
+    ASC_KEY?: string;
+    /// That key's ID, as App Store Connect shows it.
+    ASC_KEY_ID?: string;
+    /// The issuer ID shown above the team keys.
+    ASC_ISSUER_ID?: string;
+    /// The ID of the external TestFlight group that admitted testers join.
+    ASC_BETA_GROUP?: string;
     /// The Linear OAuth app's client ID, from `cf workers secrets update
     /// LINEAR_CLIENT_ID`. Without all four LINEAR_* values, /linear is a 404.
     LINEAR_CLIENT_ID?: string;
