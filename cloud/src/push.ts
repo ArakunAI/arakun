@@ -18,6 +18,7 @@
 // 410 when Apple or Google say the token is gone, so the computer forgets the
 // subscription as it does a browser's. 503 while the credentials are unset.
 
+import { forgetGoogleAccess, forgetGoogleTokens, googleAccess, importPkcs8, serviceAccount, signJwt } from "./jwt";
 import { b64url, discard, error, fromB64url, utf8, type Env } from "./util";
 import { log, report } from "./telemetry";
 
@@ -284,20 +285,12 @@ async function apnsJwt(pem: string, keyId: string, teamId: string): Promise<stri
 
 // ---- Google ----
 
-/// A service account's access token, while it is good, per isolate.
-let fcmToken: { token: string; until: number; account: string } | null = null;
-
-interface ServiceAccount {
-  project_id: string;
-  client_email: string;
-  private_key: string;
-  token_uri?: string;
-}
+const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 
 async function toFcm(env: Env, device: string, sealed: string, { ttl, urgent, collapse }: Delivery): Promise<Sent> {
   const account = serviceAccount(env.FCM_SERVICE_ACCOUNT);
   if (!account) return "unset";
-  const token = await fcmAccess(account);
+  const token = await googleAccess(account, FCM_SCOPE);
   if (!token) return "failed";
   const message = {
     message: {
@@ -328,81 +321,13 @@ async function toFcm(env: Env, device: string, sealed: string, { ttl, urgent, co
     .catch(() => "");
   if (res.status === 404 || code === "UNREGISTERED" || code === "SENDER_ID_MISMATCH") return "gone";
   if (res.status === 429 || code === "QUOTA_EXCEEDED") return "busy";
-  if (res.status === 401) fcmToken = null;
+  if (res.status === 401) forgetGoogleAccess(account, FCM_SCOPE);
   log.error("push: FCM answered an error", { status: res.status, code });
   return "failed";
-}
-
-function serviceAccount(json: string | undefined): ServiceAccount | null {
-  if (!json) return null;
-  try {
-    const a = JSON.parse(json) as Partial<ServiceAccount>;
-    if (typeof a.project_id !== "string" || typeof a.client_email !== "string" || typeof a.private_key !== "string") return null;
-    return a as ServiceAccount;
-  } catch {
-    return null;
-  }
-}
-
-/// An OAuth access token for FCM, from the service account's key (RFC 7523).
-async function fcmAccess(account: ServiceAccount): Promise<string | null> {
-  const now = Math.floor(Date.now() / 1000);
-  if (fcmToken && fcmToken.account === account.client_email && fcmToken.until > now + 60) return fcmToken.token;
-  const key = await importPkcs8(account.private_key, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" });
-  if (!key) return null;
-  const tokenUri = account.token_uri ?? "https://oauth2.googleapis.com/token";
-  const assertion = await signJwt(
-    { alg: "RS256", typ: "JWT" },
-    { iss: account.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: tokenUri, iat: now, exp: now + 3600 },
-    key,
-    { name: "RSASSA-PKCS1-v1_5" },
-  );
-  try {
-    const res = await fetch(tokenUri, {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }).toString(),
-    });
-    if (!res.ok) {
-      log.error("push: Google refused the service account", { status: res.status });
-      await discard(res);
-      return null;
-    }
-    const j = await res.json<{ access_token?: string; expires_in?: number }>();
-    if (typeof j.access_token !== "string") return null;
-    fcmToken = { token: j.access_token, until: now + (j.expires_in ?? 3600), account: account.client_email };
-    return j.access_token;
-  } catch (e) {
-    report("push: Google could not be reached", e);
-    return null;
-  }
-}
-
-// ---- Both ----
-
-/// A PEM "PRIVATE KEY" (PKCS#8), as Apple's .p8 and Google's JSON hold it.
-async function importPkcs8(pem: string, algorithm: SubtleCryptoImportKeyAlgorithm): Promise<CryptoKey | null> {
-  const body = pem
-    .replace(/\\n/g, "\n")
-    .replace(/-----(BEGIN|END) PRIVATE KEY-----/g, "")
-    .replace(/\s+/g, "");
-  try {
-    const der = Uint8Array.from(atob(body), (c) => c.charCodeAt(0));
-    return await crypto.subtle.importKey("pkcs8", der, algorithm, false, ["sign"]);
-  } catch (e) {
-    report("push: the private key does not import", e);
-    return null;
-  }
-}
-
-async function signJwt(header: object, claims: object, key: CryptoKey, algorithm: SubtleCryptoSignAlgorithm): Promise<string> {
-  const signing = `${b64url(utf8(JSON.stringify(header)))}.${b64url(utf8(JSON.stringify(claims)))}`;
-  const sig = new Uint8Array(await crypto.subtle.sign(algorithm, key, utf8(signing)));
-  return `${signing}.${b64url(sig)}`;
 }
 
 /// Forgets the cached provider and access tokens, for tests that change the secrets.
 export function forgetTokens(): void {
   apnsToken = null;
-  fcmToken = null;
+  forgetGoogleTokens();
 }
