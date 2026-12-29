@@ -12,6 +12,9 @@ Report it privately through GitHub Security Advisories:
 <https://github.com/arakunai/arakun/security/advisories/new>
 (the repository's **Security** tab, then **Report a vulnerability**).
 
+Without a GitHub account, write to <cybersecurity@arakun.ai>. For anything that is not
+a security problem, write to <support@arakun.ai>.
+
 Include what you can of:
 
 - the affected version or commit, and the platform;
@@ -25,8 +28,28 @@ fix before disclosing details publicly.
 
 ## Supported versions
 
-Arakun is pre-1.0. Fixes go into the latest release and `main`; older releases are not
-patched.
+From 1.0.0 on, a minor release is `1.0`, `1.1` and so on, with its patch releases:
+
+| Release | Gets |
+| --- | --- |
+| The latest minor release | All fixes, in a new patch release or the next minor |
+| The minor release before it | Security fixes, for 30 days after the latest one came out |
+| Anything older, and nightly builds | No fixes; update to the latest release |
+
+The last 0.x release counts as the one before 1.0. Until 1.0.0 is out, only the latest
+release gets fixes. [Updates](docs/updates-and-verification.md#updates) says how Arakun
+keeps itself up to date.
+
+### Versions the cloud accepts
+
+- **Desktop app and `arakun-server`:** 0.19.0 and later. The relay tells an older one to
+  update and does not connect it.
+- **Phone app:** every version. The page at `app.arakun.ai` is always the latest one.
+
+A release that still gets fixes is never refused. Before the cloud stops accepting a
+version, the release notes say so at least 30 days ahead. Only a security problem that
+cannot be fixed in the cloud alone can make that shorter, and the release notes then say
+why.
 
 ## Scope
 
