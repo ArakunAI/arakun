@@ -250,6 +250,13 @@ describe("reduce", () => {
     expect(subagentOf({ type: "agent", id: "call-a" }, list)).toBeUndefined();
   });
 
+  it("a resumed subagent is found by the ids it had before", () => {
+    const list = [{ ...AGENT, id: "a1:generation:2", call: null, earlier: ["a1"] }];
+    expect(subagentOf({ type: "tool", id: "subagent:a1" }, list)?.id).toBe("a1:generation:2");
+    expect(subagentOf({ type: "tool", id: "subagent:a1:generation:2" }, list)?.id).toBe("a1:generation:2");
+    expect(subagentOf({ type: "tool", id: "subagent:b2" }, list)).toBeUndefined();
+  });
+
   it("state merges into the open session", () => {
     const s = run(opened(0, [{ n: 0 }]), {
       type: "state",

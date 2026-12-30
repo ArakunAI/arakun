@@ -1636,6 +1636,9 @@ pub struct SubagentHead<'a> {
     /// What it waits on you for, while it does: a permission's or a
     /// question's words. The session knows, not the subagent.
     pub asks: Option<&'a str>,
+    /// The ids it had before a resume gave it a new one: a phone has it open,
+    /// and the transcript names it, by one of those.
+    pub earlier: &'a [String],
 }
 
 impl<'a> From<&'a Subagent> for SubagentHead<'a> {
@@ -1651,6 +1654,7 @@ impl<'a> From<&'a Subagent> for SubagentHead<'a> {
             call: s.call.as_deref().or(s.mirrored.then_some(s.id.as_str())),
             host: s.host(),
             asks: None,
+            earlier: &s.earlier,
         }
     }
 }
@@ -1667,6 +1671,7 @@ impl<'a> From<&'a SubagentRecord> for SubagentHead<'a> {
             call: r.call.as_deref(),
             host: r.host.as_deref(),
             asks: None,
+            earlier: &r.earlier,
         }
     }
 }
@@ -1686,6 +1691,9 @@ pub fn brief_subagents_message(id: &str, subagents: &[SubagentHead]) -> String {
             // running, as before.
             if let Some(asks) = s.asks {
                 v["asks"] = json!(head(asks, CLIP_TASK));
+            }
+            if !s.earlier.is_empty() {
+                v["earlier"] = json!(s.earlier);
             }
             v
         })
@@ -2862,6 +2870,19 @@ mod tests {
         let msg: Value = serde_json::from_str(&brief_subagents_message("s1", &heads)).unwrap();
         assert_eq!(msg["subagents"][0]["asks"], "Run npm test");
         assert!(msg["subagents"][1].get("asks").is_none());
+    }
+
+    #[test]
+    fn a_resumed_subagent_says_the_ids_it_had_and_the_others_leave_them_out() {
+        let mut sent = [
+            record("a:generation:2", "Fix the tests", Vec::new()),
+            record("b", "Check the docs", Vec::new()),
+        ];
+        sent[0].earlier = vec!["a".into()];
+        let heads: Vec<SubagentHead> = sent.iter().map(Into::into).collect();
+        let msg: Value = serde_json::from_str(&brief_subagents_message("s1", &heads)).unwrap();
+        assert_eq!(msg["subagents"][0]["earlier"], json!(["a"]));
+        assert!(msg["subagents"][1].get("earlier").is_none());
     }
 
     #[test]

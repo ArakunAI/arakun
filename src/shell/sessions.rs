@@ -2795,8 +2795,12 @@ impl Shell {
         }
     }
 
-    /// Writes a live session's transcript in the background.
+    /// Writes a live session's transcript in the background. A server's
+    /// transcript stays on the server.
     pub(super) fn save_transcript(&mut self, env_path: &Path, id: &str, cx: &mut Context<Self>) {
+        if self.find_env(env_path).is_some_and(|e| e.remote.is_some()) {
+            return;
+        }
         let Some(thread) = self
             .session_mut(env_path, id)
             .and_then(|s| s.live.as_ref().map(|l| l.thread.clone()))

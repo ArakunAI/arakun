@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useReducer } from "react";
 import { View } from "react-native";
 
 import { fmtElapsed, type SessionStatus } from "../../lib/format";
-import type { Entry, Subagent, SubagentTranscript } from "../../lib/model";
+import { answersTo, type Entry, type Subagent, type SubagentTranscript } from "../../lib/model";
 import { tokens, useTheme } from "../../theme";
 import { Card, Icon, Text } from "../../ui";
 
@@ -68,7 +68,7 @@ function stepLine(e: Entry): string {
  * Claude's run apart, so their steps are only known once opened.
  */
 export function latestStep(a: Subagent, entries: Entry[], open: SubagentTranscript | null): string {
-  const list = open?.id === a.id ? open.entries : entries.filter((e) => e.type === "tool" && (e.parent === a.call || e.parent === a.id));
+  const list = open && answersTo(a, open.id) ? open.entries : entries.filter((e) => e.type === "tool" && (e.parent === a.call || e.parent === a.id));
   for (let i = list.length - 1; i >= 0; i--) {
     const line = stepLine(list[i]);
     if (line) return line;

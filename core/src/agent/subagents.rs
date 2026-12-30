@@ -1194,7 +1194,7 @@ impl Thread {
             return;
         }
         let before = self.subagents.len();
-        let mut unmirrored = false;
+        let mut changed = false;
         for r in records {
             // The child session is the subagent its Agent call stands for:
             // drop the mirror made of that call before the record came.
@@ -1205,7 +1205,7 @@ impl Thread {
                     .position(|s| s.mirrored && s.id == call)
             {
                 self.subagents.remove(m);
-                unmirrored = true;
+                changed = true;
             }
             let state = if reopened && r.state.is_running() {
                 SubagentState::Cancelled
@@ -1223,8 +1223,16 @@ impl Thread {
                 .find(|s| !s.mirrored && same_run((&s.id, &s.earlier), (&r.id, &r.earlier)))
             {
                 Some(s) => {
-                    // A resume gave it a new id since the row was made.
+                    changed |= s.id != r.id
+                        || s.host != r.host
+                        || s.name != r.name
+                        || s.task != r.task
+                        || s.state != state
+                        || s.started != r.started
+                        || s.ended != ended;
+                    // A resume gave it a new id and start since the row was made.
                     s.id = r.id;
+                    s.started = r.started;
                     s.host = r.host;
                     s.name = r.name;
                     s.task = r.task;
@@ -1278,7 +1286,9 @@ impl Thread {
             self.set_stand_in(&id, host.as_deref(), state, cx);
         }
         self.mirror_all(cx);
-        if unmirrored || self.subagents.len() != before {
+        // A phone that watches a server's session through the app hears of a
+        // subagent's new state from this event alone.
+        if changed || self.subagents.len() != before {
             cx.emit(ThreadEvent::SubagentsChanged { spawned: None });
         }
         self.watch_trails(cx);
