@@ -1,0 +1,1 @@
+[{"id": "1-0", "fix": {"action": "plugin_off", "id": "posthog"}, "reach": "everywhere", "cwd": "/home/dani/app", "at": 1, "skipped": [], "folders": [], "skills": [], "undo": {"kind": "plugin_on", "id": "posthog"}}]

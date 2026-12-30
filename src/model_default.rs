@@ -14,7 +14,7 @@ pub type Picks = Vec<(Setting, String)>;
 /// The built-in agents. What one from the registry offers is not known before
 /// its first session.
 pub fn supported(agent: AgentKind) -> bool {
-    !matches!(agent, AgentKind::Registry(_))
+    !matches!(agent, AgentKind::Registry(_) | AgentKind::Unknown(_))
 }
 
 /// Whether a pick for `agent` in `env` counts for its next session only. A
@@ -68,7 +68,7 @@ fn cached_options(agent: AgentKind, picks: &Picks) -> Option<Arc<Vec<ConfigOptio
         AgentKind::GrokBuild => catalog::grok_build_options(),
         AgentKind::Antigravity => catalog::antigravity_options(),
         AgentKind::WorkersAi => Arc::new(crate::agent::workers_ai::draft_options(picks)),
-        AgentKind::Droid | AgentKind::Registry(_) => return None,
+        AgentKind::Droid | AgentKind::Registry(_) | AgentKind::Unknown(_) => return None,
     })
 }
 

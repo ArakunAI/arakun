@@ -178,7 +178,7 @@ pub fn find_agents() -> Vec<AgentRow> {
                 AgentKind::Devin => crate::agent::devin_bin().is_ok(),
                 AgentKind::GrokBuild => crate::agent::grok_bin().is_ok(),
                 AgentKind::Antigravity => crate::agent::agy_bin().is_ok(),
-                AgentKind::WorkersAi => false,
+                AgentKind::WorkersAi | AgentKind::Unknown(_) => false,
                 AgentKind::Registry(_) => crate::agent::adapter_install(agent).is_none(),
             };
             AgentRow {
@@ -210,7 +210,7 @@ pub fn install_link(agent: AgentKind) -> (&'static str, &'static str) {
             "Get the Antigravity CLI",
             AgentKind::Antigravity.install_url(),
         ),
-        AgentKind::WorkersAi => ("", ""),
+        AgentKind::WorkersAi | AgentKind::Unknown(_) => ("", ""),
     }
 }
 
@@ -225,7 +225,7 @@ pub fn install_label(agent: AgentKind) -> SharedString {
         AgentKind::Devin => t!("onboarding-install-devin"),
         AgentKind::GrokBuild => t!("onboarding-install-grok-build"),
         AgentKind::Antigravity => t!("onboarding-install-antigravity"),
-        AgentKind::WorkersAi => SharedString::default(),
+        AgentKind::WorkersAi | AgentKind::Unknown(_) => SharedString::default(),
     }
 }
 

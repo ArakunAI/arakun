@@ -425,17 +425,10 @@ fn ask_within(req: &Request, wait: Duration) -> Result<String, String> {
     match local::send(&socket, req, wait) {
         Ok(reply) if reply.ok => Ok(reply.message),
         Ok(reply) => Err(reply.message),
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
-            Err(format!(
-                "no server is running here; start one with `{} serve`",
-                name()
-            ))
-        }
+        Err(e) if crate::private_socket::nobody_listens(&e) => Err(format!(
+            "no server is running here; start one with `{} serve`",
+            name()
+        )),
         Err(e)
             if matches!(
                 e.kind(),

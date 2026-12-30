@@ -103,19 +103,23 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_history_is_kept() {
+    fn a_history_with_a_line_it_cannot_read_keeps_it() {
         let dir = crate::stored::tests::scratch("history");
         let path = dir.join("history.json");
         std::fs::write(&path, r#"["one", 2]"#).unwrap();
         let mut h = History::load_from(&path);
-        assert_eq!(h.get(0), None);
+        assert_eq!(h.get(0), Some("one"));
         h.push("three");
         write_to(&path, &h.bytes());
-        assert_eq!(History::load_from(&path).get(0), Some("three"));
-        assert_eq!(
-            crate::stored::tests::kept(&path).as_deref(),
-            Some(r#"["one", 2]"#)
-        );
+        assert_eq!(History::load_from(&path).get(1), Some("three"));
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved, serde_json::json!(["one", "three", 2]));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Vec<String>>("history.json");
     }
 }

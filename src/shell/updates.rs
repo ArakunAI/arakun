@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::*;
 use crate::island::AlertKind;
 use crate::t;
-use crate::update::{self, Outcome, Policy, Push};
+use crate::update::{self, Metered, Outcome, Policy, Push};
 use crate::update_dialog::{UpdateDialog, UpdateEvent};
 
 /// The first check waits this long, so it doesn't compete with the launch.
@@ -32,12 +32,15 @@ impl Shell {
             loop {
                 cx.background_executor().timer(wait).await;
                 wait = update::CHECK_EVERY;
+                // This version runs, so what the last one left can go.
+                cx.background_spawn(crate::guard::task(async { update::settle() }))
+                    .await;
                 // Read each time, so the switch in Settings takes effect without a restart.
                 if !update::automatic() {
                     continue;
                 }
                 let result = cx
-                    .background_spawn(crate::guard::task(async { update::check() }))
+                    .background_spawn(crate::guard::task(async { update::check(Metered::Ask) }))
                     .await;
                 let alive = this
                     .update(cx, |this, cx| {
@@ -48,6 +51,14 @@ impl Shell {
                                 AlertKind::Info,
                                 &t!("updates-ready", version = &tag),
                                 &t!("updates-ready-body"),
+                                None,
+                                cx,
+                            ),
+                            Ok(Outcome::Held(_, _, true)) if this.update_dialog.is_some() => {}
+                            Ok(Outcome::Held(tag, size, true)) => this.notify(
+                                AlertKind::Info,
+                                &t!("updates-held", version = &tag),
+                                &t!("updates-held-body", size = update::megabytes(size)),
                                 None,
                                 cx,
                             ),
@@ -111,20 +122,27 @@ impl Shell {
         if policy.push == Push::Force {
             self.open_update_dialog(policy.clone(), window, cx);
         }
-        self.fetch_update(policy, window, cx);
+        self.fetch_update(policy, Metered::Ask, window, cx);
     }
 
-    /// Downloads the newest release for `policy`'s dialog.
-    fn fetch_update(&mut self, policy: Policy, window: &mut Window, cx: &mut Context<Self>) {
+    /// Downloads the newest release for `policy`'s dialog, which also asks
+    /// before a large download on a metered connection.
+    fn fetch_update(
+        &mut self,
+        policy: Policy,
+        on_metered: Metered,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         update::set_status(update::Status::Checking);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let result = cx
-                .background_spawn(crate::guard::task(async { update::check() }))
+                .background_spawn(crate::guard::task(async move { update::check(on_metered) }))
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 match result {
-                    Ok(Outcome::Staged(..)) => {
+                    Ok(Outcome::Staged(..) | Outcome::Held(..)) => {
                         if this.update_dialog.is_none() {
                             this.open_update_dialog(policy, window, cx);
                         }
@@ -162,7 +180,11 @@ impl Shell {
                 }
                 UpdateEvent::Retry => {
                     let policy = dialog.read(cx).policy.clone();
-                    this.fetch_update(policy, window, cx);
+                    this.fetch_update(policy, Metered::Ask, window, cx);
+                }
+                UpdateEvent::Download => {
+                    let policy = dialog.read(cx).policy.clone();
+                    this.fetch_update(policy, Metered::Agreed, window, cx);
                 }
                 UpdateEvent::Later => {
                     PUT_OFF.store(true, Ordering::Relaxed);

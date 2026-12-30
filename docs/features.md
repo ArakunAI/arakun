@@ -16,10 +16,16 @@ the palette (`Ctrl+K`).
 
 If Arakun can't read one of its files in its [data folder](storage-and-env.md) (`state.json`, `settings.json`, `history.json`,
 `prompts.json`, the automations, the palette's to-dos and pins, the sidebar layout or a
-memory store), say one written by a newer version or edited by hand, it renames it to
+memory store), say one cut short or edited by hand, it renames it to
 `<name>.corrupt-<time>` and starts that part fresh, with a notice that says so. Nothing
 saves over the copy. To restore it, quit Arakun first (it saves on quit), keep a second
-copy of it, rename it back, and start a version that can read it.
+copy of it, mend it and rename it back.
+
+After you go back to an older version, your projects, sessions and settings are still
+there. What only the newer one knows does not show, or shows as a line that says so, and
+is back when you update; only in the sidebar layout and in an automation you may have to
+set it again. A file in a format the older version can't read stays as it is;
+a notice says so, and that part starts empty until you update.
 
 ## Workspace
 

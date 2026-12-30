@@ -392,7 +392,8 @@ pub fn scan_changed(seen: Option<u64>) -> (u64, Option<Vec<Record>>) {
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::WorkersAi
-            | AgentKind::Registry(_) => modified,
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_) => modified,
         };
         let wal = (*agent == AgentKind::Devin)
             .then(|| std::fs::metadata(file.with_extension("db-wal")).ok())
@@ -449,7 +450,8 @@ pub fn scan_changed(seen: Option<u64>) -> (u64, Option<Vec<Record>>) {
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::WorkersAi
-            | AgentKind::Registry(_) => (Vec::new(), Vec::new()),
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_) => (Vec::new(), Vec::new()),
         };
         changed = true;
         cache.insert(

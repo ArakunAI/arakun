@@ -2150,7 +2150,7 @@ fn agent_color(agent: AgentKind) -> Hsla {
         AgentKind::GrokBuild => theme::mix(0.58),
         AgentKind::Antigravity => theme::mix(0.38),
         AgentKind::WorkersAi => gpui::rgb(0xf38020).into(),
-        AgentKind::Registry(_) => theme::mix(0.52),
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => theme::mix(0.52),
     }
 }
 

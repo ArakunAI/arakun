@@ -420,4 +420,11 @@ mod tests {
         assert!(saved["runs"].as_array().unwrap().contains(&newer));
         let _ = std::fs::remove_dir_all(dir);
     }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release("automation-runs.json", |path| {
+            Runs::load_from(path).save().unwrap();
+        });
+    }
 }

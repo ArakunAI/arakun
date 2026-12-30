@@ -18,6 +18,7 @@
 pub mod balance;
 pub mod client;
 pub mod git;
+pub mod supports;
 pub mod upload;
 
 use std::collections::HashMap;

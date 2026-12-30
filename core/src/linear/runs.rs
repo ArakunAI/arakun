@@ -323,9 +323,8 @@ pub enum Added {
     Already,
 }
 
-/// Each field defaults, so an older file loads and a newer one's extra
-/// fields are skipped. A state or kind this version does not know makes
-/// the whole file unreadable: it is kept aside and the record starts empty.
+/// Each field defaults, so an older file loads. What only a newer version
+/// knows is skipped, and stays in the file (`stored`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Runs {
     #[serde(default)]
@@ -355,7 +354,7 @@ impl Runs {
     }
 
     pub fn save_to(&self, file: &Path) -> Result<(), String> {
-        serde_json::to_vec(self)
+        crate::stored::to_bytes(self)
             .map_err(std::io::Error::other)
             .and_then(|bytes| crate::stored::write(file, &bytes))
             // l10n: for the log.
@@ -1758,7 +1757,7 @@ mod tests {
         r.save_to(&file).unwrap();
         assert_eq!(Runs::load_from(&file), r);
         let text = std::fs::read_to_string(&file).unwrap();
-        assert!(text.contains(r#""kind":"response""#) && text.contains(r#""state":"running""#));
+        assert!(text.contains(r#""kind": "response""#) && text.contains(r#""state": "running""#));
 
         std::fs::write(&file, b"not json {").unwrap();
         assert_eq!(Runs::load_from(&file), Runs::default());
@@ -1806,5 +1805,10 @@ mod tests {
         let c = cut(&"é".repeat(REPLY_LIMIT + 3));
         assert_eq!(c.matches('é').count(), REPLY_LIMIT);
         assert!(c.ends_with("…\n\nThe rest is in Arakun."));
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Runs>("linear-runs.json");
     }
 }

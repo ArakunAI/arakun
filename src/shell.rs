@@ -1659,16 +1659,20 @@ impl Shell {
     /// Says which saved files could not be read since the last call. Without
     /// it the user only sees their projects, prompts or memories gone.
     fn report_unreadable(&self, cx: &mut Context<Self>) {
+        use crate::stored::Now;
         for r in crate::stored::take_reports() {
             let name = r
                 .path
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| r.path.display().to_string());
-            let title = t!("shell-unreadable-title", name = name.as_str());
-            let body = match &r.kept {
+            let title = match r.now {
+                Now::Newer => t!("shell-unreadable-newer-title", name = name.as_str()),
+                _ => t!("shell-unreadable-title", name = name.as_str()),
+            };
+            let body = match &r.now {
                 // The copy's name first: a long body is cut short on the island.
-                Some(kept) => t!(
+                Now::Kept(kept) => t!(
                     "shell-unreadable-kept",
                     copy = kept
                         .file_name()
@@ -1680,7 +1684,8 @@ impl Shell {
                         .display()
                         .to_string()
                 ),
-                None => t!(
+                Now::Newer => t!("shell-unreadable-newer"),
+                Now::Stuck => t!(
                     "shell-unreadable-not-moved",
                     path = r.path.display().to_string()
                 ),

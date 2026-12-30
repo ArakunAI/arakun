@@ -1,0 +1,16 @@
+{
+  "general": {
+    "open_links": "system", "agents_drive_any_page": true, "automatic_updates": false, "update_channel": "nightly",
+    "notifications": false, "memory": false, "agent_notes": false, "claude_idle_compaction": false, "recaps": false,
+    "checkpoints": false, "open_images": "beside", "agent_sessions": "listed", "swarm_at_once": 8, "swarm_in_all": 48,
+    "automations_at_once": 5, "headlines": false, "sessions_button": false, "tab_environments": false,
+    "island_stays": false, "island_hides_full_screen": false, "island_shrinks": false, "island_size": "large",
+    "language": "nl"
+  },
+  "privacy": {"redacted": true, "hide_secrets": false},
+  "branches": {
+    "namer": {"choice": "claude", "model": "haiku"}, "archive_after_merge": false, "remove_old_environments": 30,
+    "delete_merged_branches": false, "remove_archived_sessions": 90, "free_build_output": 7
+  },
+  "agents": {"default_models": {"claude": {"model": "opus", "reasoning": "high"}}}
+}

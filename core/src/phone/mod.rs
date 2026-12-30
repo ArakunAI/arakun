@@ -21,6 +21,7 @@ pub mod automations;
 pub mod e2e;
 pub mod host;
 pub mod identity;
+mod kinds;
 pub mod lan;
 pub mod linear;
 pub mod live;
@@ -1671,31 +1672,29 @@ fn settings_file() -> PathBuf {
 
 impl Settings {
     pub fn load() -> Self {
-        Self::read().ok().flatten().unwrap_or_default()
+        crate::stored::load(&settings_file()).unwrap_or_default()
     }
 
     /// What the file holds; `None` when there is none yet. A file that is
     /// there but cannot be read, or does not hold settings, is an error. The
-    /// app takes the defaults then (`load`). `arakun server` must not: the
-    /// defaults would put it on the plain network, and its next save would
-    /// write them over the relay identity and every paired device.
+    /// app keeps it aside and takes the defaults then (`load`). `arakun server`
+    /// must not: the defaults would put it on the plain network, without the
+    /// relay identity and every paired device.
     pub fn read() -> Result<Option<Settings>, String> {
         Self::read_from(&settings_file())
     }
 
     fn read_from(path: &Path) -> Result<Option<Settings>, String> {
-        match crate::durable::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-                t!(
-                    "phone-settings-unreadable",
-                    path = path.display().to_string(),
-                    error = e.to_string()
-                )
-                .to_string()
-            }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(format!("{}: {e}", path.display())),
-        }
+        crate::stored::read(path).map_err(|e| match e {
+            // Nothing is wrong with the file: it must not be moved.
+            crate::stored::Problem::Newer => format!("{}: {e}", path.display()),
+            _ => t!(
+                "phone-settings-unreadable",
+                path = path.display().to_string(),
+                error = e.to_string()
+            )
+            .to_string(),
+        })
     }
 
     /// Whole or not at all, and for this user only: the file holds the paired
@@ -1713,20 +1712,16 @@ impl Settings {
     /// the disk flushes would stall it. A `load` right after still sees it.
     pub fn save_soon(&self) {
         let path = settings_file();
-        match serde_json::to_vec_pretty(self) {
-            Ok(json) => drop(crate::durable::write_private_soon(
-                path,
-                json,
-                // l10n: for the log.
-                "could not save the phone settings",
-            )),
+        match crate::stored::to_bytes(self) {
+            // l10n: for the log.
+            Ok(json) => crate::stored::write_soon(&path, json, "could not save the phone settings"),
             Err(e) => eprintln!("arakun: could not save {}: {e}", path.display()),
         }
     }
 
     fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        let json = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
-        crate::durable::write_private(path, &json)
+        let json = crate::stored::to_bytes(self).map_err(std::io::Error::other)?;
+        crate::stored::write(path, &json)
     }
 }
 
@@ -2962,6 +2957,13 @@ mod tests {
             e.contains("phone.json") && e.contains("move it aside"),
             "{e}"
         );
+        // One of a newer format is fine where it is.
+        std::fs::write(&file, br#"{"version": 2}"#).unwrap();
+        let e = Settings::read_from(&file).unwrap_err();
+        assert!(
+            e.contains("update Arakun") && !e.contains("move it aside"),
+            "{e}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3878,11 +3880,15 @@ mod tests {
     ) -> Result<(Phone, serde_json::Value), lan::GreetError> {
         let mut ws = dial(server);
         let greeted = lan::greet(&mut ws, Some(label), &greeting, Duration::from_secs(5))?;
-        let phone = Phone {
+        let mut phone = Phone {
             ws,
             session: greeted.session,
             next: 0,
         };
+        if greeted.answer["type"] != "refused" {
+            // Before anything else, whatever the shell queued meanwhile.
+            assert_eq!(phone.hear().to_string(), wire::supports());
+        }
         Ok((phone, greeted.answer))
     }
 
@@ -4412,6 +4418,22 @@ mod tests {
     }
 
     #[test]
+    fn a_request_the_computer_does_not_know_is_refused_by_name() {
+        let access = Access::new(Vec::new(), "pk".into());
+        let (server, _rx, label) = start(&access);
+        let (_, mut phone) = pair(&server, &access, &label, "p");
+        phone.send(json!({"type":"teleport","seq":5}));
+        let refusal = phone.hear();
+        assert_eq!(refusal["type"], "error");
+        assert_eq!(
+            (&refusal["unknown"], &refusal["seq"]),
+            (&json!("teleport"), &json!(5))
+        );
+        // Read all the same: sending it again would not help.
+        assert_eq!(phone.hear(), json!({"type":"ack","seq":5}));
+    }
+
+    #[test]
     fn a_phone_unpairs_itself() {
         let access = Access::new(Vec::new(), "pk".into());
         let (server, mut rx, label) = start(&access);
@@ -4485,5 +4507,10 @@ mod tests {
                 session: "s1".into()
             }
         );
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Settings>("phone.json");
     }
 }

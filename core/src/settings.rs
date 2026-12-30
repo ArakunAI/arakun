@@ -1,6 +1,7 @@
 //! The user's settings, in one `settings.json` next to the state file, one
 //! section per Settings page. Every field has a default, so a file from an
 //! older Arakun, or one edited by hand that leaves things out, still loads.
+//! What a newer Arakun added stays in the file (see `stored`).
 //!
 //! Before this file, each setting had a file of its own, with three ways of
 //! saying on or off. The first load moves what they hold in here and removes
@@ -754,7 +755,7 @@ fn file() -> PathBuf {
 }
 
 fn to_bytes(s: &Settings) -> Vec<u8> {
-    let mut bytes = serde_json::to_vec_pretty(s).unwrap_or_default();
+    let mut bytes = crate::stored::to_bytes(s).unwrap_or_default();
     bytes.push(b'\n');
     bytes
 }
@@ -1141,5 +1142,42 @@ mod tests {
         // A file that is gone keeps what this run has.
         std::fs::remove_file(&path).unwrap();
         assert!(fresh(&mut cache, &path).settings.privacy.redacted);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Settings>("settings.json");
+    }
+
+    #[test]
+    fn what_a_newer_arakun_added_stays_in_the_file() {
+        let dir = scratch("settings-newer");
+        let path = dir.join("settings.json");
+        let newer = serde_json::json!({
+            "general": {"open_links": "holodeck", "island_size": "huge", "memory": false, "telepathy": true},
+            "privacy": {"hide_secrets": false},
+            "gestures": {"on": true},
+        });
+        std::fs::write(&path, newer.to_string()).unwrap();
+        let mut cache = None;
+        let cached = fresh(&mut cache, &path);
+        assert_eq!(cached.settings.general.open_links, None);
+        assert!(!cached.settings.general.memory && !cached.settings.privacy.hide_secrets);
+        let on_disk = |s: &Settings| -> serde_json::Value {
+            crate::stored::write(&path, &to_bytes(s)).unwrap();
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap()
+        };
+        cached.settings.privacy.redacted = true;
+        let saved = on_disk(&cached.settings);
+        assert_eq!(saved["version"], 1);
+        assert_eq!(saved["privacy"]["redacted"], true);
+        assert_eq!(saved["general"]["open_links"], "holodeck");
+        assert_eq!(saved["general"]["island_size"], "huge");
+        assert_eq!(saved["general"]["telepathy"], true);
+        assert_eq!(saved["gestures"], newer["gestures"]);
+        // Picked here, the choice is this build's.
+        cached.settings.general.open_links = Some(OpenLinks::System);
+        assert_eq!(on_disk(&cached.settings)["general"]["open_links"], "system");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

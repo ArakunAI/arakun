@@ -371,7 +371,7 @@ impl Frecency {
     }
 
     fn save_to(&self, path: &Path) {
-        if let Ok(bytes) = serde_json::to_vec(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             let _ = crate::stored::write(path, &bytes);
         }
     }
@@ -591,5 +591,10 @@ mod tests {
             f.record(&format!("k{i}"), i as u64, 0);
         }
         assert!(f.opened.len() <= KEEP);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Frecency>("palette-frecency.json");
     }
 }

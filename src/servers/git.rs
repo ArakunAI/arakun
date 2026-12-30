@@ -391,17 +391,10 @@ impl Asks {
         self.fail(server, &older());
     }
 
-    /// Whether `message` is `server` refusing a request it is too old to
-    /// know (`bad message: unknown variant `commit_source``): those requests
-    /// fail at once, and the others still go there.
-    pub fn refused(&self, server: &str, message: &str) -> bool {
-        let Some(op) = message
-            .strip_prefix("bad message: unknown variant `")
-            .and_then(|rest| rest.split_once('`'))
-            .map(|(op, _)| op)
-        else {
-            return false;
-        };
+    /// `server` is too old to know `op` ([`super::supports::refused`]): those
+    /// requests fail at once, and the others still go there. Whether any was
+    /// out.
+    pub fn refused(&self, server: &str, op: &str) -> bool {
         let mut w = self.lock();
         let ended: Vec<u64> = w
             .out
@@ -561,8 +554,7 @@ mod tests {
         let (_, status) = asks.open("s1", "status").unwrap();
         let (_, write) = asks.open("s1", "commit_source").unwrap();
         let (_, elsewhere) = asks.open("s2", "commit_source").unwrap();
-        let refusal = "bad message: unknown variant `commit_source`, expected one of `status`";
-        assert!(asks.refused("s1", refusal));
+        assert!(asks.refused("s1", "commit_source"));
         assert_eq!(
             write.try_recv().unwrap(),
             Err(too_old_for().as_str().into())
@@ -570,8 +562,7 @@ mod tests {
         assert!(status.try_recv().is_err() && elsewhere.try_recv().is_err());
         // The server still takes the requests it knows.
         assert!(asks.open("s1", "status").is_ok());
-        assert!(!asks.refused("s1", refusal));
-        assert!(!asks.refused("s1", "bad message: missing field `ref`"));
+        assert!(!asks.refused("s1", "commit_source"));
         assert!(reads(&json!({ "op": "commit_source" })));
     }
 }

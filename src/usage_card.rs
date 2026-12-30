@@ -89,7 +89,8 @@ pub fn rail_shows(agent: AgentKind) -> bool {
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::WorkersAi
-        | AgentKind::Registry(_) => false,
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => false,
     }
 }
 
@@ -103,7 +104,8 @@ pub fn set_rail_shows(agent: AgentKind, on: bool) {
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
         | AgentKind::WorkersAi
-        | AgentKind::Registry(_) => {}
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => {}
     }
 }
 

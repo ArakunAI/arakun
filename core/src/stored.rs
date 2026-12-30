@@ -1,20 +1,45 @@
 //! Loading the files Arakun keeps its state in without losing one it can't
 //! read. A missing file means a fresh start. A file that can't be read or
-//! parsed (from a newer Arakun, edited by hand, torn by a crash) is renamed to
+//! parsed (edited by hand, torn by a crash) is renamed to
 //! `<name>.corrupt-<unix time>` before anything can save over it, and the
 //! window says so once.
+//!
+//! A file of a newer Arakun loads without what this build does not know, and
+//! the next save writes that back (see [`unread`]). Only one of a newer
+//! [`FORMAT`] does not load: it is left as it is, nothing saves over it, and
+//! the window says so.
 //!
 //! [`File`] is the handle a store declares once: where the file is, whether
 //! to keep it when it can't be read, and whether it is private. Its `load`,
 //! `save`, `save_soon` and `edit` pick the right loader, writer and lock.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+mod unread;
+
+use unread::Unread;
+
+/// The format of the files this build writes, as `version` at the top of
+/// each. A file without one (from before versions, or a plain list, which has
+/// no room for it) is of format 1.
+///
+/// Raise it only for a change an older build would read wrong: a field that
+/// goes, or gets another meaning. It locks every release before it out of the
+/// file, so it takes a new major version (docs/compatibility.md), and then
+/// each kind of file needs a number of its own. A new field, a new value and
+/// a new kind of item need nothing: older builds keep what they can't read.
+/// But they go on without it, so one they must not ignore, such as a stricter
+/// sandbox, needs a new format too.
+pub const FORMAT: u32 = 1;
+
+const VERSION: &str = "version";
 
 /// What [`File::load`] does with a file it can't read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,14 +103,13 @@ impl<T: Serialize + DeserializeOwned + Default> File<T> {
         if self.keep == Keep::Cache {
             return crate::durable::load_json(&path).unwrap_or_default();
         }
-        match crate::durable::read(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return T::default(),
-            Ok(bytes) => {
-                if let Ok(value) = serde_json::from_slice(&bytes) {
-                    return value;
-                }
+        match read(&path) {
+            Ok(value) => return value.unwrap_or_default(),
+            Err(Problem::Newer) => {
+                hold(&path, Held::Newer);
+                return T::default();
             }
-            Err(_) => {}
+            Err(Problem::Unreadable(_)) => {}
         }
         // Only under the lock may a read set an unreadable file aside: it
         // must not move the file an `edit` in another process just wrote in
@@ -96,7 +120,7 @@ impl<T: Serialize + DeserializeOwned + Default> File<T> {
             Ok(None) => T::default(),
             Err(e) => {
                 eprintln!("arakun: reading {} without its lock: {e}", path.display());
-                hold(&path);
+                hold(&path, Held::Unreadable);
                 T::default()
             }
         }
@@ -105,7 +129,7 @@ impl<T: Serialize + DeserializeOwned + Default> File<T> {
     /// Writes `value` on the spot.
     pub fn save(&self, value: &T) -> std::io::Result<()> {
         let path = self.path();
-        let bytes = serde_json::to_vec_pretty(value).map_err(std::io::Error::other)?;
+        let bytes = to_bytes(value).map_err(std::io::Error::other)?;
         write_checked(&path, &bytes, self.private)
     }
 
@@ -114,7 +138,7 @@ impl<T: Serialize + DeserializeOwned + Default> File<T> {
     /// it, so an older value never replaces a newer one.
     pub fn save_soon(&self, value: &T) -> Saving {
         let path = self.path();
-        let bytes = match serde_json::to_vec_pretty(value) {
+        let bytes = match to_bytes(value) {
             Ok(bytes) => bytes,
             Err(e) => {
                 eprintln!("arakun: not saving {}: {e}", path.display());
@@ -184,50 +208,208 @@ fn try_lock(path: &Path) -> std::io::Result<Option<std::fs::File>> {
     }
 }
 
+/// `value` as a stored file: JSON with the [`FORMAT`] at the top. For a
+/// struct; a list has no room for the format and goes without.
+pub fn to_bytes<T: Serialize + ?Sized>(value: &T) -> serde_json::Result<Vec<u8>> {
+    #[derive(Serialize)]
+    struct Versioned<'a, T: ?Sized> {
+        version: u32,
+        #[serde(flatten)]
+        value: &'a T,
+    }
+    serde_json::to_vec_pretty(&Versioned {
+        version: FORMAT,
+        value,
+    })
+    .or_else(|_| serde_json::to_vec_pretty(value))
+}
+
+/// Whether the file in `bytes` has a format newer than this build knows.
+pub fn is_newer(bytes: &[u8]) -> bool {
+    serde_json::from_slice(bytes).is_ok_and(|file| has_newer_format(&file))
+}
+
+fn has_newer_format(file: &Value) -> bool {
+    file.get(VERSION)
+        .and_then(Value::as_u64)
+        .is_some_and(|version| version > u64::from(FORMAT))
+}
+
 /// A file that could not be read, for the window to tell the user about.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Unreadable {
     pub path: PathBuf,
-    /// Where the old bytes are now; `None` when they could not be moved and
-    /// the file is left alone (nothing saves over it).
-    pub kept: Option<PathBuf>,
+    pub now: Now,
 }
 
-/// Files that could not be read and are still in the way: saves skip them.
-static BLOCKED: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+/// What became of a file that could not be read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Now {
+    /// The old bytes are here now.
+    Kept(PathBuf),
+    /// They could not be moved: the file is left alone, and nothing saves
+    /// over it.
+    Stuck,
+    /// It is fine, but of a newer [`FORMAT`]: left alone in the same way.
+    Newer,
+}
+
+/// Why saves skip a file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    /// It could not be read and is still in the way.
+    Unreadable,
+    /// A newer Arakun wrote it.
+    Newer,
+}
+
+/// The files saves skip.
+static BLOCKED: Mutex<Option<HashMap<PathBuf, Held>>> = Mutex::new(None);
 /// Set aside since the window last asked.
 static REPORTS: Mutex<Vec<Unreadable>> = Mutex::new(Vec::new());
+/// What this run could not read of the files it loaded, for the next save.
+static UNREAD: Mutex<Option<HashMap<PathBuf, Vec<Unread>>>> = Mutex::new(None);
 
-/// The JSON in `path`; `None` when there is none yet or it could not be read
-/// (then it is set aside).
-pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
-    load_with(path, |bytes| {
-        serde_json::from_slice(bytes).map_err(|e| e.to_string())
+/// Why [`read`] gave nothing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Problem {
+    /// It has a newer [`FORMAT`].
+    Newer,
+    Unreadable(String),
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // l10n: an error for the log and the server's terminal.
+            Problem::Newer => f.write_str("a newer Arakun wrote it; update Arakun to use it"),
+            Problem::Unreadable(why) => f.write_str(why),
+        }
+    }
+}
+
+impl std::error::Error for Problem {}
+
+/// The JSON in `path`; `None` when there is none yet. What this build does
+/// not know in it is left out, and goes back in when `path` is saved. Leaves
+/// the file as it is, also when it can't be read: a caller that may save
+/// after that uses [`load`].
+pub fn read<T: DeserializeOwned + Serialize>(path: &Path) -> Result<Option<T>, Problem> {
+    let read = read_known(path);
+    if !matches!(read, Ok(Some(_))) {
+        // What an earlier read left out went with that file.
+        let mut all = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
+        all.as_mut().and_then(|all| all.remove(path));
+    }
+    read
+}
+
+fn read_known<T: DeserializeOwned + Serialize>(path: &Path) -> Result<Option<T>, Problem> {
+    let bad = |e: &dyn std::fmt::Display| Problem::Unreadable(e.to_string());
+    let bytes = match crate::durable::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(bad(&e)),
+    };
+    let file: Value = serde_json::from_slice(&bytes).map_err(|e| bad(&e))?;
+    if has_newer_format(&file) {
+        return Err(Problem::Newer);
+    }
+    let (value, unread) = unread::read(file).map_err(|e| bad(&e))?;
+    let mut all = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
+    let all = all.get_or_insert_with(HashMap::new);
+    if unread.is_empty() {
+        all.remove(path);
+    } else {
+        let count = unread.len();
+        if all.insert(path.to_path_buf(), unread).is_none() {
+            eprintln!(
+                "arakun: {count} values in {} are not known to this version; they stay in it",
+                path.display()
+            );
+        }
+    }
+    Ok(Some(value))
+}
+
+/// [`read`], where a file that could not be read is set aside.
+pub fn load<T: DeserializeOwned + Serialize>(path: &Path) -> Option<T> {
+    read(path).unwrap_or_else(|problem| {
+        turn_away(path, &problem);
+        None
     })
 }
 
 /// `load` with a parser of its own, for files that skip what they don't know.
 pub fn load_with<T>(path: &Path, parse: impl FnOnce(&[u8]) -> Result<T, String>) -> Option<T> {
-    let bytes = match crate::durable::read(path) {
-        Ok(bytes) => bytes,
+    let read = match crate::durable::read(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => {
-            reject(path, &e.to_string(), crate::model::unix_now());
-            return None;
-        }
+        Err(e) => Err(Problem::Unreadable(e.to_string())),
+        Ok(bytes) if is_newer(&bytes) => Err(Problem::Newer),
+        Ok(bytes) => parse(&bytes).map_err(Problem::Unreadable),
     };
-    match parse(&bytes) {
-        Ok(value) => Some(value),
-        Err(e) => {
-            reject(path, &e, crate::model::unix_now());
-            None
-        }
+    read.map_err(|problem| turn_away(path, &problem)).ok()
+}
+
+/// Keeps a file that could not be read from being saved over: one of a newer
+/// format where it is, any other set aside.
+pub fn turn_away(path: &Path, problem: &Problem) {
+    match problem {
+        Problem::Newer => hold(path, Held::Newer),
+        Problem::Unreadable(why) => reject(path, why, crate::model::unix_now()),
     }
 }
 
-/// Saves `bytes` to `path` with `durable::write_private`, unless `path` still
-/// holds a file that could not be read: that one is moved first, or kept and
-/// the save fails. Private, since what these files keep (prompts, drafts,
+/// The text `value` of `key`, at the top of the file in `path`, names a
+/// choice this build does not have, so it will write `instead`. The file keeps
+/// `value` until that changes.
+pub fn keep_choice(path: &Path, key: &str, value: &str, instead: &str) {
+    if value == instead {
+        return;
+    }
+    UNREAD
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(HashMap::new)
+        .entry(path.to_path_buf())
+        .or_default()
+        .push(unread::no_choice(key, value, instead));
+}
+
+/// Whether [`read`] left out something of `path`, which the file keeps.
+pub fn has_unread(path: &Path) -> bool {
+    UNREAD
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|all| all.contains_key(path))
+}
+
+/// `bytes`, about to be saved to `path`, with what [`read`] could not read.
+fn with_unread<'a>(path: &Path, bytes: &'a [u8]) -> std::borrow::Cow<'a, [u8]> {
+    let mut all = UNREAD.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(unread) = all.as_mut().and_then(|all| all.get_mut(path)) else {
+        return bytes.into();
+    };
+    let Ok(mut file) = serde_json::from_slice(bytes) else {
+        return bytes.into();
+    };
+    unread::put_back(&mut file, unread);
+    match serde_json::to_vec_pretty(&file) {
+        Ok(mut out) => {
+            if bytes.ends_with(b"\n") {
+                out.push(b'\n');
+            }
+            out.into()
+        }
+        Err(_) => bytes.into(),
+    }
+}
+
+/// Saves `bytes` to `path` with `durable::write_private`, and in them what
+/// [`read`] could not read there. Unless `path` still holds a file that could
+/// not be read at all: that one is moved first, or kept and the save fails.
+/// Private, since what these files keep (prompts, drafts,
 /// session titles, memory) is the user's own text.
 pub fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write_checked(path, bytes, true)
@@ -241,10 +423,11 @@ fn write_checked(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()
             path.display()
         )));
     }
+    let bytes = with_unread(path, bytes);
     if private {
-        crate::durable::write_private(path, bytes)
+        crate::durable::write_private(path, &bytes)
     } else {
-        crate::durable::write(path, bytes)
+        crate::durable::write(path, &bytes)
     }
 }
 
@@ -275,6 +458,7 @@ fn soon(
         );
         return Saving::failed();
     }
+    let bytes = with_unread(path, &bytes).into_owned();
     Saving(Some(crate::durable::write_soon_saving(
         path.to_path_buf(),
         bytes,
@@ -317,57 +501,74 @@ pub fn take_reports() -> Vec<Unreadable> {
 fn reject(path: &Path, why: &str, now: u64) {
     eprintln!("arakun: could not read {}: {why}", path.display());
     match set_aside(path, now) {
-        Some(kept) => report(path, Some(kept)),
-        None => hold(path),
+        Some(kept) => report(path, Now::Kept(kept)),
+        None => hold(path, Held::Unreadable),
     }
 }
 
-/// Leaves an unreadable file where it is, and keeps saves off it until it
-/// can be moved.
-fn hold(path: &Path) {
+/// Leaves a file where it is, and keeps saves off it: an unreadable one until
+/// it can be moved, a newer one until it is gone.
+fn hold(path: &Path, why: Held) {
     // A file that stays stuck is read again on every refresh (the memory
     // list): say so once, not each time.
     let new = BLOCKED
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .get_or_insert_with(HashSet::new)
-        .insert(path.to_path_buf());
+        .get_or_insert_with(HashMap::new)
+        .insert(path.to_path_buf(), why)
+        != Some(why);
     if new {
-        report(path, None);
+        let now = match why {
+            Held::Unreadable => Now::Stuck,
+            Held::Newer => {
+                eprintln!(
+                    "arakun: leaving {} alone: {}",
+                    path.display(),
+                    Problem::Newer
+                );
+                Now::Newer
+            }
+        };
+        report(path, now);
     }
 }
 
-fn report(path: &Path, kept: Option<PathBuf>) {
+fn report(path: &Path, now: Now) {
     REPORTS
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(Unreadable {
             path: path.to_path_buf(),
-            kept,
+            now,
         });
 }
 
 /// Whether `path` may be written: true unless a file that could not be read
-/// is still there and can't be moved yet.
+/// is still there and can't be moved yet, or one of a newer format is.
 fn clear(path: &Path, now: u64) -> bool {
     let mut blocked = BLOCKED.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(set) = blocked.as_mut().filter(|s| s.contains(path)) else {
+    let Some((held, why)) = blocked
+        .as_mut()
+        .and_then(|held| held.get(path).copied().map(|why| (held, why)))
+    else {
         return true;
     };
-    let moved = match std::fs::symlink_metadata(path) {
+    let free = match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+        // Someone may have put an older copy back meanwhile.
+        _ if why == Held::Newer => std::fs::read(path).is_ok_and(|b| !is_newer(&b)),
         _ => match set_aside(path, now) {
             Some(kept) => {
-                report(path, Some(kept));
+                report(path, Now::Kept(kept));
                 true
             }
             None => false,
         },
     };
-    if moved {
-        set.remove(path);
+    if free {
+        held.remove(path);
     }
-    moved
+    free
 }
 
 /// How many `.corrupt-<time>-<n>` names `set_aside` tries in one second.
@@ -437,6 +638,73 @@ pub(crate) mod tests {
         }
     }
 
+    /// Loads the file called `name` of each release kept in
+    /// `core/fixtures/stored`, saves it with `save`, and checks that nothing
+    /// of it was lost on the way.
+    pub(crate) fn every_release(name: &str, save: impl Fn(&Path)) {
+        let releases = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/stored");
+        let mut found = 0;
+        for release in std::fs::read_dir(releases).unwrap().flatten() {
+            let Ok(old) = std::fs::read(release.path().join(name)) else {
+                continue;
+            };
+            found += 1;
+            let dir = scratch(&format!("release-{name}"));
+            let path = dir.join(name);
+            std::fs::write(&path, &old).unwrap();
+            save(&path);
+            crate::durable::flush();
+            let now = std::fs::read(&path).unwrap();
+            let json = |bytes: &[u8]| serde_json::from_slice(bytes).unwrap();
+            assert_holds(
+                &json(&now),
+                &json(&old),
+                &format!("{:?} {name}", release.file_name()),
+            );
+            assert_eq!(kept(&path), None, "{name} was set aside");
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        assert!(found > 0, "no release has a {name}");
+    }
+
+    /// [`every_release`], for a file that is read and written as a `T`.
+    pub(crate) fn every_release_as<T>(name: &str)
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize,
+    {
+        every_release(name, |path| {
+            let file: T = super::read(path).unwrap().unwrap();
+            assert!(
+                !super::has_unread(path),
+                "{name} holds what this build does not know"
+            );
+            super::write(path, &super::to_bytes(&file).unwrap()).unwrap();
+        });
+    }
+
+    /// Every value in `old` is in `now`, which may hold more fields.
+    fn assert_holds(now: &serde_json::Value, old: &serde_json::Value, at: &str) {
+        use serde_json::Value;
+        match (now, old) {
+            (Value::Object(now), Value::Object(old)) => {
+                for (key, value) in old {
+                    let at = format!("{at}.{key}");
+                    let Some(now) = now.get(key) else {
+                        panic!("{at} is gone");
+                    };
+                    assert_holds(now, value, &at);
+                }
+            }
+            (Value::Array(now), Value::Array(old)) => {
+                assert_eq!(now.len(), old.len(), "{at}");
+                for (i, (now, old)) in now.iter().zip(old).enumerate() {
+                    assert_holds(now, old, &format!("{at}[{i}]"));
+                }
+            }
+            _ => assert_eq!(now, old, "{at}"),
+        }
+    }
+
     fn reports_for(path: &Path) -> Vec<Unreadable> {
         // Other tests report their own files in parallel: keep this one's.
         let mut all = REPORTS.lock().unwrap_or_else(|e| e.into_inner());
@@ -471,15 +739,17 @@ pub(crate) mod tests {
     fn an_unreadable_file_is_set_aside_and_survives_the_next_save() {
         let dir = scratch("bad");
         let path = dir.join("state.json");
-        std::fs::write(&path, "[1,\"two\"]").unwrap();
+        std::fs::write(&path, "[1,").unwrap();
         assert_eq!(load::<Vec<u32>>(&path), None);
         write(&path, b"[]").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "[]");
         let reports = reports_for(&path);
         assert_eq!(reports.len(), 1);
-        let kept = reports[0].kept.clone().unwrap();
+        let Now::Kept(kept) = reports[0].now.clone() else {
+            panic!("not kept: {reports:?}");
+        };
         assert!(kept.to_string_lossy().contains("state.json.corrupt-"));
-        assert_eq!(std::fs::read_to_string(kept).unwrap(), "[1,\"two\"]");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), "[1,");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -536,14 +806,14 @@ pub(crate) mod tests {
             reports_for(&path),
             vec![Unreadable {
                 path: path.clone(),
-                kept: None
+                now: Now::Stuck
             }]
         );
         // Once a name is free, the next save moves it and then writes.
         std::fs::remove_file(aside(7)).unwrap();
         assert!(clear(&path, 42));
         assert_eq!(std::fs::read_to_string(aside(7)).unwrap(), "torn");
-        assert_eq!(reports_for(&path)[0].kept, Some(aside(7)));
+        assert_eq!(reports_for(&path)[0].now, Now::Kept(aside(7)));
         assert!(clear(&path, 42));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -552,15 +822,108 @@ pub(crate) mod tests {
     fn a_kept_file_that_cannot_be_read_is_set_aside_and_reported() {
         let dir = scratch("handle-kept");
         let path = dir.join("state.json");
-        std::fs::write(&path, "[1,\"two\"]").unwrap();
+        std::fs::write(&path, "[1,").unwrap();
         let file = File::<Vec<u32>>::at(&path, Keep::Yes, true);
         assert_eq!(file.load(), Vec::<u32>::new());
         file.save(&vec![3]).unwrap();
         assert_eq!(file.load(), vec![3]);
-        assert_eq!(kept(&path).as_deref(), Some("[1,\"two\"]"));
+        assert_eq!(kept(&path).as_deref(), Some("[1,"));
         let reports = reports_for(&path);
         assert_eq!(reports.len(), 1);
-        assert!(reports[0].kept.is_some());
+        assert!(matches!(reports[0].now, Now::Kept(_)));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn what_a_newer_arakun_wrote_survives_a_save() {
+        let dir = scratch("unread");
+        let path = dir.join("list.json");
+        std::fs::write(&path, "[1,\"two\"]").unwrap();
+        let file = File::<Vec<u32>>::at(&path, Keep::Yes, true);
+        assert_eq!(file.load(), vec![1]);
+        file.edit(|list| {
+            list.push(3);
+            (true, ())
+        })
+        .unwrap();
+        let on_disk = || serde_json::from_slice::<Value>(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(on_disk(), serde_json::json!([1, 3, "two"]));
+        // Read again, it is still there after a save in the background.
+        assert_eq!(file.load(), vec![1, 3]);
+        drop(file.save_soon(&vec![4]));
+        crate::durable::flush();
+        assert_eq!(on_disk(), serde_json::json!([4, "two"]));
+        assert!(reports_for(&path).is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[derive(Debug, Default, PartialEq, Serialize, serde::Deserialize)]
+    struct Note {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        size: f32,
+    }
+
+    #[test]
+    fn a_save_writes_the_format() {
+        let dir = scratch("format");
+        let path = dir.join("note.json");
+        let file = File::<Note>::at(&path, Keep::Yes, true);
+        let note = Note {
+            text: "a".into(),
+            size: 0.3,
+        };
+        file.save(&note).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "{\n  \"version\": 1,\n  \"text\": \"a\",\n  \"size\": 0.3\n}"
+        );
+        assert_eq!(file.load(), note);
+        assert_eq!(to_bytes(&[1]).unwrap(), b"[\n  1\n]");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_deleted_file_starts_over() {
+        let dir = scratch("deleted");
+        let path = dir.join("note.json");
+        std::fs::write(&path, r#"{"text": "a", "mood": "calm"}"#).unwrap();
+        let file = File::<Note>::at(&path, Keep::Yes, true);
+        file.load();
+        assert!(has_unread(&path));
+        std::fs::remove_file(&path).unwrap();
+        file.save(&file.load()).unwrap();
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("mood"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_a_newer_format_is_left_alone() {
+        let dir = scratch("newer-format");
+        let path = dir.join("note.json");
+        let newer = r#"{"version": 2, "text": {"moved": true}}"#;
+        std::fs::write(&path, newer).unwrap();
+        let file = File::<Note>::at(&path, Keep::Yes, true);
+        // Read by its handle, by path and with a parser of its own.
+        assert_eq!(file.load(), Note::default());
+        assert_eq!(load::<Note>(&path), None);
+        assert_eq!(load_with(&path, |_| Ok(())), None);
+        assert!(file.save(&Note::default()).is_err());
+        assert!(!futures::executor::block_on(
+            file.save_soon(&Note::default()).saved()
+        ));
+        assert!(file.edit(|_| (true, ())).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+        assert_eq!(kept(&path), None);
+        // Told once.
+        let reports = reports_for(&path);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].now, Now::Newer);
+        // An older copy put back is used again.
+        std::fs::write(&path, r#"{"text": "old"}"#).unwrap();
+        file.save(&Note::default()).unwrap();
+        assert_eq!(file.load(), Note::default());
         let _ = std::fs::remove_dir_all(dir);
     }
 

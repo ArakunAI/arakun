@@ -428,7 +428,7 @@ fn own_frozen(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
             home.join(".gemini/settings.json"),
         ],
         // Its home is shown writable in `Session::new`.
-        AgentKind::WorkersAi | AgentKind::Registry(_) => Vec::new(),
+        AgentKind::WorkersAi | AgentKind::Registry(_) | AgentKind::Unknown(_) => Vec::new(),
     }
 }
 
@@ -528,7 +528,7 @@ fn own(kind: AgentKind, home: &Path) -> Vec<PathBuf> {
         AgentKind::Antigravity => &[".gemini"],
         // Its home is in arakun's own folder, which stays hidden: `Session::new`
         // shows it again.
-        AgentKind::WorkersAi | AgentKind::Registry(_) => &[],
+        AgentKind::WorkersAi | AgentKind::Registry(_) | AgentKind::Unknown(_) => &[],
     };
     let mut out: Vec<PathBuf> = rel.iter().map(|r| home.join(r)).collect();
     match kind {

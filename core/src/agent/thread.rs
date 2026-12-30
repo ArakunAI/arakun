@@ -28,6 +28,7 @@ use super::rpc::{Connection, Dialect, Incoming, RpcError, unix_now, uuid_v4};
 use super::seats;
 use super::shell_diff::{self, ShellChange, Snapshot};
 use crate::automation::approval::Approval;
+use crate::stored::Problem;
 use crate::t;
 use crate::vcs::{checkpoint, history};
 
@@ -490,6 +491,10 @@ pub enum Entry {
         #[serde(default)]
         after: Option<u64>,
     },
+    /// An entry of a newer Arakun, or one with something new in it, as it
+    /// came: this build can't show it, and saves it back unchanged.
+    #[serde(untagged)]
+    Unknown(Value),
 }
 
 impl Entry {
@@ -2473,7 +2478,7 @@ impl Thread {
     /// The transcript as it is, with `entries` in place of its own.
     pub(super) fn transcript_of(&self, entries: Vec<Arc<Entry>>, cx: &App) -> Transcript {
         Transcript {
-            version: 1,
+            version: crate::stored::FORMAT,
             meta: self.meta(),
             entries,
             usage: self.usage.clone(),
@@ -2512,7 +2517,14 @@ impl Thread {
 
     pub fn read_transcript(path: &Path) -> Result<Transcript> {
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let mut t: Transcript = serde_json::from_slice(&bytes)?;
+        let mut t: Transcript = match serde_json::from_slice(&bytes) {
+            Ok(t) => t,
+            Err(_) if crate::stored::is_newer(&bytes) => return Err(Problem::Newer.into()),
+            Err(e) => return Err(Problem::Unreadable(e.to_string()).into()),
+        };
+        if t.version > crate::stored::FORMAT {
+            return Err(Problem::Newer.into());
+        }
         strip_saved_hints(&mut t.entries);
         Ok(t)
     }
@@ -8295,5 +8307,33 @@ mod tests {
             .detach();
         });
         assert!(done.get(), "the app quit before the timer ran");
+    }
+
+    #[test]
+    fn a_transcript_that_cannot_be_read_is_not_saved_over() {
+        use crate::stored::{Problem, tests::kept, turn_away, write};
+        let dir = scratch("transcript-unread");
+        let problem = |path: &Path| {
+            let e = Thread::read_transcript(path).err().unwrap();
+            e.downcast::<Problem>().unwrap()
+        };
+        // Of a newer format: it stays, and the session's saves are refused.
+        let path = dir.join("newer.json");
+        let newer = r#"{"version": 2, "said": []}"#;
+        std::fs::write(&path, newer).unwrap();
+        let why = problem(&path);
+        assert!(matches!(why, Problem::Newer));
+        turn_away(&path, &why);
+        assert!(write(&path, b"{}").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+        // Torn: a copy stays beside the new one.
+        let path = dir.join("torn.json");
+        std::fs::write(&path, r#"{"version": 1, "ent"#).unwrap();
+        let why = problem(&path);
+        assert!(matches!(why, Problem::Unreadable(_)));
+        turn_away(&path, &why);
+        write(&path, b"{}").unwrap();
+        assert_eq!(kept(&path).as_deref(), Some(r#"{"version": 1, "ent"#));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

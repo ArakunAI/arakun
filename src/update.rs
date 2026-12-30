@@ -4,7 +4,8 @@
 //! (`assets/release-key.pub`, or the offline backup next to it), so a release
 //! changed by someone without that key is refused. The swap happens when Arakun quits (`apply_staged`), so the
 //! running app never has its binary replaced under it, and the agents it starts
-//! meanwhile run the same version as the window.
+//! meanwhile run the same version as the window. A new browser runtime is put in
+//! a folder of its own before that (`runtime`).
 //!
 //! Only builds made by the release workflow update themselves: it sets
 //! `ARAKUN_RELEASE_BUILD=1`. A build from source is installed its own way
@@ -32,13 +33,18 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::Digest as _;
 
+use crate::browser::builds::Places;
 use crate::t;
+
+mod runtime;
 
 const REPO: &str = "arakunai/arakun";
 /// How often the app looks for a new release.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 60 * 60);
 /// A release download bigger than this is refused.
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
+/// On a metered connection, a download from this size on waits for the user.
+const LARGE_DOWNLOAD: u64 = 20 * 1024 * 1024;
 /// The minisign keys a release's `SHA256SUMS` may be signed with: the one
 /// `release.yml` uses, and a backup kept offline, so losing the first one does
 /// not strand every installed updater. The install scripts carry the same
@@ -114,6 +120,9 @@ pub enum Status {
     Checking,
     UpToDate,
     Downloading(String),
+    /// Not downloaded, with its size in bytes: the connection is metered, and
+    /// the user has not said to go on.
+    Held(String, u64),
     /// Downloaded and checked, waiting for Arakun to quit.
     Ready(String),
     Failed(String),
@@ -129,6 +138,9 @@ impl Status {
                 Channel::Nightly => t!("update-status-latest-nightly").to_string(),
             },
             Status::Downloading(tag) => t!("update-status-downloading", tag = tag).to_string(),
+            Status::Held(tag, size) => {
+                t!("update-status-held", tag = tag, size = megabytes(*size)).to_string()
+            }
             // Downloaded for the nightly channel, which the user has left
             // since: apply_locked drops it.
             Status::Ready(tag) if !will_install(tag) => {
@@ -138,6 +150,11 @@ impl Status {
             Status::Failed(e) => t!("update-status-failed", error = e).to_string(),
         }
     }
+}
+
+/// A size as the interface says it, in whole MB.
+pub fn megabytes(bytes: u64) -> u64 {
+    bytes.div_ceil(1_000_000)
 }
 
 fn status_cell() -> &'static Mutex<Status> {
@@ -232,8 +249,15 @@ struct Saved {
     /// The staged binary's SHA-256, checked again before it is installed.
     #[serde(default)]
     staged_sha256: Option<String>,
+    /// The CEF build the staged binary needs, `None` when it has no browser or
+    /// carries it (macOS).
+    #[serde(default)]
+    staged_runtime: Option<String>,
     #[serde(default)]
     notified: Option<String>,
+    /// The newest version the user was told is waiting for them to download it.
+    #[serde(default)]
+    held: Option<String>,
 }
 
 fn saved_path() -> PathBuf {
@@ -358,11 +382,29 @@ impl Install {
         }
     }
 
-    /// Whether `staged` holds the binary `saved` recorded, whole and unchanged.
+    /// Where this install keeps the browser's runtime.
+    fn places(&self) -> Places {
+        Places {
+            exe_dir: self
+                .target
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default(),
+            app_dir: crate::platform::app_dir(),
+        }
+    }
+
+    /// Whether `staged` holds the binary `saved` recorded, whole and unchanged,
+    /// and the browser's runtime it needs is there.
     fn staged_intact(&self, saved: &Saved) -> bool {
-        saved.staged_sha256.as_deref().is_some_and(|want| {
-            hash_file(&self.binary_in(&self.staged)).is_ok_and(|have| have == want)
-        })
+        let runtime = saved
+            .staged_runtime
+            .as_deref()
+            .is_none_or(|build| self.places().find(build).is_some());
+        runtime
+            && saved.staged_sha256.as_deref().is_some_and(|want| {
+                hash_file(&self.binary_in(&self.staged)).is_ok_and(|have| have == want)
+            })
     }
 }
 
@@ -579,12 +621,23 @@ pub enum Outcome {
     /// Downloaded and waiting for Arakun to quit; `true` the first time the
     /// user hears of it.
     Staged(String, bool),
+    /// Not downloaded: see [`Status::Held`]. `true` as for `Staged`.
+    Held(String, u64, bool),
+}
+
+/// Whether a large download may go over a metered connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Metered {
+    /// Not before the user has seen its size.
+    Ask,
+    /// The user has said yes.
+    Agreed,
 }
 
 /// Looks for a newer release and stages it. Blocking: call it off the UI thread.
-pub fn check() -> Result<Outcome, String> {
+pub fn check(on_metered: Metered) -> Result<Outcome, String> {
     let result = match lock() {
-        Ok(Some(_lock)) => check_locked(),
+        Ok(Some(_lock)) => check_locked(on_metered),
         // l10n: an error or `arakun update` output, for the CLI and the log
         Ok(None) => Err("another Arakun is updating already".into()),
         Err(e) => Err(e),
@@ -592,12 +645,13 @@ pub fn check() -> Result<Outcome, String> {
     set_status(match &result {
         Ok(Outcome::UpToDate) => Status::UpToDate,
         Ok(Outcome::Staged(tag, _)) => Status::Ready(tag.clone()),
+        Ok(Outcome::Held(tag, size, _)) => Status::Held(tag.clone(), *size),
         Err(e) => Status::Failed(e.clone()),
     });
     result
 }
 
-fn check_locked() -> Result<Outcome, String> {
+fn check_locked(on_metered: Metered) -> Result<Outcome, String> {
     if !release_build() {
         // l10n: an error or `arakun update` output, for the CLI and the log
         return Err("this build is not a release, so it does not update itself".into());
@@ -610,12 +664,25 @@ fn check_locked() -> Result<Outcome, String> {
     let install = Install::here()?;
     let ready = saved.staged.as_deref() == Some(tag.as_str()) && install.staged_intact(&saved);
     if !ready {
+        if on_metered == Metered::Ask && crate::metered::metered() {
+            let size = download_size(&tag)?;
+            if size >= LARGE_DOWNLOAD {
+                let first = saved.held.as_deref() != Some(tag.as_str());
+                if first {
+                    saved.held = Some(tag.clone());
+                    // l10n: an error or `arakun update` output, for the CLI and the log
+                    save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
+                }
+                return Ok(Outcome::Held(tag, size, first));
+            }
+        }
         set_status(Status::Downloading(tag.clone()));
-        stage(&tag, version, &install)?;
+        let runtime = stage(&tag, version, &install)?;
         // Forget the old update before its file goes, so a quit from here on
         // finds nothing to install rather than something half-replaced.
         saved.staged = None;
         saved.staged_sha256 = None;
+        saved.staged_runtime = None;
         // l10n: an error or `arakun update` output, for the CLI and the log
         save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
         promote(&install).map_err(|e| format!("{}: {e}", install.staged.display()))?;
@@ -623,6 +690,7 @@ fn check_locked() -> Result<Outcome, String> {
             .map_err(|e| format!("{}: {e}", install.staged.display()))?;
         saved.staged = Some(tag.clone());
         saved.staged_sha256 = Some(hash);
+        saved.staged_runtime = runtime;
     }
     let first = saved.notified.as_deref() != Some(tag.as_str());
     saved.notified = Some(tag.clone());
@@ -631,16 +699,42 @@ fn check_locked() -> Result<Outcome, String> {
     Ok(Outcome::Staged(tag, first))
 }
 
-/// Downloads `tag`, checks it, and puts it at `install.incoming`.
-fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
+/// The name of `tag`'s archive for this platform, without and with its file type.
+fn archive_name(tag: &str) -> Result<(String, String), String> {
     let (platform, ext) = platform()?;
     let name = format!("arakun-{tag}-{platform}");
     let file = format!("{name}.{ext}");
-    let base = format!("https://github.com/{REPO}/releases/download/{tag}");
+    Ok((name, file))
+}
+
+fn download_url(tag: &str, file: &str) -> String {
+    format!("https://github.com/{REPO}/releases/download/{tag}/{file}")
+}
+
+/// How many bytes the archive of `tag` is, without downloading it.
+fn download_size(tag: &str) -> Result<u64, String> {
+    let (_, file) = archive_name(tag)?;
+    let res = agent()
+        .head(download_url(tag, &file))
+        .call()
+        // l10n: an error or `arakun update` output, for the CLI and the log
+        .map_err(|e| format!("could not find the size of {file}: {e}"))?;
+    res.headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok()?.parse().ok())
+        // l10n: an error or `arakun update` output, for the CLI and the log
+        .ok_or_else(|| format!("GitHub did not say how large {file} is"))
+}
+
+/// Downloads `tag`, checks it, and puts it at `install.incoming`, and its
+/// browser runtime, whose build it returns, where it will be used.
+fn stage(tag: &str, version: Version, install: &Install) -> Result<Option<String>, String> {
+    let (platform, _) = platform()?;
+    let (name, file) = archive_name(tag)?;
 
     let fetch = |what: &str| {
         agent()
-            .get(format!("{base}/{what}"))
+            .get(download_url(tag, what))
             .call()
             .and_then(|r| r.into_body().read_to_string())
             // l10n: an error or `arakun update` output, for the CLI and the log
@@ -659,7 +753,7 @@ fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
     let result = (|| {
         let archive = work.join(&file);
-        let have = download(&format!("{base}/{file}"), &archive)?;
+        let have = download(&download_url(tag, &file), &archive)?;
         if have != want {
             return Err(format!(
                 // l10n: an error or `arakun update` output, for the CLI and the log
@@ -669,8 +763,9 @@ fn stage(tag: &str, version: Version, install: &Install) -> Result<(), String> {
         remove_any(&install.incoming)
             .map_err(|e| format!("{}: {e}", install.incoming.display()))?;
         let _ = remove_any(&pdb_beside(&install.incoming));
-        unpack(&archive, &work, &name, &install.incoming)?;
-        verify(&install.binary_in(&install.incoming), tag)
+        let runtime = unpack(&archive, &work, &name, install)?;
+        verify(&install.binary_in(&install.incoming), tag)?;
+        Ok(runtime)
     })();
     let _ = std::fs::remove_dir_all(&work);
     if result.is_err() {
@@ -742,8 +837,15 @@ fn download(url: &str, to: &Path) -> Result<String, String> {
     Ok(hex(&hash.finalize()))
 }
 
-/// Takes the app out of `archive` and puts it at `to`.
-fn unpack(archive: &Path, work: &Path, name: &str, to: &Path) -> Result<(), String> {
+/// Takes the app out of `archive` and puts it at `install.incoming`. Returns
+/// the build of the browser runtime it brought, see [`runtime::stage`].
+fn unpack(
+    archive: &Path,
+    work: &Path,
+    name: &str,
+    install: &Install,
+) -> Result<Option<String>, String> {
+    let to = &install.incoming;
     if cfg!(target_os = "macos") {
         let mnt = work.join("mnt");
         run(crate::platform::command("hdiutil")
@@ -770,7 +872,8 @@ fn unpack(archive: &Path, work: &Path, name: &str, to: &Path) -> Result<(), Stri
             run(cmd.arg(&mnt))
         };
         let _ = detach(false).or_else(|_| detach(true));
-        return copied;
+        // Arakun.app carries its runtime.
+        return copied.map(|()| None);
     }
     // GNU tar on Linux; Windows 10 and later ship bsdtar, which opens zips too.
     let x = work.join("x");
@@ -787,9 +890,7 @@ fn unpack(archive: &Path, work: &Path, name: &str, to: &Path) -> Result<(), Stri
         // l10n: an error or `arakun update` output, for the CLI and the log
         return Err(format!("the download has no {bin}"));
     }
-    // l10n: an error or `arakun update` output, for the CLI and the log
-    let exe_dir = to.parent().ok_or("the binary has no folder")?;
-    update_runtime(&x.join(name), exe_dir, &crate::platform::app_dir())?;
+    let runtime = runtime::stage(&x.join(name), &install.places())?;
     std::fs::copy(&from, to).map_err(|e| format!("{}: {e}", to.display()))?;
     let pdb = x.join(name).join("arakun.pdb");
     if cfg!(windows) && pdb.is_file() {
@@ -805,151 +906,7 @@ fn unpack(archive: &Path, work: &Path, name: &str, to: &Path) -> Result<(), Stri
         std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o755))
             .map_err(|e| format!("{}: {e}", to.display()))?;
     }
-    Ok(())
-}
-
-/// The browser's runtime (CEF) of a release: a `cef` folder next to the binary
-/// on Linux, files next to arakun.exe on Windows. Its `archive.json` names the
-/// CEF build, which must be the one the binary was built against.
-///
-/// Only the binary is swapped when Arakun quits, so the runtime is handled
-/// here: installed when there is none yet (a release from before the browser),
-/// left alone when it is the same build, and refused when it is another one.
-/// Windows keeps the files of a running browser locked, and Arakun applies an
-/// update while it still runs, so a new runtime takes the install script.
-#[derive(Debug, PartialEq, Eq)]
-enum RuntimeStep {
-    Nothing,
-    Install,
-    Mismatch,
-}
-
-/// `new` and `installed` are the `archive.json` of the download's runtime and
-/// of the installed one, `None` where there is no runtime.
-fn runtime_step(new: Option<&str>, installed: Option<&str>) -> RuntimeStep {
-    match (new, installed) {
-        (None, _) => RuntimeStep::Nothing,
-        (Some(_), None) => RuntimeStep::Install,
-        (Some(a), Some(b)) if a.trim() == b.trim() => RuntimeStep::Nothing,
-        _ => RuntimeStep::Mismatch,
-    }
-}
-
-/// The library that makes a folder a runtime, and the file that names its build.
-const LIBCEF: &str = if cfg!(windows) {
-    "libcef.dll"
-} else {
-    "libcef.so"
-};
-
-/// Where this install's runtime is: on Linux a `cef` folder next to the binary,
-/// as in a release archive, else the data folder's (where core/src/browser/loader.rs
-/// looks, and tools/install.sh puts it); on Windows the binary's own folder.
-fn installed_runtime(exe_dir: &Path, app_dir: &Path) -> PathBuf {
-    if cfg!(windows) {
-        return exe_dir.to_path_buf();
-    }
-    let next = exe_dir.join("cef");
-    if next.join(LIBCEF).is_file() {
-        next
-    } else {
-        app_dir.join("cef")
-    }
-}
-
-/// The `archive.json` of the runtime in `dir`, or `None` if `dir` has none. A
-/// runtime without one counts as another build.
-fn runtime_build(dir: &Path) -> Option<String> {
-    dir.join(LIBCEF)
-        .is_file()
-        .then(|| std::fs::read_to_string(dir.join("archive.json")).unwrap_or_default())
-}
-
-/// Brings the runtime of the unpacked release in `root` to this install; see
-/// [`RuntimeStep`].
-fn update_runtime(root: &Path, exe_dir: &Path, app_dir: &Path) -> Result<(), String> {
-    let new_dir = if cfg!(windows) {
-        root.to_path_buf()
-    } else {
-        root.join("cef")
-    };
-    let target = installed_runtime(exe_dir, app_dir);
-    let new = runtime_build(&new_dir);
-    let installed = runtime_build(&target);
-    match runtime_step(new.as_deref(), installed.as_deref()) {
-        RuntimeStep::Nothing => Ok(()),
-        RuntimeStep::Install => install_runtime(&new_dir, &target).map_err(|e| {
-            format!(
-                // l10n: an error or `arakun update` output, for the CLI and the log
-                "could not install the browser runtime in {}: {e}",
-                target.display()
-            )
-        }),
-        RuntimeStep::Mismatch => Err(format!(
-            // l10n: an error or `arakun update` output, for the CLI and the log
-            "this release comes with a new version of the browser, which an update can't \
-             install. Quit Arakun and install it again: {}",
-            if cfg!(windows) {
-                // l10n: an error or `arakun update` output, for the CLI and the log
-                "irm https://arakun.ai/install.ps1 | iex"
-            } else {
-                // l10n: an error or `arakun update` output, for the CLI and the log
-                "curl -fsSL https://arakun.ai/install | sh"
-            }
-        )),
-    }
-}
-
-/// Puts a runtime where there is none, so nothing in `to` is in use. Linux
-/// moves the folder in one rename. Windows copies the files next to arakun.exe,
-/// the library last, so a copy cut short is not taken for a runtime.
-fn install_runtime(from: &Path, to: &Path) -> std::io::Result<()> {
-    if !cfg!(windows) {
-        remove_any(to)?;
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        return std::fs::rename(from, to).or_else(|_| copy_tree(from, to));
-    }
-    // The binary and its .pdb are swapped at quit, and the papers are not the
-    // runtime's.
-    let skip = [
-        "arakun.exe",
-        "arakun.pdb",
-        "LICENSE",
-        "NOTICE",
-        "README.md",
-        LIBCEF,
-    ];
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if skip.iter().any(|s| name == *s) {
-            continue;
-        }
-        let dest = to.join(&name);
-        if entry.file_type()?.is_dir() {
-            copy_tree(&entry.path(), &dest)?;
-        } else {
-            std::fs::copy(entry.path(), dest)?;
-        }
-    }
-    std::fs::copy(from.join(LIBCEF), to.join(LIBCEF))?;
-    Ok(())
-}
-
-fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let dest = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_tree(&entry.path(), &dest)?;
-        } else {
-            std::fs::copy(entry.path(), dest)?;
-        }
-    }
-    Ok(())
+    Ok(runtime)
 }
 
 /// The staged binary starts on this system and is the version it says.
@@ -1056,6 +1013,7 @@ fn apply_locked() -> Result<Option<String>, String> {
     }
     saved.staged = None;
     saved.staged_sha256 = None;
+    saved.staged_runtime = None;
     // l10n: an error or `arakun update` output, for the CLI and the log
     save(&saved).map_err(|e| format!("could not save the update's state: {e}"))?;
     Ok(intact.then_some(tag))
@@ -1078,8 +1036,7 @@ fn swap(install: &Install) -> std::io::Result<()> {
         let _ = std::fs::rename(&install.old, &install.target);
         return Err(e);
     }
-    // On Windows the old .exe is still running; the next start removes it.
-    let _ = remove_any(&install.old);
+    // The old one stays until the new version has run for a while (`settle`).
     // Only crash reports need it: a .pdb that won't move doesn't stop the update.
     let _ = move_pdb(
         &pdb_beside(&install.staged),
@@ -1098,8 +1055,8 @@ fn aside(old: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Removes the old .exe an update left behind, and those moved `aside` while
-/// they still ran. One that still runs stays for the next start.
+/// Removes the old version an update left behind, and those moved `aside` while
+/// they still ran. An .exe that still runs stays for the next time.
 fn remove_old(install: &Install) {
     let _ = remove_any(&install.old);
     let (Some(dir), Some(name)) = (install.old.parent(), install.old.file_name()) else {
@@ -1119,16 +1076,31 @@ fn remove_old(install: &Install) {
     }
 }
 
-/// Removes what an earlier update left behind: Windows' old .exe, and a
-/// download a crash or a quit cut short. Not while another updater runs.
+/// Removes a download that a crash or a quit cut short. Not while another
+/// updater runs.
 pub fn clean_up() {
     if !release_build() {
         return;
     }
     if let (Ok(Some(_lock)), Ok(install)) = (lock(), Install::here()) {
-        remove_old(&install);
         let _ = remove_any(&install.incoming);
         let _ = remove_any(&pdb_beside(&install.incoming));
+    }
+}
+
+/// Removes what the version before this one left: Windows' old .exe, macOS' old
+/// Arakun.app, and the browser runtimes no longer used. Called once this
+/// version has run for a while, so one that fails to start removes nothing.
+/// Blocking: call it off the UI thread.
+pub fn settle() {
+    if !release_build() {
+        return;
+    }
+    if let (Ok(Some(_lock)), Ok(install)) = (lock(), Install::here()) {
+        remove_old(&install);
+        if let Some(own) = crate::browser::runtime_build() {
+            runtime::tidy(&install.places(), own, load().staged_runtime.as_deref());
+        }
     }
 }
 
@@ -1235,7 +1207,16 @@ pub fn cli(args: &[String]) -> i32 {
             Channel::Nightly => "nightly build",
         }
     );
-    match check_locked() {
+    let mut result = check_locked(Metered::Ask);
+    if let Ok(Outcome::Held(tag, size, _)) = &result {
+        // Asked for by hand, so it goes on; Ctrl+C is there for who minds.
+        println!(
+            "arakun: this connection is metered; downloading Arakun {tag} ({} MB)",
+            megabytes(*size)
+        );
+        result = check_locked(Metered::Agreed);
+    }
+    match result {
         Ok(Outcome::UpToDate) => {
             println!("arakun: {current} is the latest {}", latest_what());
             0
@@ -1254,6 +1235,8 @@ pub fn cli(args: &[String]) -> i32 {
             );
             0
         }
+        // Agreed to above, so never held.
+        Ok(Outcome::Held(..)) => 0,
         Ok(Outcome::Staged(..)) => match apply_locked() {
             Ok(Some(tag)) => {
                 println!("arakun: installed Arakun {tag}");
@@ -1521,6 +1504,9 @@ E/PXP6NV7MfZ8NxQICz/mogdfOuIowQ5VLFE/4IC5gtsY2py3mp1d7ahKcI0zkxlgjsjCCpqCaO/ndQ+
         swap(&install).unwrap();
         assert_eq!(std::fs::read_to_string(&install.target).unwrap(), "new");
         assert!(!install.staged.exists());
+        // Linux replaces the file; the others keep the old one until `settle`.
+        assert_eq!(install.old.exists(), !cfg!(target_os = "linux"));
+        remove_old(&install);
         assert!(!install.old.exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
@@ -1644,63 +1630,18 @@ E/PXP6NV7MfZ8NxQICz/mogdfOuIowQ5VLFE/4IC5gtsY2py3mp1d7ahKcI0zkxlgjsjCCpqCaO/ndQ+
         let mut saved = Saved {
             staged: Some("v9.0.0".into()),
             staged_sha256: Some(hash_file(&install.staged).unwrap()),
-            notified: None,
+            ..Saved::default()
         };
         assert!(install.staged_intact(&saved));
+        // Its browser runtime was deleted, or never got there.
+        saved.staged_runtime = Some("0.0.0+none".into());
+        assert!(!install.staged_intact(&saved));
+        saved.staged_runtime = None;
         // A newer download cut short, or a crash halfway through writing it.
         std::fs::write(&install.staged, "whole new bin").unwrap();
         assert!(!install.staged_intact(&saved));
         saved.staged_sha256 = None;
         assert!(!install.staged_intact(&saved));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn the_runtime_is_installed_once_and_never_mixed() {
-        use RuntimeStep::*;
-        assert_eq!(runtime_step(None, None), Nothing);
-        assert_eq!(runtime_step(None, Some("a")), Nothing);
-        assert_eq!(runtime_step(Some("a"), None), Install);
-        assert_eq!(runtime_step(Some("a\n"), Some("a")), Nothing);
-        assert_eq!(runtime_step(Some("b"), Some("a")), Mismatch);
-        assert_eq!(runtime_step(Some("b"), Some("")), Mismatch);
-    }
-
-    /// A release with the browser, updating one from before it: the runtime
-    /// goes where the loader looks, and the next update leaves it alone.
-    #[test]
-    fn a_first_runtime_goes_where_the_loader_looks() {
-        if cfg!(target_os = "macos") {
-            return;
-        }
-        let dir =
-            std::env::temp_dir().join(format!("arakun-update-runtime-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let (root, exe_dir, app_dir) = (dir.join("x"), dir.join("bin"), dir.join("data"));
-        let new_dir = if cfg!(windows) {
-            root.clone()
-        } else {
-            root.join("cef")
-        };
-        std::fs::create_dir_all(new_dir.join("locales")).unwrap();
-        std::fs::create_dir_all(&exe_dir).unwrap();
-        std::fs::write(new_dir.join(LIBCEF), "lib").unwrap();
-        std::fs::write(new_dir.join("archive.json"), "{\"name\": \"cef_156\"}").unwrap();
-        std::fs::write(new_dir.join("locales").join("en-US.pak"), "pak").unwrap();
-        update_runtime(&root, &exe_dir, &app_dir).unwrap();
-        let installed = installed_runtime(&exe_dir, &app_dir);
-        assert!(installed.join(LIBCEF).is_file());
-        assert!(installed.join("locales").join("en-US.pak").is_file());
-        if !cfg!(windows) {
-            assert_eq!(installed, app_dir.join("cef"));
-            // Moved, so stage it again for the next update.
-            std::fs::create_dir_all(&new_dir).unwrap();
-            std::fs::write(new_dir.join(LIBCEF), "lib").unwrap();
-            std::fs::write(new_dir.join("archive.json"), "{\"name\": \"cef_156\"}").unwrap();
-        }
-        update_runtime(&root, &exe_dir, &app_dir).unwrap();
-        std::fs::write(new_dir.join("archive.json"), "{\"name\": \"cef_157\"}").unwrap();
-        assert!(update_runtime(&root, &exe_dir, &app_dir).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -1711,6 +1652,7 @@ E/PXP6NV7MfZ8NxQICz/mogdfOuIowQ5VLFE/4IC5gtsY2py3mp1d7ahKcI0zkxlgjsjCCpqCaO/ndQ+
             Status::Checking,
             Status::UpToDate,
             Status::Downloading("v1.0.0".into()),
+            Status::Held("v1.0.0".into(), 193_774_905),
             Status::Ready("v1.0.0".into()),
             Status::Failed("no network".into()),
         ] {

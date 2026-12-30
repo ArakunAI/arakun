@@ -246,4 +246,9 @@ mod tests {
         assert_eq!(msg["mappings"], serde_json::json!([]));
         assert_eq!(msg["keys"], serde_json::json!([]));
     }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Vec<String>>("linear-servers.json");
+    }
 }

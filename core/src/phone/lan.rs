@@ -185,6 +185,9 @@ impl<S: Read + Write> Phone<'_, S> {
     /// Reads and writes until the phone leaves or `ended` says so. Reads time
     /// out often so writes queued by the shell go out in between.
     fn talk(&mut self, out: std_mpsc::Receiver<String>, ended: impl Fn() -> bool) {
+        if self.say(&wire::supports()).is_err() {
+            return;
+        }
         let mut last_heard = Quiet::now();
         let mut last_ping = Quiet::now();
         loop {
@@ -276,7 +279,7 @@ impl<S: Read + Write> Phone<'_, S> {
             return self.apply(effect);
         }
         let seq = wire::seq(&msg);
-        match serde_json::from_value::<ClientMsg>(msg) {
+        match ClientMsg::read(msg) {
             // The page's own ping: it cannot see ours, so it hears it is still here.
             Ok(ClientMsg::Ping) => self.say(&wire::pong())?,
             Ok(msg) => {
@@ -284,7 +287,7 @@ impl<S: Read + Write> Phone<'_, S> {
                     .unbounded_send(Incoming::Message(self.id, msg))
                     .map_err(drop)?;
             }
-            Err(e) => self.say(&wire::error(&format!("bad message: {e}")))?,
+            Err(refusal) => self.say(&refusal)?,
         }
         // A bad message was read all the same: sending it again would not help.
         if let Some(seq) = seq {

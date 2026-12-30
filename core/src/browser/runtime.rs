@@ -279,13 +279,18 @@ fn pick_cdp_port() -> u16 {
     super::cdp_port_from(std::env::var("ARAKUN_CDP_PORT").ok().as_deref())
 }
 
-/// Windows: `arakun-helper.exe` next to arakun.exe (src/bin/arakun-helper.rs), so CEF's
-/// child processes open no console window. Without it CEF re-runs arakun.exe itself.
+/// Windows: `arakun-helper.exe` (src/bin/arakun-helper.rs), so CEF's child processes open
+/// no console window. It is made for one CEF build like arakun.exe, so the one an update put
+/// in the runtime's folder comes before the one next to arakun.exe. Without it CEF re-runs
+/// arakun.exe itself.
 #[cfg(windows)]
 fn subprocess_path() -> Option<PathBuf> {
-    let helper = std::env::current_exe()
-        .ok()?
-        .with_file_name("arakun-helper.exe");
+    let name = "arakun-helper.exe";
+    let with_runtime = loader::runtime_dir().join(name);
+    if with_runtime.exists() {
+        return Some(with_runtime);
+    }
+    let helper = std::env::current_exe().ok()?.with_file_name(name);
     helper.exists().then_some(helper)
 }
 /// macOS: CEF would look for helper apps inside an app bundle; arakun has none, so its

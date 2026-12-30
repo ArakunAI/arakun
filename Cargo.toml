@@ -68,8 +68,8 @@ notify = { version = "9", default-features = false, features = ["macos_fsevent"]
 libc.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Idle time on Wayland, from the desktop over the session bus (src/idle.rs). gpui
-# already pulls it in through accesskit and notify-rust; keep it at that version.
+# Idle time on Wayland, from the desktop over the session bus (src/idle.rs), and
+# whether the connection is metered, from NetworkManager (src/metered.rs). gpui already pulls it in through accesskit and notify-rust; keep it at that version.
 zbus = "=5.19.2"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
@@ -86,12 +86,15 @@ cef-dll-sys = { version = "=156.3.0", default-features = false, optional = true 
 # window-capture: `arakun dev shot` has the test arakun render its own frame
 # (src/dev.rs), so it needs no Screen Recording permission.
 gpui_platform = { workspace = true, features = ["runtime_shaders", "window-capture"] }
+# The handler the network's path monitor calls (src/metered.rs); gpui already pulls it in
+block2 = "0.6"
 
 [target.'cfg(windows)'.dependencies]
 # `arakun <command>`: Windows 10+ has AF_UNIX sockets; std only exposes them on Unix.
 uds_windows.workspace = true
-# gpui's PlatformWindow::get_raw_handle returns this HWND (src/ui_zoom.rs)
-windows = { version = "0.62", features = ["Win32_Foundation"] }
+# gpui's PlatformWindow::get_raw_handle returns this HWND (src/ui_zoom.rs);
+# Networking_Connectivity says whether the connection is metered (src/metered.rs)
+windows = { version = "0.62", features = ["Networking_Connectivity", "Win32_Foundation"] }
 windows-sys.workspace = true
 
 [build-dependencies]
@@ -124,6 +127,10 @@ anyhow = "1"
 image = { version = "0.25.1", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+# where in a stored file a value can't be read, and which fields a build skips
+# (core/src/stored/unread.rs)
+serde_ignored = "0.1.14"
+serde_path_to_error = "0.1.20"
 ureq = "3"
 ignore = "0.4"
 # already built through ureq and ignore

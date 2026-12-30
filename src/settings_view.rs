@@ -2891,7 +2891,7 @@ impl SettingsDialog {
     /// The Updates card: the automatic switch, and the version with what
     /// the last check found.
     fn update_rows(&self, cx: &mut Context<Self>) -> Vec<(Id, AnyElement)> {
-        use crate::update::{self, Status};
+        use crate::update::{self, Metered, Status};
         let version = format!("Arakun {}", env!("ARAKUN_VERSION"));
         if !update::release_build() {
             return vec![(
@@ -2908,6 +2908,8 @@ impl SettingsDialog {
         let nightly = self.nightly_row(cx);
         let status = update::status();
         let busy = matches!(status, Status::Checking | Status::Downloading(_));
+        // Its size is in the status, so this click agrees to the download.
+        let held = matches!(status, Status::Held(..));
         let action = match &status {
             // Only Linux and macOS can start Arakun again by themselves.
             Status::Ready(tag) if cfg!(unix) && update::will_install(tag) => ui::button(
@@ -2919,7 +2921,11 @@ impl SettingsDialog {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::RestartToUpdate))),
             _ => ui::button(
                 reg::entry(Id::Version).key,
-                t!("settings-update-check"),
+                if held {
+                    t!("settings-update-download")
+                } else {
+                    t!("settings-update-check")
+                },
                 ButtonKind::Outline,
                 !busy,
             )
@@ -2929,9 +2935,12 @@ impl SettingsDialog {
                 }
                 update::set_status(Status::Checking);
                 cx.spawn(async move |this, cx| {
-                    cx.background_spawn(crate::guard::task(async { update::check() }))
-                        .await
-                        .ok();
+                    let on_metered = if held { Metered::Agreed } else { Metered::Ask };
+                    cx.background_spawn(crate::guard::task(
+                        async move { update::check(on_metered) },
+                    ))
+                    .await
+                    .ok();
                     this.update(cx, |_, cx| cx.notify()).ok();
                 })
                 .detach();

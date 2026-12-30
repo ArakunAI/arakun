@@ -1,0 +1,1 @@
+{"enabled": true, "mappings": [{"workspace": "w1", "kind": "team", "target": "t1", "name": "Engineering", "project": "/home/dani/app", "server": "build-box"}], "consented": ["w1"], "slots": 3, "server_slots": {"build-box": 2}, "attribute": false}

@@ -54,7 +54,7 @@ impl Shell {
         self.servers.as_ref().is_some_and(|l| {
             l.conns
                 .values()
-                .any(|c| c.reach == Reach::Connected && !c.no_idle)
+                .any(|c| c.reach == Reach::Connected && c.supports.can("idle"))
         })
     }
 
@@ -63,7 +63,10 @@ impl Shell {
             return;
         };
         for conn in link.conns.values_mut() {
-            if conn.reach != Reach::Connected || conn.no_idle || !due(conn.idle_told, secs, now) {
+            if conn.reach != Reach::Connected
+                || !conn.supports.can("idle")
+                || !due(conn.idle_told, secs, now)
+            {
                 continue;
             }
             conn.client.send(&json!({ "type": "idle", "secs": secs }));

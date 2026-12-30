@@ -1544,4 +1544,9 @@ mod tests {
         .unwrap();
         env.undo(&rec.id).unwrap();
     }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Vec<FixRecord>>("context-fixes.json");
+    }
 }

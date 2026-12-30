@@ -932,12 +932,7 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
             // A person kept it, or did not answer: 3, as `arakun action` does.
             Cli::Exit(reply.code.as_deref().map_or(1, crate::actions::exit_code))
         }
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
+        Err(e) if crate::private_socket::nobody_listens(&e) => {
             if req.cmd == "add" {
                 Cli::AppWith(PathBuf::from(&req.args[0]))
             } else {
@@ -1311,14 +1306,7 @@ fn ask(req: &Request) -> Result<String, String> {
     match send(req) {
         Ok(reply) if reply.ok => Ok(reply.message),
         Ok(reply) => Err(reply.message),
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
-            Err("arakun is not running".into())
-        }
+        Err(e) if crate::private_socket::nobody_listens(&e) => Err("arakun is not running".into()),
         Err(e) => Err(format!("could not reach arakun: {e}")),
     }
 }
@@ -1922,12 +1910,7 @@ fn page_args(rest: &[String]) -> Result<Vec<String>, Stop> {
 fn check_here(req: &Request) -> Cli {
     let reply = match send(req) {
         Ok(reply) => reply,
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
+        Err(e) if crate::private_socket::nobody_listens(&e) => {
             return fail("arakun is not running");
         }
         Err(e) => return fail(&format!("could not reach arakun: {e}")),
@@ -2334,14 +2317,7 @@ fn answered(req: &Request, send: Sender, say: impl Fn(&Reply) -> Said) -> Cli {
             eprint!("{}", said.err);
             Cli::Exit(said.exit)
         }
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
-            fail("arakun is not running")
-        }
+        Err(e) if crate::private_socket::nobody_listens(&e) => fail("arakun is not running"),
         Err(e) => fail(&format!("could not reach arakun: {e}")),
     }
 }
@@ -2372,12 +2348,7 @@ fn automation_run(req: &Request, wait: bool, send: Sender) -> Cli {
             fail(&reply.message);
             Err(reply.code.as_deref().map_or(1, crate::actions::exit_code))
         }
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) =>
-        {
+        Err(e) if crate::private_socket::nobody_listens(&e) => {
             fail("arakun is not running");
             Err(1)
         }
@@ -2789,6 +2760,32 @@ mod tests {
             Ok(Reply::ok(""))
         };
         assert!(matches!(launch(&shown), Cli::Exit(0)));
+    }
+
+    #[test]
+    fn a_folder_starts_the_app_when_no_window_listens() {
+        use std::io::ErrorKind;
+        let dir = std::env::temp_dir();
+        let open = |send: Sender| cli_with(vec![dir.display().to_string()], send);
+        // `NetworkDown` is what Windows says when the socket's folder is
+        // missing, as before the first start.
+        for kind in [
+            ErrorKind::NotFound,
+            ErrorKind::ConnectionRefused,
+            ErrorKind::NetworkDown,
+        ] {
+            let none = |_: &Request| Err(std::io::Error::from(kind));
+            assert!(matches!(open(&none), Cli::AppWith(_)), "{kind:?}");
+        }
+        // A window that is there but fails must not get a second one beside it.
+        let broken = |_: &Request| Err(std::io::Error::from(ErrorKind::PermissionDenied));
+        assert!(matches!(open(&broken), Cli::Exit(1)));
+        // The system's own answer for a socket in a folder that is not there.
+        let socket = dir
+            .join(format!("arakun-no-folder-{}", std::process::id()))
+            .join("control.sock");
+        let missing = |req: &Request| send_to(&socket, req);
+        assert!(matches!(open(&missing), Cli::AppWith(_)));
     }
 
     #[test]

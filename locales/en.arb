@@ -1788,6 +1788,14 @@
   "@agent-kind-missing": {
     "description": "Agent › notice: the agent's program is not on this computer. {cli} is its name, such as Claude Code; {url} is the page to install it from."
   },
+  "agent-thread-unknown-entry": "A newer Arakun added something here that this version can't show.",
+  "@agent-thread-unknown-entry": {
+    "description": "Session › a line under a turn that holds something this older version of Arakun can't read. It stays in the session."
+  },
+  "agent-kind-unknown": "This version of Arakun does not have {agent}. Update Arakun to go on with this session.",
+  "@agent-kind-unknown": {
+    "description": "Session › notice: the session was made in a newer Arakun, with an agent this older one does not have. {agent} is the agent's name in the file, such as claude."
+  },
   "agent-kind-login-hint-claude": "Run `claude` in a terminal and sign in with /login, then retry.",
   "@agent-kind-login-hint-claude": {
     "description": "Session › notice: after \"Claude Code is not signed in.\", what to do. Keep `claude` and /login: they are what you type."
@@ -7962,6 +7970,10 @@
   "settings-update-restart": "Restart now",
   "@settings-update-restart": {
     "description": "Settings › General › Updates: the button that quits and starts Arakun again to install a downloaded update."
+  },
+  "settings-update-download": "Download",
+  "@settings-update-download": {
+    "description": "Settings › General › Updates: the button that downloads a new version over a metered connection, next to its size."
   },
   "settings-update-check": "Check now",
   "@settings-update-check": {
@@ -19469,6 +19481,14 @@
   "@shell-unreadable-not-moved": {
     "description": "Notice: the body when a file Arakun could not read could not be moved aside, so Arakun leaves it alone. {path} is the file."
   },
+  "shell-unreadable-newer-title": "{name} is from a newer Arakun",
+  "@shell-unreadable-newer-title": {
+    "description": "Notice: the title when a file Arakun keeps its state in was written by a newer version, in a form this one can't read. {name} is the file's name, such as state.json."
+  },
+  "shell-unreadable-newer": "Arakun went on without it and won't save over it. Update Arakun to use it again.",
+  "@shell-unreadable-newer": {
+    "description": "Notice: the body when a file of a newer Arakun is left as it is. What you change in that part is not saved until Arakun is updated."
+  },
   "shell-secret-file-title": "Keys are kept in a private file",
   "@shell-secret-file-title": {
     "description": "Notice: the title, shown once, when the system has no keyring and secrets go to a file only this user can read."
@@ -27581,6 +27601,14 @@
   "@update-status-idle": {
     "description": "Settings › Updates: the status line under the version before any check has run."
   },
+  "updates-held": "Arakun {version} is out",
+  "@updates-held": {
+    "description": "Notice title: a new version exists but was not downloaded, because the connection is metered. {version} is the new version (\"v0.42.0\")."
+  },
+  "updates-held-body": "This connection is metered, so the {size} MB download waits. Start it in Settings › General, or Arakun gets it on another connection.",
+  "@updates-held-body": {
+    "description": "Notice body under \"Arakun … is out\". {size} is the size of the download in MB, a whole number. Metered: paid by the amount of data, such as a phone's hotspot."
+  },
   "update-status-checking": "Looking for a new release…",
   "@update-status-checking": {
     "description": "Settings › Updates: the status line while Arakun looks for a newer version."
@@ -27596,6 +27624,10 @@
   "update-status-downloading": "Downloading Arakun {tag}…",
   "@update-status-downloading": {
     "description": "Settings › Updates: the status line while a new version downloads. {tag} is its version, such as v0.42.0."
+  },
+  "update-status-held": "Arakun {tag} is a {size} MB download, and this connection is metered.",
+  "@update-status-held": {
+    "description": "Settings › Updates and the update dialog: the status line when a new version waits for the user to press Download. {tag} is its version, {size} the size of the download in MB, a whole number. Metered: paid by the amount of data, such as a phone's hotspot."
   },
   "update-status-not-installed": "Arakun {tag} was downloaded for nightly builds, so it is not installed.",
   "@update-status-not-installed": {
@@ -27636,6 +27668,10 @@
   "update-dialog-quit-update": "Quit and update",
   "@update-dialog-quit-update": {
     "description": "Update dialog: the main button on Windows when the new version is downloaded; it is installed when Arakun quits."
+  },
+  "update-dialog-download": "Download",
+  "@update-dialog-download": {
+    "description": "Update dialog: the main button on a metered connection, under the size of the download; it starts the download."
   },
   "update-dialog-downloading": "Downloading…",
   "@update-dialog-downloading": {

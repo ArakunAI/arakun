@@ -191,7 +191,8 @@ impl Shell {
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::WorkersAi
-            | AgentKind::Registry(_) => None,
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_) => None,
         }
     }
 }

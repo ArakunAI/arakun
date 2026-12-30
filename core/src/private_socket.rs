@@ -84,6 +84,16 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
+/// Whether `e`, from connecting to a local socket, says that no process listens
+/// there: the socket is missing, or was left behind by one that is gone. When
+/// the socket's folder is missing too, Windows says the network is down.
+pub fn nobody_listens(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused | io::ErrorKind::NetworkDown
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -359,7 +359,7 @@ pub(super) mod tests {
             "trigger": {"type": "tide_turns", "at": "Zandvoort"},
         });
         let file = json!({
-            "version": 2,
+            "version": 1,
             "last_id": 3,
             "automations": [newer, {"id": 3, "name": "Tests"}],
         });
@@ -556,5 +556,13 @@ pub(super) mod tests {
         assert_eq!(store.get(id).unwrap().memory.since, NOW + 50);
         assert!(!store.set_on(99, true, NOW));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release("automations.json", |path| {
+            let runs = Runs::load_from(path.with_file_name("none.json"));
+            Store::load_from(path, &runs).save().unwrap();
+        });
     }
 }
