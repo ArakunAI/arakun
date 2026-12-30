@@ -212,6 +212,7 @@ arakun server serve               # run sessions on this machine without the win
 | [Features](docs/features.md) | Everything Arakun does, view by view |
 | [Automations](docs/automations.md) | Work that starts by itself: triggers, steps, History and limits |
 | [Command line](docs/cli.md) | Every `arakun` command |
+| [JSON output](docs/json-output.md) | The fields each command prints with `--json` |
 | [Keyboard shortcuts](docs/shortcuts.md) | Every shortcut |
 | [Server](docs/server.md) | `arakun server`: sessions on another machine |
 | [Headless and sandboxed agents](docs/headless.md) | Agents without the window, and what the sandbox hides |

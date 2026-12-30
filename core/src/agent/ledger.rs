@@ -282,11 +282,7 @@ pub fn cli(args: &[String]) -> i32 {
     let turns: Vec<Turn> = read().into_iter().filter(|t| t.at >= since).collect();
     let rows = by_tool(&turns);
     if json {
-        let rows: Vec<_> = rows
-            .iter()
-            .map(|(k, u)| serde_json::json!({"tool": k, "calls": u.calls, "bytes": u.bytes, "tokens": u.tokens()}))
-            .collect();
-        println!("{}", serde_json::Value::Array(rows));
+        println!("{}", rows_json(&rows));
     } else {
         print!("{}", table(&rows));
     }
@@ -299,6 +295,12 @@ Where the tokens of tool results go: what each tool's results added to the
 context of Workers AI sessions, from the usage log. bash is split by the
 program the command runs. Tokens are bytes / 4. --days N counts the last N
 days only; --json prints the rows as JSON.";
+
+fn rows_json(rows: &[(String, ToolUse)]) -> serde_json::Value {
+    rows.iter()
+        .map(|(k, u)| serde_json::json!({"tool": k, "calls": u.calls, "bytes": u.bytes, "tokens": u.tokens()}))
+        .collect()
+}
 
 fn table(rows: &[(String, ToolUse)]) -> String {
     if rows.is_empty() {
@@ -492,5 +494,15 @@ mod tests {
         let ok = r#"{"at":1,"agent":"droid","session":"x","cwd":"/q","credits":1}"#;
         let bytes = [ok.as_bytes(), b"\n{\"at\":2,\xff\n", ok.as_bytes(), b"\n"].concat();
         assert_eq!(parse(&bytes).len(), 2);
+    }
+
+    #[test]
+    fn json_shape_of_usage_tools() {
+        let used = ToolUse {
+            calls: 2,
+            bytes: 4000,
+        };
+        let rows = rows_json(&[("bash cargo".into(), used)]);
+        crate::json_shape::Shape::new("arakun usage tools --json", [rows]).check();
     }
 }

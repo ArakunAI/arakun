@@ -120,8 +120,7 @@ impl Shell {
                     .take(count)
                     .collect();
                 Reply::ok(if json {
-                    let runs: Vec<_> = runs.into_iter().map(cli_text::run_json).collect();
-                    pretty(&runs.into())
+                    pretty(&cli_text::history_json(&runs))
                 } else {
                     cli_text::history(&runs, now)
                 })
@@ -394,11 +393,7 @@ impl Shell {
             .map(|e| (self.listed(e), self.automation_last_run(e.automation.id)))
             .collect();
         if json {
-            let rows: Vec<_> = rows
-                .iter()
-                .map(|(e, run)| cli_text::entry_json(e, *run))
-                .collect();
-            return Reply::ok(pretty(&rows.into()));
+            return Reply::ok(pretty(&cli_text::list_json(&rows)));
         }
         Reply::ok(cli_text::list(
             &rows,

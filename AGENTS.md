@@ -173,6 +173,9 @@ cargo test --locked --no-default-features -p arakun-core theme
   `core/src/paths.rs`; then regenerate the tables with
   `ARAKUN_BLESS=1 cargo test --no-default-features -p arakun-core paths`. The shortcut
   and command tables come from `src/keymap.rs` and `src/control.rs` the same way.
+  A field a command prints with `--json` is not renamed or removed within a major
+  version; a new one goes in `docs/json-output.md` with `ARAKUN_BLESS=1 cargo test --no-default-features --features
+  extras json_shape`.
 
 ## Working alongside other environments
 

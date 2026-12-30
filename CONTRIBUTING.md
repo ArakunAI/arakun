@@ -419,6 +419,11 @@ tools/bench/releases.sh v0.10.0 v0.11.1       # the same on your own Linux machi
   docs/shortcuts.md and the commands in docs/cli.md come from `src/keymap.rs` and the
   help in `src/control.rs` the same way (`ARAKUN_BLESS=1 cargo test
   --no-default-features --features extras keymap control`).
+  [docs/json-output.md](docs/json-output.md) has the fields each command prints with
+  `--json`, which scripts read. A test next to the code that prints them (`json_shape_of_…`,
+  with `core/src/json_shape.rs`) fails when one is renamed, removed or gets another type.
+  For a new field, and for a new command after you gave it a heading there, write the
+  tables with `ARAKUN_BLESS=1 cargo test --no-default-features --features extras json_shape`.
 
 ### The iOS and Android app
 

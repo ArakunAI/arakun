@@ -779,7 +779,7 @@ arakun vcs restore --checkpoint 40   # the files as checkpoint 40 has them
   in the history as a restore. An agent that cannot go back inside a session gets the
   message in a new session, which starts without the earlier messages.
 - `--env <name>` reaches another environment of the repository, and `--json` gives the
-  answer as JSON.
+  answer as [JSON](json-output.md#arakun-vcs-show---json).
 
 In the window the history is a section of the Changes tab, under the files. A row
 opens what the entry changed as a diff, with **Undo** and **Restore files to here**.

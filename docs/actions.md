@@ -17,16 +17,15 @@ arakun action run select-tab --n 3
 arakun action run split-right --env arakun/keen-coral --json
 ```
 
-`arakun action ls` needs no running Arakun: the list is built in. Its JSON is an array of
-`{name, about, args: [{name, kind, required}], class, scope}`, with `mac_only` on the
-actions only macOS has.
+`arakun action ls` needs no running Arakun: the list is built in. [JSON
+output](json-output.md#arakun-action-ls---json) has the fields it prints with `--json`.
 
 `arakun action run <name>` takes the action's arguments as `--<argument> <value>`. It acts
 on the environment the command runs in; `--env` names another one, by its folder or its
 `project/env` label (an action that takes `--env` itself, such as `select-env`, gets it as
-that). On success it prints one line on what changed. With `--json` it prints
-`{ok, action, env, code, message, result}` instead; `code` is there on a refusal, `result`
-when the action returns something. Codes and keys are never translated.
+that). On success it prints one line on what changed, or with `--json`
+[an object](json-output.md#arakun-action-run---json) whose `code` says why it was refused.
+Codes and keys are never translated.
 
 | Exit | When | Code |
 | -- | -- | -- |

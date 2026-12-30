@@ -1861,13 +1861,7 @@ fn agent_pending(cwd: &Path, json: bool) -> Cli {
         .map(|r| r.message)
         .unwrap_or_default();
     if json {
-        let mut items: Vec<serde_json::Value> = crate::headless::pending_all()
-            .into_iter()
-            .filter_map(|p| serde_json::to_value(p).ok())
-            .collect();
-        if let Ok(serde_json::Value::Array(win)) = serde_json::from_str(&window_reply) {
-            items.extend(win);
-        }
+        let items = pending_json(crate::headless::pending_all(), &window_reply);
         println!(
             "{}",
             serde_json::to_string_pretty(&items).unwrap_or_default()
@@ -1884,6 +1878,36 @@ fn agent_pending(cwd: &Path, json: bool) -> Cli {
         println!("{}", blocks.join("\n"));
     }
     Cli::Exit(0)
+}
+
+/// A call a window session waits on you for, in `arakun agent pending --json`.
+pub(crate) fn pending_item(
+    session: &str,
+    req_id: &str,
+    title: &str,
+    summary: &str,
+    cwd: &str,
+) -> serde_json::Value {
+    serde_json::json!({
+        "session": session,
+        "req_id": req_id,
+        "source": "window",
+        "title": title,
+        "summary": summary,
+        "cwd": cwd,
+    })
+}
+
+/// The calls of headless sessions, then those of the window as it answered.
+fn pending_json(headless: Vec<crate::headless::Pending>, window: &str) -> Vec<serde_json::Value> {
+    let mut items: Vec<serde_json::Value> = headless
+        .into_iter()
+        .filter_map(|p| serde_json::to_value(p).ok())
+        .collect();
+    if let Ok(serde_json::Value::Array(win)) = serde_json::from_str(window) {
+        items.extend(win);
+    }
+    items
 }
 
 /// `[-t N] [command args…]`, sent as `[N or "", command, args…]`; the app checks the rest.
@@ -2625,6 +2649,7 @@ mod tests {
         assert!(!side_flag("feedback", &s(&["--kind", "bug", "use", "-s"])).0);
     }
     use super::*;
+    use crate::json_shape::Shape;
 
     fn feedback(args: &[&str], stdin: &str, agent: Option<&str>) -> Result<Vec<String>, Stop> {
         let rest: Vec<String> = args.iter().map(|a| a.to_string()).collect();
@@ -4127,6 +4152,145 @@ mod tests {
             cli_against(&["action"], Reply::ok("")).0,
             Cli::Exit(2)
         ));
+    }
+
+    #[test]
+    fn json_shape_of_actions() {
+        use crate::actions::Refusal;
+        let list = serde_json::from_str(&action_list(&[], true)).unwrap();
+        Shape::new("arakun action ls --json", [list])
+            .words(&["[].args[].kind", "[].class", "[].scope"])
+            .check();
+
+        let asked = ActionRequest {
+            name: "split-right".into(),
+            args: Vec::new(),
+            env: None,
+        };
+        let done = Reply {
+            data: Some(Box::new(serde_json::json!({
+                "action": "split-right", "env": "/p/keen-coral", "result": {"tab": 3},
+            }))),
+            ..Reply::ok("split right in keen-coral")
+        };
+        let refusals = [
+            Refusal::UnknownAction {
+                name: "spilt-right".into(),
+                suggest: Vec::new(),
+            },
+            Refusal::BadArgument("no".into()),
+            Refusal::NotFound("no".into()),
+            Refusal::NotNow("no".into()),
+            Refusal::NeedsApproval("no".into()),
+            Refusal::Declined,
+            Refusal::TimedOut,
+        ];
+        let replies = refusals
+            .iter()
+            .map(|r| refused(r.code(), &r.to_string()))
+            .chain([done]);
+        let said = replies
+            .map(|reply| serde_json::from_str(&action_said(&reply, &asked, true).out).unwrap());
+        Shape::new("arakun action run --json", said)
+            .words(&["code"])
+            .any(&["result"])
+            .check();
+    }
+
+    #[test]
+    fn json_shape_of_clean() {
+        use crate::cleanup::cli::{Answer, Asked};
+        use crate::cleanup::report::{Ended, Group, Kind, Outcome, Report, Row};
+        let row = |group, kind, known: bool| Row {
+            group,
+            kind,
+            project: "arakun".into(),
+            repo: "/code".into(),
+            path: "/envs/env-a".into(),
+            branch: known.then(|| "feat/a".into()),
+            size: 5000,
+            build_output: 0,
+            unused_days: known.then_some(1),
+            reason: "Pull request merged.".into(),
+            picked: true,
+        };
+        let rows = || {
+            vec![
+                row(Group::Remove, Kind::Environment, true),
+                row(Group::BuildOutput, Kind::MainCheckout, true),
+                row(Group::Kept, Kind::LeftoverFolder, false),
+            ]
+        };
+        let ends = [
+            Ended::Done {
+                freed: 5000,
+                branch_deleted: true,
+            },
+            Ended::NotDone {
+                why: "It is on screen.".into(),
+            },
+            Ended::NotDone {
+                why: "It is on screen.".into(),
+            },
+        ];
+        let results = rows().into_iter().zip(ends);
+        let results = results.map(|(row, ended)| Outcome { row, ended }).collect();
+        let asked = Asked {
+            json: true,
+            ..Asked::default()
+        };
+        let said = [None, Some(results)].map(|results| {
+            let answer = Answer::new(Report { rows: rows() }, results);
+            let reply = Reply {
+                data: Some(Box::new(serde_json::to_value(answer).unwrap())),
+                ..Reply::ok("")
+            };
+            serde_json::from_str(&clean_said(&reply, &asked).out).unwrap()
+        });
+        Shape::new("arakun clean --json", said)
+            .words(&[
+                "results[].group",
+                "results[].kind",
+                "results[].result",
+                "rows[].group",
+                "rows[].kind",
+            ])
+            .check();
+    }
+
+    #[test]
+    fn json_shape_of_pending() {
+        use crate::headless::{Answer, Pending, policy::Level};
+        let call = |level, answer: Option<Answer>| Pending {
+            req_id: "r1".into(),
+            session: "1a2b".into(),
+            tool: "execute".into(),
+            title: "git push".into(),
+            command: answer.map(|_| "git push".into()),
+            args: serde_json::json!({"command": "git push"}),
+            level,
+            why: "it leaves this computer".into(),
+            summary: "Push the branch".into(),
+            phrase: "confirm: push".into(),
+            created: 1,
+            expires: 2,
+            answer,
+            note: None,
+        };
+        let window = pending_item("1a2b", "r1", "Fix it", "Run git push", "/p");
+        let items = pending_json(
+            vec![
+                call(Level::Confirm, None),
+                call(Level::Always, Some(Answer::Approved)),
+                call(Level::Always, Some(Answer::Denied)),
+            ],
+            &serde_json::json!([window]).to_string(),
+        );
+        assert_eq!(items.len(), 4);
+        Shape::new("arakun agent pending --json", [items.into()])
+            .words(&["[].answer", "[].level", "[].source"])
+            .any(&["[].args"])
+            .check();
     }
 
     const DOC_BEGIN: &str = "<!-- cli: begin; written from core/src/cli.rs -->\n";

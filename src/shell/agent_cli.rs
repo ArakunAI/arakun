@@ -1428,14 +1428,7 @@ impl Shell {
             let v: Vec<serde_json::Value> = items
                 .into_iter()
                 .map(|(session, req_id, title, summary, cwd)| {
-                    serde_json::json!({
-                        "session": session,
-                        "req_id": req_id,
-                        "source": "window",
-                        "title": title,
-                        "summary": summary,
-                        "cwd": cwd,
-                    })
+                    crate::control::pending_item(&session, &req_id, &title, &summary, &cwd)
                 })
                 .collect();
             return serde_json::to_string(&v).unwrap_or_else(|_| "[]".into());

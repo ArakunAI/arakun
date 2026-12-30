@@ -976,6 +976,11 @@ impl TurnActivity<'_> {
     }
 }
 
+/// What `status --json` prints, of the open `turns` as [`TurnActivity::json`] has them.
+fn status_value(devices: usize, turns: Vec<serde_json::Value>) -> serde_json::Value {
+    json!({ "devices_connected": devices, "turns": turns })
+}
+
 /// What a session is doing. A prompt still waiting for the agent to connect
 /// already counts as work: nobody is looking at a window here to see that it
 /// is on its way, and an agent that reads as idle is let go.
@@ -5305,11 +5310,7 @@ impl Daemon {
             })
             .collect();
         turns.sort_by(|a, b| a["session"].as_str().cmp(&b["session"].as_str()));
-        json!({
-            "devices_connected": self.transport.connected_devices().len(),
-            "turns": turns,
-        })
-        .to_string()
+        status_value(self.transport.connected_devices().len(), turns).to_string()
     }
 
     /// Opens a pairing: the link a device opens (and its code, on the network),
@@ -6719,7 +6720,7 @@ fn checkout_origin(dir: &Path) -> Option<clone_source::CloneSource> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn turn_activity_is_unix_seconds_and_no_content() {
+    fn json_shape_of_server_status_is_unix_seconds_and_no_content() {
         let now = Instant::now();
         let ago = |s| now - Duration::from_secs(s);
         let turn = TurnActivity {
@@ -6754,6 +6755,9 @@ mod tests {
                 "waiting_on_you": true, "tool": null, "cpu_seconds": null,
             })
         );
+        let turns = [turn, quiet].map(|t| t.json(now, 1_000_000));
+        let status = status_value(1, turns.into());
+        crate::json_shape::Shape::new("arakun server status --json", [status]).check();
     }
 
     #[test]

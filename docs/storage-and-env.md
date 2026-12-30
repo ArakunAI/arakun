@@ -327,7 +327,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 
 | Variable | What it does |
 |---|---|
-| `ARAKUN_BLESS` | `1` makes tests write the generated tables in the docs (files, shortcuts, commands) and the accessibility baseline instead of failing. |
+| `ARAKUN_BLESS` | `1` makes tests write the generated tables in the docs (files, shortcuts, commands, `--json` fields) and the accessibility baseline instead of failing. |
 | `ARAKUN_LINEAR_FIXTURE`, `ARAKUN_POSTHOG_FIXTURE`, `ARAKUN_DOOP_FIXTURE` | A JSON file of made-up answers for that tab, read only by a test Arakun. |
 | `ARAKUN_USAGE_FIXTURE` | A JSON file that stands in for Factory's usage API. |
 | `ARAKUN_PILOT_BOARD` | A board file to read instead of the arakun-pilot Worker. |

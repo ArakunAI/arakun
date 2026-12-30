@@ -365,14 +365,24 @@ fn show(s: &Session, ids: &[String], as_json: bool) -> Result<String, String> {
         .map(|(i, id)| (format!("a{i}"), json!(id)))
         .collect();
     let data = call(s, &show_query(ids.len()), Value::Object(vars))?;
-    let issues: Vec<Value> = (0..ids.len())
-        .map(|i| data[format!("i{i}")].clone())
-        .collect();
+    let issues = shown(&data, ids.len());
     Ok(if as_json {
         serde_json::to_string_pretty(&issues).unwrap_or_default()
     } else {
         issues.iter().map(show_text).collect::<Vec<_>>().join("\n")
     })
+}
+
+/// The `n` issues in the answer to [`show_query`], which `--json` prints as they are.
+fn shown(data: &Value, n: usize) -> Vec<Value> {
+    (0..n).map(|i| data[format!("i{i}")].clone()).collect()
+}
+
+fn list_query() -> String {
+    format!(
+        "query($n: Int!, $f: IssueFilter) {{ issues(first: $n, filter: $f, orderBy: updatedAt) \
+         {{ nodes {{ {FIELDS} }} }} }}"
+    )
 }
 
 fn list_filter(state: Option<&str>, assignee: Option<&str>, team: Option<&str>) -> Value {
@@ -404,12 +414,8 @@ fn list(
     count: usize,
     as_json: bool,
 ) -> Result<String, String> {
-    let query = format!(
-        "query($n: Int!, $f: IssueFilter) {{ issues(first: $n, filter: $f, orderBy: updatedAt) \
-         {{ nodes {{ {FIELDS} }} }} }}"
-    );
     let vars = json!({"n": count, "f": list_filter(state, assignee, team)});
-    let data = call(s, &query, vars)?;
+    let data = call(s, &list_query(), vars)?;
     let nodes = data["issues"]["nodes"]
         .as_array()
         .cloned()
@@ -594,6 +600,7 @@ pub fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json_shape::Shape;
 
     fn args(s: &str) -> Vec<String> {
         s.split_whitespace().map(str::to_string).collect()
@@ -795,5 +802,81 @@ mod tests {
             by_name["assignee"]["or"][1]["displayName"]["eqIgnoreCase"],
             "Rik"
         );
+    }
+
+    /// The fields a query asks for, as the paths they have in the answer.
+    fn asked(selection: &str) -> std::collections::BTreeSet<String> {
+        let (mut out, mut open, mut last) = (std::collections::BTreeSet::new(), vec![], "");
+        let mut in_args = false;
+        for word in selection.split_whitespace() {
+            in_args |= word.contains('(');
+            let name = word.split('(').next().unwrap_or_default();
+            match word {
+                "{" => open.push(last),
+                "}" => {
+                    open.pop();
+                }
+                _ if !name.is_empty() && (!in_args || word.contains('(')) => {
+                    last = name;
+                    out.insert([open.as_slice(), &[name]].concat().join("."));
+                }
+                _ => {}
+            }
+            in_args &= !word.contains(')');
+        }
+        out
+    }
+
+    fn given(value: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(map) => {
+                for (name, value) in map {
+                    let path = format!("{at}{name}");
+                    given(value, &format!("{path}."), out);
+                    out.insert(path);
+                }
+            }
+            Value::Array(items) => items.iter().for_each(|v| given(v, at, out)),
+            _ => {}
+        }
+    }
+
+    /// Linear answers with the fields asked for, so the samples have to be those.
+    fn assert_asked(query: &str, samples: &[Value]) {
+        let selection = query.split_once("on Issue {").map(|(_, s)| s);
+        let selection = selection.or(query.split_once("nodes {").map(|(_, s)| s));
+        let selection = selection.unwrap().replace("}", " } ");
+        let mut fields = std::collections::BTreeSet::new();
+        for sample in samples {
+            given(sample, "", &mut fields);
+        }
+        assert_eq!(asked(&selection), fields);
+    }
+
+    #[test]
+    fn json_shape_of_linear_issues() {
+        let mut full = fixture();
+        full["project"] = json!({"name": "Cloud"});
+        full["priorityLabel"] = json!("Urgent");
+        full["estimate"] = json!(2.5);
+        full["labels"] = json!({"nodes": [{"name": "Bug"}]});
+        let mut bare = full.clone();
+        for field in ["assignee", "estimate", "project"] {
+            bare[field] = Value::Null;
+        }
+        let issues = shown(&json!({"i0": full, "i1": bare}), 2);
+        assert_asked(&show_query(2), &issues);
+        Shape::new("arakun linear show --json", [Value::Array(issues.clone())]).check();
+
+        let listed: Vec<Value> = issues
+            .into_iter()
+            .map(|mut issue| {
+                let of_show = issue.as_object_mut().unwrap();
+                of_show.retain(|k, _| FIELDS.split(' ').any(|f| f == k));
+                issue
+            })
+            .collect();
+        assert_asked(&list_query(), &listed);
+        Shape::new("arakun linear list --json", [Value::Array(listed)]).check();
     }
 }

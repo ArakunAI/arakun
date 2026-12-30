@@ -10,6 +10,8 @@ use arakun_core::{
 use arakun_core::t;
 // Times as web services write them (Retry-After, ISO 8601); only the PostHog tab
 // reads any so far.
+#[cfg(test)]
+use arakun_core::json_shape;
 #[cfg(feature = "posthog")]
 use arakun_core::when;
 #[cfg(test)]
