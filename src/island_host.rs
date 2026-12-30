@@ -89,12 +89,7 @@ fn send(msg: proto::ToIsland) -> i32 {
                 0
             }
             Ok(reply) => fail(&reply.message),
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-                ) =>
-            {
+            Err(e) if crate::private_socket::nobody_listens(&e) => {
                 // l10n: command-line output.
                 fail("the island is not running; start it with `arakun island-host`")
             }
