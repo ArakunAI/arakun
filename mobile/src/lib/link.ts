@@ -179,7 +179,7 @@ export function createLink(opts: LinkOptions): Link {
       }
     }
     // Refused before it came: the screen says so, no toast on top.
-    const refused = msg.type === "error" && (refusedOpen(state, msg) || refusedAutomations(msg.message));
+    const refused = msg.type === "error" && (refusedOpen(state, msg) || refusedAutomations(msg));
     set(reduce(state, msg));
     if (msg.type === "started") {
       noticeOpen = "";

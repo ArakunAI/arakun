@@ -196,7 +196,7 @@ describe("reduce", () => {
     const failed = run(s, { type: "artifact_page", place: "/w/app", name: "flow.html", id: 2, error: "gone" });
     expect(failed.artifact?.error).toBe("gone");
     // A computer from before artifacts refuses the ask by its name.
-    const old = run(s, { type: "error", message: "bad message: unknown variant `artifact_page`, expected one of …" });
+    const old = run(s, { type: "error", unknown: "artifact_page", message: "" });
     expect(old.artifact?.error).toBe(ARTIFACT_TOO_OLD);
     expect(closeSession(got).artifact).toBeNull();
   });
