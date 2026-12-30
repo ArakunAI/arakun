@@ -60,6 +60,8 @@ const app = {
   looked: 0,
   /// GitHub's App API is down.
   down: false,
+  /// Tokens GitHub no longer takes, though their hour is not over.
+  ended: new Set<string>(),
 };
 
 const ALL_GRANTED = { ...API_WRITE, contents: "write" };
@@ -83,13 +85,16 @@ beforeEach(() => {
   app.installs.clear();
   app.looked = 0;
   app.down = false;
+  app.ended.clear();
   const prior = vi.mocked(globalThis.fetch).getMockImplementation()!;
   vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
     const req = new Request(input, init);
     const url = new URL(req.url);
     const auth = req.headers.get("Authorization") ?? "";
+    const ended = [...app.ended].some((t) => auth === basicAuth(t) || auth === `Bearer ${t}`);
     if (url.hostname === "github.com") {
       app.git.push(req);
+      if (ended) return new Response("Invalid username or token.", { status: 401 });
       const git = parseGitRequest(url);
       if (git && app.private.has(repoKey(git.owner, git.repo)) && !auth) return new Response("Authentication required", { status: 401 });
       return new Response("pack", { status: 200 });
@@ -148,6 +153,7 @@ beforeEach(() => {
     // The API gh uses; sign-in's own calls go to the fake behind this one.
     if (url.pathname === "/graphql" || url.pathname === "/rate_limit" || url.pathname.startsWith("/repos/")) {
       app.api.push({ method: req.method, path: url.pathname, auth: req.headers.get("Authorization"), body: await req.text() });
+      if (ended) return Response.json({ message: "Bad credentials" }, { status: 401 });
       return Response.json({ data: {} });
     }
     return prior(input, init);
@@ -332,6 +338,42 @@ describe("the handler of a machine's github.com traffic", () => {
     expect(app.git[0]!.headers.get("Authorization")).toBe(basicAuth("ghs_1"));
     expect(app.git[0]!.redirect).toBe("manual");
     expect(await app.git[0]!.text()).toBe("pack");
+  });
+
+  it("gets a new token when GitHub ended the one it has, as when the app is installed again", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "write", 77);
+    const h = await handler(label);
+    const refs = () => h.fetch(new Request("https://github.com/octo/hello.git/info/refs?service=git-upload-pack"));
+    expect((await refs()).status).toBe(200);
+    app.ended.add("ghs_1");
+    give("octo", "hello", login, "write", 78);
+    expect((await refs()).status).toBe(200);
+    expect(app.git.map((r) => r.headers.get("Authorization"))).toEqual(["ghs_1", "ghs_1", "ghs_2"].map(basicAuth));
+    expect(app.minted.map((t) => t.installation)).toEqual([77, 78]);
+    // A pack is sent once: its answer goes back, and the next request has a new token.
+    app.ended.add("ghs_2");
+    const pack = () => h.fetch(new Request("https://github.com/octo/hello.git/git-upload-pack", { method: "POST", body: "want" }));
+    expect((await pack()).status).toBe(401);
+    expect((await pack()).status).toBe(200);
+    expect(app.git.at(-1)!.headers.get("Authorization")).toBe(basicAuth("ghs_3"));
+  });
+
+  it("asks for a new token once, and says so when the app is gone", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "write");
+    app.private.add(repoKey("octo", "hello"));
+    const h = await handler(label);
+    const refs = () => h.fetch(new Request("https://github.com/octo/hello.git/info/refs?service=git-upload-pack"));
+    app.ended.add("ghs_1").add("ghs_2");
+    expect((await refs()).status).toBe(401);
+    expect(app.git.length).toBe(2);
+    expect((await refs()).status).toBe(200);
+    app.ended.add("ghs_3");
+    app.installed.clear();
+    const gone = await refs();
+    expect(gone.status).toBe(403);
+    expect(await gone.text()).toContain(installUrl(env));
   });
 
   it("refuses a private repository without the app in words git shows, with the link", async () => {
@@ -566,6 +608,26 @@ describe("the handler of a machine's api.github.com traffic", () => {
     const res = await (await handler(label)).fetch(gh("/repos/octo/hello/commits/abc/check-runs"));
     expect(res.status).toBe(200);
     expect(app.api).toEqual([{ method: "GET", path: "/repos/octo/hello/commits/abc/check-runs", auth: "Bearer ghs_1", body: "" }]);
+  });
+
+  it("gets a new token when GitHub ended the one it has, and sends a query again", async () => {
+    const { label, login } = await machine();
+    give("octo", "hello", login, "write");
+    const h = await handler(label);
+    app.ended.add("ghs_1");
+    const query = JSON.stringify({ query: '{ repository(owner: "octo", name: "hello") { id } }' });
+    expect((await h.fetch(gh("/graphql", { method: "POST", body: query }))).status).toBe(200);
+    expect(app.api.map((r) => [r.auth, r.body])).toEqual([
+      ["Bearer ghs_1", query],
+      ["Bearer ghs_2", query],
+    ]);
+    app.ended.add("ghs_2");
+    expect((await h.fetch(gh("/repos/octo/hello/pulls"))).status).toBe(200);
+    // A REST change is sent once: its body is not kept.
+    app.ended.add("ghs_4");
+    const comment = () => h.fetch(gh("/repos/octo/hello/issues/1/comments", { method: "POST", body: "{}" }));
+    expect((await comment()).status).toBe(401);
+    expect((await comment()).status).toBe(200);
   });
 
   it("passes a request about no repository, or a public one without the app, on with no token", async () => {

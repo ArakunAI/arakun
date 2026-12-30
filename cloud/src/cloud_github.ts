@@ -428,6 +428,11 @@ export class TokenCache {
     this.tokens.set(TokenCache.key(req), { access: { refused, anonymous: true }, until: nowMs + ANONYMOUS_MS });
   }
 
+  /// Forgets a token GitHub no longer takes.
+  drop(token: string): void {
+    for (const [k, { access }] of this.tokens) if ("token" in access && access.token === token) this.tokens.delete(k);
+  }
+
   clear(): void {
     this.tokens.clear();
   }
@@ -457,6 +462,12 @@ export const NO_RECENT_REPO =
 /// Gets every HTTPS request a cloud machine makes to github.com and
 /// api.github.com. The machine's object makes one per container start with
 /// the machine's label as props.
+///
+/// GitHub ends a token before its hour when the app is removed from the
+/// account, also when it is installed again right after. So one it answers 401
+/// to is dropped, and the request goes once more with a new one, unless it has
+/// a body that was sent on unread. git starts a fetch or push with a request
+/// that has none.
 export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
   override async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
@@ -467,9 +478,19 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
       return refusal(421, `Arakun Cloud: this connection is for ${GITHUB_HOST} and ${API_HOST} only.\n`);
     }
     this.ctx.waitUntil(noteHost(this.env, this.ctx.props.label, host));
-    if (host === API_HOST) return this.api(request, url);
+    if (host === API_HOST) {
+      // A GraphQL request is read here to find its repository, then sent as read.
+      const body = url.pathname === "/graphql" && request.method === "POST" ? await request.text() : undefined;
+      return this.api(request, url, body);
+    }
     const git = parseGitRequest(url);
     if (!git) return (await releaseFile(this.env, this.ctx, request)) ?? fetch(request, { redirect: "manual" });
+    return this.git(request, git);
+  }
+
+  /// A git request, with a token for its repository or with none. `again`:
+  /// whether it may go once more after a 401.
+  private async git(request: Request, git: GitRequest, again = true): Promise<Response> {
     const ns = this.env.CLOUD_MACHINE;
     if (!ns) return refusal(503, "Arakun Cloud: cloud machines are not set up here.\n");
     let access: Access;
@@ -489,17 +510,18 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
     }
     headers.set("Authorization", basicAuth(access.token));
     // A redirect (a renamed repository) goes back to git without the token.
-    return fetch(new Request(request, { headers, redirect: "manual" }));
+    const res = await fetch(new Request(request, { headers, redirect: "manual" }));
+    if (res.status !== 401) return res;
+    await ns.getByName(this.ctx.props.label).dropToken(access.token);
+    return again && request.body === null ? this.git(request, git, false) : res;
   }
 
   /// An api.github.com request: with a token for the repository it is about,
   /// or with none. The container's own `Authorization` (gh's dummy token)
-  /// never goes on.
-  private async api(request: Request, url: URL): Promise<Response> {
+  /// never goes on. `body`: a GraphQL request's. `again`: as for `git`.
+  private async api(request: Request, url: URL, body: string | undefined, again = true): Promise<Response> {
     const headers = new Headers(request.headers);
     headers.delete("Authorization");
-    // A GraphQL request is read here to find its repository, then sent as read.
-    const body = url.pathname === "/graphql" && request.method === "POST" ? await request.text() : undefined;
     const send = (h: Headers) =>
       fetch(body === undefined ? new Request(request, { headers: h, redirect: "manual" }) : new Request(url, { method: request.method, headers: h, body, redirect: "manual" }));
     const what = parseApiRequest(request.method, url, body);
@@ -520,7 +542,10 @@ export class GitHubGit extends WorkerEntrypoint<Env, GitProps> {
       return res.status === 401 ? apiRefusal(403, access.refused) : res;
     }
     headers.set("Authorization", `Bearer ${access.token}`);
-    return send(headers);
+    const res = await send(headers);
+    if (res.status !== 401) return res;
+    await ns.getByName(this.ctx.props.label).dropToken(access.token);
+    return again && (body !== undefined || request.body === null) ? this.api(request, url, body, false) : res;
   }
 }
 

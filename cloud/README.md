@@ -1494,6 +1494,9 @@ production), 10 a minute per account; a stop is never refused.
   `message`, which gh prints; an installation that has not accepted the
   permissions below links to its settings page to accept them. Every call the
   Worker makes to the GitHub App API gives up after 10 seconds.
+  Removing the app from an account ends its tokens at once. A token GitHub answers
+  `401` to is dropped, and the request is sent once more with a new one, unless its
+  body was streamed on.
 - **Connecting GitHub** (`src/cloud_github_connect.ts`). The setup of a cloud
   environment in the desktop app asks the owner to install the GitHub App.
   `GET /cloud/github` answers `{connected}`: whether it is on the owner's own GitHub
