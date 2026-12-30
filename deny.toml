@@ -18,12 +18,7 @@ targets = [
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-    # Another program on the same Linux computer can cut Arakun off from D-Bus.
-    # zbus 6.9.0 fixes it and 5.x has no fix. Remove this once accesskit_unix and
-    # atspi take zbus 6, and move Arakun's own zbus and notify-rust with them.
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5 has no fixed version, and accesskit_unix and atspi still need it" },
-]
+ignore = []
 
 # Arakun is AGPL-3.0-only and is also offered under commercial licenses (see
 # the CLA), so every dependency's license must allow both. That rules out GPL,

@@ -97,11 +97,11 @@ core-foundation = "0.10"
 # The Secret Service over the session bus (src/platform.rs keyring), so no
 # `secret-tool` is needed. gpui already pulls it in through accesskit and notify-rust;
 # keep it at that version.
-zbus = "=5.19.0"
+zbus = "=5.19.2"
 
 [target.'cfg(not(any(windows, target_os = "macos")))'.dev-dependencies]
 # The keyring tests serve a stand-in Secret Service over a socket pair.
-zbus = { version = "=5.19.0", features = ["p2p"] }
+zbus = { version = "=5.19.2", features = ["p2p"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The system's certificates next to the built-in roots, for the relay's WebSocket
