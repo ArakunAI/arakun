@@ -2232,4 +2232,67 @@ mod tests {
         assert!(!has_nested_git(&home, &home));
         std::fs::remove_dir_all(&home).unwrap();
     }
+
+    #[test]
+    fn json_shape_of_ls() {
+        use super::tab_kind;
+        use crate::agent::AgentKind;
+        use crate::model::{Status, TabKind};
+        let kinds = [
+            TabKind::NewSession,
+            TabKind::Session {
+                agent: AgentKind::Claude,
+                id: "1a2b".into(),
+            },
+            TabKind::Browser {
+                url: "https://arakun.dev".into(),
+            },
+            TabKind::File {
+                path: "/p/a.rs".into(),
+            },
+            TabKind::EntryDiff { n: 1 },
+            TabKind::Notes,
+        ];
+        let tab = |kind: &TabKind| ListedTab {
+            id: 1,
+            kind: tab_kind(kind),
+            title: "a tab".into(),
+            focused: true,
+        };
+        let statuses = [
+            Status::Idle,
+            Status::Working,
+            Status::NeedsInput,
+            Status::Error,
+        ];
+        let session = |status| ListedSession {
+            id: "1a2b".into(),
+            status: crate::phone::wire::status(status),
+            title: "Fix it".into(),
+        };
+        let env = ListedEnv {
+            tabs: kinds.iter().map(tab).collect(),
+            panes: vec![ListedPane {
+                tab: 1,
+                focused: true,
+            }],
+            sessions: statuses.into_iter().map(session).collect(),
+            ..env("/p", "p/main", true, &[])
+        };
+        let listing = Listing {
+            projects: vec![ListedProject {
+                name: "p".into(),
+                path: "/p".into(),
+                environments: vec![env],
+                runs: Vec::new(),
+            }],
+        };
+        let listing = serde_json::to_value(listing).unwrap();
+        crate::json_shape::Shape::new("arakun ls --json", [listing])
+            .words(&[
+                "projects[].environments[].sessions[].status",
+                "projects[].environments[].tabs[].kind",
+            ])
+            .check();
+    }
 }

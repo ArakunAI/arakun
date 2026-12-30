@@ -14,7 +14,8 @@ use super::land::{self, How, Outcome};
 use super::restore::{self, Done};
 
 // l10n: CLI help and replies of `arakun vcs`, read in a terminal and by agents.
-const USAGE: &str = "usage: arakun vcs log [-n N] [--json]      the history, newest first
+pub(crate) const USAGE: &str =
+    "usage: arakun vcs log [-n N] [--json]      the history, newest first
        arakun vcs show <n> [--json]         one entry and the files it changed
        arakun vcs diff <n> [<m>]            what entry n changed, or what changed
                                             from after n to after m
@@ -225,6 +226,24 @@ fn done_json(done: &Done) -> serde_json::Value {
     })
 }
 
+/// A checkpoint in `checkpoints --json`.
+fn checkpoint_json(c: &checkpoint::Listed) -> serde_json::Value {
+    json!({"n": c.n, "commit": c.commit, "at": c.at,
+           "kind": c.kind.map(Cp::as_str), "name": c.name})
+}
+
+/// A line of a file in `blame --json`.
+fn line_json(l: &authorship::Line) -> serde_json::Value {
+    let (kind, agent, person) = match &l.writer {
+        Writer::Agent(a) => ("agent", Some(a), None),
+        Writer::Person(p) => ("person", None, Some(p)),
+        Writer::NotRecorded => ("not_recorded", None, None),
+        Writer::NotCommitted => ("not_committed", None, None),
+    };
+    json!({"line": l.n, "commit": l.commit, "writer": kind,
+           "agent": agent, "person": person, "text": l.text})
+}
+
 fn undo_hint(out: &Outcome) -> String {
     match out.entry {
         Some(n) => format!("; this is entry {n}, `arakun vcs undo {n}` takes it back"),
@@ -422,13 +441,7 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
         Some("checkpoints") => {
             let all = checkpoint::list(&top);
             if json {
-                let rows: Vec<_> = all
-                    .iter()
-                    .map(|c| {
-                        json!({"n": c.n, "commit": c.commit, "at": c.at,
-                               "kind": c.kind.map(Cp::as_str), "name": c.name})
-                    })
-                    .collect();
+                let rows: Vec<_> = all.iter().map(checkpoint_json).collect();
                 return Ok(json!(rows).to_string());
             }
             Ok(all
@@ -519,19 +532,7 @@ pub fn run(args: &[String], cwd: &Path, me: Option<&str>, now: u64) -> Result<St
                 Writer::NotCommitted => "not committed".to_string(),
             };
             if json {
-                let rows: Vec<_> = lines
-                    .iter()
-                    .map(|l| {
-                        let (kind, agent, person) = match &l.writer {
-                            Writer::Agent(a) => ("agent", Some(a), None),
-                            Writer::Person(p) => ("person", None, Some(p)),
-                            Writer::NotRecorded => ("not_recorded", None, None),
-                            Writer::NotCommitted => ("not_committed", None, None),
-                        };
-                        json!({"line": l.n, "commit": l.commit, "writer": kind,
-                               "agent": agent, "person": person, "text": l.text})
-                    })
-                    .collect();
+                let rows: Vec<_> = lines.iter().map(line_json).collect();
                 return Ok(json!(rows).to_string());
             }
             let width = lines.iter().map(|l| name(&l.writer).len()).max();
@@ -661,6 +662,7 @@ pub fn main(args: &[String], cwd: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::json_shape::Shape;
     use crate::vcs::checkpoint::take;
     use crate::vcs::checkpoint::tests::Repo;
     use crate::vcs::history::{Who, open_turn, record_turn};
@@ -1025,5 +1027,175 @@ mod tests {
             r#"{"share":false}"#
         );
         assert!(vcs(&repo, None, &["share", "maybe"]).is_err());
+    }
+
+    /// An entry with every field, of each kind; the first has only what all have.
+    fn entries() -> Vec<Entry> {
+        let state = |full: bool| history::State {
+            head: full.then(|| "c0ffee".into()),
+            branch: full.then(|| "main".into()),
+            checkpoint: full.then(|| "f00d".into()),
+        };
+        let kinds = [
+            Kind::Turn,
+            Kind::Git,
+            Kind::Edit,
+            Kind::Restore,
+            Kind::Undo,
+            Kind::Sync,
+            Kind::Land,
+            Kind::Named,
+        ];
+        let entry = |(i, kind)| {
+            let full = i > 0;
+            Entry {
+                n: 1,
+                at: 1,
+                kind,
+                who: Who {
+                    session: full.then(|| "1a2b".into()),
+                    turn: full.then_some(1),
+                    agent: full.then(|| "claude".into()),
+                    model: full.then(|| "opus".into()),
+                },
+                before: state(full),
+                after: state(full),
+                commits: Vec::from_iter(full.then(|| "c0ffee".into())),
+                files: 1,
+                shared: full,
+                name: full.then(|| "before the mess".into()),
+                undoes: full.then_some(1),
+            }
+        };
+        kinds.into_iter().enumerate().map(entry).collect()
+    }
+
+    #[test]
+    fn json_shape_of_the_history() {
+        let repo = Repo::new("cli-shape-history");
+        let n = turn(&repo, "s1", || repo.write("kept.txt", "changed\n"));
+        let json = |args: &[&str]| -> serde_json::Value {
+            let args = [args, &["--json"]].concat();
+            serde_json::from_str(&vcs(&repo, None, &args).unwrap()).unwrap()
+        };
+        let shown = json(&["show", &n.to_string()]);
+        // The page says `log` prints a list of the `entry` in `show`.
+        assert_eq!(json(&["log"])[0], shown["entry"]);
+        let every = entries().into_iter().map(|e| {
+            let mut one = shown.clone();
+            one["entry"] = json!(e);
+            one
+        });
+        Shape::new("arakun vcs show --json", every.chain([shown.clone()]))
+            .words(&["entry.kind"])
+            .check();
+
+        let made = json(&["checkpoint", "before the mess"]);
+        Shape::new("arakun vcs checkpoint --json", [made]).check();
+        let mut one = checkpoint::list(&repo.0).remove(0);
+        let mut listed = json(&["checkpoints"]);
+        let kinds = [
+            None,
+            Some(Cp::TurnStart),
+            Some(Cp::TurnEnd),
+            Some(Cp::Named),
+            Some(Cp::BeforeRestore),
+            Some(Cp::Seen),
+        ];
+        for kind in kinds {
+            one.kind = kind;
+            listed.as_array_mut().unwrap().push(checkpoint_json(&one));
+        }
+        Shape::new("arakun vcs checkpoints --json", [listed])
+            .words(&["[].kind"])
+            .check();
+        Shape::new("arakun vcs share --json", [json(&["share"])]).check();
+
+        // The page says `restore` prints what `undo` does.
+        let restored = json(&["restore", &n.to_string()]);
+        let undone = json(&["undo", &n.to_string()]);
+        let all = |done: &serde_json::Value| {
+            let keys = done.as_object().unwrap().keys();
+            keys.cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(all(&restored), all(&undone));
+        let mut done = Done {
+            entry: None,
+            plan: restore::Plan {
+                target: "f00d".into(),
+                write: vec!["a.txt".into()],
+                delete: vec!["b.txt".into()],
+                left_out: vec!["big.bin".into()],
+            },
+            skipped: vec!["c.txt".into()],
+            pushed: true,
+            kept: Some(4),
+        };
+        let mut samples = vec![undone, done_json(&done)];
+        for entry in entries() {
+            done.entry = Some(entry);
+            samples.push(done_json(&done));
+        }
+        Shape::new("arakun vcs undo --json", samples)
+            .words(&["entry.kind"])
+            .check();
+    }
+
+    #[test]
+    fn json_shape_of_who_wrote_the_lines() {
+        let repo = Repo::new("cli-shape-blame");
+        turn(&repo, "session-one", || {
+            repo.write("kept.txt", "a\nby the agent\n");
+            repo.git(&["commit", "-qam", "one line"]);
+        });
+        repo.write("kept.txt", "a\nby the agent\nnot yet\n");
+        let json = |args: &[&str]| -> serde_json::Value {
+            let args = [args, &["--json"]].concat();
+            serde_json::from_str(&vcs(&repo, None, &args).unwrap()).unwrap()
+        };
+        let person = line_json(&authorship::Line {
+            n: 1,
+            commit: None,
+            writer: Writer::Person("Kim".into()),
+            text: "by a person".into(),
+        });
+        let blamed = [json(&["blame", "kept.txt"]), json!([person])];
+        Shape::new("arakun vcs blame --json", blamed)
+            .words(&["[].writer"])
+            .check();
+        Shape::new("arakun vcs stats --json", [json(&["stats", "HEAD"])]).check();
+    }
+
+    #[test]
+    fn json_shape_of_conflicts_sync_and_land() {
+        let repo = Repo::new("cli-shape-land");
+        let other = repo.worktree("other");
+        std::fs::write(other.join("kept.txt"), "theirs\nb\n").unwrap();
+        vcs(&repo, None, &["--env", "other", "checkpoint", "theirs"]).unwrap();
+        repo.write("kept.txt", "mine\nb\n");
+        let json = |args: &[&str]| -> serde_json::Value {
+            let args = [args, &["--json"]].concat();
+            serde_json::from_str(&vcs(&repo, None, &args).unwrap()).unwrap()
+        };
+        Shape::new("arakun vcs conflicts --json", [json(&["conflicts"])]).check();
+
+        repo.git(&["commit", "-qam", "mine"]);
+
+        // The page says `land` prints what `sync` does.
+        let all = json!(Outcome {
+            with: vec!["main".into()],
+            entry: Some(3),
+            up_to_date: false,
+            conflicts: vec!["kept.txt".into()],
+            started: true,
+            stopped_at: Some("other".into()),
+            not_landed: vec!["third".into()],
+            uncommitted: vec!["fourth".into()],
+            kept: Some(4),
+            prompt: Some("Resolve it".into()),
+        });
+        let landed = json(&["land", "other"]);
+        let synced = json(&["--env", "other", "sync", "--onto", "main"]);
+        Shape::new("arakun vcs sync --json", [all, landed, synced]).check();
     }
 }

@@ -2253,6 +2253,96 @@ mod tests {
         assert_eq!(count(12_345), "12k");
         assert_eq!(count(3_400_000), "3.4M");
     }
+
+    #[test]
+    fn json_shape_of_usage_where() {
+        let projects = || vec![PathBuf::from("/p")];
+        let setup = |(i, kind)| Setup {
+            kind,
+            name: "doop".into(),
+            plugin: (i > 0).then(|| "doop".into()),
+            tokens: 1,
+            sessions: 1,
+            used_in: 1,
+            calls: 1,
+            total: 1,
+            last_used: (i > 0).then_some(1),
+            projects: projects(),
+        };
+        let kinds = [Kind::Skill, Kind::Server, Kind::File, Kind::Hook];
+        let places = [
+            Place::File("/p/CLAUDE.md".into()),
+            Place::Plugins,
+            Place::Servers,
+            Place::Skills,
+            Place::Nothing,
+        ];
+        let fixes = [
+            Fix::PluginOff { id: "doop".into() },
+            Fix::ServerOff {
+                name: "doop".into(),
+                plugin: Some("doop".into()),
+            },
+            Fix::ServerOff {
+                name: "doop".into(),
+                plugin: None,
+            },
+            Fix::SkillsOff {
+                names: vec!["loop".into()],
+            },
+            Fix::SubagentModel {
+                model: "haiku".into(),
+            },
+            Fix::None,
+        ];
+        let places = places.into_iter().chain([Place::Nothing]);
+        let finding = |(place, fix)| Finding {
+            title: "The doop server".into(),
+            suggestion: "Turn it off".into(),
+            place,
+            tokens: 1,
+            fix,
+            projects: projects(),
+        };
+        let report = Report {
+            sessions: 1,
+            messages: 1,
+            context: 1,
+            projects: vec![Project {
+                cwd: "/p".into(),
+                sessions: 1,
+                first: 1,
+                folders: projects(),
+            }],
+            setup: kinds.into_iter().enumerate().map(setup).collect(),
+            peaks: vec![Peak {
+                session: "s1".into(),
+                title: "Fix it".into(),
+                cwd: "/p".into(),
+                model: "opus".into(),
+                peak: 1,
+                window: 1,
+            }],
+            past_half: 1,
+            tools: vec![Tool {
+                tool: "Bash".into(),
+                calls: 1,
+                tokens: 1,
+            }],
+            subagents: Subagents::default(),
+            findings: places.zip(fixes).map(finding).collect(),
+            installed: Installed::default(),
+            plugin_sessions: BTreeMap::new(),
+        };
+        let report = serde_json::to_value(report).unwrap();
+        crate::json_shape::Shape::new("arakun usage where --json", [report])
+            .words(&[
+                "findings[].fix.action",
+                "findings[].place.open",
+                "setup[].kind",
+            ])
+            .check();
+    }
 }
 
 #[cfg(test)]

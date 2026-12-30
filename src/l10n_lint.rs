@@ -32,8 +32,9 @@ const EXEMPT: &[&str] = &[
     // language share, and the made-up keychain of a test Arakun.
     "core/src/keychain/known.rs",
     "src/keychain_store/fixture.rs",
-    // The command line, which stays English.
+    // The command line, which stays English, and the docs of what it prints.
     "core/src/cli.rs",
+    "core/src/json_shape.rs",
     "core/src/automation/cli.rs",
     "core/src/automation/cli_text.rs",
     "src/shell/automation_cli.rs",

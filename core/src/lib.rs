@@ -33,6 +33,7 @@ pub mod ignored;
 pub mod image_viewer;
 pub mod input;
 pub mod island;
+pub mod json_shape;
 pub mod keychain;
 pub mod l10n;
 pub mod linear;

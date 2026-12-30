@@ -25,6 +25,9 @@ payload, the prompt, message or command line a command passes on, so
 `arakun run make --help` runs `make --help`. A payload that starts with a dash needs
 `--` before it: `arakun notify -- -1 test failed`.
 
+In a script, use `--json` where a command has it: [JSON output](json-output.md) lists the
+fields each one prints, which stay the same within a major version.
+
 To open the palette from any app, bind `arakun palette` to a global key in your
 desktop. On Hyprland, for example: `bind = SUPER, K, exec, arakun palette`.
 
@@ -69,8 +72,7 @@ this computer: each agent and its sign-in, Node.js and `npm`, `git`, `gh` and it
 and on Linux `bwrap`, the desktop and a Vulkan driver, and whether browser tabs can start
 (on Ubuntu 23.10 and later they need an [AppArmor profile](browser.md#browser-tabs-on-ubuntu)).
 Each line says ok, warn, FAIL or `-` (an agent you have not installed), with the command
-that fixes it below. It exits with 1 only when no agent can run a session. `--json` prints
-`{"ok": …, "checks": [{"name", "status", "detail", "fix"}]}` for scripts. It reads no
+that fixes it below. It exits with 1 only when no agent can run a session. It reads no
 secret, only whether a sign-in is there.
 
 ## Automations

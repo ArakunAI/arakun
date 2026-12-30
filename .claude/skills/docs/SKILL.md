@@ -25,6 +25,7 @@ Don't edit them by hand; regenerate and commit what changes:
 ARAKUN_BLESS=1 cargo test --no-default-features -p arakun-core paths   # storage paths
 ARAKUN_BLESS=1 cargo test --no-default-features keymap                 # shortcuts
 ARAKUN_BLESS=1 cargo test --no-default-features control                # commands
+ARAKUN_BLESS=1 cargo test --no-default-features --features extras json_shape   # --json fields
 ```
 
 ## Writing

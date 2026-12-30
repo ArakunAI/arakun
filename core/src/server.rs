@@ -82,7 +82,7 @@ fn help() -> String {
     HELP.replace("{name}", name())
 }
 
-const HELP: &str = "\
+pub(crate) const HELP: &str = "\
 {name} — Arakun without a window, for a machine nobody sits at
 
 It runs agent sessions on this machine and keeps them going while nothing is

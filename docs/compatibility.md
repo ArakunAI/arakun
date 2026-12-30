@@ -28,9 +28,9 @@ Within one major version:
 
 - **Commands.** Every `arakun` command in [Command line](cli.md) keeps its name, its
   arguments, its flags and what they do. An exit code the docs name keeps its meaning.
-- **`--json` output.** A field keeps its name, its type and its meaning. New fields may
-  appear, in any order, and a field such as a status may get new values, so skip what you
-  don't know.
+- **`--json` output.** A field keeps its name, its type and its meaning;
+  [JSON output](json-output.md) lists them. New fields may appear, in any order, and a
+  field such as a status may get new values, so skip what you don't know.
 - **Actions.** Every name and argument in [Actions](actions.md) keeps working, for
   `arakun action run` and in what you pinned. An action that gets a new name still answers
   to the old one.

@@ -245,6 +245,16 @@ pub fn entry_json(e: &Listed, last_run: Option<&Run>) -> Value {
     v
 }
 
+/// What `list --json` prints.
+pub fn list_json(rows: &[(Listed, Option<&Run>)]) -> Value {
+    rows.iter().map(|(e, run)| entry_json(e, *run)).collect()
+}
+
+/// What `history --json` prints.
+pub fn history_json(runs: &[&Run]) -> Value {
+    runs.iter().map(|r| run_json(r)).collect()
+}
+
 /// A run for `--json`: as it is saved, with its state in the words `run`
 /// prints and what `run --wait` exits with.
 pub fn run_json(r: &Run) -> Value {
@@ -270,6 +280,7 @@ mod tests {
     use super::super::remote::id_here;
     use super::super::{Automation, Entry, Memory, Skip, Step, StepRun, StepState, Trigger};
     use super::*;
+    use crate::json_shape::Shape;
     use crate::schedule::Schedule;
 
     const NOW: u64 = 1_798_400_000;
@@ -465,5 +476,211 @@ mod tests {
         assert_eq!(entry_json(&e, None)["last_run"], Value::Null);
         let read: Run = serde_json::from_value(run_json(&r)).unwrap();
         assert_eq!(read, r, "the window's answer reads back as the run");
+    }
+
+    /// Every state a run can have, and every cause.
+    fn runs() -> Vec<Run> {
+        let states = [
+            RunState::Queued,
+            RunState::Running,
+            RunState::WaitingOnYou,
+            RunState::Done,
+            RunState::Failed("Step 1: exit code 1".into()),
+            RunState::Stopped,
+            RunState::Skipped(Skip::ArakunClosed),
+            RunState::Skipped(Skip::StillRunning),
+            RunState::Skipped(Skip::UsageNearLimit),
+            RunState::Skipped(Skip::EnvironmentGone),
+            RunState::Skipped(Skip::StrangersFork(Some(64))),
+            RunState::Skipped(Skip::StrangersFork(None)),
+            RunState::Skipped(Skip::Unchecked(Some("offline".into()))),
+            RunState::Skipped(Skip::Unchecked(None)),
+            RunState::Skipped(Skip::Other("no agent".into())),
+        ];
+        let causes = [
+            Cause::Schedule,
+            Cause::ByHand,
+            Cause::Command { session: None },
+            Cause::Command {
+                session: Some("1a2b".into()),
+            },
+            Cause::Event {
+                key: "pull:o/r#64:opened".into(),
+                line: "#64 opened".into(),
+            },
+        ];
+        let steps = [
+            StepState::NotStarted,
+            StepState::Running,
+            StepState::WaitingOnYou,
+            StepState::Done,
+            StepState::Failed("exit code 1".into()),
+            StepState::Stopped,
+        ];
+        let mut runs: Vec<Run> = states.into_iter().map(ran).collect();
+        for (run, cause) in runs.iter_mut().zip(causes) {
+            run.cause = cause;
+        }
+        runs[0].ended = None;
+        runs[0].steps = steps
+            .into_iter()
+            .map(|state| StepRun {
+                state,
+                ..Default::default()
+            })
+            .collect();
+        runs[0].steps.push(StepRun {
+            state: StepState::Done,
+            session: Some("1a2b".into()),
+            handed_over: vec!["9f8e".into()],
+            terminal: Some("3".into()),
+            exit_code: Some(0),
+        });
+        runs
+    }
+
+    #[test]
+    fn json_shape_of_an_automation() {
+        use super::super::{IfMissed, IfRunning, TellMe};
+        use crate::schedule::Days;
+
+        let schedules = [
+            Schedule::Manual,
+            Schedule::Hourly { minute: 5 },
+            Schedule::Daily { hour: 9, minute: 0 },
+            Schedule::Weekdays { hour: 9, minute: 0 },
+            Schedule::Weekly {
+                day: 1,
+                hour: 9,
+                minute: 0,
+            },
+            Schedule::Minutes { count: 30 },
+            Schedule::Hours { count: 2 },
+            Schedule::Days {
+                days: Days::ALL,
+                hour: 9,
+                minute: 0,
+            },
+            Schedule::Monthly {
+                day: 1,
+                hour: 9,
+                minute: 0,
+            },
+        ];
+        let repo = || "o/r".to_string();
+        let triggers = [
+            Trigger::ByHand,
+            Trigger::At { at: NOW },
+            Trigger::PrChecksPass {
+                repo: repo(),
+                number: 64,
+            },
+            Trigger::PrMerged {
+                repo: repo(),
+                number: 64,
+            },
+            Trigger::SessionDone {
+                id: "1a2b".into(),
+                title: "Fix it".into(),
+            },
+            Trigger::CiFailed {
+                branch: "main".into(),
+                project: Some("/p".into()),
+            },
+            Trigger::CiFailed {
+                branch: "main".into(),
+                project: None,
+            },
+            Trigger::PrOpened {
+                repo: repo(),
+                by_others: true,
+            },
+            Trigger::ChecksFailOnMine { repo: repo() },
+            Trigger::BranchMoves {
+                repo: repo(),
+                branch: Some("main".into()),
+            },
+            Trigger::BranchMoves {
+                repo: repo(),
+                branch: None,
+            },
+        ];
+        let mut rows: Vec<Listed> = schedules
+            .into_iter()
+            .map(Trigger::Schedule)
+            .chain(triggers)
+            .map(|trigger| {
+                let mut e = entry(7, "/p");
+                e.entry.automation.trigger = trigger;
+                e
+            })
+            .collect();
+        let vary = |e: &mut Listed, change: &dyn Fn(&mut Automation)| {
+            change(&mut e.entry.automation);
+        };
+        vary(&mut rows[0], &|a| {
+            a.repeat = Repeat::Once;
+            a.runs_in = RunsIn::Environment("/p/env".into());
+            a.if_running = IfRunning::Wait;
+            a.if_missed = IfMissed::RunOnce;
+            a.tell_me = TellMe::Always;
+            a.ends = Some(NOW);
+            a.made_by = MadeBy::Session("1a2b".into());
+            a.steps = vec![
+                Step::Agent {
+                    prompt: "Look".into(),
+                    agent: Some("claude".into()),
+                    model: Some("opus".into()),
+                },
+                Step::Notify { text: "Hi".into() },
+                Step::Merge {
+                    method: "squash".into(),
+                },
+            ];
+        });
+        vary(&mut rows[1], &|a| {
+            a.runs_in = RunsIn::NewEachTime;
+            a.tell_me = TellMe::Never;
+            a.project = None;
+        });
+        vary(&mut rows[2], &|a| a.runs_in = RunsIn::PullRequest);
+        rows.push(Listed {
+            next: None,
+            stale: Some(NOW),
+            ..on_server()
+        });
+
+        let runs = runs();
+        let last = |i: usize| runs.get(i);
+        let shown = rows.iter().enumerate().map(|(i, e)| entry_json(e, last(i)));
+        let shown: Vec<Value> = shown.collect();
+        Shape::new("arakun automation show --json", shown.clone())
+            .words(&[
+                "if_missed",
+                "if_running",
+                "last_run.cause.type",
+                "last_run.state",
+                "last_run.state.skipped",
+                "last_run.steps[].state",
+                "made_by",
+                "place",
+                "repeat",
+                "runs_in",
+                "steps[].type",
+                "tell_me",
+                "trigger.days[]",
+                "trigger.every",
+                "trigger.type",
+            ])
+            .check();
+        // The page says `list` prints a list of what `show` does, and `history` one of
+        // the `last_run` in it.
+        let rows: Vec<_> = rows.into_iter().zip((0..).map(last)).collect();
+        assert_eq!(list_json(&rows), Value::Array(shown));
+        let each = runs.iter().map(run_json);
+        assert_eq!(
+            history_json(&runs.iter().collect::<Vec<_>>()),
+            each.collect::<Value>()
+        );
     }
 }

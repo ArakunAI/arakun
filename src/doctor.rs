@@ -62,7 +62,7 @@ fn check(name: &str, status: Status, detail: &str, fix: Option<&str>) -> Check {
 }
 
 pub fn cli(args: &[String]) -> i32 {
-    let json = match args {
+    let as_json = match args {
         [] => false,
         [a] if a == "--json" => true,
         [a] if crate::control::is_help(a) => {
@@ -77,13 +77,18 @@ pub fn cli(args: &[String]) -> i32 {
     // What the app would see, started from the desktop.
     crate::platform::import_login_path();
     let checks = run();
-    if json {
-        let out = serde_json::json!({ "ok": ok(&checks), "checks": checks });
+    if as_json {
+        let out = json(&checks);
         println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
     } else {
         print!("{}", text(&checks));
     }
     if ok(&checks) { 0 } else { 1 }
+}
+
+/// What `--json` prints.
+fn json(checks: &[Check]) -> serde_json::Value {
+    serde_json::json!({ "ok": ok(checks), "checks": checks })
 }
 
 /// Every check, in the order they print.
@@ -585,5 +590,18 @@ mod tests {
             Some("arakun doctor [--json]")
         );
         assert!(USAGE.starts_with("usage: arakun doctor [--json]\n"));
+    }
+
+    #[test]
+    fn json_shape_of_doctor() {
+        let checks = [
+            check("git", Status::Ok, "/usr/bin/git", None),
+            check("gh", Status::Warn, "not signed in", Some("gh auth login")),
+            check("agents", Status::Fail, "none", None),
+            check("Codex", Status::Off, "not installed", None),
+        ];
+        crate::json_shape::Shape::new("arakun doctor --json", [json(&checks)])
+            .words(&["checks[].status"])
+            .check();
     }
 }
