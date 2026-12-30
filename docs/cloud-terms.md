@@ -85,7 +85,7 @@ You answer for what your agents do. An agent that does one of these things break
 these terms as if you did it.
 
 Found a security problem in the service? Tell us at
-**[To fill in: the support address]** and do not use it.
+<cybersecurity@arakun.ai> and do not use it.
 
 ## What we do when the rules are broken
 
@@ -98,9 +98,9 @@ Found a security problem in the service? Tell us at
 - **Report.** When the law asks us to, we pass what we know to the authorities.
 
 We tell you why, unless the law or the safety of others stops us. You can ask us
-to look again at **[To fill in: the support address]**.
+to look again at <support@arakun.ai>.
 
 ## Contact
 
 Questions, a request to delete your account, or an abuse report:
-**[To fill in: the support address]**.
+<support@arakun.ai>.

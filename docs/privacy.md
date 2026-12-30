@@ -458,4 +458,4 @@ members stays, so you leave it, hand it over or delete it first. Our record of w
 we changed on the account stays. **A copy of your data** is everything above that
 Arakun keeps about the account, as one file; a shared artifact is in it as its link,
 and team messages are not in it, because Arakun cannot read them. Until the app has both (#897), write to
-**[To fill in: the support address]** and we do it for you.
+<support@arakun.ai> and we do it for you.
