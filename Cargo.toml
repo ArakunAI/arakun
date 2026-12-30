@@ -70,7 +70,7 @@ libc.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 # Idle time on Wayland, from the desktop over the session bus (src/idle.rs). gpui
 # already pulls it in through accesskit and notify-rust; keep it at that version.
-zbus = "=5.19.0"
+zbus = "=5.19.2"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 # arakun-helper (src/bin) is CEF's child process on Windows. The browser tabs are in
