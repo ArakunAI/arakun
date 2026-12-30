@@ -34,6 +34,7 @@ function host(r: Request): [number, string] {
       machine = { ...machine!, run_limit_minutes: body.minutes, run_limit_default: false };
       return json(200, machine);
     }
+    if (path === `${PATH}/size`) return json(200, (machine = { ...machine!, size: body.size }));
     if (path === `${PATH}/allowed-hosts`) return json(200, (hosts = body));
     if (path === `${PATH}/preview`) return json(200, { url: "https://5173-x.preview.example/?t=1" });
     if (path === `${PATH}/checkpoints`) {
@@ -178,6 +179,33 @@ describe("its own screen", () => {
     machine = null;
     await show(CloudEnvironment);
     expect(screen.getByText("No such cloud environment")).toBeTruthy();
+  });
+
+  it("offers no size from a service without sizes", async () => {
+    await show(CloudEnvironment);
+    expect(screen.queryByText("Size")).toBeNull();
+  });
+
+  it("chooses a size, and says when it counts while it is awake", async () => {
+    machine = { ...machine!, size: "standard", running_size: "standard" };
+    await show(CloudEnvironment);
+    await press("Size, Standard");
+    expect(screen.getByText("1 vCPU, 6 GiB of memory")).toBeTruthy();
+    expect(screen.queryByText(/until it sleeps/)).toBeNull();
+    await press(/^Large/);
+    expect(sent).toEqual([{ path: `${PATH}/size`, method: "PUT", body: { size: "large" } }]);
+    expect(screen.getByRole("button", { name: /^Large/ })).toBeSelected();
+    expect(screen.getByText("Runs as Standard until it sleeps. The next wake uses Large.")).toBeTruthy();
+  });
+
+  it("keeps the size when a change is refused", async () => {
+    machine = { ...machine!, running: false, size: "large", running_size: null };
+    answer = [403, { error: "blocked" }];
+    await show(CloudEnvironment);
+    await press("Size, Large");
+    await press(/^Extra large/);
+    expect(lastToast()).toBe("blocked");
+    expect(screen.getByRole("button", { name: /^Large/ })).toBeSelected();
   });
 
   it("marks the plan's run limit until the owner picks one", async () => {

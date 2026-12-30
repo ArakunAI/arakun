@@ -297,11 +297,13 @@ describe("cloud environments", () => {
     await host.client.cloudAction(token, "abcdefghijklmnop", "sleep");
     await host.client.cloudAction(token, "abcdefghijklmnop", "remove");
     await host.client.setRunLimit(token, "abcdefghijklmnop", null);
+    await host.client.setCloudSize(token, "abcdefghijklmnop", "large");
     await host.client.askCloudAccess(token, "", "2026-12-03");
     expect(host.requests.map((r) => `${r.method} ${new URL(r.url).pathname} ${r.body ?? ""}`)).toEqual([
       "POST /cloud/machines/abcdefghijklmnop/sleep ",
       "DELETE /cloud/machines/abcdefghijklmnop ",
       'PUT /cloud/machines/abcdefghijklmnop/run-limit {"minutes":null}',
+      'PUT /cloud/machines/abcdefghijklmnop/size {"size":"large"}',
       'POST /cloud/access {"terms":"2026-12-03"}',
     ]);
     await expect(host.client.cloudAction(token, "../me", "wake")).rejects.toThrow("is not a valid name");

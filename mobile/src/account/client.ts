@@ -437,6 +437,11 @@ export class AccountClient {
     return this.#cloudSend("PUT", `/cloud/machines/${pathPart(label)}/run-limit`, session, "Could not change it. Try again.", { minutes });
   }
 
+  /** What `label` runs on from its next start. */
+  setCloudSize(session: SessionToken, label: string, size: string): Promise<CloudMachine> {
+    return this.#cloudSend("PUT", `/cloud/machines/${pathPart(label)}/size`, session, "Could not change it. Try again.", { size });
+  }
+
   async cloudAction(session: SessionToken, label: string, action: "wake" | "sleep" | "remove"): Promise<void> {
     const path = `/cloud/machines/${pathPart(label)}`;
     if (action === "remove") await this.#cloudSend("DELETE", path, session, "Could not remove it. Try again.");

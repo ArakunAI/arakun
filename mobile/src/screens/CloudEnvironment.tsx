@@ -1,6 +1,6 @@
 // A cloud environment's own screen, opened from Computers: a preview of a web
-// server that runs there, its checkpoints, the hosts it may reach, how long one
-// task may run, and Wake, Stop and Remove. What the service has no route for
+// server that runs there, its checkpoints, the hosts it may reach, its size, how
+// long one task may run, and Wake, Stop and Remove. What the service has no route for
 // has no row.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
@@ -11,7 +11,7 @@ import type { AccountClient, SessionToken } from "../account/client";
 import { usePhoneKeychain } from "../account/keychain";
 import { pick, pickedComputer } from "../account/picked";
 import { useAccountCall, type Answer } from "../account/useAccountCall";
-import { type CloudMachine, cloudRemoveQuestion, diskLine, hostsLine, kept, limitLabel, machineLine, NO_LIMIT_TEXT, previewPort, RUN_LIMITS } from "../lib/cloud";
+import { type CloudMachine, cloudRemoveQuestion, diskLine, hostsLine, kept, limitLabel, machineLine, NO_LIMIT_TEXT, previewPort, RUN_LIMITS, SIZES, sizeLater, sizeLine, sizeName } from "../lib/cloud";
 import { textStyles, useTheme } from "../theme";
 import { ask, Button, Empty, Failed, Group, Loading, Row, Sheet, Text } from "../ui";
 import { type Cloud, useCloud, useCloudFlag, useOnCloudChange } from "./CloudGroup";
@@ -96,7 +96,7 @@ function Environment({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
   const router = useRouter();
   const keychain = usePhoneKeychain();
   const [busy, setBusy] = useState<"" | "wake" | "sleep" | "remove">("");
-  const [sheet, setSheet] = useState<"" | "preview" | "sleep">("");
+  const [sheet, setSheet] = useState<"" | "preview" | "size" | "sleep">("");
   const [port, setPort] = useState("5173");
   const checkpoints = useAbout(m.label, readCheckpoints).answer;
   const hosts = useAbout(m.label, readHosts).answer;
@@ -138,6 +138,7 @@ function Environment({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
         />
         {about(checkpoints, "Checkpoints", "git-commit", (v) => `${kept(v)} of ${v.max}`, () => router.push({ pathname: "/computers/[label]/checkpoints", params: { label: m.label } }))}
         {about(hosts, "Network", "internet", hostsLine, () => router.push({ pathname: "/computers/[label]/network", params: { label: m.label } }))}
+        {m.size ? <Row icon="gauge" title="Size" value={sizeName(m.size)} chevron onPress={() => setSheet("size")} /> : null}
         {limit === undefined ? null : <Row icon="clock01" title="Sleep after" value={limitLabel(limit)} chevron onPress={() => setSheet("sleep")} />}
       </Group>
       <EnvironmentKeychain m={m} has={secrets.k === "done" ? secrets.value : null} />
@@ -151,6 +152,9 @@ function Environment({ m, cloud }: { m: CloudMachine; cloud: Cloud }) {
       </Group>
       <Sheet open={sheet === "preview"} title="Open a preview" onClose={close}>
         <Preview m={m} cloud={cloud} port={port} setPort={setPort} close={close} />
+      </Sheet>
+      <Sheet open={sheet === "size"} title="Size" onClose={close}>
+        <Size m={m} cloud={cloud} close={close} />
       </Sheet>
       <Sheet open={sheet === "sleep"} title="Sleep after" onClose={close}>
         <RunLimit m={m} cloud={cloud} close={close} />
@@ -192,6 +196,40 @@ function Preview({ m, cloud, port, setPort, close }: { m: CloudMachine; cloud: C
         Only you can open it. The server must listen on 0.0.0.0.
       </Text>
       <Button label={busy ? "Opening…" : "Open"} busy={busy} disabled={busy || !number} onPress={() => void open()} />
+    </>
+  );
+}
+
+/** What `m` runs on from its next wake, and the size it has now while that is another. */
+function Size({ m, cloud, close }: { m: CloudMachine; cloud: Cloud; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const later = sizeLater(m);
+  const set = async (size: string) => {
+    setBusy(true);
+    const done = await cloud.act((c, t) => c.setCloudSize(t, m.label, size));
+    setBusy(false);
+    // Awake, it stays open: the line below the sizes says when the choice counts.
+    if (done && !m.running) close();
+  };
+  return (
+    <>
+      <Group>
+        {SIZES.map((s) => (
+          <Row
+            key={s.size}
+            title={s.name}
+            detail={sizeLine(s)}
+            selected={s.size === m.size}
+            disabled={busy}
+            onPress={() => (s.size === m.size ? close() : void set(s.size))}
+          />
+        ))}
+      </Group>
+      {later ? (
+        <Text variant="callout" tone="textSubtle">
+          {later}
+        </Text>
+      ) : null}
     </>
   );
 }
