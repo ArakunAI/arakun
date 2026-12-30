@@ -228,15 +228,17 @@ impl Store {
     /// would write that emptiness over every session and folder on record.
     pub fn load(dir: &Path) -> Result<Store, String> {
         let path = dir.join("state.json");
-        let mut store: Store = match std::fs::read(&path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| {
-                format!(
+        let mut store: Store = match crate::stored::read(&path) {
+            Ok(store) => store.unwrap_or_default(),
+            Err(e @ crate::stored::Problem::Newer) => {
+                return Err(format!("{}: {e}", path.display()));
+            }
+            Err(e) => {
+                return Err(format!(
                     "{} is not what the server wrote ({e}); move it aside to start with nothing",
                     path.display()
-                )
-            })?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Store::default(),
-            Err(e) => return Err(format!("{}: {e}", path.display())),
+                ));
+            }
         };
         store.dir = dir.to_path_buf();
         for s in &mut store.sessions {
@@ -253,9 +255,9 @@ impl Store {
         for s in &mut self.sessions {
             s.failed = s.status == Status::Error;
         }
-        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        let bytes = crate::stored::to_bytes(self).map_err(std::io::Error::other)?;
         // Prompts and titles are the user's own: no other user of the machine reads them.
-        crate::durable::write_private(&self.dir.join("state.json"), &bytes)
+        crate::stored::write(&self.dir.join("state.json"), &bytes)
     }
 
     pub fn transcript_path(&self, id: &str) -> PathBuf {
@@ -977,5 +979,36 @@ mod tests {
         assert!(!is_id("s18f3a2b"));
         assert!(!is_id("notes"));
         assert!(!is_id("x18f-0"));
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Store>("server-state.json");
+    }
+
+    #[test]
+    fn a_store_of_a_newer_arakun_is_not_lost() {
+        let dir = crate::stored::tests::scratch("server-newer");
+        let path = dir.join("state.json");
+        // A new agent and a new field: both are still there after a save.
+        std::fs::write(
+            &path,
+            r#"{"places": [{"path": "/w/app", "agent": "future", "orbit": 7}]}"#,
+        )
+        .unwrap();
+        let mut store = Store::load(&dir).unwrap();
+        assert!(!store.places[0].agent.is_known());
+        store.save().unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["places"][0]["agent"], "future");
+        assert_eq!(saved["places"][0]["orbit"], 7);
+        // A newer format stops the server, and the file stays.
+        let newer = r#"{"version": 2, "places": []}"#;
+        std::fs::write(&path, newer).unwrap();
+        let e = Store::load(&dir).err().unwrap();
+        assert!(e.contains("update Arakun"), "{e}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

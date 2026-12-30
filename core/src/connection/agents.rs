@@ -149,6 +149,7 @@ fn program_name(kind: AgentKind) -> &'static str {
         AgentKind::GrokBuild => "grok",
         AgentKind::Antigravity => "agy",
         AgentKind::Registry(id) => id.as_str(),
+        AgentKind::Unknown(_) => kind.id(),
     }
 }
 
@@ -224,7 +225,9 @@ impl AgentConnection {
                 }
             }
             // droid's login is its own business; plain `droid` asks for it.
-            AgentKind::Droid | AgentKind::Registry(_) => return Err(unseen()),
+            AgentKind::Droid | AgentKind::Registry(_) | AgentKind::Unknown(_) => {
+                return Err(unseen());
+            }
             AgentKind::WorkersAi => return Err(t!("connection-agent-token-unchecked")),
         })
     }

@@ -1036,9 +1036,9 @@ fn remove_unused_pastes(
 /// The seen list at `seen`, or None when it or the state at `state` can't
 /// be read. A missing seen list is an empty one: nothing was seen yet.
 fn readable_seen(state: &Path, seen: &Path) -> Option<Seen> {
-    let parses = std::fs::read(state)
-        .ok()
-        .is_some_and(|b| serde_json::from_slice::<State>(&b).is_ok());
+    let parses = std::fs::read(state).ok().is_some_and(|b| {
+        !crate::stored::is_newer(&b) && serde_json::from_slice::<State>(&b).is_ok()
+    });
     if !parses {
         return None;
     }
@@ -1143,10 +1143,15 @@ pub fn load() -> State {
     }
 }
 
-/// A file this build can't read (say, from a newer Arakun that knows more
-/// agents) is set aside, not saved over on quit.
+/// What a newer Arakun added is left out, and stays in the file. A file this
+/// build can't read at all is set aside, or left alone when its format is
+/// newer: never saved over on quit.
 fn load_from(path: &Path) -> State {
-    crate::stored::load(path).unwrap_or(State {
+    if let Some(state) = crate::stored::load(path) {
+        keep_choices(path, &state);
+        return state;
+    }
+    State {
         dock_open: true,
         dock_height: DOCK_HEIGHT,
         rail_open: true,
@@ -1155,7 +1160,55 @@ fn load_from(path: &Path) -> State {
         panel_w: PANEL_W,
         arcade: true,
         ..Default::default()
-    })
+    }
+}
+
+/// The look and the agent are read by id, and one of a newer Arakun falls
+/// back to a default: the file keeps the id until another is picked.
+fn keep_choices(path: &Path, state: &State) {
+    use crate::theme;
+    let last_agent = match AgentKind::from_id(&state.last_agent) {
+        agent if agent.is_known() => state.last_agent.as_str(),
+        _ => crate::model::default_agent().id(),
+    };
+    for (key, id, read) in [
+        (
+            "diff_palette",
+            &state.diff_palette,
+            theme::DiffPalette::from_id(&state.diff_palette).id(),
+        ),
+        (
+            "contrast",
+            &state.contrast,
+            theme::Contrast::from_id(&state.contrast).id(),
+        ),
+        (
+            "grays",
+            &state.grays,
+            theme::Grays::from_id(&state.grays).id(),
+        ),
+        (
+            "type_scale",
+            &state.type_scale,
+            crate::ui::TypeScale::from_id(&state.type_scale).id(),
+        ),
+        (
+            "island",
+            &state.island,
+            island_choice(&state.island, state.island_off).id(),
+        ),
+        (
+            "reduce_motion",
+            &state.reduce_motion,
+            crate::ui::motion::Reduce::from_id(&state.reduce_motion).id(),
+        ),
+        ("last_agent", &state.last_agent, last_agent),
+    ] {
+        // Empty in a file from before the choice.
+        if !id.is_empty() {
+            crate::stored::keep_choice(path, key, id, read);
+        }
+    }
 }
 
 /// The newest state snapshot not yet on disk. Saves are written off the UI
@@ -1475,7 +1528,7 @@ pub fn snapshot_with(
         tabs: Some(crate::tab_layout::current()),
         fresh: false,
     };
-    serde_json::to_vec_pretty(&state).unwrap_or_default()
+    crate::stored::to_bytes(&state).unwrap_or_default()
 }
 
 /// The island's choice in a state file; one from before it had a choice
@@ -1534,8 +1587,11 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                     } else {
                         env.set_branch(e.branch);
                     }
-                    if let Some(agent) = e.agent {
-                        env.agent = AgentKind::from_id(&agent);
+                    // The next session starts on it, so it is one this build has.
+                    if let Some(agent) = e.agent.map(|a| AgentKind::from_id(&a))
+                        && agent.is_known()
+                    {
+                        env.agent = agent;
                     }
                     env.focus = e.focus;
                     env.captain_next = e.captain_next;
@@ -3496,26 +3552,68 @@ mod tests {
     }
 
     #[test]
-    fn a_state_from_a_newer_arakun_is_kept_not_saved_over() {
+    fn a_state_from_a_newer_arakun_keeps_what_this_one_does_not_know() {
         let dir = crate::stored::tests::scratch("state-newer");
         let path = dir.join("state.json");
         // A session whose agent this build doesn't know.
-        let newer = r#"{"projects":[{"path":"/p","logo":0,"art":0,"envs":[{"path":"/p",
+        let newer = r#"{"contrast":"neon","hologram":true,
+            "projects":[{"path":"/p","logo":0,"art":0,"orbit":7,"envs":[{"path":"/p",
             "sessions":[{"id":"s1","title":"T","agent":"future","updated":1,
+            "focus":"dream","mood":"calm",
             "meta":{"agent":"future","session_id":null,"title":"T","cwd":"/p",
-            "created":1,"updated":1}}]}]}]}"#;
+            "created":1,"updated":1}},
+            {"id":"s2","title":{"en":"T"},"agent":"claude","updated":1}]}]}]}"#;
+        std::fs::write(&path, newer).unwrap();
+        let (projects, active, layout, strip, _) = restore(load_from(&path));
+        let session = &projects[0].environments[0].sessions[0];
+        assert_eq!(
+            (session.title.as_ref(), session.agent.id()),
+            ("T", "future")
+        );
+        // The queued save on quit writes it all back.
+        let saves = Saves::new();
+        saves.queue(snapshot_with(&projects, &strip, active, layout, &|_| None));
+        saves
+            .write(|bytes| crate::stored::write(&path, bytes))
+            .unwrap();
+        let read = |bytes: &[u8]| serde_json::from_slice::<serde_json::Value>(bytes).unwrap();
+        let (saved, was) = (read(&std::fs::read(&path).unwrap()), read(newer.as_bytes()));
+        assert_eq!(saved["version"], 1);
+        for key in ["contrast", "hologram"] {
+            assert_eq!(saved[key], was[key], "{key}");
+        }
+        let project = &saved["projects"][0];
+        assert_eq!(project["orbit"], 7);
+        let kept = &project["envs"][0]["sessions"];
+        let was = &was["projects"][0]["envs"][0]["sessions"];
+        assert_eq!(kept[0]["agent"], "future");
+        assert_eq!(kept[0]["meta"]["agent"], "future");
+        assert_eq!(kept[0]["focus"], "dream");
+        assert_eq!(kept[0]["mood"], "calm");
+        // It has no title here, so it is not listed, but it is still there.
+        assert_eq!(kept[1], was[1]);
+        assert_eq!(crate::stored::tests::kept(&path), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_state_of_a_newer_format_is_left_alone() {
+        let dir = crate::stored::tests::scratch("state-format");
+        let (path, seen) = (dir.join("state.json"), dir.join("state.json.seen"));
+        let newer = r#"{"version":2,"projects":[]}"#;
         std::fs::write(&path, newer).unwrap();
         let state = load_from(&path);
         assert!(state.projects.is_empty());
         assert!(state.dock_open, "the defaults of a first launch");
-        // The queued save on quit writes a new file; the old one is still there.
-        let saves = Saves::new();
-        saves.queue(b"{}".to_vec());
-        saves
-            .write(|bytes| crate::stored::write(&path, bytes))
-            .unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"{}");
-        assert_eq!(crate::stored::tests::kept(&path).as_deref(), Some(newer));
+        assert!(crate::stored::write(&path, b"{}").is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
+        // Its sessions are not in the list, and their files stay.
+        assert!(readable_seen(&path, &seen).is_none());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<State>("state.json");
     }
 }

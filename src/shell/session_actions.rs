@@ -166,7 +166,8 @@ impl RemoveDialog {
             | AgentKind::Devin
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
-            | AgentKind::Registry(_) => t!("session-remove-kept", agent = agent.label()),
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_) => t!("session-remove-kept", agent = agent.label()),
             AgentKind::WorkersAi => t!("session-remove-kept-workers"),
         };
         let focus = cx.focus_handle();

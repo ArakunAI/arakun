@@ -159,7 +159,7 @@ pub fn cli_bin(kind: AgentKind) -> Option<PathBuf> {
         AgentKind::Devin => devin_bin().ok(),
         AgentKind::GrokBuild => grok_bin().ok(),
         AgentKind::Antigravity => agy_bin().ok(),
-        AgentKind::Registry(_) => None,
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => None,
     }
 }
 
@@ -1236,6 +1236,7 @@ pub fn resolve(
             },
         },
         AgentKind::Registry(id) => resolve_registry(kind, id.as_str())?,
+        AgentKind::Unknown(_) => bail!(kind.missing()),
         // Nothing to start: it runs in arakun (`Connection::in_process`).
         AgentKind::WorkersAi => LaunchSpec {
             program: PathBuf::from("arakun"),

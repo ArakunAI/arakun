@@ -1585,8 +1585,16 @@ mod tests {
             (true, save(s, d, 5))
         })
         .unwrap();
-        assert_eq!(load(&file).items.len(), 1);
-        assert_eq!(crate::stored::tests::kept(&file).as_deref(), Some(edited));
+        assert_eq!(load(&file).items.len(), 2);
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        let was: serde_json::Value = serde_json::from_str(edited).unwrap();
+        assert!(
+            saved["items"]
+                .as_array()
+                .unwrap()
+                .contains(&was["items"][1])
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -1614,5 +1622,10 @@ mod tests {
         let text = prompt(&empty, &empty, "demo", 0);
         assert!(text.starts_with(PROTOCOL));
         assert!(text.contains("Nothing saved yet for demo."));
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Store>("memory.json");
     }
 }

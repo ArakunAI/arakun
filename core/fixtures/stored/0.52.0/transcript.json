@@ -1,0 +1,1 @@
+{"version": 1, "meta": {"agent": "claude", "session_id": "0b6c", "title": "Fix the login", "cwd": "/home/dani/app", "created": 1, "updated": 2}, "entries": [{"type": "user", "text": "Fix it", "at": 1, "elapsed_ms": 9}, {"type": "agent", "text": "Done."}, {"type": "notice", "text": "Stopped", "error": true}], "queue": ["And test it"]}

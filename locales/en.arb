@@ -1788,6 +1788,14 @@
   "@agent-kind-missing": {
     "description": "Agent › notice: the agent's program is not on this computer. {cli} is its name, such as Claude Code; {url} is the page to install it from."
   },
+  "agent-thread-unknown-entry": "A newer Arakun added something here that this version can't show.",
+  "@agent-thread-unknown-entry": {
+    "description": "Session › a line under a turn that holds something this older version of Arakun can't read. It stays in the session."
+  },
+  "agent-kind-unknown": "This version of Arakun does not have {agent}. Update Arakun to go on with this session.",
+  "@agent-kind-unknown": {
+    "description": "Session › notice: the session was made in a newer Arakun, with an agent this older one does not have. {agent} is the agent's name in the file, such as claude."
+  },
   "agent-kind-login-hint-claude": "Run `claude` in a terminal and sign in with /login, then retry.",
   "@agent-kind-login-hint-claude": {
     "description": "Session › notice: after \"Claude Code is not signed in.\", what to do. Keep `claude` and /login: they are what you type."
@@ -19468,6 +19476,14 @@
   "shell-unreadable-not-moved": "It could not be moved aside either, so Arakun won't save over {path}.",
   "@shell-unreadable-not-moved": {
     "description": "Notice: the body when a file Arakun could not read could not be moved aside, so Arakun leaves it alone. {path} is the file."
+  },
+  "shell-unreadable-newer-title": "{name} is from a newer Arakun",
+  "@shell-unreadable-newer-title": {
+    "description": "Notice: the title when a file Arakun keeps its state in was written by a newer version, in a form this one can't read. {name} is the file's name, such as state.json."
+  },
+  "shell-unreadable-newer": "Arakun went on without it and won't save over it. Update Arakun to use it again.",
+  "@shell-unreadable-newer": {
+    "description": "Notice: the body when a file of a newer Arakun is left as it is. What you change in that part is not saved until Arakun is updated."
   },
   "shell-secret-file-title": "Keys are kept in a private file",
   "@shell-secret-file-title": {

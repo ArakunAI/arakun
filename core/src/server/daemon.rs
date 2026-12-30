@@ -5856,7 +5856,7 @@ fn draft_choices(
             agent::acp_option(&options, s).map(|o| agent::acp_setting_options(o, s))
         }
         // Nothing is cached for it: its options come from its first session.
-        AgentKind::Registry(_) => None,
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => None,
     }
 }
 

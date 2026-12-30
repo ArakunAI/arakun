@@ -220,7 +220,7 @@ impl QueuedPrompt {
             AgentKind::GrokBuild => &self.cursor_settings,
             AgentKind::Antigravity => &self.antigravity_settings,
             AgentKind::WorkersAi => &self.workers_ai_settings,
-            AgentKind::Registry(_) => &[],
+            AgentKind::Registry(_) | AgentKind::Unknown(_) => &[],
         }
     }
 
@@ -508,6 +508,13 @@ impl Shell {
             Ok(None) => Thread::start(kind, env_path.to_path_buf(), meta, cx),
             Err(e) => {
                 eprintln!("arakun: transcript {id}: {e:#}");
+                // The session starts over on screen, and its next save would
+                // replace what the file still holds.
+                let problem = e
+                    .downcast()
+                    .unwrap_or_else(|e| crate::stored::Problem::Unreadable(format!("{e:#}")));
+                crate::stored::turn_away(&state::transcript_path(id), &problem);
+                self.report_unreadable(cx);
                 Thread::start(kind, env_path.to_path_buf(), meta, cx)
             }
         };
@@ -1829,7 +1836,12 @@ impl Shell {
             .then(|| self.draft_settings_for(env_path))
             .flatten();
         let mut picks = match self.find_env(env_path) {
-            Some(env) if !matches!(agent, AgentKind::Droid | AgentKind::Registry(_)) => {
+            Some(env)
+                if !matches!(
+                    agent,
+                    AgentKind::Droid | AgentKind::Registry(_) | AgentKind::Unknown(_)
+                ) =>
+            {
                 next_picks(env, agent)
             }
             _ => Vec::new(),
@@ -2242,7 +2254,8 @@ impl Shell {
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::WorkersAi
-            | AgentKind::Registry(_) => crate::agent::acp_label(s, &current, &options),
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_) => crate::agent::acp_label(s, &current, &options),
         })
     }
 
@@ -2569,7 +2582,7 @@ impl Shell {
                     })
                     .collect(),
                 // Nothing cached to go back to.
-                AgentKind::Registry(_) => Vec::new(),
+                AgentKind::Registry(_) | AgentKind::Unknown(_) => Vec::new(),
             };
             let has_own = own.is_some();
             if let Some(own) = own {
@@ -3359,7 +3372,7 @@ fn write_transcript(path: &Path, t: &crate::agent::Transcript) -> std::io::Resul
     if id.is_some_and(|id| removed.contains(id)) {
         return Ok(());
     }
-    crate::durable::write_private(path, &bytes)
+    crate::stored::write(path, &bytes)
 }
 
 /// What `env`'s next `agent` session starts with, the model first: the
@@ -3386,9 +3399,11 @@ pub(super) fn next_picks(env: &model::Environment, agent: AgentKind) -> Vec<(Set
         AgentKind::Devin => catalog::devin_options(),
         AgentKind::GrokBuild => catalog::grok_build_options(),
         AgentKind::Antigravity => catalog::antigravity_options(),
-        AgentKind::Claude | AgentKind::Droid | AgentKind::WorkersAi | AgentKind::Registry(_) => {
-            Default::default()
-        }
+        AgentKind::Claude
+        | AgentKind::Droid
+        | AgentKind::WorkersAi
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => Default::default(),
     };
     offered_draft(&picks, &options)
 }
@@ -3496,6 +3511,7 @@ pub(super) fn agent_draft(env: &model::Environment, agent: AgentKind) -> &[(Sett
             .registry_settings
             .get(id.as_str())
             .map_or(&[], Vec::as_slice),
+        AgentKind::Unknown(_) => &[],
     }
 }
 
@@ -3513,6 +3529,11 @@ fn agent_draft_mut(env: &mut model::Environment, agent: AgentKind) -> &mut Vec<(
         AgentKind::Registry(id) => env
             .registry_settings
             .entry(id.as_str().to_string())
+            .or_default(),
+        // Nothing picks a setting for it; kept apart by its id all the same.
+        AgentKind::Unknown(_) => env
+            .registry_settings
+            .entry(agent.id().to_string())
             .or_default(),
     }
 }

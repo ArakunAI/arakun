@@ -203,7 +203,7 @@ impl Sketch {
                 self.put(44. + 28. * rows, BLOCK_GAP);
             }
             Entry::Notice { .. } | Entry::Compacted { .. } => self.y += 28.,
-            Entry::User { .. } | Entry::AutoTurn { .. } => {}
+            Entry::User { .. } | Entry::AutoTurn { .. } | Entry::Unknown(_) => {}
         }
     }
 
@@ -557,7 +557,7 @@ impl ThreadView {
             for i in parts.reply.clone() {
                 s.entry(&content[i]);
             }
-            s.y += 28. * parts.trailing_notices as f32;
+            s.y += 28. * (parts.trailing_notices + usize::from(parts.unknown)) as f32;
         };
         match row {
             ListRow::Turn(_) => {

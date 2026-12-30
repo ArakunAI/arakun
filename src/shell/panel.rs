@@ -455,7 +455,11 @@ impl Shell {
                             Some(AgentKind::Devin) => Some(AgentKind::GrokBuild),
                             Some(AgentKind::GrokBuild) => Some(AgentKind::Antigravity),
                             Some(AgentKind::Antigravity) => Some(AgentKind::WorkersAi),
-                            Some(AgentKind::WorkersAi | AgentKind::Registry(_)) => None,
+                            Some(
+                                AgentKind::WorkersAi
+                                | AgentKind::Registry(_)
+                                | AgentKind::Unknown(_),
+                            ) => None,
                         };
                         cx.notify();
                     })),

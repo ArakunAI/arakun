@@ -85,7 +85,7 @@ impl Todos {
     }
 
     fn save_to(&self, path: &Path) {
-        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             // l10n: goes to the log
             crate::stored::write_soon(path, bytes, "could not save the to-dos");
         }
@@ -224,8 +224,19 @@ mod tests {
         std::fs::write(&path, edited).unwrap();
         assert_eq!(Todos::load_from(&path), Todos::default());
         Todos::default().save_to(&path);
-        assert_eq!(crate::stored::tests::kept(&path).as_deref(), Some(edited));
+        // The to-do without a date is not shown, and stays in the file.
+        crate::durable::flush();
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("call Dani")
+        );
         crate::durable::flush();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Todos>("todos.json");
     }
 }

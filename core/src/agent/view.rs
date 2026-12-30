@@ -2332,6 +2332,7 @@ impl ThreadView {
             reply,
             plan,
             work,
+            unknown,
         } = turn_parts(entries, live);
         let stamp = entries.first().and_then(|e| turn_stamp(e));
         let elapsed_ms = stamp.and_then(|s| s.elapsed_ms);
@@ -2720,6 +2721,10 @@ impl ThreadView {
                     .px(crate::ui::sp(16.))
                     .child(self.waiting_secret(r, window, cx)),
             );
+        }
+
+        if unknown {
+            col = col.child(unknown_row());
         }
 
         let notices_from = body.len() - trailing_notices;
@@ -3430,6 +3435,9 @@ struct TurnParts {
     plan: Option<usize>,
     /// and the work folded behind "Worked for".
     work: Vec<usize>,
+    /// Whether the turn has an [`Entry::Unknown`]: a line under the reply says
+    /// so, since a gap among the folded work would go unseen.
+    unknown: bool,
 }
 
 /// What the entry that opens a turn records about it: when it started, and
@@ -3486,13 +3494,16 @@ fn turn_parts(entries: &[Arc<Entry>], live: bool) -> TurnParts {
         .flatten();
     let work = (0..content.len())
         .filter(|&i| !reply.contains(&i) && Some(i) != plan && !nested(content, i))
+        .filter(|&i| !matches!(*content[i], Entry::Unknown(_)))
         .collect();
+    let unknown = content.iter().any(|e| matches!(**e, Entry::Unknown(_)));
     TurnParts {
         body_start,
         trailing_notices,
         reply,
         plan,
         work,
+        unknown,
     }
 }
 
@@ -3754,6 +3765,26 @@ fn rule_divider(label: AnyElement) -> AnyElement {
         .child(rule())
         .child(label)
         .child(rule())
+        .into_any_element()
+}
+
+/// Under a turn that holds something only a newer Arakun can show.
+fn unknown_row() -> AnyElement {
+    div()
+        .flex()
+        .items_center()
+        .gap(crate::ui::sp(6.))
+        .px(crate::ui::sp(16.))
+        .py(crate::ui::sp(6.))
+        .ty(Type::Body)
+        .text_color(theme::text_subtle())
+        .child(icon("alert-circle", 14.).text_color(theme::text_faint()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(t!("agent-thread-unknown-entry")),
+        )
         .into_any_element()
 }
 
@@ -4374,6 +4405,16 @@ mod tests {
             stamps,
             [Some(Some(7_000)), Some(Some(12_000)), Some(Some(3_000))]
         );
+    }
+
+    #[test]
+    fn an_entry_of_a_newer_arakun_is_told_and_not_folded_away() {
+        let newer = Arc::new(Entry::Unknown(serde_json::json!({"type": "hologram"})));
+        let entries = [tool("Read"), newer, agent("done")];
+        let parts = turn_parts(&entries, false);
+        assert!(parts.unknown);
+        assert_eq!((parts.work, parts.reply), (vec![0], 2..3));
+        assert!(!turn_parts(&entries[..1], false).unknown);
     }
 
     #[test]

@@ -508,7 +508,9 @@ fn program(agent: AgentKind) -> Result<PathBuf> {
         // agy has no one-shot mode to answer with.
         AgentKind::Antigravity => bail!("Antigravity cannot name branches"),
         AgentKind::WorkersAi => bail!("Workers AI has no CLI to run"),
-        AgentKind::Registry(_) => bail!("{} cannot name branches", agent.label()),
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => {
+            bail!("{} cannot name branches", agent.label())
+        }
     }
 }
 
@@ -637,7 +639,9 @@ fn plan(agent: AgentKind, model: &str, dir: &Path) -> Result<Plan> {
         }
         AgentKind::Antigravity => bail!("Antigravity cannot name branches"),
         AgentKind::WorkersAi => bail!("Workers AI has no CLI to run"),
-        AgentKind::Registry(_) => bail!("{} cannot name branches", agent.label()),
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => {
+            bail!("{} cannot name branches", agent.label())
+        }
     }
     Ok(plan)
 }

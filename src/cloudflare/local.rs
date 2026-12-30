@@ -86,7 +86,8 @@ fn mcp_files(agent: AgentKind) -> Vec<PathBuf> {
         | AgentKind::Devin
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
-        | AgentKind::Registry(_) => Vec::new(),
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => Vec::new(),
     }
 }
 
@@ -122,7 +123,8 @@ fn read_mcp_server(agent: AgentKind) -> Option<String> {
         | AgentKind::Devin
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
-        | AgentKind::Registry(_) => {
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => {
             return None;
         }
     };
@@ -275,7 +277,8 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
         | AgentKind::Devin
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
-        | AgentKind::Registry(_) => {
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => {
             return Mcp::Missing;
         }
     };
@@ -305,7 +308,8 @@ pub fn mcp_status(agent: AgentKind) -> Mcp {
             | AgentKind::Devin
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
-            | AgentKind::Registry(_),
+            | AgentKind::Registry(_)
+            | AgentKind::Unknown(_),
         ) => Mcp::Missing,
         (Err(_), _) => Mcp::Added,
     }
@@ -433,7 +437,8 @@ pub fn mcp_connect_command(agent: AgentKind, state: &Mcp) -> String {
         | AgentKind::Devin
         | AgentKind::GrokBuild
         | AgentKind::Antigravity
-        | AgentKind::Registry(_) => String::new(),
+        | AgentKind::Registry(_)
+        | AgentKind::Unknown(_) => String::new(),
     }
 }
 

@@ -392,7 +392,7 @@ impl Shell {
                 .setting_value_label(Setting::Mode, cx)
                 .map(|l| (l, false)),
             // It asks before commands and edits; `arakun agent new` sessions don't.
-            AgentKind::WorkersAi => None,
+            AgentKind::WorkersAi | AgentKind::Unknown(_) => None,
             AgentKind::Droid => {
                 let Some(autonomy) = self.setting_value_label(Setting::Autonomy, cx) else {
                     // Droid over ACP: its modes carry the autonomy.
@@ -936,7 +936,7 @@ impl Shell {
             | AgentKind::GrokBuild
             | AgentKind::Antigravity
             | AgentKind::Registry(_) => vec![Setting::Mode],
-            AgentKind::WorkersAi => Vec::new(),
+            AgentKind::WorkersAi | AgentKind::Unknown(_) => Vec::new(),
             AgentKind::Droid => [Setting::Mode, Setting::Autonomy]
                 .into_iter()
                 .filter(|s| self.setting_choices(*s, cx).is_some())

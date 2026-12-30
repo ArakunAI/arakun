@@ -150,7 +150,14 @@ mod tests {
         assert!(load_from(&path).is_empty());
         store_to(&path, &[p("ship", "commit and push", false, 0)]);
         assert_eq!(load_from(&path).len(), 1);
-        assert_eq!(crate::stored::tests::kept(&path).as_deref(), Some(edited));
+        // The prompt that can't be read is not shown, and stays in the file.
+        crate::durable::flush();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("review"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Vec<SavedPrompt>>("prompts.json");
     }
 }
