@@ -124,6 +124,10 @@ anyhow = "1"
 image = { version = "0.25.1", default-features = false, features = ["png"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+# where in a stored file a value can't be read, and which fields a build skips
+# (core/src/stored/unread.rs)
+serde_ignored = "0.1.14"
+serde_path_to_error = "0.1.20"
 ureq = "3"
 ignore = "0.4"
 # already built through ureq and ignore

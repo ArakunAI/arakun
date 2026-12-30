@@ -1461,4 +1461,9 @@ mod tests {
         // Checked and unchecked again: nothing to tell.
         assert_eq!(change_note("Ship", &set(&["a"]), &set(&["a"])), None);
     }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<state::Store>("plans.json");
+    }
 }

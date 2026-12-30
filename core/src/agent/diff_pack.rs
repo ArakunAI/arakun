@@ -14,10 +14,9 @@
 //! files, as before. Only the writers of transcript files pack (see
 //! [`to_file_bytes`]); the `Serialize` of a transcript or a subagent, which
 //! the phone wire uses too, stays plain, so an older peer reads it live.
-//! Reading accepts both forms. A packed diff has its own type, `diff_packed`: a build
-//! that does not know it fails to read the transcript instead of rewinding a
-//! file to a slice. Transcripts saved before this have plain `diff` entries
-//! and read as they always did.
+//! Reading accepts both forms. A packed diff has its own type, `diff_packed`:
+//! a build that does not know it never rewinds a file to a slice. Transcripts
+//! saved before this have plain `diff` entries and read as they always did.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -97,6 +96,10 @@ pub fn serialize<S: Serializer>(entries: &[Arc<Entry>], s: S) -> Result<S::Ok, S
     let mut seq = s.serialize_seq(Some(entries.len()))?;
     let mut last: HashMap<PathBuf, &str> = HashMap::new();
     for e in entries {
+        // It may hold diffs, which only a build that knows it counts.
+        if let Entry::Unknown(_) = &**e {
+            last.clear();
+        }
         let Entry::Tool(t) = &**e else {
             seq.serialize_element(&**e)?;
             continue;
@@ -154,16 +157,26 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D
     let raw: Vec<Value> = Vec::deserialize(d)?;
     let mut out = Vec::with_capacity(raw.len());
     let mut last: HashMap<PathBuf, String> = HashMap::new();
+    let mut unsure = false;
     for r in raw {
         let packed = r["content"]
             .as_array()
             .is_some_and(|c| c.iter().any(|c| c["type"] == TAG));
         let entry: Entry = if packed {
             let mut v = r;
+            let mut whole = true;
             if let Some(content) = v.get_mut("content").and_then(Value::as_array_mut) {
                 for c in content {
                     if c["type"] == TAG {
-                        *c = unpack(c, &last).map_err(D::Error::custom)?;
+                        match unpack(c, &last) {
+                            Ok(diff) => *c = diff,
+                            // It builds on an entry this build does not know.
+                            Err(_) if unsure => {
+                                whole = false;
+                                break;
+                            }
+                            Err(e) => return Err(D::Error::custom(e)),
+                        }
                     }
                     if c["type"] == "diff"
                         && let (Some(p), Some(n)) = (c["path"].as_str(), c["new_text"].as_str())
@@ -172,7 +185,11 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D
                     }
                 }
             }
-            serde_json::from_value(v).map_err(D::Error::custom)?
+            if whole {
+                serde_json::from_value(v).map_err(D::Error::custom)?
+            } else {
+                Entry::Unknown(v)
+            }
         } else {
             let entry: Entry = serde_json::from_value(r).map_err(D::Error::custom)?;
             if let Entry::Tool(t) = &entry {
@@ -184,6 +201,11 @@ pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Arc<Entry>>, D
             }
             entry
         };
+        if let Entry::Unknown(_) = &entry {
+            // It may hold diffs that a later one builds on.
+            last.clear();
+            unsure = true;
+        }
         out.push(Arc::new(entry));
     }
     Ok(out)
@@ -415,5 +437,43 @@ mod tests {
         let bad = r#"[{"type":"tool","id":"1","title":"Edit","kind":"edit","status":"completed",
             "content":[{"type":"diff_packed","path":"/p/a.rs","old_text":"ab","new_text":"","head":5,"tail":5}]}]"#;
         assert!(deserialize(&mut serde_json::Deserializer::from_str(bad)).is_err());
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release("transcript.json", |path| {
+            let t = super::super::Thread::read_transcript(path).unwrap();
+            crate::stored::write(path, &to_file_bytes(&t).unwrap()).unwrap();
+        });
+    }
+
+    #[test]
+    fn an_entry_of_a_newer_arakun_stays_as_it_is() {
+        let (v0, v1) = (file(20_000), change(&file(20_000), 7, "x\n"));
+        let v2 = change(&v1, 9, "y\n");
+        let newer = json!({"type": "hologram", "of": "/p/a.rs", "size": [1, 2]});
+        let entries = vec![
+            tool("1", "/p/a.rs", Some(&v0), &v1),
+            Arc::new(Entry::Unknown(newer.clone())),
+            tool("2", "/p/a.rs", Some(&v1), &v2),
+        ];
+        let saved = write(&entries);
+        // The new entry may hold a diff of the same file: the next diff does not
+        // build on the one before it.
+        assert!(!saved.contains("from_prev"));
+        assert_eq!(read(&saved), entries);
+        // A newer Arakun does build on its own entry: that diff can't be read
+        // here, and is kept as it came too.
+        let mut raw: Vec<Value> = serde_json::from_str(&saved).unwrap();
+        let diff = &mut raw[2]["content"][0];
+        diff.as_object_mut().unwrap().remove("old_text");
+        diff["from_prev"] = true.into();
+        let saved = serde_json::to_string(&raw).unwrap();
+        let back = read(&saved);
+        assert_eq!(*back[2], Entry::Unknown(raw[2].clone()));
+        assert_eq!(
+            serde_json::from_str::<Vec<Value>>(&write(&back)).unwrap(),
+            raw
+        );
     }
 }

@@ -2523,7 +2523,7 @@ fn agent_name(agent: AgentKind) -> &'static str {
         AgentKind::Antigravity => "Antigravity",
         // l10n: a product name.
         AgentKind::WorkersAi => "Workers AI",
-        AgentKind::Registry(_) => agent.label(),
+        AgentKind::Registry(_) | AgentKind::Unknown(_) => agent.label(),
     }
 }
 

@@ -23,6 +23,10 @@ pub fn default_agent() -> AgentKind {
 }
 
 pub fn set_default_agent(agent: AgentKind) {
+    // A session of a newer Arakun's agent can't be started here.
+    if !agent.is_known() {
+        return;
+    }
     *LAST_AGENT.lock().unwrap_or_else(|e| e.into_inner()) = agent;
 }
 

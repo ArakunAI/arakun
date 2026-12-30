@@ -137,7 +137,7 @@ impl Profiles {
     }
 
     pub fn save(&self) {
-        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             // l10n: a log line
             crate::stored::write_soon(&file(), bytes, "could not save the profiles");
         }
@@ -276,5 +276,10 @@ mod tests {
         let b = p.put(None, "Two", vec![]);
         p.remove(&a);
         assert_ne!(p.put(None, "Three", vec![]), b);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Profiles>("profiles.json");
     }
 }

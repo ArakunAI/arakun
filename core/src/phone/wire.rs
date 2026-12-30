@@ -418,6 +418,10 @@ pub fn entry(e: &Entry, scope: &Scope) -> Value {
         Entry::AutoTurn { .. } => json!({
             "type": "notice", "text": "", "error": false, "mark": null,
         }),
+        Entry::Unknown(_) => json!({
+            "type": "notice", "text": crate::t!("agent-thread-unknown-entry").to_string(),
+            "error": false, "mark": null,
+        }),
     }
 }
 

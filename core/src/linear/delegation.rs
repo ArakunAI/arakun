@@ -103,7 +103,7 @@ impl Delegation {
     }
 
     pub fn save_to(&self, file: &Path) -> Result<(), String> {
-        serde_json::to_vec(self)
+        crate::stored::to_bytes(self)
             .map_err(std::io::Error::other)
             .and_then(|bytes| crate::stored::write(file, &bytes))
             .map_err(|e| t!("linear-settings-save-failed", error = e.to_string()).to_string())
@@ -677,5 +677,10 @@ mod tests {
             target_for(&d, "w1", "t1", Some("x1"), &[p("/p/a")]),
             Err(Refusal::ProjectGone)
         );
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Delegation>("linear-delegation.json");
     }
 }

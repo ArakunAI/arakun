@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+
 use gpui::{AnyElement, IntoElement, SharedString, Styled as _, img, px};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -26,7 +29,14 @@ pub enum AgentKind {
     WorkersAi,
     /// An agent from the ACP registry (`registry.rs`, ADR 0009).
     Registry(RegistryId),
+    /// An agent of a newer Arakun, named by a stored file. Its sessions stay
+    /// in the list under their own agent, but nothing can start it here.
+    Unknown(UnknownId),
 }
+
+/// The id of an agent this build does not know, interned like [`RegistryId`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct UnknownId(&'static str);
 
 /// A registry agent's id, interned so [`AgentKind`] stays `Copy`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -296,6 +306,7 @@ impl AgentKind {
             AgentKind::Antigravity => &ANTIGRAVITY,
             AgentKind::WorkersAi => &WORKERS_AI,
             AgentKind::Registry(id) => registry_spec(id),
+            AgentKind::Unknown(id) => unknown_spec(id),
         }
     }
 
@@ -338,10 +349,24 @@ impl AgentKind {
         Self::ALL.into_iter().find(|kind| kind.id() == id)
     }
 
-    /// The agent a stored id names. Unknown ids (and old files' missing ones)
-    /// read as Droid.
+    /// [`AgentKind::stored`], or for an id only a newer Arakun knows an agent
+    /// that keeps it. `None` for what can't be an agent's id.
+    fn saved(id: &str) -> Option<Self> {
+        Self::stored(id).or_else(|| {
+            super::registry::valid_id(id)
+                .then(|| AgentKind::Unknown(UnknownId(super::registry::intern(id))))
+        })
+    }
+
+    /// The agent a stored id names. What can't be an id (and the missing ones
+    /// of old files) reads as Droid.
     pub fn from_id(id: &str) -> Self {
-        Self::stored(id).unwrap_or(AgentKind::Droid)
+        Self::saved(id).unwrap_or(AgentKind::Droid)
+    }
+
+    /// Whether this build has the agent, so a session can start on it.
+    pub fn is_known(self) -> bool {
+        !matches!(self, AgentKind::Unknown(_))
     }
 
     /// Where to get the agent's CLI. Workers AI runs through OpenCode's sign-in.
@@ -352,6 +377,9 @@ impl AgentKind {
     /// What to say when the agent's CLI is not on this computer: what is
     /// missing and where to get it, the same wherever it is noticed.
     pub fn missing(self) -> String {
+        if !self.is_known() {
+            return t!("agent-kind-unknown", agent = self.label()).to_string();
+        }
         let spec = self.spec();
         t!("agent-kind-missing", cli = spec.cli, url = spec.install_url).to_string()
     }
@@ -394,7 +422,7 @@ impl AgentKind {
                 .flex_none()
                 .text_color(crate::theme::content())
                 .into_any_element(),
-            AgentKind::Registry(_) => ui::icon("bot", size)
+            AgentKind::Registry(_) | AgentKind::Unknown(_) => ui::icon("bot", size)
                 .text_color(crate::theme::content())
                 .into_any_element(),
         }
@@ -410,7 +438,7 @@ impl Serialize for AgentKind {
 impl<'de> Deserialize<'de> for AgentKind {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let id = std::borrow::Cow::<str>::deserialize(d)?;
-        AgentKind::stored(&id).ok_or_else(|| {
+        AgentKind::saved(&id).ok_or_else(|| {
             // l10n: a parse error in a stored file, for the log.
             serde::de::Error::custom(format_args!("unknown agent `{id}`"))
         })
@@ -455,6 +483,30 @@ fn registry_spec(id: RegistryId) -> &'static AgentSpec {
     spec
 }
 
+/// The spec of an agent this build does not know: only its id is known.
+fn unknown_spec(id: UnknownId) -> &'static AgentSpec {
+    static SPECS: Mutex<BTreeMap<&str, &AgentSpec>> = Mutex::new(BTreeMap::new());
+    let mut specs = SPECS.lock().unwrap_or_else(|e| e.into_inner());
+    specs.entry(id.0).or_insert_with(|| {
+        Box::leak(Box::new(AgentSpec {
+            label: id.0,
+            formerly: None,
+            id: id.0,
+            aliases: &[],
+            cli: id.0,
+            install_url: "https://arakun.ai",
+            login: None,
+            logout: None,
+            login_hint: Text::Key("agent-kind-login-hint-registry"),
+            sign_in_hosts: &[],
+            sign_in_notice: Text::Key("agent-kind-sign-in-notice-registry"),
+            adapter: None,
+            override_var: None,
+            plan: false,
+        }))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,8 +530,6 @@ mod tests {
         assert_eq!(AgentKind::parse("agy"), Some(AgentKind::Antigravity));
         assert_eq!(AgentKind::parse("ChatGPT"), Some(AgentKind::Codex));
         assert_eq!(AgentKind::parse("nobody"), None);
-        assert_eq!(AgentKind::from_id("nobody"), AgentKind::Droid);
-        assert_eq!(AgentKind::from_id(""), AgentKind::Droid);
     }
 
     #[test]
@@ -509,7 +559,7 @@ mod tests {
         assert_eq!(kind.spec().adapter, None);
         // A stored id that is not a folder name reads as Droid.
         assert_eq!(AgentKind::from_id("registry:../x"), AgentKind::Droid);
-        assert!(serde_json::from_value::<AgentKind>(serde_json::json!("nobody")).is_err());
+        assert!(serde_json::from_value::<AgentKind>(serde_json::json!("registry:../x")).is_err());
     }
 
     #[test]
@@ -522,5 +572,21 @@ mod tests {
                 "{kind:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_agent_of_a_newer_arakun_keeps_its_id() {
+        let kind: AgentKind = serde_json::from_str("\"future\"").unwrap();
+        assert!(!kind.is_known());
+        assert_eq!(kind, AgentKind::from_id("future"));
+        assert_eq!((kind.id(), kind.label()), ("future", "future"));
+        assert_eq!(serde_json::to_string(&kind).unwrap(), "\"future\"");
+        assert!(kind.missing().contains("Update Arakun"));
+        // Nobody can ask for it by name, and it is in no list.
+        assert_eq!(AgentKind::parse("future"), None);
+        assert!(!AgentKind::all().contains(&kind));
+        // What could not be a file's name is no agent.
+        assert!(serde_json::from_str::<AgentKind>("\"../x\"").is_err());
+        assert_eq!(AgentKind::from_id(""), AgentKind::Droid);
     }
 }

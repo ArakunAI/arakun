@@ -1,0 +1,1 @@
+{"places": [{"path": "/srv/app", "agent": "claude", "sandbox": true, "made_for": {"run": 4, "automation": 2}}], "sessions": [{"id": "s1", "title": "Fix it", "agent": "codex", "place": "/srv/app", "created": 1, "updated": 2, "added": 3, "removed": 4, "failed": true, "settled": true, "sandbox": false}], "deleting": [{"place": "/srv/old", "repo": "/srv/app/.git", "branch": "old"}]}

@@ -1,0 +1,56 @@
+{
+  "projects": [
+    {
+      "path": "/home/dani/app", "logo": 3, "art": 0, "icon": 4342338, "icon_pixel": true,
+      "setup": "npm ci", "check": "npm test", "sandbox": true, "pass_env": ["NPM_TOKEN"], "keychain": true,
+      "base": "develop", "notes": ["Ship on Friday"],
+      "automations": [{"name": "Tests", "body": "npm test", "enabled": true}],
+      "session_order": ["s2", "s1"], "sort": "title", "done_open": true,
+      "active_env": "/home/dani/arakun-workspaces/app/bold-valley",
+      "envs": [
+        {
+          "path": "/home/dani/app", "branch": "develop", "is_main": true, "agent": "claude",
+          "settings": [], "sessions": [], "open": [], "active_tab": 0, "browsers": [], "split": null
+        },
+        {
+          "path": "/home/dani/arakun-workspaces/app/bold-valley", "branch": "bold-valley", "is_main": false,
+          "placeholder": "bold-valley", "follow_branch": true, "made_for": {"run": 4, "automation": 2},
+          "agent": "codex", "settings": [["model", "gpt-5"]], "focus": "plan", "captain_next": true,
+          "claude_settings": [["model", "opus"]], "registry_settings": {"gemini": [["mode", "plan"]]},
+          "sessions": [
+            {
+              "id": "s1", "title": "Fix the login", "agent": "claude", "updated": 1735600000, "added": 12, "removed": 3,
+              "meta": {
+                "agent": "claude", "session_id": "0b6c", "title": "Fix the login",
+                "cwd": "/home/dani/arakun-workspaces/app/bold-valley", "created": 1735500000, "updated": 1735600000,
+                "pr": "https://github.com/dani/app/pull/7", "focus": "research", "settings": {"model": "opus"}
+              },
+              "ci_run": 99, "linear": "ENG-412", "auto_allow": true, "focus": "research",
+              "settled": true, "settled_at": 1735600001, "unread": true, "headline": "Waits for a review"
+            },
+            {
+              "id": "s2", "title": "Try Gemini", "agent": "registry:gemini", "updated": 1735600002, "added": 0, "removed": 0,
+              "meta": null, "opened_by": "s1", "by_run": {"run": 4, "automation": 2},
+              "reports": true, "lean": true, "captain": true, "held": true
+            }
+          ],
+          "open": ["s1", "s2"], "pinned": ["s2"], "active_tab": 1, "browsers": ["http://localhost:3000"],
+          "split": {"tab": 0, "down": true, "ratio": 0.4, "focus_first": true},
+          "draft": "And the logout", "caret": 3, "used": 1735600003
+        }
+      ]
+    },
+    {"path": "/home/dani/notes", "kind": "space", "logo": 1, "art": 0, "setup": null, "notes": [], "automations": [], "active_env": null, "envs": []}
+  ],
+  "order": ["/home/dani/notes", "/home/dani/app"],
+  "active_project": 0, "dock_open": false, "dock_height": 300.5, "rail_open": true, "panel_open": false,
+  "rail_w": 240.0, "panel_w": 310.0, "arcade": false, "changes_tree": true, "session_folded": ["files"],
+  "diff_palette": "", "glass": true, "contrast": "", "grays": "", "type_scale": "", "rail_hidden": ["droid"],
+  "last_agent": "codex", "ui_zoom": 110, "island_off": true, "island": "off", "reduce_motion": "on", "background": true,
+  "window": {"x": 10.0, "y": 20.0, "w": 1200.0, "h": 800.0, "maximized": true},
+  "tab_order": ["s:s2", "s:s1"],
+  "tabs": {
+    "sessions_in": "both", "bar_shows": "all_open", "state": "word", "group": false,
+    "quiet": "hidden", "titles": "two_lines", "sort": "title"
+  }
+}

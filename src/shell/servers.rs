@@ -1036,8 +1036,8 @@ struct Page {
 }
 
 /// Reads a `transcript` answer. An entry this app does not know (a server one
-/// version ahead with a new kind) fails the whole page: half a transcript
-/// with holes in it would be shown as if it were the session.
+/// version ahead with a new kind) keeps its place as `Entry::Unknown`, which
+/// a line under its turn tells about: no hole goes unseen.
 fn page_of(msg: &Value) -> Result<Page, String> {
     let number = |key: &str| msg[key].as_u64().unwrap_or(0) as usize;
     let entries = serde_json::from_value(msg["entries"].clone()).map_err(|e| e.to_string())?;
@@ -5002,7 +5002,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_with_an_entry_this_app_does_not_know_fails_whole() {
+    fn a_page_keeps_the_place_of_an_entry_this_app_does_not_know() {
         let good = json!({
             "type": "transcript", "id": "s1", "from": 3, "to": 5, "count": 9,
             "entries": [{ "type": "agent", "text": "a" }, { "type": "agent", "text": "b" }],
@@ -5010,12 +5010,19 @@ mod tests {
         let read = page_of(&good).unwrap();
         assert_eq!((read.from, read.to, read.count), (3, 5, 9));
         assert_eq!(texts(&read.entries), ["a", "b"]);
-        // A server one version ahead: never an empty page, which asks again forever.
+        // A server one version ahead: never a shorter page, which asks again forever.
         let newer = json!({
             "type": "transcript", "id": "s1", "from": 0, "to": 2, "count": 2,
             "entries": [{ "type": "agent", "text": "a" }, { "type": "hologram", "shape": "cube" }],
         });
-        assert!(page_of(&newer).err().unwrap().contains("hologram"));
+        let read = page_of(&newer).unwrap();
+        assert_eq!(read.entries.len(), 2);
+        assert_eq!(
+            *read.entries[1],
+            Entry::Unknown(newer["entries"][1].clone())
+        );
+        // Entries that are no list are still an error.
+        assert!(page_of(&json!({ "entries": 1 })).is_err());
     }
 
     fn place(path: &str, repo: &str, origin: &str) -> PlaceRow {

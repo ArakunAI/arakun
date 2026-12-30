@@ -1618,7 +1618,7 @@ impl Sidebar {
     }
 
     fn save_to(&self, path: &std::path::Path) {
-        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             crate::stored::write_soon(path, bytes, "could not save the sidebar"); // l10n: logged
         }
     }
@@ -2340,7 +2340,7 @@ impl OptionalTabs {
     }
 
     fn save_to(&self, path: &std::path::Path) {
-        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             crate::stored::write_soon(path, bytes, "could not save the tabs"); // l10n: logged
         }
     }
@@ -2449,10 +2449,7 @@ impl RetiredTabs {
     /// was closed.
     pub fn remember() -> Self {
         let path = crate::paths::store(crate::paths::RETIRED_TABS);
-        let mut it: Self = crate::stored::load_with(&path, |b| {
-            serde_json::from_slice(b).map_err(|e| e.to_string())
-        })
-        .unwrap_or_default();
+        let mut it: Self = crate::stored::load(&path).unwrap_or_default();
         if let Ok(tabs) = std::fs::read(extensions_file())
             && it.note(&tabs)
         {
@@ -2462,7 +2459,7 @@ impl RetiredTabs {
     }
 
     pub fn save(&self) {
-        if let Ok(bytes) = serde_json::to_vec_pretty(self) {
+        if let Ok(bytes) = crate::stored::to_bytes(self) {
             crate::stored::write_soon(
                 &crate::paths::store(crate::paths::RETIRED_TABS),
                 bytes,
@@ -3583,5 +3580,17 @@ mod tests {
         assert!(s.nudge((2, 0), false, 0));
         assert_eq!(s.find(&Piece::Settings), Some((2, 1)));
         assert!(!s.nudge((2, 2), false, 0));
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        use crate::stored::tests::{every_release, every_release_as};
+        every_release("sidebar.json", |path| {
+            Sidebar::load_from(path).save_to(path)
+        });
+        every_release("extensions.json", |path| {
+            OptionalTabs::load_from(path, &Sidebar::default(), false).save_to(path)
+        });
+        every_release_as::<RetiredTabs>("retired-tabs.json");
     }
 }

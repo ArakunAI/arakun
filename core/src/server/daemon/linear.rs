@@ -45,8 +45,8 @@ pub(super) fn load(dir: &Path) -> Kept {
 }
 
 fn save(dir: &Path, kept: &Kept) -> Result<(), String> {
-    let bytes = serde_json::to_vec_pretty(kept).map_err(|e| e.to_string())?;
-    crate::durable::write_private(&path(dir), &bytes)
+    let bytes = crate::stored::to_bytes(kept).map_err(|e| e.to_string())?;
+    crate::stored::write(&path(dir), &bytes)
         .map_err(|e| format!("could not save the Linear settings: {e}"))
 }
 
@@ -328,5 +328,10 @@ mod tests {
         std::fs::write(path(&dir), "{ torn").unwrap();
         assert_eq!(load(&dir), Kept::default());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_of_every_release_loads_in_full() {
+        crate::stored::tests::every_release_as::<Kept>("server-linear.json");
     }
 }

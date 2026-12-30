@@ -1,0 +1,8 @@
+{
+  "sections": [
+    {"title": "Work", "mode": "list", "show_title": true, "collapsible": true, "collapsed": true, "peek": false,
+     "items": [{"type": "search"}, {"type": "projects", "envs": true, "changes": false, "only_open": true, "profiles": false}]}
+  ],
+  "offered_active": true, "offered_help": true, "offered_user": true, "offered_chats": true,
+  "switcher_offered": true, "left_switcher": true
+}

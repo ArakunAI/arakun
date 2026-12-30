@@ -1,0 +1,1 @@
+{"enabled": true, "port": 4180, "reach": "relay", "relay_base": "https://relay.example.com", "devices": [{"id": "d1", "name": "Phone", "token_hash": "ab", "ticket_hash": "cd", "paired_at": 1, "last_seen": 2, "muted": ["s1"]}], "relay_account": 5, "beta_card_closed": true}

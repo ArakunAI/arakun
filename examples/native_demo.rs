@@ -122,6 +122,7 @@ fn print_entries(entries: &[std::sync::Arc<Entry>], printed: &mut Vec<String>) {
             Entry::User { text, .. } => format!("[user] {text}"),
             Entry::Agent { text } => format!("[agent] {text}"),
             Entry::Thought { text } => format!("[thought] {text}"),
+            Entry::Unknown(_) => "[unknown]".into(),
             Entry::Tool(t) => format!(
                 "[tool {} {:?}] {}{}{}",
                 t.kind,

@@ -18,6 +18,12 @@ test one `arakun dev` starts, then keeps its own files in that folder.
 If Arakun can't read one of its files, it renames it to `<name>.corrupt-<time>` and
 starts that part fresh. See [First launch](features.md#first-launch) for how to restore it.
 
+Each file has the number of its format at the top, as `version`; plain lists, such as
+`prompts.json`, have none. What a newer Arakun added within the same format stays in the
+file when an older one saves it, except in the sidebar layout and inside an automation.
+A file of a newer format is left as it is: the older
+Arakun goes on without it, says so, and does not save over it.
+
 What you pick in Settings › General, Privacy and Branches, and each agent's default
 model, is kept in one file, `settings.json` in the same folder, with one section per page. You can back it up, copy
 it to another computer or edit it by hand; a setting it leaves out keeps its default.

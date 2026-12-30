@@ -121,6 +121,7 @@ impl Printer {
                 Entry::User { text, .. } => (1, text),
                 Entry::Agent { text } => (2, text),
                 Entry::Thought { text } => (3, text),
+                Entry::Unknown(_) => continue,
                 Entry::Tool(t) => {
                     let sig = format!(
                         "[tool {} {:?}] {} {}{}",

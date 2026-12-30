@@ -1,0 +1,1 @@
+{"settings": {"enabled": true, "mappings": [{"workspace": "w1", "kind": "project", "target": "p1", "name": "App", "project": "/srv/app"}], "keys": [], "slots": 2}, "announced": ["w1"]}
