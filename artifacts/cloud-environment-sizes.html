@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud environment sizes</title>
+<meta name="description" content="Mockup of choosing the size of a cloud environment, on the desktop and the phone. Not approved yet.">
+<style>
+  :root {
+    --ground: #0b0b0b; --ink: #ebebeb; --mute: #9a9a9a; --line: #2a2a2a; --panel: #141414;
+    /* design/tokens.json, the dark set. */
+    --bg: #0b0b0b; --sheet: #131313; --raised: #1a1a1a; --sunk: #0e0e0e; --text: #ebebeb;
+    --muted: rgba(235,235,235,.8); --subtle: rgba(235,235,235,.6); --faint: rgba(235,235,235,.42);
+    --b-subtle: rgba(235,235,235,.08); --border: rgba(235,235,235,.13); --b-strong: rgba(235,235,235,.2);
+    --hover: rgba(235,235,235,.07); --accent: #ffb547; --on-accent: #0b0b0b; --accent-ink: #ffb547;
+    --link: #86a6f2; --error: #f85149; --add: #6ee7b7; --del: #fda4af; --scrim: rgba(0,0,0,.55); --keys: #2b2b2d; --key: #5a5a5e;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground: #ffffff; --ink: #121212; --mute: #5c5c5c; --line: #e3e3e3; --panel: #f6f6f4;
+      --bg: #ffffff; --sheet: #ffffff; --raised: #f9f9f9; --sunk: #f5f5f5; --text: #121212;
+      --muted: rgba(18,18,18,.96); --subtle: rgba(18,18,18,.72); --faint: rgba(18,18,18,.5);
+      --b-subtle: rgba(18,18,18,.08); --border: rgba(18,18,18,.13); --b-strong: rgba(18,18,18,.2);
+      --hover: rgba(18,18,18,.07); --accent: #d47f00; --on-accent: #121212; --accent-ink: #995c00;
+      --link: #3b5fc0; --error: #cf222e; --add: #1a7f37; --del: #cf222e; --scrim: rgba(0,0,0,.4); --keys: #d3d5da; --key: #ffffff;
+      color-scheme: light;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 24px 72px; background: var(--ground); color: var(--ink); font: 13px/1.45 Geist, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 6px; letter-spacing: -.02em; }
+  h2 { font-size: 20px; margin: 48px 0 4px; }
+  p.lead { font-size: 15px; color: var(--mute); max-width: 70ch; margin: 0; }
+  .grid { display: flex; flex-wrap: wrap; gap: 32px 28px; margin-top: 20px; align-items: flex-start; }
+  figure { margin: 0; max-width: 100%; }
+  figcaption { margin-top: 10px; color: var(--mute); } figcaption b { display: block; color: var(--ink); }
+  .win { background: var(--sheet); border: 1px solid var(--border); border-radius: 14px; padding: 20px; color: var(--text); }
+  .hd { display: flex; gap: 14px; align-items: center; } .ic { width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 8px; display: grid; place-items: center; font-size: 18px; }
+  .nm { font-size: 20px; } .st { margin-left: 8px; } .dot { display: inline-block; width: 7px; height: 7px; border-radius: 9px; background: var(--faint); margin-right: 6px; } .dot.ok { background: #3fb950; }
+  .h { font-size: 14px; font-weight: 600; margin: 20px 0 8px; } .h span { font-weight: 400; font-size: 12px; color: var(--subtle); margin-left: 8px; }
+  .card { border: 1px solid var(--b-subtle); border-radius: 12px; padding: 4px 14px; }
+  .row { display: flex; align-items: center; gap: 6px; padding: 10px 0; } .row + .row, .row + .cmd, .cmd + .cmd { border-top: 1px solid var(--b-subtle); }
+  .grow { flex: 1; min-width: 0; } .t { font-weight: 500; } .soft .t { color: var(--subtle); font-weight: 400; } .s { font-size: 12px; color: var(--subtle); } .pad { padding-bottom: 10px; }
+  .btn { border: 1px solid var(--border); border-radius: 8px; padding: 4px 11px; font-weight: 500; white-space: nowrap; } .btn.ghost { border-color: transparent; padding: 4px 7px; } .btn.main { background: var(--text); color: var(--bg); } .btn.off { opacity: .4; }
+  .field { border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px; background: var(--sunk); } .field i { font-style: normal; color: var(--subtle); margin-right: 6px; } .ph2 { color: var(--faint); }
+  .sw { width: 30px; height: 18px; border-radius: 9px; background: var(--b-strong); position: relative; } .sw::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 9px; background: var(--text); top: 2px; left: 2px; } .sw.on { background: var(--accent); } .sw.on::after { left: 14px; background: var(--on-accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 10px; } .chips span { font: 12px/1 "Geist Mono", ui-monospace, monospace; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; } .chips .add { color: var(--subtle); border-style: dashed; }
+  .tabs { display: flex; gap: 4px; background: var(--raised); border-radius: 8px; padding: 3px; } .tabs span { padding: 4px 11px; border-radius: 6px; color: var(--subtle); } .tabs .on { background: var(--b-subtle); color: var(--text); }
+  .cmd { display: flex; gap: 10px; padding: 9px 0; } .cmd code { font: 12px/1.4 "Geist Mono", ui-monospace, monospace; } .mk { width: 14px; font-weight: 700; } .mk.ok { color: var(--add); } .mk.bad { color: var(--error); } .mk.un { color: var(--accent-ink); }
+  .phone { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 30px; padding: 26px 18px; font-size: 15px; } .phone .s { font-size: 13px; } .phone .btn { padding: 9px 14px; } .phone .big { font-size: 26px; font-weight: 600; } .phone .row { padding: 13px 0; } .chev { color: var(--faint); }
+  ul { color: var(--mute); max-width: 74ch; padding-left: 18px; } ul b { color: var(--ink); }
+  .seg { display: inline-flex; gap: 2px; background: var(--raised); border: 1px solid var(--b-subtle); border-radius: 8px; padding: 2px; margin-top: 6px; }
+  .seg button { all: unset; cursor: pointer; padding: 4px 11px; border-radius: 6px; color: var(--subtle); } .seg button[aria-pressed=true] { background: var(--b-strong); color: var(--text); }
+  .seg button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .warn { font-size: 12px; color: var(--accent-ink); margin-top: 6px; } .lab { font-weight: 500; margin-top: 16px; } .acts { display: flex; gap: 6px; margin-top: 10px; }
+  .tick { color: var(--accent-ink); font-weight: 700; } button.btn { font: inherit; font-weight: 500; color: inherit; background: none; cursor: pointer; }
+  table { border-collapse: collapse; margin-top: 16px; } th, td { text-align: left; padding: 8px 22px 8px 0; border-bottom: 1px solid var(--line); } th { color: var(--mute); font-weight: 500; } .wrap { overflow-x: auto; }
+</style>
+<main>
+<h1>Cloud environment sizes</h1>
+<p class="lead">Each cloud environment gets a size. A bigger one uses the month’s hours faster. Mockup with made-up data, not approved yet (ARAKUN-1689).</p>
+<div class="wrap"><table>
+<tr><th>Size</th><th>vCPU</th><th>Memory</th><th>Disk</th><th>Uses hours</th><th>20 hours last</th><th>Costs us, an hour at full CPU</th></tr>
+<tr><td>Standard</td><td>1</td><td>6 GiB</td><td>20 GB</td><td>1×</td><td>20 h</td><td>$0.13</td></tr>
+<tr><td>Large</td><td>2</td><td>12 GiB</td><td>20 GB</td><td>2×</td><td>10 h</td><td>$0.26</td></tr>
+<tr><td>Extra large</td><td>4</td><td>24 GiB</td><td>20 GB</td><td>4×</td><td>5 h</td><td>$0.51</td></tr>
+</table></div>
+<h2>Desktop</h2>
+<p class="lead">The environment’s card in Computers. Try it: choose a size, then Stop and Wake.</p>
+<div class="grid">
+<figure style="width:440px"><div class="win">
+<div class="t">Cloud</div><div class="s" id="state"></div>
+<div class="acts"><button class="btn" id="power"></button><span class="btn ghost">Remove</span></div>
+<div class="lab">Size</div><div class="s" id="note"></div>
+<div class="seg" role="group" aria-label="Size" id="sizes"></div>
+<div class="warn" id="later" role="status"></div>
+<div class="lab">Sleep after</div><div class="s">How long one task may run. Your plan's default is 2 hours.</div>
+<div class="seg"><button>1 h</button><button aria-pressed="true">2 h</button><button>4 h</button><button>8 h</button><button>No limit</button></div>
+</div><figcaption><b>The card</b>Size is new, above Sleep after. A change counts from the next wake, so it never stops an agent that works.</figcaption></figure>
+</div>
+<h2>Phone</h2>
+<div class="grid">
+<figure style="width:330px"><div class="phone"><div class="big">Cloud</div>
+<div class="card" style="margin-top:14px"><div class="row"><div class="grow"><div class="t">Asleep. Opening it wakes it.</div><div class="s">Its disk is kept for 30 days while it sleeps.</div></div></div></div>
+<div class="card" style="margin-top:14px"><div class="row"><div class="grow t">Checkpoints</div><span class="s">2 of 5</span><span class="chev">›</span></div><div class="row"><div class="grow t">Network</div><span class="s">Any website</span><span class="chev">›</span></div><div class="row"><div class="grow t">Size</div><span class="s">Large</span><span class="chev">›</span></div><div class="row"><div class="grow t">Sleep after</div><span class="s">2 h</span><span class="chev">›</span></div></div>
+</div><figcaption><b>The environment’s page</b>A Size row above Sleep after.</figcaption></figure>
+<figure style="width:330px"><div class="phone"><div class="big">Size</div>
+<div class="card" style="margin-top:14px"><div class="row"><div class="grow"><div class="t">Standard</div><div class="s">1 vCPU, 6 GiB of memory</div></div></div><div class="row"><div class="grow"><div class="t">Large</div><div class="s">2 vCPU, 12 GiB of memory. Uses your hours 2 times as fast.</div></div><span class="tick">✓</span></div><div class="row"><div class="grow"><div class="t">Extra large</div><div class="s">4 vCPU, 24 GiB of memory. Uses your hours 4 times as fast.</div></div></div></div>
+<div class="s" style="margin-top:12px">Runs as Standard until it sleeps. The next wake uses Large.</div>
+</div><figcaption><b>The sheet</b>The last line shows only while it is awake at another size.</figcaption></figure>
+</div>
+</main>
+<script type="module">
+const S = { standard: ["Standard", "1 vCPU, 6 GiB of memory.", 1], large: ["Large", "2 vCPU, 12 GiB of memory.", 2], xlarge: ["Extra large", "4 vCPU, 24 GiB of memory.", 4] };
+let chosen = "large", running = "standard";
+const $ = (id) => document.getElementById(id);
+for (const k in S) {
+  const b = document.createElement("button");
+  b.textContent = S[k][0]; b.dataset.k = k;
+  b.onclick = () => { chosen = k; draw(); };
+  $("sizes").append(b);
+}
+$("power").onclick = () => { running = running ? null : chosen; draw(); };
+function draw() {
+  const [, has, rate] = S[chosen];
+  for (const b of $("sizes").children) b.setAttribute("aria-pressed", b.dataset.k === chosen);
+  $("state").textContent = running ? "Awake" : "Asleep. Opening it wakes it.";
+  $("power").textContent = running ? "Stop" : "Wake";
+  $("note").textContent = has + (rate > 1 ? ` Uses your hours ${rate} times as fast.` : "");
+  $("later").textContent = running && running !== chosen ? `Runs as ${S[running][0]} until it sleeps. The next wake uses ${S[chosen][0]}.` : "";
+}
+draw();
+</script>
+</html>
