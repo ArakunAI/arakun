@@ -157,7 +157,7 @@ Outside the data folder:
 | What | Where |
 |---|---|
 | The control socket of the running Arakun | `$XDG_RUNTIME_DIR/arakun/control.sock` |
-| The browser's runtime (CEF) | `~/.local/share/arakun/cef`, or a `cef` folder next to the binary |
+| The browser's runtime (CEF) | `~/.local/share/arakun/cef`, or a `cef` folder next to the binary; one that came with an update is in a folder of its version in there |
 | arakun-pilot's address | `~/.config/arakun-pilot/client.json` (see [arakun-pilot](github-pilot.md)) |
 | The `arakun server` service | `~/.config/systemd/user/arakun-server.service` on Linux (see [Server](server.md#keep-it-running)) |
 | Sandboxed Claude Code's settings (Linux) | `~/.claude/.claude.json` |

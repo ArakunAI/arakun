@@ -25,7 +25,8 @@ screenshot` read and showed it. Typing, clicking, downloads and DevTools were no
 
 Release builds for Windows (from GitHub Releases) include the browser: `arakun.exe`,
 `arakun-helper.exe`, `arakun.pdb` (function names for crash reports) and the CEF
-runtime next to them. They link the C runtime in, so a new Windows needs no Visual C++
+runtime next to them. An update with a newer CEF puts it, with its `arakun-helper.exe`, in
+`cef\<version>\` there. They link the C runtime in, so a new Windows needs no Visual C++
 Redistributable. Links you click open in a browser
 tab; Settings › General › Open links in Arakun sends them to your own browser instead.
 To install the latest release, run this in PowerShell; it puts them in
@@ -250,6 +251,7 @@ Outside those folders, or named after the state file:
 | Control socket | `%LOCALAPPDATA%\arakun\control.sock`, next to the state file |
 | `arakun.exe` for the command line | `%LOCALAPPDATA%\arakun\bin\arakun.exe`; with `ARAKUN_STATE` set, `bin\arakun.exe` in a folder next to that state file (`dev.runtime` for `dev.json`) |
 | A downloaded update, until Arakun quits | `.arakun.exe.update` and `.arakun.exe.update.pdb` next to `arakun.exe` |
+| The browser's runtime (CEF) that came with an update | `cef\<version>\` next to `arakun.exe` |
 | arakun-pilot's Worker address | By default `%USERPROFILE%\.config\arakun-pilot\client.json` (`%XDG_CONFIG_HOME%\arakun-pilot\client.json` when set to an absolute path); with `ARAKUN_STATE` set, `arakun-pilot\client.json` in the folder of that state file |
 | Teams keys and trusted devices, sealed | `%LOCALAPPDATA%\arakun\teams-<account>-<scope>.keys`, or next to the `ARAKUN_STATE` file. The old `teams.keys` and credential are preserved when a verified device migrates. |
 | The token each server paired by link gave (Computers tab) | Credential Manager, as `arakun:server-token:<id>`; with `ARAKUN_STATE` set, `@<that file>` is added to the name |
@@ -427,7 +429,8 @@ starts without the island. `arakun dev text` and clicking by text need tesseract
   `%LOCALAPPDATA%\arakun\bin` does not need it. Before that it is read into memory in the
   background, which on a hard disk takes several seconds: when a page needs it, or shortly
   after launch if the Artifacts tab is on or a browser tab is open. If the tab says it cannot find the
-  runtime, `libcef.dll` is missing next to `arakun.exe` (build again) or `ARAKUN_CEF_DIR`
+  runtime, `libcef.dll` is missing next to `arakun.exe` and in its `cef\<version>\` folder
+  (build or install again) or `ARAKUN_CEF_DIR`
   points at another folder. The browser profile lives in `%LOCALAPPDATA%\arakun\browser\`
   and the CEF log in `cef.log` inside it (`cef.previous.log` is the run before).
 - **The terminal tab name does not follow the foreground program.** On Linux Arakun reads

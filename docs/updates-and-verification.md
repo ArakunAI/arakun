@@ -71,6 +71,8 @@ one updater runs), `update-channel.lock` (held while the
 channel changes or an update is installed) and `update-download/` (the download, removed when it is done). The new version waits next to
 the installed one as `.arakun.update` (`.Arakun.app.update` on macOS, `.arakun.exe.update`
 on Windows, with its `.pdb` as `.arakun.exe.update.pdb`), unpacked first as `.arakun.incoming`.
+On macOS and Windows the version before it stays as `.Arakun.app.old` or `.arakun.exe.old`
+until the new one has run for a minute.
 **Update automatically** and the channel (`stable` or `nightly`, once you pick one;
 without it a nightly build follows nightlies and a release follows releases) are kept in
 [`settings.json`](storage-and-env.md#the-data-folder) as `general.automatic_updates` and
@@ -82,11 +84,19 @@ package manager installed, is left alone: update it the way it was installed. A 
 from source never updates itself: it has its own way of installing and the browser
 runtime it was built against. Pull and build it again instead.
 
-An update replaces the binary (the whole `Arakun.app` on macOS). The browser runtime
-(CEF) comes along only when there is none yet, such as on a release from before the
-browser. A release with another version of CEF is not installed by the updater, since
-Windows keeps a running browser's files locked; it says so, and the install script
-installs it once Arakun is closed.
+An update replaces the binary (the whole `Arakun.app` on macOS, which has the browser
+runtime, CEF, inside). On Linux and Windows, a release with another version of CEF brings
+it along in a folder of its own, `cef/<version>/`, next to the one in use: in
+`~/.local/share/arakun/cef` on Linux (or the `cef` folder next to the binary, if that is
+the one in use), and next to `arakun.exe` on Windows. Each Arakun loads the version it was
+built with. The old one is removed once the new Arakun has run for a minute. v0.52.0 and
+older can't do this: they say that the release has a new version of the browser, and the
+install script installs it once Arakun is closed.
+
+On a metered connection (a phone's hotspot, macOS' Low Data Mode, or one marked as metered
+in Windows or NetworkManager), Arakun does not download a release by itself. Settings ›
+General › Updates shows its size, with **Download**; on another connection the next check
+downloads it. `arakun update` prints the size and goes on.
 
 What is checked: `SHA256SUMS` is signed with Arakun's release key, the download matches
 the checksum in it, and the new binary starts and says the version it should. The

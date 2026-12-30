@@ -564,6 +564,8 @@ jobs:
           "$app" --version
           "$server" --version
           test -f "$dir/cef/libcef.so"
+          # The updater reads the runtime's version from it (core/src/browser/builds.rs).
+          test -f "$dir/cef/archive.json"
           test -f "$dir/cef/locales/en-US.pak"
           test -f "$dir/icons/hicolor/scalable/apps/arakun.svg"
           test -f "$dir/icons/hicolor/256x256/apps/arakun.png"
@@ -680,7 +682,7 @@ jobs:
           & $exe --version
           if ($LASTEXITCODE -ne 0) { throw "arakun.exe --version exited with $LASTEXITCODE" }
           $dir = Split-Path $exe
-          foreach ($f in 'arakun-helper.exe', 'arakun.pdb', 'libcef.dll', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak') {
+          foreach ($f in 'arakun-helper.exe', 'arakun.pdb', 'libcef.dll', 'archive.json', 'icudtl.dat', 'resources.pak', 'locales/en-US.pak') {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "the archive has no $f" }
           }
 

@@ -7971,6 +7971,10 @@
   "@settings-update-restart": {
     "description": "Settings › General › Updates: the button that quits and starts Arakun again to install a downloaded update."
   },
+  "settings-update-download": "Download",
+  "@settings-update-download": {
+    "description": "Settings › General › Updates: the button that downloads a new version over a metered connection, next to its size."
+  },
   "settings-update-check": "Check now",
   "@settings-update-check": {
     "description": "Settings › General › Updates: the button that checks for a new version."
@@ -27597,6 +27601,14 @@
   "@update-status-idle": {
     "description": "Settings › Updates: the status line under the version before any check has run."
   },
+  "updates-held": "Arakun {version} is out",
+  "@updates-held": {
+    "description": "Notice title: a new version exists but was not downloaded, because the connection is metered. {version} is the new version (\"v0.42.0\")."
+  },
+  "updates-held-body": "This connection is metered, so the {size} MB download waits. Start it in Settings › General, or Arakun gets it on another connection.",
+  "@updates-held-body": {
+    "description": "Notice body under \"Arakun … is out\". {size} is the size of the download in MB, a whole number. Metered: paid by the amount of data, such as a phone's hotspot."
+  },
   "update-status-checking": "Looking for a new release…",
   "@update-status-checking": {
     "description": "Settings › Updates: the status line while Arakun looks for a newer version."
@@ -27612,6 +27624,10 @@
   "update-status-downloading": "Downloading Arakun {tag}…",
   "@update-status-downloading": {
     "description": "Settings › Updates: the status line while a new version downloads. {tag} is its version, such as v0.42.0."
+  },
+  "update-status-held": "Arakun {tag} is a {size} MB download, and this connection is metered.",
+  "@update-status-held": {
+    "description": "Settings › Updates and the update dialog: the status line when a new version waits for the user to press Download. {tag} is its version, {size} the size of the download in MB, a whole number. Metered: paid by the amount of data, such as a phone's hotspot."
   },
   "update-status-not-installed": "Arakun {tag} was downloaded for nightly builds, so it is not installed.",
   "@update-status-not-installed": {
@@ -27652,6 +27668,10 @@
   "update-dialog-quit-update": "Quit and update",
   "@update-dialog-quit-update": {
     "description": "Update dialog: the main button on Windows when the new version is downloaded; it is installed when Arakun quits."
+  },
+  "update-dialog-download": "Download",
+  "@update-dialog-download": {
+    "description": "Update dialog: the main button on a metered connection, under the size of the download; it starts the download."
   },
   "update-dialog-downloading": "Downloading…",
   "@update-dialog-downloading": {

@@ -20,6 +20,8 @@ pub enum UpdateEvent {
     Restart,
     /// Look for the release again after a failed download.
     Retry,
+    /// Download the release over a metered connection.
+    Download,
     /// Asked, not forced: the user put it off.
     Later,
     /// Forced, and the user would rather quit than update now.
@@ -111,6 +113,7 @@ impl Render for UpdateDialog {
             }
             Status::Ready(_) => (t!("update-dialog-quit-update"), true, UpdateEvent::Restart),
             Status::Failed(_) => (t!("update-dialog-retry"), true, UpdateEvent::Retry),
+            Status::Held(..) => (t!("update-dialog-download"), true, UpdateEvent::Download),
             _ => (t!("update-dialog-downloading"), false, UpdateEvent::Restart),
         };
         let event = std::cell::Cell::new(Some(event));
