@@ -1215,6 +1215,7 @@ mod tests {
     use crate::phone::e2e::PhoneHello;
     use crate::phone::identity::Identity;
     use crate::phone::{Access, ClientMsg, Incoming, Server, Shared};
+    use crate::servers::supports::Supports;
     use crate::servers::tests::Fake;
     use futures::StreamExt as _;
     use std::net::{Ipv4Addr, TcpListener};
@@ -1231,11 +1232,12 @@ mod tests {
     }
 
     /// The next event but [`Event::TokenKept`], which a client started with
-    /// a token tells first.
+    /// a token tells first, and what the server says it understands.
     fn next(rx: &mut Heard) -> Event {
         loop {
             match next_any(rx) {
                 Event::TokenKept => {}
+                Event::Message(m) if m["type"] == "supports" => {}
                 event => return event,
             }
         }
@@ -1327,6 +1329,13 @@ mod tests {
         };
         assert_eq!(device, saved.device);
         assert_eq!(access.lock().unwrap().devices[0].name, "Arakun on a test");
+        // What the server understands comes before anything else it says.
+        let Event::Message(first) = next_any(&mut rx) else {
+            panic!("no message");
+        };
+        let supports = Supports::from(&first);
+        assert!(supports.can("term_open"));
+        assert!(!supports.can("teleport"));
 
         // Both ways, and a message that came in pieces arrives as one.
         server.send(peer, json!({ "type": "inbox", "sessions": [] }).to_string());
@@ -1755,7 +1764,9 @@ mod tests {
         assert!(access.lock().unwrap().devices.is_empty());
         // For good: no status follows, and nothing dials again.
         std::thread::sleep(Duration::from_millis(300));
-        assert!(rx.try_recv().is_err());
+        while let Ok((_, event)) = rx.try_recv() {
+            assert!(matches!(event, Event::Message(m) if m["type"] == "supports"));
+        }
     }
 
     #[test]

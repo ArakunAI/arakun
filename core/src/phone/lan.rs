@@ -185,6 +185,9 @@ impl<S: Read + Write> Phone<'_, S> {
     /// Reads and writes until the phone leaves or `ended` says so. Reads time
     /// out often so writes queued by the shell go out in between.
     fn talk(&mut self, out: std_mpsc::Receiver<String>, ended: impl Fn() -> bool) {
+        if self.say(&wire::supports()).is_err() {
+            return;
+        }
         let mut last_heard = Quiet::now();
         let mut last_ping = Quiet::now();
         loop {
