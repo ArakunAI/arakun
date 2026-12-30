@@ -8,6 +8,7 @@
 // longer. One of a machine that is awake saves a new copy, while no agent works.
 
 import type { Copy } from "./cloud_copy";
+import type { Size } from "./cloud_size";
 import { isObject } from "./util";
 
 const MAX_NAME = 100;
@@ -42,6 +43,7 @@ export interface Fork {
   copy: Copy;
   /// The hosts that machine is limited to, or null for any.
   hosts: string[] | null;
+  size: Size;
 }
 
 const REFUSED = {

@@ -430,8 +430,8 @@ machines; GitHub signs you in.
 - **GitHub:** the number GitHub gave your install of the Arakun Cloud app, when you
   connected it on an organization from the setup of a cloud environment. Kept until
   Arakun finds it removed on GitHub, or the account is deleted.
-- **Hours used:** how long your cloud environments were awake each month. Kept
-  until the account is deleted.
+- **Hours used:** how long your cloud environments were awake each month, counted
+  at the size they ran at. Kept until the account is deleted.
 - **What the people who run the service did:** a grant, a decline, a stop or a
   block, with who did it and when. This record is kept, also after the account is
   deleted.

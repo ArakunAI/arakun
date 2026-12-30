@@ -57,6 +57,10 @@
 // on time. A container that stopped by itself is counted to its last check.
 // The owner's run limit for one task is kept here, under `run_limit`.
 //
+// Size (cloud_size.ts). `size` is what the owner chose, `running_size` what the
+// last start used. They differ from a change until the next start, and the
+// clock counts at the second.
+//
 // Disk (cloud_disk.ts). Cloudflare keeps a snapshot 30 days after it was made
 // or last restored. The object times it from just before it asked for either,
 // writes that time to the machine's row for the daily check, and past the 30
@@ -73,6 +77,7 @@ import { CLOUD_FLAG, hasGitHub } from "./access_requests";
 import { startCommand, trustsStore } from "./cloud_egress";
 import { R2Copies, RESTORE_MS, lost, release, type Copies, type Copy } from "./cloud_copy";
 import { diskGone, markDisk } from "./cloud_disk";
+import { DEFAULT_SIZE, SIZES, type Size } from "./cloud_size";
 import {
   appConfigured,
   githubUserOf,
@@ -132,10 +137,6 @@ export const CHECK_MS = 60 * 1000;
 /// time; the API takes at most 6 hours. A stop here loses the disk since the
 /// last snapshot.
 export const BACKSTOP_MS = IDLE_MS + 2 * CHECK_MS;
-/// standard-2 (1 vCPU, 6 GiB) with the most disk an account gets by default:
-/// standard-2's 12 GB is too small for a checkout, its dependencies and a build.
-/// A snapshot holds at most 20 GB too.
-export const INSTANCE = { vcpu: 1, memoryMib: 6144, diskMb: 20_000 } as const;
 /// The image's name under `images` of the container in cloudflare.config.ts.
 export const IMAGE = "server";
 /// Where the image keeps the server's files, and who runs it (machine/).
@@ -284,6 +285,10 @@ export interface MachineState {
   run_limit_minutes: number | null;
   /// Whether that is the plan's, because the owner has not chosen one.
   run_limit_default: boolean;
+  /// The size its next start uses.
+  size: Size;
+  /// The size it runs at, or null while it sleeps.
+  running_size: Size | null;
   /// The `arakun-server` release on its disk, as the machine last said, or
   /// null before it has.
   server_version: string | null;
@@ -667,12 +672,13 @@ export class MachineLife {
     if (!fork) return;
     await this.storage.put("fork", fork);
     if (fork.hosts) await this.storage.put("only_hosts", fork.hosts);
+    await this.storage.put("size", fork.size);
   }
 
   async state(): Promise<MachineState | null> {
     const m = await this.record();
     if (!m) return null;
-    const [snap, gone, last, task, chosen, owner, server, failed, first, start, copy, keychain] = await Promise.all([
+    const [snap, gone, last, task, chosen, owner, server, failed, first, start, copy, keychain, size, runningSize] = await Promise.all([
       this.storage.get<Snap>("snap"),
       this.storage.get<number>("disk_gone"),
       this.storage.get<number>("last_active"),
@@ -685,6 +691,8 @@ export class MachineLife {
       this.storage.get<LastStart>("last_start"),
       this.storage.get<Copy>("copy"),
       this.keychain(),
+      this.size(),
+      this.runningSize(),
     ]);
     const running = this.box?.running ?? false;
     const disk = snap !== undefined && !diskGone(snap.at, Date.now());
@@ -700,6 +708,8 @@ export class MachineLife {
       stopped: running ? null : await this.stoppedBy(m, owner),
       run_limit_minutes: runLimit,
       run_limit_default: chosen === undefined,
+      size,
+      running_size: running ? runningSize : null,
       server_version: server?.version ?? null,
       update_error: server?.error ?? null,
       start_failed: failed ?? null,
@@ -747,6 +757,34 @@ export class MachineLife {
       if (alarm === null || next < alarm) await this.storage.setAlarm(next);
     }
     return this.state();
+  }
+
+  private async size(): Promise<Size> {
+    return (await this.storage.get<Size>("size")) ?? DEFAULT_SIZE;
+  }
+
+  /// The size of the last start.
+  private async runningSize(): Promise<Size> {
+    return (await this.storage.get<Size>("running_size")) ?? DEFAULT_SIZE;
+  }
+
+  /// Keeps the size for the next start and returns the state. A machine that
+  /// runs goes on as it is: an agent may be working. Null without a machine.
+  async setSize(size: Size): Promise<MachineState | null> {
+    if (!(await this.record())) return null;
+    await this.storage.put("size", size);
+    return this.state();
+  }
+
+  /// The size for a start, written down before it: the rate goes to the
+  /// machine's row, where the account's other machines count it (`msLeft`).
+  private async takeSize(m: MachineRecord): Promise<Size> {
+    const [size, before] = await Promise.all([this.size(), this.runningSize()]);
+    if (size !== before) {
+      await this.env.DB.prepare("UPDATE cloud_machines SET rate = ?1 WHERE label = ?2").bind(SIZES[size].rate, m.label).run();
+      await this.storage.put("running_size", size);
+    }
+    return size;
   }
 
   /// The sentence for a wake refused at a limit, with this machine's run limit.
@@ -806,6 +844,7 @@ export class MachineLife {
     if (!owner) return "not_allowed";
     if (!github) return "no_github";
     if (origin === "door" && capped !== undefined) return "task_cap";
+    const { instance } = SIZES[await this.takeSize(m)];
     // A new task: its clock starts at zero.
     const budget = await this.budget(m, owner.plan, Date.now());
     const limit = limitOf(budget, 0);
@@ -836,7 +875,7 @@ export class MachineLife {
         await this.intercept(box, m, closed);
         const t0 = await this.timeStart(true);
         if (this.removing) return "no_machine";
-        box.start({ containerSnapshot: { id: snap.id }, instance: INSTANCE, ...this.network(closed, false), env: vars });
+        box.start({ containerSnapshot: { id: snap.id }, instance, ...this.network(closed, false), env: vars });
         await this.started(box, m, image, t0, msLeft(budget, 0), closed);
         // The restore starts Cloudflare's 30 days again; t0 is before it.
         await this.storage.put("snap", { ...snap, at: t0 } satisfies Snap);
@@ -872,7 +911,7 @@ export class MachineLife {
     const t0 = await this.timeStart(false);
     const copy = this.copies && (await this.storage.get<Copy>("copy"));
     if (this.removing) return "no_machine";
-    box.start({ image, instance: INSTANCE, ...this.network(closed, copy !== undefined), env: vars });
+    box.start({ image, instance, ...this.network(closed, copy !== undefined), env: vars });
     try {
       await this.started(box, m, image, t0, msLeft(budget, 0), closed);
       if (copy) await this.putBack(box, m, copy);
@@ -1069,7 +1108,9 @@ export class MachineLife {
   async forkOf(id: string): Promise<Fork | null> {
     const m = await this.record();
     const point = (await this.points()).find((p) => p.id === id);
-    return m && point ? { label: m.label, copy: point.copy, hosts: (await this.storage.get<string[]>("only_hosts")) ?? null } : null;
+    return m && point
+      ? { label: m.label, copy: point.copy, hosts: (await this.storage.get<string[]>("only_hosts")) ?? null, size: await this.size() }
+      : null;
   }
 
   /// Runs after the checkpoint work before it, and after a start or a sleep.
@@ -1204,16 +1245,17 @@ export class MachineLife {
     log.info("cloud machine: started", { label: m?.label, ...done });
   }
 
-  /// Adds the time since the last count to the account's month and to the
-  /// task. Returns the task's time so far. The mark moves before the D1
-  /// write, so a check and a sleep at once cannot both count the same time;
-  /// a failed write loses that time rather than counting it twice.
+  /// Adds the time since the last count to the account's month, times the rate
+  /// of the size it runs at, and to the task in real time. Returns the task's
+  /// time so far. The mark moves before the D1 write, so a check and a sleep at
+  /// once cannot both count the same time; a failed write loses that time
+  /// rather than counting it twice.
   private async meter(m: MachineRecord, now: number): Promise<number> {
     const [at, task] = await Promise.all([this.storage.get<number>("metered_at"), this.storage.get<number>("task_ms")]);
     if (at === undefined || now <= at) return task ?? 0;
     const total = (task ?? 0) + (now - at);
     await this.storage.put({ metered_at: now, task_ms: total });
-    await addAwake(this.env, m.githubId, at, now);
+    await addAwake(this.env, m.githubId, at, now, SIZES[await this.runningSize()].rate);
     return total;
   }
 
@@ -1747,6 +1789,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   setRunLimit(minutes: number | null): Promise<MachineState | null> {
     return this.life.setRunLimit(minutes);
+  }
+
+  setSize(size: Size): Promise<MachineState | null> {
+    return this.life.setSize(size);
   }
 
   limitText(limit: Limit): Promise<string> {

@@ -28,7 +28,9 @@ request.
 - **How much.** An account may have one cloud environment. **[To check: three
   once #2126 ships.]** Together they may be awake 20 hours each month (UTC). One
   task stops after 2 hours unless you choose another limit. Each has 1 vCPU,
-  6 GiB of memory and 20 GB of disk.
+  6 GiB of memory and 20 GB of disk. You may choose a bigger size, which uses
+  the hours faster: 2 vCPU and 12 GiB uses 2 hours for each hour awake, and
+  4 vCPU and 24 GiB uses 4.
 - **Sleep.** A cloud environment sleeps 2 minutes after its last agent turn ends
   and you last used it, or after 15 minutes while a session waits on you. Its
   disk is saved when it sleeps, and comes back when it wakes, which takes up to a

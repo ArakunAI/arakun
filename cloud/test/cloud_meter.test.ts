@@ -25,7 +25,7 @@ import { signIn } from "./helpers";
 const HOUR = 3_600_000;
 
 function budget(over: Partial<Budget> = {}): Budget {
-  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, taskCapChosen: false, machines: 1, ...over };
+  return { stoppedAll: null, held: null, month: "2026-11", allowanceMs: 20 * HOUR, usedMs: 0, taskCapMs: 2 * HOUR, taskCapChosen: false, rate: 1, ...over };
 }
 
 describe("months", () => {
@@ -64,11 +64,11 @@ describe("limits", () => {
 
   it("share what is left of the allowance among the account's machines, so they stop on time together", () => {
     // Three machines awake at once spend the last 30 minutes in 10.
-    expect(msLeft(budget({ usedMs: 19.5 * HOUR, machines: 3 }), 0)).toBe(HOUR / 6);
+    expect(msLeft(budget({ usedMs: 19.5 * HOUR, rate: 3 }), 0)).toBe(HOUR / 6);
     // The task cap is each machine's own.
-    expect(msLeft(budget({ usedMs: 0, machines: 3 }), HOUR)).toBe(HOUR);
+    expect(msLeft(budget({ usedMs: 0, rate: 3 }), HOUR)).toBe(HOUR);
     // A count of none still leaves the whole of it.
-    expect(msLeft(budget({ usedMs: 19.5 * HOUR, machines: 0 }), 0)).toBe(HOUR / 2);
+    expect(msLeft(budget({ usedMs: 19.5 * HOUR, rate: 0 }), 0)).toBe(HOUR / 2);
   });
 
   it("bring the alarm forward for a limit before the next check, but not to a spin", () => {
@@ -153,6 +153,19 @@ describe("an account's budget", () => {
 
     await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 90, cloudTaskMinutes: 30 } }));
     expect(await budgetOf(env, me.account_id, "free", t)).toMatchObject({ allowanceMs: 90 * 60_000, taskCapMs: 30 * 60_000 });
+  });
+
+  it("counts an hour at the rate of the size, and adds up the rates of the machines", async () => {
+    const me = await signIn(71_002, "meter71002");
+    const t = Date.UTC(2026, 10, 15);
+    await addAwake(env, me.account_id, t, t + HOUR, 4);
+    expect(await budgetOf(env, me.account_id, "free", t)).toMatchObject({ usedMs: 4 * HOUR, rate: 0 });
+    for (const [label, rate] of [["ratea", 1], ["rateb", 4]] as const)
+      await env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at, rate) VALUES (?, ?, ?, 0, ?)").bind(label, me.account_id, label, rate).run();
+    const b = await budgetOf(env, me.account_id, "free", t, null);
+    expect(b.rate).toBe(5);
+    // 16 hours are left. Both awake use them in 3.2.
+    expect(msLeft(b, 0)).toBe((16 * HOUR) / 5);
   });
 
   it("takes a machine's run limit over the plan's, and none as no cap", async () => {

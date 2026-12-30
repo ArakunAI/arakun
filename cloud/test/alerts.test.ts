@@ -53,7 +53,7 @@ describe("the facts", () => {
     });
     expect(summary(hooked, f)).toEqual({
       title: "Cloud, 2026-12",
-      message: "14.0 awake hours this month, by 4 accounts.\n2 cloud machines, 0 awake now.",
+      message: "14.0 hours used this month, by 4 accounts.\n2 cloud machines, 0 awake now.",
       priority: -1,
       url: MACHINES,
     });
@@ -63,7 +63,7 @@ describe("the facts", () => {
     const s = summary(env, facts({ accounts: 1, machines: 1, awake: null }));
     expect(s.url).toBeUndefined();
     expect(summary(env, facts({ accounts: 1, machines: 1, awake: null })).message).toBe(
-      "0.0 awake hours this month, by 1 account.\n1 cloud machine, unknown how many awake now.",
+      "0.0 hours used this month, by 1 account.\n1 cloud machine, unknown how many awake now.",
     );
   });
 });
@@ -107,7 +107,7 @@ describe("the alerts", () => {
     await watchCloud(hooked, over);
     await watchCloud(hooked, { ...over, monthMs: 150 * HOUR });
     expect(pushover.sent.map((n) => [n["title"], n["message"], n["priority"]])).toEqual([
-      ["Cloud awake hours over the month's limit", "101.0 hours in 2026-12, more than 100, by 3 accounts. Nothing was stopped.", "1"],
+      ["Cloud hours over the month's limit", "101.0 hours in 2026-12, more than 100, by 3 accounts. Nothing was stopped.", "1"],
     ]);
     await watchCloud(hooked, { ...over, month: "2027-01" });
     expect(pushover.sent).toHaveLength(2);
@@ -150,7 +150,7 @@ describe("the cron triggers", () => {
     await account(2, "someone@example.com", 70);
     await env.CONFIG.put(ALERTS_KEY, JSON.stringify({ monthHours: 1, awakeAtOnce: 5 }));
     await dailyCloud(hooked, NOW);
-    expect(titles()).toEqual(["Cloud, 2026-12", "Cloud awake hours over the month's limit"]);
+    expect(titles()).toEqual(["Cloud, 2026-12", "Cloud hours over the month's limit"]);
     for (const n of pushover.sent) {
       const text = JSON.stringify(n);
       for (const secret of ["ada-lovelace", "someone", "example.com", "account 1", "account 2"]) expect(text).not.toContain(secret);
@@ -168,7 +168,7 @@ describe("the cron triggers", () => {
   it("alert from the 15-minute run", async () => {
     await account(1, "ada", 120);
     await run("*/15 * * * *");
-    expect(titles()).toEqual(["Cloud awake hours over the month's limit"]);
+    expect(titles()).toEqual(["Cloud hours over the month's limit"]);
   });
 });
 
