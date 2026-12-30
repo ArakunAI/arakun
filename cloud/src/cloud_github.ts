@@ -98,8 +98,8 @@ const USER_AGENT = "arakun-cloud";
 const API_HEADERS = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": USER_AGENT };
 
 /// What an API token may do: read for a read, and for a change also write
-/// pull requests and issues. Commit statuses (read) are added where the
-/// installation has them (see `apiPermissions`).
+/// pull requests and issues. All but API_NEEDED are left out where the
+/// installation lacks them (see `apiPermissions`).
 export const API_READ: Readonly<Record<string, string>> = {
   metadata: "read",
   contents: "read",
@@ -107,8 +107,11 @@ export const API_READ: Readonly<Record<string, string>> = {
   issues: "read",
   checks: "read",
   actions: "read",
+  statuses: "read",
 };
 export const API_WRITE: Readonly<Record<string, string>> = { ...API_READ, pull_requests: "write", issues: "write" };
+/// What opening a pull request takes. Without one of these there is no token.
+const API_NEEDED = new Set(["metadata", "contents", "pull_requests"]);
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
@@ -271,16 +274,17 @@ export function installationUrl(account: { login?: string; type?: string } | und
 }
 
 /// The permissions to ask for an API token with, from what the installation
-/// has; null when it has not accepted all the app asks for.
+/// has; null when it lacks one of API_NEEDED. GitHub refuses a token that asks
+/// for more than the installation has, so the others go in at the level it has,
+/// and a request that needs a missing one is refused by GitHub itself.
 export function apiPermissions(granted: Record<string, string>, write: boolean): Record<string, string> | null {
-  const want: Record<string, string> = { ...(write ? API_WRITE : API_READ) };
-  for (const [k, level] of Object.entries(want)) {
+  const want: Record<string, string> = {};
+  for (const [k, level] of Object.entries(write ? API_WRITE : API_READ)) {
     const has = granted[k];
-    if (has !== "write" && has !== level) return null;
+    if (has === "write" || has === level) want[k] = level;
+    else if (API_NEEDED.has(k)) return null;
+    else if (has) want[k] = has;
   }
-  // Greptile and others post commit statuses, which `gh pr checks` reads.
-  // Not one the app requires: a person adds it in the app's settings.
-  if (granted.statuses) want.statuses = "read";
   return want;
 }
 

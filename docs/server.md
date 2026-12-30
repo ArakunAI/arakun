@@ -59,8 +59,8 @@ They reach GitHub through the Arakun Cloud GitHub App, on the repositories you i
 on and only as far as your own GitHub account may: git clones and pushes, and `gh` reads
 issues, pull requests, checks and Actions runs, and opens and comments on pull requests
 and issues. It cannot merge, rerun a workflow or upload a release asset. Where the app
-has not been given the permissions it now asks for, `gh` says so with a link to accept
-them. One
+may not use pull requests yet, `gh` says so with a link to accept that; without another
+permission, such as Issues, only what needs it fails. One
 goes to sleep 2 minutes after its sessions stop working and
 you last used it, and keeps your files. Starting a session or sending a message wakes it,
 and the message goes once it is back. In the app, typing in its composer or opening one

@@ -483,12 +483,24 @@ describe("a machine's access to the API of a repository", () => {
     expect(API_WRITE).toMatchObject({ contents: "read", actions: "read", pull_requests: "write", issues: "write" });
   });
 
-  it("reads commit statuses where the installation has them", async () => {
+  it("goes without the permissions a pull request does not need where the installation lacks them", async () => {
     const me = await owner();
     give("octo", "hello", me.login, "write", 79);
-    app.grants.set(79, { ...ALL_GRANTED, statuses: "read" });
-    await withMachine(await machineFor(me.accountId), (life) => life.apiAccess({ owner: "octo", repo: "hello" }, false));
-    expect(app.minted[0]!.body.permissions).toEqual({ ...API_READ, statuses: "read" });
+    // What the live app has: no Issues.
+    const granted = { metadata: "read", contents: "write", pull_requests: "write", checks: "read", actions: "read", statuses: "read" };
+    app.grants.set(79, granted);
+    give("octo", "read-issues", me.login, "write", 82);
+    app.grants.set(82, { metadata: "read", contents: "write", pull_requests: "write", issues: "read" });
+    await withMachine(await machineFor(me.accountId), async (life) => {
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, false)).toMatchObject({ token: "ghs_1" });
+      expect(await life.apiAccess({ owner: "octo", repo: "hello" }, true)).toMatchObject({ token: "ghs_2" });
+      expect(await life.apiAccess({ owner: "octo", repo: "read-issues" }, true)).toMatchObject({ token: "ghs_3" });
+    });
+    expect(app.minted.map((t) => t.body.permissions)).toEqual([
+      { ...granted, contents: "read", pull_requests: "read" },
+      { ...granted, contents: "read" },
+      { metadata: "read", contents: "read", pull_requests: "write", issues: "read" },
+    ]);
   });
 
   it("is refused with the settings link where the new permissions are not accepted", async () => {
@@ -496,11 +508,11 @@ describe("a machine's access to the API of a repository", () => {
     give("octo", "hello", me.login, "write", 80);
     give("acme", "site", me.login, "write", 81);
     app.grants.set(80, { contents: "write", metadata: "read" });
-    app.grants.set(81, { contents: "write", metadata: "read" });
+    app.grants.set(81, { contents: "write", metadata: "read", pull_requests: "read" });
     app.orgs.add(81);
     await withMachine(await machineFor(me.accountId), async (life) => {
       expect(await life.apiAccess({ owner: "octo", repo: "hello" }, false)).toEqual({ refused: expect.stringContaining("https://github.com/settings/installations/80") });
-      expect(await life.apiAccess({ owner: "acme", repo: "site" }, false)).toEqual({
+      expect(await life.apiAccess({ owner: "acme", repo: "site" }, true)).toEqual({
         refused: expect.stringContaining("https://github.com/organizations/acme/settings/installations/81"),
       });
       // git goes on as before.
