@@ -1,4 +1,4 @@
-//! Browser tabs: Chromium (CEF 154) rendered off-screen into a GPUI view.
+//! Browser tabs: Chromium (CEF) rendered off-screen into a GPUI view.
 //!
 //! - `handle_subprocess()` first thing in `main`: CEF re-executes this binary for its
 //!   renderer/GPU/utility processes (`--type=...`); for the app itself it only scans argv.
@@ -17,6 +17,7 @@
     allow(dead_code)
 )]
 mod a11y;
+pub mod builds;
 #[cfg_attr(
     not(all(
         feature = "browser",
@@ -198,6 +199,24 @@ pub enum Health {
     /// AppArmor profile for arakun.
     SandboxBlocked,
     Ready,
+}
+
+/// The CEF build this binary was made with, which names its runtime's folder
+/// ([`builds`]). `None` without browser tabs.
+pub fn runtime_build() -> Option<&'static str> {
+    #[cfg(all(
+        feature = "browser",
+        any(target_os = "linux", target_os = "macos", windows)
+    ))]
+    return std::ffi::CStr::from_bytes_with_nul(cef::sys::CEF_VERSION)
+        .ok()?
+        .to_str()
+        .ok();
+    #[cfg(not(all(
+        feature = "browser",
+        any(target_os = "linux", target_os = "macos", windows)
+    )))]
+    None
 }
 
 /// Checks what a browser tab needs without loading the runtime. On Linux it

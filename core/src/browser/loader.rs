@@ -25,44 +25,40 @@ pub use macos::load;
 #[cfg(windows)]
 pub use windows::{load, warm};
 
-/// Where the CEF runtime lives: `$ARAKUN_CEF_DIR`, else on Linux and macOS
-/// `${XDG_DATA_HOME:-~/.local/share}/arakun/cef` (filled by `tools/install-cef.sh`) and on
-/// Windows the folder of arakun.exe (where the build copies it). Inside Arakun.app the
-/// bundle's own `Contents/Frameworks` comes first (tools/install.sh puts CEF there). On
-/// Linux a `cef` folder next to the binary comes first: the release archive has one, so
-/// it runs where it was unpacked.
+/// Where the CEF runtime lives: `$ARAKUN_CEF_DIR`, else the folder of the build this
+/// binary was made with ([`builds`](super::builds)), else the files of whatever build is
+/// installed: on Linux in a `cef` folder next to the binary (the release archive has one,
+/// so it runs where it was unpacked) or `${XDG_DATA_HOME:-~/.local/share}/arakun/cef`
+/// (filled by `tools/install-cef.sh`), on Windows next to arakun.exe (where the build
+/// copies them). macOS takes `Contents/Frameworks` of Arakun.app (tools/install.sh puts
+/// CEF there), else the data folder.
 pub fn runtime_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("ARAKUN_CEF_DIR") {
         return dir.into();
     }
-    #[cfg(target_os = "linux")]
-    // Canonical, so a link to the binary finds the folder next to the real one.
-    if let Some(dir) = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.join("cef")))
-        .filter(|dir| dir.join("libcef.so").is_file())
-    {
-        return dir;
-    }
+    // Canonical, so a link to the binary finds the folder next to the real one: started
+    // through the `arakun` link in ~/.local/bin on macOS, current_exe is the link.
+    #[cfg(not(windows))]
+    let exe = std::env::current_exe().and_then(std::fs::canonicalize);
+    #[cfg(windows)]
+    let exe = std::env::current_exe();
+    let exe_dir = exe.ok().and_then(|exe| exe.parent().map(PathBuf::from));
     #[cfg(target_os = "macos")]
-    // Canonical: started through the `arakun` link in ~/.local/bin, current_exe is the link.
-    if let Some(frameworks) = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.parent()?.join("Frameworks")))
+    return exe_dir
+        .and_then(|dir| Some(dir.parent()?.join("Frameworks")))
         // l10n: a folder's name
         .filter(|dir| dir.join("Chromium Embedded Framework.framework").is_dir())
+        .unwrap_or_else(|| data_home().join("arakun/cef"));
+    #[cfg(not(target_os = "macos"))]
     {
-        return frameworks;
+        let places = super::builds::Places {
+            exe_dir: exe_dir.unwrap_or_default(),
+            app_dir: crate::platform::app_dir(),
+        };
+        super::runtime_build()
+            .and_then(|build| places.find(build))
+            .unwrap_or_else(|| places.loose())
     }
-    #[cfg(windows)]
-    return std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(PathBuf::from))
-        .unwrap_or_default();
-    #[cfg(not(windows))]
-    data_home().join("arakun/cef")
 }
 
 /// Why the runtime at `path` can't load. A release says how to get it back: the

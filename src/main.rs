@@ -92,6 +92,7 @@ mod loopback;
 mod mallinfo;
 mod memory;
 mod memory_view;
+mod metered;
 mod model;
 mod model_default;
 mod notices;

@@ -130,6 +130,15 @@ sha256() {
   fi
 }
 
+# Whether the folder $1 has a browser runtime: its own files, or a folder for a CEF
+# build that an update put there (core/src/browser/builds.rs).
+has_cef() {
+  for lib in "$1/libcef.so" "$1"/[0-9]*/libcef.so; do
+    if [ -f "$lib" ]; then return 0; fi
+  done
+  return 1
+}
+
 # The release binary is linked against glibc 2.35 (see .github/workflows/release.yml).
 check_glibc() {
   v=$(getconf GNU_LIBC_VERSION 2>/dev/null | cut -d' ' -f2) || v=
@@ -537,21 +546,22 @@ main() {
     # next to the binary, from a manual install, else the data folder (where
     # tools/install.sh keeps it too). Releases from before the browser have none.
     cef=${XDG_DATA_HOME:-$HOME/.local/share}/arakun/cef
-    if [ -f "$bindir/cef/libcef.so" ]; then cef=$bindir/cef; fi
+    if has_cef "$bindir/cef"; then cef=$bindir/cef; fi
     swap_cef=
     if [ -d "$tmp/x/$name/cef" ] && ! cmp -s "$tmp/x/$name/cef/archive.json" "$cef/archive.json"; then
       swap_cef=1
       # Chromium's child processes load the runtime again, so under a running Arakun
       # they would get another CEF build than the window. The same build is left as
-      # is, and with none installed yet a running Arakun has none loaded.
-      if [ -f "$cef/libcef.so" ]; then
+      # is, and with none installed yet a running Arakun has none loaded. The swap also
+      # replaces the runtimes that updates put in $cef.
+      if has_cef "$cef"; then
         # pgrep exits 1 when nothing matches; anything else means it could not tell.
         command -v pgrep >/dev/null ||
           die "pgrep is needed to check that Arakun is not running (it comes with procps)"
         running=0
         pgrep -x -u "$(id -u)" arakun >/dev/null 2>&1 || running=$?
         case $running in
-          0) die "this release has a new browser runtime; quit Arakun (close this terminal too if it is Arakun's) and run the installer again" ;;
+          0) die "this replaces the browser runtime; quit Arakun (close this terminal too if it is Arakun's) and run the installer again" ;;
           1) ;;
           *) die "could not check whether Arakun is running (pgrep exited $running)" ;;
         esac
