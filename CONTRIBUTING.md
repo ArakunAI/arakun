@@ -13,8 +13,8 @@ takes part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
   not only the fix you have in mind.
 - **Try Arakun on Windows or macOS.** Linux is the only platform used every day, and
   CI tests the Windows build without the browser (see
-  [docs/windows.md](docs/windows.md)). Reports of what works there are useful too, not
-  only of what breaks.
+  [docs/windows.md](docs/windows.md)). [Testing a release by hand](docs/hand-test.md)
+  has the steps. Reports of what works there are useful too, not only of what breaks.
 - **Translate the desktop app** on POEditor: see
   [Words in other languages](#words-in-other-languages) for how to join.
 - **Send a pull request.** Every change starts from an issue, small fixes included.

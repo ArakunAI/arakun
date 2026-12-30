@@ -23,6 +23,9 @@ Browser tabs were verified once on Windows 11 with a release build with the `bro
 feature: `arakun browse` opened a page, and `arakun page text` and `arakun page
 screenshot` read and showed it. Typing, clicking, downloads and DevTools were not tested.
 
+To test a release on your own Windows computer, follow [Testing a release by
+hand](hand-test.md).
+
 Release builds for Windows (from GitHub Releases) include the browser: `arakun.exe`,
 `arakun-helper.exe`, `arakun.pdb` (function names for crash reports) and the CEF
 runtime next to them. An update with a newer CEF puts it, with its `arakun-helper.exe`, in
