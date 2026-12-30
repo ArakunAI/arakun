@@ -11,17 +11,6 @@ use crate::explorer::{self, FileKind};
 use crate::model::Document;
 use crate::t;
 
-/// The messages a server older than file browsing refuses.
-const FILE_KINDS: [&str; 3] = ["list_dir", "read_file", "list_files"];
-
-/// The message a server older than sending images refuses; its text files
-/// still open.
-const IMAGE_KINDS: [&str; 1] = ["read_image"];
-
-/// The message a server older than listing skills refuses; `/` then offers
-/// what this computer mirrors there.
-const SKILL_KINDS: [&str; 1] = ["list_skills"];
-
 /// Said where the files would be when the server is too old to send them.
 fn too_old() -> SharedString {
     t!("servers-files-too-old")
@@ -196,19 +185,24 @@ impl Shell {
         msg: &Value,
         cx: &mut Context<Self>,
     ) -> bool {
+        match refused(msg) {
+            // Its text files still open.
+            Some("read_image") => {
+                self.server_images_failed(server, cx);
+                return true;
+            }
+            Some("list_dir" | "read_file" | "list_files") => {
+                self.server_files_failed(server, &too_old(), cx);
+                return true;
+            }
+            // `/` then offers what this computer mirrors there.
+            Some("list_skills") => {
+                self.server_skills_failed(server, cx);
+                return true;
+            }
+            _ => {}
+        }
         let kind = msg["type"].as_str().unwrap_or("");
-        if kind == "error" && older_server_refused(&text(msg, "message"), &IMAGE_KINDS) {
-            self.server_images_failed(server, cx);
-            return true;
-        }
-        if kind == "error" && older_server_refused(&text(msg, "message"), &FILE_KINDS) {
-            self.server_files_failed(server, &too_old(), cx);
-            return true;
-        }
-        if kind == "error" && older_server_refused(&text(msg, "message"), &SKILL_KINDS) {
-            self.server_skills_failed(server, cx);
-            return true;
-        }
         if kind == "skills" {
             let env_path = Remote::env_path(server, &text(msg, "place"));
             let skills = crate::phone::wire::read_commands(&msg["commands"]);
@@ -514,22 +508,5 @@ mod tests {
         for neither in ["doc.pdf", "pic.bmp", "book.xlsx"] {
             assert_eq!(request_for(Path::new(neither)), None, "{neither}");
         }
-    }
-
-    #[test]
-    fn an_older_server_refusing_images_is_told_apart() {
-        let old = "bad message: unknown variant `read_image`, expected one of `read_file`";
-        assert!(older_server_refused(old, &IMAGE_KINDS));
-        assert!(!older_server_refused(old, &FILE_KINDS));
-        let files = "bad message: unknown variant `read_file`, expected one of `read_image`";
-        assert!(!older_server_refused(files, &IMAGE_KINDS));
-    }
-
-    #[test]
-    fn an_older_server_refusing_files_is_told_apart() {
-        let old = "bad message: unknown variant `list_dir`, expected one of `open`, `close`";
-        assert!(older_server_refused(old, &FILE_KINDS));
-        let other = "bad message: unknown variant `term_open`, expected one of `list_dir`";
-        assert!(!older_server_refused(other, &FILE_KINDS));
     }
 }

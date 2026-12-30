@@ -34,6 +34,7 @@ use crate::model::{self, Environment, Project, Remote, Session, Status, TabKind,
 use crate::phone::{ClientId, wire};
 use crate::servers::balance::{self, Balance, Candidate};
 use crate::servers::client::{Client, Event, Events, Status as LinkStatus};
+use crate::servers::supports::refused;
 use crate::servers::{self, Saved};
 use crate::servers_view::{
     PlaceRow, Reach, ServerRow, ServersEvent, ServersState, SessionRow, Via, YourServers,
@@ -382,27 +383,14 @@ const PHONE_UNSENT: &str = "The server was not connected, so this did not reach 
 /// known by name only. Not an absolute path, so it never names a folder there.
 const GONE: &str = "gone:";
 
-/// Whether `message` is a server refusing one of `kinds` because it is older
-/// than them: it cannot read the message (`bad message: unknown variant ...`).
 /// What the Computers tab says of a server too old for a Linear mapping.
 fn linear_too_old() -> String {
     t!("servers-linear-too-old").to_string()
 }
 
-fn older_server_refused(message: &str, kinds: &[&str]) -> bool {
-    // The variant refused comes first; the ones expected after it may name
-    // a kind here without being about it.
-    kinds
-        .iter()
-        .any(|k| message.starts_with(&format!("bad message: unknown variant `{k}`")))
-}
-
 /// Whether `msg` says that the server is from before servers ran automations.
 pub(super) fn refuses_automations(msg: &Value) -> bool {
-    older_server_refused(
-        &text(msg, "message"),
-        &["automation_sync", "automation_call"],
-    )
+    matches!(refused(msg), Some("automation_sync" | "automation_call"))
 }
 
 /// Whether `server` was asked to delete `place` and has not answered yet.
@@ -3722,22 +3710,20 @@ impl Shell {
                     link.git_asks.answered(id, &msg);
                     return;
                 }
-                // The refusal names `git` first: it is about the Changes
-                // panel, and none of what else was asked.
-                if kind == "error" && older_server_refused(&text(&msg, "message"), &["git"]) {
+                let refused = refused(&msg);
+                // About the Changes panel, and none of what else was asked.
+                if refused == Some("git") {
                     link.git_asks.older(id);
                     return;
                 }
                 // A server from before it took Linear's work.
-                if kind == "error"
-                    && older_server_refused(&text(&msg, "message"), &["linear_settings"])
-                {
+                if refused == Some("linear_settings") {
                     link.error = Some(linear_too_old());
                     self.sync_servers_view(cx);
                     return;
                 }
                 // Knows `git`, but not this request: only that one fails.
-                if kind == "error" && link.git_asks.refused(id, &text(&msg, "message")) {
+                if refused.is_some_and(|op| link.git_asks.refused(id, op)) {
                     return;
                 }
                 if self.server_term_message(id, &msg, cx)
@@ -3760,13 +3746,11 @@ impl Shell {
                 }
                 // A server from before mirroring, or before it kept sign-ins
                 // by device: it keeps what it has.
-                if kind == "error"
-                    && older_server_refused(&text(&msg, "message"), &["mirror", "forget_sign_ins"])
-                {
+                if matches!(refused, Some("mirror" | "forget_sign_ins")) {
                     return;
                 }
                 // A server from before it took idle time: it waits as it did.
-                if kind == "error" && older_server_refused(&text(&msg, "message"), &["idle"]) {
+                if refused == Some("idle") {
                     if let Some(conn) = link.conns.get_mut(id) {
                         conn.no_idle = true;
                     }
@@ -3841,12 +3825,9 @@ impl Shell {
                             None => link.folder_failed(id, message),
                         }
                     }
-                } else if msg["type"] == "error"
-                    && link.adding.contains(id)
-                    && older_server_refused(&text(&msg, "message"), &["add_place", "clone"])
+                } else if link.adding.contains(id) && matches!(refused, Some("add_place" | "clone"))
                 {
-                    // A server from before folders could be added: it does not
-                    // know the request, and says so in a plain error.
+                    // A server from before folders could be added.
                     link.adding.remove(id);
                     link.folder_failed(id, t!("servers-folder-too-old").to_string());
                 } else if msg["type"] == "started" {
@@ -3918,6 +3899,7 @@ impl Shell {
             return false;
         };
         let message = text(msg, "message");
+        let refused = refused(msg);
         let about = if about_start(msg) {
             Some("start")
         } else {
@@ -3967,9 +3949,7 @@ impl Shell {
             // Its own failures come as `place_failed`; any other error is
             // about something else and is left to the session or the tab.
             // A server from before environments could be deleted from here.
-            _ if link.deleting.iter().any(|(s, _, _)| s == id)
-                && older_server_refused(&message, &["delete_env"]) =>
-            {
+            _ if link.deleting.iter().any(|(s, _, _)| s == id) && refused == Some("delete_env") => {
                 // It refuses every one asked of it.
                 let asked: Vec<gpui::EntityId> = link
                     .deleting
@@ -3987,17 +3967,13 @@ impl Shell {
             // Archive is asked from the sidebar: said there too. The
             // refusal names `settle_env` itself, so it is about that.
             // A server from before it sent images: they stay links.
-            _ if older_server_refused(&message, &["image"]) => {
+            _ if refused == Some("image") => {
                 if let Some(conn) = link.conns.get_mut(id) {
                     conn.no_images = true;
                 }
                 true
             }
-            _ if older_server_refused(&message, &ARCHIVE_KINDS) => {
-                let kind = ARCHIVE_KINDS
-                    .into_iter()
-                    .find(|k| older_server_refused(&message, &[k]))
-                    .unwrap_or_default();
+            _ if let Some(kind) = refused.filter(|k| ARCHIVE_KINDS.contains(k)) => {
                 self.notify(
                     crate::island::AlertKind::Warning,
                     &archive_failed(kind),
@@ -4007,9 +3983,9 @@ impl Shell {
                 );
                 true
             }
-            _ if older_server_refused(
-                &message,
-                &["fork", "compact", "rewind", "stage", "continue_with"],
+            _ if matches!(
+                refused,
+                Some("fork" | "compact" | "rewind" | "stage" | "continue_with")
             ) =>
             {
                 self.servers_drop_rewinds(id, cx);
@@ -4022,7 +3998,7 @@ impl Shell {
                 );
                 true
             }
-            _ if link.new_env.contains_key(id) && older_server_refused(&message, &["new_env"]) => {
+            _ if link.new_env.contains_key(id) && refused == Some("new_env") => {
                 link.adding.remove(id);
                 link.no_new_env.insert(id.to_string());
                 match link.new_env.remove(id) {
@@ -4831,16 +4807,6 @@ mod tests {
     }
 
     #[test]
-    fn an_older_server_refusing_a_settle_is_told_apart() {
-        let refused =
-            "bad message: unknown variant `settle_env`, expected one of `open`, `delete_env`";
-        assert!(older_server_refused(refused, &["settle_env"]));
-        // Named only among the ones it expected: about something else.
-        let other = "bad message: unknown variant `rename_branch`, expected one of `settle_env`";
-        assert!(!older_server_refused(other, &["settle_env"]));
-    }
-
-    #[test]
     fn a_place_is_asked_to_go_only_once_at_a_time() {
         let deleting = vec![("box".to_string(), "/w/fix".to_string(), 1)];
         assert!(deleting_already(&deleting, "box", "/w/fix"));
@@ -5451,21 +5417,6 @@ mod tests {
         assert!(adding.contains("b"));
         assert!(folder_request_lost(&mut adding, "b", "add_place").is_some());
         assert!(adding.is_empty());
-    }
-
-    #[test]
-    fn an_older_server_is_told_from_its_plain_errors() {
-        let old = "bad message: unknown variant `add_place`, expected one of `open`, `send` at line 1 column 19";
-        assert!(older_server_refused(old, &["add_place", "clone"]));
-        assert!(!older_server_refused(old, &["clone"]));
-        assert!(!older_server_refused("no such session", &["add_place"]));
-        let other = "bad message: unknown variant `rename`, expected one of `add_place`, `clone`";
-        assert!(!older_server_refused(other, &["add_place", "clone"]));
-        // A server with folders but no new environments lists them as expected.
-        let no_new_env =
-            "bad message: unknown variant `new_env`, expected one of `add_place`, `clone`";
-        assert!(!older_server_refused(no_new_env, &["add_place", "clone"]));
-        assert!(older_server_refused(no_new_env, &["new_env"]));
     }
 
     #[test]

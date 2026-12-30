@@ -277,12 +277,12 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> bool {
         let kind = msg["type"].as_str().unwrap_or("");
-        let message = text(msg, "message");
-        let refused = kind == "error" && older_server_refused(&message, &["term_open"]);
-        let can_not_tell = kind == "error" && older_server_refused(&message, &["term_run"]);
+        let unknown = refused(msg);
+        let refused = unknown == Some("term_open");
+        let can_not_tell = unknown == Some("term_run");
         let failed = kind == "error" && msg["about"] == "term_open";
         // What follows an open an older server refused: said once, for the open.
-        if kind == "error" && older_server_refused(&message, &TERM_KINDS) {
+        if unknown.is_some_and(|k| TERM_KINDS.contains(&k)) {
             return true;
         }
         // The step that waits for the command says why it failed.
