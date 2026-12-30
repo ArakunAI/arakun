@@ -21,6 +21,8 @@ image = { workspace = true, features = ["jpeg", "gif", "webp"] }
 imagesize = "0.15"
 serde.workspace = true
 serde_json.workspace = true
+serde_ignored.workspace = true
+serde_path_to_error.workspace = true
 ureq.workspace = true
 ignore.workspace = true
 # the local crawler (core/src/crawl.rs)
