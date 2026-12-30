@@ -253,7 +253,7 @@ const PERMS = [["Ask first", "Asks before each edit and command"], ["Accept edit
 const EFFORT = ["Low", "Medium", "High", "Max"];
 const dot = (a) => `<span class="dot" style="background:${a.color}"></span>`;
 const agentOf = (id) => AGENTS.find((a) => a.id === id);
-const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const mark = (s, q) => {
   const at = q ? s.toLowerCase().indexOf(q.toLowerCase()) : -1;
   return at < 0 ? esc(s) : `${esc(s.slice(0, at))}<b>${esc(s.slice(at, at + q.length))}</b>${esc(s.slice(at + q.length))}`;
