@@ -1202,6 +1202,11 @@ export class MachineLife {
     return access;
   }
 
+  /// Forgets a token GitHub answered 401 to, so the next request gets a new one.
+  dropToken(token: string): void {
+    this.tokens.drop(token);
+  }
+
   /// After `start()`: `exec` waits for the container to be up, and throws if
   /// it never comes. The server dials the relay by itself; nothing waits for it.
   /// The clock runs from `t0`, when it was started; a start that failed is
@@ -1817,6 +1822,10 @@ export class CloudMachine extends DurableObject<Env> {
 
   apiAccess(target: RepoName | null, write: boolean): Promise<Access> {
     return this.life.apiAccess(target, write);
+  }
+
+  dropToken(token: string): void {
+    this.life.dropToken(token);
   }
 
   model(): Promise<ModelState[]> {
