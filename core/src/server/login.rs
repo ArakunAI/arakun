@@ -410,11 +410,7 @@ fn tell_server() {
         Ok(reply) if !reply.message.is_empty() => println!("{}", reply.message),
         Ok(_) => {}
         // No server: the next one reads the file.
-        Err(e)
-            if matches!(
-                e.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
-            ) => {}
+        Err(e) if crate::private_socket::nobody_listens(&e) => {}
         Err(e) => eprintln!(
             "{}: could not tell the running server ({e}); restart it with `{} quit` and `{} serve`",
             super::name(),
