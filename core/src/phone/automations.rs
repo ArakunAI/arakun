@@ -659,7 +659,7 @@ mod tests {
     }
 
     #[test]
-    fn a_phone_asks_and_acts_and_an_older_computer_names_what_it_lacks() {
+    fn a_phone_asks_and_acts() {
         let read = |json: &str| serde_json::from_str::<ClientMsg>(json);
         for (json, msg) in [
             (r#"{"type":"automations"}"#, ClientMsg::Automations),
@@ -682,10 +682,6 @@ mod tests {
         ] {
             assert_eq!(read(json).unwrap(), msg);
         }
-        // How a computer from before a message answers it, which the app
-        // reads (`mobile/src/lib/automations.ts`).
-        let why = read(r#"{"type":"not_yet"}"#).unwrap_err().to_string();
-        assert!(why.starts_with("unknown variant `not_yet`"), "{why}");
     }
 
     #[test]

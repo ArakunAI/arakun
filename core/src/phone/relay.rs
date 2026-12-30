@@ -1099,7 +1099,7 @@ impl Link {
                         Ok(msg) if msg.get("pair").is_some() || msg.get("auth").is_some() => {}
                         Ok(msg) => {
                             let seq = wire::seq(&msg);
-                            match serde_json::from_value::<ClientMsg>(msg) {
+                            match ClientMsg::read(msg) {
                                 Ok(ClientMsg::Ping) => {}
                                 Ok(msg) => {
                                     let _ = self.tx.unbounded_send(Incoming::Message(
@@ -1107,13 +1107,7 @@ impl Link {
                                         msg,
                                     ));
                                 }
-                                Err(e) => say(
-                                    ws,
-                                    channel,
-                                    &mut session,
-                                    // l10n: an error for the phone page.
-                                    &wire::error(&format!("bad message: {e}")),
-                                )?,
+                                Err(refusal) => say(ws, channel, &mut session, &refusal)?,
                             }
                             if let Some(seq) = seq {
                                 say(ws, channel, &mut session, &wire::ack(seq))?;
@@ -2168,8 +2162,15 @@ mod tests {
         assert_eq!(phone.hear(&mut ws)["type"], "inbox");
         client.broadcast(r#"{"type":"usage"}"#);
         assert_eq!(phone.hear(&mut ws)["type"], "usage");
-        phone.say(&mut ws, json!({"type": "nonsense"}));
-        assert_eq!(phone.hear(&mut ws)["type"], "error");
+        // One it does not know is refused by name, then acknowledged.
+        phone.say(&mut ws, json!({"type": "nonsense", "seq": 3}));
+        let refusal = phone.hear(&mut ws);
+        assert_eq!(refusal["type"], "error");
+        assert_eq!(
+            (&refusal["unknown"], &refusal["seq"]),
+            (&json!("nonsense"), &json!(3))
+        );
+        assert_eq!(phone.hear(&mut ws), json!({"type": "ack", "seq": 3}));
 
         // The same device on a second channel: a client again, not a new device.
         let _again = FakePhone::greet(&mut ws, &label, 6, "sess1");
