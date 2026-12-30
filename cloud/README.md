@@ -1480,19 +1480,21 @@ production), 10 a minute per account; a stop is never refused.
   `/repos/<owner>/<repo>`, or a GraphQL document whose `repository(owner:, name:)`
   fields name one repository (literals or `$variables`), gets a token for that
   repository after the same checks as git's: a read token for `GET`, `HEAD` or a
-  query (metadata, contents, pull requests, issues, checks and Actions, all read),
+  query (metadata, contents, pull requests, issues, checks, Actions and commit
+  statuses, all read),
   a write token for anything else (pull requests and issues write, the rest read),
   which needs the owner's write access. No token writes contents, Actions or
-  workflows, so the API cannot merge, push or rerun a workflow. Commit statuses
-  (read) are added where the installation has them. A GraphQL request that names
+  workflows, so the API cannot merge, push or rerun a workflow. Metadata, contents
+  and pull requests are required; the others are left out of the token where the
+  installation lacks them, and GitHub refuses what needs them. A GraphQL request that names
   no repository (gh's `createPullRequest` and `addComment` take node IDs) is for
   the repository the machine's last API request named, within 5 minutes; gh asks
   for it by name just before. One that names two, or one it cannot read, is
   refused. GitHub holds each token to its one repository and its permissions, so
   a wrong guess fails at GitHub and never grants more. Anything else on
   `api.github.com` passes on with no token. Refusals are a `403` with a JSON
-  `message`, which gh prints; an installation that has not accepted the
-  permissions below links to its settings page to accept them. Every call the
+  `message`, which gh prints; for an installation without a required permission it
+  links to the settings page to accept it. Every call the
   Worker makes to the GitHub App API gives up after 10 seconds.
   Removing the app from an account ends its tokens at once. A token GitHub answers
   `401` to is dropped, and the request is sent once more with a new one, unless its
@@ -1782,8 +1784,8 @@ installable by any account. Set its Setup URL to
 `https://<account host>/cloud/github/installed` and turn on "Redirect on update":
 without it the setup of a cloud environment sees an install on a person's own account,
 but not one on an organization. Adding a permission to the app asks every installation to
-accept it; until one does, `gh` on its repositories is refused with the link to accept
-(git goes on as before). Put
+accept it; until one does, `gh` on its repositories works without it, or, for Pull
+requests, is refused with the link to accept (git goes on as before). Put
 its ID and its name in the URL (`github.com/apps/<slug>`) in `cloudflare.config.ts` as
 `GITHUB_APP_ID` and `GITHUB_APP_SLUG`, then generate a private key and
 `npx cf workers secrets update GITHUB_APP_PRIVATE_KEY --worker arakun-cloud-dev --type secret_text < key.pem` (the PEM as
