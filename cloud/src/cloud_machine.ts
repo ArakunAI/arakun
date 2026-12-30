@@ -1245,10 +1245,11 @@ export class MachineLife {
     log.info("cloud machine: started", { label: m?.label, ...done });
   }
 
-  /// Adds the time since the last count to the account's month, at the rate
-  /// of the size it runs at, and to the task as it is. Returns the task's time so far. The mark moves before the D1
-  /// write, so a check and a sleep at once cannot both count the same time;
-  /// a failed write loses that time rather than counting it twice.
+  /// Adds the time since the last count to the account's month, times the rate
+  /// of the size it runs at, and to the task in real time. Returns the task's
+  /// time so far. The mark moves before the D1 write, so a check and a sleep at
+  /// once cannot both count the same time; a failed write loses that time
+  /// rather than counting it twice.
   private async meter(m: MachineRecord, now: number): Promise<number> {
     const [at, task] = await Promise.all([this.storage.get<number>("metered_at"), this.storage.get<number>("task_ms")]);
     if (at === undefined || now <= at) return task ?? 0;
