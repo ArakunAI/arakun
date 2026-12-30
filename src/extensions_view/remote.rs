@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::agent::marketplace::PluginEntry;
+use crate::servers::supports::refused;
 use crate::servers_view::Reach;
 
 /// A paired server Browse can install on.
@@ -172,26 +173,26 @@ impl Targets {
     }
 }
 
+/// Whether `msg` says a message did not read, without naming a request.
+fn could_not_read(msg: &Value) -> bool {
+    let message = msg["message"].as_str().unwrap_or("");
+    message.starts_with("bad message")
+}
+
 /// Whether a server's `error` is about what Browse asked. The server answers
 /// those with `market` and `market_done`; only one that cannot read the
 /// message says `error`, without saying what about. Errors about sessions and
 /// the rest stay with the shell.
 fn about_market(msg: &Value) -> bool {
-    let message = msg["message"].as_str().unwrap_or("");
-    if !msg["about"].is_null() || !message.starts_with("bad message") {
+    if !msg["about"].is_null() {
         return false;
     }
-    match message.strip_prefix("bad message: unknown variant `") {
-        Some(rest) => [
-            "market`",
-            "install_plugin`",
-            "install_server`",
-            "install_skill`",
-            "install_skills`",
-        ]
-        .iter()
-        .any(|k| rest.starts_with(k)),
-        None => true,
+    match refused(msg) {
+        Some(kind) => matches!(
+            kind,
+            "market" | "install_plugin" | "install_server" | "install_skill" | "install_skills"
+        ),
+        None => could_not_read(msg),
     }
 }
 
@@ -473,7 +474,6 @@ impl ExtensionsView {
         if !about_market(msg) {
             return false;
         }
-        let message = msg["message"].as_str().unwrap_or("");
         let name = self
             .targets
             .servers
@@ -489,12 +489,8 @@ impl ExtensionsView {
         if !r.loading && r.pending.is_none() {
             return false;
         }
-        // A server from before this message existed does not know it.
-        let why: SharedString = if message.starts_with("bad message") {
-            t!("extensions-remote-old-server", server = name)
-        } else {
-            message.to_string().into()
-        };
+        // `about_market` takes nothing else: it does not know the message.
+        let why = t!("extensions-remote-old-server", server = name);
         if r.loading {
             r.loading = false;
             r.outdated = false;
@@ -556,23 +552,16 @@ mod tests {
 
     #[test]
     fn only_errors_about_the_marketplace_are_taken() {
-        let old = |m: &str| json!({ "type": "error", "message": m });
-        assert!(about_market(&old(
-            "bad message: unknown variant `market`, expected one of `open`"
-        )));
-        assert!(about_market(&old(
-            "bad message: unknown variant `install_server`, expected one of `open`"
-        )));
-        assert!(about_market(&old(
-            "bad message: unknown variant `install_skill`, expected one of `open`"
-        )));
-        assert!(about_market(&old("bad message: missing field `id`")));
+        let error = |m: &str| json!({ "type": "error", "message": m });
+        let unknown = |kind: &str| json!({ "type": "error", "unknown": kind });
+        assert!(about_market(&unknown("market")));
+        assert!(about_market(&unknown("install_server")));
+        assert!(about_market(&unknown("install_skill")));
+        assert!(about_market(&error("bad message: missing field `id`")));
         // Errors about sessions, starts and other requests are the shell's.
-        assert!(!about_market(&old("no such session")));
-        assert!(!about_market(&old("that project is gone")));
-        assert!(!about_market(&old(
-            "bad message: unknown variant `settle_env`, expected one of `open`"
-        )));
+        assert!(!about_market(&error("no such session")));
+        assert!(!about_market(&error("that project is gone")));
+        assert!(!about_market(&unknown("settle_env")));
         assert!(!about_market(
             &json!({ "type": "error", "about": "start", "message": "bad message: x" })
         ));

@@ -22,9 +22,6 @@ fn too_old() -> SharedString {
     t!("servers-artifacts-too-old")
 }
 
-/// The messages a server older than artifacts refuses.
-const KINDS: [&str; 2] = ["list_artifacts", "read_artifact"];
-
 /// Said to a phone when the server is too old to send a page as one file.
 // l10n: to the phone, which shows it as is
 const PAGE_TOO_OLD: &str = "this server cannot send artifact pages yet: update arakun-server on it";
@@ -156,12 +153,12 @@ impl Shell {
         msg: &Value,
         cx: &mut Context<Self>,
     ) -> bool {
-        let kind = msg["type"].as_str().unwrap_or("");
-        if kind == "error" && older_server_refused(&text(msg, "message"), &["artifact_page"]) {
+        let refused = refused(msg);
+        if refused == Some("artifact_page") {
             self.server_artifact_pages_failed(server, PAGE_TOO_OLD);
             return true;
         }
-        if kind == "error" && older_server_refused(&text(msg, "message"), &KINDS) {
+        if matches!(refused, Some("list_artifacts" | "read_artifact")) {
             let place = self.env().remote.as_ref().filter(|r| r.server == server);
             if let Some(r) = place {
                 let root = copy_root(&r.server, &r.place);
@@ -169,7 +166,7 @@ impl Shell {
             }
             return true;
         }
-        match kind {
+        match msg["type"].as_str().unwrap_or("") {
             "artifacts" => self.server_artifacts_listed(server, msg, cx),
             "artifact_file" => self.server_artifact_arrived(server, msg, cx),
             "artifact_page" => self.server_artifact_page_arrived(server, msg),
