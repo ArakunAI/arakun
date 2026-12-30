@@ -25,6 +25,16 @@ function why(stopped: string): string {
   return stopped.replaceAll("_", " ");
 }
 
+const SIZES: Record<string, string> = { standard: "Standard", large: "Large", xlarge: "Extra large" };
+
+/// The size it runs at, with the one its owner chose since for the next wake.
+/// A size the panel does not know is shown as the Worker named it.
+function sizeText({ size, running_size }: CloudMachineRow): string {
+  const name = (s: string) => SIZES[s] ?? s;
+  if (size === null) return "unknown";
+  return running_size !== null && running_size !== size ? `${name(running_size)}, then ${name(size)}` : name(size);
+}
+
 function CloudEnvironments() {
   const machines = useQuery(cloudMachinesQuery);
   const stop = useQuery(cloudStopQuery);
@@ -43,7 +53,7 @@ function CloudEnvironments() {
       ) : machines.data.length === 0 ? (
         <Empty>No cloud environment has been made yet.</Empty>
       ) : (
-        <Table label="Cloud environments" columns={["Environment", "Account", "State", "Awake this month", "Made", ""]}>
+        <Table label="Cloud environments" columns={["Environment", "Account", "State", "Size", "Hours used this month", "Made", ""]}>
           {machines.data.map((m) => (
             <Machine key={m.label} machine={m} />
           ))}
@@ -132,6 +142,7 @@ function Machine({ machine: m }: { machine: CloudMachineRow }) {
           {m.stopped !== null && <Badge tone="attention">{why(m.stopped)}</Badge>}
         </span>
       </td>
+      <td>{sizeText(m)}</td>
       <td>{duration(m.month_ms)}</td>
       <td className="muted">
         <Time at={m.created_at} />

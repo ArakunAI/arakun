@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 (see cloud/LICENSE)
-// Metering of cloud machines by awake time. The clock runs from a container's
-// start to the stop after its snapshot, and not while it sleeps on one. The
+// Metering of cloud machines by awake time, times the rate of the size they run
+// at (cloud_size.ts). The clock runs from a container's start to the stop after
+// its snapshot, and not while it sleeps on one. The
 // machine's object (cloud_machine.ts) adds what ran to `cloud_usage` at every
 // check and at the sleep, and stops the container at the first limit it meets:
 //
@@ -78,9 +79,9 @@ export interface Budget {
   taskCapMs: number | null;
   /// Whether the owner chose the run limit, rather than the plan setting it.
   taskCapChosen: boolean;
-  /// The account's cloud machines, which may all be awake and draw on the
-  /// allowance at once.
-  machines: number;
+  /// The rates of the account's cloud machines together (cloud_size.ts): how
+  /// fast they use the allowance when all are awake.
+  rate: number;
 }
 
 /// The UTC month of a time in Unix milliseconds, such as `2026-11`.
@@ -107,8 +108,9 @@ export function byMonth(from: number, to: number): [string, number][] {
   return out;
 }
 
-/// Adds the time awake between `from` and `to` to the account's months.
-export async function addAwake(env: Env, accountId: number, from: number, to: number): Promise<void> {
+/// Adds the time awake between `from` and `to` to the account's months, as the
+/// hours of the allowance it used at `rate`.
+export async function addAwake(env: Env, accountId: number, from: number, to: number, rate = 1): Promise<void> {
   const parts = byMonth(from, to);
   if (parts.length === 0) return;
   await env.DB.batch(
@@ -116,7 +118,7 @@ export async function addAwake(env: Env, accountId: number, from: number, to: nu
       env.DB.prepare(
         `INSERT INTO cloud_usage (account_id, month, awake_ms) VALUES (?1, ?2, ?3)
          ON CONFLICT (account_id, month) DO UPDATE SET awake_ms = awake_ms + ?3`,
-      ).bind(accountId, month, ms),
+      ).bind(accountId, month, ms * rate),
     ),
   );
 }
@@ -143,12 +145,12 @@ export async function budgetOf(env: Env, accountId: number, plan: string, now: n
     env.DB.batch([
       env.DB.prepare("SELECT awake_ms FROM cloud_usage WHERE account_id = ? AND month = ?").bind(accountId, month),
       env.DB.prepare("SELECT reason FROM cloud_holds WHERE account_id = ?").bind(accountId),
-      env.DB.prepare("SELECT COUNT(*) AS n FROM cloud_machines WHERE account_id = ?").bind(accountId),
+      env.DB.prepare("SELECT COALESCE(SUM(rate), 0) AS n FROM cloud_machines WHERE account_id = ?").bind(accountId),
     ]),
   ]);
   const used = (rows[0]!.results[0] as { awake_ms: number } | undefined)?.awake_ms ?? 0;
   const hold = rows[1]!.results[0] as { reason: string | null } | undefined;
-  const machines = (rows[2]!.results[0] as { n: number } | undefined)?.n ?? 0;
+  const rate = (rows[2]!.results[0] as { n: number } | undefined)?.n ?? 0;
   return {
     stoppedAll: all,
     held: hold ? { reason: hold.reason } : null,
@@ -157,7 +159,7 @@ export async function budgetOf(env: Env, accountId: number, plan: string, now: n
     usedMs: used,
     taskCapMs: runLimit === undefined ? limits.cloudTaskMinutes * MINUTE_MS : runLimit === null ? null : runLimit * MINUTE_MS,
     taskCapChosen: runLimit !== undefined,
-    machines,
+    rate,
   };
 }
 
@@ -170,11 +172,12 @@ export function limitOf(b: Budget, taskMs: number): Limit | null {
   return null;
 }
 
-/// How long the machine may still run before it meets a limit. What is left
-/// of the allowance is split among the account's machines, as if all were
-/// awake: each checks soon enough that together they stop on time.
+/// How long the machine may still run before it meets a limit, in real time.
+/// What is left of the allowance goes at the rates of all the account's
+/// machines, as if all were awake: each checks soon enough that together they
+/// stop on time.
 export function msLeft(b: Budget, taskMs: number): number {
-  const allowance = (b.allowanceMs - b.usedMs) / Math.max(1, b.machines);
+  const allowance = (b.allowanceMs - b.usedMs) / Math.max(1, b.rate);
   return Math.max(0, b.taskCapMs === null ? allowance : Math.min(allowance, b.taskCapMs - taskMs));
 }
 

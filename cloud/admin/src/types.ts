@@ -85,9 +85,14 @@ export interface CloudMachineRow {
   login: string;
   name: string;
   created_at: number;
-  /// How long the owner's cloud machines were awake this UTC month, in milliseconds.
+  /// What the owner's cloud machines used of the allowance this UTC month, in
+  /// milliseconds: the time awake, times the rate of the size.
   month_ms: number;
   running: boolean;
+  /// The size its next start uses, and the one it runs at (`SIZES` in
+  /// cloud/src/cloud_size.ts). Null when it sleeps or its object did not say.
+  size: string | null;
+  running_size: string | null;
   /// Whether its disk is saved, so it can wake where it left off.
   snapshot: boolean;
   /// Why it may not run (`held`, `stopped_all`, a budget limit), or null.

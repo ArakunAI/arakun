@@ -6,9 +6,9 @@
 //
 // - Every 15 minutes: an alert when more cloud machines are awake at once than
 //   the operator's number, and a notice when they are back under it; an alert
-//   the first time in a UTC month that the month's awake hours pass theirs.
+//   the first time in a UTC month that the hours the machines used pass theirs.
 //   Alerts are high priority, so they sound even in quiet hours.
-// - Once a day: a summary of the month's awake hours, quiet, on phones only.
+// - Once a day: a summary of the hours used this month, quiet, on phones only.
 //
 // The numbers are KV `cloud_alerts`, JSON such as
 // `{"monthHours": 100, "awakeAtOnce": 5}`; a missing or bad one is the default
@@ -159,7 +159,7 @@ async function watchFor(env: Env, facts: CloudFacts, numbers: AlertNumbers, { pr
   const limitMs = numbers.monthHours * HOUR_MS;
   if (limitMs > 0 && facts.monthMs > limitMs && (await env.CONFIG.get(monthKey)) === null) {
     const sent = await send({
-      title: "Cloud awake hours over the month's limit",
+      title: "Cloud hours over the month's limit",
       message: `${hours(facts.monthMs)} hours in ${facts.month}, more than ${numbers.monthHours}, by ${accountsText(facts.accounts)}. Nothing was stopped.`,
       priority: 1,
       ...detailLink(env),
@@ -173,7 +173,7 @@ async function watchFor(env: Env, facts: CloudFacts, numbers: AlertNumbers, { pr
 export function summary(env: Env, facts: CloudFacts): Notice {
   const awake = facts.awake === null ? "unknown how many" : String(facts.awake);
   const lines = [
-    `${hours(facts.monthMs)} awake hours this month, by ${accountsText(facts.accounts)}.`,
+    `${hours(facts.monthMs)} hours used this month, by ${accountsText(facts.accounts)}.`,
     `${facts.machines} cloud ${facts.machines === 1 ? "machine" : "machines"}, ${awake} awake now.`,
   ];
   return { title: `Cloud, ${facts.month}`, message: lines.join("\n"), priority: -1, ...detailLink(env) };

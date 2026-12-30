@@ -16,6 +16,8 @@
 //   POST   /cloud/machines/<label>/sleep     → 204, after a snapshot
 //   PUT    /cloud/machines/<label>/run-limit → MachineState, { minutes }: how long one task
 //                                              may run, 60, 120, 240 or 480, or null for none
+//   PUT    /cloud/machines/<label>/size      → MachineState, { size }: standard, large or xlarge
+//                                              (cloud_size.ts), from its next start
 //   GET    /cloud/machines/<label>/hosts     → [{ day, hosts }]: what it reached (cloud_egress.ts)
 //   GET    /cloud/machines/<label>/allowed-hosts → { hosts, always } (cloud_hosts.ts)
 //   PUT    /cloud/machines/<label>/allowed-hosts → the same, { hosts }: only these, or null for any
@@ -31,7 +33,8 @@
 // limit per account (CLOUD_MACHINE_LIMIT): past it the routes answer 429 and
 // the device's wake does not start it.
 //
-// A MachineState carries `run_limit_minutes` (null for no limit) and
+// A MachineState carries `size` and `running_size` (null while it sleeps),
+// `run_limit_minutes` (null for no limit) and
 // `run_limit_default`, true while the owner has not chosen and the plan's
 // `cloudTaskMinutes` applies, `disk_gone`, true while it sleeps past the
 // 30 days Cloudflare keeps its snapshot (cloud_disk.ts), and `start_failed`,
@@ -82,6 +85,7 @@ import {
   readStoppedAll,
   type Limit,
 } from "./cloud_meter";
+import { SIZES, isSize } from "./cloud_size";
 import { hostsOf } from "./cloud_egress";
 import { parseHosts } from "./cloud_hosts";
 import { CHECKPOINTS_ROUTE, parseFrom, parseName, refusedCheckpoint, type Fork } from "./cloud_checkpoints";
@@ -101,7 +105,7 @@ const MAX_MODEL_BODY = 32 * 1024;
 /// A list of hosts: 100 names of at most 253 characters.
 const MAX_HOSTS_BODY = 32 * 1024;
 const ROUTE =
-  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|hosts|allowed-hosts|preview|keychain)(?:\/([a-z]+))?)?$/;
+  /^\/cloud\/machines\/([a-z2-7]{16})(?:\/(wake|sleep|model|run-limit|size|hosts|allowed-hosts|preview|keychain)(?:\/([a-z]+))?)?$/;
 
 /// The answer for a /cloud/machines route, or null when the path is not one.
 export async function cloudMachines(
@@ -221,6 +225,14 @@ export async function cloudMachines(
         `expected {"minutes": ${RUN_LIMITS.join(", ")} or null}`,
       );
     const state = await stub.setRunLimit(minutes);
+    return state ? Response.json(state) : error(404, "no such cloud machine");
+  }
+  if (action === "size") {
+    if (request.method !== "PUT") return error(404, "not found");
+    const body = await jsonBody(request, MAX_BODY);
+    const size = isObject(body) ? body["size"] : undefined;
+    if (!isSize(size)) return error(400, `expected {"size": one of ${Object.keys(SIZES).join(", ")}}`);
+    const state = await stub.setSize(size);
     return state ? Response.json(state) : error(404, "no such cloud machine");
   }
   if (action === "model") {
@@ -664,6 +676,8 @@ export async function listAllMachines(env: Env): Promise<Response> {
       ...r,
       running: states[i]?.running ?? false,
       snapshot: states[i]?.snapshot ?? false,
+      size: states[i]?.size ?? null,
+      running_size: states[i]?.running_size ?? null,
       stopped: states[i]?.stopped ?? null,
       server_version: states[i]?.server_version ?? null,
       update_error: states[i]?.update_error ?? null,

@@ -14,7 +14,6 @@ import {
   IDLE_CPU_SECONDS,
   IDLE_MS,
   IMAGE,
-  INSTANCE,
   MODEL_ENV,
   MachineLife,
   SIGNIN_VAR,
@@ -41,6 +40,7 @@ import { inward, OPEN_MS, PREVIEW_COOKIE, previewFetch, previewOf, TICKET_MS } f
 import { hostsFor, MODEL_VAR, OUTSIDE, VERTEX_FILE, VERTEX_VAR, open, parseModel, seal, wantsKey } from "../src/cloud_model";
 import { fill, headersToFill, keep, parseGiven, READ_KEY, REMOVE_KEY, WRITE_KEY, type Given } from "../src/cloud_keychain";
 import { STOP_ALL_KEY } from "../src/cloud_meter";
+import { SIZES } from "../src/cloud_size";
 import { rateLimited, workRefusal } from "../src/cloud_machines";
 import { labelOf } from "../src/relay/label";
 import { fromB64url } from "../src/util";
@@ -744,7 +744,7 @@ describe("a machine's lifecycle", () => {
       expect(box.starts).toHaveLength(1);
       const start = box.starts[0]!;
       expect(start.image).toBe(box.images[IMAGE]);
-      expect(start.instance).toEqual(INSTANCE);
+      expect(start.instance).toEqual(SIZES.standard.instance);
       expect(start.enableInternet).toBe(true);
       expect(start.env?.["ARAKUN_CLOUD_IDENTITY"]).toBe(m.identity);
       expect(box.timeouts).toEqual([BACKSTOP_MS]);
@@ -2111,6 +2111,95 @@ describe("a machine's run limit", () => {
   });
 });
 
+describe("the size route", () => {
+  const rateOf = (label: string) => env.DB.prepare("SELECT rate FROM cloud_machines WHERE label = ?").bind(label).first<number>("rate");
+
+  it("keeps each size for the next start, and starts at standard", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    expect(made).toMatchObject({ size: "standard", running_size: null });
+    for (const size of ["large", "xlarge", "standard"]) {
+      const res = await put(`/cloud/machines/${made.label}/size`, me.session, { size });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ label: made.label, size, running_size: null });
+      expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ size }]);
+    }
+    // Nothing started, so the others still count it at the rate it had.
+    expect(await rateOf(made.label)).toBe(1);
+  });
+
+  it("refuses any other value, and anyone but the owner", async () => {
+    const me = await owner();
+    const made = await (await post("/cloud/machines", me.session)).json<{ label: string }>();
+    const path = `/cloud/machines/${made.label}/size`;
+    for (const body of [{}, { size: "huge" }, { size: "toString" }, { size: 2 }, { size: null }, "large", null]) expect((await put(path, me.session, body)).status).toBe(400);
+    expect((await put(path, (await owner()).session, { size: "large" })).status).toBe(404);
+    expect((await call("GET", path, as(me.session))).status).toBe(404);
+    expect(await (await call("GET", "/cloud/machines", as(me.session))).json()).toMatchObject([{ size: "standard" }]);
+  });
+});
+
+describe("a machine's size", () => {
+  /// A machine of `me` with a row, as the route makes one.
+  async function rowed(me: SignedIn): Promise<MachineRecord> {
+    const m = await machineOf(me);
+    await env.DB.prepare("INSERT INTO cloud_machines (label, account_id, name, created_at) VALUES (?, ?, 'Cloud', 0)").bind(m.label, me.account_id).run();
+    return m;
+  }
+  const used = (me: SignedIn) => env.DB.prepare("SELECT awake_ms FROM cloud_usage WHERE account_id = ?").bind(me.account_id).first<number>("awake_ms");
+  const rateOf = (m: MachineRecord) => env.DB.prepare("SELECT rate FROM cloud_machines WHERE label = ?").bind(m.label).first<number>("rate");
+
+  it("changes at the next start, also from a snapshot, and never under an agent", async () => {
+    const me = await owner();
+    const m = await rowed(me);
+    const box = new FakeBox();
+    await withLife(m, box, async (life) => {
+      await life.wake();
+      expect(await life.setSize("xlarge")).toMatchObject({ running: true, size: "xlarge", running_size: "standard" });
+      expect(box.starts).toHaveLength(1);
+      expect(await rateOf(m)).toBe(1);
+      await life.sleep("test");
+      expect(await life.state()).toMatchObject({ size: "xlarge", running_size: null });
+      await life.wake();
+      expect(box.starts[1]).toMatchObject({ containerSnapshot: { id: "snap-1" }, instance: SIZES.xlarge.instance });
+      expect(await life.state()).toMatchObject({ running: true, size: "xlarge", running_size: "xlarge" });
+      expect(await rateOf(m)).toBe(4);
+    });
+  });
+
+  it("uses the month's hours at the rate it runs at, and its run limit in real time", async () => {
+    const me = await owner();
+    const box = new FakeBox();
+    box.status = statusText(1, 1, 1);
+    await withLife(await rowed(me), box, async (life, storage) => {
+      await life.setSize("large");
+      await life.wake();
+      // Chosen while it runs: its clock stays the one it runs at.
+      await life.setSize("standard");
+      await storage.put("metered_at", Date.now() - 10 * 60_000);
+      await life.check();
+      const ms = (await used(me))!;
+      expect(ms).toBeGreaterThanOrEqual(20 * 60_000);
+      expect(ms).toBeLessThan(20 * 60_000 + 10_000);
+      expect((await life.state())!.task_ms).toBeLessThan(10 * 60_000 + 5_000);
+    });
+  });
+
+  it("comes sooner to the end of the month's hours", async () => {
+    const me = await owner();
+    await env.CONFIG.put("plans", JSON.stringify({ free: { cloudMinutes: 2 } }));
+    await withLife(await rowed(me), new FakeBox(), async (life, storage) => {
+      await life.setSize("xlarge");
+      await life.wake();
+      await life.check();
+      // 2 minutes at 4 times: 30 seconds.
+      const next = (await storage.getAlarm())! - Date.now();
+      expect(next).toBeGreaterThan(20_000);
+      expect(next).toBeLessThanOrEqual(30_000);
+    });
+  });
+});
+
 /// Copies that only say what was asked of them.
 class FakeCopies implements Copies {
   saved: Copy[] = [];
@@ -2411,7 +2500,7 @@ describe("a checkpoint", () => {
     }, undefined, copies);
   });
 
-  it("makes another machine with its files and hosts, and no key", async () => {
+  it("makes another machine with its files, hosts and size, and no key", async () => {
     const who = await owner();
     const [first, second] = [await machineOf(who), await machineOf(who, "Fork")];
     const box = new FakeBox();
@@ -2422,9 +2511,10 @@ describe("a checkpoint", () => {
       await life.setAllowedHosts(["example.com"]);
       await life.setModel("anthropic", { env: { ANTHROPIC_API_KEY: "sk-ant-test" } } as unknown as Parameters<MachineLife["setModel"]>[1]);
       const one = point(await life.checkpoint("one"));
+      await life.setSize("large");
       return life.forkOf(one.id);
     }, undefined, copies);
-    expect(fork).toEqual({ label: first.label, copy: copies.saved[0], hosts: ["example.com"] });
+    expect(fork).toEqual({ label: first.label, copy: copies.saved[0], hosts: ["example.com"], size: "large" });
     const other = new FakeBox();
     const theirs = new FakeCopies(other);
     const ns = env.CLOUD_MACHINE!;
@@ -2436,6 +2526,7 @@ describe("a checkpoint", () => {
       expect(theirs.restored).toEqual([copies.saved[0]]);
       expect(other.starts[0]!.env).toMatchObject({ ARAKUN_CLOUD_IDENTITY: second.identity, ARAKUN_CLOUD_NAME: "Fork" });
       expect((await life.allowedHosts())!.hosts).toEqual(["example.com"]);
+      expect(await life.state()).toMatchObject({ size: "large", running_size: "large" });
       expect(await life.model()).toEqual([]);
       await life.sleep("test");
       await life.wake();

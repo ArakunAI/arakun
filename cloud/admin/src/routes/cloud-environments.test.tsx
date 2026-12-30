@@ -9,7 +9,7 @@ import type { CloudMachineRow, CloudStop } from "../types";
 const NOW = Math.floor(Date.now() / 1000);
 
 function machine(label: string, over: Partial<CloudMachineRow> = {}): CloudMachineRow {
-  return { label, account_id: 1002, login: "octocat", name: "Build box", created_at: NOW - 86400, month_ms: 200 * 60_000, running: true, snapshot: true, stopped: null, ...over };
+  return { label, account_id: 1002, login: "octocat", name: "Build box", created_at: NOW - 86400, month_ms: 200 * 60_000, running: true, size: "standard", running_size: "standard", snapshot: true, stopped: null, ...over };
 }
 
 let machines: CloudMachineRow[];
@@ -65,7 +65,7 @@ afterEach(() => {
 const row = (label: string) => within(screen.getByRole("row", { name: label }));
 
 describe("Cloud environments", () => {
-  it("lists each one with its owner, its state and the month's awake time", async () => {
+  it("lists each one with its owner, its state and the hours used this month", async () => {
     renderRoute("/cloud-environments");
     await screen.findByRole("row", { name: "aaaaaaaaaaaaaaaa" });
     expect(screen.getByText("1 of 2 running.")).toBeTruthy();
@@ -79,6 +79,19 @@ describe("Cloud environments", () => {
     expect(idle.getByText("stopped for this account")).toBeTruthy();
     // Only a running one can be put to sleep.
     expect(idle.queryByRole("button", { name: "Sleep" })).toBeNull();
+  });
+
+  it("shows each one's size, and the one chosen for its next wake", async () => {
+    machines = [
+      machine("aaaaaaaaaaaaaaaa", { size: "xlarge" }),
+      machine("bbbbbbbbbbbbbbbb", { size: "large", running: false, running_size: null }),
+      machine("cccccccccccccccc", { size: null, running: false, running_size: null }),
+    ];
+    renderRoute("/cloud-environments");
+    await screen.findByRole("row", { name: "aaaaaaaaaaaaaaaa" });
+    expect(row("aaaaaaaaaaaaaaaa").getByText("Standard, then Extra large")).toBeTruthy();
+    expect(row("bbbbbbbbbbbbbbbb").getByText("Large")).toBeTruthy();
+    expect(row("cccccccccccccccc").getByText("unknown")).toBeTruthy();
   });
 
   it("Sleep asks first, then stops the one machine", async () => {

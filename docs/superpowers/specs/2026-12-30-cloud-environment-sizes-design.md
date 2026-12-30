@@ -1,6 +1,6 @@
 # Cloud environment sizes
 
-Status: not approved yet. Mockup: `artifacts/cloud-environment-sizes.html`.
+Status: approved on 2026-12-30, with its mockup (`artifacts/cloud-environment-sizes.html`).
 Issue: ARAKUN-1689.
 
 ## The job
@@ -76,18 +76,15 @@ the `free` plan, and an hour is an hour because there is one size.
 | Stopped: hours used | The choice still works, for next month |
 | A service without sizes | No choice |
 
-## To find out first
+## Tried first
 
-Cloudflare's documentation leaves two things open. Both are tried on the test Worker
-before anything is built on them:
+Cloudflare's documentation left two things open. Both were tried on the test Worker on
+2026-12-30, and both work:
 
-1. **Does a snapshot restore at another size?** If not, a start at a new size goes from
-   the image and puts back the copy of the files in R2, as a restored checkpoint does.
-   That is slower, and the keychain has to be unlocked again.
-2. **Are 2 vCPU with 12 GiB and 4 vCPU with 24 GiB accepted?** If not, Large and Extra
-   large become Cloudflare's own 2 vCPU with 8 GiB and 4 vCPU with 12 GiB, at 2 and 3
-   times (they cost 1.69 and 3.06 times). That changes this design, so it comes back for
-   approval.
+1. **A snapshot restores at another size**, bigger and smaller: Standard to Large and to
+   Extra large, and back. Each wake took about 1.5 seconds until the server dialed in, and
+   a file in `/work` and one outside the copied folders were still there.
+2. **2 vCPU with 12 GiB and 4 vCPU with 24 GiB are accepted**, and the machine has them.
 
 ## Parts
 
