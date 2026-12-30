@@ -3879,11 +3879,15 @@ mod tests {
     ) -> Result<(Phone, serde_json::Value), lan::GreetError> {
         let mut ws = dial(server);
         let greeted = lan::greet(&mut ws, Some(label), &greeting, Duration::from_secs(5))?;
-        let phone = Phone {
+        let mut phone = Phone {
             ws,
             session: greeted.session,
             next: 0,
         };
+        if greeted.answer["type"] != "refused" {
+            // Before anything else, whatever the shell queued meanwhile.
+            assert_eq!(phone.hear().to_string(), wire::supports());
+        }
         Ok((phone, greeted.answer))
     }
 

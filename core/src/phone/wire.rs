@@ -3,6 +3,8 @@
 //! diffs travel as counts, and the fields only the desktop uses stay home.
 //!
 //! Server → phone:
+//! - `supports`: the `type` of every message the server reads (`kinds`), once,
+//!   before anything else on a connection. An older server does not say.
 //! - `inbox`: every session of every project, with its status.
 //! - `session`: a session just opened: its tail of entries and its state.
 //! - `entries`: entries from `from` on changed; `count` is the new total.
@@ -94,6 +96,11 @@ pub fn ack(seq: u64) -> String {
 
 pub fn error(message: &str) -> String {
     json!({ "type": "error", "message": message }).to_string()
+}
+
+/// What this Arakun understands, for a client that just connected.
+pub fn supports() -> String {
+    json!({ "type": "supports", "kinds": super::ClientMsg::kinds() }).to_string()
 }
 
 /// The refusal of a request, `kind`, that this Arakun does not know: the

@@ -34,7 +34,7 @@ use crate::model::{self, Environment, Project, Remote, Session, Status, TabKind,
 use crate::phone::{ClientId, wire};
 use crate::servers::balance::{self, Balance, Candidate};
 use crate::servers::client::{Client, Event, Events, Status as LinkStatus};
-use crate::servers::supports::refused;
+use crate::servers::supports::{Supports, refused};
 use crate::servers::{self, Saved};
 use crate::servers_view::{
     PlaceRow, Reach, ServerRow, ServersEvent, ServersState, SessionRow, Via, YourServers,
@@ -61,8 +61,8 @@ struct Conn {
     /// It sends several sessions to one connection (`open` with `keep`), as
     /// its inbox says. One from before sends the last one opened only.
     watches_several: bool,
-    /// It is from before it sent images: none are asked of it.
-    no_images: bool,
+    /// What it understands, on this connection.
+    supports: Supports,
     /// For a server of the account, what `client` was started with, so a
     /// new list of the account's machines leaves it alone when nothing
     /// changed. `None` for the others.
@@ -78,8 +78,6 @@ struct Conn {
     signed_in: Option<Vec<crate::servers_view::SignInAgent>>,
     /// The idle time it was last told, and when, on this connection.
     idle_told: Option<(u64, std::time::Instant)>,
-    /// It is from before it took idle time: none is sent to it.
-    no_idle: bool,
     /// It saves any file a prompt carries, as its `usage` says. One from
     /// before is sent images only.
     files: bool,
@@ -93,14 +91,13 @@ impl Conn {
             sessions: Vec::new(),
             places: Vec::new(),
             watches_several: false,
-            no_images: false,
+            supports: Supports::default(),
             start: None,
             since: None,
             seen: None,
             agents: Vec::new(),
             signed_in: None,
             idle_told: None,
-            no_idle: false,
             files: false,
         }
     }
@@ -272,9 +269,6 @@ pub(super) struct ServersLink {
     added: Option<(String, String)>,
     /// A new environment asked of each server, until it answers.
     new_env: HashMap<String, NewEnv>,
-    /// Servers from before they made worktrees: a first prompt starts where
-    /// it is written there, the main folder too.
-    no_new_env: HashSet<String>,
     /// The first prompts of sessions asked of servers, by the start's `ref`,
     /// until the server answers: they name the branch once it started, and
     /// go back in the composer if it did not. Each with its server.
@@ -408,6 +402,11 @@ fn folder_request_lost(adding: &mut HashSet<String>, server: &str, kind: &str) -
 }
 
 impl ServersLink {
+    /// Whether `server` takes a `kind`, as far as is known.
+    fn can(&self, server: &str, kind: &str) -> bool {
+        self.conns.get(server).is_none_or(|c| c.supports.can(kind))
+    }
+
     /// Sends the files on this computer that `text` mentions to `server`
     /// ahead of a prompt for its session `session` (none yet for a start):
     /// any file when the server takes them, its images otherwise. Gives the
@@ -1296,7 +1295,6 @@ impl Shell {
             picker_failed: Vec::new(),
             added: None,
             new_env: HashMap::new(),
-            no_new_env: HashSet::new(),
             first_prompts: HashMap::new(),
             options: HashMap::new(),
             agents: HashMap::new(),
@@ -3079,10 +3077,10 @@ impl Shell {
     pub(super) fn servers_spread_pick(&self, machines: &[Option<&str>]) -> Option<usize> {
         let link = self.servers.as_ref().filter(|l| l.balance.spread)?;
         let working = |status: Status| status == Status::Working;
-        // A server that refused `new_env` before, or is still making a folder,
-        // would refuse this one too.
+        // A server that makes no worktrees, or is still making a folder,
+        // would refuse this one.
         let can_take = |m: &Option<&str>| {
-            m.is_none_or(|id| !link.no_new_env.contains(id) && !link.adding.contains(id))
+            m.is_none_or(|id| link.can(id, "new_env") && !link.adding.contains(id))
         };
         let eligible: Vec<usize> = (0..machines.len())
             .filter(|&i| can_take(&machines[i]))
@@ -3118,7 +3116,7 @@ impl Shell {
         let (Some(link), Some(r)) = (&self.servers, server) else {
             return false;
         };
-        link.no_new_env.contains(&r.server)
+        !link.can(&r.server, "new_env")
             || link.conns.get(&r.server).is_some_and(|c| {
                 c.places
                     .iter()
@@ -3625,6 +3623,7 @@ impl Shell {
                             conn.client.send(&json!({ "type": "usage" }));
                             // Until it says so again: it may be another version now.
                             conn.files = false;
+                            conn.supports = Supports::default();
                         }
                         (true, false) => {
                             conn.since = None;
@@ -3633,12 +3632,8 @@ impl Shell {
                         _ => {}
                     }
                     conn.reach = reach;
-                    // A new connection is a new client there, which heard
-                    // nothing, and may be an updated server that takes idle time.
+                    // A new connection is a new client there, which heard nothing.
                     conn.idle_told = None;
-                    if back {
-                        conn.no_idle = false;
-                    }
                     // Back after a drop: the followed session is asked for
                     // again, whole, since what changed meanwhile was not
                     // heard. It is read to the side and swapped in when complete.
@@ -3710,6 +3705,12 @@ impl Shell {
                     link.git_asks.answered(id, &msg);
                     return;
                 }
+                if kind == "supports" {
+                    if let Some(conn) = link.conns.get_mut(id) {
+                        conn.supports = Supports::from(&msg);
+                    }
+                    return;
+                }
                 let refused = refused(&msg);
                 // About the Changes panel, and none of what else was asked.
                 if refused == Some("git") {
@@ -3725,6 +3726,9 @@ impl Shell {
                 // Knows `git`, but not this request: only that one fails.
                 if refused.is_some_and(|op| link.git_asks.refused(id, op)) {
                     return;
+                }
+                if let (Some(kind), Some(conn)) = (refused, link.conns.get_mut(id)) {
+                    conn.supports.refuse(kind);
                 }
                 if self.server_term_message(id, &msg, cx)
                     || self.server_automations_message(id, &msg, cx)
@@ -3751,9 +3755,6 @@ impl Shell {
                 }
                 // A server from before it took idle time: it waits as it did.
                 if refused == Some("idle") {
-                    if let Some(conn) = link.conns.get_mut(id) {
-                        conn.no_idle = true;
-                    }
                     return;
                 }
                 if matches!(kind, "market" | "market_done") {
@@ -3967,12 +3968,7 @@ impl Shell {
             // Archive is asked from the sidebar: said there too. The
             // refusal names `settle_env` itself, so it is about that.
             // A server from before it sent images: they stay links.
-            _ if refused == Some("image") => {
-                if let Some(conn) = link.conns.get_mut(id) {
-                    conn.no_images = true;
-                }
-                true
-            }
+            _ if refused == Some("image") => true,
             _ if let Some(kind) = refused.filter(|k| ARCHIVE_KINDS.contains(k)) => {
                 self.notify(
                     crate::island::AlertKind::Warning,
@@ -4000,7 +3996,6 @@ impl Shell {
             }
             _ if link.new_env.contains_key(id) && refused == Some("new_env") => {
                 link.adding.remove(id);
-                link.no_new_env.insert(id.to_string());
                 match link.new_env.remove(id) {
                     // A prompt that waited for the worktree starts where it
                     // was written, as on that server before.
@@ -4236,7 +4231,7 @@ impl Shell {
                 {
                     show_following(f, f.status, &thread, cx);
                 }
-                if f.refill.is_none() && !conn.no_images {
+                if f.refill.is_none() && conn.supports.can("image") {
                     for (link, at) in images_to_ask(&f.entries, &f.images) {
                         let copy = f.images.entry(link.clone()).or_default();
                         (copy.at, copy.waiting) = (at, true);

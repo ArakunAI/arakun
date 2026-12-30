@@ -35,8 +35,6 @@ pub(super) struct Terms {
     out: mpsc::UnboundedSender<Out>,
     /// Terminals closed while their server was away: it hears once it is back.
     closed_away: Vec<(String, String)>,
-    /// Servers too old to say how a command ended (`term_run`).
-    can_not_tell: HashSet<String>,
     _out: Task<()>,
 }
 
@@ -68,7 +66,6 @@ impl Terms {
             open: HashMap::new(),
             out,
             closed_away: Vec::new(),
-            can_not_tell: HashSet::new(),
             _out: task,
         }
     }
@@ -202,14 +199,13 @@ impl Shell {
         self.connected(server).is_some()
     }
 
-    /// Whether the server of environment `env_path` was too old to run a
-    /// command and say how it ended, the last time it was asked.
+    /// Whether the server of environment `env_path` is too old to run a
+    /// command and say how it ended (`term_run`).
     pub(in crate::shell) fn server_can_not_tell(&self, env_path: &Path) -> bool {
         let remote = self.find_env(env_path).and_then(|e| e.remote.as_ref());
-        let old = self.servers.as_ref().map(|link| &link.terms.can_not_tell);
         remote
-            .zip(old)
-            .is_some_and(|(r, old)| old.contains(&r.server))
+            .zip(self.servers.as_ref())
+            .is_some_and(|(r, link)| !link.can(&r.server, "term_run"))
     }
 
     /// Sends what the terminals had to say.
@@ -245,8 +241,6 @@ impl Shell {
             return;
         };
         let terms = &mut link.terms;
-        // It may have been updated since.
-        terms.can_not_tell.remove(server);
         terms.open.retain(|_, t| t.terminal.upgrade().is_some());
         for (term, t) in terms.open.iter().filter(|(_, t)| t.server == server) {
             let Some(from) = t
@@ -287,9 +281,6 @@ impl Shell {
         }
         // The step that waits for the command says why it failed.
         if can_not_tell {
-            if let Some(link) = &mut self.servers {
-                link.terms.can_not_tell.insert(server.to_string());
-            }
             self.end_server_terms(server, true, cx);
             return true;
         }
