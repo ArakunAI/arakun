@@ -42,7 +42,7 @@ describe("what the computer sends", () => {
 
   it("says when there can be none: a server, or an Arakun from before this", () => {
     expect(reduce(emptyLink(), said(wire.none_here)).automations).toEqual({ list: [], cannot: "server" });
-    const refused = { type: "error", message: "bad message: unknown variant `automations`, expected one of `open`, `close` at line 1 column 21" };
+    const refused = { type: "error", unknown: "automations", message: "" };
     expect(reduce(emptyLink(), said(refused)).automations).toEqual({ list: [], cannot: "old" });
   });
 });

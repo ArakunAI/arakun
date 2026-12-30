@@ -4,6 +4,7 @@
 import type { Link } from "./link";
 import type { LinkState } from "./model";
 import { clock, fmtElapsed } from "./format";
+import { refused } from "./supports";
 import type { SessionState } from "../ui/Status";
 
 export interface AutomationRun {
@@ -70,8 +71,8 @@ export function automationRoute(id: number | string, on?: string) {
   return { pathname: "/automations/[id]" as const, params: on ? { id: String(id), on } : { id: String(id) } };
 }
 
-/** An Arakun from before automations on the phone refuses each of their messages by name. */
-export const refusedAutomations = (message: string) => /^bad message: unknown variant `automation/.test(message);
+/** An Arakun from before automations on the phone refuses each of their messages. */
+export const refusedAutomations = (msg: Parameters<typeof refused>[0]) => refused(msg)?.startsWith("automation") ?? false;
 
 /** The state after this phone sends `msg`: a history opened, a switch that turns at once. */
 export function sentAutomation(s: LinkState, msg: { type: string; [k: string]: unknown }): LinkState {

@@ -74,7 +74,7 @@ describe("the history in the link's state", () => {
 
   it("says so when the computer is too old to answer", () => {
     const s = askHistory(opened(), "/w/app", 1);
-    const old = reduce(s, { type: "error", message: "bad message: unknown variant `history`, expected one of …" });
+    const old = reduce(s, { type: "error", unknown: "history", message: "" });
     expect(old.history?.error).toBe(HISTORY_TOO_OLD);
   });
 });

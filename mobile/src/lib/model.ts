@@ -4,6 +4,7 @@
 
 import { type AutomationHistory, type AutomationMessage, type AutomationRun, type Automations, refusedAutomations } from "./automations";
 import type { SessionStatus } from "./format";
+import { refused } from "./supports";
 
 export type Entry = Record<string, unknown>;
 
@@ -154,8 +155,12 @@ export type ServerMessage =
   /** The answer to git call `ref`: what it gave, or why not. */
   | { type: "git"; ref: number; ok?: unknown; error?: string; timed_out?: boolean }
   | AutomationMessage
-  /** `id` is the session it is about, when the computer says. */
-  | { type: "error"; message: string; id?: string };
+  /**
+   * `id` is the session it is about, when the computer says. `unknown` is the
+   * request it is too old to know, and `seq` that request's number: read them
+   * with `refused`.
+   */
+  | { type: "error"; message: string; id?: string; unknown?: string; seq?: number };
 
 /** An artifact page asked for: loading until `html` or `error` comes. */
 export interface ArtifactPage {
@@ -514,18 +519,19 @@ export function reduce(s: LinkState, msg: ServerMessage, now: number = Date.now(
       return { ...s, automations: { list: msg.list, ...(msg.unsupported ? { cannot: "server" as const } : {}) } };
     case "automation":
       return s.automation?.id === msg.id ? { ...s, automation: { id: msg.id, runs: msg.runs, gone: msg.gone } } : s;
-    case "error":
-      if (refusedAutomations(msg.message)) return { ...s, automations: { list: [], cannot: "old" } };
+    case "error": {
+      const unknown = refused(msg);
+      if (refusedAutomations(msg)) return { ...s, automations: { list: [], cannot: "old" } };
       if (refusedOpen(s, msg)) return { ...s, session: { ...s.session, gone: true } };
-      // An older computer refuses the ask for an artifact by name.
-      if (s.artifact && !s.artifact.html && msg.message.startsWith("bad message: unknown variant `artifact_page`")) {
+      if (s.artifact && !s.artifact.html && unknown === "artifact_page") {
         return { ...s, artifact: { ...s.artifact, error: ARTIFACT_TOO_OLD } };
       }
-      // An older server refuses the history's call by its name, without the call's number.
-      if (s.history && !s.history.page && /^bad message: unknown variant `(history|undo)`/.test(msg.message)) {
+      // The refusal has the call's name, not its number.
+      if (s.history && !s.history.page && (unknown === "history" || unknown === "undo")) {
         return { ...s, history: { ...s.history, error: HISTORY_TOO_OLD } };
       }
       return s;
+    }
     case "pong":
       return s;
   }
