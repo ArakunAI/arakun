@@ -1648,7 +1648,7 @@ impl Shell {
             ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
-            | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudSet { .. }
             | ServersEvent::CloudDo { .. }
             | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudKeychain { .. }
@@ -1745,7 +1745,7 @@ impl Shell {
             | ServersEvent::CloudAsk(_)
             | ServersEvent::CloudMake
             | ServersEvent::Cloud { .. }
-            | ServersEvent::CloudRunLimit { .. }
+            | ServersEvent::CloudSet { .. }
             | ServersEvent::CloudDo { .. }
             | ServersEvent::CloudFork { .. }
             | ServersEvent::CloudKeychain { .. }

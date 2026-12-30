@@ -20,12 +20,22 @@ use gpui::{
 };
 use serde_json::Value;
 
+use crate::cloud::CloudSize;
 use crate::input::{InputEvent, TextInput};
 use crate::model::Status;
 use crate::servers::balance::{Balance, Preference};
 use crate::t;
 use crate::theme;
 use crate::ui::{self, ButtonKind, Tone, Type, Typography as _, icon, motion};
+
+/// A setting of a cloud environment that its owner chooses, with the choice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum CloudSetting {
+    /// How long one task may run, in minutes, or `None` for no limit.
+    RunLimit(Option<u32>),
+    /// What it runs on from its next start.
+    Size(CloudSize),
+}
 
 pub enum ServersEvent {
     /// Ask the operator for access to cloud environments, with what for.
@@ -37,9 +47,8 @@ pub enum ServersEvent {
         label: String,
         act: crate::cloud::CloudAct,
     },
-    /// Choose how long one task may run on a cloud environment, in minutes
-    /// or `None` for no limit.
-    CloudRunLimit { label: String, minutes: Option<u32> },
+    /// Change a setting of a cloud environment.
+    CloudSet { label: String, to: CloudSetting },
     /// Preview, a checkpoint or the allowed hosts of a cloud environment.
     CloudDo { label: String, what: CloudDo },
     /// What the Keychain card of a cloud environment asks for.
@@ -303,7 +312,8 @@ pub enum CloudCall {
         label: String,
         act: crate::cloud::CloudAct,
     },
-    RunLimit(String),
+    /// A change of a setting of the environment with this label.
+    Set(String),
     Do {
         label: String,
         what: CloudDo,
@@ -947,7 +957,7 @@ impl CloudRow {
     /// card takes no other until it is done.
     pub fn busy_on(&self, label: &str) -> bool {
         self.calls.iter().any(|c| match c {
-            CloudCall::Act { label: l, .. } | CloudCall::RunLimit(l) => l == label,
+            CloudCall::Act { label: l, .. } | CloudCall::Set(l) => l == label,
             // A preview changes nothing there.
             CloudCall::Do {
                 what: CloudDo::Preview(_),
@@ -988,9 +998,9 @@ impl CloudRow {
                 label,
                 what: CloudDo::Preview(_),
             } => self.doing(label, CloudCard::Preview).is_some(),
-            CloudCall::Act { label, .. }
-            | CloudCall::RunLimit(label)
-            | CloudCall::Do { label, .. } => self.busy_on(label),
+            CloudCall::Act { label, .. } | CloudCall::Set(label) | CloudCall::Do { label, .. } => {
+                self.busy_on(label)
+            }
             other => self.calls.contains(other),
         }
     }
@@ -1171,6 +1181,48 @@ pub fn disk_line(m: &crate::cloud::CloudMachine) -> Option<String> {
     } else {
         None
     }
+}
+
+/// What a size is called.
+pub fn size_name(size: CloudSize) -> String {
+    match size {
+        CloudSize::Standard => t!("computers-cloud-size-standard"),
+        CloudSize::Large => t!("computers-cloud-size-large"),
+        CloudSize::Xlarge => t!("computers-cloud-size-xlarge"),
+        CloudSize::Other => t!("computers-cloud-size-other"),
+    }
+    .to_string()
+}
+
+/// Under the "Size" choice: what the size has, and how fast it uses the
+/// month's hours when that is faster than the standard one.
+pub fn size_line(size: CloudSize) -> Option<String> {
+    let (cpus, memory, rate) = size.has()?;
+    Some(if rate == 1 {
+        t!("computers-cloud-size-note", cpus = cpus, memory = memory).to_string()
+    } else {
+        t!(
+            "computers-cloud-size-note-rate",
+            cpus = cpus,
+            memory = memory,
+            rate = rate
+        )
+        .to_string()
+    })
+}
+
+/// While an environment runs at another size than the one chosen: when the
+/// choice starts to count.
+pub fn size_later(m: &crate::cloud::CloudMachine) -> Option<String> {
+    let (next, now) = (m.size?, m.running_size?);
+    (next != now).then(|| {
+        t!(
+            "computers-cloud-size-later",
+            now = size_name(now),
+            next = size_name(next)
+        )
+        .to_string()
+    })
 }
 
 /// What a run limit is called in the "Sleep after" choice.
@@ -2440,7 +2492,10 @@ impl ServersView {
                     )
                     .child(remove),
             )
-            // A service from before run limits offers no choice.
+            // A service from before sizes, or run limits, offers no choice.
+            .when_some(m.size, |d, current| {
+                d.child(Self::size_choice(m, current, cx))
+            })
             .when_some(m.run_limit_minutes, |d, current| {
                 d.child(Self::run_limit_choice(m, current, usage, cx))
             })
@@ -3856,6 +3911,57 @@ impl ServersView {
         )
     }
 
+    /// "Size": what the cloud environment runs on from its next wake, with
+    /// the size it has now while that is another.
+    fn size_choice(
+        m: &crate::cloud::CloudMachine,
+        current: CloudSize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let choices = CloudSize::ALL.iter().enumerate().map(|(i, &size)| {
+            let label = m.label.clone();
+            ui::segment(
+                ("computers-cloud-size", i),
+                None,
+                size_name(size),
+                size == current,
+            )
+            // action: none, it acts on the environment of this card.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.state.cloud.busy_on(&label) || size == current {
+                    return;
+                }
+                cx.emit(ServersEvent::CloudSet {
+                    label: label.clone(),
+                    to: CloudSetting::Size(size),
+                });
+            }))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(ui::sp(4.))
+            .pt(ui::sp(4.))
+            .child(ui::text(
+                Type::Label,
+                theme::text(),
+                t!("computers-cloud-size"),
+            ))
+            .when_some(size_line(current), |d, line| {
+                d.child(ui::text(Type::Caption, theme::text_subtle(), line))
+            })
+            .child(
+                div()
+                    .flex()
+                    .pt(ui::sp(2.))
+                    .child(ui::segmented().children(choices)),
+            )
+            .when_some(size_later(m), |d, line| {
+                d.child(ui::text(Type::Caption, theme::attention().into(), line))
+            })
+            .into_any_element()
+    }
+
     /// "Sleep after": how long one task may run on the cloud environment
     /// before it sleeps, with a warning under No limit.
     fn run_limit_choice(
@@ -3879,9 +3985,9 @@ impl ServersView {
                     if this.state.cloud.busy_on(&label) || minutes == current {
                         return;
                     }
-                    cx.emit(ServersEvent::CloudRunLimit {
+                    cx.emit(ServersEvent::CloudSet {
                         label: label.clone(),
-                        minutes,
+                        to: CloudSetting::RunLimit(minutes),
                     });
                 }))
             });
@@ -5030,6 +5136,8 @@ mod tests {
             stopped: stopped.map(str::to_string),
             run_limit_minutes: None,
             run_limit_default: false,
+            size: None,
+            running_size: None,
             update_error: None,
             start_failed: None,
             installing: false,
@@ -5087,6 +5195,39 @@ mod tests {
             machine_line(&limited(None, false), Some(&u)),
             "Stopped at its run limit. Wake it to go on."
         );
+    }
+
+    #[test]
+    fn the_size_choice_says_what_a_size_has_and_when_it_counts() {
+        assert_eq!(
+            CloudSize::ALL.map(size_name),
+            ["Standard", "Large", "Extra large"]
+        );
+        assert_eq!(
+            size_line(CloudSize::Standard).as_deref(),
+            Some("1 vCPU, 6 GiB of memory.")
+        );
+        assert_eq!(
+            size_line(CloudSize::Xlarge).as_deref(),
+            Some("4 vCPU, 24 GiB of memory. Uses your hours 4 times as fast.")
+        );
+        // One that a newer service has: nothing to say about it.
+        assert_eq!(size_line(CloudSize::Other), None);
+
+        let at = |size, running_size| CloudMachine {
+            size,
+            running_size,
+            ..cloud(true, true, None)
+        };
+        let (standard, large) = (Some(CloudSize::Standard), Some(CloudSize::Large));
+        assert_eq!(
+            size_later(&at(large, standard)).as_deref(),
+            Some("Runs as Standard until it sleeps. The next wake uses Large.")
+        );
+        assert_eq!(size_later(&at(large, large)), None);
+        // Asleep, the choice counts as it is.
+        assert_eq!(size_later(&at(large, None)), None);
+        assert_eq!(size_later(&at(None, None)), None);
     }
 
     #[test]
@@ -5215,15 +5356,12 @@ mod tests {
             label: "aaaaaaaaaaaaaaaa".into(),
             act: CloudAct::Remove,
         }));
-        assert!(row.taken(&CloudCall::RunLimit("aaaaaaaaaaaaaaaa".into())));
+        assert!(row.taken(&CloudCall::Set("aaaaaaaaaaaaaaaa".into())));
         assert!(!row.taken(&wake("bbbbbbbbbbbbbbbb")));
         assert!(!row.taken(&CloudCall::Make));
 
         let row = CloudRow {
-            calls: vec![
-                CloudCall::Make,
-                CloudCall::RunLimit("aaaaaaaaaaaaaaaa".into()),
-            ],
+            calls: vec![CloudCall::Make, CloudCall::Set("aaaaaaaaaaaaaaaa".into())],
             ..Default::default()
         };
         assert!(row.making() && row.taken(&CloudCall::Make));

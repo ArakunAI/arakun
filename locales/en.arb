@@ -3751,6 +3751,38 @@
   "@computers-cloud-stopped-by-arakun": {
     "description": "Computers tab › Cloud: the cloud environment stopped by Arakun for another reason."
   },
+  "computers-cloud-size": "Size",
+  "@computers-cloud-size": {
+    "description": "Computers tab › Cloud: the label of the choice of how much CPU and memory the cloud environment has."
+  },
+  "computers-cloud-size-standard": "Standard",
+  "@computers-cloud-size-standard": {
+    "description": "Computers tab › Cloud › Size: a choice, the smallest size."
+  },
+  "computers-cloud-size-large": "Large",
+  "@computers-cloud-size-large": {
+    "description": "Computers tab › Cloud › Size: a choice, the middle size."
+  },
+  "computers-cloud-size-xlarge": "Extra large",
+  "@computers-cloud-size-xlarge": {
+    "description": "Computers tab › Cloud › Size: a choice, the biggest size."
+  },
+  "computers-cloud-size-other": "another size",
+  "@computers-cloud-size-other": {
+    "description": "Computers tab › Cloud › Size: stands for a size this version of the app does not know, inside computers-cloud-size-later."
+  },
+  "computers-cloud-size-note": "{cpus} vCPU, {memory} GiB of memory.",
+  "@computers-cloud-size-note": {
+    "description": "Computers tab › Cloud: under Size, what the size has. $cpus and $memory are whole numbers. vCPU and GiB are units."
+  },
+  "computers-cloud-size-note-rate": "{cpus} vCPU, {memory} GiB of memory. Uses your hours {rate} times as fast.",
+  "@computers-cloud-size-note-rate": {
+    "description": "Computers tab › Cloud: under Size, for a bigger size. The hours are the cloud hours of this month. $rate is 2 or 4, compared with the standard size."
+  },
+  "computers-cloud-size-later": "Runs as {now} until it sleeps. The next wake uses {next}.",
+  "@computers-cloud-size-later": {
+    "description": "Computers tab › Cloud: under Size, while the cloud environment is awake at another size than the one chosen. $now and $next are names of sizes, such as Standard and Large."
+  },
   "computers-cloud-sleep-after": "Sleep after",
   "@computers-cloud-sleep-after": {
     "description": "Computers tab › Cloud: the label of the choice of how long one task may run before the cloud environment sleeps."

@@ -15,8 +15,8 @@ use crate::agent::AgentPlace;
 use crate::cloud::{self, CloudAct};
 use crate::keychain_store::Environment;
 use crate::servers_view::{
-    CLOUD_WORK, CloudCall, CloudDo, CloudFailed, CloudMore, CloudRow, CloudState, ServersState,
-    Setup, SignInAgent,
+    CLOUD_WORK, CloudCall, CloudDo, CloudFailed, CloudMore, CloudRow, CloudSetting, CloudState,
+    ServersState, Setup, SignInAgent,
 };
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -523,6 +523,7 @@ fn fixture() -> CloudState {
                 name: "Cloud 2".into(),
                 running: true,
                 stopped: None,
+                running_size: Some(cloud::CloudSize::Standard),
                 ..fixture_machine(Some(240), false)
             },
         ]
@@ -555,6 +556,8 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
         stopped: Some("task_cap".into()),
         run_limit_minutes: Some(minutes),
         run_limit_default: plan,
+        size: Some(cloud::CloudSize::Standard),
+        running_size: None,
         update_error: None,
         start_failed: None,
         installing: false,
@@ -562,18 +565,25 @@ fn fixture_machine(minutes: Option<u32>, plan: bool) -> cloud::CloudMachine {
     }
 }
 
-/// What the fixture answers to a new run limit: the environment asked about
-/// with the limit chosen, or the first one's when it is not shown.
-fn fixture_answer(shown: Option<cloud::CloudMachine>, minutes: Option<u32>) -> cloud::CloudMachine {
-    cloud::CloudMachine {
-        run_limit_minutes: Some(minutes),
-        run_limit_default: false,
-        ..shown.unwrap_or_else(|| fixture_machine(minutes, false))
+/// What the fixture answers to a change of a setting: the environment asked
+/// about with it, or the first one when it is not shown.
+fn fixture_answer(shown: Option<cloud::CloudMachine>, to: CloudSetting) -> cloud::CloudMachine {
+    let machine = shown.unwrap_or_else(|| fixture_machine(Some(120), true));
+    match to {
+        CloudSetting::RunLimit(minutes) => cloud::CloudMachine {
+            run_limit_minutes: Some(minutes),
+            run_limit_default: false,
+            ..machine
+        },
+        CloudSetting::Size(size) => cloud::CloudMachine {
+            size: Some(size),
+            ..machine
+        },
     }
 }
 
 /// Puts the environment the service answered in place of the one with its
-/// label, keeping the others and the hours: it has its new run limit.
+/// label, keeping the others and the hours: it has its new setting.
 fn answered(state: &mut CloudState, answer: cloud::CloudMachine) {
     if let CloudState::Ready { machines, .. } = state
         && let Some(m) = machines.iter_mut().find(|m| m.label == answer.label)
@@ -809,9 +819,9 @@ impl Shell {
         let Some(link) = &mut self.servers else {
             return;
         };
-        if let ServersEvent::CloudRunLimit { label, minutes } = ev {
-            if !link.cloud.row.taken(&CloudCall::RunLimit(label.clone())) {
-                self.servers_cloud_run_limit(base, token, label.clone(), *minutes, window, cx);
+        if let ServersEvent::CloudSet { label, to } = ev {
+            if !link.cloud.row.taken(&CloudCall::Set(label.clone())) {
+                self.servers_cloud_set(base, token, label.clone(), *to, window, cx);
             }
             return;
         }
@@ -1217,22 +1227,21 @@ impl Shell {
         .detach();
     }
 
-    /// Chooses how long one task may run, and shows the environment the
-    /// service answers. Nothing else changes, so the account is not asked
-    /// again.
-    fn servers_cloud_run_limit(
+    /// Changes a setting of an environment, and shows it as the service
+    /// answers it. Nothing else changes, so the account is not asked again.
+    fn servers_cloud_set(
         &mut self,
         base: String,
         token: String,
         label: String,
-        minutes: Option<u32>,
+        to: CloudSetting,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(link) = &mut self.servers else {
             return;
         };
-        let call = CloudCall::RunLimit(label.clone());
+        let call = CloudCall::Set(label.clone());
         link.cloud.row.calls.push(call.clone());
         link.cloud.row.error = None;
         let asked = link.cloud.asked.clone();
@@ -1246,10 +1255,17 @@ impl Shell {
         self.sync_servers_view(cx);
         cx.spawn_in(window, async move |this, cx| {
             let done = if crate::arakun_teams::fixture().is_some() {
-                Ok(fixture_answer(shown, minutes))
+                Ok(fixture_answer(shown, to))
             } else {
                 cx.background_spawn(async move {
-                    cloud::set_cloud_run_limit(&base, &token, &label, minutes)
+                    match to {
+                        CloudSetting::RunLimit(minutes) => {
+                            cloud::set_cloud_run_limit(&base, &token, &label, minutes)
+                        }
+                        CloudSetting::Size(size) => {
+                            cloud::set_cloud_size(&base, &token, &label, size)
+                        }
+                    }
                 })
                 .await
             };
@@ -1321,6 +1337,8 @@ mod tests {
             stopped: stopped.map(str::to_string),
             run_limit_minutes: Some(Some(120)),
             run_limit_default: true,
+            size: Some(cloud::CloudSize::Standard),
+            running_size: None,
             update_error: None,
             start_failed: None,
             installing: false,
@@ -1425,14 +1443,18 @@ mod tests {
     }
 
     #[test]
-    fn the_fixture_answers_a_run_limit_for_the_environment_asked_about() {
+    fn the_fixture_answers_a_setting_for_the_environment_asked_about() {
         let second = env("cloudcloudcloud3", true, true, None);
-        let answer = fixture_answer(Some(second.clone()), Some(60));
+        let answer = fixture_answer(Some(second.clone()), CloudSetting::RunLimit(Some(60)));
         assert_eq!(answer.label, "cloudcloudcloud3");
         assert_eq!(answer.run_limit_minutes, Some(Some(60)));
         assert!(!answer.run_limit_default);
         assert!(answer.running);
-        assert_eq!(fixture_answer(None, None).label, "cloudcloudcloud2");
+        let large = CloudSetting::Size(cloud::CloudSize::Large);
+        let answer = fixture_answer(Some(second.clone()), large);
+        assert_eq!(answer.size, Some(cloud::CloudSize::Large));
+        assert_eq!(answer.run_limit_minutes, second.run_limit_minutes);
+        assert_eq!(fixture_answer(None, large).label, "cloudcloudcloud2");
     }
 
     const LABEL: &str = "abcdefghijklmnop";

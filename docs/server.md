@@ -34,7 +34,10 @@ named Cloud, Cloud 2 and Cloud 3. The section lists
 each by name, whether it is awake and why it stopped, with **Wake**, **Stop** and
 **Remove**, and the hours left this month: 20 hours a month, which your cloud
 environments share, and 2 hours for one task unless you choose another limit under
-**Sleep after**. The phone's Computers screen has the same. Pick one in the app's list
+**Sleep after**. **Size** gives an environment more to run on, from its next wake: **Standard**
+has 1 vCPU and 6 GiB of memory, **Large** 2 and 12 GiB, **Extra large** 4 and 24 GiB. Large
+uses the month's hours 2 times as fast and Extra large 4 times. The disk is 20 GB at every
+size. The phone's Computers screen has the same. Pick one in the app's list
 of computers for its page, which adds three cards:
 
 - **Preview** opens a web server that runs there, by its port, in the browser. The

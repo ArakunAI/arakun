@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::secret::Secret;
 
@@ -798,6 +798,14 @@ pub struct CloudMachine {
     /// The run limit is the plan's, because the owner has not chosen one.
     #[serde(default)]
     pub run_limit_default: bool,
+    /// The size its next start uses. `None` from a service without sizes,
+    /// which has no choice to offer.
+    #[serde(default)]
+    pub size: Option<CloudSize>,
+    /// The size it runs at. `None` while it sleeps, or from a service that
+    /// does not say.
+    #[serde(default)]
+    pub running_size: Option<CloudSize>,
     /// Why the update at its last start failed, in the service's words.
     /// Read once its server answers, so on a first start it is the
     /// install's result. `None` when it did not, or from a service that
@@ -864,6 +872,34 @@ pub struct StartFailed {
 /// The run limits an owner may choose for a cloud environment, in minutes,
 /// `None` being no limit. The service refuses any other.
 pub const RUN_LIMITS: [Option<u32>; 5] = [Some(60), Some(120), Some(240), Some(480), None];
+
+/// How much a cloud environment has to run on. It counts from its next start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudSize {
+    Standard,
+    Large,
+    Xlarge,
+    /// One that a newer service has.
+    #[serde(other)]
+    Other,
+}
+
+impl CloudSize {
+    /// The sizes an owner may choose.
+    pub const ALL: [CloudSize; 3] = [CloudSize::Standard, CloudSize::Large, CloudSize::Xlarge];
+
+    /// Its vCPUs, its memory in GiB, and how many of the month's hours an
+    /// hour awake uses.
+    pub fn has(self) -> Option<(u32, u32, u32)> {
+        match self {
+            CloudSize::Standard => Some((1, 6, 1)),
+            CloudSize::Large => Some((2, 12, 2)),
+            CloudSize::Xlarge => Some((4, 24, 4)),
+            CloudSize::Other => None,
+        }
+    }
+}
 
 /// A field that may be null, told apart from one left out.
 fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
@@ -1193,6 +1229,20 @@ pub fn set_cloud_run_limit(
 ) -> Result<CloudMachine, Error> {
     let path = format!("/cloud/machines/{}/run-limit", path_part(label)?);
     let body = serde_json::json!({ "minutes": minutes });
+    let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), SMALL_LIMIT)?;
+    json(status, &answer)
+}
+
+/// Chooses the size a cloud environment has from its next start, and answers
+/// its state with it.
+pub fn set_cloud_size(
+    base: &str,
+    session: &str,
+    label: &str,
+    size: CloudSize,
+) -> Result<CloudMachine, Error> {
+    let path = format!("/cloud/machines/{}/size", path_part(label)?);
+    let body = serde_json::json!({ "size": size });
     let (status, answer) = send(base, "PUT", &path, Some(session), Some(body), SMALL_LIMIT)?;
     json(status, &answer)
 }
@@ -3109,6 +3159,33 @@ mod tests {
         assert!(rx.recv().unwrap().ends_with(r#"{"port":5173}"#));
         let (base, _rx) = serve(200, r#"{"url": "file:///etc/passwd"}"#);
         assert!(cloud_preview(&base, "s", label, 5173).is_err());
+    }
+
+    #[test]
+    fn a_size_is_put_at_its_machine_and_one_not_known_still_reads() {
+        let (base, rx) = serve(
+            200,
+            r#"{"label": "abcdefghijklmnop", "name": "Cloud", "running": true, "size": "xlarge", "running_size": "standard"}"#,
+        );
+        let m = set_cloud_size(&base, "s", "abcdefghijklmnop", CloudSize::Xlarge).unwrap();
+        assert_eq!(m.size, Some(CloudSize::Xlarge));
+        assert_eq!(m.running_size, Some(CloudSize::Standard));
+        let req = rx.recv().unwrap();
+        assert!(
+            req.starts_with("PUT /cloud/machines/abcdefghijklmnop/size HTTP/1.1\r\n"),
+            "{req}"
+        );
+        assert!(req.ends_with(r#"{"size":"xlarge"}"#), "{req}");
+        assert!(set_cloud_size(&base, "s", "../admin", CloudSize::Large).is_err());
+
+        let read = |rest: &str| -> CloudMachine {
+            let text = format!(r#"{{"label": "a", "name": "Cloud", "running": false{rest}}}"#);
+            serde_json::from_str(&text).unwrap()
+        };
+        assert_eq!(read("").size, None);
+        let newer = read(r#", "size": "huge", "running_size": null"#);
+        assert_eq!(newer.size, Some(CloudSize::Other));
+        assert_eq!(newer.running_size, None);
     }
 
     #[test]
