@@ -71,6 +71,10 @@ export interface CloudMachine {
   run_limit_minutes?: number | null;
   /** True while that is the plan's default because the owner has not chosen. */
   run_limit_default?: boolean;
+  /** The size its next start uses. Left out by a service from before sizes. */
+  size?: string;
+  /** The size it runs at, or null while it sleeps. */
+  running_size?: string | null;
   /** The server is being installed on a new disk. */
   installing?: boolean;
   /** Left out by a service from before keychains. */
@@ -168,6 +172,29 @@ export function canMake(machines: readonly CloudMachine[], u: Usage | null): boo
 export function makeLine(machines: readonly CloudMachine[], u: Usage | null): string {
   if (machines.length === 0) return "Runs Arakun in the cloud, so sessions keep working with your computer off.";
   return `${machines.length} of ${maxMachines(u)} made. They share this month's hours.`;
+}
+
+/** The sizes the owner may choose, with what each has. `rate` is how many of the month's hours an hour awake uses. cloud/src/cloud_size.ts has the same. */
+export const SIZES = [
+  { size: "standard", name: "Standard", cpus: 1, memory: 6, rate: 1 },
+  { size: "large", name: "Large", cpus: 2, memory: 12, rate: 2 },
+  { size: "xlarge", name: "Extra large", cpus: 4, memory: 24, rate: 4 },
+] as const;
+
+/** What a size is called; one that a newer service has, by the service's own word. */
+export function sizeName(size: string): string {
+  return SIZES.find((s) => s.size === size)?.name ?? size;
+}
+
+/** What a size has, and how fast it uses the month's hours when that is faster than the standard one. */
+export function sizeLine({ cpus, memory, rate }: (typeof SIZES)[number]): string {
+  return `${cpus} vCPU, ${memory} GiB of memory${rate === 1 ? "" : `. Uses your hours ${rate} times as fast.`}`;
+}
+
+/** While it runs at another size than the one chosen: when the choice starts to count. */
+export function sizeLater(m: CloudMachine): string | null {
+  if (!m.size || !m.running_size || m.size === m.running_size) return null;
+  return `Runs as ${sizeName(m.running_size)} until it sleeps. The next wake uses ${sizeName(m.size)}.`;
 }
 
 /** The run limits the owner may choose, in minutes; null is no limit. cloud/src/cloud_meter.ts has the same. */
