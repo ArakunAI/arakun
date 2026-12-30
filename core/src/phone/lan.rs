@@ -276,7 +276,7 @@ impl<S: Read + Write> Phone<'_, S> {
             return self.apply(effect);
         }
         let seq = wire::seq(&msg);
-        match serde_json::from_value::<ClientMsg>(msg) {
+        match ClientMsg::read(msg) {
             // The page's own ping: it cannot see ours, so it hears it is still here.
             Ok(ClientMsg::Ping) => self.say(&wire::pong())?,
             Ok(msg) => {
@@ -284,7 +284,7 @@ impl<S: Read + Write> Phone<'_, S> {
                     .unbounded_send(Incoming::Message(self.id, msg))
                     .map_err(drop)?;
             }
-            Err(e) => self.say(&wire::error(&format!("bad message: {e}")))?,
+            Err(refusal) => self.say(&refusal)?,
         }
         // A bad message was read all the same: sending it again would not help.
         if let Some(seq) = seq {

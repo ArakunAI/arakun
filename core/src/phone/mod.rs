@@ -21,6 +21,7 @@ pub mod automations;
 pub mod e2e;
 pub mod host;
 pub mod identity;
+mod kinds;
 pub mod lan;
 pub mod linear;
 pub mod live;
@@ -4410,6 +4411,22 @@ mod tests {
         }
         let (_, refused) = greet(&server, &label, json!({ "auth": { "token": token } })).unwrap();
         assert_eq!(refused["reason"], "unpaired");
+    }
+
+    #[test]
+    fn a_request_the_computer_does_not_know_is_refused_by_name() {
+        let access = Access::new(Vec::new(), "pk".into());
+        let (server, _rx, label) = start(&access);
+        let (_, mut phone) = pair(&server, &access, &label, "p");
+        phone.send(json!({"type":"teleport","seq":5}));
+        let refusal = phone.hear();
+        assert_eq!(refusal["type"], "error");
+        assert_eq!(
+            (&refusal["unknown"], &refusal["seq"]),
+            (&json!("teleport"), &json!(5))
+        );
+        // Read all the same: sending it again would not help.
+        assert_eq!(phone.hear(), json!({"type":"ack","seq":5}));
     }
 
     #[test]

@@ -1,0 +1,19 @@
+{
+  "note": "How a computer refuses a request it does not know. `named` is what core/src/phone/kinds.rs sends; `words` is what computers from before it sent, where only the text has the name; `others` are errors about something else.",
+  "named": {
+    "type": "error",
+    "unknown": "teleport",
+    "seq": 7,
+    "message": "bad message: unknown variant `teleport`"
+  },
+  "words": {
+    "type": "error",
+    "message": "bad message: unknown variant `teleport`, expected one of `open`, `close`, `entries` at line 1 column 21"
+  },
+  "others": [
+    { "type": "error", "message": "bad message: missing field `session`" },
+    { "type": "error", "message": "that session is gone" },
+    { "type": "error", "about": "start", "message": "no such folder: unknown variant `teleport`" },
+    { "type": "inbox", "message": "bad message: unknown variant `teleport`" }
+  ]
+}

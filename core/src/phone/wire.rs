@@ -21,7 +21,8 @@
 //!   shows a server's session as its own.
 //! - `part`: a piece of a message too big for one frame.
 //! - `ack`: the server read the message the client numbered `seq`.
-//! - `error`.
+//! - `error`. One that refuses a request this Arakun does not know names it
+//!   in `unknown`, with the `seq` the client gave it (`unknown_request`).
 //!
 //! A session's `session` and `state` carry the card it shows: `permission`,
 //! `question` or `secret` (`agent::secret`). A `secret` says whether it is
@@ -93,6 +94,21 @@ pub fn ack(seq: u64) -> String {
 
 pub fn error(message: &str) -> String {
     json!({ "type": "error", "message": message }).to_string()
+}
+
+/// The refusal of a request, `kind`, that this Arakun does not know: the
+/// client is newer. `seq` is the number the client gave it.
+///
+/// Clients from before `unknown` find the name in `message`, right after
+/// these words, so the words stay for as long as those clients do.
+pub fn unknown_request(kind: &str, seq: Option<u64>) -> String {
+    // l10n: older clients read these exact words.
+    let message = format!("bad message: unknown variant `{kind}`");
+    let mut msg = json!({ "type": "error", "unknown": kind, "message": message });
+    if let Some(seq) = seq {
+        msg["seq"] = json!(seq);
+    }
+    msg.to_string()
 }
 
 /// The prompt the phone sent as `sent` in `session` did not get there, and
