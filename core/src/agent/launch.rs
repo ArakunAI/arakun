@@ -430,8 +430,18 @@ fn newer_installed_claude() -> Option<PathBuf> {
 
 /// The Claude Code version the adapter's SDK bundles, from its `package.json`.
 fn bundled_claude_version() -> Option<Vec<u64>> {
-    let path = agents_dir().join("node_modules/@anthropic-ai/claude-agent-sdk/package.json");
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+    bundled_claude_version_in(&agents_dir())
+}
+
+fn bundled_claude_version_in(agents: &Path) -> Option<Vec<u64>> {
+    // npm puts the SDK under the adapter or beside it. Node looks under it first.
+    let json = ["node_modules/@agentclientprotocol/claude-agent-acp", ""]
+        .iter()
+        .find_map(|dir| {
+            let sdk = "node_modules/@anthropic-ai/claude-agent-sdk/package.json";
+            std::fs::read(agents.join(dir).join(sdk)).ok()
+        })?;
+    let v: serde_json::Value = serde_json::from_slice(&json).ok()?;
     version_parts(v["claudeCodeVersion"].as_str()?)
 }
 
@@ -1526,6 +1536,37 @@ mod tests {
         assert_eq!(version_parts("2.1.354"), Some(vec![2, 1, 354]));
         assert_eq!(version_parts("2.1.354-beta"), None);
         assert_eq!(version_parts(""), None);
+    }
+
+    #[test]
+    fn finds_the_bundled_claude_version_hoisted_or_nested_under_the_adapter() {
+        let base = std::env::temp_dir().join(format!("arakun-sdk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let sdk = |dir: &Path, version: &str| {
+            let pkg = dir.join("node_modules/@anthropic-ai/claude-agent-sdk");
+            std::fs::create_dir_all(&pkg).unwrap();
+            std::fs::write(
+                pkg.join("package.json"),
+                format!(r#"{{"version":"0.3.0","claudeCodeVersion":"{version}"}}"#),
+            )
+            .unwrap();
+        };
+
+        let hoisted = base.join("hoisted");
+        sdk(&hoisted, "2.1.340");
+        assert_eq!(bundled_claude_version_in(&hoisted), Some(vec![2, 1, 340]));
+
+        let nested = base.join("nested");
+        sdk(
+            &nested.join("node_modules/@agentclientprotocol/claude-agent-acp"),
+            "2.1.347",
+        );
+        assert_eq!(bundled_claude_version_in(&nested), Some(vec![2, 1, 347]));
+        sdk(&nested, "2.1.340");
+        assert_eq!(bundled_claude_version_in(&nested), Some(vec![2, 1, 347]));
+
+        assert_eq!(bundled_claude_version_in(&base.join("empty")), None);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
