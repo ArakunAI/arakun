@@ -1146,6 +1146,13 @@ pub struct Thread {
     /// The Arakun session this thread runs, given to the agent as
     /// [`super::SESSION_VAR`].
     arakun_id: Option<String>,
+    /// The bot whose worker this is: what it sends out goes through the
+    /// bot's gate (`bots::gate`), as in the bot's own chats.
+    #[cfg(feature = "bots")]
+    works_for: Option<String>,
+    /// [`Self::bot_lets`] when its agent started.
+    #[cfg(feature = "bots")]
+    started_with: Option<Value>,
     /// Claude goes without the tools in [`LEAN_WITHOUT`].
     lean: bool,
     /// It leads a swarm: Claude is told how in its system prompt.
@@ -1235,6 +1242,20 @@ pub struct Thread {
     stuck: Option<Stuck>,
     /// Patterns the user chose to keep going past this turn.
     stuck_dismissed: Vec<String>,
+    /// The running turn carries a bot's first-run rules; once it is
+    /// answered, the bot's chats stop getting them.
+    #[cfg(feature = "bots")]
+    bot_first_run: bool,
+    /// The bot's `MEMORY.md` when the running turn started.
+    #[cfg(feature = "bots")]
+    memory_before: Option<String>,
+    /// The bot's files as its agent knows them, to tell it when they change
+    /// between two turns.
+    #[cfg(feature = "bots")]
+    bot_files: Option<crate::bots::session::Files>,
+    /// What this bot's turns wrote there.
+    #[cfg(feature = "bots")]
+    learned: Vec<crate::bots::memory::Learned>,
     /// Sent once the turn "Stop and rethink" cancelled has stopped.
     rethink: Option<String>,
     /// When the turn a usage limit ended continues (unix seconds): just after
@@ -1335,7 +1356,93 @@ const LEAN_WITHOUT: [&str; 7] = [
     "Workflow",
 ];
 
-/// The settings Arakun lays over Claude Code's own for a session in `cwd`.
+/// The options Claude's adapter passes on to Claude Code.
+fn claude_options(cwd: &Path) -> Value {
+    json!({"settings": claude_settings(cwd)})
+}
+
+/// [`claude_options`] for a session of the bot `works_for`: its own chat when
+/// `cwd` is its folder, else a worker.
+#[cfg(feature = "bots")]
+fn held_options(cwd: &Path, works_for: Option<&str>) -> Value {
+    let mut options = claude_options(cwd);
+    let root = crate::bots::store::root();
+    let own = crate::bots::session::bot_at(&root, cwd);
+    if let Some(bot) = &own {
+        bot_options(&mut options, bot);
+    }
+    let bot = own
+        .clone()
+        .or_else(|| crate::bots::store::find(&root, works_for?));
+    // `gate` made the hook, or the agent did not start.
+    if let (Some(bot), Some(hook)) = (bot, crate::bots::gate::tool_hook()) {
+        let known = crate::bots::store::services(&root).load();
+        crate::bots::service::hold(&mut options, &bot, &known, own.is_some(), &hook);
+    }
+    options
+}
+
+/// Puts `bot`'s gate in the environment of the agent `spec` starts. An agent
+/// it can't hold must not start for a bot. Blocking.
+#[cfg(feature = "bots")]
+fn gate(
+    spec: &mut launch::LaunchSpec,
+    kind: AgentKind,
+    bot: &str,
+    cwd: &Path,
+    sandboxed: bool,
+    session: Option<String>,
+    server: Option<&mut super::secret::McpCommand>,
+) -> Result<()> {
+    // Its commands run inside Arakun, with no environment of their own.
+    if kind == AgentKind::WorkersAi {
+        anyhow::bail!("{}", t!("bots-gate-workers-ai"));
+    }
+    // The gate and the bot's queue are outside the sandbox.
+    if sandboxed {
+        anyhow::bail!("{}", t!("bots-gate-sandbox"));
+    }
+    let root = crate::bots::store::root();
+    let mut dirs = vec![cwd.to_path_buf()];
+    if let Some(bot) = crate::bots::session::bot_at(&root, cwd) {
+        dirs.extend(bot.projects().cloned());
+    }
+    let path = spec.env.iter().rev().find(|(k, _)| k == "PATH");
+    let path = path.map_or_else(launch::child_path_env, |(_, v)| v.clone());
+    let who = bot.to_string();
+    std::thread::spawn(move || crate::bots::service::refresh(&root, &who));
+    let failed = |why: String| anyhow!("{}", t!("bots-gate-failed", why = why));
+    let env = crate::bots::gate::env(bot, &dirs, path).map_err(failed)?;
+    spec.unset.retain(|k| !env.iter().any(|(e, _)| e == k));
+    // What `run_with_secrets` runs is held too, and not every agent hands
+    // its own variables to the server that runs it.
+    let mut held = env.clone();
+    held.extend(session.map(|s| (super::SESSION_VAR.into(), s.into())));
+    spec.env.extend(env);
+    crate::bots::own_tools::keep_out(kind, spec, server, &held, cwd).map_err(failed)
+}
+
+/// A bot's chat starts on a clean profile: without the person's own
+/// `~/.claude` (their CLAUDE.md, settings, skills and plugins), so it works
+/// the same on every computer and depends on nothing Arakun doesn't hold
+/// (memory #88). Its projects are folders it may also work in, as far as the
+/// person lets it change code.
+#[cfg(feature = "bots")]
+fn bot_options(options: &mut Value, bot: &crate::bots::Bot) {
+    options["settingSources"] = json!(["project", "local"]);
+    let projects: Vec<String> = bot.projects().map(|p| p.display().to_string()).collect();
+    if !projects.is_empty() {
+        options["additionalDirectories"] = json!(projects);
+    }
+    if let Some((list, rules)) = crate::bots::session::claude_edit_rules(bot) {
+        // Beside the rules for secret files, which are `ask` ones.
+        let there = &mut options["settings"]["permissions"][list];
+        let mut all = there.as_array().cloned().unwrap_or_default();
+        all.extend(rules.into_iter().map(Value::from));
+        *there = all.into();
+    }
+}
+
 fn claude_settings(cwd: &Path) -> Value {
     let own = claude_settings_files(cwd)
         .iter()
@@ -1834,6 +1941,13 @@ impl Thread {
         } else {
             Backend::Acp
         };
+        #[cfg(feature = "bots")]
+        let learned = {
+            let root = crate::bots::store::root();
+            let bot = crate::bots::session::bot_of(&root, &cwd);
+            bot.map(|b| crate::bots::memory::list(&root, &b))
+                .unwrap_or_default()
+        };
         Thread {
             kind,
             backend,
@@ -1856,6 +1970,10 @@ impl Thread {
             conn: None,
             lease: None,
             arakun_id: None,
+            #[cfg(feature = "bots")]
+            works_for: None,
+            #[cfg(feature = "bots")]
+            started_with: None,
             lean: false,
             captain: false,
             agent_title: None,
@@ -1904,6 +2022,14 @@ impl Thread {
             retry_status: None,
             stuck: None,
             stuck_dismissed: Vec::new(),
+            #[cfg(feature = "bots")]
+            bot_first_run: false,
+            #[cfg(feature = "bots")]
+            memory_before: None,
+            #[cfg(feature = "bots")]
+            bot_files: None,
+            #[cfg(feature = "bots")]
+            learned,
             rethink: None,
             limit_due: None,
             limit_continues: 0,
@@ -2684,22 +2810,38 @@ impl Thread {
         self.native.questions.clear();
         self.needs_login = false;
         self.needs_install = None;
+        #[cfg(feature = "bots")]
+        {
+            let root = crate::bots::store::root();
+            if crate::bots::session::in_bots_folder(&root, &self.cwd) && !self.cwd.is_dir() {
+                let folder = self.cwd.display().to_string();
+                let why = t!("agent-thread-bot-folder-gone", folder = folder).to_string();
+                return self.fail(FailedAt::Spawn, why, cx);
+            }
+            self.read_bot_files();
+        }
         self.status_detail = Some(starting_line(self.kind));
         self.set_status(ThreadStatus::Connecting, cx);
         let kind = self.kind;
         let native = self.backend == Backend::Native;
         let cwd = self.cwd.clone();
+        #[cfg(feature = "bots")]
+        let gate_cwd = cwd.clone();
         let install = self.take_install_approval();
         let pinned = self.meta.seat.clone();
         let pinned_key = self.meta.seat_key.clone();
         let secret_token = self.open_secret_route(cx);
+        let services = self.secrets.has_services();
         self._connect = Some(cx.spawn(async move |this, cx| {
             let (progress_tx, mut progress_rx) = fmpsc::unbounded::<String>();
             let resolve = cx.background_executor().spawn(async move {
                 let server = |sandboxed: bool| {
-                    secret_token.as_deref().and_then(|token| {
-                        super::secret::McpCommand::for_chat(token, sandboxed)
-                    })
+                    let token = secret_token.as_deref()?;
+                    let mut server = super::secret::McpCommand::for_chat(token, sandboxed)?;
+                    if services {
+                        server.with_services(!super::secret::offered_to(kind));
+                    }
+                    Some(server)
                 };
                 // Other tools' tokens and keys stay out of an agent outside
                 // the sandbox too; inside, `Session::wrap` drops them.
@@ -2766,6 +2908,28 @@ impl Thread {
             };
             let spec = resolve.await;
             progress.await;
+            #[cfg(feature = "bots")]
+            let spec = {
+                let gate_of = |t: &mut Self| {
+                    t.started_with = t.bot_lets();
+                    Some((t.gated_by()?, t.arakun_id.clone()))
+                };
+                let bot = this.update(cx, |t, _| gate_of(t)).ok().flatten();
+                match (bot, spec) {
+                    (Some((bot, id)), Ok((mut spec, seat, sandbox, mut server))) => {
+                        let (cwd, sandboxed) = (gate_cwd, sandbox.is_some());
+                        let gated = cx
+                            .background_spawn(async move {
+                                let own = server.as_mut();
+                                gate(&mut spec, kind, &bot, &cwd, sandboxed, id, own)
+                                    .map(|()| (spec, server))
+                            })
+                            .await;
+                        gated.map(|(spec, server)| (spec, seat, sandbox, server))
+                    }
+                    (_, spec) => spec,
+                }
+            };
             let _ = this.update(cx, |t, cx| match spec {
                 Ok((spec, seat, sandbox, server)) => {
                     t.secrets.server = server;
@@ -2802,6 +2966,54 @@ impl Thread {
         }
     }
 
+    /// This session does work for `bot`: the agent process it starts next is
+    /// held to what the person lets that bot do.
+    #[cfg(feature = "bots")]
+    pub fn set_works_for(&mut self, bot: &str) {
+        self.works_for = Some(bot.to_string());
+    }
+
+    /// The bot whose gate this session's agent goes through.
+    #[cfg(feature = "bots")]
+    fn gated_by(&self) -> Option<String> {
+        let own = || crate::bots::session::bot_of(&crate::bots::store::root(), &self.cwd);
+        self.works_for.clone().or_else(own)
+    }
+
+    /// What the person lets this session's bot do and use, as its agent is
+    /// told when it starts.
+    #[cfg(feature = "bots")]
+    fn bot_lets(&self) -> Option<Value> {
+        let bot = self.gated_by()?;
+        let bot = crate::bots::store::record(&crate::bots::store::root(), &bot).load();
+        Some(json!([bot.autonomy, bot.repos, bot.connections]))
+    }
+
+    /// Whether the person changed that since, so the agent starts again with
+    /// the same session before the next prompt: it has no other way to get a
+    /// service it was not started with. Never while it does something.
+    #[cfg(feature = "bots")]
+    fn bot_changed(&self) -> bool {
+        self.status == ThreadStatus::Idle
+            && self.queue.is_empty()
+            && self.tasks.running() == 0
+            && crate::bots::own_tools::can_hold(self.kind)
+            && self.bot_lets() != self.started_with
+    }
+
+    /// The name to give this session before its first turn, when it works for
+    /// a bot on Codex. The adapter asks a model for the name of one without,
+    /// in a session of its own that none of what holds the bot reaches: it has
+    /// every service of the person's Codex.
+    #[cfg(feature = "bots")]
+    fn title_for_gate(&self) -> Option<String> {
+        let bot = self.gated_by().filter(|_| self.kind == AgentKind::Codex)?;
+        let prompt = || self.queue.first().map(|p| attach::title(p, 80));
+        let known = Some(self.meta.title.clone()).filter(|t| !t.is_empty());
+        let title = known.or_else(prompt).filter(|t| !t.is_empty());
+        Some(title.unwrap_or(bot))
+    }
+
     /// The seat the agent process runs on, while it runs.
     pub fn seat(&self) -> Option<&str> {
         self.lease.as_ref().map(seats::Lease::seat)
@@ -2811,7 +3023,14 @@ impl Thread {
     /// *thread* that forked exits, and the main thread lives as long as arakun.
     fn launch(&mut self, mut spec: launch::LaunchSpec, cx: &mut Context<Self>) {
         if let Some(id) = &self.arakun_id {
+            self.secrets.named(id);
             spec.env.push((super::SESSION_VAR.into(), id.into()));
+        }
+        // `arakun bot` in a bot's chat works on that bot.
+        #[cfg(feature = "bots")]
+        if let Some(bot) = crate::bots::session::bot_of(&crate::bots::store::root(), &self.cwd) {
+            spec.env
+                .push((crate::bots::session::ENV_VAR.into(), bot.into()));
         }
         // Only a sandboxed agent has to prove who it is: the app's own socket
         // takes a session at its word.
@@ -2877,13 +3096,17 @@ impl Thread {
         // Droid gets the arakun hint on its command line, OpenCode and Codex in
         // their environment (`launch::resolve`); Claude's adapter takes it here.
         let servers = self.acp_mcp_servers();
+        #[cfg(feature = "bots")]
+        let mut options = held_options(&self.cwd, self.gated_by().as_deref());
+        #[cfg(not(feature = "bots"))]
+        let mut options = claude_options(&self.cwd);
+        if self.lean {
+            options["disallowedTools"] = json!(LEAN_WITHOUT);
+        }
         let meta = match self.kind {
             AgentKind::Claude => json!({
                 "systemPrompt": {"append": claude_system_hint(&self.cwd, self.meta.focus, self.captain)},
-                "claudeCode": {"options": {
-                    "settings": claude_settings(&self.cwd),
-                    "disallowedTools": if self.lean { &LEAN_WITHOUT[..] } else { &[] },
-                }},
+                "claudeCode": {"options": options},
             }),
             // Arakun's own agent words its system prompt for the focus (`workers_ai::focus_in`).
             AgentKind::WorkersAi => json!({"arakun": {"focus": self.meta.focus}}),
@@ -3043,6 +3266,21 @@ impl Thread {
                 }
             }
             let Some((id, v)) = session else { return };
+            #[cfg(feature = "bots")]
+            {
+                let title = this.read_with(cx, |t, _| t.title_for_gate());
+                if let Ok(Some(title)) = title
+                    && let Err(e) = conn
+                        .request("_session/rename", json!({"sessionId": id, "title": title}))
+                        .await
+                {
+                    let _ = this.update(cx, |t, cx| {
+                        let msg = t!("bots-gate-failed", why = e.to_string()).to_string();
+                        t.fail(FailedAt::Session(Some(e.code)), msg, cx)
+                    });
+                    return;
+                }
+            }
             let _ = this.update(cx, |t, cx| {
                 // What a new session starts with is OpenCode's default; a reopened one has its own.
                 if fresh && t.kind == AgentKind::OpenCode {
@@ -3501,6 +3739,70 @@ impl Thread {
         cx.notify();
     }
 
+    #[cfg(feature = "bots")]
+    fn read_bot_files(&mut self) {
+        let root = crate::bots::store::root();
+        self.bot_files = crate::bots::session::Files::read(&root, &self.cwd);
+    }
+
+    /// The turn that ended may have changed what the bot remembers.
+    #[cfg(feature = "bots")]
+    fn note_learned(&mut self) {
+        self.read_bot_files();
+        let Some(before) = self.memory_before.take() else {
+            return;
+        };
+        let root = crate::bots::store::root();
+        let Some(bot) = crate::bots::session::bot_of(&root, &self.cwd) else {
+            return;
+        };
+        let asked = self.entries.iter().rev().find_map(|e| match &**e {
+            Entry::User { at, .. } => Some(*at),
+            _ => None,
+        });
+        let session = self.session_id.as_deref().unwrap_or_default();
+        self.learned.extend(crate::bots::memory::note(
+            &root,
+            &bot,
+            &before,
+            session,
+            asked.unwrap_or(0),
+        ));
+    }
+
+    /// What the bot remembered in the turn whose prompt was sent `at`.
+    #[cfg(feature = "bots")]
+    pub fn learned_at(&self, at: u64) -> impl Iterator<Item = &crate::bots::memory::Learned> {
+        let session = self.session_id.as_deref().unwrap_or_default();
+        self.learned
+            .iter()
+            .filter(move |l| l.turn == at && l.session == session)
+    }
+
+    /// The person takes back what the bot remembered in change `id`.
+    #[cfg(feature = "bots")]
+    pub fn undo_learned(&mut self, id: u32, cx: &mut Context<Self>) {
+        let root = crate::bots::store::root();
+        let Some(bot) = crate::bots::session::bot_of(&root, &self.cwd) else {
+            return;
+        };
+        match crate::bots::memory::undo(&root, &bot, id) {
+            Ok(l) => self.add_note(crate::bots::memory::undone_note(&l)),
+            Err(e) => eprintln!("arakun: could not undo what {bot} remembered: {e}"),
+        }
+        self.learned = crate::bots::memory::list(&root, &bot);
+        // The note says what changed.
+        self.read_bot_files();
+        cx.notify();
+    }
+
+    /// Whether this turn is the first-run turn of a bot not yet greeted.
+    #[cfg(feature = "bots")]
+    fn bot_first_run_due(&self) -> bool {
+        crate::bots::session::bot_at(&crate::bots::store::root(), &self.cwd)
+            .is_some_and(|b| !b.greeted)
+    }
+
     /// Sends a prompt, or queues it while the agent is busy or still starting.
     pub fn send(&mut self, prompt: String, cx: &mut Context<Self>) {
         let prompt = prompt.trim().to_string();
@@ -3539,6 +3841,16 @@ impl Thread {
         let free = self.auto_turn && !self.cancelling && self.status == ThreadStatus::Working;
         // A rewind under way would drop it with the prompts it goes back over.
         let rewinding = self.native.rewind.as_ref().is_some_and(|p| p.running);
+        #[cfg(feature = "bots")]
+        if ready && !rewinding && self.bot_changed() {
+            // The agent kept nothing of a session without a turn.
+            if self.entries.is_empty() {
+                self.session_id = None;
+            }
+            self.queue.push(prompt);
+            self.connect(cx);
+            return self.meta_changed(cx);
+        }
         match self.status {
             _ if rewinding => {
                 self.queue.push(prompt);
@@ -3652,11 +3964,30 @@ impl Thread {
                 .filter(|e| matches!(&***e, Entry::User { .. }))
                 .count()
                 <= 1;
-        let hint = if first {
+        #[allow(unused_mut)]
+        let mut hint = if first {
             first_prompt_hint(self.kind, self.meta.focus)
         } else {
             String::new()
         };
+        #[cfg(feature = "bots")]
+        {
+            let root = crate::bots::store::root();
+            self.memory_before = crate::bots::session::bot_of(&root, &self.cwd)
+                .map(|bot| crate::bots::memory::read(&root, &bot));
+            // Work for its group is no chat with the person.
+            self.bot_first_run =
+                self.bot_first_run_due() && crate::bots::group::given(&text).is_none();
+            if self.bot_first_run {
+                hint.push_str(&super::chart::hint(crate::bots::session::FIRST_RUN));
+            }
+            let now = crate::bots::session::Files::read(&root, &self.cwd);
+            let known = self.bot_files.as_ref();
+            if let Some(told) = known.zip(now.as_ref()).and_then(|(k, n)| k.changed(n)) {
+                hint.push_str(&super::chart::hint(&told));
+            }
+            self.bot_files = now;
+        }
         if let Some(message_id) = message_id {
             return self.native_send(&conn, format!("{text}{hint}"), message_id, images, cx);
         }
@@ -4291,6 +4622,8 @@ impl Thread {
             self.add_turn_tokens(v);
         }
         self.settle_turn(cx);
+        #[cfg(feature = "bots")]
+        self.note_learned();
         self.tool_started.clear();
         let cancelled = std::mem::take(&mut self.cancelling);
         let stopped = match &result {
@@ -4323,6 +4656,13 @@ impl Thread {
                         self.notice(t!("agent-thread-too-many-requests").to_string(), true, cx)
                     }
                     _ => {}
+                }
+                #[cfg(feature = "bots")]
+                if std::mem::take(&mut self.bot_first_run)
+                    && stop == "end_turn"
+                    && !failure.is_object()
+                {
+                    crate::bots::session::mark_greeted(&crate::bots::store::root(), &self.cwd);
                 }
                 self.set_status(ThreadStatus::Idle, cx);
                 stop
@@ -7212,6 +7552,33 @@ mod tests {
         );
         t.add_turn_tokens(&json!({"usage": {"inputTokens": 1, "outputTokens": 2, "cachedReadTokens": 3, "cachedWriteTokens": 4}}));
         assert_eq!(t.usage.cache_write_tokens, 44);
+    }
+
+    #[cfg(feature = "bots")]
+    #[test]
+    fn a_bots_chat_leaves_the_persons_claude_profile_out() {
+        let mut options = json!({"settings": {}});
+        let mut bot = crate::bots::Bot::new("pip", "Pip", "", 1);
+        bot_options(&mut options, &bot);
+        assert_eq!(options["settingSources"], json!(["project", "local"]));
+        assert!(options.get("additionalDirectories").is_none());
+        bot.repos.push(crate::bots::record::Repo {
+            name: "a/b".into(),
+            path: Some(PathBuf::from("/work/app")),
+        });
+        bot_options(&mut options, &bot);
+        let dirs = options["additionalDirectories"].as_array().unwrap();
+        assert_eq!(dirs.len(), 1);
+        assert!(dirs[0].as_str().unwrap().ends_with("app"));
+        assert_eq!(options["settings"], json!({}));
+        // One that only tells cannot edit it, and secret files still ask.
+        bot.autonomy = bot.autonomy.parse("tell").unwrap();
+        options["settings"] = json!({"permissions": {"ask": ["Read(.env)"]}});
+        bot_options(&mut options, &bot);
+        assert_eq!(
+            options["settings"]["permissions"],
+            json!({"ask": ["Read(.env)"], "deny": ["Edit(//work/app/**)"]})
+        );
     }
 
     #[test]

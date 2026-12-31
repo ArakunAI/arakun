@@ -35,6 +35,8 @@ const BRANDS: &[(&str, &str, u32)] = &[
     ("notion", "notion", 0x000000),
     ("figma", "figma", 0xF24E1E),
     ("linear", "linear", 0x5E6AD2),
+    ("clickup", "clickup", 0x7B68EE),
+    ("granola", "", 0xB5C32E),
     ("asana", "asana", 0xF06A6A),
     ("atlassian", "atlassian", 0x0052CC),
     ("jira", "jira", 0x0052CC),

@@ -21,6 +21,10 @@ pub struct Request {
     /// after parsing, so a client can't claim otherwise.
     #[serde(skip)]
     pub sandboxed: bool,
+    /// From a bot's session, the variables that hold it to what the bot may
+    /// do (`bots::gate::carried`), for what the window starts in its name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<(String, String)>,
 }
 
 /// One of the app's actions to run, as `arakun action` sends it.

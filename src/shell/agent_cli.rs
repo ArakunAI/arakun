@@ -1971,6 +1971,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         apply_handoff(&mut req, "s1", "all green");
         assert!(req.args[5].starts_with("Previous session (s1) finished with:\nall green\n\n"));
@@ -1990,6 +1991,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         let huge = "a".repeat(HANDOFF_MAX_BYTES + 200);
         apply_handoff(&mut req2, "s2", &huge);
@@ -2011,6 +2013,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         }
     }
 

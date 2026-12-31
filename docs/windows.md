@@ -158,6 +158,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions that run without a window | `%LOCALAPPDATA%\arakun\headless\` |
 | The Chats space: the folder its sessions work in, and what they write there | `%LOCALAPPDATA%\arakun\chats\` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `%LOCALAPPDATA%\arakun\memory\` |
+| Bots (experimental): each bot's settings, `SOUL.md`, `MEMORY.md`, skills, items and automations, with their images, groups, folders and your templates | `%LOCALAPPDATA%\arakun\bots\` |
 | Your settings from Settings › General, Privacy and Branches, and each agent's default model | `%LOCALAPPDATA%\arakun\settings.json` |
 | The sidebar's layout | `%LOCALAPPDATA%\arakun\sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `%LOCALAPPDATA%\arakun\extensions.json` |

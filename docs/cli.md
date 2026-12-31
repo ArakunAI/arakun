@@ -57,6 +57,7 @@ command needs a person's approval to run it.
 the Arakun server running on this machine (the same as `arakun server new`). `--agent`
 picks the agent (`claude`, `opencode` or `workers-ai`; on the server, any it runs).
 `arakun agent new` is `agent start` in the window, with the agent picked by its model.
+From a bot, a start that names neither runs on the bot's own agent, model and reasoning.
 A session started this way from an agent's shell in the window remembers the session it
 was started from (its `ARAKUN_SESSION`) as its opener. The sidebar folds it under that
 session instead of listing it in Needs you, and the Chief tab reads it; see
@@ -66,6 +67,71 @@ session instead of listing it in Needs you, and the Chief tab reads it; see
 
 The [server](server.md) has its own commands under `arakun server` (`arakun server help`),
 and arakun-pilot's are in [github-pilot.md](github-pilot.md).
+
+`arakun bot` (experimental, in builds with the `bots` feature) keeps bots and their items:
+`ls`, `show`, `create`, `set`, `on`, `off`, `delete`, and `item add`, `list`, `show`, `set`, `comment`, `answer`, `decided`, `link`,
+`done`, `cancel` and `snooze` (`arakun bot help` prints the forms). A question can say what
+each option does and quote what it is about: `item set 12 --ask "Which one?" --option
+"The docs => I leave the code" --quote "docs/prices.md => Half a cent rounds up"`.
+`automation create`,
+`list`, `show`, `update`, `on`, `off`, `delete`, `run`, `runs` and `cancel` set up what it
+does on a schedule, on a GitHub event or once by a deadline, and `watch-pr
+<owner/repo#n>` wakes it on the next thing that happens to one pull request; they run
+while Arakun is open, and `limit <n>` caps how many start on their own in a day (20).
+`memory` lists what the bot wrote in its memory lately, and `memory undo <n>` takes one
+of those back. It works on the files
+in the `bots` folder ([Storage](storage-and-env.md)), so it needs no running Arakun. A
+session a bot started has `ARAKUN_BOT` set and its changes count as the bot's; elsewhere
+`--bot <name>` says which bot, and the changes count as yours. `arakun bot chat [--new]
+[<prompt>]` is the one that needs the window: it opens the bot's Home Chat (`--new`
+starts a fresh one) and sends `<prompt>` there. While Settings › Bots › **Use bots** is
+off, every command but `help` is refused. The bot's folder shows as a space named
+after the bot, and its sessions run there. Typing `/new` in one of them also starts a
+fresh Home Chat.
+
+`arakun bot group new <name> --leader <bot> --member <bot>…` makes a group: you talk only
+with the leader, which gives the others work with `arakun bot give <member> "<what to do>"`
+and gets what each one says at the end. `group` shows who does what, `group stop <n>`
+stops a task, and `group set` and `group delete` change it or undo it; the bots stay. A
+bot is in one group at most. Each keeps its own permissions, and what a member may not
+do alone asks you in the leader's tasks. One request of yours takes at most 12 pieces of
+work (`group set <name> --max-work <n>`). While Arakun is closed, nothing is sent.
+
+`create` and `set` take `--for <what it's for>`, `--repo <owner/name>[=<folder>]` for the
+repositories it works on, `--agent <id>` and `--autonomy`, what it may do alone: `tell`
+(nothing), `ask` (the default: it works here and asks before anything leaves this
+computer), `own` (asks only to merge or delete), or a level (`never`, `ask`, `alone`) for
+each of `code`, `push`, `comment`, `open`, `merge` and `delete`, as in
+`push=alone,comment=ask`. Only the person can create, change, turn off or delete a bot;
+in a bot's own sessions these commands are refused.
+
+Arakun holds a bot's sessions, and the sessions they start, to that choice: a `git push`
+to a remote, a `gh` command that changes something on GitHub, and the `arakun` commands
+that would do it for them pass, wait as a question in the bot's tasks, or are refused. On
+a yes, Arakun runs exactly what was asked. This covers an agent that works the usual way;
+it is not a sandbox. A program written to get around it can, and so can a push to an
+address that a `pushInsteadOf` rule in your own Git configuration already rewrites.
+
+A bot uses no service but GitHub until you connect it, here or in its settings ›
+Connections. `arakun bot services` lists what there is, with the tools that only read and
+the ones that ask:
+
+- **Linear**, once Arakun has your key. It works with any agent.
+- **Services you signed in to in Arakun.** `arakun bot services add notion` opens the
+  service's page in your browser; it also takes the address of any MCP server reached over
+  the network, and `--key-stdin` reads a key for one that has no such sign-in. You sign in
+  once for all your bots. The sign-in stays in the system's keyring, Arakun makes the
+  calls, and the agent never sees it. They work in bots on Claude Code, Codex, OpenCode
+  and Droid. `services remove <name>` signs out and takes it from every bot.
+- **Those of your Claude Code**: its MCP servers and your claude.ai connectors, only for
+  bots on Claude Code.
+
+`--connect <service>` lets the bot read there and ask you before anything else,
+`--connect <service>=read` lets it only read, and `--disconnect <service>` takes it away.
+A tool that doesn't say it only reads counts as one that asks. In a bot's sessions those
+four agents start without the MCP servers and plugins you or the project gave them, so a
+bot can't reach a service around Arakun; nothing in their own settings is changed. Other
+agents keep the ones they have, and Arakun does not hold those back.
 
 `arakun doctor` needs no running Arakun. It checks what Arakun and its agents need on
 this computer: each agent and its sign-in, Node.js and `npm`, `git`, `gh` and its sign-in,

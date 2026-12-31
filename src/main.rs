@@ -8,6 +8,9 @@ use arakun_core::{
 };
 // Interface text in the reader's language (core/src/l10n.rs).
 use arakun_core::t;
+// Bots: their files, items and `arakun bot` (core/src/bots).
+#[cfg(feature = "bots")]
+use arakun_core::bots;
 // Times as web services write them (Retry-After, ISO 8601); only the PostHog tab
 // reads any so far.
 #[cfg(test)]
@@ -215,6 +218,12 @@ fn main() {
         idle_for: idle::idle_for,
         secret_mcp: secret_mcp::command,
     });
+    // Before anything else reads the arguments: as `gh` or Git's helper they
+    // are not Arakun's.
+    #[cfg(feature = "bots")]
+    if let Some(code) = bots::gate::main() {
+        std::process::exit(code);
+    }
     #[cfg(feature = "canvas")]
     arakun_canvas::host::set(arakun_canvas::host::Host {
         user_agent: http::USER_AGENT,

@@ -47,6 +47,9 @@ const EXEMPT: &[&str] = &[
     "crates/canvas/src/cli/",
     "src/dev.rs",
     "src/linear/cli.rs",
+    // `arakun bot` and the files it reads; the window's words for bots go
+    // in en.arb.
+    "core/src/bots/",
     // `arakun agent`: its commands and host, and the policy's verdicts, which
     // the agent is told and the user approves with an English phrase.
     "src/headless.rs",

@@ -90,6 +90,7 @@ files! {
     own folder HEADLESS = "headless", "Sessions that run without a window";
     own folder CHATS = "chats", "The Chats space: the folder its sessions work in, and what they write there";
     own folder MEMORY = "memory", "Memory (or the folder `ARAKUN_MEMORY_DIR` names)";
+    own folder BOTS = "bots", "Bots (experimental): each bot's settings, `SOUL.md`, `MEMORY.md`, skills, items and automations, with their images, groups, folders and your templates";
     own file SETTINGS = "settings.json", "Your settings from Settings › General, Privacy and Branches, and each agent's default model";
     own file SIDEBAR = "sidebar.json", "The sidebar's layout";
     own file EXTENSIONS = "extensions.json", "The optional tabs turned on in Settings › Tabs";

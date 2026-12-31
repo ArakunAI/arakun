@@ -51,6 +51,16 @@ const ALLOWED_PHRASES: &[&str] = &[
     "chats space",
     // The sidebar's tabs between the projects and the Chats space.
     "work and chats",
+    // A bot's one ongoing session with its owner, and `arakun bot chat`,
+    // which opens it (docs/cli.md).
+    "home chat",
+    "bot chat",
+    // Its other chats with its owner, apart from that one.
+    "separate chats",
+    // What a bot keeps when its group, its folder or all bots go.
+    "their chats",
+    "its chats",
+    "tasks and chats",
 ];
 
 /// Files whose strings are not the interface: prompts and requests to an

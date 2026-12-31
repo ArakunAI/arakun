@@ -154,6 +154,7 @@ fn url(file: &str, cwd: &Path) -> Result<String, String> {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     match crate::control::send(&req) {
         Ok(reply) if reply.ok => Ok(reply.message),

@@ -332,6 +332,8 @@ fn help_text(all: bool) -> String {
         HELP_CODERLABS,
         #[cfg(feature = "canvas")]
         HELP_CANVAS,
+        #[cfg(feature = "bots")]
+        HELP_BOTS,
         #[cfg(feature = "coderlabs")]
         crate::lab::HELP,
         #[cfg(feature = "team")]
@@ -352,6 +354,13 @@ fn help_with(all: bool, extra: &str) -> String {
         crate::cli::list(all)
     )
 }
+
+/// `arakun help` line of the bots (the experimental `bots` build).
+#[cfg(feature = "bots")]
+const HELP_BOTS: &str = "\
+  arakun bot <command>         bots and their items, experimental (ls, show,
+                             create, item …); arakun bot help lists them
+";
 
 /// `arakun help` lines of the Canvas tab (the local `canvas` build).
 #[cfg(feature = "canvas")]
@@ -413,6 +422,7 @@ pub fn run_cli() -> bool {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         },
         None => Request {
             cmd: "focus".into(),
@@ -421,6 +431,7 @@ pub fn run_cli() -> bool {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         },
     };
     let lock = crate::state::lock_path();
@@ -546,6 +557,7 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         return match send(&req) {
             Ok(reply) if reply.ok => Cli::Exit(0),
@@ -565,6 +577,15 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     if first == "mem" {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         return Cli::Exit(crate::memory::cli(&args[1..], &cwd));
+    }
+    #[cfg(feature = "bots")]
+    if let Some(code) = crate::bots::gate::judge_arakun(&args) {
+        return Cli::Exit(code);
+    }
+    // `bot chat` opens a chat in the window; the rest work on the files.
+    #[cfg(feature = "bots")]
+    if first == "bot" && args.get(1).is_none_or(|a| a != "chat") {
+        return Cli::Exit(crate::bots::cli::main(&args[1..]));
     }
     // Git in the folder it is called from: no window needed.
     if first == "vcs" {
@@ -627,6 +648,12 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     if first == "agent-host" {
         return Cli::Exit(crate::headless::host_main(&args[1..]));
     }
+    #[cfg(feature = "bots")]
+    if first == "server"
+        && let Some(code) = crate::bots::gate::only_in_window()
+    {
+        return Cli::Exit(code);
+    }
     if first == "server" {
         return Cli::Exit(crate::server::cli(&args[1..]));
     }
@@ -683,11 +710,26 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
     let rest = match rest.split_first() {
         Some((sub, tail)) if first == "agent" && sub == "start" => match start_args(tail) {
             Ok(Start::Here(args)) => args,
+            #[cfg(feature = "bots")]
+            Ok(Start::Server(_)) if let Some(code) = crate::bots::gate::only_in_window() => {
+                return Cli::Exit(code);
+            }
             Ok(Start::Server(args)) => return Cli::Exit(crate::server::cli(&args)),
             Err(stop) => return stopped("agent start", stop),
         },
         _ => rest,
     };
+    #[cfg(feature = "bots")]
+    if first == "agent"
+        && rest.first().is_some_and(|a| a == "run")
+        && let Some(code) = crate::bots::gate::only_in_window()
+    {
+        return Cli::Exit(code);
+    }
+    #[cfg(feature = "bots")]
+    let held = crate::bots::gate::carried();
+    #[cfg(not(feature = "bots"))]
+    let held = Vec::new();
     let request = |cmd: &str, args: Vec<String>| Request {
         cmd: cmd.into(),
         args,
@@ -695,8 +737,25 @@ fn cli_with(args: Vec<String>, send: Sender) -> Cli {
         side,
         action: None,
         sandboxed: false,
+        held: held.clone(),
     };
     let req = match first.as_str() {
+        #[cfg(feature = "bots")]
+        "bot" => {
+            let env_bot = std::env::var(crate::bots::session::ENV_VAR).ok();
+            let env_bot = env_bot.as_deref().filter(|s| !s.is_empty());
+            match crate::bots::cli::chat_args(&rest[1..], &crate::bots::store::root(), env_bot) {
+                Ok(args) => request("bot", args),
+                Err(crate::bots::cli::Fail::Usage(m)) => {
+                    eprintln!("arakun bot: {m}\n\n{}", crate::bots::cli::HELP);
+                    return Cli::Exit(2);
+                }
+                Err(crate::bots::cli::Fail::Error(m)) => {
+                    eprintln!("arakun bot: {m}");
+                    return Cli::Exit(1);
+                }
+            }
+        }
         "help" | "-h" | "--help" => match rest.as_slice() {
             [] => {
                 print!("{}", help_text(false));
@@ -1788,6 +1847,7 @@ fn agent_wait(cwd: &Path, ids: &[String], any: bool, timeout: Duration) -> Cli {
                         side: false,
                         action: None,
                         sandboxed: false,
+                        held: Vec::new(),
                     };
                     match ask(&req) {
                         Ok(text) => {
@@ -1854,6 +1914,7 @@ fn agent_pending(cwd: &Path, json: bool) -> Cli {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     let window_reply = send(&req)
         .ok()
@@ -3062,6 +3123,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         assert_eq!(reply_wait(&req(&["make"])), Duration::from_secs(90));
         assert_eq!(
@@ -3375,6 +3437,7 @@ mod tests {
             side: true,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         let mut stream = UnixStream::connect(&sock).unwrap();
         writeln!(stream, "{}", serde_json::to_string(&req).unwrap()).unwrap();
@@ -3411,6 +3474,7 @@ mod tests {
                 env: Some("/p/env".into()),
             }),
             sandboxed: false,
+            held: Vec::new(),
         };
         let back: Request = serde_json::from_str(&serde_json::to_string(&req).unwrap()).unwrap();
         assert_eq!(back, req);
@@ -3470,6 +3534,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         }
     }
 
@@ -3642,6 +3707,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         assert!(sandbox_allows(&req("logs", &["40"])).is_ok());
         assert!(sandbox_allows(&req("browse", &["http://localhost:5173"])).is_ok());
@@ -3718,6 +3784,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: true,
+            held: Vec::new(),
         }
     }
 
@@ -3848,6 +3915,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         assert_eq!(reply_wait(&req), Duration::from_secs(5 * 60 + 15));
         let mut sandboxed = req.clone();
@@ -4093,6 +4161,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: false,
+            held: Vec::new(),
         };
         assert!(reply_wait(&req("action")) > Duration::from_secs(300));
         assert_eq!(reply_wait(&req("ls")), Duration::from_secs(90));
