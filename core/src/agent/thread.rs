@@ -5040,10 +5040,17 @@ impl Thread {
         self.set_setting(Setting::Model, id, cx);
     }
 
+    /// Whether the agent said what this session can be set to. A resumed one
+    /// has its id before that.
+    fn said_settings(&self) -> bool {
+        self.session_id.is_some()
+            && !(self.config.is_empty() && self.modes.is_none() && self.models.is_none())
+    }
+
     /// An ACP session's setting: a config option when the agent has one for it,
     /// else the older `session/set_mode` and `session/set_model`.
     fn acp_set_setting(&mut self, s: Setting, value: &str, cx: &mut Context<Self>) {
-        if self.session_id.is_none() || self.applying_config {
+        if self.applying_config || !self.said_settings() {
             self.want_config.retain(|(w, _)| *w != s);
             self.want_config.push((s, value.to_string()));
             return;
@@ -6757,6 +6764,18 @@ mod tests {
             remote.setting_before_connect(Setting::Model, cached()),
             None
         );
+    }
+
+    #[test]
+    fn a_resumed_session_says_its_settings_only_once_connected() {
+        let mut t = Thread::new(AgentKind::Claude, "/p".into(), None);
+        t.session_id = Some("s".into());
+        assert!(!t.said_settings(), "a pick now has to wait");
+        t.apply_session_state(&json!({"configOptions": [{
+            "id": "model", "category": "model", "type": "select", "currentValue": "opus",
+            "options": [{"value": "opus", "name": "Opus"}],
+        }]}));
+        assert!(t.said_settings());
     }
 
     #[test]
