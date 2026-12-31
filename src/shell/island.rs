@@ -106,6 +106,9 @@ pub(super) enum Open {
         id: String,
         url: Option<String>,
     },
+    /// A bot's page, by the bot's id.
+    #[cfg(feature = "bots")]
+    Bot(String),
 }
 
 impl Open {
@@ -153,6 +156,8 @@ impl Open {
             Open::Url(url) => format!("open:url:{url}").into(),
             #[cfg(feature = "team")]
             Open::Team => "open:team".into(),
+            #[cfg(feature = "bots")]
+            Open::Bot(id) => format!("open:bot:{id}").into(),
             // The id holds no ":"; the link goes last, whatever it holds.
             Open::Notice { id, url } => {
                 format!("open:notice:{id}:{}", url.as_deref().unwrap_or("")).into()
@@ -213,6 +218,8 @@ impl Open {
             }
             #[cfg(feature = "team")]
             ("team", "") => Some(Open::Team),
+            #[cfg(feature = "bots")]
+            ("bot", id) if !id.is_empty() => Some(Open::Bot(id.to_string())),
             ("notice", rest) => {
                 let (id, url) = rest.split_once(':')?;
                 notice_id_ok(id).then(|| Open::Notice {
@@ -478,6 +485,16 @@ impl Shell {
             Some(Open::Url(url)) => cx.open_url(&url),
             #[cfg(feature = "team")]
             Some(Open::Team) => self.open_team_tab(window, cx),
+            #[cfg(feature = "bots")]
+            Some(Open::Bot(id)) => {
+                let _ = self.run_action(
+                    crate::actions::Act::OpenBot(id),
+                    crate::actions::Caller::Person,
+                    None,
+                    window,
+                    cx,
+                );
+            }
             Some(Open::Notice { id, url }) => {
                 if let Some(url) = url.filter(|u| u.starts_with("https://")) {
                     cx.open_url(&url);
@@ -660,9 +677,11 @@ impl Shell {
         };
         let now = model::unix_now();
         let mut rows = Vec::new();
-        for (p, s) in self.projects.iter().flat_map(|p| {
-            let sessions = p.environments.iter().flat_map(|e| &e.sessions);
-            sessions.map(move |s| (p, s))
+        #[cfg(feature = "bots")]
+        let mut of_bots = super::bot_runs::BotSessions::default();
+        for (p, _env, s) in self.projects.iter().flat_map(|p| {
+            let envs = p.environments.iter();
+            envs.flat_map(move |e| e.sessions.iter().map(move |s| (p, e, s)))
         }) {
             if let Some(live) = &s.live {
                 link.seen
@@ -686,7 +705,8 @@ impl Shell {
                 usd: 0.,
             });
             let name = session_name(&s.title);
-            rows.push(isl::Row {
+            let usd = shown.usd;
+            let row = isl::Row {
                 key: s.id.clone(),
                 status,
                 model: shown.model,
@@ -704,9 +724,22 @@ impl Shell {
                 stops: cfg!(windows)
                     && s.live.is_some()
                     && matches!(status, isl::Status::Working | isl::Status::Waiting),
-            });
+            };
+            // A bot is one row, whatever sessions it has.
+            #[cfg(feature = "bots")]
+            let row = match self.bot_behind_session(&_env.path, s) {
+                Some(id) => {
+                    of_bots.entry(id).or_default().push((row, usd));
+                    continue;
+                }
+                None => row,
+            };
+            let _ = usd;
+            rows.push(row);
         }
         rows.extend(self.program_rows(now, cx));
+        #[cfg(feature = "bots")]
+        rows.extend(self.bot_rows(&of_bots));
         isl::sort_rows(&mut rows);
         let today = crate::platform::local_time(now).map(|t| (t.year, t.month, t.day));
         let spent: f64 = self
@@ -895,6 +928,9 @@ impl Shell {
             name if name.is_empty() => model_label(t, None),
             name => name.to_string(),
         };
+        // A bot goes by its name, whatever its session is called.
+        #[cfg(feature = "bots")]
+        let model = self.bot_in(t.cwd()).map_or(model, |l| l.bot.name.clone());
         let (kind, head, line) = match notice {
             Kind::Done => {
                 let reply = last_text(t.entries()).map(brief).filter(|b| !b.is_empty());
@@ -1499,6 +1535,8 @@ mod tests {
             Open::Url("https://example.com/x/y?v=2".into()),
             #[cfg(feature = "team")]
             Open::Team,
+            #[cfg(feature = "bots")]
+            Open::Bot("pip-2".into()),
             Open::Notice {
                 id: "n1".into(),
                 url: Some("https://arakun.dev/news?a=1#b:c".into()),

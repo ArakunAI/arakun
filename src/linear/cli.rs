@@ -510,8 +510,7 @@ fn succeeded(result: &Value) -> Result<(), String> {
 }
 
 fn call(s: &Session, query: &str, variables: Value) -> Result<Value, String> {
-    let key = super::key_for(s).map_err(|e| e.message())?;
-    arakun_core::linear::call(&key, query, variables).map_err(|e| e.message())
+    super::graphql(s, query, variables).map_err(|e| e.message())
 }
 
 // ---------------------------------------------------------------------------

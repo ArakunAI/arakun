@@ -436,6 +436,10 @@ impl Shell {
             Ok(found) => found,
             Err(e) => return Reply::err(e),
         };
+        #[cfg(feature = "bots")]
+        if let Err(e) = self.bot_may_steer(&req.held, sub, &env_path, &id) {
+            return Reply::err(e);
+        }
         match sub {
             "status" => {
                 let (status, _, error) = self.agent_state(&env_path, &id, cx);
@@ -585,16 +589,68 @@ impl Shell {
         if !after.is_empty() {
             return self.queue_chain(req, after, model, stage, deferred, window, cx);
         }
+        #[cfg(feature = "bots")]
+        let bot = self.bot_behind(&req.held, more(4));
+        #[cfg(feature = "bots")]
+        if let Some(bot) = &bot
+            && let Err(e) = super::bots::may_start_worker(bot, model)
+        {
+            return Reply::err(e);
+        }
+        // A bot's worker is on the bot's agent and model, unless it asked for others.
+        #[cfg(feature = "bots")]
+        let own = bot.as_ref().and_then(|b| super::bots::worker_on(b, model));
+        #[cfg(not(feature = "bots"))]
+        let own: Option<(AgentKind, Vec<(Setting, String)>)> = None;
+        let named = |s: Setting| {
+            let picks = own.iter().flat_map(|(_, picks)| picks);
+            let mut of = picks.filter(move |(p, _)| *p == s);
+            of.next().map(|(_, v)| v.clone()).unwrap_or_default()
+        };
+        // The agents only a bot's own choice starts here, not `--agent`.
+        let other = own.as_ref().map(|(agent, _)| *agent).filter(|a| {
+            !matches!(
+                a,
+                AgentKind::Claude | AgentKind::OpenCode | AgentKind::WorkersAi
+            )
+        });
+        let model = &match &own {
+            Some((AgentKind::Claude, _)) => format!("claude/{}", named(Setting::Model)),
+            Some(_) => named(Setting::Model),
+            None => model.clone(),
+        };
+        let effort = &match effort {
+            "" => named(Setting::Effort),
+            asked => asked.to_string(),
+        };
+        #[cfg(feature = "bots")]
+        let (say, mode) = match &bot {
+            Some(bot) => super::bots::as_worker(bot, prompt, mode),
+            None => (prompt.clone(), mode.to_string()),
+        };
+        #[cfg(not(feature = "bots"))]
+        let (say, mode) = (prompt.clone(), mode.to_string());
         let asked = matches!(stage, Stage::Asked);
         // `claude/<model>`: a Claude Code session, visible in the app, its permissions
         // asked there as always (never auto-allowed from here).
-        if let Some(claude) = model.strip_prefix("claude/") {
+        let direct = match other {
+            Some(agent) => Some((agent, model.as_str())),
+            None => model
+                .strip_prefix("claude/")
+                .map(|m| (AgentKind::Claude, m)),
+        };
+        if let Some((agent, claude)) = direct {
+            let is_claude = agent == AgentKind::Claude;
             let offered: Vec<String> =
                 crate::agent::acp_option(&crate::agent::catalog::claude_options(), Setting::Model)
                     .map(|o| o.options.iter().map(|c| c.id.to_string()).collect())
                     .unwrap_or_default();
             // `claude/` alone (`agent start --agent claude`) keeps Claude Code's default.
-            if !claude.is_empty() && !offered.is_empty() && !offered.iter().any(|m| m == claude) {
+            if is_claude
+                && !claude.is_empty()
+                && !offered.is_empty()
+                && !offered.iter().any(|m| m == claude)
+            {
                 return Reply::err(format!(
                     // l10n: a reply to `arakun agent`, printed in the terminal.
                     "Claude doesn't offer {claude}; pick one of: {}",
@@ -606,12 +662,17 @@ impl Shell {
             } else {
                 PathBuf::from(dir)
             };
-            // Its permissions are asked in the app as always: never
-            // auto-allowed from here.
+            // Claude's permissions are asked in the app as always: never
+            // auto-allowed from here. Another agent of a bot has no mode here:
+            // it is allowed what the bot does alone.
+            #[cfg(feature = "bots")]
+            let alone = bot.as_ref().is_some_and(super::bots::edits_alone);
+            #[cfg(not(feature = "bots"))]
+            let alone = false;
             let level = swarm::Level {
-                kind: AgentKind::Claude,
-                mode: mode.to_string(),
-                auto_allow: false,
+                kind: agent,
+                mode: if is_claude { mode } else { String::new() },
+                auto_allow: !is_claude && ask.is_empty() && alone,
             };
             let level = match self.worker_level(req, level, cx) {
                 Ok(level) => level,
@@ -649,19 +710,18 @@ impl Shell {
             }
             // The permission mode (default, plan, acceptEdits, bypassPermissions):
             // a session asked to bypass is still asked about its tools in the app.
-            if !level.mode.is_empty() {
+            if is_claude && !level.mode.is_empty() {
                 extra.push((Setting::Mode, level.mode));
             }
-            let Some(id) = self.start_session_with(
-                &env_path,
-                AgentKind::Claude,
-                title,
-                prompt.clone(),
-                false,
-                extra,
-                window,
-                cx,
-            ) else {
+            #[cfg(feature = "bots")]
+            if bot.is_some()
+                && let Err(e) = self.no_one_works_in(&env_path)
+            {
+                return Reply::err(e);
+            }
+            let Some(id) =
+                self.start_session_with(&env_path, agent, title, say, false, extra, window, cx)
+            else {
                 return Reply::err(format!(
                     // l10n: a reply to `arakun agent`, printed in the terminal.
                     "could not start a session in {}",
@@ -669,6 +729,11 @@ impl Shell {
                 ));
             };
             self.mark_opener(&env_path, &id, more(4), more(5) == "report", cx);
+            #[cfg(feature = "bots")]
+            self.mark_worker(&env_path, &id, bot.as_ref(), cx);
+            if !is_claude {
+                self.auto_allow(&env_path, &id, level.auto_allow, cx);
+            }
             if captain {
                 self.lead_swarm(&env_path, &id, true, cx);
             }
@@ -680,7 +745,7 @@ impl Shell {
             }
             self.save(cx);
             cx.notify();
-            let model = format!("claude/{claude}");
+            let model = format!("{}/{claude}", agent.id());
             return Reply::ok(format!(
                 "{id}  {}  {}",
                 model.trim_end_matches('/'),
@@ -713,10 +778,13 @@ impl Shell {
         };
         // How careful these two are is whether Arakun allows their tool calls
         // unasked; their own modes are not picked from here.
+        let auto_allow = ask.is_empty();
+        #[cfg(feature = "bots")]
+        let auto_allow = auto_allow && bot.as_ref().is_none_or(super::bots::edits_alone);
         let level = swarm::Level {
             kind: agent,
             mode: String::new(),
-            auto_allow: ask.is_empty(),
+            auto_allow,
         };
         let auto_allow = match self.worker_level(req, level, cx) {
             Ok(level) => level.auto_allow,
@@ -781,16 +849,14 @@ impl Shell {
         if !effort.is_empty() {
             extra.push((Setting::Effort, effort.to_string()));
         }
-        let started = self.start_session_with(
-            &env_path,
-            agent,
-            title,
-            prompt.clone(),
-            false,
-            extra,
-            window,
-            cx,
-        );
+        #[cfg(feature = "bots")]
+        if bot.is_some()
+            && let Err(e) = self.no_one_works_in(&env_path)
+        {
+            return Reply::err(e);
+        }
+        let started =
+            self.start_session_with(&env_path, agent, title, say, false, extra, window, cx);
         let Some(id) = started else {
             return Reply::err(format!(
                 // l10n: a reply to `arakun agent`, printed in the terminal.
@@ -799,19 +865,28 @@ impl Shell {
             ));
         };
         self.mark_opener(&env_path, &id, more(4), more(5) == "report", cx);
+        #[cfg(feature = "bots")]
+        self.mark_worker(&env_path, &id, bot.as_ref(), cx);
         if captain {
             self.lead_swarm(&env_path, &id, true, cx);
         }
         if let Some(s) = self.session_mut(&env_path, &id) {
             s.cli_model = Some(picked.clone());
-            s.auto_allow = auto_allow;
-            if let Some(live) = &s.live {
-                live.thread.update(cx, |t, _| t.set_auto_allow(auto_allow));
-            }
         }
+        self.auto_allow(&env_path, &id, auto_allow, cx);
         self.save(cx);
         cx.notify();
         Reply::ok(format!("{id}  {picked}  {}", env_path.display()))
+    }
+
+    /// Whether what session `id` asks to do is allowed without asking.
+    fn auto_allow(&mut self, env_path: &Path, id: &str, on: bool, cx: &mut Context<Self>) {
+        if let Some(s) = self.session_mut(env_path, id) {
+            s.auto_allow = on;
+            if let Some(live) = &s.live {
+                live.thread.update(cx, |t, _| t.set_auto_allow(on));
+            }
+        }
     }
 
     /// Queues a start until the turn of the session `after` names ends, or

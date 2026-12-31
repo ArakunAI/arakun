@@ -95,6 +95,19 @@ impl Shell {
             .collect()
     }
 
+    /// The pull requests the person's own sessions watch, not a bot's workers.
+    #[cfg(feature = "bots")]
+    pub(super) fn watched_by_person(&self) -> Vec<ItemRef> {
+        self.projects
+            .iter()
+            .flat_map(|p| &p.environments)
+            .filter(|e| e.remote.is_none())
+            .flat_map(|e| &e.sessions)
+            .filter(|s| s.bot.is_none())
+            .filter_map(|s| ItemRef::from_url(&s.watch.as_ref()?.url))
+            .collect()
+    }
+
     /// The pull request the session `id` of `env_path` watches, if any:
     /// None when it can't watch one (a server's session).
     pub(super) fn watching(&self, env_path: &Path, id: &str) -> Option<Option<String>> {
@@ -119,6 +132,11 @@ impl Shell {
         thread: &Entity<Thread>,
         cx: &mut Context<Self>,
     ) {
+        // A bot follows pull requests with its automations.
+        #[cfg(feature = "bots")]
+        if crate::bots::session::in_bots_folder(&crate::bots::store::root(), env_path) {
+            return;
+        }
         let Some(url) = thread.read(cx).meta().pr else {
             return;
         };

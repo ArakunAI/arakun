@@ -48,6 +48,8 @@ use crate::ui::{hover_icon, icon};
 mod anim;
 mod arakun_cmd;
 mod artifact_cards;
+#[cfg(feature = "bots")]
+mod asides;
 mod asks;
 mod automation_card;
 mod cards;
@@ -99,7 +101,8 @@ fn amber() -> Hsla {
     theme::needs_you()
 }
 
-fn fmt_elapsed(ms: u64) -> String {
+/// "8s", "1m 48s".
+pub fn fmt_elapsed(ms: u64) -> String {
     let secs = ((ms + 500) / 1000).max(1);
     if secs < 60 {
         format!("{secs}s")
@@ -263,6 +266,9 @@ fn build_rows_from(
     for (ti, range) in turns.iter().enumerate() {
         let live = is_live(ti);
         let show_work = live || folds.contains(&range.start);
+        // One about an item is a line at most, never phases.
+        #[cfg(feature = "bots")]
+        let show_work = show_work && asides::aside_of(all_entries, range).is_none();
         if show_work {
             let entries = &all_entries[range.clone()];
             let parts = turn_parts(entries, live);
@@ -568,6 +574,9 @@ pub struct ThreadView {
     perched_on: f32,
     /// Where the turns the user has not seen start.
     unread: unread::Unread,
+    /// What shows under the turn whose prompt was sent then.
+    #[cfg(feature = "bots")]
+    under_turns: Vec<(u64, gpui::AnyView)>,
     /// Secrets the user clicked to see here, forgotten when the view closes.
     shown: HashSet<String>,
     /// The selection holds a hidden secret and Copy asked what to copy.
@@ -716,6 +725,8 @@ impl ThreadView {
             above_input: Rc::new(Cell::new(0.)),
             perched_on: 0.,
             unread: unread::Unread::default(),
+            #[cfg(feature = "bots")]
+            under_turns: Vec::new(),
             _subs: subs,
         };
         this.sync_outline(None, cx);
@@ -1021,6 +1032,8 @@ impl ThreadView {
 
     fn sync_turns(&mut self, from: usize, cx: &mut Context<Self>) {
         self.turns = turns_of(self.thread.read(cx).entries());
+        #[cfg(feature = "bots")]
+        let from = asides::measured_from(self.thread.read(cx).entries(), &self.turns, from);
         self.sync_rows(Some(from), cx);
     }
 
@@ -2344,19 +2357,63 @@ impl ThreadView {
             Some(Entry::AutoTurn { cause: Some(c), .. }) => Some(shown_cause(c)),
             _ => None,
         };
+        // The person said it on an item, and reads the answer there. What
+        // needs them, or went wrong, still shows here.
+        #[cfg(feature = "bots")]
+        let about_item = asides::aside_of(t.entries(), &range).is_some();
+        #[cfg(not(feature = "bots"))]
+        let about_item = false;
+        #[cfg(feature = "bots")]
+        if about_item {
+            let told = asides::told_at(t.entries(), &self.turns, ix);
+            if slice != TurnSlice::Tail && !told.is_empty() {
+                col = col.child(self.decided_line(range.start, &told, cx));
+            }
+            let needs = live && (permission.is_some() || question.is_some() || secret.is_some());
+            let failed = matches!(status, ThreadStatus::Error(_)) && ix + 1 == self.turns.len()
+                || entries
+                    .iter()
+                    .any(|e| matches!(&**e, Entry::Notice { error: true, .. }));
+            if !needs && !failed {
+                if slice != TurnSlice::Head
+                    && let Some(line) = self.learned_line(entries, t, cx)
+                {
+                    col = col.child(line);
+                }
+                return if told.is_empty() && !self.has_learned(entries, t) {
+                    div().into_any_element()
+                } else {
+                    col.into_any_element()
+                };
+            }
+        }
         if slice != TurnSlice::Tail
             && let Some(divider) = self.unread_divider(ix, t)
         {
             col = col.child(divider);
         }
         if slice != TurnSlice::Tail
+            && !about_item
             && let Some(Entry::User { text, at, .. }) = entries.first().map(Arc::as_ref)
         {
             let rewind = t.can_rewind(range.start) && t.rewind_plan().is_none();
-            // A worker's report came as a prompt, and is no word of the person's.
-            let prompt = match self.report_cards(range.start, text, *at, cx) {
-                Some(cards) => cards,
-                None => self.user_bubble(range.start, text, *at, rewind, cx),
+            #[cfg(feature = "bots")]
+            let group = self.group_line(text, *at, cx);
+            #[cfg(not(feature = "bots"))]
+            let group = None;
+            let prompt = match group {
+                Some((line, None)) => line,
+                Some((line, Some(said))) => div()
+                    .flex()
+                    .flex_col()
+                    .child(line)
+                    .child(self.user_bubble(range.start, said, *at, false, cx))
+                    .into_any_element(),
+                // A worker's report came as a prompt, and is no word of the person's.
+                None => match self.report_cards(range.start, text, *at, cx) {
+                    Some(cards) => cards,
+                    None => self.user_bubble(range.start, text, *at, rewind, cx),
+                },
             };
             col = col.child(self.arrive(range.start, prompt, cx));
             if let Some(plan) = t.rewind_plan().filter(|p| p.entry == range.start) {
@@ -2653,6 +2710,10 @@ impl ThreadView {
             }
         }
 
+        #[cfg(feature = "bots")]
+        if let Some(line) = self.learned_line(entries, t, cx) {
+            col = col.child(line);
+        }
         // The workers this turn started, under its reply.
         let began = match entries.first().map(Arc::as_ref) {
             Some(Entry::User { at, .. } | Entry::AutoTurn { at, .. }) => Some(*at),
@@ -2766,6 +2827,8 @@ impl ThreadView {
                 _ => {}
             }
         }
+        #[cfg(feature = "bots")]
+        let col = col.children(self.under_turn(entries));
         col.into_any_element()
     }
 
@@ -3995,7 +4058,7 @@ fn document_chip(id: usize, path: PathBuf, cx: &Context<ThreadView>) -> AnyEleme
 /// The box an image sent in a message shows in: its own size, scaled down to
 /// fit `max_w` by `max_h` and never up, so a small image is not stretched
 /// across a tall box. None when the file's size can't be read.
-fn thumb_size(path: &Path, max_w: f32, max_h: f32) -> Option<(f32, f32)> {
+pub fn thumb_size(path: &Path, max_w: f32, max_h: f32) -> Option<(f32, f32)> {
     thread_local! {
         static SIZES: RefCell<HashMap<PathBuf, Option<(f32, f32)>>> = RefCell::new(HashMap::new());
     }

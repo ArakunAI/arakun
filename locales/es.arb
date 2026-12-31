@@ -10308,6 +10308,50 @@
   "@agent-view-secret-reference-works": {
     "description": "Chat › secret card: after a test read of a password manager reference worked."
   },
+  "agent-view-group-back": "{who} terminó el trabajo",
+  "@agent-view-group-back": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: what its bots did came back. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-group-asks": "Pregunta de {who}",
+  "@agent-view-group-asks": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: one of its bots asked it something. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-group-failed": "{who} no pudo terminar el trabajo",
+  "@agent-view-group-failed": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: the work of one of its bots failed. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-queued-item": "Sobre {item}: {what}",
+  "@agent-view-queued-item": {
+    "description": "Session › over the message box: what the person wrote or chose on an item of a bot, while it waits for its turn."
+  },
+  "agent-view-group-given": "Trabajo de {bot}",
+  "@agent-view-group-given": {
+    "description": "Session › a gray line over what the bot that leads a group asked this one to do."
+  },
+  "agent-view-learned": "Memorizó: {what}",
+  "@agent-view-learned": {
+    "description": "Session › under a bot's reply: what it wrote in its memory in that turn, with Undo beside it."
+  },
+  "agent-view-forgot": "Olvidó: {what}",
+  "@agent-view-forgot": {
+    "description": "Session › under a bot's reply: what it took out of its memory in that turn, with Undo beside it."
+  },
+  "agent-view-unlearned": "Ya no recuerda: {what}",
+  "@agent-view-unlearned": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Remembered: …\"."
+  },
+  "agent-view-put-back": "Vuelve a recordar: {what}",
+  "@agent-view-put-back": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Forgot: …\"."
+  },
+  "agent-view-learned-undo": "Deshacer",
+  "@agent-view-learned-undo": {
+    "description": "Session › beside \"Remembered: …\": takes it back out of the bot's memory."
+  },
+  "agent-view-decided": "{count, plural, one {Decidiste # cosa} other {Decidiste # cosas}}",
+  "@agent-view-decided": {
+    "description": "Bot chat: one folded line for what the person decided on the bot's items; it opens to each decision. The items' titles follow it."
+  },
   "agent-view-worked": "Trabajó",
   "@agent-view-worked": {
     "description": "Chat: the fold above a finished turn's steps, when its time is unknown."
@@ -17303,6 +17347,10 @@
   "gallery-categories": "Categorías: series de gráficos, logotipos de proyectos",
   "@gallery-categories": {
     "description": "Design system tab › Color: the label above the category colors, with what they are used for."
+  },
+  "gallery-specimen-picking": "Elegir un color",
+  "@gallery-specimen-picking": {
+    "description": "Heading over the parts of the color picker in the Design system tab"
   },
   "gallery-sample-overline": "Coste bruto de tokens",
   "@gallery-sample-overline": {
@@ -27676,6 +27724,18 @@
   "@action-open-canvas": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
+  "action-open-bot": "Abre el chat principal de un bot y su panel.",
+  "@action-open-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot": "Abre el diálogo Nuevo bot.",
+  "@action-new-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot-from-template": "Abre el diálogo Nuevo bot en sus plantillas.",
+  "@action-new-bot-from-template": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
   "action-toggle-todo": "Marca una tarea pendiente como completada, o la vuelve a abrir.",
   "@action-toggle-todo": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
@@ -27735,6 +27795,10 @@
   "composer-placeholder-agent": "Mensaje a {agent}",
   "@composer-placeholder-agent": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-bot": "Escribe a {bot}",
+  "@composer-placeholder-bot": {
+    "description": "Empty message field in a chat with a bot"
   },
   "composer-placeholder-working": "Poner en cola un seguimiento",
   "@composer-placeholder-working": {
@@ -28392,9 +28456,2721 @@
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
   },
+  "bots-section-title": "Bots",
+  "@bots-section-title": {
+    "description": "Sidebar: heading of the list of bots, under the projects (experimental)."
+  },
+  "bots-row-off": "Desactivado",
+  "@bots-row-off": {
+    "description": "Sidebar › a bot's row: its line when the bot is turned off and runs nothing."
+  },
+  "bots-row-new": "Nuevo",
+  "@bots-row-new": {
+    "description": "Under the name of a bot nobody wrote to yet"
+  },
+  "bots-home-chat": "Chat principal",
+  "@bots-home-chat": {
+    "description": "Sidebar › under the open bot: its one ongoing session with its owner, listed first."
+  },
+  "bots-home-chat-of": "{bot} · Chat principal",
+  "@bots-home-chat-of": {
+    "description": "Needs your attention and the Inbox › a row for a bot's Home Chat: the bot's name, then the words Home Chat."
+  },
+  "bots-tab-queue": "Tareas",
+  "@bots-tab-queue": {
+    "description": "Bot panel › tab: the bot's items, what waits on the person first."
+  },
+  "bots-tab-chats": "Chats",
+  "@bots-tab-chats": {
+    "description": "Bot panel › tab: the bot's Home Chat and its other chats."
+  },
+  "bots-group-done": "Terminadas",
+  "@bots-group-done": {
+    "description": "Bot panel › Tasks › group of finished or canceled items."
+  },
+  "bots-answer-own": "Responder…",
+  "@bots-answer-own": {
+    "description": "Bot panel › Tasks › under a question: opens the item, to write an answer of your own."
+  },
+  "bots-item-done-means": "Estará lista cuando",
+  "@bots-item-done-means": {
+    "description": "Bot panel › an item › heading over what counts as finished."
+  },
+  "bots-item-about": "Acerca de",
+  "@bots-item-about": {
+    "description": "Bot panel › an item › heading over its description."
+  },
+  "bots-item-waits-on": "Esperando a",
+  "@bots-item-waits-on": {
+    "description": "Bot panel › an item › heading over what outside thing it waits for."
+  },
+  "bots-item-links": "Enlaces",
+  "@bots-item-links": {
+    "description": "Bot panel › an item › heading over its pull requests, issues and pages."
+  },
+  "bots-item-you": "Tú",
+  "@bots-item-you": {
+    "description": "Bot panel › an item › a comment written by the person."
+  },
+  "bots-item-snooze": "Posponer un día",
+  "@bots-item-snooze": {
+    "description": "Bot panel › an item › button: hide it until tomorrow."
+  },
+  "bots-item-done": "Marcar como terminada",
+  "@bots-item-done": {
+    "description": "Bot panel › an item › button: close it as finished."
+  },
+  "bots-item-cancel": "Cancelar tarea",
+  "@bots-item-cancel": {
+    "description": "Bot panel › an item › button: close it as not needed."
+  },
+  "bots-item-write": "Mensaje sobre esto…",
+  "@bots-item-write": {
+    "description": "Bot panel › an item › placeholder of the box to write about it."
+  },
+  "bots-item-open-diff": "Abrir el diff",
+  "@bots-item-open-diff": {
+    "description": "Bot panel › an item › link beside a few lines of a diff: opens the whole diff of its pull request."
+  },
+  "bots-item-place": "{at} de {count}",
+  "@bots-item-place": {
+    "description": "Bot panel › an item › its place among the ones of its group, between the arrows."
+  },
+  "bots-item-before": "Tarea anterior",
+  "@bots-item-before": {
+    "description": "Bot panel › an item › arrow button: opens the one before it."
+  },
+  "bots-item-after": "Tarea siguiente",
+  "@bots-item-after": {
+    "description": "Bot panel › an item › arrow button: opens the one after it."
+  },
+  "bots-item-reopen": "Volver a abrir",
+  "@bots-item-reopen": {
+    "description": "Bot panel › an item that ended › menu: puts it back in the list."
+  },
+  "bots-item-activity": "Actividad",
+  "@bots-item-activity": {
+    "description": "Bot panel › an item › heading over what was said and done, oldest first."
+  },
+  "bots-item-next": "Siguiente: {title}",
+  "@bots-item-next": {
+    "description": "Bot panel › an item just answered › button: opens the next one that waits on the person."
+  },
+  "bots-item-option-new": "Nueva",
+  "@bots-item-option-new": {
+    "description": "Bot panel › an item › tag on an option the bot added after the person wrote."
+  },
+  "bots-item-sent-waits": "Enviado · {bot} está ocupado y lo leerá después",
+  "@bots-item-sent-waits": {
+    "description": "Bot panel › an item › under the person's message while the bot finishes something else."
+  },
+  "bots-item-sent-next": "Enviado · será lo próximo que lea",
+  "@bots-item-sent-next": {
+    "description": "Bot panel › an item › under the person's second message while the bot still answers the first."
+  },
+  "bots-item-sent-after": "Enviado · lo leerá después de \"{title}\"",
+  "@bots-item-sent-after": {
+    "description": "Bot panel › an item › under the person's message while the bot answers on another item."
+  },
+  "bots-item-sent-paused": "Enviado · {bot} está detenido. Lo leerá cuando reanudes su chat principal",
+  "@bots-item-sent-paused": {
+    "description": "Bot panel › an item › under the person's message while the queue of the bot's chat is paused."
+  },
+  "bots-now-reading": "Leyendo tu mensaje",
+  "@bots-now-reading": {
+    "description": "Bot panel › an item › activity: the person's message was just sent."
+  },
+  "bots-now-decision": "Empezando con tu respuesta",
+  "@bots-now-decision": {
+    "description": "Bot panel › an item › activity: the person just picked an answer."
+  },
+  "bots-now-working": "Trabajando en ello",
+  "@bots-now-working": {
+    "description": "Bot panel › an item › activity: the bot does what the person's message needs. The step it is on shows under it."
+  },
+  "bots-now-still": "Sigue en ello",
+  "@bots-now-still": {
+    "description": "Bot panel › an item › activity: the bot has worked on it for over a minute."
+  },
+  "bots-now-asks": "Antes te pregunta algo en su chat principal",
+  "@bots-now-asks": {
+    "description": "Bot panel › an item › activity: the bot waits for a permission in its own chat."
+  },
+  "bots-now-open-chat": "Abrir chat principal",
+  "@bots-now-open-chat": {
+    "description": "Bot panel › an item › activity: opens the chat where the bot waits."
+  },
+  "bots-now-limit": "En pausa por tu límite de uso",
+  "@bots-now-limit": {
+    "description": "Bot panel › an item › activity: the agent's plan ran out in the middle of the answer."
+  },
+  "bots-now-limit-until": "Continúa solo: {when}",
+  "@bots-now-limit-until": {
+    "description": "Bot panel › an item › activity, under \"Paused by your usage limit\". {when} is a time like \"today 09:00\"."
+  },
+  "bots-now-stopped": "Lo detuviste",
+  "@bots-now-stopped": {
+    "description": "Bot panel › an item › activity: the person stopped the answer."
+  },
+  "bots-now-send-again": "Enviar de nuevo",
+  "@bots-now-send-again": {
+    "description": "Bot panel › an item › activity: sends the stopped message once more."
+  },
+  "bots-now-failed": "No pudo responder: {why}",
+  "@bots-now-failed": {
+    "description": "Bot panel › an item › activity: the answer failed. {why} is the agent's own words."
+  },
+  "bots-now-no-answer": "No pudo responder",
+  "@bots-now-no-answer": {
+    "description": "Bot panel › an item › activity: the answer ended with nothing said."
+  },
+  "bots-now-stop": "Detener",
+  "@bots-now-stop": {
+    "description": "Bot panel › an item › activity: stops the answer the bot is working on."
+  },
+  "bots-now-answering": "Te está respondiendo",
+  "@bots-now-answering": {
+    "description": "Bot panel › Tasks: the bot answers on this item now, beside how long it has taken."
+  },
+  "bots-now-answered": "Te respondió: \"{words}\"",
+  "@bots-now-answered": {
+    "description": "Bot panel › Tasks: the bot answered on this item and the person hasn't opened it."
+  },
+  "bots-item-from-message": "Tomado de tu mensaje",
+  "@bots-item-from-message": {
+    "description": "Bot panel › an item › under a decision the bot read in what the person wrote, beside Undo."
+  },
+  "bots-item-undo": "Deshacer",
+  "@bots-item-undo": {
+    "description": "Bot panel › an item › takes back a decision the bot read in the person's message; the question waits again."
+  },
+  "bots-item-add-image": "Añadir una imagen",
+  "@bots-item-add-image": {
+    "description": "Bot panel › an item › button in its box: picks image files."
+  },
+  "bots-item-image-refused": "No se pudo añadir {name}. Usa una imagen PNG o JPG.",
+  "@bots-item-image-refused": {
+    "description": "Bot panel › an item › under its box, when a file is not an image it takes."
+  },
+  "bots-item-step-asked": "{who} preguntó",
+  "@bots-item-step-asked": {
+    "description": "Bot panel › an item › activity: over the bot's question."
+  },
+  "bots-item-step-changed": "{who} cambió las opciones",
+  "@bots-item-step-changed": {
+    "description": "Bot panel › an item › activity: the same question with other options."
+  },
+  "bots-item-step-decided": "Decidiste",
+  "@bots-item-step-decided": {
+    "description": "Bot panel › an item › over what the person chose, on top and in the activity."
+  },
+  "bots-item-step-added": "{who} añadió esto",
+  "@bots-item-step-added": {
+    "description": "Bot panel › an item › activity: who made the item."
+  },
+  "bots-item-step-undone": "Te retractaste",
+  "@bots-item-step-undone": {
+    "description": "Bot panel › an item › activity: the person undid a decision."
+  },
+  "bots-item-step-done": "{who} marcó esto como terminado",
+  "@bots-item-step-done": {
+    "description": "Bot panel › an item › activity."
+  },
+  "bots-item-step-canceled": "{who} canceló esto",
+  "@bots-item-step-canceled": {
+    "description": "Bot panel › an item › activity."
+  },
+  "bots-item-step-moved": "{who} movió esto a {status}",
+  "@bots-item-step-moved": {
+    "description": "Bot panel › an item › activity: a change of status. {status} is one of the item statuses, such as Doing."
+  },
+  "bots-status-planned": "Más tarde",
+  "@bots-status-planned": {
+    "description": "Bot panel › an item › its status: planned, not started."
+  },
+  "bots-status-working": "En curso",
+  "@bots-status-working": {
+    "description": "Bot panel › an item › its status: the bot works on it."
+  },
+  "bots-status-waiting": "En espera",
+  "@bots-status-waiting": {
+    "description": "Bot panel › an item › its status: waits on something outside."
+  },
+  "bots-status-waiting-on-you": "Te necesita",
+  "@bots-status-waiting-on-you": {
+    "description": "Bot panel › an item › its status: waits on the person's answer."
+  },
+  "bots-status-done": "Terminada",
+  "@bots-status-done": {
+    "description": "Bot panel › an item › its status: finished."
+  },
+  "bots-status-canceled": "Cancelada",
+  "@bots-status-canceled": {
+    "description": "Bot panel › an item › its status: closed as not needed."
+  },
+  "bots-new-chat": "Nuevo chat",
+  "@bots-new-chat": {
+    "description": "Bot panel › Chats › button: a new chat with the bot, apart from its Home Chat."
+  },
+  "bots-chats-empty": "Aún no hay nada. Lo que le escribas al bot inicia su chat principal.",
+  "@bots-chats-empty": {
+    "description": "Bot panel › Chats › when the bot has no chats."
+  },
+  "bots-open-folder": "Abrir carpeta",
+  "@bots-open-folder": {
+    "description": "Bot panel › Files › button: shows the bot's folder in the system's file manager."
+  },
+  "bots-queue-empty-title": "Nada te necesita",
+  "@bots-queue-empty-title": {
+    "description": "Bot panel › Tasks › heading when the bot has no items."
+  },
+  "bots-queue-none": "Aún no hay tareas",
+  "@bots-queue-none": {
+    "description": "Title of a bot's tasks before it has any"
+  },
+  "bots-queue-empty-body": "Aquí aparece lo que hace {bot} y lo que necesita de ti.",
+  "@bots-queue-empty-body": {
+    "description": "Under No tasks yet"
+  },
+  "bots-item-asks": "{bot} pregunta",
+  "@bots-item-asks": {
+    "description": "Bot panel › an item › heading over the bot's question."
+  },
+  "bots-section-empty": "Un bot es un agente con su propia carpeta, memoria y tareas. Trabaja en lo que le das y te pregunta cuando te necesita.",
+  "@bots-section-empty": {
+    "description": "Sidebar › Bots section › when there is no bot yet."
+  },
+  "bots-new-title": "Nuevo bot",
+  "@bots-new-title": {
+    "description": "New bot dialog › title; also the tooltip of the + beside Bots."
+  },
+  "bots-new-name": "Nombre",
+  "@bots-new-name": {
+    "description": "New bot dialog › label over the bot's name."
+  },
+  "bots-new-name-placeholder": "Pip",
+  "@bots-new-name-placeholder": {
+    "description": "New bot dialog › placeholder in the name field: an example name."
+  },
+  "bots-new-for": "Para qué es",
+  "@bots-new-for": {
+    "description": "New bot dialog › label over what the bot does, in the person's words."
+  },
+  "bots-new-for-placeholder": "Cuida mis pull requests: comprobaciones, revisiones y conflictos.",
+  "@bots-new-for-placeholder": {
+    "description": "New bot dialog › placeholder in What it's for: an example."
+  },
+  "bots-new-shuffle": "Al azar",
+  "@bots-new-shuffle": {
+    "description": "New bot dialog › button over the raccoon: picks other colors at random."
+  },
+  "bots-new-eyes": "Ojos",
+  "@bots-new-eyes": {
+    "description": "New bot dialog › label over the raccoon's eye colors."
+  },
+  "bots-new-background": "Fondo",
+  "@bots-new-background": {
+    "description": "New bot dialog › label over the colors behind the raccoon."
+  },
+  "bots-new-name-empty": "Ponle un nombre.",
+  "@bots-new-name-empty": {
+    "description": "New bot dialog › error when Create is pressed with no name."
+  },
+  "bots-new-create": "Crear",
+  "@bots-new-create": {
+    "description": "New bot dialog › the button that makes the bot."
+  },
+  "bots-new-name-taken": "Ya tienes un bot llamado {name}.",
+  "@bots-new-name-taken": {
+    "description": "New bot dialog › error when the name is in use."
+  },
+  "bots-new-failed": "No se pudo crear: {why}",
+  "@bots-new-failed": {
+    "description": "New bot dialog › error when the bot could not be saved; why is the system's reason."
+  },
+  "bots-new-swatch": "{part} {n}",
+  "@bots-new-swatch": {
+    "description": "New bot dialog › screen reader name of a color swatch: the part of the picture and the color's number."
+  },
+  "bots-form-templates": "Plantillas",
+  "@bots-form-templates": {
+    "description": "New bot › title of the page with the ready-made bots."
+  },
+  "bots-form-from": "De la plantilla {template}",
+  "@bots-form-from": {
+    "description": "New bot and Bot settings › line under the title when a template filled in the form."
+  },
+  "bots-form-this-bot": "Este bot",
+  "@bots-form-this-bot": {
+    "description": "New bot and Bot settings › stands for the bot while it has no name."
+  },
+  "bots-form-alone": "Qué puede hacer por su cuenta",
+  "@bots-form-alone": {
+    "description": "New bot and Bot settings › label of the choice of how far the bot goes without asking."
+  },
+  "bots-form-alone-how": "Arakun retiene lo que el bot y sus sesiones envían con Git y gh. Un programa hecho para saltárselo aún podría lograrlo.",
+  "@bots-form-alone-how": {
+    "description": "New bot and Bot settings › under the choices: how far Arakun can keep the bot to them. Git and gh are program names."
+  },
+  "bots-alone-tell": "Solo informar",
+  "@bots-alone-tell": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-ask": "Preguntar antes",
+  "@bots-alone-ask": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-own": "Por su cuenta",
+  "@bots-alone-own": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-tell-line": "Lee y te informa. No cambia nada.",
+  "@bots-alone-tell-line": {
+    "description": "Under Only tell me: what it means."
+  },
+  "bots-alone-ask-line": "Trabaja aquí y pregunta antes de que algo salga de este ordenador.",
+  "@bots-alone-ask-line": {
+    "description": "Under Ask me first: what it means."
+  },
+  "bots-alone-own-line": "No pregunta antes de subir cambios, comentar o abrir pull requests. Sí pregunta para fusionar o eliminar.",
+  "@bots-alone-own-line": {
+    "description": "Under On its own: what it means."
+  },
+  "bots-alone-custom-line": "Tu propia combinación, como muestra la tabla.",
+  "@bots-alone-custom-line": {
+    "description": "Under the three choices when the person set each thing apart."
+  },
+  "bots-act-code": "Cambiar código en este ordenador",
+  "@bots-act-code": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-push": "Subir código",
+  "@bots-act-push": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-comment": "Comentar y responder revisiones",
+  "@bots-act-comment": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-open": "Abrir pull requests e incidencias",
+  "@bots-act-open": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-merge": "Fusionar y aprobar",
+  "@bots-act-merge": {
+    "description": "What a bot can do alone › a row. It also covers a push to the default branch and any command Arakun does not know."
+  },
+  "bots-act-delete": "Eliminar ramas",
+  "@bots-act-delete": {
+    "description": "What a bot can do alone › a row: branches on GitHub."
+  },
+  "bots-level-never": "Nunca",
+  "@bots-level-never": {
+    "description": "What a bot can do alone › choice of a row."
+  },
+  "bots-level-ask": "Preguntar",
+  "@bots-level-ask": {
+    "description": "What a bot can do alone › choice of a row: it asks the person first."
+  },
+  "bots-level-alone": "Sin preguntar",
+  "@bots-level-alone": {
+    "description": "What a bot can do alone › choice of a row: it does it without asking."
+  },
+  "bots-form-agent": "Agente",
+  "@bots-form-agent": {
+    "description": "New bot and Bot settings › label of the row that picks the agent it works with."
+  },
+  "bots-form-model": "Modelo",
+  "@bots-form-model": {
+    "description": "Bot settings › Agent: label of the list of models"
+  },
+  "bots-form-model-own": "Lo que elija {agent}",
+  "@bots-form-model-own": {
+    "description": "Bot settings › Agent: beside Default in the list of models, when the person set no default model for that agent"
+  },
+  "bots-form-model-next": "Su chat principal cambia a partir de tu próximo mensaje, y los ayudantes que inicia también usan este modelo. El trabajo ya empezado termina con el que tenía.",
+  "@bots-form-model-next": {
+    "description": "Bot settings › Agent: note under the model and reasoning"
+  },
+  "bots-form-agent-chat": "Su chat principal sigue en {old}. Escribe /new ahí para empezar uno en {new}.",
+  "@bots-form-agent-chat": {
+    "description": "Bot settings › Agent: note under the model when the bot moves to another agent. /new is typed as is"
+  },
+  "bots-form-model-helpers": "Los ayudantes que inicia también usan este modelo.",
+  "@bots-form-model-helpers": {
+    "description": "New bot, and settings of a bot with no chat yet › Agent: note under the model and reasoning"
+  },
+  "bots-form-model-gone": "{agent} ya no ofrece {model}. Este bot trabaja con el predeterminado hasta que elijas otro.",
+  "@bots-form-model-gone": {
+    "description": "Bot settings › Agent: under the list when the bot's model is not in it any more"
+  },
+  "bots-form-levels-later": "Sus niveles aparecen después de una sesión con este modelo.",
+  "@bots-form-levels-later": {
+    "description": "Bot settings › Agent: under Reasoning when the agent has not said which levels the model takes"
+  },
+  "bots-group-bot-settings": "Ajustes de {bot}",
+  "@bots-group-bot-settings": {
+    "description": "Group settings: the button that opens the settings of one of its bots"
+  },
+  "bots-form-repo-add": "Añadir",
+  "@bots-form-repo-add": {
+    "description": "New bot and Bot settings › adds the repository typed."
+  },
+  "bots-form-repos-none": "Sin ninguno, escucha en todo aquello en lo que participas.",
+  "@bots-form-repos-none": {
+    "description": "New bot and Bot settings › under Repositories when none is picked."
+  },
+  "bots-form-auto-remove": "Quitar {name}",
+  "@bots-form-auto-remove": {
+    "description": "New bot and Bot settings › tooltip of the button that takes an automation out."
+  },
+  "bots-form-while-open": "Trabaja mientras Arakun está abierto",
+  "@bots-form-while-open": {
+    "description": "New bot › beside Create: the bot runs only then."
+  },
+  "bots-form-create": "Crear a {bot}",
+  "@bots-form-create": {
+    "description": "New bot › makes the bot, with the name typed."
+  },
+  "bots-from-template": "Desde una plantilla…",
+  "@bots-from-template": {
+    "description": "Menu of the + beside Bots › opens New bot on its templates."
+  },
+  "bots-row-asks": "Pregunta: {what}",
+  "@bots-row-asks": {
+    "description": "Bots section › a bot's line when it waits on the person. {what} is its question or its session's title."
+  },
+  "bots-row-failed": "No pudo terminar: {what}",
+  "@bots-row-failed": {
+    "description": "Bots section › a bot's line when an automation or a session of it failed. {what} is its name."
+  },
+  "bots-state-needs-you": "te necesita",
+  "@bots-state-needs-you": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-row-answering": "Respondiendo: {title}",
+  "@bots-row-answering": {
+    "description": "Bots section › the line under a bot that answers what the person wrote on an item."
+  },
+  "bots-group-new": "Nuevo grupo",
+  "@bots-group-new": {
+    "description": "Bots section › the + menu, and the title of the dialog: bots that work together."
+  },
+  "bots-group-settings": "Ajustes del grupo",
+  "@bots-group-settings": {
+    "description": "Title of the dialog with a group's settings, and the button that opens it."
+  },
+  "bots-group-create": "Crear grupo",
+  "@bots-group-create": {
+    "description": "New group dialog › the button that makes it."
+  },
+  "bots-group-who": "Quiénes están",
+  "@bots-group-who": {
+    "description": "New group dialog › heading over the bots to choose from."
+  },
+  "bots-group-leads": "Dirige",
+  "@bots-group-leads": {
+    "description": "Sidebar › a group's bots: a small mark beside the name of the one that leads the group."
+  },
+  "bots-group-who-leads": "Quién dirige",
+  "@bots-group-who-leads": {
+    "description": "New group and Group settings: label over the bots picked, to choose the one the person talks with."
+  },
+  "bots-group-pick-two": "Elige dos o más bots.",
+  "@bots-group-pick-two": {
+    "description": "New group dialog › under the bots until two are chosen."
+  },
+  "bots-group-how": "Solo hablas con {bot}. Reparte el trabajo, responde a los demás cuando puede y te da una sola respuesta. Cada bot conserva sus propios permisos.",
+  "@bots-group-how": {
+    "description": "New group dialog › under the bots. {bot} is the one that leads."
+  },
+  "bots-group-taken": "En el grupo {group}",
+  "@bots-group-taken": {
+    "description": "New group dialog › under a bot that can't be chosen: it is in another group."
+  },
+  "bots-group-name-placeholder": "La tienda",
+  "@bots-group-name-placeholder": {
+    "description": "New group dialog › example name for a group."
+  },
+  "bots-group-named": "Sin nombre se llama {name}",
+  "@bots-group-named": {
+    "description": "New group dialog › under the empty name field."
+  },
+  "bots-group-name-more": "{a}, {b} y {count} más",
+  "@bots-group-name-more": {
+    "description": "A group's name made of its bots, when there are more than three."
+  },
+  "bots-group-cap": "Máximo de trabajos por cada cosa que pidas",
+  "@bots-group-cap": {
+    "description": "New group dialog › heading over the limit: 6, 12 or 24."
+  },
+  "bots-group-cap-line": "Cada tarea que da el líder cuenta como una. Al llegar al límite te trae lo que haya y te pregunta si sigue.",
+  "@bots-group-cap-line": {
+    "description": "New group dialog › under the limit."
+  },
+  "bots-group-fold": "Ocultar los bots del grupo",
+  "@bots-group-fold": {
+    "description": "Bots section › folds a group's row."
+  },
+  "bots-group-unfold": "Mostrar los bots del grupo",
+  "@bots-group-unfold": {
+    "description": "Bots section › unfolds a group's row."
+  },
+  "bots-group-working": "Trabajando: {names}",
+  "@bots-group-working": {
+    "description": "Bots section › the line under a group while several of its bots work."
+  },
+  "bots-group-row-held": "Espera tu aprobación",
+  "@bots-group-row-held": {
+    "description": "Sidebar › a bot of a group: what it did needs the person's yes to push or merge, asked in the leader's tasks."
+  },
+  "bots-group-row-asked": "Preguntó a {bot}",
+  "@bots-group-row-asked": {
+    "description": "Sidebar › a bot of a group: it asked the leader something and waits. {bot} is the leader's name."
+  },
+  "bots-talk-title": "{leader} con {members}",
+  "@bots-talk-title": {
+    "description": "A group's thread, its one line: the bot that leads and those it talked with. {members} is a list of names, like Docs and Codigo."
+  },
+  "bots-talk-names": "{first} y {last}",
+  "@bots-talk-names": {
+    "description": "A list of bots' names. {first} is one name or more, with commas between them."
+  },
+  "bots-talk-count": "{count, plural, =1{· 1 mensaje} other{· {count} mensajes}}",
+  "@bots-talk-count": {
+    "description": "A group's thread, its one line, after the names: how many messages it has."
+  },
+  "bots-talk-working": "{count, plural, =1{1 trabajando} other{{count} trabajando}}",
+  "@bots-talk-working": {
+    "description": "A group's thread, at the end of its line: how many of its bots work now."
+  },
+  "bots-talk-waits": "Te espera",
+  "@bots-talk-waits": {
+    "description": "A group's thread, at the end of its line: it goes on once the person answers."
+  },
+  "bots-talk-could-not": "Sin terminar: {who}",
+  "@bots-talk-could-not": {
+    "description": "A group's thread, at the end of its line. {who} is a list of bots' names."
+  },
+  "bots-talk-stopped": "Detenido: {who}",
+  "@bots-talk-stopped": {
+    "description": "A group's thread, at the end of its line: the work was stopped before its end. {who} is a list of bots' names."
+  },
+  "bots-talk-question": "Pregunta",
+  "@bots-talk-question": {
+    "description": "A group's thread › a mark beside the bot's name: its message asks the leader something."
+  },
+  "bots-talk-failed": "No pudo terminar",
+  "@bots-talk-failed": {
+    "description": "A group's thread › a mark beside the bot's name: its message says why it couldn't."
+  },
+  "bots-talk-all": "Mostrar todo",
+  "@bots-talk-all": {
+    "description": "A group's thread › under a long message: shows the rest of it."
+  },
+  "bots-talk-less": "Mostrar menos",
+  "@bots-talk-less": {
+    "description": "A group's thread › under a long message that shows whole."
+  },
+  "bots-talk-see": "Ver en Tareas",
+  "@bots-talk-see": {
+    "description": "A group's thread › link to the task where the person says yes or no."
+  },
+  "bots-talk-go-on": "Pedirle que siga",
+  "@bots-talk-go-on": {
+    "description": "A group's thread › link after a bot was stopped: it takes the work up again."
+  },
+  "bots-talk-on-it": "está en ello",
+  "@bots-talk-on-it": {
+    "description": "A group's thread › after a bot's name, while it works: Fern is on it."
+  },
+  "bots-talk-next": "{bot} hará esto después de lo que tiene ahora.",
+  "@bots-talk-next": {
+    "description": "A group's thread › a line: the bot has other work to end first."
+  },
+  "bots-talk-held": "{bot} necesita tu aprobación.",
+  "@bots-talk-held": {
+    "description": "A group's thread › a line: the bot wants to push or merge, and the person decides. A link to where follows."
+  },
+  "bots-talk-you-stopped": "Detuviste a {bot}.",
+  "@bots-talk-you-stopped": {
+    "description": "A group's thread › a line. A link to go on may follow."
+  },
+  "bots-talk-leader-stopped": "{leader} detuvo a {bot}.",
+  "@bots-talk-leader-stopped": {
+    "description": "A group's thread › a line: the leading bot stopped another one."
+  },
+  "bots-talk-you-resumed": "Le pediste a {bot} que siguiera.",
+  "@bots-talk-you-resumed": {
+    "description": "A group's thread › a line."
+  },
+  "bots-talk-you-allowed": "Dijiste que sí: {what}",
+  "@bots-talk-you-allowed": {
+    "description": "A group's thread › a line: what the person allowed, and was done. {what} is like Push the new branch fix/total."
+  },
+  "bots-talk-you-refused": "Dijiste que no: {what}",
+  "@bots-talk-you-refused": {
+    "description": "A group's thread › a line: what the person did not allow."
+  },
   "agent-thread-bot-folder-gone": "La carpeta de este bot ya no está: {folder}. Vuelve a ponerla ahí o crea el bot de nuevo.",
   "@agent-thread-bot-folder-gone": {
     "description": "A bot's session can't start: its folder, with its memory and settings, was moved or deleted. {folder} is where it was."
+  },
+  "agent-view-bot-moved": "Lo que hacía la sesión anterior ya terminó",
+  "@agent-view-bot-moved": {
+    "description": "A bot's new Home Chat, in place of a message from the person: the Home Chat they replaced ended its work, and the bot says here how it went."
+  },
+  "bots-island-working": "{count, plural, =1{{who} está trabajando} other{{who} están trabajando}}",
+  "@bots-island-working": {
+    "description": "The island › the row of a bot that leads a group, while others of it work. {who} is a list of bots' names, {count} how many they are."
+  },
+  "bots-group-idle": "Nada que hacer",
+  "@bots-group-idle": {
+    "description": "Bot panel › a group's bot that was given no work yet."
+  },
+  "bots-group-task-waiting": "Siguiente: {what}",
+  "@bots-group-task-waiting": {
+    "description": "Bot panel › a group's bot: work it was given and starts after what it does now."
+  },
+  "bots-group-task-asks": "Preguntó al líder: {what}",
+  "@bots-group-task-asks": {
+    "description": "Bot panel › a group's bot: it ended with a question about this work, for the bot that leads."
+  },
+  "bots-group-task-done": "Terminado: {what}",
+  "@bots-group-task-done": {
+    "description": "Bot panel › a group's bot: work it finished."
+  },
+  "bots-group-task-failed": "No pudo terminar: {what} · {why}",
+  "@bots-group-task-failed": {
+    "description": "Bot panel › a group's bot: work that failed, and why."
+  },
+  "bots-group-task-stopped": "Detenido: {what}",
+  "@bots-group-task-stopped": {
+    "description": "Bot panel › a group's bot: work somebody stopped."
+  },
+  "bots-group-stop": "Detener este trabajo",
+  "@bots-group-stop": {
+    "description": "Bot panel › a group's bot › stops what it does."
+  },
+  "bots-group-leads-it": "Dirige {group}",
+  "@bots-group-leads-it": {
+    "description": "Bot panel › under the bot's name: it leads this group."
+  },
+  "bots-group-led-by": "En {group} · dirige {bot}",
+  "@bots-group-led-by": {
+    "description": "Bot panel › under the bot's name: the group it is in and who leads it."
+  },
+  "bots-form-notices": "Notificaciones",
+  "@bots-form-notices": {
+    "description": "Bot settings › part with what the bot tells on this computer."
+  },
+  "bots-notice-title": "Cuándo te avisa {bot}",
+  "@bots-notice-title": {
+    "description": "Bot settings › Notifications › title."
+  },
+  "bots-notice-where": "En este ordenador: en la isla, o como aviso del sistema cuando la isla no puede mostrarlo.",
+  "@bots-notice-where": {
+    "description": "Bot settings › Notifications › under the title."
+  },
+  "bots-notice-needs-you": "Te necesita",
+  "@bots-notice-needs-you": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-needs-you-line": "Una pregunta, o algo que espera tu aprobación.",
+  "@bots-notice-needs-you-line": {
+    "description": "Bot settings › Notifications › under \"It needs you\"."
+  },
+  "bots-notice-failed": "No pudo terminar",
+  "@bots-notice-failed": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-failed-line": "Falló una automatización o una corrección.",
+  "@bots-notice-failed-line": {
+    "description": "Bot settings › Notifications › under \"It couldn't finish\"."
+  },
+  "bots-notice-finished": "Terminó",
+  "@bots-notice-finished": {
+    "description": "Bot settings › Notifications › switch, off at first."
+  },
+  "bots-notice-finished-line": "Una de sus tareas está terminada.",
+  "@bots-notice-finished-line": {
+    "description": "Bot settings › Notifications › under \"It finished\"."
+  },
+  "bots-notice-off": "Con todos desactivados, {bot} sigue mostrando su estado en la barra lateral, y lo que te necesita se queda en sus tareas.",
+  "@bots-notice-off": {
+    "description": "Bot settings › Notifications › foot."
+  },
+  "bots-notice-says-finished": "{bot} terminó algo",
+  "@bots-notice-says-finished": {
+    "description": "A notice's title; its text is the item the bot finished."
+  },
+  "bots-notice-says-failed": "{bot} no pudo terminar",
+  "@bots-notice-says-failed": {
+    "description": "A notice's title; its text is the automation that failed."
+  },
+  "bots-group-lost": "Se eliminó su sesión.",
+  "@bots-group-lost": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-cut": "Su sesión se detuvo antes de terminar, quizá porque Arakun se cerró.",
+  "@bots-group-cut": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-started": "No se pudo iniciar su sesión.",
+  "@bots-group-not-started": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-saved": "No se pudo guardar el grupo: {why}",
+  "@bots-group-not-saved": {
+    "description": "New group dialog › the file could not be written."
+  },
+  "bots-row-working": "Trabajando…",
+  "@bots-row-working": {
+    "description": "Bots section › the line under a bot that is working and has no subject yet."
+  },
+  "bots-state-working": "trabajando",
+  "@bots-state-working": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-form-general": "General",
+  "@bots-form-general": {
+    "description": "New bot and Bot settings › the first part in the list at the left."
+  },
+  "bots-form-permissions": "Permisos",
+  "@bots-form-permissions": {
+    "description": "New bot and Bot settings › the part with what the bot may do alone."
+  },
+  "bots-form-memory": "Memoria",
+  "@bots-form-memory": {
+    "description": "New bot and Bot settings › the part with what the bot remembers."
+  },
+  "bots-form-settings": "Ajustes",
+  "@bots-form-settings": {
+    "description": "Bot settings › beside the bot's name in the title."
+  },
+  "bots-form-back-templates": "Volver a las plantillas",
+  "@bots-form-back-templates": {
+    "description": "New bot and Bot settings › tooltip of the arrow in the title."
+  },
+  "bots-form-discard-title": "¿Descartar lo que cambiaste?",
+  "@bots-form-discard-title": {
+    "description": "New bot and Bot settings › question when closing with changes."
+  },
+  "bots-form-discard-body": "Tus cambios en {bot} no están guardados.",
+  "@bots-form-discard-body": {
+    "description": "New bot and Bot settings › under the question, for a bot there is already."
+  },
+  "bots-form-discard-new": "Este bot aún no está creado.",
+  "@bots-form-discard-new": {
+    "description": "New bot and Bot settings › under the question, for a new bot."
+  },
+  "bots-form-discard-stay": "Seguir editando",
+  "@bots-form-discard-stay": {
+    "description": "New bot and Bot settings › button that goes back to the form."
+  },
+  "bots-form-discard-yes": "Descartar",
+  "@bots-form-discard-yes": {
+    "description": "New bot and Bot settings › button that closes and loses the changes."
+  },
+  "bots-alone-custom": "Tu propia combinación",
+  "@bots-alone-custom": {
+    "description": "New bot and Bot settings › beside Permissions in the list, when the choices are none of the three ready-made ones."
+  },
+  "bots-form-autos-head": "Qué hace por su cuenta",
+  "@bots-form-autos-head": {
+    "description": "New bot and Bot settings › Automations › title over the list."
+  },
+  "bots-form-autos-about": "Con un horario, o cuando pasa algo en GitHub.",
+  "@bots-form-autos-about": {
+    "description": "New bot and Bot settings › Automations › under the title."
+  },
+  "bots-form-runs": "Ejecuciones al día, como máximo",
+  "@bots-form-runs": {
+    "description": "Bot settings › Automations: label of the daily cap; the choices are numbers and No limit"
+  },
+  "bots-form-runs-line": "Después sus automatizaciones se detienen hasta mañana, y te avisa.",
+  "@bots-form-runs-line": {
+    "description": "Bot settings › Automations: note under the daily cap"
+  },
+  "bots-form-limit-none": "Sin límite",
+  "@bots-form-limit-none": {
+    "description": "Bot settings › Automations: a choice of the daily cap"
+  },
+  "bots-form-stale": "Apartar el trabajo sin novedades después de",
+  "@bots-form-stale": {
+    "description": "Bot settings › Notifications: label of the choice of days"
+  },
+  "bots-form-stale-never": "Nunca",
+  "@bots-form-stale-never": {
+    "description": "Bot settings › Notifications: work with no news stays where it is"
+  },
+  "bots-form-stale-line": "Vuelve a A continuación, para que se vea fácil en qué trabaja realmente el bot.",
+  "@bots-form-stale-line": {
+    "description": "Bot settings › Notifications: note under the choice of days"
+  },
+  "bots-form-auto-enabled": "Esta automatización está activada",
+  "@bots-form-auto-enabled": {
+    "description": "New bot and Bot settings › name of the switch of the automation open, for screen readers."
+  },
+  "bots-form-auto-delete": "Eliminar esta automatización",
+  "@bots-form-auto-delete": {
+    "description": "New bot and Bot settings › tooltip of the button of the automation open."
+  },
+  "bots-form-agent-head": "El agente con el que trabaja",
+  "@bots-form-agent-head": {
+    "description": "New bot and Bot settings › Agent › over the choices."
+  },
+  "bots-form-remembers": "Lo que recuerda",
+  "@bots-form-remembers": {
+    "description": "New bot and Bot settings › Memory › over the field with MEMORY.md."
+  },
+  "bots-form-works": "Cómo trabaja",
+  "@bots-form-works": {
+    "description": "New bot and Bot settings › Memory › over the field with SOUL.md."
+  },
+  "bots-form-memory-empty": "Aún nada. Aquí escribe lo que importará en sus otras sesiones.",
+  "@bots-form-memory-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-soul-empty": "Aún nada. Aquí escribe lo que aprende sobre su forma de trabajar.",
+  "@bots-form-soul-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-forget": "Olvidar todo",
+  "@bots-form-forget": {
+    "description": "New bot and Bot settings › Memory › button that empties both fields; Save keeps it."
+  },
+  "bots-form-memory-how": "{bot} escribe ambas mientras trabaja. Lo que cambies aquí lo lee en su próxima sesión.",
+  "@bots-form-memory-how": {
+    "description": "New bot and Bot settings › Memory › under the fields."
+  },
+  "bots-form-memory-moved": "{bot} escribió en su memoria mientras esto estaba abierto. Copia lo que escribiste y vuelve a abrir sus ajustes.",
+  "@bots-form-memory-moved": {
+    "description": "New bot and Bot settings › error when saving the memory."
+  },
+  "bots-look": "Apariencia",
+  "@bots-look": {
+    "description": "New bot and Bot settings › General › beside Raccoon and Image."
+  },
+  "bots-look-raccoon": "Mapache",
+  "@bots-look-raccoon": {
+    "description": "New bot and Bot settings › General › the bot's picture is Arakun's raccoon."
+  },
+  "bots-look-image": "Imagen",
+  "@bots-look-image": {
+    "description": "New bot and Bot settings › General › the bot's picture is an image of the person's."
+  },
+  "bots-look-icon": "Icono",
+  "@bots-look-icon": {
+    "description": "New bot and Bot settings › General › Look › the bot's picture is an icon; also the label beside that icon's colors."
+  },
+  "bots-badge-faces": "Caras",
+  "@bots-badge-faces": {
+    "description": "A choice for a group's icon: show the faces of its bots"
+  },
+  "bots-badge-faces-line": "Muestra al líder y a otro bot del grupo.",
+  "@bots-badge-faces-line": {
+    "description": "Under the choice Faces for a group's icon"
+  },
+  "bots-badge-group": "Icono del grupo",
+  "@bots-badge-group": {
+    "description": "Title of the dialog that changes a group's icon"
+  },
+  "bots-folder-empty": "Vacía. Arrastra un bot aquí.",
+  "@bots-folder-empty": {
+    "description": "In an open folder of bots that has nothing in it"
+  },
+  "bots-folder-count": "{count, plural, one {{count} bot} other {{count} bots}}",
+  "@bots-folder-count": {
+    "description": "How many bots are in a closed folder"
+  },
+  "bots-folder-name-hint": "Clientes",
+  "@bots-folder-name-hint": {
+    "description": "Example of a name, in the empty name field of a folder of bots"
+  },
+  "bots-folder-needs-name": "Ponle un nombre a la carpeta.",
+  "@bots-folder-needs-name": {
+    "description": "Shown when a folder of bots is saved without a name"
+  },
+  "bots-folder-new": "Nueva carpeta",
+  "@bots-folder-new": {
+    "description": "Title of the dialog that makes a folder of bots, and the action that opens it"
+  },
+  "bots-folder-create": "Crear carpeta",
+  "@bots-folder-create": {
+    "description": "Button that makes a folder of bots"
+  },
+  "bots-folder-edit": "Nombre e icono de la carpeta",
+  "@bots-folder-edit": {
+    "description": "Title of the dialog that changes a folder of bots"
+  },
+  "bots-folder-icon": "Cambiar icono",
+  "@bots-folder-icon": {
+    "description": "Button beside a new folder's name that opens the choice of icon"
+  },
+  "bots-folder-what": "Qué va dentro",
+  "@bots-folder-what": {
+    "description": "Label over the bots and groups that can go in a new folder"
+  },
+  "bots-folder-tidy": "Las carpetas solo mantienen ordenada la lista. No cambian cómo trabaja un bot.",
+  "@bots-folder-tidy": {
+    "description": "Note in the dialog that makes a folder of bots"
+  },
+  "bots-folder-group-of": "Grupo · {names}",
+  "@bots-folder-group-of": {
+    "description": "Under a group's name in a list of bots: that it is a group, and who is in it"
+  },
+  "bots-folder-new-in": "Nueva carpeta…",
+  "@bots-folder-new-in": {
+    "description": "In the menu Move to folder: makes a folder and moves the row there"
+  },
+  "bots-folder-out": "Sacar de {folder}",
+  "@bots-folder-out": {
+    "description": "In the menu Move to folder: puts the row back in the list"
+  },
+  "bots-group-new-in": "Nuevo grupo…",
+  "@bots-group-new-in": {
+    "description": "In the menu Move to group: opens New group with this bot in it"
+  },
+  "bots-folder-drop": "Suelta para moverlo dentro",
+  "@bots-folder-drop": {
+    "description": "Under a folder's name while a bot or group is dragged over it"
+  },
+  "bots-group-drop": "Suelta para añadirlo a {group}",
+  "@bots-group-drop": {
+    "description": "Under a group's name while a bot is dragged over it"
+  },
+  "bots-joined": "{bot} entró en {group}",
+  "@bots-joined": {
+    "description": "Line in the list of bots after a bot was put in a group, with Undo beside it"
+  },
+  "bots-left": "{bot} salió de {group}",
+  "@bots-left": {
+    "description": "Line in the list of bots after a bot was taken out of a group, with Undo beside it"
+  },
+  "bots-stays-leads": "{bot} dirige {group}. Elige antes otro líder.",
+  "@bots-stays-leads": {
+    "description": "Line in the list of bots when the person drags a group's leader out of it; a button beside it opens the group's settings"
+  },
+  "bots-stays-two": "{group} necesita dos bots. ¿Deshacer el grupo?",
+  "@bots-stays-two": {
+    "description": "Line in the list of bots when the person drags the last bot besides the leader out of a group; a button beside it breaks the group up"
+  },
+  "bots-leave-title": "¿Sacar a {bot} de {group}?",
+  "@bots-leave-title": {
+    "description": "Title of the question before a bot at work leaves its group"
+  },
+  "bots-leave-body": "{count, plural, =1{Está trabajando en “{task}” para el grupo. Eso se detiene.} other{Tiene {count} tareas del grupo, la primera “{task}”. Se detienen.}} {bot} conserva sus chats y su memoria.",
+  "@bots-leave-body": {
+    "description": "Under the question before a bot at work leaves its group. {task} is the title of its first task."
+  },
+  "bots-form-stale-days": "{count, plural, other{{count} días}}",
+  "@bots-form-stale-days": {
+    "description": "Bot settings › Notifications: a choice of how many days, from 3"
+  },
+  "bots-leave-yes": "Sacarlo",
+  "@bots-leave-yes": {
+    "description": "Button that takes a bot at work out of its group"
+  },
+  "bots-folder-edit-in": "Nombre e icono…",
+  "@bots-folder-edit-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-new-bot": "Nuevo bot aquí",
+  "@bots-folder-new-bot": {
+    "description": "In the menu of a folder of bots: makes a bot inside it"
+  },
+  "bots-folder-new-group": "Nuevo grupo aquí",
+  "@bots-folder-new-group": {
+    "description": "In the menu of a folder of bots: makes a group inside it"
+  },
+  "bots-folder-remove-in": "Eliminar carpeta…",
+  "@bots-folder-remove-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-remove-title": "¿Eliminar {folder}?",
+  "@bots-folder-remove-title": {
+    "description": "Asks before a folder of bots is removed"
+  },
+  "bots-folder-remove-body": "{count, plural, one {{names} vuelve a la lista. Conserva sus chats, memoria y ajustes.} other {Estos vuelven a la lista: {names}. Conservan sus chats, memoria y ajustes.}}",
+  "@bots-folder-remove-body": {
+    "description": "What happens when a folder of bots is removed; names are the bots and groups in it"
+  },
+  "bots-folder-remove-yes": "Eliminar carpeta",
+  "@bots-folder-remove-yes": {
+    "description": "Button that removes a folder of bots"
+  },
+  "bots-row-more": "Acciones de {name}",
+  "@bots-row-more": {
+    "description": "Button at the end of a bot, group or folder's row that opens its menu"
+  },
+  "bots-menu-settings": "Ajustes",
+  "@bots-menu-settings": {
+    "description": "In the menu of a bot or a group: opens its settings"
+  },
+  "bots-menu-move": "Mover a carpeta",
+  "@bots-menu-move": {
+    "description": "In the menu of a bot or a group: opens the list of folders"
+  },
+  "bots-menu-to-group": "Mover a grupo",
+  "@bots-menu-to-group": {
+    "description": "In a bot's menu: shows the groups it can join"
+  },
+  "bots-menu-delete": "Eliminar…",
+  "@bots-menu-delete": {
+    "description": "In the menu of a bot"
+  },
+  "bots-menu-add-bots": "Añadir bots…",
+  "@bots-menu-add-bots": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-icon": "Cambiar icono…",
+  "@bots-menu-icon": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-break-up": "Deshacer grupo…",
+  "@bots-menu-break-up": {
+    "description": "In the menu of a group and in its settings: removes the group and keeps its bots"
+  },
+  "bots-break-up-title": "¿Deshacer {group}?",
+  "@bots-break-up-title": {
+    "description": "Asks before a group of bots is removed"
+  },
+  "bots-break-up-body": "Sus bots vuelven a la lista. Conservan sus chats, memoria y ajustes.",
+  "@bots-break-up-body": {
+    "description": "What happens when a group of bots is removed"
+  },
+  "bots-break-up-yes": "Deshacer grupo",
+  "@bots-break-up-yes": {
+    "description": "Button that removes a group and keeps its bots"
+  },
+  "bots-look-face": "Cara",
+  "@bots-look-face": {
+    "description": "New bot and Bot settings › General › Look › label beside the colors of the raccoon's face."
+  },
+  "bots-look-classic": "Clásica",
+  "@bots-look-classic": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: the usual one."
+  },
+  "bots-look-tech": "Tecno",
+  "@bots-look-tech": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: a robot-like one."
+  },
+  "bots-look-lost": "La cara se confunde con el fondo",
+  "@bots-look-lost": {
+    "description": "New bot and Bot settings › General › Look › warning when the two colors are too alike. It can still be saved."
+  },
+  "bots-look-lost-line": "Elige un color más claro o más oscuro para distinguirlo en la lista.",
+  "@bots-look-lost-line": {
+    "description": "New bot and Bot settings › General › Look › under the warning that the colors are too alike."
+  },
+  "bots-look-other-color": "{part}: otro color",
+  "@bots-look-other-color": {
+    "description": "New bot and Bot settings › General › Look › name for screen readers of the button that opens the color picker."
+  },
+  "color-picker-title": "Color",
+  "@color-picker-title": {
+    "description": "Color picker › its name for screen readers."
+  },
+  "color-picker-shade": "Tono",
+  "@color-picker-shade": {
+    "description": "Color picker › name for screen readers of the square that picks how strong and how light the color is."
+  },
+  "color-picker-shade-value": "{strong} % de intensidad, {light} % de luz",
+  "@color-picker-shade-value": {
+    "description": "Color picker › value for screen readers of that square."
+  },
+  "color-picker-hue": "Matiz",
+  "@color-picker-hue": {
+    "description": "Color picker › name for screen readers of the bar with every hue."
+  },
+  "bots-icon-bot": "Bot",
+  "@bots-icon-bot": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-person": "Persona",
+  "@bots-icon-person": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-terminal": "Terminal",
+  "@bots-icon-terminal": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-code": "Código",
+  "@bots-icon-code": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-branch": "Rama",
+  "@bots-icon-branch": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-pull-request": "Pull request",
+  "@bots-icon-pull-request": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-github": "GitHub",
+  "@bots-icon-github": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-checklist": "Lista de tareas",
+  "@bots-icon-checklist": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-wrench": "Llave inglesa",
+  "@bots-icon-wrench": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gear": "Engranaje",
+  "@bots-icon-gear": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-server": "Servidor",
+  "@bots-icon-server": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-box": "Caja",
+  "@bots-icon-box": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-shield": "Escudo",
+  "@bots-icon-shield": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lock": "Candado",
+  "@bots-icon-lock": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lightning": "Rayo",
+  "@bots-icon-lightning": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gauge": "Medidor",
+  "@bots-icon-gauge": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-activity": "Actividad",
+  "@bots-icon-activity": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-chart": "Gráfica",
+  "@bots-icon-chart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-calendar": "Calendario",
+  "@bots-icon-calendar": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-alarm": "Despertador",
+  "@bots-icon-alarm": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-inbox": "Bandeja de entrada",
+  "@bots-icon-inbox": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-messages": "Mensajes",
+  "@bots-icon-messages": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-mention": "Mención",
+  "@bots-icon-mention": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-bell": "Campana",
+  "@bots-icon-bell": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-note": "Nota",
+  "@bots-icon-note": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-search": "Lupa",
+  "@bots-icon-search": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-globe": "Globo terráqueo",
+  "@bots-icon-globe": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-store": "Tienda",
+  "@bots-icon-store": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-tag": "Etiqueta",
+  "@bots-icon-tag": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-palette": "Paleta",
+  "@bots-icon-palette": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-picture": "Imagen",
+  "@bots-icon-picture": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-video": "Video",
+  "@bots-icon-video": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-music": "Música",
+  "@bots-icon-music": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-idea": "Idea",
+  "@bots-icon-idea": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sparkles": "Destellos",
+  "@bots-icon-sparkles": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-star": "Estrella",
+  "@bots-icon-star": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-heart": "Corazón",
+  "@bots-icon-heart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-ghost": "Fantasma",
+  "@bots-icon-ghost": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sun": "Sol",
+  "@bots-icon-sun": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-home": "Casa",
+  "@bots-icon-home": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-folder": "Carpeta",
+  "@bots-icon-folder": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-look-drop": "Suelta una imagen aquí o elige una.",
+  "@bots-look-drop": {
+    "description": "New bot and Bot settings › General › beside the image."
+  },
+  "bots-look-kinds": "PNG, JPG, WebP o GIF. Arakun guarda su propia copia en este ordenador.",
+  "@bots-look-kinds": {
+    "description": "New bot and Bot settings › General › under the line about dropping an image."
+  },
+  "bots-look-choose": "Elegir imagen…",
+  "@bots-look-choose": {
+    "description": "New bot and Bot settings › General › button; also the title of the system's file dialog."
+  },
+  "bots-look-change": "Cambiar imagen…",
+  "@bots-look-change": {
+    "description": "New bot and Bot settings › General › button once there is an image."
+  },
+  "bots-look-failed": "Ese archivo no se pudo leer como imagen.",
+  "@bots-look-failed": {
+    "description": "New bot and Bot settings › General › error."
+  },
+  "bots-form-connections": "Conexiones",
+  "@bots-form-connections": {
+    "description": "New bot and Bot settings: the part with the services the bot may use."
+  },
+  "bots-connect-head": "Qué puede usar {bot}",
+  "@bots-connect-head": {
+    "description": "Bot settings › Connections › title."
+  },
+  "bots-connect-line": "Inicias sesión una vez en Arakun. Cada bot usa solo lo que le actives.",
+  "@bots-connect-line": {
+    "description": "Bot settings › Connections › under the title."
+  },
+  "bots-connect-wakes": "despierta a {bot}",
+  "@bots-connect-wakes": {
+    "description": "Bot settings › Connections › tag of a service whose news can start the bot by themselves."
+  },
+  "bots-connect-always": "Siempre activado",
+  "@bots-connect-always": {
+    "description": "Bot settings › Connections › GitHub row, at the right: every bot has it."
+  },
+  "bots-connect-github-line": "Se define en Permisos y Repositorios",
+  "@bots-connect-github-line": {
+    "description": "Bot settings › Connections › GitHub row, under the name: where what the bot may do there is chosen."
+  },
+  "bots-connect-linear-line": "Con la clave guardada en Arakun",
+  "@bots-connect-linear-line": {
+    "description": "Bot settings › Connections › Linear row, under the name."
+  },
+  "bots-connect-linear-none": "Antes añade tu clave en la pestaña de Linear",
+  "@bots-connect-linear-none": {
+    "description": "Bot settings › Connections › Linear row, under the name, when Arakun has no Linear key."
+  },
+  "bots-connect-off": "Desactivado",
+  "@bots-connect-off": {
+    "description": "Bot settings › Connections › choice for a service: the bot does not use it."
+  },
+  "bots-connect-read": "Solo leer",
+  "@bots-connect-read": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there and nothing else."
+  },
+  "bots-connect-ask": "Preguntar antes",
+  "@bots-connect-ask": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there, and asks the person before anything else."
+  },
+  "bots-connect-tools": "{tools, plural, =1{1 herramienta} other{{tools} herramientas}} · {reads} solo de lectura",
+  "@bots-connect-tools": {
+    "description": "Bot settings › Connections › line of a service: how many tools it has, and how many of them change nothing."
+  },
+  "bots-connect-reads": "Lee por su cuenta",
+  "@bots-connect-reads": {
+    "description": "Bot settings › Connections › an open service: title over the tools the bot uses without asking."
+  },
+  "bots-connect-asks": "Te pregunta antes",
+  "@bots-connect-asks": {
+    "description": "Bot settings › Connections › an open service: title over the tools that wait for the person to say yes."
+  },
+  "bots-connect-refused": "No lo usa",
+  "@bots-connect-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools the bot may not use."
+  },
+  "bots-connect-deletes": "Elimina o reemplaza: te pregunta antes",
+  "@bots-connect-deletes": {
+    "description": "Bot settings › Connections › an open service: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-deletes-refused": "Elimina o reemplaza: no lo usa",
+  "@bots-connect-deletes-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-more": "{names} y {count} más",
+  "@bots-connect-more": {
+    "description": "Bot settings › Connections › an open service: the first tools, and how many are not shown. Always two or more."
+  },
+  "bots-connect-from-account": "De tu cuenta de Claude",
+  "@bots-connect-from-account": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-from-computer": "De Claude Code en este ordenador",
+  "@bots-connect-from-computer": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-gone": "Ya no se encuentra",
+  "@bots-connect-gone": {
+    "description": "Bot settings › Connections › line of a service the bot has that is no longer there."
+  },
+  "bots-connect-no-answer": "No respondió. Lo que dijo antes sigue contando.",
+  "@bots-connect-no-answer": {
+    "description": "Bot settings › Connections › line of a service that could not be asked for its tools: the tools known from before are still used."
+  },
+  "bots-connect-try-again": "Volver a intentar",
+  "@bots-connect-try-again": {
+    "description": "Bot settings › Connections › button on a service that did not answer."
+  },
+  "bots-connect-still": "Aún se está conectando. Vuelve a mirar en un momento.",
+  "@bots-connect-still": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that was still starting."
+  },
+  "bots-connect-sign-in-claude": "Inicia sesión en él desde Claude para usarlo",
+  "@bots-connect-sign-in-claude": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that wants a sign-in there."
+  },
+  "bots-connect-sign-in": "Iniciar sesión",
+  "@bots-connect-sign-in": {
+    "description": "Bot settings › Connections › button: opens the page of the service in the browser."
+  },
+  "bots-connect-sign-out": "Cerrar sesión",
+  "@bots-connect-sign-out": {
+    "description": "Bot settings › Connections › button on an open service, and the one that confirms it."
+  },
+  "bots-connect-out-title": "¿Cerrar sesión en {service}?",
+  "@bots-connect-out-title": {
+    "description": "Bot settings › Connections › question before signing out of a service."
+  },
+  "bots-connect-out-body": "Todos los bots dejan de usarlo, y el inicio de sesión se elimina de este ordenador.",
+  "@bots-connect-out-body": {
+    "description": "Bot settings › Connections › question before signing out of a service: what it does."
+  },
+  "bots-connect-not-out": "No se pudo cerrar sesión: {why}",
+  "@bots-connect-not-out": {
+    "description": "Bot settings › Connections › error after signing out of a service."
+  },
+  "bots-connect-add": "Añadir servicio",
+  "@bots-connect-add": {
+    "description": "Bot settings › Connections › button, and title of the list it opens."
+  },
+  "bots-connect-back": "Volver a los servicios",
+  "@bots-connect-back": {
+    "description": "Bot settings › Connections › Add service: tooltip of the arrow."
+  },
+  "bots-connect-search": "Busca o pega una dirección",
+  "@bots-connect-search": {
+    "description": "Bot settings › Connections › Add service: hint of the search field."
+  },
+  "bots-connect-no-match": "No hay nada con ese nombre. Pega su dirección, como https://mcp.example.com/mcp",
+  "@bots-connect-no-match": {
+    "description": "Bot settings › Connections › Add service: shown when the search finds nothing."
+  },
+  "bots-connect-address": "En esta dirección",
+  "@bots-connect-address": {
+    "description": "Bot settings › Connections › Add service: line of an address that was typed."
+  },
+  "bots-connect-connecting": "Conectando…",
+  "@bots-connect-connecting": {
+    "description": "Bot settings › Connections › line of a service while Arakun reaches it."
+  },
+  "bots-connect-in-browser": "Termina de iniciar sesión en tu navegador",
+  "@bots-connect-in-browser": {
+    "description": "Bot settings › Connections › line of a service while its page is open in the browser."
+  },
+  "bots-connect-copy": "Copiar enlace",
+  "@bots-connect-copy": {
+    "description": "Button while a service's sign-in page is open in the browser: copies the page's link"
+  },
+  "bots-connect-copied": "Copiado",
+  "@bots-connect-copied": {
+    "description": "The button Copy link after it was pressed"
+  },
+  "bots-connect-copy-tip": "Copia el enlace de inicio de sesión para abrirlo en el navegador donde ya tienes la sesión iniciada",
+  "@bots-connect-copy-tip": {
+    "description": "Tooltip of Copy link while a service's sign-in page is open"
+  },
+  "bots-connect-wants-key": "Pide una clave. Créala en sus ajustes y pégala aquí.",
+  "@bots-connect-wants-key": {
+    "description": "Bot settings › Connections › line of a service that has no sign-in for Arakun, over the field for the key."
+  },
+  "bots-connect-key": "Pega la clave",
+  "@bots-connect-key": {
+    "description": "Bot settings › Connections › hint of the field for the key of a service."
+  },
+  "bots-connect-key-add": "Añadir",
+  "@bots-connect-key-add": {
+    "description": "Bot settings › Connections › button: adds a service by its address or with the key that was pasted."
+  },
+  "bots-connect-key-wrong": "No aceptó la clave",
+  "@bots-connect-key-wrong": {
+    "description": "Bot settings › Connections › error after pasting the key of a service."
+  },
+  "bots-connect-none": "Aún no hay servicios",
+  "@bots-connect-none": {
+    "description": "Bot settings › Connections › title in place of the list when the person signed in to none."
+  },
+  "bots-connect-none-line": "Inicia sesión en Notion, Jira o Sentry, o añade otro con su dirección.",
+  "@bots-connect-none-line": {
+    "description": "Bot settings › Connections › in place of the list when the person signed in to none."
+  },
+  "bots-connect-agent": "{bot} funciona con {agent}",
+  "@bots-connect-agent": {
+    "description": "Bot settings › Connections › title in place of the list when the agent of the bot can not use services yet."
+  },
+  "bots-connect-agent-line": "Los servicios aún no funcionan con {agent}. GitHub y Linear sí.",
+  "@bots-connect-agent-line": {
+    "description": "Bot settings › Connections › in place of the list when the agent of the bot can not use services yet."
+  },
+  "bots-connect-agent-change": "Cambiar agente",
+  "@bots-connect-agent-change": {
+    "description": "Bot settings › Connections › button that opens the Agent part, when the agent of the bot can not use services yet."
+  },
+  "bots-connect-never": "En Permisos, comentar está en Nunca, así que {bot} solo lee en estos.",
+  "@bots-connect-never": {
+    "description": "Bot settings › Connections › under the list, when Permissions stop what Ask me first would ask."
+  },
+  "bots-connect-claude": "De Claude",
+  "@bots-connect-claude": {
+    "description": "Bot settings › Connections › title over the services the person has in Claude Code."
+  },
+  "bots-connect-claude-line": "Lo que tienes en tu cuenta de Claude. Solo para bots con Claude Code.",
+  "@bots-connect-claude-line": {
+    "description": "Bot settings › Connections › under the title From Claude."
+  },
+  "bots-connect-look": "Mirar",
+  "@bots-connect-look": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services the first time."
+  },
+  "bots-connect-look-again": "Volver a mirar",
+  "@bots-connect-look-again": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services."
+  },
+  "bots-connect-looking": "Mirando…",
+  "@bots-connect-looking": {
+    "description": "Bot settings › Connections › the button while Claude Code is asked for its services."
+  },
+  "bots-connect-not-looked": "Arakun aún no ha mirado. Para hacerlo, inicia Claude Code por un momento.",
+  "@bots-connect-not-looked": {
+    "description": "Bot settings › Connections › under From Claude, before the first look."
+  },
+  "bots-connect-look-failed": "No se pudo mirar: {why}",
+  "@bots-connect-look-failed": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code did not say its services."
+  },
+  "bots-connect-claude-none": "No tienes ninguno ahí.",
+  "@bots-connect-claude-none": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code has no services."
+  },
+  "bots-connect-about-notion": "Páginas y bases de datos",
+  "@bots-connect-about-notion": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-atlassian": "Jira y Confluence",
+  "@bots-connect-about-atlassian": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-sentry": "Errores e incidencias",
+  "@bots-connect-about-sentry": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-vercel": "Proyectos y despliegues",
+  "@bots-connect-about-vercel": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-supabase": "Bases de datos y proyectos",
+  "@bots-connect-about-supabase": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-figma": "Diseños y componentes",
+  "@bots-connect-about-figma": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-todoist": "Tareas y proyectos",
+  "@bots-connect-about-todoist": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-clickup": "Tareas y documentos",
+  "@bots-connect-about-clickup": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-airtable": "Bases y registros",
+  "@bots-connect-about-airtable": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-gitlab": "Incidencias y merge requests",
+  "@bots-connect-about-gitlab": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-posthog": "Analítica de producto",
+  "@bots-connect-about-posthog": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-cloudflare": "Workers, sitios y dominios",
+  "@bots-connect-about-cloudflare": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-neon": "Bases de datos Postgres",
+  "@bots-connect-about-neon": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-netlify": "Sitios y despliegues",
+  "@bots-connect-about-netlify": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-intercom": "Mensajes de soporte de clientes",
+  "@bots-connect-about-intercom": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-granola": "Notas de reuniones",
+  "@bots-connect-about-granola": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-zapier": "Acciones en otras apps",
+  "@bots-connect-about-zapier": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-context7": "Documentación de bibliotecas",
+  "@bots-connect-about-context7": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-form-repos-head": "Dónde trabaja",
+  "@bots-form-repos-head": {
+    "description": "New bot and Bot settings › Repositories › title."
+  },
+  "bots-form-repos-about": "Escucha en estos repositorios y trabaja en ellos.",
+  "@bots-form-repos-about": {
+    "description": "New bot and Bot settings › Repositories › under the title."
+  },
+  "bots-form-repos-all-out": "Quítalos todos y escuchará en todo aquello en lo que participas.",
+  "@bots-form-repos-all-out": {
+    "description": "New bot and Bot settings › Repositories › under the list."
+  },
+  "bots-form-repo-search": "Busca o pega un enlace de GitHub",
+  "@bots-form-repo-search": {
+    "description": "New bot and Bot settings › Repositories › Add › search field."
+  },
+  "bots-form-repos-yours": "Tus proyectos",
+  "@bots-form-repos-yours": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-github": "En GitHub",
+  "@bots-form-repos-github": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-typed": "Otro repositorio",
+  "@bots-form-repos-typed": {
+    "description": "New bot and Bot settings › Repositories › Add › group with the one typed or pasted."
+  },
+  "bots-form-repos-no-match": "No hay nada con ese nombre. Escríbelo como owner/name.",
+  "@bots-form-repos-no-match": {
+    "description": "New bot and Bot settings › Repositories › Add › when the search finds nothing."
+  },
+  "bots-form-github-reading": "Leyendo tus repositorios en GitHub…",
+  "@bots-form-github-reading": {
+    "description": "New bot and Bot settings › Repositories › Add."
+  },
+  "bots-form-github-failed": "No se pudo leer GitHub: {why}",
+  "@bots-form-github-failed": {
+    "description": "New bot and Bot settings › Repositories › Add › error."
+  },
+  "bots-form-repo-also": "También trabaja aquí: {bots}",
+  "@bots-form-repo-also": {
+    "description": "New bot and Bot settings › Repositories › beside a repository another bot listens in. {bots} is one or more names."
+  },
+  "bots-form-repo-away": "no está en este ordenador",
+  "@bots-form-repo-away": {
+    "description": "New bot and Bot settings › Repositories › beside a repository without a copy here."
+  },
+  "bots-form-clone": "Clonar",
+  "@bots-form-clone": {
+    "description": "New bot and Bot settings › Repositories › button that brings the repository to this computer."
+  },
+  "bots-form-cloning": "Clonando…",
+  "@bots-form-cloning": {
+    "description": "New bot and Bot settings › Repositories › the button while it clones."
+  },
+  "bots-form-clone-failed": "No se pudo clonar {repo}: {why}",
+  "@bots-form-clone-failed": {
+    "description": "New bot and Bot settings › Repositories › error."
+  },
+  "bots-tpl-search": "Buscar",
+  "@bots-tpl-search": {
+    "description": "New bot › Templates › search field."
+  },
+  "bots-tpl-yours": "Tuyas",
+  "@bots-tpl-yours": {
+    "description": "New bot › Templates › the ones the person saved."
+  },
+  "bots-tpl-arakun": "De Arakun",
+  "@bots-tpl-arakun": {
+    "description": "New bot › Templates › the ones that come with Arakun."
+  },
+  "bots-tpl-none": "Abre los ajustes de un bot y elige Guardar como plantilla. Aparecerá aquí.",
+  "@bots-tpl-none": {
+    "description": "New bot › Templates › Yours, with none saved."
+  },
+  "bots-tpl-no-match": "Ninguna plantilla dice eso.",
+  "@bots-tpl-no-match": {
+    "description": "New bot › Templates › when the search finds nothing."
+  },
+  "bots-tpl-when": "Cuándo trabaja",
+  "@bots-tpl-when": {
+    "description": "New bot › Templates › over the automations of one."
+  },
+  "bots-tpl-use": "Usar plantilla",
+  "@bots-tpl-use": {
+    "description": "New bot › Templates › button that fills the form in."
+  },
+  "bots-tpl-foot": "Puedes cambiarlo todo antes de crearlo.",
+  "@bots-tpl-foot": {
+    "description": "New bot › Templates › at the bottom."
+  },
+  "bots-tpl-more": "Renombrarla o eliminarla",
+  "@bots-tpl-more": {
+    "description": "New bot › Templates › tooltip of the ⋯ on one of the person's own."
+  },
+  "bots-tpl-rename": "Renombrar",
+  "@bots-tpl-rename": {
+    "description": "New bot › Templates › menu of one of the person's own."
+  },
+  "bots-tpl-save-as": "Guardar como plantilla",
+  "@bots-tpl-save-as": {
+    "description": "New bot and Bot settings › at the bottom of the list at the left."
+  },
+  "bots-tpl-save": "Guardar plantilla",
+  "@bots-tpl-save": {
+    "description": "New bot and Bot settings › Save as template › button."
+  },
+  "bots-tpl-name": "Nombre de la plantilla",
+  "@bots-tpl-name": {
+    "description": "New bot and Bot settings › Save as template › field."
+  },
+  "bots-tpl-name-placeholder": "Cuidador de pull requests",
+  "@bots-tpl-name-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty name."
+  },
+  "bots-tpl-line": "Una línea",
+  "@bots-tpl-line": {
+    "description": "New bot and Bot settings › Save as template › field for what it does."
+  },
+  "bots-tpl-line-placeholder": "Qué hace, para la lista de plantillas",
+  "@bots-tpl-line-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty line."
+  },
+  "bots-tpl-replaces": "Ya tienes una plantilla llamada {template}. Al guardar la reemplazas.",
+  "@bots-tpl-replaces": {
+    "description": "New bot and Bot settings › Save as template › under the name."
+  },
+  "bots-tpl-goes": "Se incluye",
+  "@bots-tpl-goes": {
+    "description": "New bot and Bot settings › Save as template › over what a template keeps."
+  },
+  "bots-tpl-goes-look": "Nombre y apariencia",
+  "@bots-tpl-goes-look": {
+    "description": "New bot and Bot settings › Save as template › part of what a template keeps."
+  },
+  "bots-tpl-stays": "Se queda con {bot}",
+  "@bots-tpl-stays": {
+    "description": "New bot and Bot settings › Save as template › over what a template leaves out."
+  },
+  "bots-tpl-here": "Se guarda en este ordenador",
+  "@bots-tpl-here": {
+    "description": "New bot and Bot settings › Save as template › at the bottom."
+  },
+  "bots-tpl-saved": "Guardada. {template} está en tus plantillas.",
+  "@bots-tpl-saved": {
+    "description": "New bot and Bot settings › at the bottom, once a template is saved."
+  },
+  "bots-tab-asks": "{tab}, {count, plural, =1{1 te espera} other{{count} te esperan}}",
+  "@bots-tab-asks": {
+    "description": "Bot panel › a tab with a count, for screen readers. {tab} is its name."
+  },
+  "bots-tab-failed": "{tab}, una falló",
+  "@bots-tab-failed": {
+    "description": "Bot panel › a tab with a red dot, for screen readers. {tab} is its name."
+  },
+  "bots-group-needs-you": "Te necesitan",
+  "@bots-group-needs-you": {
+    "description": "Bot panel › Tasks › what waits on the person."
+  },
+  "bots-group-working-on": "En curso",
+  "@bots-group-working-on": {
+    "description": "Bot panel › Tasks › what the bot is doing."
+  },
+  "bots-group-up-next": "A continuación",
+  "@bots-group-up-next": {
+    "description": "Bot panel › Tasks › what the bot has for later."
+  },
+  "bots-group-last": "la última: {age}",
+  "@bots-group-last": {
+    "description": "Bot panel › Tasks › beside Done: when the last one was. {age} is short, like 2h."
+  },
+  "bots-item-snoozed": "Pospuesta hasta {when}",
+  "@bots-item-snoozed": {
+    "description": "Bot panel › Tasks › under an item."
+  },
+  "bots-queue-empty-listens": "{count, plural, =1{{bot} tiene 1 automatización activada. Lo que tome aparecerá aquí.} other{{bot} tiene {count} automatizaciones activadas. Lo que tome aparecerá aquí.}}",
+  "@bots-queue-empty-listens": {
+    "description": "Bot panel › Tasks › with nothing in it and automations on."
+  },
+  "bots-chats-home-about": "El principal. Para cosas rápidas y lo que te pregunta.",
+  "@bots-chats-home-about": {
+    "description": "Bot panel › Chats › under the heading Home Chat: what that chat is for."
+  },
+  "bots-chats-workers": "Sus sesiones en tus proyectos",
+  "@bots-chats-workers": {
+    "description": "Bot panel › Chats › sessions the bot started in the person's projects."
+  },
+  "bots-chats-waits": "te espera",
+  "@bots-chats-waits": {
+    "description": "Bot panel › Chats › beside a session that asks something."
+  },
+  "bots-chats-other": "Chats aparte",
+  "@bots-chats-other": {
+    "description": "Bot panel › Chats › the bot's chats besides its Home Chat."
+  },
+  "bots-chats-other-about": "Uno para cada trabajo largo. Todos comparten la memoria de {bot}.",
+  "@bots-chats-other-about": {
+    "description": "Bot panel › Chats › under the heading Separate chats: what they are for."
+  },
+  "bots-chats-working": "Trabajando en ello",
+  "@bots-chats-working": {
+    "description": "Bot panel › Chats › under a chat the bot is working in."
+  },
+  "bots-chats-earlier-about": "Chats principales que reemplazaste con /new.",
+  "@bots-chats-earlier-about": {
+    "description": "Bot panel › Chats › under the heading Earlier, when it only has such chats. /new is typed as is."
+  },
+  "bots-chats-earlier-about-old": "Chats principales que reemplazaste con /new, y otros que terminaron o tienen una semana.",
+  "@bots-chats-earlier-about-old": {
+    "description": "Bot panel › Chats › under the heading Earlier. /new is typed as is."
+  },
+  "bots-chats-earlier": "Anteriores",
+  "@bots-chats-earlier": {
+    "description": "Bot panel › Chats › the chats that are over, folded."
+  },
+  "bots-chats-new": "Añadir",
+  "@bots-chats-new": {
+    "description": "Bot panel › button beside a list: New chat, or New automation."
+  },
+  "bots-auto-didnt-work": "No funcionaron",
+  "@bots-auto-didnt-work": {
+    "description": "Bot panel › Automations › those that failed the last time."
+  },
+  "bots-auto-on": "Activadas",
+  "@bots-auto-on": {
+    "description": "Bot panel › Automations › those that are on."
+  },
+  "bots-auto-off-group": "Desactivadas",
+  "@bots-auto-off-group": {
+    "description": "Bot panel › Automations › those that are off."
+  },
+  "bots-auto-see": "Abrir",
+  "@bots-auto-see": {
+    "description": "Bot panel › Automations › button that opens the chat where it failed."
+  },
+  "bots-auto-show-more": "Mostrar más",
+  "@bots-auto-show-more": {
+    "description": "Bot panel › Automations › under the history."
+  },
+  "bots-form-turn-off": "Desactivar",
+  "@bots-form-turn-off": {
+    "description": "Bot settings › stops the bot and keeps everything."
+  },
+  "bots-form-turn-on": "Activar",
+  "@bots-form-turn-on": {
+    "description": "Bot settings › the bot works again."
+  },
+  "bots-form-delete": "Eliminar…",
+  "@bots-form-delete": {
+    "description": "Bot settings › asks before it deletes the bot."
+  },
+  "bots-settings": "Ajustes del bot",
+  "@bots-settings": {
+    "description": "Tooltip of the gear on a bot's page."
+  },
+  "bots-delete-title": "¿Eliminar a {bot}?",
+  "@bots-delete-title": {
+    "description": "Title of the question before a bot is deleted."
+  },
+  "bots-delete-body": "Se eliminan también sus tareas, automatizaciones, memoria y sesiones propias. Las que inició en tus proyectos se detienen, pero se quedan.",
+  "@bots-delete-body": {
+    "description": "The question before a bot is deleted: what goes and what stays."
+  },
+  "bots-delete-failed": "No se pudo eliminar el bot",
+  "@bots-delete-failed": {
+    "description": "Notice when a bot's folder could not be deleted; the reason follows."
+  },
+  "bots-first-again": "Volver a intentar",
+  "@bots-first-again": {
+    "description": "A new bot's page: starts its first chat again."
+  },
+  "bots-start-title": "¿Por dónde empiezo?",
+  "@bots-start-title": {
+    "description": "Heading over three ways to begin a chat with a new bot; the bot is asking the person"
+  },
+  "bots-start-no-purpose": "Aún sin propósito",
+  "@bots-start-no-purpose": {
+    "description": "Under the name of a bot whose What it is for is empty"
+  },
+  "bots-start-fact-tip": "Abrir sus ajustes",
+  "@bots-start-fact-tip": {
+    "description": "Tooltip of where a bot works and what it asks, on its empty chat"
+  },
+  "bots-start-works-in": "Trabaja en {names}",
+  "@bots-start-works-in": {
+    "description": "Where a bot works; names are repositories"
+  },
+  "bots-start-everywhere": "Todos los repositorios en los que participas",
+  "@bots-start-everywhere": {
+    "description": "Where a bot without repositories of its own works"
+  },
+  "bots-start-uses": "Usa {names}",
+  "@bots-start-uses": {
+    "description": "Services a bot is connected to"
+  },
+  "bots-start-leads": "Reparte el trabajo entre {names}",
+  "@bots-start-leads": {
+    "description": "What the leader of a group of bots does"
+  },
+  "bots-start-asks": "Te pregunta antes de publicar algo",
+  "@bots-start-asks": {
+    "description": "How far a bot goes alone: publishing is pushing or commenting and opening pull requests"
+  },
+  "bots-start-asks-some": "Te pregunta antes de algunas cosas",
+  "@bots-start-asks-some": {
+    "description": "How far a bot goes alone, for permissions the person changed one by one"
+  },
+  "bots-start-asks-merge": "Te pregunta antes de fusionar o eliminar",
+  "@bots-start-asks-merge": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-tells": "Solo te informa, no cambia nada",
+  "@bots-start-tells": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-pull": "Revisar “{title}”",
+  "@bots-start-pull": {
+    "description": "Way to begin: about the person's open pull request"
+  },
+  "bots-start-pull-line": "Tu pull request abierta en {repo}",
+  "@bots-start-pull-line": {
+    "description": "Under Review “…”"
+  },
+  "bots-start-pull-ask": "Revisa {item}, “{title}”, mi pull request abierta. Dime primero lo más importante.",
+  "@bots-start-pull-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-pull-team": "Revisar “{title}” en equipo",
+  "@bots-start-pull-team": {
+    "description": "Way to begin with the leader of a group of bots"
+  },
+  "bots-start-pull-team-ask": "Revisen entre todos {item}, “{title}”, mi pull request abierta. Díganme primero lo más importante.",
+  "@bots-start-pull-team-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-team": "Decir quién hará qué",
+  "@bots-start-team": {
+    "description": "Way to begin with the leader of a group of bots"
+  },
+  "bots-start-team-line": "Antes de repartir nada",
+  "@bots-start-team-line": {
+    "description": "Under Say who will do what"
+  },
+  "bots-start-team-ask": "Dime qué le darías a {names} antes de repartir nada.",
+  "@bots-start-team-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-routine": "Hacer “{name}” ahora",
+  "@bots-start-routine": {
+    "description": "Way to begin: one of the bot's automations"
+  },
+  "bots-start-routine-line": "Lo que hará por su cuenta, esta vez de inmediato",
+  "@bots-start-routine-line": {
+    "description": "Under Do “…” now"
+  },
+  "bots-start-failing": "Decir qué falla hoy en {repo}",
+  "@bots-start-failing": {
+    "description": "Way to begin"
+  },
+  "bots-start-failing-line": "Mira las pruebas y las incidencias abiertas, y no cambia nada",
+  "@bots-start-failing-line": {
+    "description": "Under Say what fails today in …"
+  },
+  "bots-start-failing-ask": "Dime qué falla hoy en {repo}. Mira las pruebas y las incidencias abiertas, y no cambies nada todavía.",
+  "@bots-start-failing-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-service": "Mirar lo que tengo en {service}",
+  "@bots-start-service": {
+    "description": "Way to begin: a service the bot is connected to"
+  },
+  "bots-start-service-line": "Y decir cómo puede ayudar, sin cambiar nada",
+  "@bots-start-service-line": {
+    "description": "Under Look at what I have in …"
+  },
+  "bots-start-service-ask": "Mira lo que tengo en {service} y dime cómo puedes ayudarme con eso. No cambies nada todavía.",
+  "@bots-start-service-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-search": "Hacer una primera búsqueda",
+  "@bots-start-search": {
+    "description": "Way to begin, for a bot that is not about code"
+  },
+  "bots-start-search-line": "Y decir qué fuentes usó",
+  "@bots-start-search-line": {
+    "description": "Under Do a first search"
+  },
+  "bots-start-search-ask": "Haz una primera búsqueda sobre aquello para lo que estás, y dime qué fuentes usaste.",
+  "@bots-start-search-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-job": "Decir cómo entiende su trabajo",
+  "@bots-start-job": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-job-line": "Lo explica en pocas líneas antes de empezar",
+  "@bots-start-job-line": {
+    "description": "Under Say how you understand your job"
+  },
+  "bots-start-job-ask": "Dime en pocas líneas cómo entiendes tu trabajo, antes de empezar.",
+  "@bots-start-job-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-morning": "Hacer algo cada mañana",
+  "@bots-start-morning": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-morning-line": "Te pregunta qué y a qué hora",
+  "@bots-start-morning-line": {
+    "description": "Under Do something every morning"
+  },
+  "bots-start-morning-ask": "Quiero que hagas algo cada mañana. Pregúntame qué y a qué hora.",
+  "@bots-start-morning-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-why": "¿Para qué lo quieres?",
+  "@bots-start-why": {
+    "description": "Card on the empty chat of a bot without a purpose"
+  },
+  "bots-start-why-line": "No escribiste para qué es. Basta con una frase, y puedes cambiarla después.",
+  "@bots-start-why-line": {
+    "description": "Under What do you want it for?"
+  },
+  "bots-start-why-yes": "Decir para qué es",
+  "@bots-start-why-yes": {
+    "description": "Button that opens the bot's settings"
+  },
+  "settings-section-bots-description": "Si Arakun tiene bots y si trabajan.",
+  "@settings-section-bots-description": {
+    "description": "Under the title Bots of a settings section"
+  },
+  "settings-row-bots-title": "Usar bots",
+  "@settings-row-bots-title": {
+    "description": "Switch in Settings › Bots"
+  },
+  "settings-row-bots-description": "Agentes con su propia carpeta, memoria y tareas. Aparecen en la barra lateral y trabajan mientras Arakun está abierto.",
+  "@settings-row-bots-description": {
+    "description": "Under Use bots"
+  },
+  "settings-row-bots-keywords": "bot agente asistente automatización grupo carpeta",
+  "@settings-row-bots-keywords": {
+    "description": "Words that find Use bots in the settings search"
+  },
+  "settings-bots-count": "{count, plural, one {{count} bot} other {{count} bots}}{off, plural, =0 {} one {, {off} desactivado} other {, {off} desactivados}}. Cada uno se desactiva por separado en sus ajustes.",
+  "@settings-bots-count": {
+    "description": "Under Use bots: how many bots there are, and how many are off"
+  },
+  "bots-off-title": "¿Desactivar los bots?",
+  "@bots-off-title": {
+    "description": "Asks before Settings turns bots off while some work"
+  },
+  "bots-off-body": "{count, plural, one {{names} está trabajando y se detiene} other {{names} están trabajando y se detienen}}. No se elimina nada: vuelve a activar los bots y aquí estarán, con sus tareas y chats.",
+  "@bots-off-body": {
+    "description": "Names are the bots at work"
+  },
+  "bots-off-yes": "Desactivar",
+  "@bots-off-yes": {
+    "description": "Button that turns bots off"
+  },
+  "bots-link-pull": "Abrir pull request",
+  "@bots-link-pull": {
+    "description": "A bot's tasks › link of an item to its pull request."
+  },
+  "bots-link-session": "Abrir sesión",
+  "@bots-link-session": {
+    "description": "A bot's tasks › link of an item to the session that works on it."
+  },
+  "bots-auto-repos-own": "Los del bot · {repos}",
+  "@bots-auto-repos-own": {
+    "description": "New automation › Repositories: it listens in the bot's own."
+  },
+  "bots-auto-repos-change": "Cambiar",
+  "@bots-auto-repos-change": {
+    "description": "New automation › names other repositories for this automation."
+  },
+  "bots-tpl-caretaker": "Cuidador de pull requests",
+  "@bots-tpl-caretaker": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-caretaker-line": "Corrige lo que bloquea tus pull requests.",
+  "@bots-tpl-caretaker-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-caretaker-for": "Cuida mis pull requests: corrige las comprobaciones fallidas, responde las revisiones, resuelve los conflictos y dime cuando una esté lista para fusionar. Empieza con las que están abiertas ahora.",
+  "@bots-tpl-caretaker-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request caretaker is for."
+  },
+  "bots-tpl-checks": "Comprobaciones fallidas",
+  "@bots-tpl-checks": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-checks-what": "Averigua por qué falló la comprobación y corrígelo. Después de dos intentos que no funcionen, detente y pregúntame.",
+  "@bots-tpl-checks-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviews": "Revisiones",
+  "@bots-tpl-reviews": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-reviews-what": "Lee la nueva revisión y sus comentarios. Corrige lo que sea acertado y responde a cada uno; donde no estés de acuerdo, di por qué. Pregúntame cuando eso cambie lo que hace la pull request.",
+  "@bots-tpl-reviews-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-conflicts": "Conflictos de fusión",
+  "@bots-tpl-conflicts": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-conflicts-what": "Trae la rama base y resuelve los conflictos, conservando la intención de ambos lados. Ejecuta las comprobaciones que correspondan. Cuando no puedas saber qué lado es el correcto, pregúntame.",
+  "@bots-tpl-conflicts-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-ready": "Lista para fusionar",
+  "@bots-tpl-ready": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-ready-what": "Mira si la pull request está aprobada, en verde y sin conflictos. Si es así, dime que está lista para fusionar, como una tarea con su enlace. Si no, no digas nada.",
+  "@bots-tpl-ready-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviewer": "Revisión de pull requests",
+  "@bots-tpl-reviewer": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-reviewer-line": "Revisa lo que otros te piden revisar.",
+  "@bots-tpl-reviewer-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-reviewer-for": "Revisa las pull requests que otros me piden revisar: lee todo el cambio y el código que lo rodea, busca errores y pruebas que falten, y escribe la revisión. Empieza con las que esperan ahora.",
+  "@bots-tpl-reviewer-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request review bot is for."
+  },
+  "bots-tpl-requested": "Solicitudes de revisión",
+  "@bots-tpl-requested": {
+    "description": "Name of an automation of the pull request review bot."
+  },
+  "bots-tpl-requested-what": "Revisa la pull request. Di solo lo que importa, con el archivo y la línea, y nunca la apruebes por mí.",
+  "@bots-tpl-requested-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-triage": "Clasificación de incidencias",
+  "@bots-tpl-triage": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-triage-line": "Ordena las incidencias nuevas y encuentra duplicados.",
+  "@bots-tpl-triage-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-triage-for": "Ordena las incidencias nuevas: encuentra duplicados, propón etiquetas y di cuáles me necesitan. Empieza con las que se abrieron esta semana.",
+  "@bots-tpl-triage-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the issue triage bot is for."
+  },
+  "bots-tpl-issues": "Incidencias nuevas",
+  "@bots-tpl-issues": {
+    "description": "Name of an automation of the issue triage bot."
+  },
+  "bots-tpl-issues-what": "Lee la incidencia, busca otra que diga lo mismo y propón sus etiquetas. Si falta algo para poder actuar, escribe la pregunta que hay que hacer.",
+  "@bots-tpl-issues-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-morning": "Resumen de la mañana",
+  "@bots-tpl-morning": {
+    "description": "Name of a bot template, and of its automation."
+  },
+  "bots-tpl-morning-line": "Lo que te necesita hoy.",
+  "@bots-tpl-morning-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-morning-for": "Cada mañana, dime qué me necesita hoy: revisiones que debo hacer, mis pull requests atascadas e incidencias asignadas a mí. Breve, lo más urgente primero.",
+  "@bots-tpl-morning-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the morning summary bot is for."
+  },
+  "bots-tpl-morning-what": "Dime qué me necesita hoy en GitHub: revisiones que otros esperan, mis pull requests bloqueadas y por qué, e incidencias asignadas a mí. Diez líneas como máximo, lo más urgente primero, cada una con su enlace.",
+  "@bots-tpl-morning-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-deps": "Actualización de dependencias",
+  "@bots-tpl-deps": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-deps-line": "Encuentra paquetes antiguos e inseguros.",
+  "@bots-tpl-deps-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-deps-for": "Mantén las dependencias al día: encuentra paquetes antiguos e inseguros, y actualízalos en pasos pequeños con las pruebas pasando. Empieza con una lista de lo que está atrasado.",
+  "@bots-tpl-deps-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the dependency updates bot is for."
+  },
+  "bots-tpl-deps-check": "Revisión semanal",
+  "@bots-tpl-deps-check": {
+    "description": "Name of an automation of the dependency updates bot."
+  },
+  "bots-tpl-deps-what": "Busca primero los paquetes inseguros y después los antiguos. Actualiza uno a la vez, ejecuta las pruebas y abre una pull request para cada uno. Si es una nueva versión mayor, dime qué se rompe antes de hacerlo.",
+  "@bots-tpl-deps-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-limit-title": "{bot} se detuvo por hoy",
+  "@bots-limit-title": {
+    "description": "Notice title when a bot reached the most runs a day its automations may start on their own."
+  },
+  "bots-limit-body": "{count, plural, =1{Sus automatizaciones se ejecutaron una vez hoy, su límite.} other{Sus automatizaciones se ejecutaron {count} veces hoy, su límite.}} Continúan mañana.",
+  "@bots-limit-body": {
+    "description": "Notice text under bots-limit-title; count is the bot's limit of automatic runs a day."
+  },
+  "bots-auto-title": "Automatizaciones",
+  "@bots-auto-title": {
+    "description": "Bot panel › Tasks › heading over the bot's automations."
+  },
+  "bots-auto-empty": "{bot} puede hacer algo cada mañana, o cuando falla una comprobación.",
+  "@bots-auto-empty": {
+    "description": "Bot panel › Tasks › under Automations while the bot has none."
+  },
+  "bots-auto-new": "Nueva automatización",
+  "@bots-auto-new": {
+    "description": "Button under a bot's automations, and the title of the dialog it opens."
+  },
+  "bots-auto-running": "en ejecución",
+  "@bots-auto-running": {
+    "description": "Bot panel › state at the end of an automation's row: a run is going on."
+  },
+  "bots-auto-next": "a continuación",
+  "@bots-auto-next": {
+    "description": "Bot panel › state at the end of an automation's row: Run now was asked for and it starts soon."
+  },
+  "bots-auto-failed": "falló",
+  "@bots-auto-failed": {
+    "description": "Bot panel › state at the end of an automation's row: its last run failed."
+  },
+  "bots-auto-waiting": "en espera",
+  "@bots-auto-waiting": {
+    "description": "Bot panel › state at the end of an automation's row: it runs once and has not yet."
+  },
+  "bots-auto-events-more": "{event} y {count} más",
+  "@bots-auto-events-more": {
+    "description": "What starts an automation, when it is several GitHub events: the first one's name and how many others."
+  },
+  "bots-auto-first-news": "la primera novedad",
+  "@bots-auto-first-news": {
+    "description": "What starts an automation that runs once, on the first of several things to happen to a pull request."
+  },
+  "bots-auto-once": "Una vez: {when}",
+  "@bots-auto-once": {
+    "description": "When an automation that runs a single time does: a time, or what it waits for."
+  },
+  "bots-auto-once-or-by": "Una vez: {what}, o a más tardar {when}",
+  "@bots-auto-once-or-by": {
+    "description": "When an automation that runs a single time does: on what it waits for, or at a time if that comes first."
+  },
+  "bots-auto-or-by": "Una vez, o a más tardar {when} si no pasa nada",
+  "@bots-auto-or-by": {
+    "description": "An automation's page › under the events it waits for: it runs a single time, at the latest then."
+  },
+  "bots-auto-in": "en {place}",
+  "@bots-auto-in": {
+    "description": "An automation's page › under an event: the repositories, or the pull request, it listens in."
+  },
+  "bots-auto-in-yours": "en todo aquello en lo que participas",
+  "@bots-auto-in-yours": {
+    "description": "An automation's page › under an event that names no repository."
+  },
+  "bots-auto-opened-by-you": "abierta por ti",
+  "@bots-auto-opened-by-you": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues the person opened."
+  },
+  "bots-auto-opened-by": "abierta por {who}",
+  "@bots-auto-opened-by": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues these people opened."
+  },
+  "bots-auto-with-label": "con la etiqueta {label}",
+  "@bots-auto-with-label": {
+    "description": "An automation's page › under an event: only with this GitHub label."
+  },
+  "bots-auto-with-text": "que dice “{text}”",
+  "@bots-auto-with-text": {
+    "description": "An automation's page › under an event: only when its title or text has these words."
+  },
+  "bots-auto-from-you": "de ti",
+  "@bots-auto-from-you": {
+    "description": "An automation's page › under an event: only pull requests the person opens."
+  },
+  "bots-auto-from": "de {who}",
+  "@bots-auto-from": {
+    "description": "An automation's page › under an event: only what these GitHub accounts do."
+  },
+  "bots-auto-show-fewer": "Mostrar menos",
+  "@bots-auto-show-fewer": {
+    "description": "Button under all of a bot's automations."
+  },
+  "bots-auto-bot-off": "Nada se ejecuta mientras {bot} está desactivado.",
+  "@bots-auto-bot-off": {
+    "description": "Bot panel › under the automations of a bot that is turned off."
+  },
+  "bots-auto-limit-reached": "Ese es su límite. Continúan mañana.",
+  "@bots-auto-limit-reached": {
+    "description": "Bot panel › under the automations once the bot's limit of runs a day was reached."
+  },
+  "bots-auto-plan-nearly-used": "Tu límite de 5 horas está casi agotado. Continúan cuando vuelva a haber espacio.",
+  "@bots-auto-plan-nearly-used": {
+    "description": "Bot panel › under the automations while the 5-hour limit of the person's Claude plan is at 90% or more: no automation starts by itself until it resets."
+  },
+  "bots-auto-runs-today-of": "{count} de {max} ejecuciones hoy",
+  "@bots-auto-runs-today-of": {
+    "description": "Bot panel › under the automations: runs started today and the bot's limit."
+  },
+  "bots-auto-runs-today": "{count, plural, =1{1 ejecución hoy} other{{count} ejecuciones hoy}}",
+  "@bots-auto-runs-today": {
+    "description": "Bot panel › under the automations of a bot with no limit of runs a day."
+  },
+  "bots-auto-github-unread": "Algunos eventos no llegan: no se pudo leer GitHub.",
+  "@bots-auto-github-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-auto-linear-unread": "Algunos eventos no llegan: no se pudo leer Linear.",
+  "@bots-auto-linear-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-linear-signed-out": "No has iniciado sesión en Linear. Añade tu clave en la pestaña de Linear.",
+  "@bots-linear-signed-out": {
+    "description": "Under bots-auto-linear-unread: why Linear could not be read for a bot."
+  },
+  "bots-auto-open-github": "Abrir GitHub",
+  "@bots-auto-open-github": {
+    "description": "Button under bots-auto-github-unread; opens the GitHub tab, where the person signs in."
+  },
+  "bots-auto-switch": "Activar {name}",
+  "@bots-auto-switch": {
+    "description": "Screen reader name of the switch on an automation's page."
+  },
+  "bots-auto-starting": "Iniciando",
+  "@bots-auto-starting": {
+    "description": "Run now button on an automation's page while the run has not started."
+  },
+  "bots-auto-edit": "Editar",
+  "@bots-auto-edit": {
+    "description": "Button on an automation's page."
+  },
+  "bots-auto-when": "Cuándo",
+  "@bots-auto-when": {
+    "description": "Heading on an automation's page: its schedule and events."
+  },
+  "bots-auto-what": "Qué hace",
+  "@bots-auto-what": {
+    "description": "An automation's page and its form: what the bot is asked to do."
+  },
+  "bots-auto-runs-in": "Se ejecuta en",
+  "@bots-auto-runs-in": {
+    "description": "An automation's page and its form: which chat it runs in."
+  },
+  "bots-auto-new-chat-each": "Un chat nuevo cada vez",
+  "@bots-auto-new-chat-each": {
+    "description": "Where an automation runs, next to Home Chat."
+  },
+  "bots-auto-precheck": "Comando que se ejecuta antes",
+  "@bots-auto-precheck": {
+    "description": "Heading on an automation's page over a command; when it fails, the run is skipped."
+  },
+  "bots-auto-runs": "Historial",
+  "@bots-auto-runs": {
+    "description": "Heading over how the runs went: under a bot's automations, and on an automation's page."
+  },
+  "bots-auto-no-runs": "Aún ninguna.",
+  "@bots-auto-no-runs": {
+    "description": "An automation's page › under History before its first run."
+  },
+  "bots-auto-delete-title": "¿Eliminar {name}?",
+  "@bots-auto-delete-title": {
+    "description": "Title of the dialog that asks before deleting an automation."
+  },
+  "bots-auto-delete-body": "No volverá a ejecutarse. Las sesiones donde se ejecutó se quedan.",
+  "@bots-auto-delete-body": {
+    "description": "Text of the dialog that asks before deleting an automation."
+  },
+  "bots-run-schedule": "Según su horario",
+  "@bots-run-schedule": {
+    "description": "A run in an automation's history: its time came."
+  },
+  "bots-run-deadline": "Llegó su hora",
+  "@bots-run-deadline": {
+    "description": "A run in an automation's history: what it waited for did not happen in time."
+  },
+  "bots-run-hand": "Iniciada a mano",
+  "@bots-run-hand": {
+    "description": "A run in an automation's history: someone started it by hand."
+  },
+  "bots-run-event": "Algo en GitHub",
+  "@bots-run-event": {
+    "description": "A run in an automation's history: an event started it, and which one is not known."
+  },
+  "bots-run-running": "En ejecución · {age}",
+  "@bots-run-running": {
+    "description": "A run in an automation's history that is going on, and for how long."
+  },
+  "bots-run-failed": "Falló",
+  "@bots-run-failed": {
+    "description": "A run in an automation's history; why follows."
+  },
+  "bots-run-skipped": "Omitida",
+  "@bots-run-skipped": {
+    "description": "A run in an automation's history that did not start; why follows."
+  },
+  "bots-run-canceled": "Cancelada",
+  "@bots-run-canceled": {
+    "description": "A run in an automation's history the person stopped."
+  },
+  "bots-run-nothing-new": "Nada nuevo",
+  "@bots-run-nothing-new": {
+    "description": "A run in an automation's history that had nothing to tell."
+  },
+  "bots-run-done": "Terminada en {took}",
+  "@bots-run-done": {
+    "description": "A run in an automation's history that ended well. took is a short duration, like 26s or 1m 12s."
+  },
+  "bots-run-late": "se ejecutó tarde, Arakun estaba cerrado",
+  "@bots-run-late": {
+    "description": "A run whose time came while Arakun was closed."
+  },
+  "bots-run-precheck-no": "el comando previo terminó con {code}",
+  "@bots-run-precheck-no": {
+    "description": "Why a run was skipped: the exit code of the command under Command run first."
+  },
+  "bots-run-precheck-stopped": "se detuvo el comando previo",
+  "@bots-run-precheck-stopped": {
+    "description": "Why a run was skipped."
+  },
+  "bots-run-precheck-error": "el comando previo no se inició: {why}",
+  "@bots-run-precheck-error": {
+    "description": "Why a run was skipped; why is the system's error."
+  },
+  "bots-run-chat-deleted": "se eliminó su sesión",
+  "@bots-run-chat-deleted": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-stopped": "su sesión se detuvo antes de responder",
+  "@bots-run-chat-stopped": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-not-started": "no se pudo iniciar su sesión",
+  "@bots-run-chat-not-started": {
+    "description": "Why a run failed."
+  },
+  "bots-run-arakun-closed": "Arakun se cerró antes de que terminara",
+  "@bots-run-arakun-closed": {
+    "description": "Why a run failed."
+  },
+  "bots-run-plan-nearly-used": "tu límite de 5 horas estaba casi agotado",
+  "@bots-run-plan-nearly-used": {
+    "description": "Why a run was skipped: 90% or more of the 5-hour limit of the person's Claude plan was used."
+  },
+  "bots-run-strangers-fork": "viene de una bifurcación, y es posible que su autor no tenga acceso de escritura",
+  "@bots-run-strangers-fork": {
+    "description": "Why a run was skipped: the pull request is from a fork, and its author is not known to be able to push to the repository. The pull request is named before it."
+  },
+  "bots-event-pr-opened": "Pull request abierta",
+  "@bots-event-pr-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-pushed": "Commits nuevos",
+  "@bots-event-pr-pushed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-ready": "Lista para revisión",
+  "@bots-event-pr-ready": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-conflicted": "Conflictos de fusión",
+  "@bots-event-pr-conflicted": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-merged": "Pull request fusionada",
+  "@bots-event-pr-merged": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-closed": "Cerrada sin fusionar",
+  "@bots-event-pr-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-failed": "Comprobaciones fallidas",
+  "@bots-event-ci-failed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-passed": "Comprobaciones superadas",
+  "@bots-event-ci-passed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-finished": "Comprobaciones terminadas",
+  "@bots-event-ci-finished": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-comment": "Comentario",
+  "@bots-event-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-comment": "Comentario en el código",
+  "@bots-event-review-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review": "Revisión",
+  "@bots-event-review": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-requested": "Te piden una revisión",
+  "@bots-event-review-requested": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-assigned": "Te asignan algo",
+  "@bots-event-assigned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-mentioned": "Te mencionan",
+  "@bots-event-mentioned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-labeled": "Etiqueta añadida",
+  "@bots-event-labeled": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-opened": "Incidencia abierta",
+  "@bots-event-issue-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-closed": "Incidencia cerrada",
+  "@bots-event-issue-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-opened": "Incidencia de Linear abierta",
+  "@bots-event-linear-opened": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-assigned": "Incidencia de Linear asignada a ti",
+  "@bots-event-linear-assigned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-comment": "Comentario en Linear",
+  "@bots-event-linear-comment": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-mentioned": "Mención en Linear",
+  "@bots-event-linear-mentioned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-moved": "Cambio de estado en Linear",
+  "@bots-event-linear-moved": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-labeled": "Etiqueta añadida en Linear",
+  "@bots-event-linear-labeled": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-events-pulls": "Pull requests",
+  "@bots-events-pulls": {
+    "description": "New automation › heading over the events about pull requests and their checks."
+  },
+  "bots-events-talk": "Comentarios y revisiones",
+  "@bots-events-talk": {
+    "description": "New automation › heading over the events about what people write or ask of you."
+  },
+  "bots-events-issues": "Incidencias y etiquetas",
+  "@bots-events-issues": {
+    "description": "New automation › heading over the events about issues and labels."
+  },
+  "bots-auto-edit-title": "Editar automatización",
+  "@bots-auto-edit-title": {
+    "description": "Title of the dialog that edits an automation."
+  },
+  "bots-auto-about": "{bot} la ejecuta mientras Arakun está abierto.",
+  "@bots-auto-about": {
+    "description": "Under the title of New automation and Edit automation."
+  },
+  "bots-auto-what-placeholder": "Dime qué necesitan hoy mis pull requests abiertas",
+  "@bots-auto-what-placeholder": {
+    "description": "New automation › example in the empty What it does field."
+  },
+  "bots-auto-name": "Nombre",
+  "@bots-auto-name": {
+    "description": "New automation › field label."
+  },
+  "bots-auto-name-placeholder": "Se toma de lo que hace",
+  "@bots-auto-name-placeholder": {
+    "description": "New automation › in the empty Name field: left empty, the name comes from What it does."
+  },
+  "bots-auto-schedule": "Con un horario",
+  "@bots-auto-schedule": {
+    "description": "New automation › label over how often it runs."
+  },
+  "bots-auto-pick-time": "Elegir una hora",
+  "@bots-auto-pick-time": {
+    "description": "New automation › name, for screen readers, of the panel with the hours and minutes under the time field."
+  },
+  "bots-auto-hour": "Hora",
+  "@bots-auto-hour": {
+    "description": "New automation › label over the 24 hours to pick from, under the time field."
+  },
+  "bots-auto-minute": "Minuto",
+  "@bots-auto-minute": {
+    "description": "New automation › label over the minutes to pick from, every five, under the time field."
+  },
+  "bots-auto-every-never": "Nunca",
+  "@bots-auto-every-never": {
+    "description": "New automation › a choice under On a schedule, next to Hourly and Daily."
+  },
+  "bots-auto-every-weekdays": "Entre semana",
+  "@bots-auto-every-weekdays": {
+    "description": "Bots › automation dialog › Schedule: run Monday to Friday."
+  },
+  "bots-auto-next-run": "Próxima ejecución: {when}",
+  "@bots-auto-next-run": {
+    "description": "Bots › Automations: beside a schedule, when it runs next. {when} is a time, like \"tomorrow 09:00\"."
+  },
+  "bots-auto-delete-name": "Eliminar {name}",
+  "@bots-auto-delete-name": {
+    "description": "Bots › Automations › row: the screen reader name of the bin button. {name} is the automation's name."
+  },
+  "bots-auto-every-cron": "Cron",
+  "@bots-auto-every-cron": {
+    "description": "New automation › a choice under On a schedule: a cron line. Cron is the format's name."
+  },
+  "bots-auto-cron-invalid": "Escribe minuto, hora, día, mes y día de la semana, como 0 9 * * 1-5",
+  "@bots-auto-cron-invalid": {
+    "description": "New automation › beside the Cron field while its text is not a cron line."
+  },
+  "bots-auto-events": "Cuando pasa algo en GitHub",
+  "@bots-auto-events": {
+    "description": "New automation › label over the GitHub events that start it."
+  },
+  "bots-auto-event-add": "Evento",
+  "@bots-auto-event-add": {
+    "description": "New automation › button with a plus that shows the GitHub events to pick."
+  },
+  "bots-auto-event-remove": "Quitar {event}",
+  "@bots-auto-event-remove": {
+    "description": "Screen reader name of a picked event; a click takes it out."
+  },
+  "bots-auto-repos": "Repositorios",
+  "@bots-auto-repos": {
+    "description": "New automation › label of the field that says where its events are listened for."
+  },
+  "bots-auto-repos-placeholder": "Todo aquello en lo que participas, u owner/name",
+  "@bots-auto-repos-placeholder": {
+    "description": "New automation › in the empty Repositories field: left empty, it covers everything the person takes part in. owner/name is how GitHub writes a repository."
+  },
+  "bots-auto-whose": "En qué pull requests e incidencias",
+  "@bots-auto-whose": {
+    "description": "Label of the choice between Mine and Anyone's in the automation form."
+  },
+  "bots-auto-whose-mine": "Las mías",
+  "@bots-auto-whose-mine": {
+    "description": "Choice in the automation form: only pull requests and issues the person opened."
+  },
+  "bots-auto-whose-anyone": "Las de cualquiera",
+  "@bots-auto-whose-anyone": {
+    "description": "Choice in the automation form: pull requests and issues whoever opened them."
+  },
+  "bots-auto-events-own": "Lo que tú escribes, subes o abres no inicia nada.",
+  "@bots-auto-events-own": {
+    "description": "New automation › under the picked events: the bot works on GitHub as the person, so their own work does not start it."
+  },
+  "bots-auto-needs": "Di qué hace y elige un horario o un evento.",
+  "@bots-auto-needs": {
+    "description": "New automation › shown while Create is disabled."
+  },
+  "bots-auto-in-chat": "Configurar en el chat principal",
+  "@bots-auto-in-chat": {
+    "description": "New automation › button: the bot asks what is missing in its Home Chat instead."
+  },
+  "bots-auto-edit-in-chat": "Editar en el chat principal",
+  "@bots-auto-edit-in-chat": {
+    "description": "Edit automation › button: asks the bot for the change in its Home Chat instead."
+  },
+  "bots-auto-save": "Guardar",
+  "@bots-auto-save": {
+    "description": "Edit automation › button."
+  },
+  "bots-auto-chat-new": "Configura una automatización que ",
+  "@bots-auto-chat-new": {
+    "description": "Starts the person's message to the bot; they finish the sentence. Keep the space at the end."
+  },
+  "bots-auto-chat-new-what": "Configura una automatización: {what}",
+  "@bots-auto-chat-new-what": {
+    "description": "The person's message to the bot, with what they typed in New automation."
+  },
+  "bots-auto-chat-edit": "Cambia la automatización “{name}”: ",
+  "@bots-auto-chat-edit": {
+    "description": "Starts the person's message to the bot; they finish it. Keep the space at the end."
+  },
+  "bots-auto-name-taken": "Ya hay una automatización llamada {name}.",
+  "@bots-auto-name-taken": {
+    "description": "New automation › error under the fields."
+  },
+  "bots-auto-repo-invalid": "{repo} no es un repositorio. Escríbelo como owner/name.",
+  "@bots-auto-repo-invalid": {
+    "description": "New automation › error under the fields. owner/name is how GitHub writes a repository."
+  },
+  "bots-auto-not-saved": "No se pudo guardar: {why}",
+  "@bots-auto-not-saved": {
+    "description": "New automation › error under the fields."
+  },
+  "bots-auto-disk": "no se pudo escribir el archivo",
+  "@bots-auto-disk": {
+    "description": "Why an automation was not saved, inside bots-auto-not-saved."
   },
   "bots-held-this-pull": "esta pull request",
   "@bots-held-this-pull": {
@@ -28487,6 +31263,22 @@
   "bots-held-yes-run": "Ejecutar",
   "@bots-held-yes-run": {
     "description": "Button that says yes to a command a bot asks for."
+  },
+  "bots-held-no": "No",
+  "@bots-held-no": {
+    "description": "Button that says no to what a bot asks to do."
+  },
+  "bots-held-deletes": "Puede eliminar o reemplazar algo",
+  "@bots-held-deletes": {
+    "description": "Bot panel › Tasks: over a call to a service that waits for the person, when the service says that it may delete or overwrite something."
+  },
+  "bots-held-did": "Hecho.",
+  "@bots-held-did": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding (a push, a merge, a comment) and it worked."
+  },
+  "bots-held-failed": "Falló: {why}",
+  "@bots-held-failed": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding and it did not work."
   },
   "bots-held-no-gh": "no se encontró gh en este ordenador.",
   "@bots-held-no-gh": {

@@ -234,7 +234,7 @@ impl Shell {
         let chats = crate::model::chats_root();
         self.projects
             .iter()
-            .filter(|p| p.path != chats)
+            .filter(|p| p.path != chats && !super::is_bot_folder(&p.path))
             .map(|p| Choice {
                 path: p.path.clone(),
                 name: p.name.clone(),

@@ -88,6 +88,7 @@ impl Shell {
         let projects = self
             .projects
             .iter()
+            .filter(|p| !super::is_bot_folder(&p.path))
             .map(|p| {
                 let main = main_env(p);
                 let info = |e: &Environment| EnvInfo {

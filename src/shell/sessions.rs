@@ -117,7 +117,7 @@ fn quiet_while_waiting(ev: &ThreadEvent, waiting: bool) -> bool {
 }
 
 /// The agent's last words in `t`, handed to the sessions chained after it.
-fn last_reply(t: &Thread) -> String {
+pub(super) fn last_reply(t: &Thread) -> String {
     t.entries()
         .iter()
         .rev()
@@ -522,6 +522,9 @@ impl Shell {
         if rename_due(&title, &thread.read(cx).title()) {
             thread.update(cx, |t, cx| t.rename(&title, cx));
         }
+        // So does a change of its bot's model.
+        #[cfg(feature = "bots")]
+        self.home_chat_catches_up(env_path, id, &thread, cx);
         // Counts saved by older versions may be off; the transcript has the truth.
         let t = thread.read(cx);
         if !t.entries().is_empty() {
@@ -630,6 +633,10 @@ impl Shell {
             // Each new agent process of the session answers its permissions the same way.
             if session.auto_allow {
                 thread.update(cx, |t, _| t.set_auto_allow(true));
+            }
+            #[cfg(feature = "bots")]
+            if let Some(bot) = &session.bot {
+                thread.update(cx, |t, _| t.set_works_for(bot));
             }
             session.status = listed_status(thread.read(cx));
             session.live = Some(LiveSession {
@@ -763,6 +770,8 @@ impl Shell {
         self.speak_question(env_path, id, thread, cx);
         let waiting = thread.read(cx).limit_due().is_some();
         let ended = turn_end(ev, waiting);
+        #[cfg(feature = "bots")]
+        self.bot_chat_event(env_path, id, thread, ev, window, cx);
         let checking =
             ended.is_some_and(|r| self.check_for_turn(env_path, thread, r, cx).is_some());
         if !checking && !quiet_while_waiting(ev, waiting) {
@@ -1018,6 +1027,10 @@ impl Shell {
                     .iter()
                     .any(|(p, sid)| p.as_path() == env_path && sid.as_ref() == id.as_ref());
                 let mut linked = false;
+                // A bot's run that had nothing to tell waits on nobody.
+                #[cfg(feature = "bots")]
+                let away =
+                    away && !self.bot_run_is_quiet(env_path, id, stop_reason, thread.read(cx));
                 // A stop nobody claimed (`Shell::stop_session`) was the
                 // person's: Stop or Esc in the session itself, or the phone.
                 let by = (self.stops.remove(id)).unwrap_or(crate::agent::swarm::StoppedBy::You);
@@ -1297,6 +1310,10 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        #[cfg(feature = "bots")]
+        if self.bot_new_home_chat(&text, window, cx) {
+            return;
+        }
         // On a server: the session runs there, and nothing here is renamed,
         // staged or checked for it.
         if self.env().remote.is_some() {
@@ -1770,11 +1787,23 @@ impl Shell {
             let project = self.project_of_env(env_path)?;
             project.next_focus(&project.environments[project.env_index(env_path)?])
         };
+        // A bot's chat starts on the bot's settings, where none were picked.
+        #[cfg(feature = "bots")]
+        self.seed_bot_picks(env_path, agent);
+        #[cfg(feature = "bots")]
+        let mut extra = extra;
+        #[cfg(feature = "bots")]
+        if !show {
+            self.bot_background_picks(env_path, agent, &mut extra);
+        }
         let env = self.find_env_mut(env_path)?;
         let mut session = Session::new(id.clone(), title.clone(), agent);
         session.status = Status::Working;
         session.focus = focus;
         env.sessions.insert(0, session);
+        #[cfg(feature = "bots")]
+        self.bot_chat_started(env_path, &id);
+        let env = self.find_env_mut(env_path)?;
         let making = env.making;
         // Read before the start takes the Swarm pick: called off, the prompt
         // goes back to the composer with it.
@@ -1811,6 +1840,9 @@ impl Shell {
         // One started in the background leaves the user's pick for theirs.
         if show && let Some(env) = self.find_env_mut(&env_path) {
             spend_picks(env, agent);
+            // The bot's own show again for the next one.
+            #[cfg(feature = "bots")]
+            self.seed_bot_picks(&env_path, agent);
         }
         thread.update(cx, |t, cx| t.send(text, cx));
         self.attach(&env_path, &id, thread, window, cx);
@@ -1947,6 +1979,7 @@ impl Shell {
         session.ci_run = old.ci_run;
         session.watch = old.watch.clone();
         session.issue = old.issue.clone();
+        session.bot = old.bot.clone();
         #[cfg(feature = "coderlabs")]
         {
             session.task = old.task.clone();
@@ -2712,6 +2745,10 @@ impl Shell {
             }
             _ => return,
         };
+        #[cfg(feature = "bots")]
+        if self.bot_stays_quiet(env_path, id, kind, t) {
+            return;
+        }
         // A session with an opener tells that opener (`arakun agent wait`),
         // not the person. A question waits on its openers while one works,
         // for its grace at most (`release_questions`). Read from their state
@@ -3188,7 +3225,7 @@ fn desktop_input_text(t: &Thread) -> String {
     }
 }
 
-fn error_text(t: &Thread) -> String {
+pub(super) fn error_text(t: &Thread) -> String {
     match t.status() {
         ThreadStatus::Error(msg) => {
             let line = msg.lines().next().unwrap_or("").trim();
@@ -3516,7 +3553,10 @@ pub(super) fn agent_draft(env: &model::Environment, agent: AgentKind) -> &[(Sett
 }
 
 /// [`agent_draft`], to change it.
-fn agent_draft_mut(env: &mut model::Environment, agent: AgentKind) -> &mut Vec<(Setting, String)> {
+pub(super) fn agent_draft_mut(
+    env: &mut model::Environment,
+    agent: AgentKind,
+) -> &mut Vec<(Setting, String)> {
     match agent {
         AgentKind::Droid => &mut env.draft_settings,
         AgentKind::Claude => &mut env.claude_settings,

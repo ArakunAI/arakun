@@ -28,6 +28,13 @@ pub(super) fn is_active(status: Status) -> bool {
     status != Status::Idle
 }
 
+/// Whether a session has a row in the Active list. A bot that works says so in
+/// the Bots section when that is on screen (`in_bots`); one that waits on the
+/// person is here too.
+fn listed(status: Status, in_bots: bool) -> bool {
+    is_active(status) && !(in_bots && status == Status::Working)
+}
+
 /// Sorts sessions, given as `(status, last activity)`, into the groups that
 /// have any, each newest first. Waiting comes before failed in Needs you.
 /// Idle ones are left out. Returns indices into `rows`.
@@ -65,24 +72,28 @@ struct Row<'a> {
 impl Shell {
     /// Whether a session waits or runs, so the Active list has rows.
     pub(super) fn any_active(&self) -> bool {
-        self.projects
-            .iter()
-            .flat_map(|p| &p.environments)
-            .flat_map(|e| &e.sessions)
-            .any(|s| self.row_status(s).is_some_and(is_active))
+        let bots = self.bots_listed();
+        self.projects.iter().any(|p| {
+            let mut all = p.environments.iter().flat_map(|e| &e.sessions);
+            let in_bots = bots && super::is_bot_folder(&p.path);
+            all.any(|s| self.row_status(s).is_some_and(|s| listed(s, in_bots)))
+        })
     }
 
     /// Nothing while no session waits or runs.
     pub(super) fn render_active_block(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let mut rows = Vec::new();
+        let bots = self.bots_listed();
         for (pi, p) in self.projects.iter().enumerate() {
             if !self.in_picked_tab(pi) {
                 continue;
             }
+            let in_bots = bots && super::is_bot_folder(&p.path);
             for (ei, e) in p.environments.iter().enumerate() {
                 for session in &e.sessions {
-                    // Folded under its opener's row.
-                    let Some(status) = self.row_status(session) else {
+                    // None: folded under its opener's row.
+                    let status = self.row_status(session);
+                    let Some(status) = status.filter(|&s| listed(s, in_bots)) else {
                         continue;
                     };
                     rows.push(Row {

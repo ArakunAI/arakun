@@ -887,6 +887,8 @@ impl Shell {
             .pb(crate::ui::sp(4.))
             .relative()
             .when(!narrow && !self.arranging(), |d| {
+                #[cfg(feature = "bots")]
+                let d = d.children(self.render_bot_notice(cx));
                 d.children(self.render_removed_note(cx))
             })
             .when(self.arranging(), |d| self.arrange_rail(d, cx))
@@ -1083,7 +1085,10 @@ impl Shell {
         };
         for (pi, project) in self.projects.iter().enumerate() {
             let selected = pi == self.active_project;
-            if (only_open && Some(pi) != shown) || chats == Some(pi) {
+            if (only_open && Some(pi) != shown)
+                || chats == Some(pi)
+                || super::is_bot_folder(&project.path)
+            {
                 continue;
             }
             let (added, removed) = project

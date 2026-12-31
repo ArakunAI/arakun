@@ -366,7 +366,7 @@ impl Shell {
                         .child(crate::redact::text(&label).into_owned()),
                 );
             }
-            let title = crate::redact::text(&tab.title).into_owned();
+            let title = crate::redact::text(&self.tab_title(tab)).into_owned();
             let close_label = t!("titlebar-close-tab", title = title.as_str());
             let before = tab_motion::Anchor::Before(tab.id);
             let after = tab_motion::Anchor::After(tab.id);
@@ -466,7 +466,7 @@ impl Shell {
                             .truncate()
                             .when(tab.preview, |d| d.italic())
                             // A terminal's title is often `user@host:~/path`.
-                            .child(crate::redact::text(&tab.title).into_owned()),
+                            .child(crate::redact::text(&self.tab_title(tab)).into_owned()),
                     )
                     .when(closable, |d| {
                         d.child(
@@ -658,6 +658,7 @@ impl Shell {
                         crate::ui::drag_window(ev, window)
                     }),
             )
+            .children(self.bot_tasks_button(cx))
             // Whoever shares the screen sees at a glance that it is safe to.
             .when(crate::redact::on(), |d| {
                 d.child(
@@ -796,9 +797,13 @@ impl Shell {
         self.tab_icon(tab, cx)
     }
 
-    /// The icon of the project a tab works in.
+    /// The icon of the project a tab works in, or the face of the bot.
     pub(super) fn tab_project_icon(&self, tab: &Tab) -> Option<AnyElement> {
         let env = tab.env.as_deref()?;
+        #[cfg(feature = "bots")]
+        if let Some(face) = self.bot_face(env) {
+            return Some(face);
+        }
         let p = self.projects.iter().find(|p| p.env_index(env).is_some())?;
         let logo: gpui::Hsla = gpui::rgb(p.logo).into();
         Some(
@@ -816,8 +821,21 @@ impl Shell {
     /// The icon of a tab's kind.
     pub(super) fn tab_icon(&self, tab: &Tab, cx: &App) -> AnyElement {
         match &tab.kind {
-            TabKind::Session { agent, .. } => agent.icon(14.).into_any_element(),
-            TabKind::NewSession => self.tab_env(tab).agent.icon(14.).into_any_element(),
+            TabKind::Session { agent, id } => {
+                #[cfg(feature = "bots")]
+                if let Some(bot) = tab.env.as_deref().and_then(|e| self.home_chat_of(e, id)) {
+                    return super::bot_look::avatar(&bot.picture, 14.).into_any_element();
+                }
+                let _ = id;
+                agent.icon(14.).into_any_element()
+            }
+            TabKind::NewSession => {
+                #[cfg(feature = "bots")]
+                if let Some(face) = tab.env.as_deref().and_then(|e| self.bot_face(e)) {
+                    return face;
+                }
+                self.tab_env(tab).agent.icon(14.).into_any_element()
+            }
             TabKind::Browser { url } => {
                 let page = tab.browser.as_ref().map(|b| b.view.read(cx));
                 // A tab whose page is not running, or has no icon yet, shows the icon its

@@ -563,6 +563,7 @@ impl Composer {
                 .text_color(theme::text_subtle())
                 .child(placeholder(
                     self.frame.agent,
+                    self.frame.bot.as_deref(),
                     self.frame.busy,
                     self.frame.part,
                 ))

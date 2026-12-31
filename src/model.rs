@@ -318,6 +318,9 @@ pub struct Session {
     /// The session whose agent started this one with `arakun agent`: its
     /// opener, which watches it.
     pub opened_by: Option<SharedString>,
+    /// The bot it works for: started by one of the bot's sessions, and held
+    /// to what the bot may do. Kept also by a build without bots.
+    pub bot: Option<String>,
     /// The run of an automation that started it.
     pub by_run: Option<crate::automation::ByRun>,
     /// Its opener gets its last message when a turn ends (`--report`).
@@ -394,6 +397,7 @@ impl Session {
             settled_at: 0,
             unread: false,
             opened_by: None,
+            bot: None,
             by_run: None,
             reports: false,
             lean: false,
@@ -1807,6 +1811,18 @@ impl Project {
 /// The folder of the built-in Chats space (`Shell::new_chat`).
 pub fn chats_root() -> PathBuf {
     crate::paths::store(crate::paths::CHATS)
+}
+
+/// Whether `path` is a bot's folder, which the Bots section lists instead of
+/// the projects.
+pub(crate) fn is_bot_folder(path: &Path) -> bool {
+    #[cfg(feature = "bots")]
+    return crate::bots::session::in_bots_folder(&crate::bots::store::root(), path);
+    #[cfg(not(feature = "bots"))]
+    {
+        let _ = path;
+        false
+    }
 }
 
 /// A project's name in the sidebar: its folder's, except for the built-in Chats space.

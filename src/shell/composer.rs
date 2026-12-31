@@ -33,15 +33,21 @@ use completion::{Completion, Kind};
 pub(super) use completion::{SkillIndex, host_skills_reach};
 
 /// What an empty composer says: while the agent works, that a message sent
-/// now waits for the turn to end; in a swarm, which part the session has;
-/// else the agent's name (docs/design.md, "Composer"). The setup's preview
-/// of the window shows it too.
-pub(super) fn placeholder(agent: AgentKind, busy: bool, part: Option<Part>) -> SharedString {
-    match part {
+/// now waits for the turn to end; the name of its `bot`; in a swarm, which
+/// part the session has; else the agent's name (docs/design.md, "Composer").
+/// The setup's preview of the window shows it too.
+pub(super) fn placeholder(
+    agent: AgentKind,
+    bot: Option<&str>,
+    busy: bool,
+    part: Option<Part>,
+) -> SharedString {
+    match (bot, part) {
         _ if busy => t!("composer-placeholder-working"),
-        Some(Part::Captain) => t!("composer-captain-placeholder"),
-        Some(Part::Worker) => t!("composer-worker-placeholder"),
-        None => t!("composer-placeholder-agent", agent = agent.label()),
+        (Some(bot), _) => t!("composer-placeholder-bot", bot = bot),
+        (None, Some(Part::Captain)) => t!("composer-captain-placeholder"),
+        (None, Some(Part::Worker)) => t!("composer-worker-placeholder"),
+        (None, None) => t!("composer-placeholder-agent", agent = agent.label()),
     }
 }
 const DRAFT_SAVE_DELAY: Duration = Duration::from_millis(600);
@@ -119,6 +125,8 @@ pub(super) struct Frame {
     /// text may take a share of it.
     pub room: Option<f32>,
     pub agent: AgentKind,
+    /// The bot whose space this is.
+    pub bot: Option<SharedString>,
     /// The composer writes to a session, not a new one.
     pub in_session: bool,
     /// The id of that session.
@@ -159,6 +167,7 @@ impl Default for Frame {
             home: false,
             room: None,
             agent: AgentKind::Claude,
+            bot: None,
             in_session: false,
             session: None,
             part: None,
@@ -991,6 +1000,7 @@ impl Shell {
             home,
             room: (!home).then(|| self.pane_height.get()).filter(|h| *h > 0.),
             agent,
+            bot: self.writes_to(&env.path),
             in_session: session_id.is_some(),
             part: session_id.as_ref().and_then(|id| self.part_of(id)),
             session: session_id,
@@ -1509,19 +1519,20 @@ mod tests {
         // Compared with the catalog, not English, so the language this
         // machine's settings pick does not change the outcome.
         assert_eq!(
-            placeholder(AgentKind::Codex, false, None),
+            placeholder(AgentKind::Codex, None, false, None),
             t!("composer-placeholder-agent", agent = "Codex")
         );
-        assert!(placeholder(AgentKind::Claude, false, None).contains("Claude Code"));
+        assert!(placeholder(AgentKind::Claude, None, false, None).contains("Claude Code"));
         assert_eq!(
-            placeholder(AgentKind::Codex, true, None),
+            placeholder(AgentKind::Codex, Some("Pip"), true, None),
             t!("composer-placeholder-working")
         );
+        assert!(placeholder(AgentKind::Codex, Some("Pip"), false, None).contains("Pip"));
     }
 
     #[test]
     fn the_placeholder_says_which_part_of_a_swarm_the_session_has() {
-        let says = |busy, part| placeholder(AgentKind::Claude, busy, Some(part));
+        let says = |busy, part| placeholder(AgentKind::Claude, None, busy, Some(part));
         assert_eq!(
             says(false, Part::Captain),
             t!("composer-captain-placeholder")

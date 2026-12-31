@@ -34,6 +34,8 @@ pub enum Section {
     General,
     Appearance,
     Tabs,
+    #[cfg(feature = "bots")]
+    Bots,
     Project,
     Branches,
     Privacy,
@@ -60,6 +62,8 @@ impl Section {
         Section::General,
         Section::Appearance,
         Section::Tabs,
+        #[cfg(feature = "bots")]
+        Section::Bots,
         Section::Project,
         Section::Branches,
         Section::Privacy,
@@ -112,6 +116,8 @@ impl Section {
             Section::General => Text::Key("settings-section-general"),
             Section::Appearance => Text::Key("settings-section-appearance"),
             Section::Tabs => Text::Key("settings-section-tabs"),
+            #[cfg(feature = "bots")]
+            Section::Bots => Text::Key("bots-section-title"),
             Section::Project => Text::Key("settings-section-project"),
             Section::Branches => Text::Key("settings-section-branches"),
             Section::Privacy => Text::Key("settings-section-privacy"),
@@ -141,6 +147,8 @@ impl Section {
             Section::General => "settings01",
             Section::Appearance => "paint-board",
             Section::Tabs => "dashboard-square01",
+            #[cfg(feature = "bots")]
+            Section::Bots => "bot",
             Section::Project => "folder01",
             Section::Branches => "git-branch",
             Section::Privacy => "shield-alert",
@@ -167,6 +175,8 @@ impl Section {
             Section::General => t!("settings-section-general-description"),
             Section::Appearance => t!("settings-section-appearance-description"),
             Section::Tabs => t!("settings-section-tabs-description"),
+            #[cfg(feature = "bots")]
+            Section::Bots => t!("settings-section-bots-description"),
             Section::Project => t!("settings-section-project-description"),
             Section::Branches => t!("settings-section-branches-description"),
             Section::Privacy => t!("settings-section-privacy-description"),
@@ -267,6 +277,8 @@ pub enum Id {
     Memory,
     AgentNotes,
     Recaps,
+    #[cfg(feature = "bots")]
+    Bots,
     Checkpoints,
     AutoUpdate,
     Nightly,
@@ -957,6 +969,17 @@ pub static ALL: &[Entry] = &[
         card: Plain("Arakun"),
         keywords: Text::Key("settings-row-sidebar-views-keywords"),
         switch: None,
+    },
+    #[cfg(feature = "bots")]
+    Entry {
+        id: Id::Bots,
+        key: "set-bots",
+        label: Text::Key("settings-row-bots-title"),
+        hint: Text::Key("settings-row-bots-description"),
+        section: S::Bots,
+        card: Plain("Arakun"),
+        keywords: Text::Key("settings-row-bots-keywords"),
+        switch: sw(crate::settings::bots, crate::settings::set_bots),
     },
     Entry {
         id: Id::SetupScript,

@@ -23,6 +23,8 @@ use crate::t;
 
 pub mod avatars;
 pub mod board;
+#[cfg(feature = "bots")]
+pub mod bot_events;
 pub mod pilot;
 pub mod pilot_connection;
 pub mod pilot_setup;
