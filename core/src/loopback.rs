@@ -53,6 +53,7 @@ pub struct Loopback {
     listener: TcpListener,
     port: u16,
     state: String,
+    issuer: Option<String>,
     pages: Pages,
 }
 
@@ -67,8 +68,16 @@ impl Loopback {
             listener,
             port,
             state: state(port),
+            issuer: None,
             pages,
         })
+    }
+
+    /// Passes over a callback that says it is from another server than
+    /// `issuer` (RFC 9207).
+    pub fn from_issuer(mut self, issuer: &str) -> Self {
+        self.issuer = Some(issuer.to_string());
+        self
     }
 
     pub fn port(&self) -> u16 {
@@ -88,7 +97,7 @@ impl Loopback {
             let mut line = String::new();
             // The first line holds everything; a longer one is not the callback.
             let _ = BufReader::new(&stream).take(16 * 1024).read_line(&mut line);
-            let back = callback(&line, &self.state);
+            let back = callback(&line, &self.state, self.issuer.as_deref());
             match &back {
                 Some(Back::Code(_)) => respond(&stream, "200 OK", &self.pages.done),
                 Some(Back::Refused { .. }) => respond(&stream, "200 OK", &self.pages.refused),
@@ -105,8 +114,9 @@ impl Loopback {
 
 /// Reads `GET /callback?code=…&state=… HTTP/1.1`. `None` for a request that is
 /// not the callback (a favicon), or has another state: it did not come from
-/// the page this sign-in opened.
-fn callback(request_line: &str, state: &str) -> Option<Back> {
+/// the page this sign-in opened. One from another issuer did not come from
+/// where the browser was sent.
+fn callback(request_line: &str, state: &str, issuer: Option<&str>) -> Option<Back> {
     let mut parts = request_line.split_whitespace();
     let (Some("GET"), Some(target)) = (parts.next(), parts.next()) else {
         return None;
@@ -119,7 +129,8 @@ fn callback(request_line: &str, state: &str) -> Option<Back> {
             .find(|(k, _)| *k == name)
             .map(|(_, v)| decode(v))
     };
-    if value("state").as_deref() != Some(state) {
+    let elsewhere = |iss: String| issuer.is_some_and(|issuer| !same_id(&iss, issuer));
+    if value("state").as_deref() != Some(state) || value("iss").is_some_and(elsewhere) {
         return None;
     }
     match (value("code"), value("error")) {
@@ -130,6 +141,11 @@ fn callback(request_line: &str, state: &str) -> Option<Back> {
         }),
         _ => None,
     }
+}
+
+/// The same identifier, give or take a trailing slash.
+pub fn same_id(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/') == b.trim_end_matches('/')
 }
 
 /// `%41` → `A`, `+` → a space: a query value as the browser sent it.
@@ -197,13 +213,18 @@ mod tests {
     #[test]
     fn only_this_sign_ins_callback_counts() {
         assert_eq!(
-            callback("GET /callback?code=a%2Fb+c&state=s1 HTTP/1.1\r\n", "s1"),
+            callback(
+                "GET /callback?code=a%2Fb+c&state=s1 HTTP/1.1\r\n",
+                "s1",
+                None
+            ),
             Some(Back::Code("a/b c".into()))
         );
         assert_eq!(
             callback(
                 "GET /callback?state=s1&error=access_denied&error_description=No+thanks HTTP/1.1",
-                "s1"
+                "s1",
+                None
             ),
             Some(Back::Refused {
                 error: "access_denied".into(),
@@ -218,8 +239,22 @@ mod tests {
             "POST /callback?code=abc&state=s1 HTTP/1.1",
             "",
         ] {
-            assert_eq!(callback(other, "s1"), None, "{other}");
+            assert_eq!(callback(other, "s1", None), None, "{other}");
         }
+    }
+
+    #[test]
+    fn a_callback_from_another_issuer_does_not_count() {
+        let from = |iss: &str| {
+            let line = format!("GET /callback?code=x&state=s1{iss} HTTP/1.1");
+            callback(&line, "s1", Some("https://a.dev"))
+        };
+        assert_eq!(from(""), Some(Back::Code("x".into())));
+        assert_eq!(
+            from("&iss=https%3A%2F%2Fa.dev%2F"),
+            Some(Back::Code("x".into()))
+        );
+        assert_eq!(from("&iss=https%3A%2F%2Fevil.dev"), None);
     }
 
     #[test]

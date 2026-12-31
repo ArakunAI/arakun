@@ -230,12 +230,7 @@ impl Credential {
                 key: Secret::default(),
             },
             Credential::OAuth { tokens } => Credential::OAuth {
-                tokens: oauth::Tokens {
-                    access: Secret::default(),
-                    refresh: None,
-                    client_secret: None,
-                    ..tokens.clone()
-                },
+                tokens: tokens.without_secrets(),
             },
         }
     }
@@ -718,7 +713,7 @@ fn token(s: &Session, refused: Option<&str>) -> Result<String, Error> {
     };
     let before = before.ok_or_else(gone)?.without_secrets();
     let fresh = Credential::OAuth {
-        tokens: oauth::refresh(&old)?,
+        tokens: oauth::refresh(&s.host, &old)?,
     };
     let held = SESSIONS.lock();
     let mut store = held.read();

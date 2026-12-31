@@ -2,7 +2,7 @@
 use arakun_core::{
     accept, account, agent, artifact, assets, automation, browser, caret, cli, clone_source, cloud,
     connection, durable, env_flag, explorer, fetch, frame_timer, git, git_call, guard, highlight,
-    housekeep, image_viewer, input, island, keychain, l10n, logos, lowered, mascot,
+    housekeep, image_viewer, input, island, keychain, l10n, logos, loopback, lowered, mascot,
     password_manager, paths, phone, platform, poll, private_socket, redact, schedule, secret,
     secret_store, secrets, server, settings, signals, terminal, theme, ui, vcs, widget, zoom,
 };
@@ -89,7 +89,6 @@ mod linear;
 mod linear_view;
 mod loadable;
 mod look;
-mod loopback;
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 mod mallinfo;
 mod memory;
