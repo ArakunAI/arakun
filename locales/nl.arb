@@ -10308,6 +10308,50 @@
   "@agent-view-secret-reference-works": {
     "description": "Chat › secret card: after a test read of a password manager reference worked."
   },
+  "agent-view-group-back": "{who}: werk klaar",
+  "@agent-view-group-back": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: what its bots did came back. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-group-asks": "Vraag van {who}",
+  "@agent-view-group-asks": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: one of its bots asked it something. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-group-failed": "{who}: werk niet afgekregen",
+  "@agent-view-group-failed": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: the work of one of its bots failed. {who} is one or more names, \"Fern and Ivy\"."
+  },
+  "agent-view-queued-item": "Over {item}: {what}",
+  "@agent-view-queued-item": {
+    "description": "Session › over the message box: what the person wrote or chose on an item of a bot, while it waits for its turn."
+  },
+  "agent-view-group-given": "Werk van {bot}",
+  "@agent-view-group-given": {
+    "description": "Session › a gray line over what the bot that leads a group asked this one to do."
+  },
+  "agent-view-learned": "Onthouden: {what}",
+  "@agent-view-learned": {
+    "description": "Session › under a bot's reply: what it wrote in its memory in that turn, with Undo beside it."
+  },
+  "agent-view-forgot": "Vergeten: {what}",
+  "@agent-view-forgot": {
+    "description": "Session › under a bot's reply: what it took out of its memory in that turn, with Undo beside it."
+  },
+  "agent-view-unlearned": "Onthoudt niet meer: {what}",
+  "@agent-view-unlearned": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Remembered: …\"."
+  },
+  "agent-view-put-back": "Onthoudt weer: {what}",
+  "@agent-view-put-back": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Forgot: …\"."
+  },
+  "agent-view-learned-undo": "Ongedaan maken",
+  "@agent-view-learned-undo": {
+    "description": "Session › beside \"Remembered: …\": takes it back out of the bot's memory."
+  },
+  "agent-view-decided": "{count, plural, one {Je hebt # ding beslist} other {Je hebt # dingen beslist}}",
+  "@agent-view-decided": {
+    "description": "Bot chat: one folded line for what the person decided on the bot's items; it opens to each decision. The items' titles follow it."
+  },
   "agent-view-worked": "Gereed",
   "@agent-view-worked": {
     "description": "Chat: the fold above a finished turn's steps, when its time is unknown."
@@ -17303,6 +17347,10 @@
   "gallery-categories": "Categorieën: grafiekreeksen, projectlogo's",
   "@gallery-categories": {
     "description": "Design system tab › Color: the label above the category colors, with what they are used for."
+  },
+  "gallery-specimen-picking": "Een kleur kiezen",
+  "@gallery-specimen-picking": {
+    "description": "Heading over the parts of the color picker in the Design system tab"
   },
   "gallery-sample-overline": "Ruwe tokenkosten",
   "@gallery-sample-overline": {
@@ -27676,6 +27724,18 @@
   "@action-open-canvas": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
+  "action-open-bot": "Opent de hoofdchat van een bot en het paneel ervan.",
+  "@action-open-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot": "Opent het dialoogvenster Nieuwe bot.",
+  "@action-new-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot-from-template": "Opent het dialoogvenster Nieuwe bot bij de sjablonen.",
+  "@action-new-bot-from-template": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
   "action-toggle-todo": "Vinkt een taak af, of opent deze weer.",
   "@action-toggle-todo": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
@@ -27735,6 +27795,10 @@
   "composer-placeholder-agent": "Bericht {agent}",
   "@composer-placeholder-agent": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-bot": "Bericht aan {bot}",
+  "@composer-placeholder-bot": {
+    "description": "Empty message field in a chat with a bot"
   },
   "composer-placeholder-working": "Een opvolging in de wachtrij zetten",
   "@composer-placeholder-working": {
@@ -28392,9 +28456,2721 @@
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
   },
+  "bots-section-title": "Bots",
+  "@bots-section-title": {
+    "description": "Sidebar: heading of the list of bots, under the projects (experimental)."
+  },
+  "bots-row-off": "Uit",
+  "@bots-row-off": {
+    "description": "Sidebar › a bot's row: its line when the bot is turned off and runs nothing."
+  },
+  "bots-row-new": "Nieuw",
+  "@bots-row-new": {
+    "description": "Under the name of a bot nobody wrote to yet"
+  },
+  "bots-home-chat": "Hoofdchat",
+  "@bots-home-chat": {
+    "description": "Sidebar › under the open bot: its one ongoing session with its owner, listed first."
+  },
+  "bots-home-chat-of": "{bot} · Hoofdchat",
+  "@bots-home-chat-of": {
+    "description": "Needs your attention and the Inbox › a row for a bot's Home Chat: the bot's name, then the words Home Chat."
+  },
+  "bots-tab-queue": "Taken",
+  "@bots-tab-queue": {
+    "description": "Bot panel › tab: the bot's items, what waits on the person first."
+  },
+  "bots-tab-chats": "Chats",
+  "@bots-tab-chats": {
+    "description": "Bot panel › tab: the bot's Home Chat and its other chats."
+  },
+  "bots-group-done": "Klaar",
+  "@bots-group-done": {
+    "description": "Bot panel › Tasks › group of finished or canceled items."
+  },
+  "bots-answer-own": "Antwoorden…",
+  "@bots-answer-own": {
+    "description": "Bot panel › Tasks › under a question: opens the item, to write an answer of your own."
+  },
+  "bots-item-done-means": "Klaar betekent",
+  "@bots-item-done-means": {
+    "description": "Bot panel › an item › heading over what counts as finished."
+  },
+  "bots-item-about": "Over",
+  "@bots-item-about": {
+    "description": "Bot panel › an item › heading over its description."
+  },
+  "bots-item-waits-on": "Wacht op",
+  "@bots-item-waits-on": {
+    "description": "Bot panel › an item › heading over what outside thing it waits for."
+  },
+  "bots-item-links": "Links",
+  "@bots-item-links": {
+    "description": "Bot panel › an item › heading over its pull requests, issues and pages."
+  },
+  "bots-item-you": "Jij",
+  "@bots-item-you": {
+    "description": "Bot panel › an item › a comment written by the person."
+  },
+  "bots-item-snooze": "Een dag uitstellen",
+  "@bots-item-snooze": {
+    "description": "Bot panel › an item › button: hide it until tomorrow."
+  },
+  "bots-item-done": "Markeren als klaar",
+  "@bots-item-done": {
+    "description": "Bot panel › an item › button: close it as finished."
+  },
+  "bots-item-cancel": "Taak annuleren",
+  "@bots-item-cancel": {
+    "description": "Bot panel › an item › button: close it as not needed."
+  },
+  "bots-item-write": "Bericht hierover…",
+  "@bots-item-write": {
+    "description": "Bot panel › an item › placeholder of the box to write about it."
+  },
+  "bots-item-open-diff": "De diff openen",
+  "@bots-item-open-diff": {
+    "description": "Bot panel › an item › link beside a few lines of a diff: opens the whole diff of its pull request."
+  },
+  "bots-item-place": "{at} van {count}",
+  "@bots-item-place": {
+    "description": "Bot panel › an item › its place among the ones of its group, between the arrows."
+  },
+  "bots-item-before": "Vorige taak",
+  "@bots-item-before": {
+    "description": "Bot panel › an item › arrow button: opens the one before it."
+  },
+  "bots-item-after": "Volgende taak",
+  "@bots-item-after": {
+    "description": "Bot panel › an item › arrow button: opens the one after it."
+  },
+  "bots-item-reopen": "Opnieuw openen",
+  "@bots-item-reopen": {
+    "description": "Bot panel › an item that ended › menu: puts it back in the list."
+  },
+  "bots-item-activity": "Activiteit",
+  "@bots-item-activity": {
+    "description": "Bot panel › an item › heading over what was said and done, oldest first."
+  },
+  "bots-item-next": "Volgende: {title}",
+  "@bots-item-next": {
+    "description": "Bot panel › an item just answered › button: opens the next one that waits on the person."
+  },
+  "bots-item-option-new": "Nieuw",
+  "@bots-item-option-new": {
+    "description": "Bot panel › an item › tag on an option the bot added after the person wrote."
+  },
+  "bots-item-sent-waits": "Verstuurd · {bot} is bezig en leest het hierna",
+  "@bots-item-sent-waits": {
+    "description": "Bot panel › an item › under the person's message while the bot finishes something else."
+  },
+  "bots-item-sent-next": "Verstuurd · leest het hierna",
+  "@bots-item-sent-next": {
+    "description": "Bot panel › an item › under the person's second message while the bot still answers the first."
+  },
+  "bots-item-sent-after": "Verstuurd · leest het na \"{title}\"",
+  "@bots-item-sent-after": {
+    "description": "Bot panel › an item › under the person's message while the bot answers on another item."
+  },
+  "bots-item-sent-paused": "Verstuurd · {bot} is gestopt. Hij leest het als je zijn hoofdchat hervat",
+  "@bots-item-sent-paused": {
+    "description": "Bot panel › an item › under the person's message while the queue of the bot's chat is paused."
+  },
+  "bots-now-reading": "Leest je bericht",
+  "@bots-now-reading": {
+    "description": "Bot panel › an item › activity: the person's message was just sent."
+  },
+  "bots-now-decision": "Begint met je antwoord",
+  "@bots-now-decision": {
+    "description": "Bot panel › an item › activity: the person just picked an answer."
+  },
+  "bots-now-working": "Is ermee bezig",
+  "@bots-now-working": {
+    "description": "Bot panel › an item › activity: the bot does what the person's message needs. The step it is on shows under it."
+  },
+  "bots-now-still": "Nog steeds bezig",
+  "@bots-now-still": {
+    "description": "Bot panel › an item › activity: the bot has worked on it for over a minute."
+  },
+  "bots-now-asks": "Vraagt je eerst iets in zijn hoofdchat",
+  "@bots-now-asks": {
+    "description": "Bot panel › an item › activity: the bot waits for a permission in its own chat."
+  },
+  "bots-now-open-chat": "Hoofdchat openen",
+  "@bots-now-open-chat": {
+    "description": "Bot panel › an item › activity: opens the chat where the bot waits."
+  },
+  "bots-now-limit": "Gepauzeerd door je gebruikslimiet",
+  "@bots-now-limit": {
+    "description": "Bot panel › an item › activity: the agent's plan ran out in the middle of the answer."
+  },
+  "bots-now-limit-until": "Gaat vanzelf verder: {when}",
+  "@bots-now-limit-until": {
+    "description": "Bot panel › an item › activity, under \"Paused by your usage limit\". {when} is a time like \"today 09:00\"."
+  },
+  "bots-now-stopped": "Je hebt hem gestopt",
+  "@bots-now-stopped": {
+    "description": "Bot panel › an item › activity: the person stopped the answer."
+  },
+  "bots-now-send-again": "Opnieuw versturen",
+  "@bots-now-send-again": {
+    "description": "Bot panel › an item › activity: sends the stopped message once more."
+  },
+  "bots-now-failed": "Kon niet antwoorden: {why}",
+  "@bots-now-failed": {
+    "description": "Bot panel › an item › activity: the answer failed. {why} is the agent's own words."
+  },
+  "bots-now-no-answer": "Kon niet antwoorden",
+  "@bots-now-no-answer": {
+    "description": "Bot panel › an item › activity: the answer ended with nothing said."
+  },
+  "bots-now-stop": "Stoppen",
+  "@bots-now-stop": {
+    "description": "Bot panel › an item › activity: stops the answer the bot is working on."
+  },
+  "bots-now-answering": "Geeft je antwoord",
+  "@bots-now-answering": {
+    "description": "Bot panel › Tasks: the bot answers on this item now, beside how long it has taken."
+  },
+  "bots-now-answered": "Antwoordde je: \"{words}\"",
+  "@bots-now-answered": {
+    "description": "Bot panel › Tasks: the bot answered on this item and the person hasn't opened it."
+  },
+  "bots-item-from-message": "Uit je bericht gehaald",
+  "@bots-item-from-message": {
+    "description": "Bot panel › an item › under a decision the bot read in what the person wrote, beside Undo."
+  },
+  "bots-item-undo": "Ongedaan maken",
+  "@bots-item-undo": {
+    "description": "Bot panel › an item › takes back a decision the bot read in the person's message; the question waits again."
+  },
+  "bots-item-add-image": "Een afbeelding toevoegen",
+  "@bots-item-add-image": {
+    "description": "Bot panel › an item › button in its box: picks image files."
+  },
+  "bots-item-image-refused": "Kon {name} niet toevoegen. Gebruik een PNG- of JPG-afbeelding.",
+  "@bots-item-image-refused": {
+    "description": "Bot panel › an item › under its box, when a file is not an image it takes."
+  },
+  "bots-item-step-asked": "{who} heeft iets gevraagd",
+  "@bots-item-step-asked": {
+    "description": "Bot panel › an item › activity: over the bot's question."
+  },
+  "bots-item-step-changed": "{who} heeft de opties gewijzigd",
+  "@bots-item-step-changed": {
+    "description": "Bot panel › an item › activity: the same question with other options."
+  },
+  "bots-item-step-decided": "Je hebt beslist",
+  "@bots-item-step-decided": {
+    "description": "Bot panel › an item › over what the person chose, on top and in the activity."
+  },
+  "bots-item-step-added": "{who} heeft dit toegevoegd",
+  "@bots-item-step-added": {
+    "description": "Bot panel › an item › activity: who made the item."
+  },
+  "bots-item-step-undone": "Je hebt dat teruggenomen",
+  "@bots-item-step-undone": {
+    "description": "Bot panel › an item › activity: the person undid a decision."
+  },
+  "bots-item-step-done": "{who} heeft dit als klaar gemarkeerd",
+  "@bots-item-step-done": {
+    "description": "Bot panel › an item › activity."
+  },
+  "bots-item-step-canceled": "{who} heeft dit geannuleerd",
+  "@bots-item-step-canceled": {
+    "description": "Bot panel › an item › activity."
+  },
+  "bots-item-step-moved": "{who} heeft dit verplaatst naar {status}",
+  "@bots-item-step-moved": {
+    "description": "Bot panel › an item › activity: a change of status. {status} is one of the item statuses, such as Doing."
+  },
+  "bots-status-planned": "Later",
+  "@bots-status-planned": {
+    "description": "Bot panel › an item › its status: planned, not started."
+  },
+  "bots-status-working": "Bezig",
+  "@bots-status-working": {
+    "description": "Bot panel › an item › its status: the bot works on it."
+  },
+  "bots-status-waiting": "Wacht",
+  "@bots-status-waiting": {
+    "description": "Bot panel › an item › its status: waits on something outside."
+  },
+  "bots-status-waiting-on-you": "Wacht op jou",
+  "@bots-status-waiting-on-you": {
+    "description": "Bot panel › an item › its status: waits on the person's answer."
+  },
+  "bots-status-done": "Klaar",
+  "@bots-status-done": {
+    "description": "Bot panel › an item › its status: finished."
+  },
+  "bots-status-canceled": "Geannuleerd",
+  "@bots-status-canceled": {
+    "description": "Bot panel › an item › its status: closed as not needed."
+  },
+  "bots-new-chat": "Nieuwe chat",
+  "@bots-new-chat": {
+    "description": "Bot panel › Chats › button: a new chat with the bot, apart from its Home Chat."
+  },
+  "bots-chats-empty": "Hier staat nog niets. Wat je aan de bot schrijft, start zijn hoofdchat.",
+  "@bots-chats-empty": {
+    "description": "Bot panel › Chats › when the bot has no chats."
+  },
+  "bots-open-folder": "Map openen",
+  "@bots-open-folder": {
+    "description": "Bot panel › Files › button: shows the bot's folder in the system's file manager."
+  },
+  "bots-queue-empty-title": "Niets wacht op jou",
+  "@bots-queue-empty-title": {
+    "description": "Bot panel › Tasks › heading when the bot has no items."
+  },
+  "bots-queue-none": "Nog geen taken",
+  "@bots-queue-none": {
+    "description": "Title of a bot's tasks before it has any"
+  },
+  "bots-queue-empty-body": "Wat {bot} doet, en wat hij van je nodig heeft, zie je hier.",
+  "@bots-queue-empty-body": {
+    "description": "Under No tasks yet"
+  },
+  "bots-item-asks": "{bot} vraagt",
+  "@bots-item-asks": {
+    "description": "Bot panel › an item › heading over the bot's question."
+  },
+  "bots-section-empty": "Een bot is een agent met een eigen map, geheugen en taken. Hij werkt aan wat je hem geeft en vraagt het als hij je nodig heeft.",
+  "@bots-section-empty": {
+    "description": "Sidebar › Bots section › when there is no bot yet."
+  },
+  "bots-new-title": "Nieuwe bot",
+  "@bots-new-title": {
+    "description": "New bot dialog › title; also the tooltip of the + beside Bots."
+  },
+  "bots-new-name": "Naam",
+  "@bots-new-name": {
+    "description": "New bot dialog › label over the bot's name."
+  },
+  "bots-new-name-placeholder": "Pip",
+  "@bots-new-name-placeholder": {
+    "description": "New bot dialog › placeholder in the name field: an example name."
+  },
+  "bots-new-for": "Waar hij voor is",
+  "@bots-new-for": {
+    "description": "New bot dialog › label over what the bot does, in the person's words."
+  },
+  "bots-new-for-placeholder": "Let op mijn pull requests: checks, reviews en conflicten.",
+  "@bots-new-for-placeholder": {
+    "description": "New bot dialog › placeholder in What it's for: an example."
+  },
+  "bots-new-shuffle": "Willekeurig",
+  "@bots-new-shuffle": {
+    "description": "New bot dialog › button over the raccoon: picks other colors at random."
+  },
+  "bots-new-eyes": "Ogen",
+  "@bots-new-eyes": {
+    "description": "New bot dialog › label over the raccoon's eye colors."
+  },
+  "bots-new-background": "Achtergrond",
+  "@bots-new-background": {
+    "description": "New bot dialog › label over the colors behind the raccoon."
+  },
+  "bots-new-name-empty": "Geef hem een naam.",
+  "@bots-new-name-empty": {
+    "description": "New bot dialog › error when Create is pressed with no name."
+  },
+  "bots-new-create": "Maken",
+  "@bots-new-create": {
+    "description": "New bot dialog › the button that makes the bot."
+  },
+  "bots-new-name-taken": "Je hebt al een bot die {name} heet.",
+  "@bots-new-name-taken": {
+    "description": "New bot dialog › error when the name is in use."
+  },
+  "bots-new-failed": "Kon hem niet maken: {why}",
+  "@bots-new-failed": {
+    "description": "New bot dialog › error when the bot could not be saved; why is the system's reason."
+  },
+  "bots-new-swatch": "{part} {n}",
+  "@bots-new-swatch": {
+    "description": "New bot dialog › screen reader name of a color swatch: the part of the picture and the color's number."
+  },
+  "bots-form-templates": "Sjablonen",
+  "@bots-form-templates": {
+    "description": "New bot › title of the page with the ready-made bots."
+  },
+  "bots-form-from": "Uit de sjabloon {template}",
+  "@bots-form-from": {
+    "description": "New bot and Bot settings › line under the title when a template filled in the form."
+  },
+  "bots-form-this-bot": "Deze bot",
+  "@bots-form-this-bot": {
+    "description": "New bot and Bot settings › stands for the bot while it has no name."
+  },
+  "bots-form-alone": "Wat hij zelf mag doen",
+  "@bots-form-alone": {
+    "description": "New bot and Bot settings › label of the choice of how far the bot goes without asking."
+  },
+  "bots-form-alone-how": "Arakun houdt tegen wat de bot en zijn sessies met Git en gh versturen. Een programma dat gemaakt is om dit te omzeilen, kan er nog steeds langs.",
+  "@bots-form-alone-how": {
+    "description": "New bot and Bot settings › under the choices: how far Arakun can keep the bot to them. Git and gh are program names."
+  },
+  "bots-alone-tell": "Alleen melden",
+  "@bots-alone-tell": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-ask": "Eerst vragen",
+  "@bots-alone-ask": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-own": "Zelfstandig",
+  "@bots-alone-own": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-tell-line": "Hij leest en vertelt het je. Hij verandert niets.",
+  "@bots-alone-tell-line": {
+    "description": "Under Only tell me: what it means."
+  },
+  "bots-alone-ask-line": "Hij werkt hier en vraagt het voordat er iets van deze computer vertrekt.",
+  "@bots-alone-ask-line": {
+    "description": "Under Ask me first: what it means."
+  },
+  "bots-alone-own-line": "Hij vraagt niets voordat hij pusht, reageert of pull requests opent. Voor samenvoegen of verwijderen vraagt hij het wel.",
+  "@bots-alone-own-line": {
+    "description": "Under On its own: what it means."
+  },
+  "bots-alone-custom-line": "Je eigen mix, zoals de tabel laat zien.",
+  "@bots-alone-custom-line": {
+    "description": "Under the three choices when the person set each thing apart."
+  },
+  "bots-act-code": "Code op deze computer wijzigen",
+  "@bots-act-code": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-push": "Code pushen",
+  "@bots-act-push": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-comment": "Reageren en reviews beantwoorden",
+  "@bots-act-comment": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-open": "Pull requests en issues openen",
+  "@bots-act-open": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-merge": "Samenvoegen en goedkeuren",
+  "@bots-act-merge": {
+    "description": "What a bot can do alone › a row. It also covers a push to the default branch and any command Arakun does not know."
+  },
+  "bots-act-delete": "Branches verwijderen",
+  "@bots-act-delete": {
+    "description": "What a bot can do alone › a row: branches on GitHub."
+  },
+  "bots-level-never": "Nooit",
+  "@bots-level-never": {
+    "description": "What a bot can do alone › choice of a row."
+  },
+  "bots-level-ask": "Vragen",
+  "@bots-level-ask": {
+    "description": "What a bot can do alone › choice of a row: it asks the person first."
+  },
+  "bots-level-alone": "Zelf",
+  "@bots-level-alone": {
+    "description": "What a bot can do alone › choice of a row: it does it without asking."
+  },
+  "bots-form-agent": "Agent",
+  "@bots-form-agent": {
+    "description": "New bot and Bot settings › label of the row that picks the agent it works with."
+  },
+  "bots-form-model": "Model",
+  "@bots-form-model": {
+    "description": "Bot settings › Agent: label of the list of models"
+  },
+  "bots-form-model-own": "Wat {agent} kiest",
+  "@bots-form-model-own": {
+    "description": "Bot settings › Agent: beside Default in the list of models, when the person set no default model for that agent"
+  },
+  "bots-form-model-next": "Zijn hoofdchat verandert vanaf je volgende bericht, en de helpers die hij start gebruiken dit model ook. Werk dat al loopt, eindigt op het oude model.",
+  "@bots-form-model-next": {
+    "description": "Bot settings › Agent: note under the model and reasoning"
+  },
+  "bots-form-agent-chat": "Zijn hoofdchat blijft op {old}. Typ daar /new om er een op {new} te starten.",
+  "@bots-form-agent-chat": {
+    "description": "Bot settings › Agent: note under the model when the bot moves to another agent. /new is typed as is"
+  },
+  "bots-form-model-helpers": "De helpers die hij start, gebruiken dit model ook.",
+  "@bots-form-model-helpers": {
+    "description": "New bot, and settings of a bot with no chat yet › Agent: note under the model and reasoning"
+  },
+  "bots-form-model-gone": "{agent} biedt {model} niet meer aan. Deze bot werkt met het standaardmodel tot je een ander kiest.",
+  "@bots-form-model-gone": {
+    "description": "Bot settings › Agent: under the list when the bot's model is not in it any more"
+  },
+  "bots-form-levels-later": "De niveaus verschijnen na een sessie met dit model.",
+  "@bots-form-levels-later": {
+    "description": "Bot settings › Agent: under Reasoning when the agent has not said which levels the model takes"
+  },
+  "bots-group-bot-settings": "Instellingen van {bot}",
+  "@bots-group-bot-settings": {
+    "description": "Group settings: the button that opens the settings of one of its bots"
+  },
+  "bots-form-repo-add": "Toevoegen",
+  "@bots-form-repo-add": {
+    "description": "New bot and Bot settings › adds the repository typed."
+  },
+  "bots-form-repos-none": "Zonder repository luistert hij in alles waaraan je meedoet.",
+  "@bots-form-repos-none": {
+    "description": "New bot and Bot settings › under Repositories when none is picked."
+  },
+  "bots-form-auto-remove": "{name} verwijderen",
+  "@bots-form-auto-remove": {
+    "description": "New bot and Bot settings › tooltip of the button that takes an automation out."
+  },
+  "bots-form-while-open": "Werkt zolang Arakun open is",
+  "@bots-form-while-open": {
+    "description": "New bot › beside Create: the bot runs only then."
+  },
+  "bots-form-create": "{bot} maken",
+  "@bots-form-create": {
+    "description": "New bot › makes the bot, with the name typed."
+  },
+  "bots-from-template": "Vanuit een sjabloon…",
+  "@bots-from-template": {
+    "description": "Menu of the + beside Bots › opens New bot on its templates."
+  },
+  "bots-row-asks": "Vraagt: {what}",
+  "@bots-row-asks": {
+    "description": "Bots section › a bot's line when it waits on the person. {what} is its question or its session's title."
+  },
+  "bots-row-failed": "Niet afgekregen: {what}",
+  "@bots-row-failed": {
+    "description": "Bots section › a bot's line when an automation or a session of it failed. {what} is its name."
+  },
+  "bots-state-needs-you": "wacht op jou",
+  "@bots-state-needs-you": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-row-answering": "Beantwoordt: {title}",
+  "@bots-row-answering": {
+    "description": "Bots section › the line under a bot that answers what the person wrote on an item."
+  },
+  "bots-group-new": "Nieuwe groep",
+  "@bots-group-new": {
+    "description": "Bots section › the + menu, and the title of the dialog: bots that work together."
+  },
+  "bots-group-settings": "Groepsinstellingen",
+  "@bots-group-settings": {
+    "description": "Title of the dialog with a group's settings, and the button that opens it."
+  },
+  "bots-group-create": "Groep maken",
+  "@bots-group-create": {
+    "description": "New group dialog › the button that makes it."
+  },
+  "bots-group-who": "Wie erin zitten",
+  "@bots-group-who": {
+    "description": "New group dialog › heading over the bots to choose from."
+  },
+  "bots-group-leads": "Leidt",
+  "@bots-group-leads": {
+    "description": "Sidebar › a group's bots: a small mark beside the name of the one that leads the group."
+  },
+  "bots-group-who-leads": "Wie de leiding heeft",
+  "@bots-group-who-leads": {
+    "description": "New group and Group settings: label over the bots picked, to choose the one the person talks with."
+  },
+  "bots-group-pick-two": "Kies twee of meer bots.",
+  "@bots-group-pick-two": {
+    "description": "New group dialog › under the bots until two are chosen."
+  },
+  "bots-group-how": "Je praat alleen met {bot}. Hij verdeelt het werk, beantwoordt vragen van de anderen als hij kan en geeft jou één antwoord. Elke bot houdt zijn eigen machtigingen.",
+  "@bots-group-how": {
+    "description": "New group dialog › under the bots. {bot} is the one that leads."
+  },
+  "bots-group-taken": "In de groep {group}",
+  "@bots-group-taken": {
+    "description": "New group dialog › under a bot that can't be chosen: it is in another group."
+  },
+  "bots-group-name-placeholder": "De winkel",
+  "@bots-group-name-placeholder": {
+    "description": "New group dialog › example name for a group."
+  },
+  "bots-group-named": "Zonder naam heet hij {name}",
+  "@bots-group-named": {
+    "description": "New group dialog › under the empty name field."
+  },
+  "bots-group-name-more": "{a}, {b} en nog {count}",
+  "@bots-group-name-more": {
+    "description": "A group's name made of its bots, when there are more than three."
+  },
+  "bots-group-cap": "Maximaal aantal klussen per verzoek",
+  "@bots-group-cap": {
+    "description": "New group dialog › heading over the limit: 6, 12 or 24."
+  },
+  "bots-group-cap-line": "Elke taak die de leider geeft, telt als één. Bij de limiet laat hij zien wat er is en vraagt hij of hij door moet gaan.",
+  "@bots-group-cap-line": {
+    "description": "New group dialog › under the limit."
+  },
+  "bots-group-fold": "De bots van de groep verbergen",
+  "@bots-group-fold": {
+    "description": "Bots section › folds a group's row."
+  },
+  "bots-group-unfold": "De bots van de groep tonen",
+  "@bots-group-unfold": {
+    "description": "Bots section › unfolds a group's row."
+  },
+  "bots-group-working": "Aan het werk: {names}",
+  "@bots-group-working": {
+    "description": "Bots section › the line under a group while several of its bots work."
+  },
+  "bots-group-row-held": "Wacht op je akkoord",
+  "@bots-group-row-held": {
+    "description": "Sidebar › a bot of a group: what it did needs the person's yes to push or merge, asked in the leader's tasks."
+  },
+  "bots-group-row-asked": "Heeft {bot} iets gevraagd",
+  "@bots-group-row-asked": {
+    "description": "Sidebar › a bot of a group: it asked the leader something and waits. {bot} is the leader's name."
+  },
+  "bots-talk-title": "{leader} met {members}",
+  "@bots-talk-title": {
+    "description": "A group's thread, its one line: the bot that leads and those it talked with. {members} is a list of names, like Docs and Codigo."
+  },
+  "bots-talk-names": "{first} en {last}",
+  "@bots-talk-names": {
+    "description": "A list of bots' names. {first} is one name or more, with commas between them."
+  },
+  "bots-talk-count": "{count, plural, =1{· 1 bericht} other{· {count} berichten}}",
+  "@bots-talk-count": {
+    "description": "A group's thread, its one line, after the names: how many messages it has."
+  },
+  "bots-talk-working": "{count, plural, =1{1 aan het werk} other{{count} aan het werk}}",
+  "@bots-talk-working": {
+    "description": "A group's thread, at the end of its line: how many of its bots work now."
+  },
+  "bots-talk-waits": "Wacht op jou",
+  "@bots-talk-waits": {
+    "description": "A group's thread, at the end of its line: it goes on once the person answers."
+  },
+  "bots-talk-could-not": "Niet afgekregen: {who}",
+  "@bots-talk-could-not": {
+    "description": "A group's thread, at the end of its line. {who} is a list of bots' names."
+  },
+  "bots-talk-stopped": "Gestopt: {who}",
+  "@bots-talk-stopped": {
+    "description": "A group's thread, at the end of its line: the work was stopped before its end. {who} is a list of bots' names."
+  },
+  "bots-talk-question": "Vraag",
+  "@bots-talk-question": {
+    "description": "A group's thread › a mark beside the bot's name: its message asks the leader something."
+  },
+  "bots-talk-failed": "Niet afgekregen",
+  "@bots-talk-failed": {
+    "description": "A group's thread › a mark beside the bot's name: its message says why it couldn't."
+  },
+  "bots-talk-all": "Alles tonen",
+  "@bots-talk-all": {
+    "description": "A group's thread › under a long message: shows the rest of it."
+  },
+  "bots-talk-less": "Minder tonen",
+  "@bots-talk-less": {
+    "description": "A group's thread › under a long message that shows whole."
+  },
+  "bots-talk-see": "Bekijken in Taken",
+  "@bots-talk-see": {
+    "description": "A group's thread › link to the task where the person says yes or no."
+  },
+  "bots-talk-go-on": "Vragen om door te gaan",
+  "@bots-talk-go-on": {
+    "description": "A group's thread › link after a bot was stopped: it takes the work up again."
+  },
+  "bots-talk-on-it": "is ermee bezig",
+  "@bots-talk-on-it": {
+    "description": "A group's thread › after a bot's name, while it works: Fern is on it."
+  },
+  "bots-talk-next": "{bot} doet dit hierna, na waar hij nu mee bezig is.",
+  "@bots-talk-next": {
+    "description": "A group's thread › a line: the bot has other work to end first."
+  },
+  "bots-talk-held": "{bot} heeft je akkoord nodig.",
+  "@bots-talk-held": {
+    "description": "A group's thread › a line: the bot wants to push or merge, and the person decides. A link to where follows."
+  },
+  "bots-talk-you-stopped": "Je hebt {bot} gestopt.",
+  "@bots-talk-you-stopped": {
+    "description": "A group's thread › a line. A link to go on may follow."
+  },
+  "bots-talk-leader-stopped": "{leader} heeft {bot} gestopt.",
+  "@bots-talk-leader-stopped": {
+    "description": "A group's thread › a line: the leading bot stopped another one."
+  },
+  "bots-talk-you-resumed": "Je hebt {bot} gevraagd door te gaan.",
+  "@bots-talk-you-resumed": {
+    "description": "A group's thread › a line."
+  },
+  "bots-talk-you-allowed": "Je zei ja: {what}",
+  "@bots-talk-you-allowed": {
+    "description": "A group's thread › a line: what the person allowed, and was done. {what} is like Push the new branch fix/total."
+  },
+  "bots-talk-you-refused": "Je zei nee: {what}",
+  "@bots-talk-you-refused": {
+    "description": "A group's thread › a line: what the person did not allow."
+  },
   "agent-thread-bot-folder-gone": "De map van deze bot is weg: {folder}. Zet hem daar terug of maak de bot opnieuw.",
   "@agent-thread-bot-folder-gone": {
     "description": "A bot's session can't start: its folder, with its memory and settings, was moved or deleted. {folder} is where it was."
+  },
+  "agent-view-bot-moved": "Waar de vorige sessie mee bezig was, is klaar",
+  "@agent-view-bot-moved": {
+    "description": "A bot's new Home Chat, in place of a message from the person: the Home Chat they replaced ended its work, and the bot says here how it went."
+  },
+  "bots-island-working": "{count, plural, =1{{who} is aan het werk} other{{who} zijn aan het werk}}",
+  "@bots-island-working": {
+    "description": "The island › the row of a bot that leads a group, while others of it work. {who} is a list of bots' names, {count} how many they are."
+  },
+  "bots-group-idle": "Niets te doen",
+  "@bots-group-idle": {
+    "description": "Bot panel › a group's bot that was given no work yet."
+  },
+  "bots-group-task-waiting": "Volgende: {what}",
+  "@bots-group-task-waiting": {
+    "description": "Bot panel › a group's bot: work it was given and starts after what it does now."
+  },
+  "bots-group-task-asks": "Vroeg de leider: {what}",
+  "@bots-group-task-asks": {
+    "description": "Bot panel › a group's bot: it ended with a question about this work, for the bot that leads."
+  },
+  "bots-group-task-done": "Klaar: {what}",
+  "@bots-group-task-done": {
+    "description": "Bot panel › a group's bot: work it finished."
+  },
+  "bots-group-task-failed": "Niet afgekregen: {what} · {why}",
+  "@bots-group-task-failed": {
+    "description": "Bot panel › a group's bot: work that failed, and why."
+  },
+  "bots-group-task-stopped": "Gestopt: {what}",
+  "@bots-group-task-stopped": {
+    "description": "Bot panel › a group's bot: work somebody stopped."
+  },
+  "bots-group-stop": "Dit werk stoppen",
+  "@bots-group-stop": {
+    "description": "Bot panel › a group's bot › stops what it does."
+  },
+  "bots-group-leads-it": "Leidt {group}",
+  "@bots-group-leads-it": {
+    "description": "Bot panel › under the bot's name: it leads this group."
+  },
+  "bots-group-led-by": "In {group} · {bot} leidt",
+  "@bots-group-led-by": {
+    "description": "Bot panel › under the bot's name: the group it is in and who leads it."
+  },
+  "bots-form-notices": "Meldingen",
+  "@bots-form-notices": {
+    "description": "Bot settings › part with what the bot tells on this computer."
+  },
+  "bots-notice-title": "Wanneer {bot} het je meldt",
+  "@bots-notice-title": {
+    "description": "Bot settings › Notifications › title."
+  },
+  "bots-notice-where": "Op deze computer: op het eiland, of als systeemmelding als het eiland het niet kan tonen.",
+  "@bots-notice-where": {
+    "description": "Bot settings › Notifications › under the title."
+  },
+  "bots-notice-needs-you": "Hij heeft je nodig",
+  "@bots-notice-needs-you": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-needs-you-line": "Een vraag, of iets dat op je akkoord wacht.",
+  "@bots-notice-needs-you-line": {
+    "description": "Bot settings › Notifications › under \"It needs you\"."
+  },
+  "bots-notice-failed": "Hij kreeg het niet af",
+  "@bots-notice-failed": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-failed-line": "Een automatisering of een oplossing is mislukt.",
+  "@bots-notice-failed-line": {
+    "description": "Bot settings › Notifications › under \"It couldn't finish\"."
+  },
+  "bots-notice-finished": "Hij is klaar",
+  "@bots-notice-finished": {
+    "description": "Bot settings › Notifications › switch, off at first."
+  },
+  "bots-notice-finished-line": "Een van zijn taken is klaar.",
+  "@bots-notice-finished-line": {
+    "description": "Bot settings › Notifications › under \"It finished\"."
+  },
+  "bots-notice-off": "Als alles uit staat, toont {bot} zijn status nog in de zijbalk en blijft wat op jou wacht in zijn taken staan.",
+  "@bots-notice-off": {
+    "description": "Bot settings › Notifications › foot."
+  },
+  "bots-notice-says-finished": "{bot} heeft iets afgerond",
+  "@bots-notice-says-finished": {
+    "description": "A notice's title; its text is the item the bot finished."
+  },
+  "bots-notice-says-failed": "{bot} kreeg het niet af",
+  "@bots-notice-says-failed": {
+    "description": "A notice's title; its text is the automation that failed."
+  },
+  "bots-group-lost": "Zijn sessie is verwijderd.",
+  "@bots-group-lost": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-cut": "Zijn sessie stopte voor het einde, misschien omdat Arakun werd gesloten.",
+  "@bots-group-cut": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-started": "Zijn sessie kon niet starten.",
+  "@bots-group-not-started": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-saved": "Kon de groep niet opslaan: {why}",
+  "@bots-group-not-saved": {
+    "description": "New group dialog › the file could not be written."
+  },
+  "bots-row-working": "Aan het werk…",
+  "@bots-row-working": {
+    "description": "Bots section › the line under a bot that is working and has no subject yet."
+  },
+  "bots-state-working": "aan het werk",
+  "@bots-state-working": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-form-general": "Algemeen",
+  "@bots-form-general": {
+    "description": "New bot and Bot settings › the first part in the list at the left."
+  },
+  "bots-form-permissions": "Machtigingen",
+  "@bots-form-permissions": {
+    "description": "New bot and Bot settings › the part with what the bot may do alone."
+  },
+  "bots-form-memory": "Geheugen",
+  "@bots-form-memory": {
+    "description": "New bot and Bot settings › the part with what the bot remembers."
+  },
+  "bots-form-settings": "Instellingen",
+  "@bots-form-settings": {
+    "description": "Bot settings › beside the bot's name in the title."
+  },
+  "bots-form-back-templates": "Terug naar de sjablonen",
+  "@bots-form-back-templates": {
+    "description": "New bot and Bot settings › tooltip of the arrow in the title."
+  },
+  "bots-form-discard-title": "Je wijzigingen verwerpen?",
+  "@bots-form-discard-title": {
+    "description": "New bot and Bot settings › question when closing with changes."
+  },
+  "bots-form-discard-body": "Je wijzigingen aan {bot} zijn niet opgeslagen.",
+  "@bots-form-discard-body": {
+    "description": "New bot and Bot settings › under the question, for a bot there is already."
+  },
+  "bots-form-discard-new": "Deze bot is nog niet gemaakt.",
+  "@bots-form-discard-new": {
+    "description": "New bot and Bot settings › under the question, for a new bot."
+  },
+  "bots-form-discard-stay": "Verder bewerken",
+  "@bots-form-discard-stay": {
+    "description": "New bot and Bot settings › button that goes back to the form."
+  },
+  "bots-form-discard-yes": "Verwerpen",
+  "@bots-form-discard-yes": {
+    "description": "New bot and Bot settings › button that closes and loses the changes."
+  },
+  "bots-alone-custom": "Je eigen mix",
+  "@bots-alone-custom": {
+    "description": "New bot and Bot settings › beside Permissions in the list, when the choices are none of the three ready-made ones."
+  },
+  "bots-form-autos-head": "Wat hij uit zichzelf doet",
+  "@bots-form-autos-head": {
+    "description": "New bot and Bot settings › Automations › title over the list."
+  },
+  "bots-form-autos-about": "Volgens een schema, of als er iets gebeurt op GitHub.",
+  "@bots-form-autos-about": {
+    "description": "New bot and Bot settings › Automations › under the title."
+  },
+  "bots-form-runs": "Runs per dag, maximaal",
+  "@bots-form-runs": {
+    "description": "Bot settings › Automations: label of the daily cap; the choices are numbers and No limit"
+  },
+  "bots-form-runs-line": "Daarna stoppen zijn automatiseringen tot morgen, en dat meldt hij je.",
+  "@bots-form-runs-line": {
+    "description": "Bot settings › Automations: note under the daily cap"
+  },
+  "bots-form-limit-none": "Geen limiet",
+  "@bots-form-limit-none": {
+    "description": "Bot settings › Automations: a choice of the daily cap"
+  },
+  "bots-form-stale": "Werk zonder nieuws opzijzetten na",
+  "@bots-form-stale": {
+    "description": "Bot settings › Notifications: label of the choice of days"
+  },
+  "bots-form-stale-never": "Nooit",
+  "@bots-form-stale-never": {
+    "description": "Bot settings › Notifications: work with no news stays where it is"
+  },
+  "bots-form-stale-line": "Het gaat terug naar Hierna, zodat je makkelijk ziet waar de bot echt aan werkt.",
+  "@bots-form-stale-line": {
+    "description": "Bot settings › Notifications: note under the choice of days"
+  },
+  "bots-form-auto-enabled": "Deze automatisering staat aan",
+  "@bots-form-auto-enabled": {
+    "description": "New bot and Bot settings › name of the switch of the automation open, for screen readers."
+  },
+  "bots-form-auto-delete": "Deze automatisering verwijderen",
+  "@bots-form-auto-delete": {
+    "description": "New bot and Bot settings › tooltip of the button of the automation open."
+  },
+  "bots-form-agent-head": "De agent waarmee hij werkt",
+  "@bots-form-agent-head": {
+    "description": "New bot and Bot settings › Agent › over the choices."
+  },
+  "bots-form-remembers": "Wat hij onthoudt",
+  "@bots-form-remembers": {
+    "description": "New bot and Bot settings › Memory › over the field with MEMORY.md."
+  },
+  "bots-form-works": "Hoe hij werkt",
+  "@bots-form-works": {
+    "description": "New bot and Bot settings › Memory › over the field with SOUL.md."
+  },
+  "bots-form-memory-empty": "Nog niets. Hier schrijft hij wat in zijn andere sessies van belang is.",
+  "@bots-form-memory-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-soul-empty": "Nog niets. Hier schrijft hij wat hij leert over hoe hij werkt.",
+  "@bots-form-soul-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-forget": "Alles vergeten",
+  "@bots-form-forget": {
+    "description": "New bot and Bot settings › Memory › button that empties both fields; Save keeps it."
+  },
+  "bots-form-memory-how": "{bot} schrijft beide terwijl hij werkt. Wat je hier wijzigt, leest hij in zijn volgende sessie.",
+  "@bots-form-memory-how": {
+    "description": "New bot and Bot settings › Memory › under the fields."
+  },
+  "bots-form-memory-moved": "{bot} schreef in zijn geheugen terwijl dit open stond. Kopieer wat je hebt getypt en open zijn instellingen opnieuw.",
+  "@bots-form-memory-moved": {
+    "description": "New bot and Bot settings › error when saving the memory."
+  },
+  "bots-look": "Uiterlijk",
+  "@bots-look": {
+    "description": "New bot and Bot settings › General › beside Raccoon and Image."
+  },
+  "bots-look-raccoon": "Wasbeer",
+  "@bots-look-raccoon": {
+    "description": "New bot and Bot settings › General › the bot's picture is Arakun's raccoon."
+  },
+  "bots-look-image": "Afbeelding",
+  "@bots-look-image": {
+    "description": "New bot and Bot settings › General › the bot's picture is an image of the person's."
+  },
+  "bots-look-icon": "Pictogram",
+  "@bots-look-icon": {
+    "description": "New bot and Bot settings › General › Look › the bot's picture is an icon; also the label beside that icon's colors."
+  },
+  "bots-badge-faces": "Gezichten",
+  "@bots-badge-faces": {
+    "description": "A choice for a group's icon: show the faces of its bots"
+  },
+  "bots-badge-faces-line": "Toont de leider en nog een bot van de groep.",
+  "@bots-badge-faces-line": {
+    "description": "Under the choice Faces for a group's icon"
+  },
+  "bots-badge-group": "Groepspictogram",
+  "@bots-badge-group": {
+    "description": "Title of the dialog that changes a group's icon"
+  },
+  "bots-folder-empty": "Leeg. Sleep een bot hierheen.",
+  "@bots-folder-empty": {
+    "description": "In an open folder of bots that has nothing in it"
+  },
+  "bots-folder-count": "{count, plural, one {{count} bot} other {{count} bots}}",
+  "@bots-folder-count": {
+    "description": "How many bots are in a closed folder"
+  },
+  "bots-folder-name-hint": "Klanten",
+  "@bots-folder-name-hint": {
+    "description": "Example of a name, in the empty name field of a folder of bots"
+  },
+  "bots-folder-needs-name": "Geef de map een naam.",
+  "@bots-folder-needs-name": {
+    "description": "Shown when a folder of bots is saved without a name"
+  },
+  "bots-folder-new": "Nieuwe map",
+  "@bots-folder-new": {
+    "description": "Title of the dialog that makes a folder of bots, and the action that opens it"
+  },
+  "bots-folder-create": "Map maken",
+  "@bots-folder-create": {
+    "description": "Button that makes a folder of bots"
+  },
+  "bots-folder-edit": "Naam en pictogram van de map",
+  "@bots-folder-edit": {
+    "description": "Title of the dialog that changes a folder of bots"
+  },
+  "bots-folder-icon": "Pictogram wijzigen",
+  "@bots-folder-icon": {
+    "description": "Button beside a new folder's name that opens the choice of icon"
+  },
+  "bots-folder-what": "Wat erin gaat",
+  "@bots-folder-what": {
+    "description": "Label over the bots and groups that can go in a new folder"
+  },
+  "bots-folder-tidy": "Mappen houden alleen de lijst netjes. Aan hoe een bot werkt verandert niets.",
+  "@bots-folder-tidy": {
+    "description": "Note in the dialog that makes a folder of bots"
+  },
+  "bots-folder-group-of": "Groep · {names}",
+  "@bots-folder-group-of": {
+    "description": "Under a group's name in a list of bots: that it is a group, and who is in it"
+  },
+  "bots-folder-new-in": "Nieuwe map…",
+  "@bots-folder-new-in": {
+    "description": "In the menu Move to folder: makes a folder and moves the row there"
+  },
+  "bots-folder-out": "Uit {folder} halen",
+  "@bots-folder-out": {
+    "description": "In the menu Move to folder: puts the row back in the list"
+  },
+  "bots-group-new-in": "Nieuwe groep…",
+  "@bots-group-new-in": {
+    "description": "In the menu Move to group: opens New group with this bot in it"
+  },
+  "bots-folder-drop": "Laat los om hem erin te zetten",
+  "@bots-folder-drop": {
+    "description": "Under a folder's name while a bot or group is dragged over it"
+  },
+  "bots-group-drop": "Laat los om hem aan {group} toe te voegen",
+  "@bots-group-drop": {
+    "description": "Under a group's name while a bot is dragged over it"
+  },
+  "bots-joined": "{bot} zit nu in {group}",
+  "@bots-joined": {
+    "description": "Line in the list of bots after a bot was put in a group, with Undo beside it"
+  },
+  "bots-left": "{bot} is uit {group}",
+  "@bots-left": {
+    "description": "Line in the list of bots after a bot was taken out of a group, with Undo beside it"
+  },
+  "bots-stays-leads": "{bot} leidt {group}. Kies eerst een andere leider.",
+  "@bots-stays-leads": {
+    "description": "Line in the list of bots when the person drags a group's leader out of it; a button beside it opens the group's settings"
+  },
+  "bots-stays-two": "{group} heeft twee bots nodig. De groep opheffen?",
+  "@bots-stays-two": {
+    "description": "Line in the list of bots when the person drags the last bot besides the leader out of a group; a button beside it breaks the group up"
+  },
+  "bots-leave-title": "{bot} uit {group} halen?",
+  "@bots-leave-title": {
+    "description": "Title of the question before a bot at work leaves its group"
+  },
+  "bots-leave-body": "{count, plural, =1{Hij werkt aan “{task}” voor de groep. Dat stopt.} other{Hij heeft {count} taken van de groep, met “{task}” als eerste. Die stoppen.}} {bot} houdt zijn chats en geheugen.",
+  "@bots-leave-body": {
+    "description": "Under the question before a bot at work leaves its group. {task} is the title of its first task."
+  },
+  "bots-form-stale-days": "{count, plural, other{{count} dagen}}",
+  "@bots-form-stale-days": {
+    "description": "Bot settings › Notifications: a choice of how many days, from 3"
+  },
+  "bots-leave-yes": "Eruit halen",
+  "@bots-leave-yes": {
+    "description": "Button that takes a bot at work out of its group"
+  },
+  "bots-folder-edit-in": "Naam en pictogram…",
+  "@bots-folder-edit-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-new-bot": "Nieuwe bot hier",
+  "@bots-folder-new-bot": {
+    "description": "In the menu of a folder of bots: makes a bot inside it"
+  },
+  "bots-folder-new-group": "Nieuwe groep hier",
+  "@bots-folder-new-group": {
+    "description": "In the menu of a folder of bots: makes a group inside it"
+  },
+  "bots-folder-remove-in": "Map verwijderen…",
+  "@bots-folder-remove-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-remove-title": "{folder} verwijderen?",
+  "@bots-folder-remove-title": {
+    "description": "Asks before a folder of bots is removed"
+  },
+  "bots-folder-remove-body": "{count, plural, one {{names} gaat terug naar de lijst, met behoud van chats, geheugen en instellingen.} other {Deze gaan terug naar de lijst: {names}. Ze houden hun chats, geheugen en instellingen.}}",
+  "@bots-folder-remove-body": {
+    "description": "What happens when a folder of bots is removed; names are the bots and groups in it"
+  },
+  "bots-folder-remove-yes": "Map verwijderen",
+  "@bots-folder-remove-yes": {
+    "description": "Button that removes a folder of bots"
+  },
+  "bots-row-more": "Acties voor {name}",
+  "@bots-row-more": {
+    "description": "Button at the end of a bot, group or folder's row that opens its menu"
+  },
+  "bots-menu-settings": "Instellingen",
+  "@bots-menu-settings": {
+    "description": "In the menu of a bot or a group: opens its settings"
+  },
+  "bots-menu-move": "Naar map verplaatsen",
+  "@bots-menu-move": {
+    "description": "In the menu of a bot or a group: opens the list of folders"
+  },
+  "bots-menu-to-group": "Naar groep verplaatsen",
+  "@bots-menu-to-group": {
+    "description": "In a bot's menu: shows the groups it can join"
+  },
+  "bots-menu-delete": "Verwijderen…",
+  "@bots-menu-delete": {
+    "description": "In the menu of a bot"
+  },
+  "bots-menu-add-bots": "Bots toevoegen…",
+  "@bots-menu-add-bots": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-icon": "Pictogram wijzigen…",
+  "@bots-menu-icon": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-break-up": "Groep opheffen…",
+  "@bots-menu-break-up": {
+    "description": "In the menu of a group and in its settings: removes the group and keeps its bots"
+  },
+  "bots-break-up-title": "{group} opheffen?",
+  "@bots-break-up-title": {
+    "description": "Asks before a group of bots is removed"
+  },
+  "bots-break-up-body": "De bots gaan terug naar de lijst. Ze houden hun chats, geheugen en instellingen.",
+  "@bots-break-up-body": {
+    "description": "What happens when a group of bots is removed"
+  },
+  "bots-break-up-yes": "Groep opheffen",
+  "@bots-break-up-yes": {
+    "description": "Button that removes a group and keeps its bots"
+  },
+  "bots-look-face": "Gezicht",
+  "@bots-look-face": {
+    "description": "New bot and Bot settings › General › Look › label beside the colors of the raccoon's face."
+  },
+  "bots-look-classic": "Klassiek",
+  "@bots-look-classic": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: the usual one."
+  },
+  "bots-look-tech": "Tech",
+  "@bots-look-tech": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: a robot-like one."
+  },
+  "bots-look-lost": "Het gezicht valt weg tegen de achtergrond",
+  "@bots-look-lost": {
+    "description": "New bot and Bot settings › General › Look › warning when the two colors are too alike. It can still be saved."
+  },
+  "bots-look-lost-line": "Kies een lichtere of donkerdere kleur, dan valt hij op in de lijst.",
+  "@bots-look-lost-line": {
+    "description": "New bot and Bot settings › General › Look › under the warning that the colors are too alike."
+  },
+  "bots-look-other-color": "{part}: andere kleur",
+  "@bots-look-other-color": {
+    "description": "New bot and Bot settings › General › Look › name for screen readers of the button that opens the color picker."
+  },
+  "color-picker-title": "Kleur",
+  "@color-picker-title": {
+    "description": "Color picker › its name for screen readers."
+  },
+  "color-picker-shade": "Tint",
+  "@color-picker-shade": {
+    "description": "Color picker › name for screen readers of the square that picks how strong and how light the color is."
+  },
+  "color-picker-shade-value": "{strong}% sterk, {light}% licht",
+  "@color-picker-shade-value": {
+    "description": "Color picker › value for screen readers of that square."
+  },
+  "color-picker-hue": "Kleurtoon",
+  "@color-picker-hue": {
+    "description": "Color picker › name for screen readers of the bar with every hue."
+  },
+  "bots-icon-bot": "Bot",
+  "@bots-icon-bot": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-person": "Persoon",
+  "@bots-icon-person": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-terminal": "Terminal",
+  "@bots-icon-terminal": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-code": "Code",
+  "@bots-icon-code": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-branch": "Branch",
+  "@bots-icon-branch": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-pull-request": "Pull request",
+  "@bots-icon-pull-request": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-github": "GitHub",
+  "@bots-icon-github": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-checklist": "Checklist",
+  "@bots-icon-checklist": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-wrench": "Moersleutel",
+  "@bots-icon-wrench": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gear": "Tandwiel",
+  "@bots-icon-gear": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-server": "Server",
+  "@bots-icon-server": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-box": "Doos",
+  "@bots-icon-box": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-shield": "Schild",
+  "@bots-icon-shield": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lock": "Slot",
+  "@bots-icon-lock": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lightning": "Bliksem",
+  "@bots-icon-lightning": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gauge": "Meter",
+  "@bots-icon-gauge": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-activity": "Activiteit",
+  "@bots-icon-activity": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-chart": "Grafiek",
+  "@bots-icon-chart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-calendar": "Kalender",
+  "@bots-icon-calendar": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-alarm": "Wekker",
+  "@bots-icon-alarm": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-inbox": "Inbox",
+  "@bots-icon-inbox": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-messages": "Berichten",
+  "@bots-icon-messages": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-mention": "Vermelding",
+  "@bots-icon-mention": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-bell": "Bel",
+  "@bots-icon-bell": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-note": "Notitie",
+  "@bots-icon-note": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-search": "Zoeken",
+  "@bots-icon-search": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-globe": "Wereldbol",
+  "@bots-icon-globe": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-store": "Winkel",
+  "@bots-icon-store": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-tag": "Label",
+  "@bots-icon-tag": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-palette": "Palet",
+  "@bots-icon-palette": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-picture": "Afbeelding",
+  "@bots-icon-picture": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-video": "Video",
+  "@bots-icon-video": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-music": "Muziek",
+  "@bots-icon-music": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-idea": "Idee",
+  "@bots-icon-idea": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sparkles": "Sterretjes",
+  "@bots-icon-sparkles": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-star": "Ster",
+  "@bots-icon-star": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-heart": "Hart",
+  "@bots-icon-heart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-ghost": "Spook",
+  "@bots-icon-ghost": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sun": "Zon",
+  "@bots-icon-sun": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-home": "Huis",
+  "@bots-icon-home": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-folder": "Map",
+  "@bots-icon-folder": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-look-drop": "Zet hier een afbeelding neer, of kies er een.",
+  "@bots-look-drop": {
+    "description": "New bot and Bot settings › General › beside the image."
+  },
+  "bots-look-kinds": "PNG, JPG, WebP of GIF. Arakun bewaart een eigen kopie op deze computer.",
+  "@bots-look-kinds": {
+    "description": "New bot and Bot settings › General › under the line about dropping an image."
+  },
+  "bots-look-choose": "Afbeelding kiezen…",
+  "@bots-look-choose": {
+    "description": "New bot and Bot settings › General › button; also the title of the system's file dialog."
+  },
+  "bots-look-change": "Afbeelding wijzigen…",
+  "@bots-look-change": {
+    "description": "New bot and Bot settings › General › button once there is an image."
+  },
+  "bots-look-failed": "Dat bestand kon niet als afbeelding worden gelezen.",
+  "@bots-look-failed": {
+    "description": "New bot and Bot settings › General › error."
+  },
+  "bots-form-connections": "Verbindingen",
+  "@bots-form-connections": {
+    "description": "New bot and Bot settings: the part with the services the bot may use."
+  },
+  "bots-connect-head": "Wat {bot} kan gebruiken",
+  "@bots-connect-head": {
+    "description": "Bot settings › Connections › title."
+  },
+  "bots-connect-line": "Je meldt je één keer aan in Arakun. Elke bot gebruikt alleen wat je voor hem aanzet.",
+  "@bots-connect-line": {
+    "description": "Bot settings › Connections › under the title."
+  },
+  "bots-connect-wakes": "wekt {bot}",
+  "@bots-connect-wakes": {
+    "description": "Bot settings › Connections › tag of a service whose news can start the bot by themselves."
+  },
+  "bots-connect-always": "Altijd aan",
+  "@bots-connect-always": {
+    "description": "Bot settings › Connections › GitHub row, at the right: every bot has it."
+  },
+  "bots-connect-github-line": "Ingesteld bij Machtigingen en Repositories",
+  "@bots-connect-github-line": {
+    "description": "Bot settings › Connections › GitHub row, under the name: where what the bot may do there is chosen."
+  },
+  "bots-connect-linear-line": "Met de sleutel die in Arakun is opgeslagen",
+  "@bots-connect-linear-line": {
+    "description": "Bot settings › Connections › Linear row, under the name."
+  },
+  "bots-connect-linear-none": "Voeg eerst je sleutel toe in de tab Linear",
+  "@bots-connect-linear-none": {
+    "description": "Bot settings › Connections › Linear row, under the name, when Arakun has no Linear key."
+  },
+  "bots-connect-off": "Uit",
+  "@bots-connect-off": {
+    "description": "Bot settings › Connections › choice for a service: the bot does not use it."
+  },
+  "bots-connect-read": "Alleen lezen",
+  "@bots-connect-read": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there and nothing else."
+  },
+  "bots-connect-ask": "Eerst vragen",
+  "@bots-connect-ask": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there, and asks the person before anything else."
+  },
+  "bots-connect-tools": "{tools, plural, =1{1 tool} other{{tools} tools}} · {reads} alleen lezen",
+  "@bots-connect-tools": {
+    "description": "Bot settings › Connections › line of a service: how many tools it has, and how many of them change nothing."
+  },
+  "bots-connect-reads": "Leest zelfstandig",
+  "@bots-connect-reads": {
+    "description": "Bot settings › Connections › an open service: title over the tools the bot uses without asking."
+  },
+  "bots-connect-asks": "Vraagt het je eerst",
+  "@bots-connect-asks": {
+    "description": "Bot settings › Connections › an open service: title over the tools that wait for the person to say yes."
+  },
+  "bots-connect-refused": "Gebruikt hij niet",
+  "@bots-connect-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools the bot may not use."
+  },
+  "bots-connect-deletes": "Verwijdert of vervangt: vraagt het je eerst",
+  "@bots-connect-deletes": {
+    "description": "Bot settings › Connections › an open service: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-deletes-refused": "Verwijdert of vervangt: gebruikt hij niet",
+  "@bots-connect-deletes-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-more": "{names} en nog {count}",
+  "@bots-connect-more": {
+    "description": "Bot settings › Connections › an open service: the first tools, and how many are not shown. Always two or more."
+  },
+  "bots-connect-from-account": "Uit je Claude-account",
+  "@bots-connect-from-account": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-from-computer": "Uit Claude Code op deze computer",
+  "@bots-connect-from-computer": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-gone": "Niet meer gevonden",
+  "@bots-connect-gone": {
+    "description": "Bot settings › Connections › line of a service the bot has that is no longer there."
+  },
+  "bots-connect-no-answer": "Gaf geen antwoord. Wat eerder is gemeld, geldt nog.",
+  "@bots-connect-no-answer": {
+    "description": "Bot settings › Connections › line of a service that could not be asked for its tools: the tools known from before are still used."
+  },
+  "bots-connect-try-again": "Opnieuw proberen",
+  "@bots-connect-try-again": {
+    "description": "Bot settings › Connections › button on a service that did not answer."
+  },
+  "bots-connect-still": "Nog aan het verbinden. Kijk zo nog eens.",
+  "@bots-connect-still": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that was still starting."
+  },
+  "bots-connect-sign-in-claude": "Meld je er in Claude bij aan om het te gebruiken",
+  "@bots-connect-sign-in-claude": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that wants a sign-in there."
+  },
+  "bots-connect-sign-in": "Aanmelden",
+  "@bots-connect-sign-in": {
+    "description": "Bot settings › Connections › button: opens the page of the service in the browser."
+  },
+  "bots-connect-sign-out": "Afmelden",
+  "@bots-connect-sign-out": {
+    "description": "Bot settings › Connections › button on an open service, and the one that confirms it."
+  },
+  "bots-connect-out-title": "Afmelden bij {service}?",
+  "@bots-connect-out-title": {
+    "description": "Bot settings › Connections › question before signing out of a service."
+  },
+  "bots-connect-out-body": "Alle bots stoppen ermee, en de aanmelding wordt van deze computer verwijderd.",
+  "@bots-connect-out-body": {
+    "description": "Bot settings › Connections › question before signing out of a service: what it does."
+  },
+  "bots-connect-not-out": "Afmelden is niet gelukt: {why}",
+  "@bots-connect-not-out": {
+    "description": "Bot settings › Connections › error after signing out of a service."
+  },
+  "bots-connect-add": "Dienst toevoegen",
+  "@bots-connect-add": {
+    "description": "Bot settings › Connections › button, and title of the list it opens."
+  },
+  "bots-connect-back": "Terug naar de diensten",
+  "@bots-connect-back": {
+    "description": "Bot settings › Connections › Add service: tooltip of the arrow."
+  },
+  "bots-connect-search": "Zoek of plak een adres",
+  "@bots-connect-search": {
+    "description": "Bot settings › Connections › Add service: hint of the search field."
+  },
+  "bots-connect-no-match": "Niets met die naam. Plak het adres, zoals https://mcp.example.com/mcp",
+  "@bots-connect-no-match": {
+    "description": "Bot settings › Connections › Add service: shown when the search finds nothing."
+  },
+  "bots-connect-address": "Op dit adres",
+  "@bots-connect-address": {
+    "description": "Bot settings › Connections › Add service: line of an address that was typed."
+  },
+  "bots-connect-connecting": "Verbinden…",
+  "@bots-connect-connecting": {
+    "description": "Bot settings › Connections › line of a service while Arakun reaches it."
+  },
+  "bots-connect-in-browser": "Rond het aanmelden af in je browser",
+  "@bots-connect-in-browser": {
+    "description": "Bot settings › Connections › line of a service while its page is open in the browser."
+  },
+  "bots-connect-copy": "Link kopiëren",
+  "@bots-connect-copy": {
+    "description": "Button while a service's sign-in page is open in the browser: copies the page's link"
+  },
+  "bots-connect-copied": "Gekopieerd",
+  "@bots-connect-copied": {
+    "description": "The button Copy link after it was pressed"
+  },
+  "bots-connect-copy-tip": "Kopieer de aanmeldlink om hem te openen in de browser waar je al bent aangemeld",
+  "@bots-connect-copy-tip": {
+    "description": "Tooltip of Copy link while a service's sign-in page is open"
+  },
+  "bots-connect-wants-key": "Deze dienst vraagt een sleutel. Maak er een in de instellingen ervan en plak hem hier.",
+  "@bots-connect-wants-key": {
+    "description": "Bot settings › Connections › line of a service that has no sign-in for Arakun, over the field for the key."
+  },
+  "bots-connect-key": "Plak de sleutel",
+  "@bots-connect-key": {
+    "description": "Bot settings › Connections › hint of the field for the key of a service."
+  },
+  "bots-connect-key-add": "Toevoegen",
+  "@bots-connect-key-add": {
+    "description": "Bot settings › Connections › button: adds a service by its address or with the key that was pasted."
+  },
+  "bots-connect-key-wrong": "De sleutel is niet geaccepteerd",
+  "@bots-connect-key-wrong": {
+    "description": "Bot settings › Connections › error after pasting the key of a service."
+  },
+  "bots-connect-none": "Nog geen diensten",
+  "@bots-connect-none": {
+    "description": "Bot settings › Connections › title in place of the list when the person signed in to none."
+  },
+  "bots-connect-none-line": "Meld je aan bij Notion, Jira of Sentry, of voeg een andere toe met het adres.",
+  "@bots-connect-none-line": {
+    "description": "Bot settings › Connections › in place of the list when the person signed in to none."
+  },
+  "bots-connect-agent": "{bot} draait op {agent}",
+  "@bots-connect-agent": {
+    "description": "Bot settings › Connections › title in place of the list when the agent of the bot can not use services yet."
+  },
+  "bots-connect-agent-line": "Diensten werken nog niet met {agent}. GitHub en Linear wel.",
+  "@bots-connect-agent-line": {
+    "description": "Bot settings › Connections › in place of the list when the agent of the bot can not use services yet."
+  },
+  "bots-connect-agent-change": "Agent wijzigen",
+  "@bots-connect-agent-change": {
+    "description": "Bot settings › Connections › button that opens the Agent part, when the agent of the bot can not use services yet."
+  },
+  "bots-connect-never": "Bij Machtigingen staat reageren op Nooit, dus {bot} leest hier alleen.",
+  "@bots-connect-never": {
+    "description": "Bot settings › Connections › under the list, when Permissions stop what Ask me first would ask."
+  },
+  "bots-connect-claude": "Uit Claude",
+  "@bots-connect-claude": {
+    "description": "Bot settings › Connections › title over the services the person has in Claude Code."
+  },
+  "bots-connect-claude-line": "Wat je in je Claude-account hebt. Alleen voor bots op Claude Code.",
+  "@bots-connect-claude-line": {
+    "description": "Bot settings › Connections › under the title From Claude."
+  },
+  "bots-connect-look": "Kijken",
+  "@bots-connect-look": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services the first time."
+  },
+  "bots-connect-look-again": "Opnieuw kijken",
+  "@bots-connect-look-again": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services."
+  },
+  "bots-connect-looking": "Kijken…",
+  "@bots-connect-looking": {
+    "description": "Bot settings › Connections › the button while Claude Code is asked for its services."
+  },
+  "bots-connect-not-looked": "Arakun heeft nog niet gekeken. Daarvoor start het Claude Code heel even.",
+  "@bots-connect-not-looked": {
+    "description": "Bot settings › Connections › under From Claude, before the first look."
+  },
+  "bots-connect-look-failed": "Kijken is niet gelukt: {why}",
+  "@bots-connect-look-failed": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code did not say its services."
+  },
+  "bots-connect-claude-none": "Je hebt er daar geen.",
+  "@bots-connect-claude-none": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code has no services."
+  },
+  "bots-connect-about-notion": "Pagina's en databases",
+  "@bots-connect-about-notion": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-atlassian": "Jira en Confluence",
+  "@bots-connect-about-atlassian": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-sentry": "Fouten en issues",
+  "@bots-connect-about-sentry": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-vercel": "Projecten en deployments",
+  "@bots-connect-about-vercel": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-supabase": "Databases en projecten",
+  "@bots-connect-about-supabase": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-figma": "Ontwerpen en componenten",
+  "@bots-connect-about-figma": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-todoist": "Taken en projecten",
+  "@bots-connect-about-todoist": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-clickup": "Taken en documenten",
+  "@bots-connect-about-clickup": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-airtable": "Bases en records",
+  "@bots-connect-about-airtable": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-gitlab": "Issues en merge requests",
+  "@bots-connect-about-gitlab": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-posthog": "Productanalyse",
+  "@bots-connect-about-posthog": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-cloudflare": "Workers, sites en domeinen",
+  "@bots-connect-about-cloudflare": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-neon": "Postgres-databases",
+  "@bots-connect-about-neon": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-netlify": "Sites en deploys",
+  "@bots-connect-about-netlify": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-intercom": "Supportberichten van klanten",
+  "@bots-connect-about-intercom": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-granola": "Notities van vergaderingen",
+  "@bots-connect-about-granola": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-zapier": "Acties in andere apps",
+  "@bots-connect-about-zapier": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-context7": "Documentatie van libraries",
+  "@bots-connect-about-context7": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-form-repos-head": "Waar hij werkt",
+  "@bots-form-repos-head": {
+    "description": "New bot and Bot settings › Repositories › title."
+  },
+  "bots-form-repos-about": "Hij luistert naar deze repositories en werkt erin.",
+  "@bots-form-repos-about": {
+    "description": "New bot and Bot settings › Repositories › under the title."
+  },
+  "bots-form-repos-all-out": "Haal ze allemaal weg en hij luistert in alles waaraan je meedoet.",
+  "@bots-form-repos-all-out": {
+    "description": "New bot and Bot settings › Repositories › under the list."
+  },
+  "bots-form-repo-search": "Zoek of plak een GitHub-link",
+  "@bots-form-repo-search": {
+    "description": "New bot and Bot settings › Repositories › Add › search field."
+  },
+  "bots-form-repos-yours": "Je projecten",
+  "@bots-form-repos-yours": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-github": "Op GitHub",
+  "@bots-form-repos-github": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-typed": "Een andere repository",
+  "@bots-form-repos-typed": {
+    "description": "New bot and Bot settings › Repositories › Add › group with the one typed or pasted."
+  },
+  "bots-form-repos-no-match": "Niets met die naam. Typ het als owner/name.",
+  "@bots-form-repos-no-match": {
+    "description": "New bot and Bot settings › Repositories › Add › when the search finds nothing."
+  },
+  "bots-form-github-reading": "Je repositories op GitHub lezen…",
+  "@bots-form-github-reading": {
+    "description": "New bot and Bot settings › Repositories › Add."
+  },
+  "bots-form-github-failed": "Kon GitHub niet lezen: {why}",
+  "@bots-form-github-failed": {
+    "description": "New bot and Bot settings › Repositories › Add › error."
+  },
+  "bots-form-repo-also": "Werkt hier ook: {bots}",
+  "@bots-form-repo-also": {
+    "description": "New bot and Bot settings › Repositories › beside a repository another bot listens in. {bots} is one or more names."
+  },
+  "bots-form-repo-away": "niet op deze computer",
+  "@bots-form-repo-away": {
+    "description": "New bot and Bot settings › Repositories › beside a repository without a copy here."
+  },
+  "bots-form-clone": "Klonen",
+  "@bots-form-clone": {
+    "description": "New bot and Bot settings › Repositories › button that brings the repository to this computer."
+  },
+  "bots-form-cloning": "Klonen…",
+  "@bots-form-cloning": {
+    "description": "New bot and Bot settings › Repositories › the button while it clones."
+  },
+  "bots-form-clone-failed": "Kon {repo} niet klonen: {why}",
+  "@bots-form-clone-failed": {
+    "description": "New bot and Bot settings › Repositories › error."
+  },
+  "bots-tpl-search": "Zoeken",
+  "@bots-tpl-search": {
+    "description": "New bot › Templates › search field."
+  },
+  "bots-tpl-yours": "Van jou",
+  "@bots-tpl-yours": {
+    "description": "New bot › Templates › the ones the person saved."
+  },
+  "bots-tpl-arakun": "Van Arakun",
+  "@bots-tpl-arakun": {
+    "description": "New bot › Templates › the ones that come with Arakun."
+  },
+  "bots-tpl-none": "Open de instellingen van een bot en kies Opslaan als sjabloon. Dan verschijnt hij hier.",
+  "@bots-tpl-none": {
+    "description": "New bot › Templates › Yours, with none saved."
+  },
+  "bots-tpl-no-match": "Geen sjabloon met die tekst.",
+  "@bots-tpl-no-match": {
+    "description": "New bot › Templates › when the search finds nothing."
+  },
+  "bots-tpl-when": "Wanneer hij werkt",
+  "@bots-tpl-when": {
+    "description": "New bot › Templates › over the automations of one."
+  },
+  "bots-tpl-use": "Sjabloon gebruiken",
+  "@bots-tpl-use": {
+    "description": "New bot › Templates › button that fills the form in."
+  },
+  "bots-tpl-foot": "Je kunt alles nog wijzigen voordat je hem maakt.",
+  "@bots-tpl-foot": {
+    "description": "New bot › Templates › at the bottom."
+  },
+  "bots-tpl-more": "Hernoemen of verwijderen",
+  "@bots-tpl-more": {
+    "description": "New bot › Templates › tooltip of the ⋯ on one of the person's own."
+  },
+  "bots-tpl-rename": "Hernoemen",
+  "@bots-tpl-rename": {
+    "description": "New bot › Templates › menu of one of the person's own."
+  },
+  "bots-tpl-save-as": "Opslaan als sjabloon",
+  "@bots-tpl-save-as": {
+    "description": "New bot and Bot settings › at the bottom of the list at the left."
+  },
+  "bots-tpl-save": "Sjabloon opslaan",
+  "@bots-tpl-save": {
+    "description": "New bot and Bot settings › Save as template › button."
+  },
+  "bots-tpl-name": "Naam van de sjabloon",
+  "@bots-tpl-name": {
+    "description": "New bot and Bot settings › Save as template › field."
+  },
+  "bots-tpl-name-placeholder": "Pull-request-verzorger",
+  "@bots-tpl-name-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty name."
+  },
+  "bots-tpl-line": "Eén regel",
+  "@bots-tpl-line": {
+    "description": "New bot and Bot settings › Save as template › field for what it does."
+  },
+  "bots-tpl-line-placeholder": "Wat hij doet, voor de lijst met sjablonen",
+  "@bots-tpl-line-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty line."
+  },
+  "bots-tpl-replaces": "Je hebt al een sjabloon die {template} heet. Opslaan vervangt hem.",
+  "@bots-tpl-replaces": {
+    "description": "New bot and Bot settings › Save as template › under the name."
+  },
+  "bots-tpl-goes": "Gaat mee",
+  "@bots-tpl-goes": {
+    "description": "New bot and Bot settings › Save as template › over what a template keeps."
+  },
+  "bots-tpl-goes-look": "Naam en uiterlijk",
+  "@bots-tpl-goes-look": {
+    "description": "New bot and Bot settings › Save as template › part of what a template keeps."
+  },
+  "bots-tpl-stays": "Blijft bij {bot}",
+  "@bots-tpl-stays": {
+    "description": "New bot and Bot settings › Save as template › over what a template leaves out."
+  },
+  "bots-tpl-here": "Opgeslagen op deze computer",
+  "@bots-tpl-here": {
+    "description": "New bot and Bot settings › Save as template › at the bottom."
+  },
+  "bots-tpl-saved": "Opgeslagen. {template} staat bij je sjablonen.",
+  "@bots-tpl-saved": {
+    "description": "New bot and Bot settings › at the bottom, once a template is saved."
+  },
+  "bots-tab-asks": "{tab}, {count, plural, =1{1 wacht op jou} other{{count} wachten op jou}}",
+  "@bots-tab-asks": {
+    "description": "Bot panel › a tab with a count, for screen readers. {tab} is its name."
+  },
+  "bots-tab-failed": "{tab}, een is mislukt",
+  "@bots-tab-failed": {
+    "description": "Bot panel › a tab with a red dot, for screen readers. {tab} is its name."
+  },
+  "bots-group-needs-you": "Wacht op jou",
+  "@bots-group-needs-you": {
+    "description": "Bot panel › Tasks › what waits on the person."
+  },
+  "bots-group-working-on": "Mee bezig",
+  "@bots-group-working-on": {
+    "description": "Bot panel › Tasks › what the bot is doing."
+  },
+  "bots-group-up-next": "Hierna",
+  "@bots-group-up-next": {
+    "description": "Bot panel › Tasks › what the bot has for later."
+  },
+  "bots-group-last": "laatste: {age}",
+  "@bots-group-last": {
+    "description": "Bot panel › Tasks › beside Done: when the last one was. {age} is short, like 2h."
+  },
+  "bots-item-snoozed": "Uitgesteld tot {when}",
+  "@bots-item-snoozed": {
+    "description": "Bot panel › Tasks › under an item."
+  },
+  "bots-queue-empty-listens": "{count, plural, =1{{bot} heeft 1 automatisering aan. Wat hij oppakt, zie je hier.} other{{bot} heeft {count} automatiseringen aan. Wat hij oppakt, zie je hier.}}",
+  "@bots-queue-empty-listens": {
+    "description": "Bot panel › Tasks › with nothing in it and automations on."
+  },
+  "bots-chats-home-about": "De belangrijkste. Voor snelle dingen en wat hij je vraagt.",
+  "@bots-chats-home-about": {
+    "description": "Bot panel › Chats › under the heading Home Chat: what that chat is for."
+  },
+  "bots-chats-workers": "Zijn sessies in je projecten",
+  "@bots-chats-workers": {
+    "description": "Bot panel › Chats › sessions the bot started in the person's projects."
+  },
+  "bots-chats-waits": "wacht op jou",
+  "@bots-chats-waits": {
+    "description": "Bot panel › Chats › beside a session that asks something."
+  },
+  "bots-chats-other": "Aparte chats",
+  "@bots-chats-other": {
+    "description": "Bot panel › Chats › the bot's chats besides its Home Chat."
+  },
+  "bots-chats-other-about": "Een voor elke lange klus. Ze delen allemaal het geheugen van {bot}.",
+  "@bots-chats-other-about": {
+    "description": "Bot panel › Chats › under the heading Separate chats: what they are for."
+  },
+  "bots-chats-working": "Is ermee bezig",
+  "@bots-chats-working": {
+    "description": "Bot panel › Chats › under a chat the bot is working in."
+  },
+  "bots-chats-earlier-about": "Hoofdchats die je met /new hebt vervangen.",
+  "@bots-chats-earlier-about": {
+    "description": "Bot panel › Chats › under the heading Earlier, when it only has such chats. /new is typed as is."
+  },
+  "bots-chats-earlier-about-old": "Hoofdchats die je met /new hebt vervangen, en andere die klaar zijn of een week oud.",
+  "@bots-chats-earlier-about-old": {
+    "description": "Bot panel › Chats › under the heading Earlier. /new is typed as is."
+  },
+  "bots-chats-earlier": "Eerder",
+  "@bots-chats-earlier": {
+    "description": "Bot panel › Chats › the chats that are over, folded."
+  },
+  "bots-chats-new": "Nieuw",
+  "@bots-chats-new": {
+    "description": "Bot panel › button beside a list: New chat, or New automation."
+  },
+  "bots-auto-didnt-work": "Niet gelukt",
+  "@bots-auto-didnt-work": {
+    "description": "Bot panel › Automations › those that failed the last time."
+  },
+  "bots-auto-on": "Aan",
+  "@bots-auto-on": {
+    "description": "Bot panel › Automations › those that are on."
+  },
+  "bots-auto-off-group": "Uit",
+  "@bots-auto-off-group": {
+    "description": "Bot panel › Automations › those that are off."
+  },
+  "bots-auto-see": "Openen",
+  "@bots-auto-see": {
+    "description": "Bot panel › Automations › button that opens the chat where it failed."
+  },
+  "bots-auto-show-more": "Meer tonen",
+  "@bots-auto-show-more": {
+    "description": "Bot panel › Automations › under the history."
+  },
+  "bots-form-turn-off": "Uitzetten",
+  "@bots-form-turn-off": {
+    "description": "Bot settings › stops the bot and keeps everything."
+  },
+  "bots-form-turn-on": "Aanzetten",
+  "@bots-form-turn-on": {
+    "description": "Bot settings › the bot works again."
+  },
+  "bots-form-delete": "Verwijderen…",
+  "@bots-form-delete": {
+    "description": "Bot settings › asks before it deletes the bot."
+  },
+  "bots-settings": "Botinstellingen",
+  "@bots-settings": {
+    "description": "Tooltip of the gear on a bot's page."
+  },
+  "bots-delete-title": "{bot} verwijderen?",
+  "@bots-delete-title": {
+    "description": "Title of the question before a bot is deleted."
+  },
+  "bots-delete-body": "Zijn taken, automatiseringen, geheugen en eigen sessies gaan mee. De sessies die hij in je projecten startte, stoppen en blijven staan.",
+  "@bots-delete-body": {
+    "description": "The question before a bot is deleted: what goes and what stays."
+  },
+  "bots-delete-failed": "Kon de bot niet verwijderen",
+  "@bots-delete-failed": {
+    "description": "Notice when a bot's folder could not be deleted; the reason follows."
+  },
+  "bots-first-again": "Opnieuw proberen",
+  "@bots-first-again": {
+    "description": "A new bot's page: starts its first chat again."
+  },
+  "bots-start-title": "Waar begin ik?",
+  "@bots-start-title": {
+    "description": "Heading over three ways to begin a chat with a new bot; the bot is asking the person"
+  },
+  "bots-start-no-purpose": "Nog geen doel",
+  "@bots-start-no-purpose": {
+    "description": "Under the name of a bot whose What it is for is empty"
+  },
+  "bots-start-fact-tip": "Zijn instellingen openen",
+  "@bots-start-fact-tip": {
+    "description": "Tooltip of where a bot works and what it asks, on its empty chat"
+  },
+  "bots-start-works-in": "Werkt in {names}",
+  "@bots-start-works-in": {
+    "description": "Where a bot works; names are repositories"
+  },
+  "bots-start-everywhere": "Elke repository waaraan je meedoet",
+  "@bots-start-everywhere": {
+    "description": "Where a bot without repositories of its own works"
+  },
+  "bots-start-uses": "Gebruikt {names}",
+  "@bots-start-uses": {
+    "description": "Services a bot is connected to"
+  },
+  "bots-start-leads": "Verdeelt het werk over {names}",
+  "@bots-start-leads": {
+    "description": "What the leader of a group of bots does"
+  },
+  "bots-start-asks": "Vraagt het je voordat hij iets publiceert",
+  "@bots-start-asks": {
+    "description": "How far a bot goes alone: publishing is pushing or commenting and opening pull requests"
+  },
+  "bots-start-asks-some": "Vraagt het je bij sommige dingen eerst",
+  "@bots-start-asks-some": {
+    "description": "How far a bot goes alone, for permissions the person changed one by one"
+  },
+  "bots-start-asks-merge": "Vraagt het je voordat hij samenvoegt of verwijdert",
+  "@bots-start-asks-merge": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-tells": "Vertelt het je alleen, verandert niets",
+  "@bots-start-tells": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-pull": "“{title}” reviewen",
+  "@bots-start-pull": {
+    "description": "Way to begin: about the person's open pull request"
+  },
+  "bots-start-pull-line": "Je open pull request in {repo}",
+  "@bots-start-pull-line": {
+    "description": "Under Review “…”"
+  },
+  "bots-start-pull-ask": "Review {item}, “{title}”, mijn open pull request. Vertel me eerst wat het belangrijkst is.",
+  "@bots-start-pull-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-pull-team": "“{title}” als team reviewen",
+  "@bots-start-pull-team": {
+    "description": "Way to begin with the leader of a group of bots"
+  },
+  "bots-start-pull-team-ask": "Review samen {item}, “{title}”, mijn open pull request. Vertel me eerst wat het belangrijkst is.",
+  "@bots-start-pull-team-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-team": "Zeggen wie wat gaat doen",
+  "@bots-start-team": {
+    "description": "Way to begin with the leader of a group of bots"
+  },
+  "bots-start-team-line": "Voordat hij iets uitdeelt",
+  "@bots-start-team-line": {
+    "description": "Under Say who will do what"
+  },
+  "bots-start-team-ask": "Vertel me wat je aan {names} zou geven, voordat je iets uitdeelt.",
+  "@bots-start-team-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-routine": "“{name}” nu doen",
+  "@bots-start-routine": {
+    "description": "Way to begin: one of the bot's automations"
+  },
+  "bots-start-routine-line": "Wat hij uit zichzelf gaat doen, deze keer meteen",
+  "@bots-start-routine-line": {
+    "description": "Under Do “…” now"
+  },
+  "bots-start-failing": "Zeggen wat er vandaag misgaat in {repo}",
+  "@bots-start-failing": {
+    "description": "Way to begin"
+  },
+  "bots-start-failing-line": "Kijkt naar de tests en de open issues, en verandert niets",
+  "@bots-start-failing-line": {
+    "description": "Under Say what fails today in …"
+  },
+  "bots-start-failing-ask": "Vertel me wat er vandaag misgaat in {repo}. Kijk naar de tests en de open issues, en verander nog niets.",
+  "@bots-start-failing-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-service": "Kijken wat ik in {service} heb",
+  "@bots-start-service": {
+    "description": "Way to begin: a service the bot is connected to"
+  },
+  "bots-start-service-line": "En zeggen hoe hij kan helpen, zonder iets te veranderen",
+  "@bots-start-service-line": {
+    "description": "Under Look at what I have in …"
+  },
+  "bots-start-service-ask": "Kijk wat ik in {service} heb en vertel me hoe je me daarmee kunt helpen. Verander nog niets.",
+  "@bots-start-service-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-search": "Een eerste zoekopdracht doen",
+  "@bots-start-search": {
+    "description": "Way to begin, for a bot that is not about code"
+  },
+  "bots-start-search-line": "En zeggen welke bronnen hij gebruikte",
+  "@bots-start-search-line": {
+    "description": "Under Do a first search"
+  },
+  "bots-start-search-ask": "Doe een eerste zoekopdracht over waar je voor bent, en vertel me welke bronnen je hebt gebruikt.",
+  "@bots-start-search-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-job": "Zeggen hoe hij zijn werk begrijpt",
+  "@bots-start-job": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-job-line": "Legt het in een paar regels uit voordat hij begint",
+  "@bots-start-job-line": {
+    "description": "Under Say how you understand your job"
+  },
+  "bots-start-job-ask": "Vertel me in een paar regels hoe je je werk begrijpt, voordat je begint.",
+  "@bots-start-job-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-morning": "Elke ochtend iets doen",
+  "@bots-start-morning": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-morning-line": "Vraagt je wat, en hoe laat",
+  "@bots-start-morning-line": {
+    "description": "Under Do something every morning"
+  },
+  "bots-start-morning-ask": "Ik wil dat je elke ochtend iets doet. Vraag me wat, en hoe laat.",
+  "@bots-start-morning-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-why": "Waar wil je hem voor?",
+  "@bots-start-why": {
+    "description": "Card on the empty chat of a bot without a purpose"
+  },
+  "bots-start-why-line": "Je hebt niet opgeschreven waar hij voor is. Eén zin is genoeg, en je kunt die later wijzigen.",
+  "@bots-start-why-line": {
+    "description": "Under What do you want it for?"
+  },
+  "bots-start-why-yes": "Zeggen waar hij voor is",
+  "@bots-start-why-yes": {
+    "description": "Button that opens the bot's settings"
+  },
+  "settings-section-bots-description": "Of Arakun bots heeft, en of ze werken.",
+  "@settings-section-bots-description": {
+    "description": "Under the title Bots of a settings section"
+  },
+  "settings-row-bots-title": "Bots gebruiken",
+  "@settings-row-bots-title": {
+    "description": "Switch in Settings › Bots"
+  },
+  "settings-row-bots-description": "Agents met een eigen map, geheugen en taken. Ze staan in de zijbalk en werken zolang Arakun open is.",
+  "@settings-row-bots-description": {
+    "description": "Under Use bots"
+  },
+  "settings-row-bots-keywords": "bot agent assistent automatisering groep map",
+  "@settings-row-bots-keywords": {
+    "description": "Words that find Use bots in the settings search"
+  },
+  "settings-bots-count": "{count, plural, one {{count} bot} other {{count} bots}}{off, plural, =0 {} other {, {off} uit}}. Elke bot zet je apart uit in zijn instellingen.",
+  "@settings-bots-count": {
+    "description": "Under Use bots: how many bots there are, and how many are off"
+  },
+  "bots-off-title": "Bots uitzetten?",
+  "@bots-off-title": {
+    "description": "Asks before Settings turns bots off while some work"
+  },
+  "bots-off-body": "{count, plural, one {{names} is aan het werk en stopt} other {{names} zijn aan het werk en stoppen}}. Er wordt niets verwijderd: zet bots weer aan en ze zijn er weer, met hun taken en chats.",
+  "@bots-off-body": {
+    "description": "Names are the bots at work"
+  },
+  "bots-off-yes": "Uitzetten",
+  "@bots-off-yes": {
+    "description": "Button that turns bots off"
+  },
+  "bots-link-pull": "Pull request openen",
+  "@bots-link-pull": {
+    "description": "A bot's tasks › link of an item to its pull request."
+  },
+  "bots-link-session": "Sessie openen",
+  "@bots-link-session": {
+    "description": "A bot's tasks › link of an item to the session that works on it."
+  },
+  "bots-auto-repos-own": "Die van de bot · {repos}",
+  "@bots-auto-repos-own": {
+    "description": "New automation › Repositories: it listens in the bot's own."
+  },
+  "bots-auto-repos-change": "Wijzigen",
+  "@bots-auto-repos-change": {
+    "description": "New automation › names other repositories for this automation."
+  },
+  "bots-tpl-caretaker": "Pull-request-verzorger",
+  "@bots-tpl-caretaker": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-caretaker-line": "Lost op wat je pull requests blokkeert.",
+  "@bots-tpl-caretaker-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-caretaker-for": "Let op mijn pull requests: los mislukte checks op, beantwoord reviews, los conflicten op en vertel me wanneer er een klaar is om samen te voegen. Begin met de pull requests die nu open staan.",
+  "@bots-tpl-caretaker-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request caretaker is for."
+  },
+  "bots-tpl-checks": "Mislukte checks",
+  "@bots-tpl-checks": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-checks-what": "Zoek uit waarom de check mislukte en los het op. Stop na twee pogingen die niet werken en vraag het mij.",
+  "@bots-tpl-checks-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviews": "Reviews",
+  "@bots-tpl-reviews": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-reviews-what": "Lees de nieuwe review en de opmerkingen erbij. Los op wat klopt en beantwoord ze allemaal; zeg waarom als je het ergens niet mee eens bent. Vraag het mij als het verandert wat de pull request doet.",
+  "@bots-tpl-reviews-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-conflicts": "Samenvoegconflicten",
+  "@bots-tpl-conflicts": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-conflicts-what": "Haal de basisbranch binnen en los de conflicten op, met behoud van wat beide kanten bedoelden. Voer de checks uit die van toepassing zijn. Vraag het mij als je niet kunt zien welke kant klopt.",
+  "@bots-tpl-conflicts-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-ready": "Klaar om samen te voegen",
+  "@bots-tpl-ready": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-ready-what": "Kijk of de pull request is goedgekeurd, groen is en geen conflicten heeft. Zo ja, vertel me dan dat hij klaar is om samen te voegen, als een taak met de link erbij. Zo nee, zeg niets.",
+  "@bots-tpl-ready-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviewer": "Review van pull requests",
+  "@bots-tpl-reviewer": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-reviewer-line": "Reviewt wat anderen je vragen te reviewen.",
+  "@bots-tpl-reviewer-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-reviewer-for": "Review de pull requests die anderen mij vragen te reviewen: lees de hele wijziging en de code eromheen, zoek bugs en ontbrekende tests, en schrijf de review. Begin met de pull requests die nu wachten.",
+  "@bots-tpl-reviewer-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request review bot is for."
+  },
+  "bots-tpl-requested": "Reviewverzoeken",
+  "@bots-tpl-requested": {
+    "description": "Name of an automation of the pull request review bot."
+  },
+  "bots-tpl-requested-what": "Review de pull request. Zeg alleen wat ertoe doet, met het bestand en de regel, en keur hem nooit namens mij goed.",
+  "@bots-tpl-requested-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-triage": "Triage van issues",
+  "@bots-tpl-triage": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-triage-line": "Sorteert nieuwe issues en vindt dubbele.",
+  "@bots-tpl-triage-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-triage-for": "Sorteer de nieuwe issues: zoek dubbele, stel labels voor en zeg welke mij nodig hebben. Begin met de issues die deze week zijn geopend.",
+  "@bots-tpl-triage-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the issue triage bot is for."
+  },
+  "bots-tpl-issues": "Nieuwe issues",
+  "@bots-tpl-issues": {
+    "description": "Name of an automation of the issue triage bot."
+  },
+  "bots-tpl-issues-what": "Lees het issue, zoek of er een is dat hetzelfde zegt en stel labels voor. Als er iets ontbreekt om ermee aan de slag te gaan, schrijf dan de vraag die gesteld moet worden.",
+  "@bots-tpl-issues-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-morning": "Ochtendoverzicht",
+  "@bots-tpl-morning": {
+    "description": "Name of a bot template, and of its automation."
+  },
+  "bots-tpl-morning-line": "Wat vandaag op jou wacht.",
+  "@bots-tpl-morning-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-morning-for": "Vertel me elke ochtend wat vandaag op mij wacht: reviews die ik moet doen, mijn pull requests die vastzitten en issues die aan mij zijn toegewezen. Kort, het dringendste eerst.",
+  "@bots-tpl-morning-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the morning summary bot is for."
+  },
+  "bots-tpl-morning-what": "Vertel me wat vandaag op GitHub op mij wacht: reviews waar anderen op wachten, mijn pull requests die geblokkeerd zijn en waarom, en issues die aan mij zijn toegewezen. Hooguit tien regels, het dringendste eerst, elk met de link erbij.",
+  "@bots-tpl-morning-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-deps": "Updates van dependencies",
+  "@bots-tpl-deps": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-deps-line": "Vindt oude en onveilige packages.",
+  "@bots-tpl-deps-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-deps-for": "Houd de dependencies bij: zoek oude en onveilige packages en werk ze in kleine stappen bij terwijl de tests slagen. Begin met een lijst van wat achterloopt.",
+  "@bots-tpl-deps-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the dependency updates bot is for."
+  },
+  "bots-tpl-deps-check": "Wekelijkse controle",
+  "@bots-tpl-deps-check": {
+    "description": "Name of an automation of the dependency updates bot."
+  },
+  "bots-tpl-deps-what": "Zoek eerst naar onveilige packages en daarna naar oude. Werk er één tegelijk bij, voer de tests uit en open voor elk een pull request. Vertel me bij een nieuwe hoofdversie eerst wat er stukgaat, voordat je het doet.",
+  "@bots-tpl-deps-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-limit-title": "{bot} is gestopt voor vandaag",
+  "@bots-limit-title": {
+    "description": "Notice title when a bot reached the most runs a day its automations may start on their own."
+  },
+  "bots-limit-body": "{count, plural, =1{Zijn automatiseringen draaiden vandaag één keer, zijn limiet.} other{Zijn automatiseringen draaiden vandaag {count} keer, zijn limiet.}} Morgen gaan ze verder.",
+  "@bots-limit-body": {
+    "description": "Notice text under bots-limit-title; count is the bot's limit of automatic runs a day."
+  },
+  "bots-auto-title": "Automatiseringen",
+  "@bots-auto-title": {
+    "description": "Bot panel › Tasks › heading over the bot's automations."
+  },
+  "bots-auto-empty": "{bot} kan elke ochtend iets doen, of als een check mislukt.",
+  "@bots-auto-empty": {
+    "description": "Bot panel › Tasks › under Automations while the bot has none."
+  },
+  "bots-auto-new": "Nieuwe automatisering",
+  "@bots-auto-new": {
+    "description": "Button under a bot's automations, and the title of the dialog it opens."
+  },
+  "bots-auto-running": "bezig",
+  "@bots-auto-running": {
+    "description": "Bot panel › state at the end of an automation's row: a run is going on."
+  },
+  "bots-auto-next": "hierna",
+  "@bots-auto-next": {
+    "description": "Bot panel › state at the end of an automation's row: Run now was asked for and it starts soon."
+  },
+  "bots-auto-failed": "mislukt",
+  "@bots-auto-failed": {
+    "description": "Bot panel › state at the end of an automation's row: its last run failed."
+  },
+  "bots-auto-waiting": "wacht",
+  "@bots-auto-waiting": {
+    "description": "Bot panel › state at the end of an automation's row: it runs once and has not yet."
+  },
+  "bots-auto-events-more": "{event} en nog {count}",
+  "@bots-auto-events-more": {
+    "description": "What starts an automation, when it is several GitHub events: the first one's name and how many others."
+  },
+  "bots-auto-first-news": "het eerste nieuws",
+  "@bots-auto-first-news": {
+    "description": "What starts an automation that runs once, on the first of several things to happen to a pull request."
+  },
+  "bots-auto-once": "Eén keer: {when}",
+  "@bots-auto-once": {
+    "description": "When an automation that runs a single time does: a time, or what it waits for."
+  },
+  "bots-auto-once-or-by": "Eén keer: {what}, of uiterlijk {when}",
+  "@bots-auto-once-or-by": {
+    "description": "When an automation that runs a single time does: on what it waits for, or at a time if that comes first."
+  },
+  "bots-auto-or-by": "Eén keer, of uiterlijk {when} als er niets gebeurt",
+  "@bots-auto-or-by": {
+    "description": "An automation's page › under the events it waits for: it runs a single time, at the latest then."
+  },
+  "bots-auto-in": "in {place}",
+  "@bots-auto-in": {
+    "description": "An automation's page › under an event: the repositories, or the pull request, it listens in."
+  },
+  "bots-auto-in-yours": "in alles waaraan je meedoet",
+  "@bots-auto-in-yours": {
+    "description": "An automation's page › under an event that names no repository."
+  },
+  "bots-auto-opened-by-you": "geopend door jou",
+  "@bots-auto-opened-by-you": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues the person opened."
+  },
+  "bots-auto-opened-by": "geopend door {who}",
+  "@bots-auto-opened-by": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues these people opened."
+  },
+  "bots-auto-with-label": "met het label {label}",
+  "@bots-auto-with-label": {
+    "description": "An automation's page › under an event: only with this GitHub label."
+  },
+  "bots-auto-with-text": "met de tekst “{text}”",
+  "@bots-auto-with-text": {
+    "description": "An automation's page › under an event: only when its title or text has these words."
+  },
+  "bots-auto-from-you": "van jou",
+  "@bots-auto-from-you": {
+    "description": "An automation's page › under an event: only pull requests the person opens."
+  },
+  "bots-auto-from": "van {who}",
+  "@bots-auto-from": {
+    "description": "An automation's page › under an event: only what these GitHub accounts do."
+  },
+  "bots-auto-show-fewer": "Minder tonen",
+  "@bots-auto-show-fewer": {
+    "description": "Button under all of a bot's automations."
+  },
+  "bots-auto-bot-off": "Er draait niets zolang {bot} uit staat.",
+  "@bots-auto-bot-off": {
+    "description": "Bot panel › under the automations of a bot that is turned off."
+  },
+  "bots-auto-limit-reached": "Dat is zijn limiet. Morgen gaan ze verder.",
+  "@bots-auto-limit-reached": {
+    "description": "Bot panel › under the automations once the bot's limit of runs a day was reached."
+  },
+  "bots-auto-plan-nearly-used": "Je limiet van 5 uur is bijna op. Ze gaan verder zodra er weer ruimte is.",
+  "@bots-auto-plan-nearly-used": {
+    "description": "Bot panel › under the automations while the 5-hour limit of the person's Claude plan is at 90% or more: no automation starts by itself until it resets."
+  },
+  "bots-auto-runs-today-of": "{count} van {max} runs vandaag",
+  "@bots-auto-runs-today-of": {
+    "description": "Bot panel › under the automations: runs started today and the bot's limit."
+  },
+  "bots-auto-runs-today": "{count, plural, =1{1 run vandaag} other{{count} runs vandaag}}",
+  "@bots-auto-runs-today": {
+    "description": "Bot panel › under the automations of a bot with no limit of runs a day."
+  },
+  "bots-auto-github-unread": "Sommige gebeurtenissen komen niet aan: GitHub kon niet worden gelezen.",
+  "@bots-auto-github-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-auto-linear-unread": "Sommige gebeurtenissen komen niet aan: Linear kon niet worden gelezen.",
+  "@bots-auto-linear-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-linear-signed-out": "Je bent niet aangemeld bij Linear. Voeg je sleutel toe in de tab Linear.",
+  "@bots-linear-signed-out": {
+    "description": "Under bots-auto-linear-unread: why Linear could not be read for a bot."
+  },
+  "bots-auto-open-github": "GitHub openen",
+  "@bots-auto-open-github": {
+    "description": "Button under bots-auto-github-unread; opens the GitHub tab, where the person signs in."
+  },
+  "bots-auto-switch": "{name} aanzetten",
+  "@bots-auto-switch": {
+    "description": "Screen reader name of the switch on an automation's page."
+  },
+  "bots-auto-starting": "Wordt gestart",
+  "@bots-auto-starting": {
+    "description": "Run now button on an automation's page while the run has not started."
+  },
+  "bots-auto-edit": "Bewerken",
+  "@bots-auto-edit": {
+    "description": "Button on an automation's page."
+  },
+  "bots-auto-when": "Wanneer",
+  "@bots-auto-when": {
+    "description": "Heading on an automation's page: its schedule and events."
+  },
+  "bots-auto-what": "Wat hij doet",
+  "@bots-auto-what": {
+    "description": "An automation's page and its form: what the bot is asked to do."
+  },
+  "bots-auto-runs-in": "Draait in",
+  "@bots-auto-runs-in": {
+    "description": "An automation's page and its form: which chat it runs in."
+  },
+  "bots-auto-new-chat-each": "Elke keer een nieuwe chat",
+  "@bots-auto-new-chat-each": {
+    "description": "Where an automation runs, next to Home Chat."
+  },
+  "bots-auto-precheck": "Commando dat eerst draait",
+  "@bots-auto-precheck": {
+    "description": "Heading on an automation's page over a command; when it fails, the run is skipped."
+  },
+  "bots-auto-runs": "Geschiedenis",
+  "@bots-auto-runs": {
+    "description": "Heading over how the runs went: under a bot's automations, and on an automation's page."
+  },
+  "bots-auto-no-runs": "Nog geen.",
+  "@bots-auto-no-runs": {
+    "description": "An automation's page › under History before its first run."
+  },
+  "bots-auto-delete-title": "{name} verwijderen?",
+  "@bots-auto-delete-title": {
+    "description": "Title of the dialog that asks before deleting an automation."
+  },
+  "bots-auto-delete-body": "Hij draait niet meer. De sessies waarin hij draaide, blijven.",
+  "@bots-auto-delete-body": {
+    "description": "Text of the dialog that asks before deleting an automation."
+  },
+  "bots-run-schedule": "Volgens het schema",
+  "@bots-run-schedule": {
+    "description": "A run in an automation's history: its time came."
+  },
+  "bots-run-deadline": "De tijd was om",
+  "@bots-run-deadline": {
+    "description": "A run in an automation's history: what it waited for did not happen in time."
+  },
+  "bots-run-hand": "Handmatig gestart",
+  "@bots-run-hand": {
+    "description": "A run in an automation's history: someone started it by hand."
+  },
+  "bots-run-event": "Iets op GitHub",
+  "@bots-run-event": {
+    "description": "A run in an automation's history: an event started it, and which one is not known."
+  },
+  "bots-run-running": "Bezig · {age}",
+  "@bots-run-running": {
+    "description": "A run in an automation's history that is going on, and for how long."
+  },
+  "bots-run-failed": "Mislukt",
+  "@bots-run-failed": {
+    "description": "A run in an automation's history; why follows."
+  },
+  "bots-run-skipped": "Overgeslagen",
+  "@bots-run-skipped": {
+    "description": "A run in an automation's history that did not start; why follows."
+  },
+  "bots-run-canceled": "Geannuleerd",
+  "@bots-run-canceled": {
+    "description": "A run in an automation's history the person stopped."
+  },
+  "bots-run-nothing-new": "Niets nieuws",
+  "@bots-run-nothing-new": {
+    "description": "A run in an automation's history that had nothing to tell."
+  },
+  "bots-run-done": "Klaar in {took}",
+  "@bots-run-done": {
+    "description": "A run in an automation's history that ended well. took is a short duration, like 26s or 1m 12s."
+  },
+  "bots-run-late": "draaide te laat, Arakun was gesloten",
+  "@bots-run-late": {
+    "description": "A run whose time came while Arakun was closed."
+  },
+  "bots-run-precheck-no": "het commando vooraf eindigde met {code}",
+  "@bots-run-precheck-no": {
+    "description": "Why a run was skipped: the exit code of the command under Command run first."
+  },
+  "bots-run-precheck-stopped": "het commando vooraf werd gestopt",
+  "@bots-run-precheck-stopped": {
+    "description": "Why a run was skipped."
+  },
+  "bots-run-precheck-error": "het commando vooraf startte niet: {why}",
+  "@bots-run-precheck-error": {
+    "description": "Why a run was skipped; why is the system's error."
+  },
+  "bots-run-chat-deleted": "de sessie is verwijderd",
+  "@bots-run-chat-deleted": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-stopped": "de sessie stopte voordat er antwoord kwam",
+  "@bots-run-chat-stopped": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-not-started": "de sessie kon niet starten",
+  "@bots-run-chat-not-started": {
+    "description": "Why a run failed."
+  },
+  "bots-run-arakun-closed": "Arakun werd gesloten voordat hij klaar was",
+  "@bots-run-arakun-closed": {
+    "description": "Why a run failed."
+  },
+  "bots-run-plan-nearly-used": "je limiet van 5 uur was bijna op",
+  "@bots-run-plan-nearly-used": {
+    "description": "Why a run was skipped: 90% or more of the 5-hour limit of the person's Claude plan was used."
+  },
+  "bots-run-strangers-fork": "hij komt uit een fork, en de auteur heeft misschien geen schrijftoegang",
+  "@bots-run-strangers-fork": {
+    "description": "Why a run was skipped: the pull request is from a fork, and its author is not known to be able to push to the repository. The pull request is named before it."
+  },
+  "bots-event-pr-opened": "Pull request geopend",
+  "@bots-event-pr-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-pushed": "Nieuwe commits",
+  "@bots-event-pr-pushed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-ready": "Klaar voor review",
+  "@bots-event-pr-ready": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-conflicted": "Samenvoegconflicten",
+  "@bots-event-pr-conflicted": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-merged": "Pull request samengevoegd",
+  "@bots-event-pr-merged": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-closed": "Gesloten zonder samenvoegen",
+  "@bots-event-pr-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-failed": "Checks mislukt",
+  "@bots-event-ci-failed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-passed": "Checks geslaagd",
+  "@bots-event-ci-passed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-finished": "Checks klaar",
+  "@bots-event-ci-finished": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-comment": "Opmerking",
+  "@bots-event-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-comment": "Opmerking bij code",
+  "@bots-event-review-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review": "Review",
+  "@bots-event-review": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-requested": "Jouw review gevraagd",
+  "@bots-event-review-requested": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-assigned": "Aan jou toegewezen",
+  "@bots-event-assigned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-mentioned": "Je wordt genoemd",
+  "@bots-event-mentioned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-labeled": "Label toegevoegd",
+  "@bots-event-labeled": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-opened": "Issue geopend",
+  "@bots-event-issue-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-closed": "Issue gesloten",
+  "@bots-event-issue-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-opened": "Linear-issue geopend",
+  "@bots-event-linear-opened": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-assigned": "Linear-issue aan jou toegewezen",
+  "@bots-event-linear-assigned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-comment": "Opmerking in Linear",
+  "@bots-event-linear-comment": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-mentioned": "Genoemd in Linear",
+  "@bots-event-linear-mentioned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-moved": "Status in Linear gewijzigd",
+  "@bots-event-linear-moved": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-labeled": "Label in Linear toegevoegd",
+  "@bots-event-linear-labeled": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-events-pulls": "Pull requests",
+  "@bots-events-pulls": {
+    "description": "New automation › heading over the events about pull requests and their checks."
+  },
+  "bots-events-talk": "Opmerkingen en reviews",
+  "@bots-events-talk": {
+    "description": "New automation › heading over the events about what people write or ask of you."
+  },
+  "bots-events-issues": "Issues en labels",
+  "@bots-events-issues": {
+    "description": "New automation › heading over the events about issues and labels."
+  },
+  "bots-auto-edit-title": "Automatisering bewerken",
+  "@bots-auto-edit-title": {
+    "description": "Title of the dialog that edits an automation."
+  },
+  "bots-auto-about": "{bot} voert hem uit zolang Arakun open is.",
+  "@bots-auto-about": {
+    "description": "Under the title of New automation and Edit automation."
+  },
+  "bots-auto-what-placeholder": "Vertel me wat mijn open pull requests vandaag nodig hebben",
+  "@bots-auto-what-placeholder": {
+    "description": "New automation › example in the empty What it does field."
+  },
+  "bots-auto-name": "Naam",
+  "@bots-auto-name": {
+    "description": "New automation › field label."
+  },
+  "bots-auto-name-placeholder": "Afgeleid van wat hij doet",
+  "@bots-auto-name-placeholder": {
+    "description": "New automation › in the empty Name field: left empty, the name comes from What it does."
+  },
+  "bots-auto-schedule": "Volgens een schema",
+  "@bots-auto-schedule": {
+    "description": "New automation › label over how often it runs."
+  },
+  "bots-auto-pick-time": "Een tijd kiezen",
+  "@bots-auto-pick-time": {
+    "description": "New automation › name, for screen readers, of the panel with the hours and minutes under the time field."
+  },
+  "bots-auto-hour": "Uur",
+  "@bots-auto-hour": {
+    "description": "New automation › label over the 24 hours to pick from, under the time field."
+  },
+  "bots-auto-minute": "Minuut",
+  "@bots-auto-minute": {
+    "description": "New automation › label over the minutes to pick from, every five, under the time field."
+  },
+  "bots-auto-every-never": "Nooit",
+  "@bots-auto-every-never": {
+    "description": "New automation › a choice under On a schedule, next to Hourly and Daily."
+  },
+  "bots-auto-every-weekdays": "Doordeweeks",
+  "@bots-auto-every-weekdays": {
+    "description": "Bots › automation dialog › Schedule: run Monday to Friday."
+  },
+  "bots-auto-next-run": "Volgende run: {when}",
+  "@bots-auto-next-run": {
+    "description": "Bots › Automations: beside a schedule, when it runs next. {when} is a time, like \"tomorrow 09:00\"."
+  },
+  "bots-auto-delete-name": "{name} verwijderen",
+  "@bots-auto-delete-name": {
+    "description": "Bots › Automations › row: the screen reader name of the bin button. {name} is the automation's name."
+  },
+  "bots-auto-every-cron": "Cron",
+  "@bots-auto-every-cron": {
+    "description": "New automation › a choice under On a schedule: a cron line. Cron is the format's name."
+  },
+  "bots-auto-cron-invalid": "Typ minuut, uur, dag, maand en weekdag, zoals 0 9 * * 1-5",
+  "@bots-auto-cron-invalid": {
+    "description": "New automation › beside the Cron field while its text is not a cron line."
+  },
+  "bots-auto-events": "Als er iets gebeurt op GitHub",
+  "@bots-auto-events": {
+    "description": "New automation › label over the GitHub events that start it."
+  },
+  "bots-auto-event-add": "Gebeurtenis",
+  "@bots-auto-event-add": {
+    "description": "New automation › button with a plus that shows the GitHub events to pick."
+  },
+  "bots-auto-event-remove": "{event} verwijderen",
+  "@bots-auto-event-remove": {
+    "description": "Screen reader name of a picked event; a click takes it out."
+  },
+  "bots-auto-repos": "Repositories",
+  "@bots-auto-repos": {
+    "description": "New automation › label of the field that says where its events are listened for."
+  },
+  "bots-auto-repos-placeholder": "Alles waaraan je meedoet, of owner/name",
+  "@bots-auto-repos-placeholder": {
+    "description": "New automation › in the empty Repositories field: left empty, it covers everything the person takes part in. owner/name is how GitHub writes a repository."
+  },
+  "bots-auto-whose": "Bij welke pull requests en issues",
+  "@bots-auto-whose": {
+    "description": "Label of the choice between Mine and Anyone's in the automation form."
+  },
+  "bots-auto-whose-mine": "Die van mij",
+  "@bots-auto-whose-mine": {
+    "description": "Choice in the automation form: only pull requests and issues the person opened."
+  },
+  "bots-auto-whose-anyone": "Die van iedereen",
+  "@bots-auto-whose-anyone": {
+    "description": "Choice in the automation form: pull requests and issues whoever opened them."
+  },
+  "bots-auto-events-own": "Wat je zelf schrijft, pusht of opent, start niets.",
+  "@bots-auto-events-own": {
+    "description": "New automation › under the picked events: the bot works on GitHub as the person, so their own work does not start it."
+  },
+  "bots-auto-needs": "Zeg wat hij doet en kies een schema of een gebeurtenis.",
+  "@bots-auto-needs": {
+    "description": "New automation › shown while Create is disabled."
+  },
+  "bots-auto-in-chat": "Instellen in de hoofdchat",
+  "@bots-auto-in-chat": {
+    "description": "New automation › button: the bot asks what is missing in its Home Chat instead."
+  },
+  "bots-auto-edit-in-chat": "Bewerken in de hoofdchat",
+  "@bots-auto-edit-in-chat": {
+    "description": "Edit automation › button: asks the bot for the change in its Home Chat instead."
+  },
+  "bots-auto-save": "Opslaan",
+  "@bots-auto-save": {
+    "description": "Edit automation › button."
+  },
+  "bots-auto-chat-new": "Stel een automatisering in die ",
+  "@bots-auto-chat-new": {
+    "description": "Starts the person's message to the bot; they finish the sentence. Keep the space at the end."
+  },
+  "bots-auto-chat-new-what": "Stel een automatisering in: {what}",
+  "@bots-auto-chat-new-what": {
+    "description": "The person's message to the bot, with what they typed in New automation."
+  },
+  "bots-auto-chat-edit": "Wijzig de automatisering “{name}”: ",
+  "@bots-auto-chat-edit": {
+    "description": "Starts the person's message to the bot; they finish it. Keep the space at the end."
+  },
+  "bots-auto-name-taken": "Er is al een automatisering die {name} heet.",
+  "@bots-auto-name-taken": {
+    "description": "New automation › error under the fields."
+  },
+  "bots-auto-repo-invalid": "{repo} is geen repository. Schrijf het als owner/name.",
+  "@bots-auto-repo-invalid": {
+    "description": "New automation › error under the fields. owner/name is how GitHub writes a repository."
+  },
+  "bots-auto-not-saved": "Kon hem niet opslaan: {why}",
+  "@bots-auto-not-saved": {
+    "description": "New automation › error under the fields."
+  },
+  "bots-auto-disk": "het bestand kon niet worden geschreven",
+  "@bots-auto-disk": {
+    "description": "Why an automation was not saved, inside bots-auto-not-saved."
   },
   "bots-held-this-pull": "deze pull request",
   "@bots-held-this-pull": {
@@ -28487,6 +31263,22 @@
   "bots-held-yes-run": "Uitvoeren",
   "@bots-held-yes-run": {
     "description": "Button that says yes to a command a bot asks for."
+  },
+  "bots-held-no": "Niet doen",
+  "@bots-held-no": {
+    "description": "Button that says no to what a bot asks to do."
+  },
+  "bots-held-deletes": "Kan iets verwijderen of vervangen",
+  "@bots-held-deletes": {
+    "description": "Bot panel › Tasks: over a call to a service that waits for the person, when the service says that it may delete or overwrite something."
+  },
+  "bots-held-did": "Gedaan.",
+  "@bots-held-did": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding (a push, a merge, a comment) and it worked."
+  },
+  "bots-held-failed": "Het is mislukt: {why}",
+  "@bots-held-failed": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding and it did not work."
   },
   "bots-held-no-gh": "gh is niet gevonden op deze computer.",
   "@bots-held-no-gh": {
