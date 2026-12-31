@@ -879,6 +879,16 @@ pub fn fmt_elapsed(d: Duration) -> String {
     }
 }
 
+/// `line` without a heading's marks; the `#` of `#41` stays.
+pub fn unhead(line: &str) -> &str {
+    let bare = line.trim_start_matches('#');
+    if bare.starts_with(' ') {
+        bare.trim_start()
+    } else {
+        line
+    }
+}
+
 /// One line of text for a row: markdown markers off, spaces collapsed, cut at 120 chars.
 pub fn one_line(text: &str) -> String {
     let line = text
@@ -886,8 +896,9 @@ pub fn one_line(text: &str) -> String {
         .map(str::trim)
         .find(|l| !l.is_empty())
         .unwrap_or("");
-    let line = line
-        .trim_start_matches(['#', '>', '-', '*', ' '])
+    let marks = ['>', '-', '*', ' '];
+    let line = unhead(line.trim_start_matches(marks))
+        .trim_start_matches(marks)
         .replace(['`', '*'], "");
     let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
     match line.char_indices().nth(120) {

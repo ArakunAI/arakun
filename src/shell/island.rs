@@ -1604,6 +1604,9 @@ mod tests {
             one_line("\n  #  Título   con   espacios \nresto"),
             "Título con espacios"
         );
+        assert_eq!(one_line("> ## Título"), "Título");
+        assert_eq!(one_line("#41: ¿lo divido?"), "#41: ¿lo divido?");
+        assert_eq!(brief("#41: ¿lo divido?\n"), "#41: ¿lo divido?");
         let long = "a".repeat(200);
         assert_eq!(one_line(&long).chars().count(), 121);
     }
