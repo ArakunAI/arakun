@@ -207,6 +207,10 @@ impl Shell {
         if req.cmd == "team" {
             return self.team_command(&req.args, window, cx);
         }
+        #[cfg(feature = "bots")]
+        if req.cmd == "bot" {
+            return self.bot_command(&req.args, window, cx);
+        }
         if req.cmd == "restart" {
             if !cfg!(unix) {
                 // l10n: CLI reply to `arakun <command>`, printed in a terminal.
@@ -287,7 +291,14 @@ impl Shell {
                 let at = line.map(|n| format!(" at line {n}")).unwrap_or_default();
                 Reply::ok(format!("opened {arg}{at}{where_}"))
             }
-            "run" => match self.run_in_terminal(&env_path, &arg, false, window, cx) {
+            "run" => match self.run_in_terminal_with_env(
+                &env_path,
+                &arg,
+                req.held.clone(),
+                false,
+                window,
+                cx,
+            ) {
                 Some(i) => Reply::ok(format!(
                     // l10n: CLI reply to `arakun <command>`, printed in a terminal.
                     "running in terminal {n}{where_}; `arakun logs {n}` shows its output",
@@ -434,7 +445,7 @@ impl Shell {
             format!(" in {} (not on screen)", self.env_label(&env_path))
         };
         let terminal = self
-            .run_in_terminal(&env_path, &command, false, window, cx)
+            .run_in_terminal_with_env(&env_path, &command, req.held, false, window, cx)
             .and_then(|i| {
                 let tab = self.find_env(&env_path)?.terminals.get(i)?;
                 Some((tab.number, tab.terminal.downgrade()))
@@ -1273,6 +1284,12 @@ fn act_from(
         )?),
         #[cfg(feature = "canvas")]
         "canvas-open" => Act::CanvasOpen,
+        #[cfg(feature = "bots")]
+        "open-bot" => Act::OpenBot(text("bot")),
+        #[cfg(feature = "bots")]
+        "new-bot" => Act::NewBot,
+        #[cfg(feature = "bots")]
+        "new-bot-from-template" => Act::NewBotFromTemplate,
         "toggle-todo" => Act::ToggleTodo(u64::from(actions::number(def, "todo", &text("todo"))?)),
         "open-automation" => Act::OpenAutomation(automation()?),
         "run-automation" => Act::RunAutomation(automation()?),

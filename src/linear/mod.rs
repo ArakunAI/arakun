@@ -6,6 +6,8 @@
 //! to Arakun's server only to link the account once the person lets Linear
 //! start sessions here (`shell::linear_sync`).
 
+#[cfg(feature = "bots")]
+pub mod bot_events;
 pub mod cli;
 pub mod connection;
 pub(crate) mod fixture;

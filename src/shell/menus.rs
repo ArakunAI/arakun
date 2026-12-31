@@ -2062,6 +2062,8 @@ impl Shell {
             MenuTarget::Help | MenuTarget::Running | MenuTarget::MoreViews => {
                 m.at.y.as_f32() > viewport_h / 2.
             }
+            #[cfg(feature = "bots")]
+            MenuTarget::BotRow => m.at.y.as_f32() > viewport_h / 2.,
             _ => false,
         };
         // The room between the anchor and the window edge the menu opens toward.
@@ -2074,11 +2076,16 @@ impl Shell {
             _ if above => m.at.y.as_f32() - 24.,
             _ => viewport_h - m.at.y.as_f32() - 8.,
         };
+        let panel = match m.target {
+            #[cfg(feature = "bots")]
+            MenuTarget::BotRow => self.render_row_menu(above, cx),
+            _ => self.render_context_menu(m, window, cx).into_any_element(),
+        };
         let menu = div()
             .flex()
             .flex_col()
             .max_h(px(room.max(120.)))
-            .child(self.render_context_menu(m, window, cx));
+            .child(panel);
         let from = if above {
             ui::motion::From::Below
         } else {
@@ -2326,6 +2333,12 @@ impl Shell {
             MenuTarget::MoreTabs => return self.render_more_menu(cx),
             MenuTarget::Sessions => return self.render_sessions_menu(cx),
             MenuTarget::Help => return self.render_help_menu(cx),
+            #[cfg(feature = "bots")]
+            MenuTarget::NewBot => return self.render_new_bot_menu(cx),
+            #[cfg(feature = "bots")]
+            MenuTarget::BotRow => return self.render_row_menu(false, cx),
+            #[cfg(feature = "bots")]
+            MenuTarget::BotItem(n) => return self.render_bot_item_menu(n, cx),
             MenuTarget::MoreViews => return self.render_more_views_menu(cx),
             MenuTarget::Widget(i) => return self.render_widget_menu(i, cx),
             MenuTarget::WidgetsSegment => return self.render_widgets_segment_menu(cx),

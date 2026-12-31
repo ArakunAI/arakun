@@ -364,6 +364,28 @@ impl Shell {
         !self.rail_narrow() && !(section.collapsible && section.collapsed)
     }
 
+    /// Whether the Bots section is on screen, under the list of projects.
+    pub(super) fn bots_listed(&self) -> bool {
+        let projects = Piece::Projects {
+            envs: true,
+            changes: true,
+            only_open: false,
+            profiles: false,
+        };
+        let Some((s, _)) = self.sidebar.find(&projects) else {
+            return false;
+        };
+        let section = &self.sidebar.sections[s];
+        #[cfg(feature = "bots")]
+        let in_use = crate::settings::bots();
+        #[cfg(not(feature = "bots"))]
+        let in_use = false;
+        in_use
+            && !self.rail_narrow()
+            && !(section.collapsible && section.collapsed)
+            && !self.chats_tab_shown()
+    }
+
     /// Nothing in it to draw. A segment emptied by hand hides too: segments
     /// come from the preset, so there is no taking it out.
     pub(super) fn rail_section_hidden(&self, section: &Section, cx: &App) -> bool {
@@ -1315,7 +1337,8 @@ impl Shell {
                 if narrow {
                     self.render_project_tiles(cx)
                 } else if *profiles {
-                    self.render_profiles(cx)
+                    let list = self.render_profiles(cx);
+                    self.with_bots(list, cx)
                 } else if self.work_chats_tabs_drawn() {
                     let titled = self
                         .sidebar
@@ -1327,10 +1350,11 @@ impl Shell {
                         if chats {
                             self.render_chats(!titled, cx)
                         } else if crate::tab_layout::current().tree() {
-                            self.render_session_tree(false, !titled, cx)
+                            let list = self.render_session_tree(false, !titled, cx);
+                            self.with_bots(list, cx)
                         } else {
-                            self.render_projects_block(*envs, *changes, *only_open, cx)
-                                .into_any_element()
+                            let list = self.render_projects_block(*envs, *changes, *only_open, cx);
+                            self.with_bots(list.into_any_element(), cx)
                         }
                     })
                 } else if crate::tab_layout::current().tree() {
@@ -1340,10 +1364,11 @@ impl Shell {
                         .sections
                         .get(path.0)
                         .is_some_and(|s| s.show_title || self.arranging());
-                    self.render_session_tree(false, !titled, cx)
+                    let list = self.render_session_tree(false, !titled, cx);
+                    self.with_bots(list, cx)
                 } else {
-                    self.render_projects_block(*envs, *changes, *only_open, cx)
-                        .into_any_element()
+                    let list = self.render_projects_block(*envs, *changes, *only_open, cx);
+                    self.with_bots(list.into_any_element(), cx)
                 }
             }
             Piece::ProfileBar if narrow || !self.sidebar.profiles() => return None,
@@ -1376,6 +1401,17 @@ impl Shell {
                 .into_any_element(),
         };
         Some(el)
+    }
+
+    /// The work list, with the Bots section under it in builds with bots.
+    fn with_bots(&self, list: AnyElement, cx: &mut Context<Self>) -> AnyElement {
+        #[cfg(feature = "bots")]
+        return self.bots_after(list, cx);
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = cx;
+            list
+        }
     }
 
     /// Search with Inbox as a square button at its end, for when the user

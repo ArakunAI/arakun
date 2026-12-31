@@ -341,6 +341,23 @@ impl Shell {
                 self.open_canvas_tab(None, window, cx);
                 self.canvas_view.update(cx, |v, cx| v.open_dialog(cx));
             }
+            #[cfg(feature = "bots")]
+            Act::OpenBot(_) if !crate::settings::bots() => {
+                return Err(Refusal::NotNow(crate::bots::cli::OFF.into()));
+            }
+            #[cfg(feature = "bots")]
+            Act::OpenBot(who) => {
+                let Some(bot) = crate::bots::store::find(&crate::bots::store::root(), &who) else {
+                    // l10n: CLI reply to `arakun action`, printed in a terminal.
+                    return Err(Refusal::NotFound(format!("there is no bot {who}")));
+                };
+                // With no prompt nothing is started, so nothing fails.
+                let _ = self.open_home_chat(&bot, false, "", window, cx);
+            }
+            #[cfg(feature = "bots")]
+            Act::NewBot => self.open_new_bot(false, window, cx),
+            #[cfg(feature = "bots")]
+            Act::NewBotFromTemplate => self.open_new_bot(true, window, cx),
             Act::ToggleTodo(id) => {
                 let mut todos = crate::palette::todos::Todos::load();
                 if !todos.items.iter().any(|t| t.id == id) {
@@ -482,6 +499,8 @@ impl Shell {
                 }
             }
             Act::RevealBranch(name) => name.clone(),
+            #[cfg(feature = "bots")]
+            Act::OpenBot(who) => who.clone(),
             #[cfg(feature = "canvas")]
             Act::OpenCanvas(Some(at)) => [Some(&at.canvas), at.page.as_ref(), at.frame.as_ref()]
                 .into_iter()

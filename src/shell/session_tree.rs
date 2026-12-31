@@ -565,7 +565,8 @@ impl Shell {
         let apart = listing.is_some() && !self.index_shown();
         let on_screen = self.ids_on_screen();
         let rows_of = |pi: usize| {
-            if chats == Some(pi) {
+            // A bot's sessions list under it in the Bots section.
+            if chats == Some(pi) || super::is_bot_folder(&self.projects[pi].path) {
                 return Vec::new();
             }
             let mut rows = self.tree_rows_with(pi, query.is_some(), cx);
@@ -608,7 +609,7 @@ impl Shell {
         let listed = listing.unwrap_or_else(|| (0..self.projects.len()).collect());
         for pi in listed {
             let project = &self.projects[pi];
-            if chats == Some(pi) {
+            if chats == Some(pi) || super::is_bot_folder(&project.path) {
                 continue;
             }
             let mut rows = rows_of(pi);

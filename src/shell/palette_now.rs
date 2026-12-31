@@ -240,7 +240,9 @@ impl Shell {
             others: (0..self.projects.len())
                 .filter(|&pi| {
                     let path = &self.projects[pi].path;
-                    *path != chats && self.profiles.of(path).is_none()
+                    *path != chats
+                        && !super::is_bot_folder(path)
+                        && self.profiles.of(path).is_none()
                 })
                 .map(member)
                 .collect(),

@@ -159,7 +159,10 @@ impl Shell {
                 let chats = self.chats_project();
                 (0..self.projects.len())
                     .filter(|&pi| {
-                        chats != Some(pi) && self.profiles.of(&self.projects[pi].path).is_none()
+                        let path = &self.projects[pi].path;
+                        chats != Some(pi)
+                            && !crate::shell::is_bot_folder(path)
+                            && self.profiles.of(path).is_none()
                     })
                     .collect()
             }
@@ -177,9 +180,12 @@ impl Shell {
         }
     }
 
-    /// Project `pi` can be put in a profile: Chats has a place of its own.
+    /// Project `pi` can be put in a profile: Chats and a bot's folder have a
+    /// place of their own.
     pub(in crate::shell) fn can_group(&self, pi: usize) -> bool {
-        self.profiles_on() && self.chats_project() != Some(pi)
+        self.profiles_on()
+            && self.chats_project() != Some(pi)
+            && !(self.projects.get(pi)).is_some_and(|p| crate::shell::is_bot_folder(&p.path))
     }
 
     /// Where project `pi` is among those listed with it, and how many they are.
@@ -337,6 +343,10 @@ impl Shell {
     /// its row is in sight. All projects stays, with its entry open.
     pub(in crate::shell) fn follow_profile(&mut self, pi: usize) {
         if !self.profiles_on() || pi >= self.projects.len() {
+            return;
+        }
+        // The Bots section is under every profile.
+        if crate::shell::is_bot_folder(&self.projects[pi].path) {
             return;
         }
         let entry = self.entry_of(pi);

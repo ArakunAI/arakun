@@ -89,6 +89,7 @@ pub use view::{
     KeychainStep, SwarmSeen, ThreadView, ThreadViewEvent, TicketNow, WorkerSeen, permission_asks,
     standing_mark,
 };
+pub use view::{fmt_elapsed, thumb_size};
 
 /// The variable that tells an agent's tools which Arakun session they run
 /// in. `arakun agent new` sends it, and the session it starts remembers it

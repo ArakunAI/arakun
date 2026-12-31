@@ -220,6 +220,19 @@ const CANVAS: [Def; 2] = [
     ),
 ];
 
+/// The experimental bots' actions, declared in every test build for the
+/// same reason as the Canvas tab's.
+#[cfg(any(feature = "bots", test))]
+const BOTS: [Def; 3] = [
+    plain("open-bot", Text::Key("action-open-bot"), Window).takes(&[arg("bot", ArgKind::Text)]),
+    plain("new-bot", Text::Key("action-new-bot"), Window),
+    plain(
+        "new-bot-from-template",
+        Text::Key("action-new-bot-from-template"),
+        Window,
+    ),
+];
+
 /// Old names that still run an action after a rename, as scripts and
 /// pins.json keep them: `(old, new)`.
 pub static ALIASES: &[(&str, &str)] = &[];
@@ -421,6 +434,12 @@ pub static ACTIONS: &[Def] = &[
     CANVAS[0],
     #[cfg(feature = "canvas")]
     CANVAS[1],
+    #[cfg(feature = "bots")]
+    BOTS[0],
+    #[cfg(feature = "bots")]
+    BOTS[1],
+    #[cfg(feature = "bots")]
+    BOTS[2],
     plain("toggle-todo", Text::Key("action-toggle-todo"), Window).takes(&[arg(
         "todo",
         ArgKind::Number {
@@ -736,6 +755,15 @@ pub enum Act {
     /// The Canvas tab, asking for a folder to open in it.
     #[cfg(feature = "canvas")]
     CanvasOpen,
+    /// A bot's page: its Home Chat and its panel. By id or name.
+    #[cfg(feature = "bots")]
+    OpenBot(String),
+    /// The New bot dialog, empty.
+    #[cfg(feature = "bots")]
+    NewBot,
+    /// The New bot dialog on its templates.
+    #[cfg(feature = "bots")]
+    NewBotFromTemplate,
     ToggleTodo(u64),
     /// An automation, by id, with its settings and its last run.
     OpenAutomation(u64),
@@ -859,6 +887,12 @@ impl Act {
             Act::OpenCanvas(_) => "open-canvas",
             #[cfg(feature = "canvas")]
             Act::CanvasOpen => "canvas-open",
+            #[cfg(feature = "bots")]
+            Act::OpenBot(_) => "open-bot",
+            #[cfg(feature = "bots")]
+            Act::NewBot => "new-bot",
+            #[cfg(feature = "bots")]
+            Act::NewBotFromTemplate => "new-bot-from-template",
             Act::ToggleTodo(_) => "toggle-todo",
             Act::OpenAutomation(_) => "open-automation",
             Act::RunAutomation(_) => "run-automation",
@@ -1182,27 +1216,39 @@ mod tests {
     const DOC_BEGIN: &str = "<!-- actions: begin; written from src/actions.rs -->";
     const DOC_END: &str = "<!-- actions: end -->";
 
-    /// Every action with whether only the Canvas tab has it. The Canvas
-    /// tab's come last so the table is the same in every build.
-    fn listed() -> Vec<(&'static Def, bool)> {
-        let canvas: &'static [Def] = &CANVAS;
+    /// Every action with the feature only some builds have it with. Those
+    /// come last so the table is the same in every build.
+    fn listed() -> Vec<(&'static Def, Option<&'static str>)> {
+        let gated: [(&'static [Def], &'static str); 2] = [
+            (&CANVAS, " (only with the Canvas tab)"),
+            (&BOTS, " (only with bots, experimental)"),
+        ];
+        let is_gated = |d: &Def| {
+            gated
+                .iter()
+                .any(|(defs, _)| defs.iter().any(|c| c.name == d.name))
+        };
         ACTIONS
             .iter()
-            .filter(|d| !canvas.iter().any(|c| c.name == d.name))
-            .map(|d| (d, false))
-            .chain(canvas.iter().map(|d| (d, true)))
+            .filter(|d| !is_gated(d))
+            .map(|d| (d, None))
+            .chain(
+                gated
+                    .into_iter()
+                    .flat_map(|(defs, note)| defs.iter().map(move |d| (d, Some(note)))),
+            )
             .collect()
     }
 
-    fn doc_row(def: &Def, canvas: bool) -> String {
+    fn doc_row(def: &Def, only: Option<&str>) -> String {
         // The docs stay English, whatever language the tests run in.
         let about = def.about.english();
         let mut about = about.trim_end_matches('.').replace('|', "\\|");
         if def.mac_only {
             about.push_str(" (macOS)");
         }
-        if canvas {
-            about.push_str(" (only with the Canvas tab)");
+        if let Some(only) = only {
+            about.push_str(only);
         }
         let args: Vec<String> = def
             .args
@@ -1236,8 +1282,8 @@ mod tests {
             "{DOC_BEGIN}\n\n| Action | What it does | Arguments | Class | Shortcut |\n\
              | -- | -- | -- | -- | -- |\n"
         );
-        for (def, canvas) in listed() {
-            out.push_str(&doc_row(def, canvas));
+        for (def, only) in listed() {
+            out.push_str(&doc_row(def, only));
         }
         out.push('\n');
         out.push_str(DOC_END);
@@ -1265,11 +1311,11 @@ mod tests {
     /// The names in a table section that no longer run an action. Scripts
     /// and pins.json hold names, so a rename keeps the old one in ALIASES.
     fn lost_names(section: &str) -> Vec<String> {
-        let canvas: &'static [Def] = &CANVAS;
+        let gated = || CANVAS.iter().chain(BOTS.iter());
         section
             .lines()
             .filter_map(|l| Some(l.strip_prefix("| `")?.split_once('`')?.0.to_string()))
-            .filter(|n| find(n).is_none() && !canvas.iter().any(|d| d.name == n.as_str()))
+            .filter(|n| find(n).is_none() && !gated().any(|d| d.name == n.as_str()))
             .collect()
     }
 
@@ -1415,6 +1461,12 @@ mod tests {
             Act::OpenCanvas(None),
             #[cfg(feature = "canvas")]
             Act::CanvasOpen,
+            #[cfg(feature = "bots")]
+            Act::OpenBot("pip".into()),
+            #[cfg(feature = "bots")]
+            Act::NewBot,
+            #[cfg(feature = "bots")]
+            Act::NewBotFromTemplate,
             Act::ToggleTodo(1),
             Act::OpenAutomation(1),
             Act::RunAutomation(1),
@@ -1562,6 +1614,8 @@ mod tests {
                 | Act::Quit => {}
                 #[cfg(feature = "canvas")]
                 Act::OpenCanvas(_) | Act::CanvasOpen => {}
+                #[cfg(feature = "bots")]
+                Act::OpenBot(_) | Act::NewBot | Act::NewBotFromTemplate => {}
             }
         }
         all

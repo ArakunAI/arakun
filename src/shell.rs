@@ -34,6 +34,109 @@ mod automation_tidy;
 mod automations;
 mod automations_tab;
 mod beta_card;
+#[cfg(feature = "bots")]
+mod bot_automation_form;
+#[cfg(feature = "bots")]
+mod bot_automations;
+#[cfg(feature = "bots")]
+mod bot_drag;
+#[cfg(feature = "bots")]
+mod bot_folder_form;
+#[cfg(feature = "bots")]
+mod bot_folders;
+#[cfg(feature = "bots")]
+mod bot_form;
+#[cfg(feature = "bots")]
+mod bot_group_form;
+#[cfg(feature = "bots")]
+mod bot_groups;
+#[cfg(feature = "bots")]
+mod bot_item;
+#[cfg(feature = "bots")]
+mod bot_loader;
+#[cfg(feature = "bots")]
+mod bot_look;
+#[cfg(feature = "bots")]
+mod bot_panel;
+#[cfg(feature = "bots")]
+mod bot_runs;
+#[cfg(feature = "bots")]
+mod bot_start;
+#[cfg(feature = "bots")]
+mod bot_talk;
+#[cfg(feature = "bots")]
+mod bot_templates;
+#[cfg(feature = "bots")]
+mod bots;
+
+impl Shell {
+    /// The name of the bot whose Home Chat is session `id` of `env`. The
+    /// Home Chat goes by its bot's name, whatever its subject.
+    fn home_chat_bot(&self, env: &std::path::Path, id: &str) -> Option<SharedString> {
+        #[cfg(feature = "bots")]
+        return self.home_chat_of(env, id).map(|b| b.name.clone().into());
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = (env, id);
+            None
+        }
+    }
+
+    /// Escape closes the bot panel over the chat, once no dialog is above it.
+    fn escape_bot_over(&mut self) -> bool {
+        #[cfg(feature = "bots")]
+        return self.modal.is_none() && self.close_bot_over();
+        #[cfg(not(feature = "bots"))]
+        false
+    }
+
+    /// The start of a chat with the bot whose space is on screen.
+    fn bot_start(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        #[cfg(feature = "bots")]
+        return self.render_bot_start(cx);
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = cx;
+            None
+        }
+    }
+
+    /// The bot a message typed in `env` goes to.
+    fn writes_to(&self, env: &std::path::Path) -> Option<SharedString> {
+        #[cfg(feature = "bots")]
+        return self.bot_written_to(env);
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = env;
+            None
+        }
+    }
+
+    /// The title bar's button for the tasks of the bot on screen.
+    fn bot_tasks_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        #[cfg(feature = "bots")]
+        return self.render_bot_tasks(cx);
+        #[cfg(not(feature = "bots"))]
+        {
+            let _ = cx;
+            None
+        }
+    }
+
+    /// What a tab says: its title, or its bot's name for a Home Chat.
+    fn tab_title(&self, tab: &Tab) -> SharedString {
+        match (&tab.kind, &tab.env) {
+            (TabKind::Session { id, .. }, Some(env)) => self
+                .home_chat_bot(env, id)
+                .unwrap_or_else(|| tab.title.clone()),
+            #[cfg(feature = "bots")]
+            (TabKind::NewSession, Some(env)) => self
+                .bot_start_title(env)
+                .unwrap_or_else(|| tab.title.clone()),
+            _ => tab.title.clone(),
+        }
+    }
+}
 mod branches;
 mod browsers;
 #[cfg(feature = "canvas")]
@@ -164,7 +267,7 @@ use crate::highlight;
 use crate::input::{InputEvent, TextInput};
 use crate::keychain::agents::UnseenCode;
 use crate::model::{
-    self, Document, Environment, Project, Status, Tab, TabKind, TermTab, pretty_path,
+    self, Document, Environment, Project, Status, Tab, TabKind, TermTab, is_bot_folder, pretty_path,
 };
 use crate::picker::{FolderPicker, PickerEvent};
 use crate::settings_view::{SettingsDialog, SettingsEvent};
@@ -354,6 +457,15 @@ enum MenuTarget {
     TaskProject,
     /// The rail itself, from a segment's title or its empty part.
     RailSection,
+    /// Where a new bot starts from, under the + beside Bots.
+    #[cfg(feature = "bots")]
+    NewBot,
+    /// A row of the bots, `bot_row_menu`.
+    #[cfg(feature = "bots")]
+    BotRow,
+    /// How the bot's item open in the panel stands, by its number.
+    #[cfg(feature = "bots")]
+    BotItem(u32),
     /// Every project, to switch to, from the rail's open project.
     ProjectSwitch,
     /// A profile of the sidebar, by its place in `profiles.json`.
@@ -446,6 +558,44 @@ pub struct Shell {
     /// Takes in what the widgets' threads send.
     _widget_events: Task<()>,
     projects: Vec<Project>,
+    /// Every bot, read again every few seconds (`shell::bots`).
+    #[cfg(feature = "bots")]
+    bots: Vec<bots::Listed>,
+    /// The groups they are in.
+    #[cfg(feature = "bots")]
+    groups: crate::bots::Groups,
+    /// The folders they are kept in, and their order (`shell::bot_folders`).
+    #[cfg(feature = "bots")]
+    folders: crate::bots::Folders,
+    /// The row of that list being dragged.
+    #[cfg(feature = "bots")]
+    lifted_bot_row: Option<crate::bots::folder::Entry>,
+    /// Where that row is now (`shell::bot_drag`).
+    #[cfg(feature = "bots")]
+    bot_over: bot_drag::Over,
+    /// What the list says about the last move, for a while.
+    #[cfg(feature = "bots")]
+    bot_notice: Option<bot_drag::Notice>,
+    /// The row whose menu is open, and what it shows beside it.
+    #[cfg(feature = "bots")]
+    bot_row_menu: Option<(crate::bots::folder::Entry, Option<bot_folders::Sub>)>,
+    /// The pane an empty chat with a bot was last drawn in: width and height.
+    #[cfg(feature = "bots")]
+    bot_start_size: Rc<Cell<(f32, f32)>>,
+    /// The folder the bot or group being made goes in.
+    #[cfg(feature = "bots")]
+    new_goes_in: Option<u32>,
+    /// The groups whose row the person folded or unfolded.
+    #[cfg(feature = "bots")]
+    group_open: std::collections::HashMap<u32, bool>,
+    /// What the bots of each group said to each other, as it is shown.
+    #[cfg(feature = "bots")]
+    bot_talks: bot_talk::Talks,
+    #[cfg(feature = "bots")]
+    bot_watch: bot_runs::Watch,
+    /// The bot panel's tab and open item.
+    #[cfg(feature = "bots")]
+    bot_panel: bot_panel::BotPanel,
     /// The one row of tabs, for every project and environment.
     strip: model::TabStrip,
     /// The active tab brought another environment on screen: `render` gives
@@ -980,7 +1130,10 @@ impl Shell {
             this.sync_polled_shown(window, cx);
         });
         let focus = cx.focus_handle();
-        let (projects, active_project, layout, strip, drafts) = state::restore(state::load());
+        #[allow(unused_mut)]
+        let (mut projects, active_project, layout, strip, drafts) = state::restore(state::load());
+        #[cfg(feature = "bots")]
+        bots::name_projects(&mut projects);
         let composer = cx.new(|cx| composer::Composer::new(drafts, cx));
         let composer_focus = composer.read(cx).focus.clone();
         let composer_subs = [
@@ -1180,6 +1333,32 @@ impl Shell {
             widgets,
             _widget_events: widget_events,
             projects,
+            #[cfg(feature = "bots")]
+            bots: Vec::new(),
+            #[cfg(feature = "bots")]
+            groups: Default::default(),
+            #[cfg(feature = "bots")]
+            folders: Default::default(),
+            #[cfg(feature = "bots")]
+            lifted_bot_row: None,
+            #[cfg(feature = "bots")]
+            bot_over: Default::default(),
+            #[cfg(feature = "bots")]
+            bot_notice: None,
+            #[cfg(feature = "bots")]
+            bot_row_menu: None,
+            #[cfg(feature = "bots")]
+            bot_start_size: Rc::default(),
+            #[cfg(feature = "bots")]
+            new_goes_in: None,
+            #[cfg(feature = "bots")]
+            group_open: Default::default(),
+            #[cfg(feature = "bots")]
+            bot_talks: Default::default(),
+            #[cfg(feature = "bots")]
+            bot_watch: Default::default(),
+            #[cfg(feature = "bots")]
+            bot_panel: Default::default(),
             strip,
             env_followed: false,
             refresh_gen: Default::default(),
@@ -1439,6 +1618,12 @@ impl Shell {
         this.start_updates(window, cx);
         this.report_unreadable(cx);
         this.watch_secret_store(cx);
+        #[cfg(feature = "bots")]
+        this.watch_bots(window, cx);
+        #[cfg(feature = "bots")]
+        this.watch_bot_events(cx);
+        #[cfg(feature = "bots")]
+        this.watch_linear_for_bots(cx);
         this.refresh_git_identity(cx);
         this
     }
@@ -3899,6 +4084,8 @@ impl Shell {
                 self.save(cx);
             }
             Id::Background => self.save(cx),
+            #[cfg(feature = "bots")]
+            Id::Bots => self.bots_switched(window, cx),
             Id::Redacted | Id::HideSecrets => cx.refresh_windows(),
             Id::DefaultModel(agent) => self.model_default_changed(agent, cx),
             // More may work at once now: the starts in line need not wait
@@ -3997,9 +4184,18 @@ impl Shell {
             (true, false, true) => (self.rail.width + strip, RAIL_W_RANGE.start + strip),
         };
         // Each card's narrowest, with the handle beside it.
+        let floor = viewport_w - 2. * gap() - MAIN_FLOOR_W;
+        let rail_min = if rail { rail_card.1 + gap() } else { 0. };
+        #[cfg(feature = "bots")]
+        self.bot_panel.fits.set(!crowd_out(
+            floor,
+            rail_min,
+            Some(PANEL_W_RANGE.start + gap()),
+            false,
+        ));
         let crowded = crowd_out(
-            viewport_w - 2. * gap() - MAIN_FLOOR_W,
-            if rail { rail_card.1 + gap() } else { 0. },
+            floor,
+            rail_min,
             self.panel_wanted().then(|| PANEL_W_RANGE.start + gap()),
             self.panel.customize.is_some(),
         );
@@ -4064,6 +4260,10 @@ impl Shell {
         } else if self.panel.tab == PanelTab::Session && self.subagents.view.is_some() {
             self.panel.width.max(SUBAGENT_TRANSCRIPT_W)
         } else {
+            #[cfg(feature = "bots")]
+            if self.bot_on_screen().is_some() {
+                return self.bot_panel.width.unwrap_or(bot_panel::BOT_PANEL_W);
+            }
             self.panel.width
         }
     }
@@ -4972,7 +5172,9 @@ impl Shell {
                     .into_any_element()
             }
             Some(TabKind::Widget { id }) => self.render_widget_tab(&id.clone(), cx),
-            _ if focused => self.render_home(cx).into_any_element(),
+            _ if focused => self
+                .bot_start(cx)
+                .unwrap_or_else(|| self.render_home(cx).into_any_element()),
             _ => div()
                 .flex()
                 .flex_col()
@@ -5280,6 +5482,8 @@ impl Render for Shell {
         }
         let has_projects = self.has_projects();
         self.fit_side_cards(window);
+        #[cfg(feature = "bots")]
+        self.settle_bot_over();
         let (rail_at, panel_at) = self.slide_side_cards(window);
         if has_projects {
             // With a project a view in the welcome's place is a tab again;
@@ -5369,6 +5573,11 @@ impl Render for Shell {
                         .min_h_0()
                         .bg(theme::sheet())
                         .child(self.render_main(window, cx))
+                        .map(|d| {
+                            #[cfg(feature = "bots")]
+                            let d = d.children(self.render_bot_over(cx));
+                            d
+                        })
                         .when_some(self.render_tab_drop_zones(cx), |d, zones| d.child(zones))
                         .when_some(self.render_image_drop_zone(cx), |d, zone| d.child(zone)),
                 )
@@ -5492,8 +5701,14 @@ impl Render for Shell {
                                 this.rail.width = w.clamp(RAIL_W_RANGE.start, RAIL_W_RANGE.end)
                             }
                             Some(SideDrag::Panel) => {
-                                this.panel.width = ((window_w - gap()) - ev.position.x.as_f32())
-                                    .clamp(PANEL_W_RANGE.start, PANEL_W_RANGE.end)
+                                let w = ((window_w - gap()) - ev.position.x.as_f32())
+                                    .clamp(PANEL_W_RANGE.start, PANEL_W_RANGE.end);
+                                #[cfg(feature = "bots")]
+                                if this.bot_on_screen().is_some() {
+                                    this.bot_panel.width = Some(w);
+                                    return cx.notify();
+                                }
+                                this.panel.width = w;
                             }
                             None => {}
                         }
@@ -5587,6 +5802,22 @@ impl Render for Shell {
             }))
             .on_action(cx.listener(
                 |this, link: &crate::agent::markdown::OpenLink, window, cx| {
+                    if let Some(n) = crate::agent::markdown::item_link(&link.url) {
+                        #[cfg(feature = "bots")]
+                        this.open_linked_item(n, window, cx);
+                        let _ = n;
+                        return;
+                    }
+                    if let Some(id) = crate::agent::markdown::session_link(&link.url) {
+                        let id: SharedString = id.to_string().into();
+                        let envs = this.projects.iter().flat_map(|p| &p.environments);
+                        let mut envs = envs.filter(|e| e.session_index(&id).is_some());
+                        if let Some(env) = envs.next().map(|e| e.path.clone()) {
+                            let act = Act::OpenSession { env, id };
+                            let _ = this.run_action(act, Caller::Person, None, window, cx);
+                        }
+                        return;
+                    }
                     let act = Act::OpenUrl(link.url.clone());
                     let _ = this.run_action(act, Caller::Person, None, window, cx);
                 },
@@ -5754,6 +5985,7 @@ impl Render for Shell {
                         // A dialog over the flyout (the quick view) closes first.
                         || (this.modal.is_none() && this.rail.flyout.close())
                         || this.drop_pick()
+                        || this.escape_bot_over()
                         || this.close_pop(cx)
                     {
                         cx.stop_propagation();
@@ -5849,9 +6081,14 @@ impl Render for Shell {
                 let on_backdrop = cx.listener(|this, _, window, cx| {
                     // A running deletion still has to report what went,
                     // which its event does.
-                    if !this.modal_busy(cx) {
-                        this.close_modal(window, cx)
+                    if this.modal_busy(cx) {
+                        return;
                     }
+                    #[cfg(feature = "bots")]
+                    if this.leave_bot_form(window, cx) {
+                        return;
+                    }
+                    this.close_modal(window, cx)
                 });
                 d.child(modal_layer(
                     modal,

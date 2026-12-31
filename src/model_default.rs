@@ -18,9 +18,12 @@ pub fn supported(agent: AgentKind) -> bool {
 }
 
 /// Whether a pick for `agent` in `env` counts for its next session only. A
-/// server's models are its own, and it remembers them itself.
+/// server's models are its own, and it remembers them itself. A bot's are in
+/// its settings, so a pick in its folder is for one chat.
 pub fn picks_are_spent(env: &Environment, agent: AgentKind) -> bool {
-    env.remote.is_none() && crate::settings::model_default(agent).is_some()
+    env.remote.is_none()
+        && (crate::settings::model_default(agent).is_some()
+            || crate::model::is_bot_folder(&env.path))
 }
 
 /// Forgets the model and reasoning picked for `agent`'s next session.

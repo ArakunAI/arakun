@@ -1001,7 +1001,7 @@ impl ThreadView {
                                                         .min_w_0()
                                                         .truncate()
                                                         .text_color(theme::text_muted())
-                                                        .child(text.replace('\n', " ")),
+                                                        .child(queued_line(text)),
                                                 )
                                                 .when(i >= now, |d| {
                                                     d.child(
@@ -1071,6 +1071,14 @@ impl ThreadView {
                 .into_any_element(),
         )
     }
+}
+
+/// A queued prompt on its line.
+fn queued_line(text: &str) -> String {
+    #[cfg(feature = "bots")]
+    return asides::queued(text);
+    #[cfg(not(feature = "bots"))]
+    text.replace('\n', " ")
 }
 
 /// `#41` of a pull request's address, or the address when it names none.

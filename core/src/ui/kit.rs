@@ -2234,13 +2234,21 @@ thread_local! {
 /// The track a move with the left button `held` drags on, if slider `id` owns
 /// the drag. A move without the button means the release happened where no
 /// slider saw it, so the drag is over.
-fn slider_drags(id: &ElementId, held: bool) -> Option<gpui::Bounds<gpui::Pixels>> {
+pub(super) fn slider_drags(id: &ElementId, held: bool) -> Option<gpui::Bounds<gpui::Pixels>> {
     SLIDER_DRAG.with_borrow_mut(|d| {
         if !held {
             *d = None;
         }
         d.as_ref().filter(|(at, _)| at == id).map(|(_, b)| *b)
     })
+}
+
+pub(super) fn drag_starts(id: &ElementId, track: gpui::Bounds<gpui::Pixels>) {
+    SLIDER_DRAG.set(Some((id.clone(), track)));
+}
+
+pub(super) fn drag_ends() {
+    SLIDER_DRAG.set(None);
 }
 
 /// The track slider `id` is being dragged on, without ending the drag.
@@ -2462,11 +2470,11 @@ fn slider_base(
         .on_mouse_down(gpui::MouseButton::Left, move |ev, window, cx| {
             cx.stop_propagation();
             let b = down_b.get();
-            SLIDER_DRAG.set(Some((down_id.clone(), b)));
+            drag_starts(&down_id, b);
             down_f(at(b, ev.position.x), window, cx);
         })
-        .on_mouse_up(gpui::MouseButton::Left, |_, _, _| SLIDER_DRAG.set(None))
-        .on_mouse_up_out(gpui::MouseButton::Left, |_, _, _| SLIDER_DRAG.set(None))
+        .on_mouse_up(gpui::MouseButton::Left, |_, _, _| drag_ends())
+        .on_mouse_up_out(gpui::MouseButton::Left, |_, _, _| drag_ends())
 }
 
 /// A slider track that runs through every hue, for picking a tint.

@@ -984,7 +984,7 @@ fn clone_rows(source: &CloneSource, path: PathBuf, servers: &[CloneServer]) -> V
 }
 
 /// What `clone_or_reuse` found at the destination.
-enum Cloned {
+pub(crate) enum Cloned {
     /// Cloned just now.
     New,
     /// Already there, a clone of the same repository.
@@ -993,7 +993,7 @@ enum Cloned {
 
 /// Clones `source` into `dest`, or reuses `dest` when it already holds that
 /// repository: `~/code/app` may hold another `app`, so its origin must match.
-fn clone_or_reuse(source: &CloneSource, dest: &Path) -> anyhow::Result<Cloned> {
+pub(crate) fn clone_or_reuse(source: &CloneSource, dest: &Path) -> anyhow::Result<Cloned> {
     if !dest.exists() {
         crate::git::clone(&source.url, source.on_github, dest)?;
         return Ok(Cloned::New);

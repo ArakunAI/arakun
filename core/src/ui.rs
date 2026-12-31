@@ -62,12 +62,14 @@ pub fn tree_item(last: bool, mid: f32, gap: f32, row: gpui::AnyElement) -> gpui:
 
 mod badge;
 mod chart;
+mod color;
 pub mod contrast;
 mod kit;
 pub mod motion;
 mod tip;
 
 pub use chart::{AreaChart, Format, Series, sparkline};
+pub use color::{Hsv, color_pad, color_wheel, rgb_color};
 pub use kit::*;
 pub use tip::{pointed, pointed_name};
 

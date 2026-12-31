@@ -30,7 +30,10 @@ impl Shell {
                             env: ei,
                             id: sess.id.clone(),
                             status,
-                            title: sess.title.clone(),
+                            title: self.home_chat_bot(&e.path, &sess.id).map_or_else(
+                                || sess.title.clone(),
+                                |bot| t!("bots-home-chat-of", bot = bot.as_ref()),
+                            ),
                             linear: sess.issue_key(),
                             place: format!("{}/{}", p.name, e.name).into(),
                             updated: sess.updated,

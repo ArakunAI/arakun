@@ -557,6 +557,9 @@ pub struct SessionState {
     /// The session whose agent started it with `arakun agent`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_by: Option<String>,
+    /// The bot it works for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<String>,
     /// The run of an automation that started it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_run: Option<crate::automation::ByRun>,
@@ -1449,6 +1452,7 @@ pub fn snapshot_with(
                                     settled_at: s.settled_at,
                                     unread: s.unread,
                                     opened_by: s.opened_by.as_ref().map(|o| o.to_string()),
+                                    bot: s.bot.clone(),
                                     by_run: s.by_run,
                                     reports: s.reports,
                                     lean: s.lean,
@@ -1680,6 +1684,7 @@ pub fn restore(state: State) -> (Vec<Project>, usize, Layout, TabStrip, Drafts) 
                             session.settled_at = s.settled_at;
                             session.unread = s.unread;
                             session.opened_by = s.opened_by.map(Into::into);
+                            session.bot = s.bot;
                             session.by_run = s.by_run;
                             session.reports = s.reports;
                             session.lean = s.lean;
@@ -2565,6 +2570,7 @@ mod tests {
         env.sessions.push(chief);
         let mut worker = Session::new("w1".into(), "TUERCA: fix".into(), AgentKind::Claude);
         worker.opened_by = Some("chief".into());
+        worker.bot = Some("pip".into());
         let by_run = crate::automation::ByRun {
             run: 4,
             automation: 2,
@@ -2577,6 +2583,8 @@ mod tests {
         let sessions = &projects[0].environments[0].sessions;
         assert_eq!(sessions[0].opened_by, None);
         assert_eq!(sessions[1].opened_by.as_deref(), Some("chief"));
+        assert_eq!(sessions[0].bot, None);
+        assert_eq!(sessions[1].bot.as_deref(), Some("pip"));
         assert_eq!(
             (sessions[0].by_run, sessions[1].by_run),
             (None, Some(by_run))

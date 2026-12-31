@@ -483,6 +483,108 @@
   "@agent-view-secret-reference-works": {
     "description": "Chat › secret card: after a test read of a password manager reference worked."
   },
+  "agent-view-group-back": "{who} finished the work",
+  "@agent-view-group-back": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: what its bots did came back. {who} is one or more names, \"Fern and Ivy\".",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "agent-view-group-asks": "Question from {who}",
+  "@agent-view-group-asks": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: one of its bots asked it something. {who} is one or more names, \"Fern and Ivy\".",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "agent-view-group-failed": "{who} couldn't finish the work",
+  "@agent-view-group-failed": {
+    "description": "Session › a gray line in the chat of a bot that leads a group: the work of one of its bots failed. {who} is one or more names, \"Fern and Ivy\".",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "agent-view-queued-item": "On {item}: {what}",
+  "@agent-view-queued-item": {
+    "description": "Session › over the message box: what the person wrote or chose on an item of a bot, while it waits for its turn.",
+    "placeholders": {
+      "item": {
+        "type": "String",
+        "example": "Fix the total of an empty cart"
+      },
+      "what": {
+        "type": "String",
+        "example": "How many tests are there?"
+      }
+    }
+  },
+  "agent-view-group-given": "Work from {bot}",
+  "@agent-view-group-given": {
+    "description": "Session › a gray line over what the bot that leads a group asked this one to do.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "agent-view-learned": "Remembered: {what}",
+  "@agent-view-learned": {
+    "description": "Session › under a bot's reply: what it wrote in its memory in that turn, with Undo beside it.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "You prefer one commit per fix"
+      }
+    }
+  },
+  "agent-view-forgot": "Forgot: {what}",
+  "@agent-view-forgot": {
+    "description": "Session › under a bot's reply: what it took out of its memory in that turn, with Undo beside it.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "You prefer one commit per fix"
+      }
+    }
+  },
+  "agent-view-unlearned": "No longer remembers: {what}",
+  "@agent-view-unlearned": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Remembered: …\".",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "You prefer one commit per fix"
+      }
+    }
+  },
+  "agent-view-put-back": "Remembers again: {what}",
+  "@agent-view-put-back": {
+    "description": "Session › under a bot's reply, once the person pressed Undo on \"Forgot: …\".",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "You prefer one commit per fix"
+      }
+    }
+  },
+  "agent-view-learned-undo": "Undo",
+  "@agent-view-learned-undo": {
+    "description": "Session › beside \"Remembered: …\": takes it back out of the bot's memory."
+  },
+  "agent-view-decided": "{count, plural, one {You decided # thing} other {You decided # things}}",
+  "@agent-view-decided": {
+    "description": "Bot chat: one folded line for what the person decided on the bot's items; it opens to each decision. The items' titles follow it."
+  },
   "agent-view-worked": "Worked",
   "@agent-view-worked": {
     "description": "Chat: the fold above a finished turn's steps, when its time is unknown."
@@ -2341,6 +2443,16 @@
   "composer-placeholder-agent": "Message {agent}",
   "@composer-placeholder-agent": {
     "description": "Composer: the placeholder of an empty composer, also shown in the setup's preview. {agent} is the agent's name, such as Claude Code or Codex."
+  },
+  "composer-placeholder-bot": "Message {bot}",
+  "@composer-placeholder-bot": {
+    "description": "Empty message field in a chat with a bot",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
   },
   "composer-placeholder-working": "Queue a follow-up",
   "@composer-placeholder-working": {
@@ -15451,6 +15563,10 @@
   "gallery-categories": "Categories: chart series, project logos",
   "@gallery-categories": {
     "description": "Design system tab › Color: the label above the category colors, with what they are used for."
+  },
+  "gallery-specimen-picking": "Picking a color",
+  "@gallery-specimen-picking": {
+    "description": "Heading over the parts of the color picker in the Design system tab"
   },
   "gallery-sample-overline": "Raw token cost",
   "@gallery-sample-overline": {
@@ -31504,6 +31620,18 @@
   "@action-open-canvas": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
   },
+  "action-open-bot": "Opens a bot's Home Chat and its panel.",
+  "@action-open-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot": "Opens the New bot dialog.",
+  "@action-new-bot": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
+  "action-new-bot-from-template": "Opens the New bot dialog on its templates.",
+  "@action-new-bot-from-template": {
+    "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
+  },
   "action-toggle-todo": "Ticks a to-do off, or opens it again.",
   "@action-toggle-todo": {
     "description": "Action list: what an action does, in `arakun action ls` and docs/actions.md."
@@ -32071,6 +32199,999 @@
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
   },
+  "bots-section-title": "Bots",
+  "@bots-section-title": {
+    "description": "Sidebar: heading of the list of bots, under the projects (experimental)."
+  },
+  "bots-row-off": "Off",
+  "@bots-row-off": {
+    "description": "Sidebar › a bot's row: its line when the bot is turned off and runs nothing."
+  },
+  "bots-row-new": "New",
+  "@bots-row-new": {
+    "description": "Under the name of a bot nobody wrote to yet"
+  },
+  "bots-home-chat": "Home Chat",
+  "@bots-home-chat": {
+    "description": "Sidebar › under the open bot: its one ongoing session with its owner, listed first."
+  },
+  "bots-home-chat-of": "{bot} · Home Chat",
+  "@bots-home-chat-of": {
+    "description": "Needs your attention and the Inbox › a row for a bot's Home Chat: the bot's name, then the words Home Chat.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "PR caretaker"
+      }
+    }
+  },
+  "bots-tab-queue": "Tasks",
+  "@bots-tab-queue": {
+    "description": "Bot panel › tab: the bot's items, what waits on the person first."
+  },
+  "bots-tab-chats": "Chats",
+  "@bots-tab-chats": {
+    "description": "Bot panel › tab: the bot's Home Chat and its other chats."
+  },
+  "bots-group-done": "Done",
+  "@bots-group-done": {
+    "description": "Bot panel › Tasks › group of finished or canceled items."
+  },
+  "bots-answer-own": "Answer…",
+  "@bots-answer-own": {
+    "description": "Bot panel › Tasks › under a question: opens the item, to write an answer of your own."
+  },
+  "bots-item-done-means": "Done means",
+  "@bots-item-done-means": {
+    "description": "Bot panel › an item › heading over what counts as finished."
+  },
+  "bots-item-about": "About",
+  "@bots-item-about": {
+    "description": "Bot panel › an item › heading over its description."
+  },
+  "bots-item-waits-on": "Waiting on",
+  "@bots-item-waits-on": {
+    "description": "Bot panel › an item › heading over what outside thing it waits for."
+  },
+  "bots-item-links": "Links",
+  "@bots-item-links": {
+    "description": "Bot panel › an item › heading over its pull requests, issues and pages."
+  },
+  "bots-item-you": "You",
+  "@bots-item-you": {
+    "description": "Bot panel › an item › a comment written by the person."
+  },
+  "bots-item-snooze": "Snooze a day",
+  "@bots-item-snooze": {
+    "description": "Bot panel › an item › button: hide it until tomorrow."
+  },
+  "bots-item-done": "Mark done",
+  "@bots-item-done": {
+    "description": "Bot panel › an item › button: close it as finished."
+  },
+  "bots-item-cancel": "Cancel task",
+  "@bots-item-cancel": {
+    "description": "Bot panel › an item › button: close it as not needed."
+  },
+  "bots-item-write": "Message about this…",
+  "@bots-item-write": {
+    "description": "Bot panel › an item › placeholder of the box to write about it."
+  },
+  "bots-item-open-diff": "Open the diff",
+  "@bots-item-open-diff": {
+    "description": "Bot panel › an item › link beside a few lines of a diff: opens the whole diff of its pull request."
+  },
+  "bots-item-place": "{at} of {count}",
+  "@bots-item-place": {
+    "description": "Bot panel › an item › its place among the ones of its group, between the arrows.",
+    "placeholders": {
+      "at": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-item-before": "Previous task",
+  "@bots-item-before": {
+    "description": "Bot panel › an item › arrow button: opens the one before it."
+  },
+  "bots-item-after": "Next task",
+  "@bots-item-after": {
+    "description": "Bot panel › an item › arrow button: opens the one after it."
+  },
+  "bots-item-reopen": "Open again",
+  "@bots-item-reopen": {
+    "description": "Bot panel › an item that ended › menu: puts it back in the list."
+  },
+  "bots-item-activity": "Activity",
+  "@bots-item-activity": {
+    "description": "Bot panel › an item › heading over what was said and done, oldest first."
+  },
+  "bots-item-next": "Next: {title}",
+  "@bots-item-next": {
+    "description": "Bot panel › an item just answered › button: opens the next one that waits on the person.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Refunds"
+      }
+    }
+  },
+  "bots-item-option-new": "New",
+  "@bots-item-option-new": {
+    "description": "Bot panel › an item › tag on an option the bot added after the person wrote."
+  },
+  "bots-item-sent-waits": "Sent · {bot} is busy and reads it next",
+  "@bots-item-sent-waits": {
+    "description": "Bot panel › an item › under the person's message while the bot finishes something else.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-sent-next": "Sent · reads it next",
+  "@bots-item-sent-next": {
+    "description": "Bot panel › an item › under the person's second message while the bot still answers the first."
+  },
+  "bots-item-sent-after": "Sent · reads it after \"{title}\"",
+  "@bots-item-sent-after": {
+    "description": "Bot panel › an item › under the person's message while the bot answers on another item.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Bank signature"
+      }
+    }
+  },
+  "bots-item-sent-paused": "Sent · {bot} is stopped. It reads it when you resume its Home Chat",
+  "@bots-item-sent-paused": {
+    "description": "Bot panel › an item › under the person's message while the queue of the bot's chat is paused.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-now-reading": "Reading your message",
+  "@bots-now-reading": {
+    "description": "Bot panel › an item › activity: the person's message was just sent."
+  },
+  "bots-now-decision": "Starting on your answer",
+  "@bots-now-decision": {
+    "description": "Bot panel › an item › activity: the person just picked an answer."
+  },
+  "bots-now-working": "Working on it",
+  "@bots-now-working": {
+    "description": "Bot panel › an item › activity: the bot does what the person's message needs. The step it is on shows under it."
+  },
+  "bots-now-still": "Still on it",
+  "@bots-now-still": {
+    "description": "Bot panel › an item › activity: the bot has worked on it for over a minute."
+  },
+  "bots-now-asks": "Asks you something in its Home Chat first",
+  "@bots-now-asks": {
+    "description": "Bot panel › an item › activity: the bot waits for a permission in its own chat."
+  },
+  "bots-now-open-chat": "Open Home Chat",
+  "@bots-now-open-chat": {
+    "description": "Bot panel › an item › activity: opens the chat where the bot waits."
+  },
+  "bots-now-limit": "Paused by your usage limit",
+  "@bots-now-limit": {
+    "description": "Bot panel › an item › activity: the agent's plan ran out in the middle of the answer."
+  },
+  "bots-now-limit-until": "Goes on by itself {when}",
+  "@bots-now-limit-until": {
+    "description": "Bot panel › an item › activity, under \"Paused by your usage limit\". {when} is a time like \"today 09:00\".",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "today 09:00"
+      }
+    }
+  },
+  "bots-now-stopped": "You stopped it",
+  "@bots-now-stopped": {
+    "description": "Bot panel › an item › activity: the person stopped the answer."
+  },
+  "bots-now-send-again": "Send again",
+  "@bots-now-send-again": {
+    "description": "Bot panel › an item › activity: sends the stopped message once more."
+  },
+  "bots-now-failed": "Couldn't answer: {why}",
+  "@bots-now-failed": {
+    "description": "Bot panel › an item › activity: the answer failed. {why} is the agent's own words.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "Claude didn't respond"
+      }
+    }
+  },
+  "bots-now-no-answer": "Couldn't answer",
+  "@bots-now-no-answer": {
+    "description": "Bot panel › an item › activity: the answer ended with nothing said."
+  },
+  "bots-now-stop": "Stop",
+  "@bots-now-stop": {
+    "description": "Bot panel › an item › activity: stops the answer the bot is working on."
+  },
+  "bots-now-answering": "Answering you",
+  "@bots-now-answering": {
+    "description": "Bot panel › Tasks: the bot answers on this item now, beside how long it has taken."
+  },
+  "bots-now-answered": "Answered you: \"{words}\"",
+  "@bots-now-answered": {
+    "description": "Bot panel › Tasks: the bot answered on this item and the person hasn't opened it.",
+    "placeholders": {
+      "words": {
+        "type": "String",
+        "example": "The fake one is enough"
+      }
+    }
+  },
+  "bots-item-from-message": "Taken from your message",
+  "@bots-item-from-message": {
+    "description": "Bot panel › an item › under a decision the bot read in what the person wrote, beside Undo."
+  },
+  "bots-item-undo": "Undo",
+  "@bots-item-undo": {
+    "description": "Bot panel › an item › takes back a decision the bot read in the person's message; the question waits again."
+  },
+  "bots-item-add-image": "Add an image",
+  "@bots-item-add-image": {
+    "description": "Bot panel › an item › button in its box: picks image files."
+  },
+  "bots-item-image-refused": "Couldn't add {name}. Use a PNG or JPG image.",
+  "@bots-item-image-refused": {
+    "description": "Bot panel › an item › under its box, when a file is not an image it takes.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "invoice.heic"
+      }
+    }
+  },
+  "bots-item-step-asked": "{who} asked",
+  "@bots-item-step-asked": {
+    "description": "Bot panel › an item › activity: over the bot's question.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-step-changed": "{who} changed the options",
+  "@bots-item-step-changed": {
+    "description": "Bot panel › an item › activity: the same question with other options.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-step-decided": "You decided",
+  "@bots-item-step-decided": {
+    "description": "Bot panel › an item › over what the person chose, on top and in the activity."
+  },
+  "bots-item-step-added": "{who} added this",
+  "@bots-item-step-added": {
+    "description": "Bot panel › an item › activity: who made the item.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-step-undone": "You took that back",
+  "@bots-item-step-undone": {
+    "description": "Bot panel › an item › activity: the person undid a decision."
+  },
+  "bots-item-step-done": "{who} marked this done",
+  "@bots-item-step-done": {
+    "description": "Bot panel › an item › activity.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-step-canceled": "{who} canceled this",
+  "@bots-item-step-canceled": {
+    "description": "Bot panel › an item › activity.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-step-moved": "{who} moved this to {status}",
+  "@bots-item-step-moved": {
+    "description": "Bot panel › an item › activity: a change of status. {status} is one of the item statuses, such as Doing.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Pip"
+      },
+      "status": {
+        "type": "String",
+        "example": "Doing"
+      }
+    }
+  },
+  "bots-status-planned": "Later",
+  "@bots-status-planned": {
+    "description": "Bot panel › an item › its status: planned, not started."
+  },
+  "bots-status-working": "Doing",
+  "@bots-status-working": {
+    "description": "Bot panel › an item › its status: the bot works on it."
+  },
+  "bots-status-waiting": "Waiting",
+  "@bots-status-waiting": {
+    "description": "Bot panel › an item › its status: waits on something outside."
+  },
+  "bots-status-waiting-on-you": "Needs you",
+  "@bots-status-waiting-on-you": {
+    "description": "Bot panel › an item › its status: waits on the person's answer."
+  },
+  "bots-status-done": "Done",
+  "@bots-status-done": {
+    "description": "Bot panel › an item › its status: finished."
+  },
+  "bots-status-canceled": "Canceled",
+  "@bots-status-canceled": {
+    "description": "Bot panel › an item › its status: closed as not needed."
+  },
+  "bots-new-chat": "New chat",
+  "@bots-new-chat": {
+    "description": "Bot panel › Chats › button: a new chat with the bot, apart from its Home Chat."
+  },
+  "bots-chats-empty": "Nothing here yet. What you write to the bot starts its Home Chat.",
+  "@bots-chats-empty": {
+    "description": "Bot panel › Chats › when the bot has no chats."
+  },
+  "bots-open-folder": "Open folder",
+  "@bots-open-folder": {
+    "description": "Bot panel › Files › button: shows the bot's folder in the system's file manager."
+  },
+  "bots-queue-empty-title": "Nothing needs you",
+  "@bots-queue-empty-title": {
+    "description": "Bot panel › Tasks › heading when the bot has no items."
+  },
+  "bots-queue-none": "No tasks yet",
+  "@bots-queue-none": {
+    "description": "Title of a bot's tasks before it has any"
+  },
+  "bots-queue-empty-body": "What {bot} does, and what it needs from you, shows here.",
+  "@bots-queue-empty-body": {
+    "description": "Under No tasks yet",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-item-asks": "{bot} asks",
+  "@bots-item-asks": {
+    "description": "Bot panel › an item › heading over the bot's question.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-section-empty": "A bot is an agent with its own folder, memory and tasks. It works on what you give it and asks when it needs you.",
+  "@bots-section-empty": {
+    "description": "Sidebar › Bots section › when there is no bot yet."
+  },
+  "bots-new-title": "New bot",
+  "@bots-new-title": {
+    "description": "New bot dialog › title; also the tooltip of the + beside Bots."
+  },
+  "bots-new-name": "Name",
+  "@bots-new-name": {
+    "description": "New bot dialog › label over the bot's name."
+  },
+  "bots-new-name-placeholder": "Pip",
+  "@bots-new-name-placeholder": {
+    "description": "New bot dialog › placeholder in the name field: an example name."
+  },
+  "bots-new-for": "What it's for",
+  "@bots-new-for": {
+    "description": "New bot dialog › label over what the bot does, in the person's words."
+  },
+  "bots-new-for-placeholder": "Look after my pull requests: checks, reviews and conflicts.",
+  "@bots-new-for-placeholder": {
+    "description": "New bot dialog › placeholder in What it's for: an example."
+  },
+  "bots-new-shuffle": "Shuffle",
+  "@bots-new-shuffle": {
+    "description": "New bot dialog › button over the raccoon: picks other colors at random."
+  },
+  "bots-new-eyes": "Eyes",
+  "@bots-new-eyes": {
+    "description": "New bot dialog › label over the raccoon's eye colors."
+  },
+  "bots-new-background": "Background",
+  "@bots-new-background": {
+    "description": "New bot dialog › label over the colors behind the raccoon."
+  },
+  "bots-new-name-empty": "Give it a name.",
+  "@bots-new-name-empty": {
+    "description": "New bot dialog › error when Create is pressed with no name."
+  },
+  "bots-new-create": "Create",
+  "@bots-new-create": {
+    "description": "New bot dialog › the button that makes the bot."
+  },
+  "bots-new-name-taken": "You already have a bot called {name}.",
+  "@bots-new-name-taken": {
+    "description": "New bot dialog › error when the name is in use.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-new-failed": "Couldn't make it: {why}",
+  "@bots-new-failed": {
+    "description": "New bot dialog › error when the bot could not be saved; why is the system's reason.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "the disk is full"
+      }
+    }
+  },
+  "bots-new-swatch": "{part} {n}",
+  "@bots-new-swatch": {
+    "description": "New bot dialog › screen reader name of a color swatch: the part of the picture and the color's number.",
+    "placeholders": {
+      "part": {
+        "type": "String",
+        "example": "Fur"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-form-templates": "Templates",
+  "@bots-form-templates": {
+    "description": "New bot › title of the page with the ready-made bots."
+  },
+  "bots-form-from": "From the template {template}",
+  "@bots-form-from": {
+    "description": "New bot and Bot settings › line under the title when a template filled in the form.",
+    "placeholders": {
+      "template": {
+        "type": "String",
+        "example": "Pull request caretaker"
+      }
+    }
+  },
+  "bots-form-this-bot": "This bot",
+  "@bots-form-this-bot": {
+    "description": "New bot and Bot settings › stands for the bot while it has no name."
+  },
+  "bots-form-alone": "What it can do alone",
+  "@bots-form-alone": {
+    "description": "New bot and Bot settings › label of the choice of how far the bot goes without asking."
+  },
+  "bots-form-alone-how": "Arakun holds what the bot and its sessions send with Git and gh. A program made to get around it still could.",
+  "@bots-form-alone-how": {
+    "description": "New bot and Bot settings › under the choices: how far Arakun can keep the bot to them. Git and gh are program names."
+  },
+  "bots-alone-tell": "Only tell me",
+  "@bots-alone-tell": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-ask": "Ask me first",
+  "@bots-alone-ask": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-own": "On its own",
+  "@bots-alone-own": {
+    "description": "New bot and Bot settings › choice of What it can do alone."
+  },
+  "bots-alone-tell-line": "It reads and tells you. It changes nothing.",
+  "@bots-alone-tell-line": {
+    "description": "Under Only tell me: what it means."
+  },
+  "bots-alone-ask-line": "It works here, and asks before anything leaves this computer.",
+  "@bots-alone-ask-line": {
+    "description": "Under Ask me first: what it means."
+  },
+  "bots-alone-own-line": "It won't ask before it pushes, comments or opens pull requests. It still asks to merge or delete.",
+  "@bots-alone-own-line": {
+    "description": "Under On its own: what it means."
+  },
+  "bots-alone-custom-line": "Your own mix, as the table shows.",
+  "@bots-alone-custom-line": {
+    "description": "Under the three choices when the person set each thing apart."
+  },
+  "bots-act-code": "Change code on this computer",
+  "@bots-act-code": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-push": "Push code",
+  "@bots-act-push": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-comment": "Comment and answer reviews",
+  "@bots-act-comment": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-open": "Open pull requests and issues",
+  "@bots-act-open": {
+    "description": "What a bot can do alone › a row."
+  },
+  "bots-act-merge": "Merge and approve",
+  "@bots-act-merge": {
+    "description": "What a bot can do alone › a row. It also covers a push to the default branch and any command Arakun does not know."
+  },
+  "bots-act-delete": "Delete branches",
+  "@bots-act-delete": {
+    "description": "What a bot can do alone › a row: branches on GitHub."
+  },
+  "bots-level-never": "Never",
+  "@bots-level-never": {
+    "description": "What a bot can do alone › choice of a row."
+  },
+  "bots-level-ask": "Ask",
+  "@bots-level-ask": {
+    "description": "What a bot can do alone › choice of a row: it asks the person first."
+  },
+  "bots-level-alone": "Alone",
+  "@bots-level-alone": {
+    "description": "What a bot can do alone › choice of a row: it does it without asking."
+  },
+  "bots-form-agent": "Agent",
+  "@bots-form-agent": {
+    "description": "New bot and Bot settings › label of the row that picks the agent it works with."
+  },
+  "bots-form-model": "Model",
+  "@bots-form-model": {
+    "description": "Bot settings › Agent: label of the list of models"
+  },
+  "bots-form-model-own": "What {agent} picks",
+  "@bots-form-model-own": {
+    "description": "Bot settings › Agent: beside Default in the list of models, when the person set no default model for that agent",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Codex"
+      }
+    }
+  },
+  "bots-form-model-next": "Its Home Chat changes from your next message, and the helpers it starts use this model too. Work already started ends on what it had.",
+  "@bots-form-model-next": {
+    "description": "Bot settings › Agent: note under the model and reasoning"
+  },
+  "bots-form-agent-chat": "Its Home Chat stays on {old}. Write /new there to start one on {new}.",
+  "@bots-form-agent-chat": {
+    "description": "Bot settings › Agent: note under the model when the bot moves to another agent. /new is typed as is",
+    "placeholders": {
+      "old": {
+        "type": "String",
+        "example": "Claude Code"
+      },
+      "new": {
+        "type": "String",
+        "example": "Codex"
+      }
+    }
+  },
+  "bots-form-model-helpers": "The helpers it starts use this model too.",
+  "@bots-form-model-helpers": {
+    "description": "New bot, and settings of a bot with no chat yet › Agent: note under the model and reasoning"
+  },
+  "bots-form-model-gone": "{agent} no longer offers {model}. This bot works on Default until you pick another.",
+  "@bots-form-model-gone": {
+    "description": "Bot settings › Agent: under the list when the bot's model is not in it any more",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Claude Code"
+      },
+      "model": {
+        "type": "String",
+        "example": "opus-5"
+      }
+    }
+  },
+  "bots-form-levels-later": "Its levels show after a session on this model.",
+  "@bots-form-levels-later": {
+    "description": "Bot settings › Agent: under Reasoning when the agent has not said which levels the model takes"
+  },
+  "bots-group-bot-settings": "Settings of {bot}",
+  "@bots-group-bot-settings": {
+    "description": "Group settings: the button that opens the settings of one of its bots",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Docs"
+      }
+    }
+  },
+  "bots-form-repo-add": "Add",
+  "@bots-form-repo-add": {
+    "description": "New bot and Bot settings › adds the repository typed."
+  },
+  "bots-form-repos-none": "With none, it listens in everything you take part in.",
+  "@bots-form-repos-none": {
+    "description": "New bot and Bot settings › under Repositories when none is picked."
+  },
+  "bots-form-auto-remove": "Remove {name}",
+  "@bots-form-auto-remove": {
+    "description": "New bot and Bot settings › tooltip of the button that takes an automation out.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Failed checks"
+      }
+    }
+  },
+  "bots-form-while-open": "Works while Arakun is open",
+  "@bots-form-while-open": {
+    "description": "New bot › beside Create: the bot runs only then."
+  },
+  "bots-form-create": "Create {bot}",
+  "@bots-form-create": {
+    "description": "New bot › makes the bot, with the name typed.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-from-template": "From a template…",
+  "@bots-from-template": {
+    "description": "Menu of the + beside Bots › opens New bot on its templates."
+  },
+  "bots-row-asks": "Asks: {what}",
+  "@bots-row-asks": {
+    "description": "Bots section › a bot's line when it waits on the person. {what} is its question or its session's title.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "push the fix for #3131?"
+      }
+    }
+  },
+  "bots-row-failed": "Couldn't finish: {what}",
+  "@bots-row-failed": {
+    "description": "Bots section › a bot's line when an automation or a session of it failed. {what} is its name.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "push the fix for #3131?"
+      }
+    }
+  },
+  "bots-state-needs-you": "needs you",
+  "@bots-state-needs-you": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-row-answering": "Answering: {title}",
+  "@bots-row-answering": {
+    "description": "Bots section › the line under a bot that answers what the person wrote on an item.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Discounts"
+      }
+    }
+  },
+  "bots-group-new": "New group",
+  "@bots-group-new": {
+    "description": "Bots section › the + menu, and the title of the dialog: bots that work together."
+  },
+  "bots-group-settings": "Group settings",
+  "@bots-group-settings": {
+    "description": "Title of the dialog with a group's settings, and the button that opens it."
+  },
+  "bots-group-create": "Create group",
+  "@bots-group-create": {
+    "description": "New group dialog › the button that makes it."
+  },
+  "bots-group-who": "Who is in it",
+  "@bots-group-who": {
+    "description": "New group dialog › heading over the bots to choose from."
+  },
+  "bots-group-leads": "Leads",
+  "@bots-group-leads": {
+    "description": "Sidebar › a group's bots: a small mark beside the name of the one that leads the group."
+  },
+  "bots-group-who-leads": "Who leads",
+  "@bots-group-who-leads": {
+    "description": "New group and Group settings: label over the bots picked, to choose the one the person talks with."
+  },
+  "bots-group-pick-two": "Choose two or more bots.",
+  "@bots-group-pick-two": {
+    "description": "New group dialog › under the bots until two are chosen."
+  },
+  "bots-group-how": "You talk only with {bot}. It splits the work, answers the others' questions when it can, and gives you one answer. Each bot keeps its own permissions.",
+  "@bots-group-how": {
+    "description": "New group dialog › under the bots. {bot} is the one that leads.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-group-taken": "In the group {group}",
+  "@bots-group-taken": {
+    "description": "New group dialog › under a bot that can't be chosen: it is in another group.",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-group-name-placeholder": "The shop",
+  "@bots-group-name-placeholder": {
+    "description": "New group dialog › example name for a group."
+  },
+  "bots-group-named": "Without a name it's called {name}",
+  "@bots-group-named": {
+    "description": "New group dialog › under the empty name field.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Fern & Moss"
+      }
+    }
+  },
+  "bots-group-name-more": "{a}, {b} & {count} more",
+  "@bots-group-name-more": {
+    "description": "A group's name made of its bots, when there are more than three.",
+    "placeholders": {
+      "a": {
+        "type": "String",
+        "example": "Fern"
+      },
+      "b": {
+        "type": "String",
+        "example": "Moss"
+      },
+      "count": {
+        "type": "int",
+        "example": 2
+      }
+    }
+  },
+  "bots-group-cap": "Most work for each thing you ask",
+  "@bots-group-cap": {
+    "description": "New group dialog › heading over the limit: 6, 12 or 24."
+  },
+  "bots-group-cap-line": "Each task the leader gives counts as one. At the limit it brings you what there is and asks whether to go on.",
+  "@bots-group-cap-line": {
+    "description": "New group dialog › under the limit."
+  },
+  "bots-group-fold": "Hide the group's bots",
+  "@bots-group-fold": {
+    "description": "Bots section › folds a group's row."
+  },
+  "bots-group-unfold": "Show the group's bots",
+  "@bots-group-unfold": {
+    "description": "Bots section › unfolds a group's row."
+  },
+  "bots-group-working": "Working: {names}",
+  "@bots-group-working": {
+    "description": "Bots section › the line under a group while several of its bots work.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Fern, Ivy"
+      }
+    }
+  },
+  "bots-group-row-held": "Waits for your yes",
+  "@bots-group-row-held": {
+    "description": "Sidebar › a bot of a group: what it did needs the person's yes to push or merge, asked in the leader's tasks."
+  },
+  "bots-group-row-asked": "Asked {bot}",
+  "@bots-group-row-asked": {
+    "description": "Sidebar › a bot of a group: it asked the leader something and waits. {bot} is the leader's name.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-talk-title": "{leader} with {members}",
+  "@bots-talk-title": {
+    "description": "A group's thread, its one line: the bot that leads and those it talked with. {members} is a list of names, like Docs and Codigo.",
+    "placeholders": {
+      "leader": {
+        "type": "String",
+        "example": "Pip"
+      },
+      "members": {
+        "type": "String",
+        "example": "Fern and Ivy"
+      }
+    }
+  },
+  "bots-talk-names": "{first} and {last}",
+  "@bots-talk-names": {
+    "description": "A list of bots' names. {first} is one name or more, with commas between them.",
+    "placeholders": {
+      "first": {
+        "type": "String",
+        "example": "Fern, Ivy"
+      },
+      "last": {
+        "type": "String",
+        "example": "Moss"
+      }
+    }
+  },
+  "bots-talk-count": "{count, plural, =1{· 1 message} other{· {count} messages}}",
+  "@bots-talk-count": {
+    "description": "A group's thread, its one line, after the names: how many messages it has.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "bots-talk-working": "{count, plural, =1{1 working} other{{count} working}}",
+  "@bots-talk-working": {
+    "description": "A group's thread, at the end of its line: how many of its bots work now.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      }
+    }
+  },
+  "bots-talk-waits": "Waits for you",
+  "@bots-talk-waits": {
+    "description": "A group's thread, at the end of its line: it goes on once the person answers."
+  },
+  "bots-talk-could-not": "{who} couldn't finish",
+  "@bots-talk-could-not": {
+    "description": "A group's thread, at the end of its line. {who} is a list of bots' names.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-stopped": "{who} stopped",
+  "@bots-talk-stopped": {
+    "description": "A group's thread, at the end of its line: the work was stopped before its end. {who} is a list of bots' names.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-question": "Question",
+  "@bots-talk-question": {
+    "description": "A group's thread › a mark beside the bot's name: its message asks the leader something."
+  },
+  "bots-talk-failed": "Couldn't finish",
+  "@bots-talk-failed": {
+    "description": "A group's thread › a mark beside the bot's name: its message says why it couldn't."
+  },
+  "bots-talk-all": "Show all",
+  "@bots-talk-all": {
+    "description": "A group's thread › under a long message: shows the rest of it."
+  },
+  "bots-talk-less": "Show less",
+  "@bots-talk-less": {
+    "description": "A group's thread › under a long message that shows whole."
+  },
+  "bots-talk-see": "See it in Tasks",
+  "@bots-talk-see": {
+    "description": "A group's thread › link to the task where the person says yes or no."
+  },
+  "bots-talk-go-on": "Ask it to go on",
+  "@bots-talk-go-on": {
+    "description": "A group's thread › link after a bot was stopped: it takes the work up again."
+  },
+  "bots-talk-on-it": "is on it",
+  "@bots-talk-on-it": {
+    "description": "A group's thread › after a bot's name, while it works: Fern is on it."
+  },
+  "bots-talk-next": "{bot} does this next, after what it is on.",
+  "@bots-talk-next": {
+    "description": "A group's thread › a line: the bot has other work to end first.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-held": "{bot} needs your yes.",
+  "@bots-talk-held": {
+    "description": "A group's thread › a line: the bot wants to push or merge, and the person decides. A link to where follows.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-you-stopped": "You stopped {bot}.",
+  "@bots-talk-you-stopped": {
+    "description": "A group's thread › a line. A link to go on may follow.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-leader-stopped": "{leader} stopped {bot}.",
+  "@bots-talk-leader-stopped": {
+    "description": "A group's thread › a line: the leading bot stopped another one.",
+    "placeholders": {
+      "leader": {
+        "type": "String",
+        "example": "Pip"
+      },
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-you-resumed": "You asked {bot} to go on.",
+  "@bots-talk-you-resumed": {
+    "description": "A group's thread › a line.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      }
+    }
+  },
+  "bots-talk-you-allowed": "You said yes: {what}",
+  "@bots-talk-you-allowed": {
+    "description": "A group's thread › a line: what the person allowed, and was done. {what} is like Push the new branch fix/total.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Push the new branch fix/total"
+      }
+    }
+  },
+  "bots-talk-you-refused": "You said no: {what}",
+  "@bots-talk-you-refused": {
+    "description": "A group's thread › a line: what the person did not allow.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Push the new branch fix/total"
+      }
+    }
+  },
   "agent-thread-bot-folder-gone": "This bot's folder is gone: {folder}. Put it back there, or make the bot again.",
   "@agent-thread-bot-folder-gone": {
     "description": "A bot's session can't start: its folder, with its memory and settings, was moved or deleted. {folder} is where it was.",
@@ -32080,6 +33201,2766 @@
         "example": "~/.arakun/bots/pip"
       }
     }
+  },
+  "agent-view-bot-moved": "What the session before was doing is done",
+  "@agent-view-bot-moved": {
+    "description": "A bot's new Home Chat, in place of a message from the person: the Home Chat they replaced ended its work, and the bot says here how it went."
+  },
+  "bots-island-working": "{count, plural, =1{{who} is working} other{{who} are working}}",
+  "@bots-island-working": {
+    "description": "The island › the row of a bot that leads a group, while others of it work. {who} is a list of bots' names, {count} how many they are.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "who": {
+        "type": "String",
+        "example": "Fern and Ivy"
+      }
+    }
+  },
+  "bots-group-idle": "Nothing to do",
+  "@bots-group-idle": {
+    "description": "Bot panel › a group's bot that was given no work yet."
+  },
+  "bots-group-task-waiting": "Next: {what}",
+  "@bots-group-task-waiting": {
+    "description": "Bot panel › a group's bot: work it was given and starts after what it does now.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Review the coupons"
+      }
+    }
+  },
+  "bots-group-task-asks": "Asked the leader: {what}",
+  "@bots-group-task-asks": {
+    "description": "Bot panel › a group's bot: it ended with a question about this work, for the bot that leads.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Review the coupons"
+      }
+    }
+  },
+  "bots-group-task-done": "Done: {what}",
+  "@bots-group-task-done": {
+    "description": "Bot panel › a group's bot: work it finished.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Review the coupons"
+      }
+    }
+  },
+  "bots-group-task-failed": "Couldn't finish: {what} · {why}",
+  "@bots-group-task-failed": {
+    "description": "Bot panel › a group's bot: work that failed, and why.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Review the coupons"
+      },
+      "why": {
+        "type": "String",
+        "example": "Its session was deleted."
+      }
+    }
+  },
+  "bots-group-task-stopped": "Stopped: {what}",
+  "@bots-group-task-stopped": {
+    "description": "Bot panel › a group's bot: work somebody stopped.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Review the coupons"
+      }
+    }
+  },
+  "bots-group-stop": "Stop this work",
+  "@bots-group-stop": {
+    "description": "Bot panel › a group's bot › stops what it does."
+  },
+  "bots-group-leads-it": "Leads {group}",
+  "@bots-group-leads-it": {
+    "description": "Bot panel › under the bot's name: it leads this group.",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-group-led-by": "In {group} · {bot} leads",
+  "@bots-group-led-by": {
+    "description": "Bot panel › under the bot's name: the group it is in and who leads it.",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      },
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-form-notices": "Notifications",
+  "@bots-form-notices": {
+    "description": "Bot settings › part with what the bot tells on this computer."
+  },
+  "bots-notice-title": "When {bot} tells you",
+  "@bots-notice-title": {
+    "description": "Bot settings › Notifications › title.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-notice-where": "On this computer: in the island, or as a system notice when the island can't show it.",
+  "@bots-notice-where": {
+    "description": "Bot settings › Notifications › under the title."
+  },
+  "bots-notice-needs-you": "It needs you",
+  "@bots-notice-needs-you": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-needs-you-line": "A question, or something that waits for your yes.",
+  "@bots-notice-needs-you-line": {
+    "description": "Bot settings › Notifications › under \"It needs you\"."
+  },
+  "bots-notice-failed": "It couldn't finish",
+  "@bots-notice-failed": {
+    "description": "Bot settings › Notifications › switch."
+  },
+  "bots-notice-failed-line": "An automation or a fix failed.",
+  "@bots-notice-failed-line": {
+    "description": "Bot settings › Notifications › under \"It couldn't finish\"."
+  },
+  "bots-notice-finished": "It finished",
+  "@bots-notice-finished": {
+    "description": "Bot settings › Notifications › switch, off at first."
+  },
+  "bots-notice-finished-line": "One of its tasks is done.",
+  "@bots-notice-finished-line": {
+    "description": "Bot settings › Notifications › under \"It finished\"."
+  },
+  "bots-notice-off": "With all of them off, {bot} still shows its state in the sidebar, and what needs you stays in its tasks.",
+  "@bots-notice-off": {
+    "description": "Bot settings › Notifications › foot.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-notice-says-finished": "{bot} finished something",
+  "@bots-notice-says-finished": {
+    "description": "A notice's title; its text is the item the bot finished.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-notice-says-failed": "{bot} couldn't finish",
+  "@bots-notice-says-failed": {
+    "description": "A notice's title; its text is the automation that failed.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-group-lost": "Its session was deleted.",
+  "@bots-group-lost": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-cut": "Its session stopped before the end, maybe because Arakun closed.",
+  "@bots-group-cut": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-started": "Its session could not start.",
+  "@bots-group-not-started": {
+    "description": "Bot panel › a group's bot: why its work failed."
+  },
+  "bots-group-not-saved": "Couldn't save the group: {why}",
+  "@bots-group-not-saved": {
+    "description": "New group dialog › the file could not be written.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "the disk is full"
+      }
+    }
+  },
+  "bots-row-working": "Working…",
+  "@bots-row-working": {
+    "description": "Bots section › the line under a bot that is working and has no subject yet."
+  },
+  "bots-state-working": "working",
+  "@bots-state-working": {
+    "description": "Bots section › the bot's dot in words, for screen readers."
+  },
+  "bots-form-general": "General",
+  "@bots-form-general": {
+    "description": "New bot and Bot settings › the first part in the list at the left."
+  },
+  "bots-form-permissions": "Permissions",
+  "@bots-form-permissions": {
+    "description": "New bot and Bot settings › the part with what the bot may do alone."
+  },
+  "bots-form-memory": "Memory",
+  "@bots-form-memory": {
+    "description": "New bot and Bot settings › the part with what the bot remembers."
+  },
+  "bots-form-settings": "Settings",
+  "@bots-form-settings": {
+    "description": "Bot settings › beside the bot's name in the title."
+  },
+  "bots-form-back-templates": "Back to the templates",
+  "@bots-form-back-templates": {
+    "description": "New bot and Bot settings › tooltip of the arrow in the title."
+  },
+  "bots-form-discard-title": "Discard what you changed?",
+  "@bots-form-discard-title": {
+    "description": "New bot and Bot settings › question when closing with changes."
+  },
+  "bots-form-discard-body": "Your changes to {bot} aren't saved.",
+  "@bots-form-discard-body": {
+    "description": "New bot and Bot settings › under the question, for a bot there is already.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-form-discard-new": "This bot isn't made yet.",
+  "@bots-form-discard-new": {
+    "description": "New bot and Bot settings › under the question, for a new bot."
+  },
+  "bots-form-discard-stay": "Keep editing",
+  "@bots-form-discard-stay": {
+    "description": "New bot and Bot settings › button that goes back to the form."
+  },
+  "bots-form-discard-yes": "Discard",
+  "@bots-form-discard-yes": {
+    "description": "New bot and Bot settings › button that closes and loses the changes."
+  },
+  "bots-alone-custom": "Your own mix",
+  "@bots-alone-custom": {
+    "description": "New bot and Bot settings › beside Permissions in the list, when the choices are none of the three ready-made ones."
+  },
+  "bots-form-autos-head": "What it does on its own",
+  "@bots-form-autos-head": {
+    "description": "New bot and Bot settings › Automations › title over the list."
+  },
+  "bots-form-autos-about": "On a schedule, or when something happens on GitHub.",
+  "@bots-form-autos-about": {
+    "description": "New bot and Bot settings › Automations › under the title."
+  },
+  "bots-form-runs": "Runs a day, at most",
+  "@bots-form-runs": {
+    "description": "Bot settings › Automations: label of the daily cap; the choices are numbers and No limit"
+  },
+  "bots-form-runs-line": "Then its automations stop until tomorrow, and it tells you.",
+  "@bots-form-runs-line": {
+    "description": "Bot settings › Automations: note under the daily cap"
+  },
+  "bots-form-limit-none": "No limit",
+  "@bots-form-limit-none": {
+    "description": "Bot settings › Automations: a choice of the daily cap"
+  },
+  "bots-form-stale": "Set aside work with no news after",
+  "@bots-form-stale": {
+    "description": "Bot settings › Notifications: label of the choice of days"
+  },
+  "bots-form-stale-never": "Never",
+  "@bots-form-stale-never": {
+    "description": "Bot settings › Notifications: work with no news stays where it is"
+  },
+  "bots-form-stale-line": "It goes back to Up next, so what the bot really works on is easy to see.",
+  "@bots-form-stale-line": {
+    "description": "Bot settings › Notifications: note under the choice of days"
+  },
+  "bots-form-auto-enabled": "This automation is on",
+  "@bots-form-auto-enabled": {
+    "description": "New bot and Bot settings › name of the switch of the automation open, for screen readers."
+  },
+  "bots-form-auto-delete": "Delete this automation",
+  "@bots-form-auto-delete": {
+    "description": "New bot and Bot settings › tooltip of the button of the automation open."
+  },
+  "bots-form-agent-head": "The agent it works with",
+  "@bots-form-agent-head": {
+    "description": "New bot and Bot settings › Agent › over the choices."
+  },
+  "bots-form-remembers": "What it remembers",
+  "@bots-form-remembers": {
+    "description": "New bot and Bot settings › Memory › over the field with MEMORY.md."
+  },
+  "bots-form-works": "How it works",
+  "@bots-form-works": {
+    "description": "New bot and Bot settings › Memory › over the field with SOUL.md."
+  },
+  "bots-form-memory-empty": "Nothing yet. It writes here what will matter in its other sessions.",
+  "@bots-form-memory-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-soul-empty": "Nothing yet. It writes here what it learns about how it works.",
+  "@bots-form-soul-empty": {
+    "description": "New bot and Bot settings › Memory › in the empty field."
+  },
+  "bots-form-forget": "Forget everything",
+  "@bots-form-forget": {
+    "description": "New bot and Bot settings › Memory › button that empties both fields; Save keeps it."
+  },
+  "bots-form-memory-how": "{bot} writes both as it works. It reads what you change here in its next session.",
+  "@bots-form-memory-how": {
+    "description": "New bot and Bot settings › Memory › under the fields.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-form-memory-moved": "{bot} wrote in its memory while this was open. Copy what you typed and open its settings again.",
+  "@bots-form-memory-moved": {
+    "description": "New bot and Bot settings › error when saving the memory.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-look": "Look",
+  "@bots-look": {
+    "description": "New bot and Bot settings › General › beside Raccoon and Image."
+  },
+  "bots-look-raccoon": "Raccoon",
+  "@bots-look-raccoon": {
+    "description": "New bot and Bot settings › General › the bot's picture is Arakun's raccoon."
+  },
+  "bots-look-image": "Image",
+  "@bots-look-image": {
+    "description": "New bot and Bot settings › General › the bot's picture is an image of the person's."
+  },
+  "bots-look-icon": "Icon",
+  "@bots-look-icon": {
+    "description": "New bot and Bot settings › General › Look › the bot's picture is an icon; also the label beside that icon's colors."
+  },
+  "bots-badge-faces": "Faces",
+  "@bots-badge-faces": {
+    "description": "A choice for a group's icon: show the faces of its bots"
+  },
+  "bots-badge-faces-line": "Shows the leader and another bot of the group.",
+  "@bots-badge-faces-line": {
+    "description": "Under the choice Faces for a group's icon"
+  },
+  "bots-badge-group": "Group icon",
+  "@bots-badge-group": {
+    "description": "Title of the dialog that changes a group's icon"
+  },
+  "bots-folder-empty": "Empty. Drag a bot here.",
+  "@bots-folder-empty": {
+    "description": "In an open folder of bots that has nothing in it"
+  },
+  "bots-folder-count": "{count, plural, one {{count} bot} other {{count} bots}}",
+  "@bots-folder-count": {
+    "description": "How many bots are in a closed folder",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 3
+      }
+    }
+  },
+  "bots-folder-name-hint": "Clients",
+  "@bots-folder-name-hint": {
+    "description": "Example of a name, in the empty name field of a folder of bots"
+  },
+  "bots-folder-needs-name": "Give the folder a name.",
+  "@bots-folder-needs-name": {
+    "description": "Shown when a folder of bots is saved without a name"
+  },
+  "bots-folder-new": "New folder",
+  "@bots-folder-new": {
+    "description": "Title of the dialog that makes a folder of bots, and the action that opens it"
+  },
+  "bots-folder-create": "Create folder",
+  "@bots-folder-create": {
+    "description": "Button that makes a folder of bots"
+  },
+  "bots-folder-edit": "Folder name and icon",
+  "@bots-folder-edit": {
+    "description": "Title of the dialog that changes a folder of bots"
+  },
+  "bots-folder-icon": "Change icon",
+  "@bots-folder-icon": {
+    "description": "Button beside a new folder's name that opens the choice of icon"
+  },
+  "bots-folder-what": "What goes in it",
+  "@bots-folder-what": {
+    "description": "Label over the bots and groups that can go in a new folder"
+  },
+  "bots-folder-tidy": "Folders only keep the list tidy. Nothing changes in how a bot works.",
+  "@bots-folder-tidy": {
+    "description": "Note in the dialog that makes a folder of bots"
+  },
+  "bots-folder-group-of": "Group · {names}",
+  "@bots-folder-group-of": {
+    "description": "Under a group's name in a list of bots: that it is a group, and who is in it",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Jefe and Docs"
+      }
+    }
+  },
+  "bots-folder-new-in": "New folder…",
+  "@bots-folder-new-in": {
+    "description": "In the menu Move to folder: makes a folder and moves the row there"
+  },
+  "bots-folder-out": "Take out of {folder}",
+  "@bots-folder-out": {
+    "description": "In the menu Move to folder: puts the row back in the list",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "Clients"
+      }
+    }
+  },
+  "bots-group-new-in": "New group…",
+  "@bots-group-new-in": {
+    "description": "In the menu Move to group: opens New group with this bot in it"
+  },
+  "bots-folder-drop": "Drop to move it in",
+  "@bots-folder-drop": {
+    "description": "Under a folder's name while a bot or group is dragged over it"
+  },
+  "bots-group-drop": "Drop to add to {group}",
+  "@bots-group-drop": {
+    "description": "Under a group's name while a bot is dragged over it",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-joined": "{bot} joined {group}",
+  "@bots-joined": {
+    "description": "Line in the list of bots after a bot was put in a group, with Undo beside it",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Docs"
+      },
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-left": "{bot} left {group}",
+  "@bots-left": {
+    "description": "Line in the list of bots after a bot was taken out of a group, with Undo beside it",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Docs"
+      },
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-stays-leads": "{bot} leads {group}. Pick another leader first.",
+  "@bots-stays-leads": {
+    "description": "Line in the list of bots when the person drags a group's leader out of it; a button beside it opens the group's settings",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Jefe"
+      },
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-stays-two": "{group} needs two bots. Break up the group instead?",
+  "@bots-stays-two": {
+    "description": "Line in the list of bots when the person drags the last bot besides the leader out of a group; a button beside it breaks the group up",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-leave-title": "Take {bot} out of {group}?",
+  "@bots-leave-title": {
+    "description": "Title of the question before a bot at work leaves its group",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Docs"
+      },
+      "group": {
+        "type": "String",
+        "example": "Shop"
+      }
+    }
+  },
+  "bots-leave-body": "{count, plural, =1{It's working on “{task}” for the group. That stops.} other{It has {count} tasks of the group, “{task}” first. They stop.}} {bot} keeps its chats and memory.",
+  "@bots-leave-body": {
+    "description": "Under the question before a bot at work leaves its group. {task} is the title of its first task.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 1
+      },
+      "task": {
+        "type": "String",
+        "example": "Total with discount"
+      },
+      "bot": {
+        "type": "String",
+        "example": "Docs"
+      }
+    }
+  },
+  "bots-form-stale-days": "{count, plural, other{{count} days}}",
+  "@bots-form-stale-days": {
+    "description": "Bot settings › Notifications: a choice of how many days, from 3",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 5
+      }
+    }
+  },
+  "bots-leave-yes": "Take it out",
+  "@bots-leave-yes": {
+    "description": "Button that takes a bot at work out of its group"
+  },
+  "bots-folder-edit-in": "Rename and icon…",
+  "@bots-folder-edit-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-new-bot": "New bot here",
+  "@bots-folder-new-bot": {
+    "description": "In the menu of a folder of bots: makes a bot inside it"
+  },
+  "bots-folder-new-group": "New group here",
+  "@bots-folder-new-group": {
+    "description": "In the menu of a folder of bots: makes a group inside it"
+  },
+  "bots-folder-remove-in": "Remove folder…",
+  "@bots-folder-remove-in": {
+    "description": "In the menu of a folder of bots"
+  },
+  "bots-folder-remove-title": "Remove {folder}?",
+  "@bots-folder-remove-title": {
+    "description": "Asks before a folder of bots is removed",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "Clients"
+      }
+    }
+  },
+  "bots-folder-remove-body": "{count, plural, one {{names} goes back to the list. It keeps its chats, memory and settings.} other {These go back to the list: {names}. They keep their chats, memory and settings.}}",
+  "@bots-folder-remove-body": {
+    "description": "What happens when a folder of bots is removed; names are the bots and groups in it",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 2
+      },
+      "names": {
+        "type": "String",
+        "example": "Botsito and CEO"
+      }
+    }
+  },
+  "bots-folder-remove-yes": "Remove folder",
+  "@bots-folder-remove-yes": {
+    "description": "Button that removes a folder of bots"
+  },
+  "bots-row-more": "Actions for {name}",
+  "@bots-row-more": {
+    "description": "Button at the end of a bot, group or folder's row that opens its menu",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Rusty"
+      }
+    }
+  },
+  "bots-menu-settings": "Settings",
+  "@bots-menu-settings": {
+    "description": "In the menu of a bot or a group: opens its settings"
+  },
+  "bots-menu-move": "Move to folder",
+  "@bots-menu-move": {
+    "description": "In the menu of a bot or a group: opens the list of folders"
+  },
+  "bots-menu-to-group": "Move to group",
+  "@bots-menu-to-group": {
+    "description": "In a bot's menu: shows the groups it can join"
+  },
+  "bots-menu-delete": "Delete…",
+  "@bots-menu-delete": {
+    "description": "In the menu of a bot"
+  },
+  "bots-menu-add-bots": "Add bots…",
+  "@bots-menu-add-bots": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-icon": "Change icon…",
+  "@bots-menu-icon": {
+    "description": "In the menu of a group"
+  },
+  "bots-menu-break-up": "Break up group…",
+  "@bots-menu-break-up": {
+    "description": "In the menu of a group and in its settings: removes the group and keeps its bots"
+  },
+  "bots-break-up-title": "Break up {group}?",
+  "@bots-break-up-title": {
+    "description": "Asks before a group of bots is removed",
+    "placeholders": {
+      "group": {
+        "type": "String",
+        "example": "Devs"
+      }
+    }
+  },
+  "bots-break-up-body": "Its bots go back to the list. They keep their chats, memory and settings.",
+  "@bots-break-up-body": {
+    "description": "What happens when a group of bots is removed"
+  },
+  "bots-break-up-yes": "Break up group",
+  "@bots-break-up-yes": {
+    "description": "Button that removes a group and keeps its bots"
+  },
+  "bots-look-face": "Face",
+  "@bots-look-face": {
+    "description": "New bot and Bot settings › General › Look › label beside the colors of the raccoon's face."
+  },
+  "bots-look-classic": "Classic",
+  "@bots-look-classic": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: the usual one."
+  },
+  "bots-look-tech": "Tech",
+  "@bots-look-tech": {
+    "description": "New bot and Bot settings › General › Look › one of the raccoon's two drawings: a robot-like one."
+  },
+  "bots-look-lost": "The face blends into the background",
+  "@bots-look-lost": {
+    "description": "New bot and Bot settings › General › Look › warning when the two colors are too alike. It can still be saved."
+  },
+  "bots-look-lost-line": "Pick a lighter or darker one to tell it apart in the list.",
+  "@bots-look-lost-line": {
+    "description": "New bot and Bot settings › General › Look › under the warning that the colors are too alike."
+  },
+  "bots-look-other-color": "{part}: another color",
+  "@bots-look-other-color": {
+    "description": "New bot and Bot settings › General › Look › name for screen readers of the button that opens the color picker.",
+    "placeholders": {
+      "part": {
+        "type": "String",
+        "example": "Eyes"
+      }
+    }
+  },
+  "color-picker-title": "Color",
+  "@color-picker-title": {
+    "description": "Color picker › its name for screen readers."
+  },
+  "color-picker-shade": "Shade",
+  "@color-picker-shade": {
+    "description": "Color picker › name for screen readers of the square that picks how strong and how light the color is."
+  },
+  "color-picker-shade-value": "{strong}% strong, {light}% light",
+  "@color-picker-shade-value": {
+    "description": "Color picker › value for screen readers of that square.",
+    "placeholders": {
+      "strong": {
+        "type": "int",
+        "example": 54
+      },
+      "light": {
+        "type": "int",
+        "example": 54
+      }
+    }
+  },
+  "color-picker-hue": "Hue",
+  "@color-picker-hue": {
+    "description": "Color picker › name for screen readers of the bar with every hue."
+  },
+  "bots-icon-bot": "Bot",
+  "@bots-icon-bot": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-person": "Person",
+  "@bots-icon-person": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-terminal": "Terminal",
+  "@bots-icon-terminal": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-code": "Code",
+  "@bots-icon-code": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-branch": "Branch",
+  "@bots-icon-branch": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-pull-request": "Pull request",
+  "@bots-icon-pull-request": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-github": "GitHub",
+  "@bots-icon-github": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-checklist": "Checklist",
+  "@bots-icon-checklist": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-wrench": "Wrench",
+  "@bots-icon-wrench": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gear": "Gear",
+  "@bots-icon-gear": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-server": "Server",
+  "@bots-icon-server": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-box": "Box",
+  "@bots-icon-box": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-shield": "Shield",
+  "@bots-icon-shield": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lock": "Lock",
+  "@bots-icon-lock": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-lightning": "Lightning",
+  "@bots-icon-lightning": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-gauge": "Gauge",
+  "@bots-icon-gauge": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-activity": "Activity",
+  "@bots-icon-activity": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-chart": "Chart",
+  "@bots-icon-chart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-calendar": "Calendar",
+  "@bots-icon-calendar": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-alarm": "Alarm clock",
+  "@bots-icon-alarm": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-inbox": "Inbox",
+  "@bots-icon-inbox": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-messages": "Messages",
+  "@bots-icon-messages": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-mention": "Mention",
+  "@bots-icon-mention": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-bell": "Bell",
+  "@bots-icon-bell": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-note": "Note",
+  "@bots-icon-note": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-search": "Search",
+  "@bots-icon-search": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-globe": "Globe",
+  "@bots-icon-globe": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-store": "Store",
+  "@bots-icon-store": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-tag": "Tag",
+  "@bots-icon-tag": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-palette": "Palette",
+  "@bots-icon-palette": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-picture": "Picture",
+  "@bots-icon-picture": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-video": "Video",
+  "@bots-icon-video": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-music": "Music",
+  "@bots-icon-music": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-idea": "Idea",
+  "@bots-icon-idea": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sparkles": "Sparkles",
+  "@bots-icon-sparkles": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-star": "Star",
+  "@bots-icon-star": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-heart": "Heart",
+  "@bots-icon-heart": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-ghost": "Ghost",
+  "@bots-icon-ghost": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-sun": "Sun",
+  "@bots-icon-sun": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-home": "Home",
+  "@bots-icon-home": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-icon-folder": "Folder",
+  "@bots-icon-folder": {
+    "description": "New bot and Bot settings › General › Look › Icon › tooltip of an icon."
+  },
+  "bots-look-drop": "Drop an image here, or choose one.",
+  "@bots-look-drop": {
+    "description": "New bot and Bot settings › General › beside the image."
+  },
+  "bots-look-kinds": "PNG, JPG, WebP or GIF. Arakun keeps its own copy on this computer.",
+  "@bots-look-kinds": {
+    "description": "New bot and Bot settings › General › under the line about dropping an image."
+  },
+  "bots-look-choose": "Choose image…",
+  "@bots-look-choose": {
+    "description": "New bot and Bot settings › General › button; also the title of the system's file dialog."
+  },
+  "bots-look-change": "Change image…",
+  "@bots-look-change": {
+    "description": "New bot and Bot settings › General › button once there is an image."
+  },
+  "bots-look-failed": "That file couldn't be read as an image.",
+  "@bots-look-failed": {
+    "description": "New bot and Bot settings › General › error."
+  },
+  "bots-form-connections": "Connections",
+  "@bots-form-connections": {
+    "description": "New bot and Bot settings: the part with the services the bot may use."
+  },
+  "bots-connect-head": "What {bot} can use",
+  "@bots-connect-head": {
+    "description": "Bot settings › Connections › title.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-connect-line": "You sign in once in Arakun. Each bot uses only what you turn on for it.",
+  "@bots-connect-line": {
+    "description": "Bot settings › Connections › under the title."
+  },
+  "bots-connect-wakes": "wakes {bot} up",
+  "@bots-connect-wakes": {
+    "description": "Bot settings › Connections › tag of a service whose news can start the bot by themselves.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-connect-always": "Always on",
+  "@bots-connect-always": {
+    "description": "Bot settings › Connections › GitHub row, at the right: every bot has it."
+  },
+  "bots-connect-github-line": "Set in Permissions and Repositories",
+  "@bots-connect-github-line": {
+    "description": "Bot settings › Connections › GitHub row, under the name: where what the bot may do there is chosen."
+  },
+  "bots-connect-linear-line": "With the key saved in Arakun",
+  "@bots-connect-linear-line": {
+    "description": "Bot settings › Connections › Linear row, under the name."
+  },
+  "bots-connect-linear-none": "Add your key in the Linear tab first",
+  "@bots-connect-linear-none": {
+    "description": "Bot settings › Connections › Linear row, under the name, when Arakun has no Linear key."
+  },
+  "bots-connect-off": "Off",
+  "@bots-connect-off": {
+    "description": "Bot settings › Connections › choice for a service: the bot does not use it."
+  },
+  "bots-connect-read": "Read only",
+  "@bots-connect-read": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there and nothing else."
+  },
+  "bots-connect-ask": "Ask me first",
+  "@bots-connect-ask": {
+    "description": "Bot settings › Connections › choice for a service: the bot reads there, and asks the person before anything else."
+  },
+  "bots-connect-tools": "{tools, plural, =1{1 tool} other{{tools} tools}} · {reads} only read",
+  "@bots-connect-tools": {
+    "description": "Bot settings › Connections › line of a service: how many tools it has, and how many of them change nothing.",
+    "placeholders": {
+      "tools": {
+        "type": "int",
+        "example": "16"
+      },
+      "reads": {
+        "type": "int",
+        "example": "7"
+      }
+    }
+  },
+  "bots-connect-reads": "Reads on its own",
+  "@bots-connect-reads": {
+    "description": "Bot settings › Connections › an open service: title over the tools the bot uses without asking."
+  },
+  "bots-connect-asks": "Asks you first",
+  "@bots-connect-asks": {
+    "description": "Bot settings › Connections › an open service: title over the tools that wait for the person to say yes."
+  },
+  "bots-connect-refused": "Does not use",
+  "@bots-connect-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools the bot may not use."
+  },
+  "bots-connect-deletes": "Deletes or replaces: asks you first",
+  "@bots-connect-deletes": {
+    "description": "Bot settings › Connections › an open service: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-deletes-refused": "Deletes or replaces: does not use",
+  "@bots-connect-deletes-refused": {
+    "description": "Bot settings › Connections › an open service set to Read only: title over the tools that may delete or overwrite something."
+  },
+  "bots-connect-more": "{names} and {count} more",
+  "@bots-connect-more": {
+    "description": "Bot settings › Connections › an open service: the first tools, and how many are not shown. Always two or more.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Search, Fetch, Get comments, Get users"
+      },
+      "count": {
+        "type": "int",
+        "example": "3"
+      }
+    }
+  },
+  "bots-connect-from-account": "From your Claude account",
+  "@bots-connect-from-account": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-from-computer": "From Claude Code on this computer",
+  "@bots-connect-from-computer": {
+    "description": "Bot settings › Connections › an open service: where it comes from."
+  },
+  "bots-connect-gone": "Not found any more",
+  "@bots-connect-gone": {
+    "description": "Bot settings › Connections › line of a service the bot has that is no longer there."
+  },
+  "bots-connect-no-answer": "Did not answer. What it said before still counts.",
+  "@bots-connect-no-answer": {
+    "description": "Bot settings › Connections › line of a service that could not be asked for its tools: the tools known from before are still used."
+  },
+  "bots-connect-try-again": "Try again",
+  "@bots-connect-try-again": {
+    "description": "Bot settings › Connections › button on a service that did not answer."
+  },
+  "bots-connect-still": "Still connecting. Look again in a moment.",
+  "@bots-connect-still": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that was still starting."
+  },
+  "bots-connect-sign-in-claude": "Sign in to it in Claude to use it",
+  "@bots-connect-sign-in-claude": {
+    "description": "Bot settings › Connections › line of a service from Claude Code that wants a sign-in there."
+  },
+  "bots-connect-sign-in": "Sign in",
+  "@bots-connect-sign-in": {
+    "description": "Bot settings › Connections › button: opens the page of the service in the browser."
+  },
+  "bots-connect-sign-out": "Sign out",
+  "@bots-connect-sign-out": {
+    "description": "Bot settings › Connections › button on an open service, and the one that confirms it."
+  },
+  "bots-connect-out-title": "Sign out of {service}?",
+  "@bots-connect-out-title": {
+    "description": "Bot settings › Connections › question before signing out of a service.",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "example": "Notion"
+      }
+    }
+  },
+  "bots-connect-out-body": "Every bot stops using it, and the sign-in is deleted from this computer.",
+  "@bots-connect-out-body": {
+    "description": "Bot settings › Connections › question before signing out of a service: what it does."
+  },
+  "bots-connect-not-out": "Could not sign out: {why}",
+  "@bots-connect-not-out": {
+    "description": "Bot settings › Connections › error after signing out of a service.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "disk full"
+      }
+    }
+  },
+  "bots-connect-add": "Add service",
+  "@bots-connect-add": {
+    "description": "Bot settings › Connections › button, and title of the list it opens."
+  },
+  "bots-connect-back": "Back to the services",
+  "@bots-connect-back": {
+    "description": "Bot settings › Connections › Add service: tooltip of the arrow."
+  },
+  "bots-connect-search": "Search, or paste an address",
+  "@bots-connect-search": {
+    "description": "Bot settings › Connections › Add service: hint of the search field."
+  },
+  "bots-connect-no-match": "Nothing by that name. Paste its address, like https://mcp.example.com/mcp",
+  "@bots-connect-no-match": {
+    "description": "Bot settings › Connections › Add service: shown when the search finds nothing."
+  },
+  "bots-connect-address": "At this address",
+  "@bots-connect-address": {
+    "description": "Bot settings › Connections › Add service: line of an address that was typed."
+  },
+  "bots-connect-connecting": "Connecting…",
+  "@bots-connect-connecting": {
+    "description": "Bot settings › Connections › line of a service while Arakun reaches it."
+  },
+  "bots-connect-in-browser": "Finish signing in in your browser",
+  "@bots-connect-in-browser": {
+    "description": "Bot settings › Connections › line of a service while its page is open in the browser."
+  },
+  "bots-connect-copy": "Copy link",
+  "@bots-connect-copy": {
+    "description": "Button while a service's sign-in page is open in the browser: copies the page's link"
+  },
+  "bots-connect-copied": "Copied",
+  "@bots-connect-copied": {
+    "description": "The button Copy link after it was pressed"
+  },
+  "bots-connect-copy-tip": "Copy the sign-in link, to open it in the browser where you are already signed in",
+  "@bots-connect-copy-tip": {
+    "description": "Tooltip of Copy link while a service's sign-in page is open"
+  },
+  "bots-connect-wants-key": "It takes a key. Make one in its settings and paste it here.",
+  "@bots-connect-wants-key": {
+    "description": "Bot settings › Connections › line of a service that has no sign-in for Arakun, over the field for the key."
+  },
+  "bots-connect-key": "Paste the key",
+  "@bots-connect-key": {
+    "description": "Bot settings › Connections › hint of the field for the key of a service."
+  },
+  "bots-connect-key-add": "Add",
+  "@bots-connect-key-add": {
+    "description": "Bot settings › Connections › button: adds a service by its address or with the key that was pasted."
+  },
+  "bots-connect-key-wrong": "It did not take the key",
+  "@bots-connect-key-wrong": {
+    "description": "Bot settings › Connections › error after pasting the key of a service."
+  },
+  "bots-connect-none": "No services yet",
+  "@bots-connect-none": {
+    "description": "Bot settings › Connections › title in place of the list when the person signed in to none."
+  },
+  "bots-connect-none-line": "Sign in to Notion, Jira or Sentry, or add another by its address.",
+  "@bots-connect-none-line": {
+    "description": "Bot settings › Connections › in place of the list when the person signed in to none."
+  },
+  "bots-connect-agent": "{bot} runs on {agent}",
+  "@bots-connect-agent": {
+    "description": "Bot settings › Connections › title in place of the list when the agent of the bot can not use services yet.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      },
+      "agent": {
+        "type": "String",
+        "example": "Devin"
+      }
+    }
+  },
+  "bots-connect-agent-line": "Services do not work with {agent} yet. GitHub and Linear do.",
+  "@bots-connect-agent-line": {
+    "description": "Bot settings › Connections › in place of the list when the agent of the bot can not use services yet.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Devin"
+      }
+    }
+  },
+  "bots-connect-agent-change": "Change agent",
+  "@bots-connect-agent-change": {
+    "description": "Bot settings › Connections › button that opens the Agent part, when the agent of the bot can not use services yet."
+  },
+  "bots-connect-never": "In Permissions, commenting is set to Never, so {bot} only reads in these.",
+  "@bots-connect-never": {
+    "description": "Bot settings › Connections › under the list, when Permissions stop what Ask me first would ask.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-connect-claude": "From Claude",
+  "@bots-connect-claude": {
+    "description": "Bot settings › Connections › title over the services the person has in Claude Code."
+  },
+  "bots-connect-claude-line": "What you have in your Claude account. Only for bots on Claude Code.",
+  "@bots-connect-claude-line": {
+    "description": "Bot settings › Connections › under the title From Claude."
+  },
+  "bots-connect-look": "Look",
+  "@bots-connect-look": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services the first time."
+  },
+  "bots-connect-look-again": "Look again",
+  "@bots-connect-look-again": {
+    "description": "Bot settings › Connections › button: asks Claude Code for its services."
+  },
+  "bots-connect-looking": "Looking…",
+  "@bots-connect-looking": {
+    "description": "Bot settings › Connections › the button while Claude Code is asked for its services."
+  },
+  "bots-connect-not-looked": "Arakun has not looked yet. To look, it starts Claude Code for a moment.",
+  "@bots-connect-not-looked": {
+    "description": "Bot settings › Connections › under From Claude, before the first look."
+  },
+  "bots-connect-look-failed": "Could not look: {why}",
+  "@bots-connect-look-failed": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code did not say its services.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "Claude Code is not installed"
+      }
+    }
+  },
+  "bots-connect-claude-none": "You have none there.",
+  "@bots-connect-claude-none": {
+    "description": "Bot settings › Connections › under From Claude, when Claude Code has no services."
+  },
+  "bots-connect-about-notion": "Pages and databases",
+  "@bots-connect-about-notion": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-atlassian": "Jira and Confluence",
+  "@bots-connect-about-atlassian": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-sentry": "Errors and issues",
+  "@bots-connect-about-sentry": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-vercel": "Projects and deployments",
+  "@bots-connect-about-vercel": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-supabase": "Databases and projects",
+  "@bots-connect-about-supabase": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-figma": "Designs and components",
+  "@bots-connect-about-figma": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-todoist": "Tasks and projects",
+  "@bots-connect-about-todoist": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-clickup": "Tasks and docs",
+  "@bots-connect-about-clickup": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-airtable": "Bases and records",
+  "@bots-connect-about-airtable": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-gitlab": "Issues and merge requests",
+  "@bots-connect-about-gitlab": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-posthog": "Product analytics",
+  "@bots-connect-about-posthog": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-cloudflare": "Workers, sites and domains",
+  "@bots-connect-about-cloudflare": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-neon": "Postgres databases",
+  "@bots-connect-about-neon": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-netlify": "Sites and deploys",
+  "@bots-connect-about-netlify": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-intercom": "Support messages from customers",
+  "@bots-connect-about-intercom": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-granola": "Meeting notes",
+  "@bots-connect-about-granola": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-zapier": "Actions in other apps",
+  "@bots-connect-about-zapier": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-connect-about-context7": "Docs of libraries",
+  "@bots-connect-about-context7": {
+    "description": "Bot settings › Connections › Add service: what the service is for."
+  },
+  "bots-form-repos-head": "Where it works",
+  "@bots-form-repos-head": {
+    "description": "New bot and Bot settings › Repositories › title."
+  },
+  "bots-form-repos-about": "It listens to these repositories and works in them.",
+  "@bots-form-repos-about": {
+    "description": "New bot and Bot settings › Repositories › under the title."
+  },
+  "bots-form-repos-all-out": "Take them all out and it listens in everything you take part in.",
+  "@bots-form-repos-all-out": {
+    "description": "New bot and Bot settings › Repositories › under the list."
+  },
+  "bots-form-repo-search": "Search, or paste a GitHub link",
+  "@bots-form-repo-search": {
+    "description": "New bot and Bot settings › Repositories › Add › search field."
+  },
+  "bots-form-repos-yours": "Your projects",
+  "@bots-form-repos-yours": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-github": "On GitHub",
+  "@bots-form-repos-github": {
+    "description": "New bot and Bot settings › Repositories › Add › group."
+  },
+  "bots-form-repos-typed": "Another repository",
+  "@bots-form-repos-typed": {
+    "description": "New bot and Bot settings › Repositories › Add › group with the one typed or pasted."
+  },
+  "bots-form-repos-no-match": "Nothing by that name. Type it as owner/name.",
+  "@bots-form-repos-no-match": {
+    "description": "New bot and Bot settings › Repositories › Add › when the search finds nothing."
+  },
+  "bots-form-github-reading": "Reading your repositories on GitHub…",
+  "@bots-form-github-reading": {
+    "description": "New bot and Bot settings › Repositories › Add."
+  },
+  "bots-form-github-failed": "GitHub couldn't be read: {why}",
+  "@bots-form-github-failed": {
+    "description": "New bot and Bot settings › Repositories › Add › error.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "gh is signed out"
+      }
+    }
+  },
+  "bots-form-repo-also": "{bots} works here too",
+  "@bots-form-repo-also": {
+    "description": "New bot and Bot settings › Repositories › beside a repository another bot listens in. {bots} is one or more names.",
+    "placeholders": {
+      "bots": {
+        "type": "String",
+        "example": "Otto"
+      }
+    }
+  },
+  "bots-form-repo-away": "not on this computer",
+  "@bots-form-repo-away": {
+    "description": "New bot and Bot settings › Repositories › beside a repository without a copy here."
+  },
+  "bots-form-clone": "Clone",
+  "@bots-form-clone": {
+    "description": "New bot and Bot settings › Repositories › button that brings the repository to this computer."
+  },
+  "bots-form-cloning": "Cloning…",
+  "@bots-form-cloning": {
+    "description": "New bot and Bot settings › Repositories › the button while it clones."
+  },
+  "bots-form-clone-failed": "Couldn't clone {repo}: {why}",
+  "@bots-form-clone-failed": {
+    "description": "New bot and Bot settings › Repositories › error.",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "me/app"
+      },
+      "why": {
+        "type": "String",
+        "example": "gh is signed out"
+      }
+    }
+  },
+  "bots-tpl-search": "Search",
+  "@bots-tpl-search": {
+    "description": "New bot › Templates › search field."
+  },
+  "bots-tpl-yours": "Yours",
+  "@bots-tpl-yours": {
+    "description": "New bot › Templates › the ones the person saved."
+  },
+  "bots-tpl-arakun": "From Arakun",
+  "@bots-tpl-arakun": {
+    "description": "New bot › Templates › the ones that come with Arakun."
+  },
+  "bots-tpl-none": "Open a bot's settings and choose Save as template. It shows here.",
+  "@bots-tpl-none": {
+    "description": "New bot › Templates › Yours, with none saved."
+  },
+  "bots-tpl-no-match": "No template says that.",
+  "@bots-tpl-no-match": {
+    "description": "New bot › Templates › when the search finds nothing."
+  },
+  "bots-tpl-when": "When it works",
+  "@bots-tpl-when": {
+    "description": "New bot › Templates › over the automations of one."
+  },
+  "bots-tpl-use": "Use template",
+  "@bots-tpl-use": {
+    "description": "New bot › Templates › button that fills the form in."
+  },
+  "bots-tpl-foot": "You can change all of it before you create it.",
+  "@bots-tpl-foot": {
+    "description": "New bot › Templates › at the bottom."
+  },
+  "bots-tpl-more": "Rename or delete it",
+  "@bots-tpl-more": {
+    "description": "New bot › Templates › tooltip of the ⋯ on one of the person's own."
+  },
+  "bots-tpl-rename": "Rename",
+  "@bots-tpl-rename": {
+    "description": "New bot › Templates › menu of one of the person's own."
+  },
+  "bots-tpl-save-as": "Save as template",
+  "@bots-tpl-save-as": {
+    "description": "New bot and Bot settings › at the bottom of the list at the left."
+  },
+  "bots-tpl-save": "Save template",
+  "@bots-tpl-save": {
+    "description": "New bot and Bot settings › Save as template › button."
+  },
+  "bots-tpl-name": "Template name",
+  "@bots-tpl-name": {
+    "description": "New bot and Bot settings › Save as template › field."
+  },
+  "bots-tpl-name-placeholder": "Pull request caretaker",
+  "@bots-tpl-name-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty name."
+  },
+  "bots-tpl-line": "One line",
+  "@bots-tpl-line": {
+    "description": "New bot and Bot settings › Save as template › field for what it does."
+  },
+  "bots-tpl-line-placeholder": "What it does, for the list of templates",
+  "@bots-tpl-line-placeholder": {
+    "description": "New bot and Bot settings › Save as template › in the empty line."
+  },
+  "bots-tpl-replaces": "You have a template called {template}. Saving replaces it.",
+  "@bots-tpl-replaces": {
+    "description": "New bot and Bot settings › Save as template › under the name.",
+    "placeholders": {
+      "template": {
+        "type": "String",
+        "example": "Pull request caretaker"
+      }
+    }
+  },
+  "bots-tpl-goes": "Goes in",
+  "@bots-tpl-goes": {
+    "description": "New bot and Bot settings › Save as template › over what a template keeps."
+  },
+  "bots-tpl-goes-look": "Name and look",
+  "@bots-tpl-goes-look": {
+    "description": "New bot and Bot settings › Save as template › part of what a template keeps."
+  },
+  "bots-tpl-stays": "Stays with {bot}",
+  "@bots-tpl-stays": {
+    "description": "New bot and Bot settings › Save as template › over what a template leaves out.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-tpl-here": "Saved on this computer",
+  "@bots-tpl-here": {
+    "description": "New bot and Bot settings › Save as template › at the bottom."
+  },
+  "bots-tpl-saved": "Saved. {template} is in your templates.",
+  "@bots-tpl-saved": {
+    "description": "New bot and Bot settings › at the bottom, once a template is saved.",
+    "placeholders": {
+      "template": {
+        "type": "String",
+        "example": "Pull request caretaker"
+      }
+    }
+  },
+  "bots-tab-asks": "{tab}, {count, plural, =1{1 waits on you} other{{count} wait on you}}",
+  "@bots-tab-asks": {
+    "description": "Bot panel › a tab with a count, for screen readers. {tab} is its name.",
+    "placeholders": {
+      "tab": {
+        "type": "String",
+        "example": "Queue"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-tab-failed": "{tab}, one failed",
+  "@bots-tab-failed": {
+    "description": "Bot panel › a tab with a red dot, for screen readers. {tab} is its name.",
+    "placeholders": {
+      "tab": {
+        "type": "String",
+        "example": "Queue"
+      }
+    }
+  },
+  "bots-group-needs-you": "Needs you",
+  "@bots-group-needs-you": {
+    "description": "Bot panel › Tasks › what waits on the person."
+  },
+  "bots-group-working-on": "Working on",
+  "@bots-group-working-on": {
+    "description": "Bot panel › Tasks › what the bot is doing."
+  },
+  "bots-group-up-next": "Up next",
+  "@bots-group-up-next": {
+    "description": "Bot panel › Tasks › what the bot has for later."
+  },
+  "bots-group-last": "last one {age}",
+  "@bots-group-last": {
+    "description": "Bot panel › Tasks › beside Done: when the last one was. {age} is short, like 2h.",
+    "placeholders": {
+      "age": {
+        "type": "String",
+        "example": "2h"
+      }
+    }
+  },
+  "bots-item-snoozed": "Snoozed until {when}",
+  "@bots-item-snoozed": {
+    "description": "Bot panel › Tasks › under an item.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "tomorrow 09:00"
+      }
+    }
+  },
+  "bots-queue-empty-listens": "{count, plural, =1{{bot} has 1 automation on. What it takes on shows here.} other{{bot} has {count} automations on. What it takes on shows here.}}",
+  "@bots-queue-empty-listens": {
+    "description": "Bot panel › Tasks › with nothing in it and automations on.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-chats-home-about": "The main one. For quick things and what it asks you.",
+  "@bots-chats-home-about": {
+    "description": "Bot panel › Chats › under the heading Home Chat: what that chat is for."
+  },
+  "bots-chats-workers": "Its sessions in your projects",
+  "@bots-chats-workers": {
+    "description": "Bot panel › Chats › sessions the bot started in the person's projects."
+  },
+  "bots-chats-waits": "waits on you",
+  "@bots-chats-waits": {
+    "description": "Bot panel › Chats › beside a session that asks something."
+  },
+  "bots-chats-other": "Separate chats",
+  "@bots-chats-other": {
+    "description": "Bot panel › Chats › the bot's chats besides its Home Chat."
+  },
+  "bots-chats-other-about": "One for each long job. They all share {bot}'s memory.",
+  "@bots-chats-other-about": {
+    "description": "Bot panel › Chats › under the heading Separate chats: what they are for.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-chats-working": "Working on it",
+  "@bots-chats-working": {
+    "description": "Bot panel › Chats › under a chat the bot is working in."
+  },
+  "bots-chats-earlier-about": "Home Chats you replaced with /new.",
+  "@bots-chats-earlier-about": {
+    "description": "Bot panel › Chats › under the heading Earlier, when it only has such chats. /new is typed as is."
+  },
+  "bots-chats-earlier-about-old": "Home Chats you replaced with /new, and others that ended or are a week old.",
+  "@bots-chats-earlier-about-old": {
+    "description": "Bot panel › Chats › under the heading Earlier. /new is typed as is."
+  },
+  "bots-chats-earlier": "Earlier",
+  "@bots-chats-earlier": {
+    "description": "Bot panel › Chats › the chats that are over, folded."
+  },
+  "bots-chats-new": "New",
+  "@bots-chats-new": {
+    "description": "Bot panel › button beside a list: New chat, or New automation."
+  },
+  "bots-auto-didnt-work": "Didn't work",
+  "@bots-auto-didnt-work": {
+    "description": "Bot panel › Automations › those that failed the last time."
+  },
+  "bots-auto-on": "On",
+  "@bots-auto-on": {
+    "description": "Bot panel › Automations › those that are on."
+  },
+  "bots-auto-off-group": "Off",
+  "@bots-auto-off-group": {
+    "description": "Bot panel › Automations › those that are off."
+  },
+  "bots-auto-see": "Open",
+  "@bots-auto-see": {
+    "description": "Bot panel › Automations › button that opens the chat where it failed."
+  },
+  "bots-auto-show-more": "Show more",
+  "@bots-auto-show-more": {
+    "description": "Bot panel › Automations › under the history."
+  },
+  "bots-form-turn-off": "Turn off",
+  "@bots-form-turn-off": {
+    "description": "Bot settings › stops the bot and keeps everything."
+  },
+  "bots-form-turn-on": "Turn on",
+  "@bots-form-turn-on": {
+    "description": "Bot settings › the bot works again."
+  },
+  "bots-form-delete": "Delete…",
+  "@bots-form-delete": {
+    "description": "Bot settings › asks before it deletes the bot."
+  },
+  "bots-settings": "Bot settings",
+  "@bots-settings": {
+    "description": "Tooltip of the gear on a bot's page."
+  },
+  "bots-delete-title": "Delete {bot}?",
+  "@bots-delete-title": {
+    "description": "Title of the question before a bot is deleted.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-delete-body": "Its tasks, automations, memory and own sessions go with it. The ones it started in your projects stop, and stay.",
+  "@bots-delete-body": {
+    "description": "The question before a bot is deleted: what goes and what stays."
+  },
+  "bots-delete-failed": "Couldn't delete the bot",
+  "@bots-delete-failed": {
+    "description": "Notice when a bot's folder could not be deleted; the reason follows."
+  },
+  "bots-first-again": "Try again",
+  "@bots-first-again": {
+    "description": "A new bot's page: starts its first chat again."
+  },
+  "bots-start-title": "Where do I start?",
+  "@bots-start-title": {
+    "description": "Heading over three ways to begin a chat with a new bot; the bot is asking the person"
+  },
+  "bots-start-no-purpose": "No purpose yet",
+  "@bots-start-no-purpose": {
+    "description": "Under the name of a bot whose What it is for is empty"
+  },
+  "bots-start-fact-tip": "Open its settings",
+  "@bots-start-fact-tip": {
+    "description": "Tooltip of where a bot works and what it asks, on its empty chat"
+  },
+  "bots-start-works-in": "Works in {names}",
+  "@bots-start-works-in": {
+    "description": "Where a bot works; names are repositories",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "shop and docs"
+      }
+    }
+  },
+  "bots-start-everywhere": "Every repository you take part in",
+  "@bots-start-everywhere": {
+    "description": "Where a bot without repositories of its own works"
+  },
+  "bots-start-uses": "Uses {names}",
+  "@bots-start-uses": {
+    "description": "Services a bot is connected to",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Notion and Linear"
+      }
+    }
+  },
+  "bots-start-leads": "Shares the work between {names}",
+  "@bots-start-leads": {
+    "description": "What the leader of a group of bots does",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Docs and Codigo"
+      }
+    }
+  },
+  "bots-start-asks": "Asks you before it publishes anything",
+  "@bots-start-asks": {
+    "description": "How far a bot goes alone: publishing is pushing or commenting and opening pull requests"
+  },
+  "bots-start-asks-some": "Asks you before some things",
+  "@bots-start-asks-some": {
+    "description": "How far a bot goes alone, for permissions the person changed one by one"
+  },
+  "bots-start-asks-merge": "Asks you before it merges or deletes",
+  "@bots-start-asks-merge": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-tells": "Only tells you, changes nothing",
+  "@bots-start-tells": {
+    "description": "How far a bot goes alone"
+  },
+  "bots-start-pull": "Review “{title}”",
+  "@bots-start-pull": {
+    "description": "Way to begin: about the person's open pull request",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Fixed amount coupons"
+      }
+    }
+  },
+  "bots-start-pull-line": "Your open pull request in {repo}",
+  "@bots-start-pull-line": {
+    "description": "Under Review “…”",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "me/shop"
+      }
+    }
+  },
+  "bots-start-pull-ask": "Review {item}, “{title}”, my open pull request. Tell me the most important thing first.",
+  "@bots-start-pull-ask": {
+    "description": "Message it writes for the person to send",
+    "placeholders": {
+      "item": {
+        "type": "String",
+        "example": "me/shop#7"
+      },
+      "title": {
+        "type": "String",
+        "example": "Fixed amount coupons"
+      }
+    }
+  },
+  "bots-start-pull-team": "Review “{title}” as a team",
+  "@bots-start-pull-team": {
+    "description": "Way to begin with the leader of a group of bots",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "Fixed amount coupons"
+      }
+    }
+  },
+  "bots-start-pull-team-ask": "Review {item}, “{title}”, my open pull request, between all of you. Tell me the most important thing first.",
+  "@bots-start-pull-team-ask": {
+    "description": "Message it writes for the person to send",
+    "placeholders": {
+      "item": {
+        "type": "String",
+        "example": "me/shop#7"
+      },
+      "title": {
+        "type": "String",
+        "example": "Fixed amount coupons"
+      }
+    }
+  },
+  "bots-start-team": "Say who will do what",
+  "@bots-start-team": {
+    "description": "Way to begin with the leader of a group of bots"
+  },
+  "bots-start-team-line": "Before it hands anything out",
+  "@bots-start-team-line": {
+    "description": "Under Say who will do what"
+  },
+  "bots-start-team-ask": "Tell me what you would give to {names}, before you hand anything out.",
+  "@bots-start-team-ask": {
+    "description": "Message it writes for the person to send",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "Docs and Codigo"
+      }
+    }
+  },
+  "bots-start-routine": "Do “{name}” now",
+  "@bots-start-routine": {
+    "description": "Way to begin: one of the bot's automations",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Morning summary"
+      }
+    }
+  },
+  "bots-start-routine-line": "What it will do on its own, this time right away",
+  "@bots-start-routine-line": {
+    "description": "Under Do “…” now"
+  },
+  "bots-start-failing": "Say what fails today in {repo}",
+  "@bots-start-failing": {
+    "description": "Way to begin",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "me/shop"
+      }
+    }
+  },
+  "bots-start-failing-line": "Looks at the tests and the open issues, and changes nothing",
+  "@bots-start-failing-line": {
+    "description": "Under Say what fails today in …"
+  },
+  "bots-start-failing-ask": "Tell me what fails today in {repo}. Look at the tests and the open issues, and don't change anything yet.",
+  "@bots-start-failing-ask": {
+    "description": "Message it writes for the person to send",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "me/shop"
+      }
+    }
+  },
+  "bots-start-service": "Look at what I have in {service}",
+  "@bots-start-service": {
+    "description": "Way to begin: a service the bot is connected to",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "example": "Notion"
+      }
+    }
+  },
+  "bots-start-service-line": "And say how it can help, without changing anything",
+  "@bots-start-service-line": {
+    "description": "Under Look at what I have in …"
+  },
+  "bots-start-service-ask": "Look at what I have in {service} and tell me how you can help me with it. Don't change anything yet.",
+  "@bots-start-service-ask": {
+    "description": "Message it writes for the person to send",
+    "placeholders": {
+      "service": {
+        "type": "String",
+        "example": "Notion"
+      }
+    }
+  },
+  "bots-start-search": "Do a first search",
+  "@bots-start-search": {
+    "description": "Way to begin, for a bot that is not about code"
+  },
+  "bots-start-search-line": "And say which sources it used",
+  "@bots-start-search-line": {
+    "description": "Under Do a first search"
+  },
+  "bots-start-search-ask": "Do a first search on what you're for, and tell me which sources you used.",
+  "@bots-start-search-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-job": "Say how you understand your job",
+  "@bots-start-job": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-job-line": "Explains it in a few lines before it starts",
+  "@bots-start-job-line": {
+    "description": "Under Say how you understand your job"
+  },
+  "bots-start-job-ask": "Tell me in a few lines how you understand your job, before you start.",
+  "@bots-start-job-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-morning": "Do something every morning",
+  "@bots-start-morning": {
+    "description": "Way to begin, for any bot"
+  },
+  "bots-start-morning-line": "Asks you what, and at what time",
+  "@bots-start-morning-line": {
+    "description": "Under Do something every morning"
+  },
+  "bots-start-morning-ask": "I want you to do something every morning. Ask me what, and at what time.",
+  "@bots-start-morning-ask": {
+    "description": "Message it writes for the person to send"
+  },
+  "bots-start-why": "What do you want it for?",
+  "@bots-start-why": {
+    "description": "Card on the empty chat of a bot without a purpose"
+  },
+  "bots-start-why-line": "You didn't write what it is for. One sentence is enough, and you can change it later.",
+  "@bots-start-why-line": {
+    "description": "Under What do you want it for?"
+  },
+  "bots-start-why-yes": "Say what it is for",
+  "@bots-start-why-yes": {
+    "description": "Button that opens the bot's settings"
+  },
+  "settings-section-bots-description": "Whether Arakun has bots, and whether they work.",
+  "@settings-section-bots-description": {
+    "description": "Under the title Bots of a settings section"
+  },
+  "settings-row-bots-title": "Use bots",
+  "@settings-row-bots-title": {
+    "description": "Switch in Settings › Bots"
+  },
+  "settings-row-bots-description": "Agents with their own folder, memory and tasks. They show in the sidebar and work while Arakun is open.",
+  "@settings-row-bots-description": {
+    "description": "Under Use bots"
+  },
+  "settings-row-bots-keywords": "bot agent assistant automation group folder",
+  "@settings-row-bots-keywords": {
+    "description": "Words that find Use bots in the settings search"
+  },
+  "settings-bots-count": "{count, plural, one {{count} bot} other {{count} bots}}{off, plural, =0 {} other {, {off} off}}. Each one turns off on its own in its settings.",
+  "@settings-bots-count": {
+    "description": "Under Use bots: how many bots there are, and how many are off",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 9
+      },
+      "off": {
+        "type": "int",
+        "example": 4
+      }
+    }
+  },
+  "bots-off-title": "Turn bots off?",
+  "@bots-off-title": {
+    "description": "Asks before Settings turns bots off while some work"
+  },
+  "bots-off-body": "{count, plural, one {{names} is working and stops} other {{names} are working and stop}}. Nothing is deleted: turn bots on again and they are here, with their tasks and chats.",
+  "@bots-off-body": {
+    "description": "Names are the bots at work",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": 2
+      },
+      "names": {
+        "type": "String",
+        "example": "Jefe and Codigo"
+      }
+    }
+  },
+  "bots-off-yes": "Turn off",
+  "@bots-off-yes": {
+    "description": "Button that turns bots off"
+  },
+  "bots-link-pull": "Open pull request",
+  "@bots-link-pull": {
+    "description": "A bot's tasks › link of an item to its pull request."
+  },
+  "bots-link-session": "Open session",
+  "@bots-link-session": {
+    "description": "A bot's tasks › link of an item to the session that works on it."
+  },
+  "bots-auto-repos-own": "The bot's · {repos}",
+  "@bots-auto-repos-own": {
+    "description": "New automation › Repositories: it listens in the bot's own.",
+    "placeholders": {
+      "repos": {
+        "type": "String",
+        "example": "ArakunAI/arakun"
+      }
+    }
+  },
+  "bots-auto-repos-change": "Change",
+  "@bots-auto-repos-change": {
+    "description": "New automation › names other repositories for this automation."
+  },
+  "bots-tpl-caretaker": "Pull request caretaker",
+  "@bots-tpl-caretaker": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-caretaker-line": "Fixes what blocks your pull requests.",
+  "@bots-tpl-caretaker-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-caretaker-for": "Look after my pull requests: fix failed checks, answer reviews, solve conflicts, and tell me when one is ready to merge. Start with the ones open now.",
+  "@bots-tpl-caretaker-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request caretaker is for."
+  },
+  "bots-tpl-checks": "Failed checks",
+  "@bots-tpl-checks": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-checks-what": "Find why the check failed and fix it. After two tries that don't work, stop and ask me.",
+  "@bots-tpl-checks-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviews": "Reviews",
+  "@bots-tpl-reviews": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-reviews-what": "Read the new review and its comments. Fix what is right and answer each one; where you disagree, say why. Ask me when it changes what the pull request does.",
+  "@bots-tpl-reviews-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-conflicts": "Merge conflicts",
+  "@bots-tpl-conflicts": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-conflicts-what": "Bring in the base branch and solve the conflicts, keeping what both sides meant. Run the checks that apply. When you can't tell which side is right, ask me.",
+  "@bots-tpl-conflicts-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-ready": "Ready to merge",
+  "@bots-tpl-ready": {
+    "description": "Name of an automation of the pull request caretaker."
+  },
+  "bots-tpl-ready-what": "See if the pull request is approved, green and free of conflicts. If it is, tell me it is ready to merge, as a task with its link. If not, say nothing.",
+  "@bots-tpl-ready-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-reviewer": "Pull request review",
+  "@bots-tpl-reviewer": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-reviewer-line": "Reviews what others ask you to review.",
+  "@bots-tpl-reviewer-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-reviewer-for": "Review the pull requests others ask me to review: read the whole change and the code around it, look for bugs and missing tests, and write the review. Start with the ones waiting now.",
+  "@bots-tpl-reviewer-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the pull request review bot is for."
+  },
+  "bots-tpl-requested": "Review requests",
+  "@bots-tpl-requested": {
+    "description": "Name of an automation of the pull request review bot."
+  },
+  "bots-tpl-requested-what": "Review the pull request. Say only what matters, with the file and line, and never approve it for me.",
+  "@bots-tpl-requested-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-triage": "Issue triage",
+  "@bots-tpl-triage": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-triage-line": "Sorts new issues and finds duplicates.",
+  "@bots-tpl-triage-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-triage-for": "Sort the new issues: find duplicates, propose labels, and say which ones need me. Start with the ones opened this week.",
+  "@bots-tpl-triage-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the issue triage bot is for."
+  },
+  "bots-tpl-issues": "New issues",
+  "@bots-tpl-issues": {
+    "description": "Name of an automation of the issue triage bot."
+  },
+  "bots-tpl-issues-what": "Read the issue, look for one that says the same, and propose its labels. If something is missing to act on it, write the question to ask.",
+  "@bots-tpl-issues-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-morning": "Morning summary",
+  "@bots-tpl-morning": {
+    "description": "Name of a bot template, and of its automation."
+  },
+  "bots-tpl-morning-line": "What needs you today.",
+  "@bots-tpl-morning-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-morning-for": "Each morning, tell me what needs me today: reviews to give, my pull requests that are stuck, and issues assigned to me. Short, the most urgent first.",
+  "@bots-tpl-morning-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the morning summary bot is for."
+  },
+  "bots-tpl-morning-what": "Tell me what needs me today on GitHub: reviews others wait for, my pull requests that are blocked and why, and issues assigned to me. Ten lines at most, the most urgent first, each with its link.",
+  "@bots-tpl-morning-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-tpl-deps": "Dependency updates",
+  "@bots-tpl-deps": {
+    "description": "Name of a bot template."
+  },
+  "bots-tpl-deps-line": "Finds old and unsafe packages.",
+  "@bots-tpl-deps-line": {
+    "description": "What a bot template does, on its card."
+  },
+  "bots-tpl-deps-for": "Keep the dependencies up to date: find old and unsafe packages, and update them in small steps with the tests passing. Start with a list of what is behind.",
+  "@bots-tpl-deps-for": {
+    "description": "Text the template puts in the form, for the bot to read. What the dependency updates bot is for."
+  },
+  "bots-tpl-deps-check": "Weekly check",
+  "@bots-tpl-deps-check": {
+    "description": "Name of an automation of the dependency updates bot."
+  },
+  "bots-tpl-deps-what": "Look for unsafe packages first, then for old ones. Update one at a time, run the tests, and open one pull request for each. For a new major version, tell me what breaks before you do it.",
+  "@bots-tpl-deps-what": {
+    "description": "Text the template puts in the form, for the bot to read. What the automation does."
+  },
+  "bots-limit-title": "{bot} stopped for today",
+  "@bots-limit-title": {
+    "description": "Notice title when a bot reached the most runs a day its automations may start on their own.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-limit-body": "{count, plural, =1{Its automations ran once today, its limit.} other{Its automations ran {count} times today, its limit.}} They go on tomorrow.",
+  "@bots-limit-body": {
+    "description": "Notice text under bots-limit-title; count is the bot's limit of automatic runs a day.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-auto-title": "Automations",
+  "@bots-auto-title": {
+    "description": "Bot panel › Tasks › heading over the bot's automations."
+  },
+  "bots-auto-empty": "{bot} can do something every morning, or when a check fails.",
+  "@bots-auto-empty": {
+    "description": "Bot panel › Tasks › under Automations while the bot has none.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-auto-new": "New automation",
+  "@bots-auto-new": {
+    "description": "Button under a bot's automations, and the title of the dialog it opens."
+  },
+  "bots-auto-running": "running",
+  "@bots-auto-running": {
+    "description": "Bot panel › state at the end of an automation's row: a run is going on."
+  },
+  "bots-auto-next": "up next",
+  "@bots-auto-next": {
+    "description": "Bot panel › state at the end of an automation's row: Run now was asked for and it starts soon."
+  },
+  "bots-auto-failed": "failed",
+  "@bots-auto-failed": {
+    "description": "Bot panel › state at the end of an automation's row: its last run failed."
+  },
+  "bots-auto-waiting": "waiting",
+  "@bots-auto-waiting": {
+    "description": "Bot panel › state at the end of an automation's row: it runs once and has not yet."
+  },
+  "bots-auto-events-more": "{event} and {count} more",
+  "@bots-auto-events-more": {
+    "description": "What starts an automation, when it is several GitHub events: the first one's name and how many others.",
+    "placeholders": {
+      "event": {
+        "type": "String",
+        "example": "Checks failed"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-auto-first-news": "the first news",
+  "@bots-auto-first-news": {
+    "description": "What starts an automation that runs once, on the first of several things to happen to a pull request."
+  },
+  "bots-auto-once": "Once: {when}",
+  "@bots-auto-once": {
+    "description": "When an automation that runs a single time does: a time, or what it waits for.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "today 11:40"
+      }
+    }
+  },
+  "bots-auto-once-or-by": "Once: {what}, or by {when}",
+  "@bots-auto-once-or-by": {
+    "description": "When an automation that runs a single time does: on what it waits for, or at a time if that comes first.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Checks failed"
+      },
+      "when": {
+        "type": "String",
+        "example": "today 11:40"
+      }
+    }
+  },
+  "bots-auto-or-by": "Once, or by {when} if nothing happens",
+  "@bots-auto-or-by": {
+    "description": "An automation's page › under the events it waits for: it runs a single time, at the latest then.",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "today 11:40"
+      }
+    }
+  },
+  "bots-auto-in": "in {place}",
+  "@bots-auto-in": {
+    "description": "An automation's page › under an event: the repositories, or the pull request, it listens in.",
+    "placeholders": {
+      "place": {
+        "type": "String",
+        "example": "ArakunAI/arakun"
+      }
+    }
+  },
+  "bots-auto-in-yours": "in everything you take part in",
+  "@bots-auto-in-yours": {
+    "description": "An automation's page › under an event that names no repository."
+  },
+  "bots-auto-opened-by-you": "opened by you",
+  "@bots-auto-opened-by-you": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues the person opened."
+  },
+  "bots-auto-opened-by": "opened by {who}",
+  "@bots-auto-opened-by": {
+    "description": "What narrows an automation's events, after where they happen: only pull requests and issues these people opened.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "ana, leo"
+      }
+    }
+  },
+  "bots-auto-with-label": "with the label {label}",
+  "@bots-auto-with-label": {
+    "description": "An automation's page › under an event: only with this GitHub label.",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "bug"
+      }
+    }
+  },
+  "bots-auto-with-text": "that says “{text}”",
+  "@bots-auto-with-text": {
+    "description": "An automation's page › under an event: only when its title or text has these words.",
+    "placeholders": {
+      "text": {
+        "type": "String",
+        "example": "needs review"
+      }
+    }
+  },
+  "bots-auto-from-you": "from you",
+  "@bots-auto-from-you": {
+    "description": "An automation's page › under an event: only pull requests the person opens."
+  },
+  "bots-auto-from": "from {who}",
+  "@bots-auto-from": {
+    "description": "An automation's page › under an event: only what these GitHub accounts do.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "ana, leo"
+      }
+    }
+  },
+  "bots-auto-show-fewer": "Show fewer",
+  "@bots-auto-show-fewer": {
+    "description": "Button under all of a bot's automations."
+  },
+  "bots-auto-bot-off": "Nothing runs while {bot} is off.",
+  "@bots-auto-bot-off": {
+    "description": "Bot panel › under the automations of a bot that is turned off.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-auto-limit-reached": "That is its limit. They go on tomorrow.",
+  "@bots-auto-limit-reached": {
+    "description": "Bot panel › under the automations once the bot's limit of runs a day was reached."
+  },
+  "bots-auto-plan-nearly-used": "Your 5-hour limit is nearly used. They go on once there is room again.",
+  "@bots-auto-plan-nearly-used": {
+    "description": "Bot panel › under the automations while the 5-hour limit of the person's Claude plan is at 90% or more: no automation starts by itself until it resets."
+  },
+  "bots-auto-runs-today-of": "{count} of {max} runs today",
+  "@bots-auto-runs-today-of": {
+    "description": "Bot panel › under the automations: runs started today and the bot's limit.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-auto-runs-today": "{count, plural, =1{1 run today} other{{count} runs today}}",
+  "@bots-auto-runs-today": {
+    "description": "Bot panel › under the automations of a bot with no limit of runs a day.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-auto-github-unread": "Some events don't arrive: GitHub couldn't be read.",
+  "@bots-auto-github-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-auto-linear-unread": "Some events don't arrive: Linear couldn't be read.",
+  "@bots-auto-linear-unread": {
+    "description": "Bot panel › under the automations; the reason follows on its own line."
+  },
+  "bots-linear-signed-out": "You're not signed in to Linear. Add your key in the Linear tab.",
+  "@bots-linear-signed-out": {
+    "description": "Under bots-auto-linear-unread: why Linear could not be read for a bot."
+  },
+  "bots-auto-open-github": "Open GitHub",
+  "@bots-auto-open-github": {
+    "description": "Button under bots-auto-github-unread; opens the GitHub tab, where the person signs in."
+  },
+  "bots-auto-switch": "Turn on {name}",
+  "@bots-auto-switch": {
+    "description": "Screen reader name of the switch on an automation's page.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Morning summary"
+      }
+    }
+  },
+  "bots-auto-starting": "Starting",
+  "@bots-auto-starting": {
+    "description": "Run now button on an automation's page while the run has not started."
+  },
+  "bots-auto-edit": "Edit",
+  "@bots-auto-edit": {
+    "description": "Button on an automation's page."
+  },
+  "bots-auto-when": "When",
+  "@bots-auto-when": {
+    "description": "Heading on an automation's page: its schedule and events."
+  },
+  "bots-auto-what": "What it does",
+  "@bots-auto-what": {
+    "description": "An automation's page and its form: what the bot is asked to do."
+  },
+  "bots-auto-runs-in": "Runs in",
+  "@bots-auto-runs-in": {
+    "description": "An automation's page and its form: which chat it runs in."
+  },
+  "bots-auto-new-chat-each": "A new chat each time",
+  "@bots-auto-new-chat-each": {
+    "description": "Where an automation runs, next to Home Chat."
+  },
+  "bots-auto-precheck": "Command run first",
+  "@bots-auto-precheck": {
+    "description": "Heading on an automation's page over a command; when it fails, the run is skipped."
+  },
+  "bots-auto-runs": "History",
+  "@bots-auto-runs": {
+    "description": "Heading over how the runs went: under a bot's automations, and on an automation's page."
+  },
+  "bots-auto-no-runs": "None yet.",
+  "@bots-auto-no-runs": {
+    "description": "An automation's page › under History before its first run."
+  },
+  "bots-auto-delete-title": "Delete {name}?",
+  "@bots-auto-delete-title": {
+    "description": "Title of the dialog that asks before deleting an automation.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Morning summary"
+      }
+    }
+  },
+  "bots-auto-delete-body": "It won't run again. The sessions it ran in stay.",
+  "@bots-auto-delete-body": {
+    "description": "Text of the dialog that asks before deleting an automation."
+  },
+  "bots-run-schedule": "On its schedule",
+  "@bots-run-schedule": {
+    "description": "A run in an automation's history: its time came."
+  },
+  "bots-run-deadline": "Its time came",
+  "@bots-run-deadline": {
+    "description": "A run in an automation's history: what it waited for did not happen in time."
+  },
+  "bots-run-hand": "Started by hand",
+  "@bots-run-hand": {
+    "description": "A run in an automation's history: someone started it by hand."
+  },
+  "bots-run-event": "Something on GitHub",
+  "@bots-run-event": {
+    "description": "A run in an automation's history: an event started it, and which one is not known."
+  },
+  "bots-run-running": "Running · {age}",
+  "@bots-run-running": {
+    "description": "A run in an automation's history that is going on, and for how long.",
+    "placeholders": {
+      "age": {
+        "type": "String",
+        "example": "2m"
+      }
+    }
+  },
+  "bots-run-failed": "Failed",
+  "@bots-run-failed": {
+    "description": "A run in an automation's history; why follows."
+  },
+  "bots-run-skipped": "Skipped",
+  "@bots-run-skipped": {
+    "description": "A run in an automation's history that did not start; why follows."
+  },
+  "bots-run-canceled": "Canceled",
+  "@bots-run-canceled": {
+    "description": "A run in an automation's history the person stopped."
+  },
+  "bots-run-nothing-new": "Nothing new",
+  "@bots-run-nothing-new": {
+    "description": "A run in an automation's history that had nothing to tell."
+  },
+  "bots-run-done": "Done in {took}",
+  "@bots-run-done": {
+    "description": "A run in an automation's history that ended well. took is a short duration, like 26s or 1m 12s.",
+    "placeholders": {
+      "took": {
+        "type": "String"
+      }
+    }
+  },
+  "bots-run-late": "ran late, Arakun was closed",
+  "@bots-run-late": {
+    "description": "A run whose time came while Arakun was closed."
+  },
+  "bots-run-precheck-no": "the command run first ended with {code}",
+  "@bots-run-precheck-no": {
+    "description": "Why a run was skipped: the exit code of the command under Command run first.",
+    "placeholders": {
+      "code": {
+        "type": "int"
+      }
+    }
+  },
+  "bots-run-precheck-stopped": "the command run first was stopped",
+  "@bots-run-precheck-stopped": {
+    "description": "Why a run was skipped."
+  },
+  "bots-run-precheck-error": "the command run first didn't start: {why}",
+  "@bots-run-precheck-error": {
+    "description": "Why a run was skipped; why is the system's error.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "file not found"
+      }
+    }
+  },
+  "bots-run-chat-deleted": "its session was deleted",
+  "@bots-run-chat-deleted": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-stopped": "its session stopped before it answered",
+  "@bots-run-chat-stopped": {
+    "description": "Why a run failed."
+  },
+  "bots-run-chat-not-started": "its session couldn't start",
+  "@bots-run-chat-not-started": {
+    "description": "Why a run failed."
+  },
+  "bots-run-arakun-closed": "Arakun closed before it finished",
+  "@bots-run-arakun-closed": {
+    "description": "Why a run failed."
+  },
+  "bots-run-plan-nearly-used": "your 5-hour limit was nearly used",
+  "@bots-run-plan-nearly-used": {
+    "description": "Why a run was skipped: 90% or more of the 5-hour limit of the person's Claude plan was used."
+  },
+  "bots-run-strangers-fork": "it comes from a fork, and its author may not have write access",
+  "@bots-run-strangers-fork": {
+    "description": "Why a run was skipped: the pull request is from a fork, and its author is not known to be able to push to the repository. The pull request is named before it."
+  },
+  "bots-event-pr-opened": "Pull request opened",
+  "@bots-event-pr-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-pushed": "New commits",
+  "@bots-event-pr-pushed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-ready": "Ready for review",
+  "@bots-event-pr-ready": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-conflicted": "Merge conflicts",
+  "@bots-event-pr-conflicted": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-merged": "Pull request merged",
+  "@bots-event-pr-merged": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-pr-closed": "Closed without merging",
+  "@bots-event-pr-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-failed": "Checks failed",
+  "@bots-event-ci-failed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-passed": "Checks passed",
+  "@bots-event-ci-passed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-ci-finished": "Checks finished",
+  "@bots-event-ci-finished": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-comment": "Comment",
+  "@bots-event-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-comment": "Comment on code",
+  "@bots-event-review-comment": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review": "Review",
+  "@bots-event-review": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-review-requested": "Your review requested",
+  "@bots-event-review-requested": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-assigned": "Assigned to you",
+  "@bots-event-assigned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-mentioned": "You're mentioned",
+  "@bots-event-mentioned": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-labeled": "Label added",
+  "@bots-event-labeled": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-opened": "Issue opened",
+  "@bots-event-issue-opened": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-issue-closed": "Issue closed",
+  "@bots-event-issue-closed": {
+    "description": "A GitHub event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-opened": "Linear issue opened",
+  "@bots-event-linear-opened": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-assigned": "Linear issue assigned to you",
+  "@bots-event-linear-assigned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-comment": "Linear comment",
+  "@bots-event-linear-comment": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-mentioned": "Mentioned in Linear",
+  "@bots-event-linear-mentioned": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-moved": "Linear status changed",
+  "@bots-event-linear-moved": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-event-linear-labeled": "Linear label added",
+  "@bots-event-linear-labeled": {
+    "description": "A Linear event that starts a bot's automation, as a short label; also names a run it started."
+  },
+  "bots-events-pulls": "Pull requests",
+  "@bots-events-pulls": {
+    "description": "New automation › heading over the events about pull requests and their checks."
+  },
+  "bots-events-talk": "Comments and reviews",
+  "@bots-events-talk": {
+    "description": "New automation › heading over the events about what people write or ask of you."
+  },
+  "bots-events-issues": "Issues and labels",
+  "@bots-events-issues": {
+    "description": "New automation › heading over the events about issues and labels."
+  },
+  "bots-auto-edit-title": "Edit automation",
+  "@bots-auto-edit-title": {
+    "description": "Title of the dialog that edits an automation."
+  },
+  "bots-auto-about": "{bot} runs it while Arakun is open.",
+  "@bots-auto-about": {
+    "description": "Under the title of New automation and Edit automation.",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Pip"
+      }
+    }
+  },
+  "bots-auto-what-placeholder": "Tell me what my open pull requests need today",
+  "@bots-auto-what-placeholder": {
+    "description": "New automation › example in the empty What it does field."
+  },
+  "bots-auto-name": "Name",
+  "@bots-auto-name": {
+    "description": "New automation › field label."
+  },
+  "bots-auto-name-placeholder": "Taken from what it does",
+  "@bots-auto-name-placeholder": {
+    "description": "New automation › in the empty Name field: left empty, the name comes from What it does."
+  },
+  "bots-auto-schedule": "On a schedule",
+  "@bots-auto-schedule": {
+    "description": "New automation › label over how often it runs."
+  },
+  "bots-auto-pick-time": "Pick a time",
+  "@bots-auto-pick-time": {
+    "description": "New automation › name, for screen readers, of the panel with the hours and minutes under the time field."
+  },
+  "bots-auto-hour": "Hour",
+  "@bots-auto-hour": {
+    "description": "New automation › label over the 24 hours to pick from, under the time field."
+  },
+  "bots-auto-minute": "Minute",
+  "@bots-auto-minute": {
+    "description": "New automation › label over the minutes to pick from, every five, under the time field."
+  },
+  "bots-auto-every-never": "Never",
+  "@bots-auto-every-never": {
+    "description": "New automation › a choice under On a schedule, next to Hourly and Daily."
+  },
+  "bots-auto-every-weekdays": "Weekdays",
+  "@bots-auto-every-weekdays": {
+    "description": "Bots › automation dialog › Schedule: run Monday to Friday."
+  },
+  "bots-auto-next-run": "Next run {when}",
+  "@bots-auto-next-run": {
+    "description": "Bots › Automations: beside a schedule, when it runs next. {when} is a time, like \"tomorrow 09:00\".",
+    "placeholders": {
+      "when": {
+        "type": "String",
+        "example": "tomorrow 09:00"
+      }
+    }
+  },
+  "bots-auto-delete-name": "Delete {name}",
+  "@bots-auto-delete-name": {
+    "description": "Bots › Automations › row: the screen reader name of the bin button. {name} is the automation's name.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Review new pull requests"
+      }
+    }
+  },
+  "bots-auto-every-cron": "Cron",
+  "@bots-auto-every-cron": {
+    "description": "New automation › a choice under On a schedule: a cron line. Cron is the format's name."
+  },
+  "bots-auto-cron-invalid": "Type minute, hour, day, month and weekday, like 0 9 * * 1-5",
+  "@bots-auto-cron-invalid": {
+    "description": "New automation › beside the Cron field while its text is not a cron line."
+  },
+  "bots-auto-events": "When something happens on GitHub",
+  "@bots-auto-events": {
+    "description": "New automation › label over the GitHub events that start it."
+  },
+  "bots-auto-event-add": "Event",
+  "@bots-auto-event-add": {
+    "description": "New automation › button with a plus that shows the GitHub events to pick."
+  },
+  "bots-auto-event-remove": "Remove {event}",
+  "@bots-auto-event-remove": {
+    "description": "Screen reader name of a picked event; a click takes it out.",
+    "placeholders": {
+      "event": {
+        "type": "String",
+        "example": "Checks failed"
+      }
+    }
+  },
+  "bots-auto-repos": "Repositories",
+  "@bots-auto-repos": {
+    "description": "New automation › label of the field that says where its events are listened for."
+  },
+  "bots-auto-repos-placeholder": "Everything you take part in, or owner/name",
+  "@bots-auto-repos-placeholder": {
+    "description": "New automation › in the empty Repositories field: left empty, it covers everything the person takes part in. owner/name is how GitHub writes a repository."
+  },
+  "bots-auto-whose": "On whose pull requests and issues",
+  "@bots-auto-whose": {
+    "description": "Label of the choice between Mine and Anyone's in the automation form."
+  },
+  "bots-auto-whose-mine": "Mine",
+  "@bots-auto-whose-mine": {
+    "description": "Choice in the automation form: only pull requests and issues the person opened."
+  },
+  "bots-auto-whose-anyone": "Anyone's",
+  "@bots-auto-whose-anyone": {
+    "description": "Choice in the automation form: pull requests and issues whoever opened them."
+  },
+  "bots-auto-events-own": "What you write, push or open yourself starts nothing.",
+  "@bots-auto-events-own": {
+    "description": "New automation › under the picked events: the bot works on GitHub as the person, so their own work does not start it."
+  },
+  "bots-auto-needs": "Say what it does, and choose a schedule or an event.",
+  "@bots-auto-needs": {
+    "description": "New automation › shown while Create is disabled."
+  },
+  "bots-auto-in-chat": "Set up in Home Chat",
+  "@bots-auto-in-chat": {
+    "description": "New automation › button: the bot asks what is missing in its Home Chat instead."
+  },
+  "bots-auto-edit-in-chat": "Edit in Home Chat",
+  "@bots-auto-edit-in-chat": {
+    "description": "Edit automation › button: asks the bot for the change in its Home Chat instead."
+  },
+  "bots-auto-save": "Save",
+  "@bots-auto-save": {
+    "description": "Edit automation › button."
+  },
+  "bots-auto-chat-new": "Set up an automation that ",
+  "@bots-auto-chat-new": {
+    "description": "Starts the person's message to the bot; they finish the sentence. Keep the space at the end."
+  },
+  "bots-auto-chat-new-what": "Set up an automation: {what}",
+  "@bots-auto-chat-new-what": {
+    "description": "The person's message to the bot, with what they typed in New automation.",
+    "placeholders": {
+      "what": {
+        "type": "String",
+        "example": "Tell me the news every morning"
+      }
+    }
+  },
+  "bots-auto-chat-edit": "Change the automation “{name}”: ",
+  "@bots-auto-chat-edit": {
+    "description": "Starts the person's message to the bot; they finish it. Keep the space at the end.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Morning summary"
+      }
+    }
+  },
+  "bots-auto-name-taken": "There is already an automation called {name}.",
+  "@bots-auto-name-taken": {
+    "description": "New automation › error under the fields.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Morning summary"
+      }
+    }
+  },
+  "bots-auto-repo-invalid": "{repo} isn't a repository. Write it as owner/name.",
+  "@bots-auto-repo-invalid": {
+    "description": "New automation › error under the fields. owner/name is how GitHub writes a repository.",
+    "placeholders": {
+      "repo": {
+        "type": "String",
+        "example": "arakun"
+      }
+    }
+  },
+  "bots-auto-not-saved": "Couldn't save it: {why}",
+  "@bots-auto-not-saved": {
+    "description": "New automation › error under the fields.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "the disk is full"
+      }
+    }
+  },
+  "bots-auto-disk": "the file couldn't be written",
+  "@bots-auto-disk": {
+    "description": "Why an automation was not saved, inside bots-auto-not-saved."
   },
   "bots-held-this-pull": "this pull request",
   "@bots-held-this-pull": {
@@ -32278,6 +36159,28 @@
   "bots-held-yes-run": "Run it",
   "@bots-held-yes-run": {
     "description": "Button that says yes to a command a bot asks for."
+  },
+  "bots-held-no": "Don't",
+  "@bots-held-no": {
+    "description": "Button that says no to what a bot asks to do."
+  },
+  "bots-held-deletes": "May delete or replace something",
+  "@bots-held-deletes": {
+    "description": "Bot panel › Tasks: over a call to a service that waits for the person, when the service says that it may delete or overwrite something."
+  },
+  "bots-held-did": "Done.",
+  "@bots-held-did": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding (a push, a merge, a comment) and it worked."
+  },
+  "bots-held-failed": "It failed: {why}",
+  "@bots-held-failed": {
+    "description": "Comment Arakun leaves on a bot's task after the person said yes to something it was holding and it did not work.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "the branch moved on"
+      }
+    }
   },
   "bots-held-no-gh": "gh was not found on this computer.",
   "@bots-held-no-gh": {

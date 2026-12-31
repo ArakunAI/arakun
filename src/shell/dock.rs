@@ -343,13 +343,27 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<usize> {
+        self.run_in_terminal_with_env(env_path, command, Vec::new(), focus, window, cx)
+    }
+
+    /// [`Self::run_in_terminal`] with `env` set, as for a session that is
+    /// held to what its bot may do. A server's terminal takes none.
+    pub(super) fn run_in_terminal_with_env(
+        &mut self,
+        env_path: &std::path::Path,
+        command: &str,
+        env: Vec<(String, String)>,
+        focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
         self.prune_finished_runs(env_path, command, cx);
         let i = if crate::model::Remote::is_path(env_path) {
             // The server wraps it for its own shell.
             self.spawn_server_terminal(env_path, Some(command.to_string()), focus, window, cx)?
         } else {
             let cmd = crate::platform::run_then_shell(command);
-            self.spawn_terminal_in(env_path, Some(cmd), focus, window, cx)?
+            self.spawn_terminal_with_env(env_path, Some(cmd), env, focus, window, cx)?
         };
         self.runs_command(env_path, i, command)
     }

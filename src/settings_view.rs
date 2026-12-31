@@ -359,6 +359,9 @@ pub struct SettingsDialog {
     pilot: bool,
     /// The extension views the sidebar shows.
     views_on: Vec<crate::sidebar::View>,
+    /// How many bots there are, and how many are off.
+    #[cfg(feature = "bots")]
+    bots: (usize, usize),
     /// The open project, if there is one.
     project: Option<ProjectSettings>,
     setup_input: Entity<TextInput>,
@@ -612,6 +615,11 @@ impl SettingsDialog {
             clean_up_focus: cx.focus_handle().tab_index(0).tab_stop(true),
             pilot,
             views_on,
+            #[cfg(feature = "bots")]
+            bots: {
+                let all = crate::bots::store::list(&crate::bots::store::root());
+                (all.len(), all.iter().filter(|b| !b.active).count())
+            },
             project,
             setup_input,
             check_input,
@@ -1998,6 +2006,27 @@ impl SettingsDialog {
         stack_cards(vec![Self::card(q, rows)])
     }
 
+    /// Whether bots are in use, and how many there are.
+    #[cfg(feature = "bots")]
+    fn render_bots(&self, q: &str, cx: &mut Context<Self>) -> AnyElement {
+        let card = Self::card(q, vec![(Id::Bots, self.switch_row(Id::Bots, cx))]);
+        let (all, off) = self.bots;
+        let count = (all > 0 && crate::settings::bots()).then(|| {
+            div()
+                .px(crate::ui::sp(4.))
+                .ty(Type::Caption)
+                .text_color(theme::text_subtle())
+                .child(t!("settings-bots-count", count = all, off = off))
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(crate::ui::sp(8.))
+            .child(stack_cards(vec![card]))
+            .children(count)
+            .into_any_element()
+    }
+
     fn render_pane(&self, cx: &mut Context<Self>) -> AnyElement {
         let s = self.section;
         let head = div()
@@ -2111,6 +2140,8 @@ impl SettingsDialog {
             }
             Section::Appearance => self.render_appearance(&q, cx),
             Section::Tabs => self.render_tabs(&q, cx),
+            #[cfg(feature = "bots")]
+            Section::Bots => self.render_bots(&q, cx),
             Section::Project => self.render_project(&q, cx),
             Section::Branches => {
                 let current = self.namer.choice;

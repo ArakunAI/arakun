@@ -320,6 +320,25 @@ impl Render for GalleryView {
                     .rounded(crate::ui::rad(ui::RADIUS_SM))
                     .bg(gpui::rgb(c))
             }));
+        let shade = ui::Hsv {
+            h: 0.6,
+            s: 0.55,
+            v: 0.8,
+        };
+        let own = ui::rgb_color(shade.to_rgb());
+        let picking = row()
+            .child(div().w(px(200.)).child(ui::color_pad(
+                "gallery-pad",
+                96.,
+                shade,
+                |_, _, _, _| {},
+            )))
+            .child(ui::color_wheel("gallery-wheel", "ui::color_wheel", None))
+            .child(ui::color_wheel(
+                "gallery-wheel-own",
+                "ui::color_wheel",
+                Some(own),
+            ));
         let color = div()
             .flex()
             .flex_col()
@@ -328,7 +347,8 @@ impl Render for GalleryView {
             .child(specimen(&t!("gallery-specimen-surfaces"), surfaces))
             .child(specimen(&t!("gallery-specimen-borders"), borders))
             .child(specimen(&t!("gallery-specimen-status"), tones))
-            .child(specimen(&t!("gallery-categories"), category));
+            .child(specimen(&t!("gallery-categories"), category))
+            .child(specimen(&t!("gallery-specimen-picking"), picking));
 
         // ---- type ------------------------------------------------------------------
         let mut type_rows = div().flex().flex_col();

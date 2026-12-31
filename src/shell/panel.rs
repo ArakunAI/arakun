@@ -152,6 +152,10 @@ impl Shell {
                 .child(view.clone())
                 .into_any_element();
         }
+        #[cfg(feature = "bots")]
+        if let Some(panel) = self.render_bot_panel(cx) {
+            return panel;
+        }
         let env = self.env();
         let title: SharedString = if env.is_checkout {
             t!("panel-workspace")
