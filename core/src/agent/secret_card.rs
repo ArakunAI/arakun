@@ -56,6 +56,8 @@ pub(super) struct Secrets {
     place: AgentPlace,
     /// Where this chat's calls arrive while its agent runs.
     route: Option<Route>,
+    /// They may be for the services of the bot this chat works for.
+    services: bool,
     /// Arakun's MCP server for this chat's session, when there is one.
     pub(super) server: Option<McpCommand>,
     _pump: Option<Task<()>>,
@@ -77,6 +79,19 @@ const ALLOW: &str = "_arakun/keychain-allow";
 const DECLINE: &str = "_arakun/keychain-decline";
 
 impl Secrets {
+    /// Whether the chat's agent is offered the services of its bot.
+    pub(super) fn has_services(&self) -> bool {
+        self.services
+    }
+
+    /// The chat's id, for what a bot asks from it: known only once the agent
+    /// starts.
+    pub(super) fn named(&self, session: &str) {
+        if let Some(route) = &self.route {
+            route.named(session);
+        }
+    }
+
     fn push(&mut self, asked: secret::Asked, timeout: Option<Task<()>>) {
         self.pending.push_back(Pending {
             request: asked.request,
@@ -220,10 +235,12 @@ impl Thread {
     /// server's environment.
     pub(super) fn open_secret_route(&mut self, cx: &mut Context<Self>) -> Option<String> {
         self.close_secret_route(cx);
-        if self.remote || !secret::offered_to(self.kind) {
+        let bot = self.services_for();
+        self.secrets.services = bot.is_some();
+        if self.remote || !(secret::offered_to(self.kind) || bot.is_some()) {
             return None;
         }
-        let (route, mut rx) = Route::open(&self.cwd)?;
+        let (route, mut rx) = Route::open(&self.cwd, bot)?;
         let token = route.token().to_string();
         self.secrets.route = Some(route);
         self.secrets._pump = Some(cx.spawn(async move |this, cx| {
@@ -238,6 +255,17 @@ impl Thread {
             }
         }));
         Some(token)
+    }
+
+    /// The bot whose services this session's agent may use through Arakun.
+    fn services_for(&self) -> Option<secret::ForBot> {
+        #[cfg(feature = "bots")]
+        if crate::bots::own_tools::can_hold(self.kind) {
+            return self
+                .gated_by()
+                .map(|bot| secret::ForBot { bot, session: None });
+        }
+        None
     }
 
     /// Ends every request and closes the address.
@@ -552,7 +580,7 @@ mod tests {
     use std::sync::Arc;
 
     fn ask(args: &serde_json::Value) -> (Route, oneshot::Receiver<Outcome>, secret::Asked) {
-        let (route, mut rx) = Route::open(Path::new("/p")).unwrap();
+        let (route, mut rx) = Route::open(Path::new("/p"), None).unwrap();
         let answer = secret::ask(route.token(), args).unwrap();
         let Ok(ForPerson::Secret(asked)) = rx.try_recv() else {
             panic!("no request");

@@ -468,6 +468,7 @@ fn start(args: &[String]) -> Result<String, String> {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     let up = Instant::now();
     loop {
@@ -857,6 +858,7 @@ fn wait(args: &[String]) -> Result<String, String> {
                     side: false,
                     action: None,
                     sandboxed: false,
+                    held: Vec::new(),
                 };
                 let ls = control::send_to(&socket(), &req)
                     .map(|r| r.message)
@@ -910,6 +912,7 @@ fn input(args: &[String]) -> Result<String, String> {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     let reply = control::send_to(&socket(), &req)
         .map_err(|e| format!("could not reach the test arakun: {e}"))?;

@@ -1264,6 +1264,7 @@ fn ls(f: &LsFlags) -> i32 {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     let reply = crate::control::send(&req);
     let window = match &reply {

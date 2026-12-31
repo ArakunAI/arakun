@@ -138,6 +138,7 @@ pub fn request(canvas: &str, page: Option<&str>, frame: Option<&str>) -> Request
             env: None,
         }),
         sandboxed: false,
+        held: Vec::new(),
     }
 }
 

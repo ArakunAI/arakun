@@ -78,10 +78,28 @@ pub struct OpenLink {
     pub url: String,
 }
 
-/// Opens a link from the chat: web pages in arakun's browser, anything else (`mailto:`…)
-/// with the system.
+/// The bot's item a link names: `#12`.
+pub fn item_link(url: &str) -> Option<u32> {
+    url.strip_prefix('#')?.parse().ok()
+}
+
+/// What a link to a session of Arakun starts with, before the session's id.
+pub const SESSION_LINK: &str = "#session:";
+
+/// The session a link names.
+pub fn session_link(url: &str) -> Option<&str> {
+    url.strip_prefix(SESSION_LINK).filter(|id| !id.is_empty())
+}
+
+/// Opens a link from the chat: web pages in arakun's browser, a bot's items
+/// beside it and a session in its tab, anything else (`mailto:`…) with the
+/// system.
 pub fn open_link(url: &str, window: &mut Window, cx: &mut App) {
-    if url.starts_with("https://") || url.starts_with("http://") {
+    if url.starts_with("https://")
+        || url.starts_with("http://")
+        || item_link(url).is_some()
+        || session_link(url).is_some()
+    {
         window.dispatch_action(
             Box::new(OpenLink {
                 url: url.to_string(),
@@ -93,13 +111,17 @@ pub fn open_link(url: &str, window: &mut Window, cx: &mut App) {
     }
 }
 
-/// Whether a link in text other people wrote may be followed: web pages and
-/// mail only, never a file or another app's scheme.
+/// Whether a link in text other people wrote may be followed: web pages,
+/// mail, a bot's items and sessions only, never a file or another app's scheme.
 fn untrusted_link(url: &str) -> bool {
+    if session_link(url).is_some() {
+        return true;
+    }
     let url = url.trim().to_ascii_lowercase();
     ["https://", "http://", "mailto:"]
         .iter()
         .any(|scheme| url.starts_with(scheme))
+        || item_link(&url).is_some()
 }
 
 /// [`open_link`] for text other people wrote: other links do nothing.
@@ -977,6 +999,16 @@ impl MdStyle {
             heading: theme::text(),
             quiet: theme::text_subtle(),
             gap: 14.,
+        }
+    }
+
+    /// A reply in a narrow panel, at the size of the text around it.
+    pub fn compact() -> Self {
+        MdStyle {
+            size: 13.,
+            line_height: 20.,
+            gap: 8.,
+            ..MdStyle::reply()
         }
     }
 
@@ -2756,6 +2788,14 @@ mod tests {
         assert_eq!(file_line("src/a.rs:0"), None);
         assert_eq!(file_line("src/a.rs"), None);
         assert_eq!(file_line("src/a.rs:"), None);
+    }
+
+    #[test]
+    fn a_number_alone_links_an_item() {
+        assert_eq!(item_link("#12"), Some(12));
+        for other in ["#top", "12", "#", "src/a.rs#12", "https://a.dev/#12"] {
+            assert_eq!(item_link(other), None, "{other}");
+        }
     }
 
     #[test]

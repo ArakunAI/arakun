@@ -524,6 +524,30 @@ pub fn resolve_droid_native(cwd: Option<&Path>) -> Result<LaunchSpec> {
 /// `ARAKUN_AGENT_HINT=off` and `ARAKUN_MEMORY=off`.
 /// `kind` is the agent told: the ones Arakun gives `request_secret` hear of it.
 pub fn agent_hint(kind: AgentKind, cwd: Option<&Path>) -> Option<String> {
+    let notes = arakun_hint(kind, cwd);
+    // A bot's preamble goes in even with Arakun's notes off, and first, so
+    // its rules outrank the memory below them.
+    match (bot_hint(cwd), notes) {
+        (Some(bot), Some(notes)) => Some(format!("{bot}\n\n{notes}")),
+        (bot, notes) => bot.or(notes),
+    }
+}
+
+/// The preamble of the bot whose folder `cwd` is.
+#[cfg(feature = "bots")]
+fn bot_hint(cwd: Option<&Path>) -> Option<String> {
+    let cwd = cwd?;
+    let bot = crate::bots::session::bot_at(&crate::bots::store::root(), cwd)?;
+    Some(crate::bots::session::preamble(&bot, cwd))
+}
+
+#[cfg(not(feature = "bots"))]
+fn bot_hint(_: Option<&Path>) -> Option<String> {
+    None
+}
+
+/// Arakun's own notes: its commands and the project's memory.
+fn arakun_hint(kind: AgentKind, cwd: Option<&Path>) -> Option<String> {
     if !crate::settings::agent_notes() {
         // Asked for by name, memory still goes in without the notes.
         if crate::settings::memory_forced().is_some_and(|f| f.on) {

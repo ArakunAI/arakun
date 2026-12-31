@@ -8,6 +8,8 @@
 //! prototype page `shots/mascota-preview/` runs the same motion in a browser;
 //! keep the two in step.
 
+mod face;
+
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
@@ -22,6 +24,8 @@ use gpui::{
     StrokeOptions, Styled as _, Subscription, Task, Window, canvas, div, point, px,
 };
 use lyon_tessellation::{LineCap, LineJoin};
+
+pub use face::{Face, INK, face};
 
 use crate::theme;
 

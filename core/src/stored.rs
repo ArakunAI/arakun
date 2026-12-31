@@ -198,6 +198,17 @@ fn open_lock(path: &Path) -> std::io::Result<std::fs::File> {
     opts.open(lock_path(path))
 }
 
+/// `path`'s lock, waited for: for work that is more than an [`File::edit`] of
+/// it. Let go of when dropped. Blocking.
+pub fn lock(path: &Path) -> std::io::Result<std::fs::File> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let lock = open_lock(path)?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 /// `path`'s lock when it is free; `None` while another holds it.
 fn try_lock(path: &Path) -> std::io::Result<Option<std::fs::File>> {
     let lock = open_lock(path)?;

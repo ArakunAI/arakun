@@ -8,6 +8,8 @@ pub mod agent;
 pub mod artifact;
 pub mod assets;
 pub mod automation;
+#[cfg(feature = "bots")]
+pub mod bots;
 pub mod browser;
 pub mod caret;
 pub mod cli;

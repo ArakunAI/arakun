@@ -108,6 +108,10 @@ pub struct General {
     /// While the sidebar is hidden, the title bar has a Sessions button that
     /// opens the sidebar's tree as a menu (see the app's `pinned`).
     pub sessions_button: bool,
+    /// Bots are in use. `None` until picked, or until Arakun starts with some
+    /// already made: off (see `bots`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bots: Option<bool>,
     /// With tabs of several environments in the title bar, the first tab of
     /// each has its environment's name before it.
     pub tab_environments: bool,
@@ -159,6 +163,7 @@ impl Default for General {
             automations_at_once: DEFAULT_AT_ONCE as u16,
             headlines: true,
             sessions_button: true,
+            bots: None,
             tab_environments: true,
             island_stays: false,
             island_hides_full_screen: true,
@@ -593,6 +598,15 @@ pub fn notifications() -> bool {
 
 pub fn set_notifications(on: bool) -> Saving {
     change(|s| s.general.notifications = on)
+}
+
+/// Off, bots don't show, run or notify; nothing of theirs is deleted.
+pub fn bots() -> bool {
+    read(|s| s.general.bots == Some(true))
+}
+
+pub fn set_bots(on: bool) -> Saving {
+    change(|s| s.general.bots = Some(on))
 }
 
 /// `ARAKUN_MEMORY=off` keeps memory out of prompts and stops recording

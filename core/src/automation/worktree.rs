@@ -164,7 +164,7 @@ impl PullBranch {
 /// request does not tell: every member of an organization is a MEMBER, also
 /// one who can only read this repository. No when GitHub doesn't say, as when
 /// the reader can't push there either.
-fn can_push(repo: &str, login: &str, api: impl Fn(&str) -> Result<Value, String>) -> bool {
+pub fn can_push(repo: &str, login: &str, api: impl Fn(&str) -> Result<Value, String>) -> bool {
     let is_name = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
     if login.is_empty() || !login.chars().all(is_name) {
         return false;

@@ -1536,7 +1536,7 @@ fn turn_off(servers: &mut [Server], project: &Value, settings: &[(&'static str, 
 }
 
 /// How Claude names a server inside tool names (`claude.ai Gmail` → `claude_ai_Gmail`).
-fn tool_name(server: &str) -> String {
+pub(crate) fn tool_name(server: &str) -> String {
     server
         .chars()
         .map(|c| {

@@ -70,6 +70,7 @@ With `ARAKUN_STATE` set, these are in the folder of that file instead.
 | Sessions that run without a window | `~/.local/share/arakun/headless/` |
 | The Chats space: the folder its sessions work in, and what they write there | `~/.local/share/arakun/chats/` |
 | Memory (or the folder `ARAKUN_MEMORY_DIR` names) | `~/.local/share/arakun/memory/` |
+| Bots (experimental): each bot's settings, `SOUL.md`, `MEMORY.md`, skills, items and automations, with their images, groups, folders and your templates | `~/.local/share/arakun/bots/` |
 | Your settings from Settings › General, Privacy and Branches, and each agent's default model | `~/.local/share/arakun/settings.json` |
 | The sidebar's layout | `~/.local/share/arakun/sidebar.json` |
 | The optional tabs turned on in Settings › Tabs | `~/.local/share/arakun/extensions.json` |
@@ -305,6 +306,9 @@ Arakun sets these for what it starts. You don't set them yourself.
 
 | Variable | What it is |
 |---|---|
+| `ARAKUN_BOT` | The bot a session belongs to, so `arakun bot` there works on that bot and counts its changes as the bot's (builds with the `bots` feature). |
+| `ARAKUN_BOT_SERVICES` | Set for Arakun's MCP server in a bot's session: it offers the services the bot is connected to as well, or nothing else when it is `only` (builds with the `bots` feature). |
+| `ARAKUN_HELD_BOT` | The bot whose choice of what it may do alone holds this process: set in a bot's sessions and in those they start (builds with the `bots` feature). |
 | `ARAKUN_SOCKET` | The control socket, for `arakun` in terminals and agents. |
 | `ARAKUN_AGENT` | The agent a process belongs to, so `arakun feedback` can name it. |
 | `ARAKUN_SESSION` | The session an agent runs in, so a session it starts with `arakun agent start` or `new` remembers it as its opener. |
@@ -327,6 +331,7 @@ Arakun sets these for what it starts. You don't set them yourself.
 
 | Variable | What it does |
 |---|---|
+| `ARAKUN_CLAUDE_STATE` | A file read instead of `~/.claude.json` for the services a bot can copy, in a development build. |
 | `ARAKUN_BLESS` | `1` makes tests write the generated tables in the docs (files, shortcuts, commands, `--json` fields) and the accessibility baseline instead of failing. |
 | `ARAKUN_LINEAR_FIXTURE`, `ARAKUN_POSTHOG_FIXTURE`, `ARAKUN_DOOP_FIXTURE` | A JSON file of made-up answers for that tab, read only by a test Arakun. |
 | `ARAKUN_USAGE_FIXTURE` | A JSON file that stands in for Factory's usage API. |

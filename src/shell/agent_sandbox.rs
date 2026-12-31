@@ -248,6 +248,7 @@ mod tests {
             side: false,
             action: None,
             sandboxed: true,
+            held: Vec::new(),
         }
     }
 

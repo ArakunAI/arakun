@@ -120,3 +120,5 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # app's Cargo.toml.
 browser = ["dep:cef"]
 coderlabs = []
+# Bots (`bots/`): agents with their own Home, items and automations. Experimental.
+bots = []

@@ -25,7 +25,7 @@ mod kind;
 mod knobs;
 pub(crate) mod launch;
 pub mod ledger;
-mod limit_wait;
+pub(crate) mod limit_wait;
 pub mod log;
 mod loops;
 pub mod markdown;

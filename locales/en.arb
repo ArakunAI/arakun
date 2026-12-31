@@ -1,5 +1,4 @@
 {
-  "@@locale": "en",
   "app-menu-settings": "Settings…",
   "@app-menu-settings": {
     "description": "Menu bar › Arakun: opens Settings. Keep the ellipsis: the item opens a page."
@@ -32071,6 +32070,291 @@
   "settings-default-model-reasoning-auto": "Auto",
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
+  },
+  "agent-thread-bot-folder-gone": "This bot's folder is gone: {folder}. Put it back there, or make the bot again.",
+  "@agent-thread-bot-folder-gone": {
+    "description": "A bot's session can't start: its folder, with its memory and settings, was moved or deleted. {folder} is where it was.",
+    "placeholders": {
+      "folder": {
+        "type": "String",
+        "example": "~/.arakun/bots/pip"
+      }
+    }
+  },
+  "bots-held-this-pull": "this pull request",
+  "@bots-held-this-pull": {
+    "description": "Stands in for a pull request's number in a question of a bot's tasks, when the command named none."
+  },
+  "bots-held-push": "{count, plural, =0{Push {branch}?} one{Push {count} commit to {branch}?} other{Push {count} commits to {branch}?}}",
+  "@bots-held-push": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "branch": {
+        "type": "String",
+        "example": "fix/tab-name"
+      }
+    }
+  },
+  "bots-held-member": "{bot} asks: {what}",
+  "@bots-held-member": {
+    "description": "A question in the tasks of the bot that leads a group: what another bot of the group wants to do. {what} is a whole question, like \"Merge a/b#22?\".",
+    "placeholders": {
+      "bot": {
+        "type": "String",
+        "example": "Fern"
+      },
+      "what": {
+        "type": "String",
+        "example": "Merge a/b#22?"
+      }
+    }
+  },
+  "bots-held-push-new": "Push the new branch {branch}?",
+  "@bots-held-push-new": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push of a branch GitHub does not have.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "fix/tab-name"
+      }
+    }
+  },
+  "bots-held-force": "Replace {branch} on GitHub with the version here?",
+  "@bots-held-force": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a forced git push.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "fix/tab-name"
+      }
+    }
+  },
+  "bots-held-push-default": "{count, plural, =0{Push straight to {branch}?} one{Push {count} commit straight to {branch}?} other{Push {count} commits straight to {branch}?}}",
+  "@bots-held-push-default": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push to the repository's default branch, without a pull request.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2"
+      },
+      "branch": {
+        "type": "String",
+        "example": "main"
+      }
+    }
+  },
+  "bots-held-push-refs": "Push {refs}?",
+  "@bots-held-push-refs": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push of several branches or of a tag.",
+    "placeholders": {
+      "refs": {
+        "type": "String",
+        "example": "refs/tags/v1.2"
+      }
+    }
+  },
+  "bots-held-delete": "Delete the branch {branch} on GitHub?",
+  "@bots-held-delete": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: deleting a branch.",
+    "placeholders": {
+      "branch": {
+        "type": "String",
+        "example": "fix/tab-name"
+      }
+    }
+  },
+  "bots-held-merge": "Merge {pull}?",
+  "@bots-held-merge": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: merging a pull request.",
+    "placeholders": {
+      "pull": {
+        "type": "String",
+        "example": "ArakunAI/arakun#41"
+      }
+    }
+  },
+  "bots-held-approve": "Approve {pull}?",
+  "@bots-held-approve": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: an approving review.",
+    "placeholders": {
+      "pull": {
+        "type": "String",
+        "example": "ArakunAI/arakun#41"
+      }
+    }
+  },
+  "bots-held-review": "Post this review on {pull}?",
+  "@bots-held-review": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a review that does not approve.",
+    "placeholders": {
+      "pull": {
+        "type": "String",
+        "example": "ArakunAI/arakun#41"
+      }
+    }
+  },
+  "bots-held-comment": "Post this comment on {on}?",
+  "@bots-held-comment": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a comment.",
+    "placeholders": {
+      "on": {
+        "type": "String",
+        "example": "ArakunAI/arakun#41"
+      }
+    }
+  },
+  "bots-held-open-pull": "Open the pull request “{title}”?",
+  "@bots-held-open-pull": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: opening a pull request.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "fix: keep the tab name"
+      }
+    }
+  },
+  "bots-held-open-issue": "Open the issue “{title}”?",
+  "@bots-held-open-issue": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: opening an issue.",
+    "placeholders": {
+      "title": {
+        "type": "String",
+        "example": "The tab loses its name"
+      }
+    }
+  },
+  "bots-held-run": "Run {line}?",
+  "@bots-held-run": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: any other command that changes something on GitHub or Linear.",
+    "placeholders": {
+      "line": {
+        "type": "String",
+        "example": "gh run rerun 7"
+      }
+    }
+  },
+  "bots-held-tool": "Use {tool} in {service}?",
+  "@bots-held-tool": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a tool of a connected service, like send_message in Slack. The arguments are shown under it.",
+    "placeholders": {
+      "tool": {
+        "type": "String",
+        "example": "send_message"
+      },
+      "service": {
+        "type": "String",
+        "example": "Slack"
+      }
+    }
+  },
+  "bots-held-yes-push": "Push it",
+  "@bots-held-yes-push": {
+    "description": "Button that says yes to a push a bot asks for."
+  },
+  "bots-held-yes-delete": "Delete it",
+  "@bots-held-yes-delete": {
+    "description": "Button that says yes to deleting a branch a bot asks for."
+  },
+  "bots-held-yes-merge": "Merge it",
+  "@bots-held-yes-merge": {
+    "description": "Button that says yes to a merge a bot asks for."
+  },
+  "bots-held-yes-approve": "Approve it",
+  "@bots-held-yes-approve": {
+    "description": "Button that says yes to an approving review a bot asks for."
+  },
+  "bots-held-yes-post": "Post it",
+  "@bots-held-yes-post": {
+    "description": "Button that says yes to a comment or review a bot asks to post."
+  },
+  "bots-held-yes-open": "Open it",
+  "@bots-held-yes-open": {
+    "description": "Button that says yes to opening a pull request or an issue a bot asks for."
+  },
+  "bots-held-yes-run": "Run it",
+  "@bots-held-yes-run": {
+    "description": "Button that says yes to a command a bot asks for."
+  },
+  "bots-held-no-gh": "gh was not found on this computer.",
+  "@bots-held-no-gh": {
+    "description": "Why something the person said yes to could not be done. gh is GitHub's command line program."
+  },
+  "bots-held-silent": "it stopped without saying why ({how})",
+  "@bots-held-silent": {
+    "description": "Why something the person said yes to could not be done, after \"It failed:\", when the command printed nothing.",
+    "placeholders": {
+      "how": {
+        "type": "String",
+        "example": "exit code: 1",
+        "description": "How the program ended, as the system says it, in English."
+      }
+    }
+  },
+  "bots-service-timed-out": "Nobody finished the sign-in in the browser. Try again when you are ready.",
+  "@bots-service-timed-out": {
+    "description": "Why a service was not added to the ones bots can use."
+  },
+  "bots-service-not-approved": "The sign-in was not approved: {why}",
+  "@bots-service-not-approved": {
+    "description": "Why a service was not added to the ones bots can use.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "access denied"
+      }
+    }
+  },
+  "bots-service-sign-in-again": "Sign in again to keep using it",
+  "@bots-service-sign-in-again": {
+    "description": "Line of a service in a bot's Connections when its sign-in ran out."
+  },
+  "bots-service-not-added": "Could not add it: {why}",
+  "@bots-service-not-added": {
+    "description": "Why a service was not added to the ones bots can use.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "it did not answer"
+      }
+    }
+  },
+  "bots-service-bad-address": "That is not an address Arakun can use. It starts with https://",
+  "@bots-service-bad-address": {
+    "description": "Error for the address of a service typed in a bot's Connections."
+  },
+  "bots-service-refused": "it did not take the sign-in",
+  "@bots-service-refused": {
+    "description": "Why a service was not added, after \"Could not add it:\"."
+  },
+  "bots-service-page-signed-in": "Signed in. You can go back to Arakun.",
+  "@bots-service-page-signed-in": {
+    "description": "Page the browser shows after signing in to a service for bots."
+  },
+  "bots-service-page-not-approved": "The sign-in was not approved. You can close this page.",
+  "@bots-service-page-not-approved": {
+    "description": "Page the browser shows when signing in to a service for bots was refused."
+  },
+  "bots-gate-failed": "Arakun can't hold this agent to what its bot may do, so it did not start: {why}",
+  "@bots-gate-failed": {
+    "description": "Error on a bot's session.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "the remote origin has a pushurl"
+      }
+    }
+  },
+  "bots-gate-workers-ai": "Workers AI can't work for a bot yet: Arakun can't hold it to what the bot may do. Pick another agent.",
+  "@bots-gate-workers-ai": {
+    "description": "Error on a bot's session. Workers AI is the name of an agent."
+  },
+  "bots-gate-sandbox": "A bot can't work in a project with Sandbox agents on yet. Turn it off in Settings › Project to use a bot there.",
+  "@bots-gate-sandbox": {
+    "description": "Error on a bot's session."
   },
   "history-title": "History",
   "@history-title": {

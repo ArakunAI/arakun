@@ -54,6 +54,14 @@ pub const TOKEN_VAR: &str = "ARAKUN_SECRET_TOKEN";
 /// The local socket of the `arakun server` that started the MCP server, in
 /// its environment. Without it, calls go to the app's control socket.
 pub const SERVER_SOCKET_VAR: &str = "ARAKUN_SERVER_SOCKET";
+/// Set for the session of a bot, whose services the server offers too: to
+/// [`SERVICES_ONLY`] for an agent that gets nothing else from it.
+pub const SERVICES_VAR: &str = "ARAKUN_BOT_SERVICES";
+pub const SERVICES_ONLY: &str = "only";
+/// A service's tool is called `notion__search`; none of Arakun's own has this.
+const SERVICE_MARK: &str = "__";
+/// How long the server waits for a service, a little longer than Arakun does.
+const SERVICE_WAIT: Duration = Duration::from_secs(6 * 60);
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MIN_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT: Duration = Duration::from_secs(60 * 60);
@@ -63,6 +71,8 @@ const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 pub const HANDLE_PREFIX: &str = "secret-ref:";
 /// Runs one command with handles redeemed into its environment.
 pub const RUN_TOOL: &str = "run_with_secrets";
+/// All of Arakun's own; the rest are of a bot's services.
+pub const OWN_TOOLS: [&str; 5] = [TOOL, RUN_TOOL, FILE_TOOL, LIST_TOOL, USE_TOOL];
 /// Puts a secret the user pasted in the chat into a private file.
 pub const FILE_TOOL: &str = "secret_to_file";
 /// Lists the names of the secrets saved for the project.
@@ -457,6 +467,15 @@ struct Address {
     cwd: PathBuf,
     /// What the person said about the keychain while this agent runs.
     keychain: Option<bool>,
+    /// The bot the chat works for, whose services it may use.
+    bot: Option<ForBot>,
+}
+
+/// The bot a chat works for, and the chat's own id.
+#[derive(Clone, Debug)]
+pub struct ForBot {
+    pub bot: String,
+    pub session: Option<String>,
 }
 
 static ROUTES: Mutex<Option<HashMap<String, Address>>> = Mutex::new(None);
@@ -476,7 +495,10 @@ pub struct Route {
 impl Route {
     /// A new address for a chat in the project at `cwd`, and where its
     /// requests arrive. `None` when the OS has no random bytes for the token.
-    pub fn open(cwd: &Path) -> Option<(Self, mpsc::UnboundedReceiver<ForPerson>)> {
+    pub fn open(
+        cwd: &Path,
+        bot: Option<ForBot>,
+    ) -> Option<(Self, mpsc::UnboundedReceiver<ForPerson>)> {
         start_sweeper();
         let token = random_hex(16)?;
         let (tx, rx) = mpsc::unbounded();
@@ -490,6 +512,7 @@ impl Route {
                     tx,
                     cwd: cwd.to_path_buf(),
                     keychain: None,
+                    bot,
                 },
             );
         Some((Self { token }, rx))
@@ -497,6 +520,15 @@ impl Route {
 
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    /// The chat is the session `id`.
+    pub fn named(&self, id: &str) {
+        let mut routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+        let address = routes.as_mut().and_then(|r| r.get_mut(&self.token));
+        if let Some(bot) = address.and_then(|a| a.bot.as_mut()) {
+            bot.session = Some(id.to_string());
+        }
     }
 }
 
@@ -542,7 +574,7 @@ pub fn ask(token: &str, args: &Value) -> Result<oneshot::Receiver<Outcome>, Stri
 pub enum Answer {
     /// Known at once.
     Now(Value),
-    /// Once the user answered a card.
+    /// Once the user answered a card, or a service the call.
     Later(BoxFuture<'static, Result<Value, String>>),
 }
 
@@ -555,9 +587,57 @@ impl Answer {
     }
 }
 
+/// The tools of the services of the bot the chat `token` names works for.
+fn service_tools(token: &str) -> Result<Value, String> {
+    let bot = bot_of(token)?;
+    #[cfg(feature = "bots")]
+    let tools = bot.map(|b| {
+        let root = crate::bots::store::root();
+        crate::bots::gate::tools_for(&root, &b.bot)
+    });
+    #[cfg(not(feature = "bots"))]
+    let tools = bot.map(|_| Vec::<Value>::new());
+    Ok(json!({"tools": tools.unwrap_or_default()}))
+}
+
+/// Calls a tool of one of those services, on a thread of its own: a service
+/// may take minutes.
+fn service_call(token: &str, args: &Value) -> Result<Answer, String> {
+    // l10n: goes to the agent
+    let bot = bot_of(token)?.ok_or("this session has no services")?;
+    let (reply, said) = oneshot::channel();
+    #[cfg(feature = "bots")]
+    {
+        let name = args["name"].as_str().unwrap_or_default().to_string();
+        let args = args["arguments"].clone();
+        std::thread::spawn(move || {
+            let root = crate::bots::store::root();
+            let session = bot.session.as_deref();
+            let done = crate::bots::gate::call_for(&root, &bot.bot, session, &name, &args);
+            let _ = reply.send(done);
+        });
+    }
+    #[cfg(not(feature = "bots"))]
+    let _ = (bot, args, reply);
+    Ok(Answer::Later(Box::pin(async move {
+        said.await
+            // l10n: goes to the agent
+            .unwrap_or_else(|_| Err("Arakun could not make the call".into()))
+    })))
+}
+
+fn bot_of(token: &str) -> Result<Option<ForBot>, String> {
+    let routes = ROUTES.lock().unwrap_or_else(|e| e.into_inner());
+    let address = routes.as_ref().and_then(|r| r.get(token));
+    address
+        .map(|a| a.bot.clone())
+        .ok_or_else(|| NOT_OPEN.to_string())
+}
+
 /// One call from Arakun's MCP server for the chat `token` names, as the
 /// control socket carries it: `request_secret`'s arguments as they are, or
-/// `{"tool": "redeem" | "file" | "saved" | "use_saved", "arguments": …}`. The error is for the agent.
+/// `{"tool": "redeem" | "file" | "saved" | "use_saved" | "services" | "service",
+/// "arguments": …}`. The error is for the agent.
 pub fn call(token: &str, args: &Value) -> Result<Answer, String> {
     match args.get("tool").and_then(Value::as_str) {
         None => {
@@ -573,6 +653,8 @@ pub fn call(token: &str, args: &Value) -> Result<Answer, String> {
         Some("redeem") => redeem(token, &args["arguments"]).map(Answer::Now),
         Some("file") => pasted_to_file(token, &args["arguments"]).map(Answer::Now),
         Some("saved") => saved_list(token).map(Answer::Now),
+        Some("services") => service_tools(token).map(Answer::Now),
+        Some("service") => service_call(token, &args["arguments"]),
         Some("use_saved") => use_saved(token, &args["arguments"]),
         // l10n: goes to the agent
         Some(other) => Err(format!("Arakun does not know the call `{other}`")),
@@ -869,6 +951,13 @@ impl McpCommand {
             env.push(("ARAKUN_SOCKET".into(), socket.display().to_string()));
         }
         Some(Self { program, args, env })
+    }
+
+    /// Offers the services of the bot the session works for too; `only` them
+    /// to an agent that is not given the rest ([`offered_to`]).
+    pub fn with_services(&mut self, only: bool) {
+        let all = if only { SERVICES_ONLY } else { "1" };
+        self.env.push((SERVICES_VAR.into(), all.into()));
     }
 
     /// As ACP's `mcpServers` lists it.
@@ -1409,6 +1498,7 @@ where
     use std::sync::Arc;
 
     let token = std::env::var(TOKEN_VAR).unwrap_or_default();
+    let services = std::env::var(SERVICES_VAR).ok().filter(|v| !v.is_empty());
     let out = Arc::new(Mutex::new(std::io::stdout()));
     let write = |out: &Mutex<std::io::Stdout>, v: Value| {
         let mut out = out.lock().unwrap_or_else(|e| e.into_inner());
@@ -1418,6 +1508,16 @@ where
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(which) = &services
+            && let Some(asks) = Asks::read(&line)
+        {
+            let (out, token, forward) = (out.clone(), token.clone(), forward.clone());
+            let only = which == SERVICES_ONLY;
+            std::thread::spawn(move || {
+                write(&out, asks.reply(only, |a| forward(&token, a)));
+            });
             continue;
         }
         // A call waits for the user; pings and lists must not wait behind it.
@@ -1446,12 +1546,69 @@ where
     0
 }
 
+/// What an agent asks of the services of the bot it works for.
+#[derive(Debug, PartialEq)]
+enum Asks {
+    List { id: Value },
+    Call { id: Value, params: Value },
+}
+
+impl Asks {
+    /// `line` when it is a list of the tools, or a call of a service's.
+    fn read(line: &str) -> Option<Asks> {
+        let mut msg: Value = serde_json::from_str(line).ok()?;
+        let id = msg.get("id").cloned()?;
+        match msg["method"].as_str()? {
+            "tools/list" => Some(Asks::List { id }),
+            "tools/call" if msg["params"]["name"].as_str()?.contains(SERVICE_MARK) => {
+                let params = msg["params"].take();
+                Some(Asks::Call { id, params })
+            }
+            _ => None,
+        }
+    }
+
+    /// The answer to it. The tools are the bot's services' and, unless `only`
+    /// they are offered, Arakun's own.
+    fn reply(self, only: bool, forward: impl Fn(&Value) -> Result<Value, String>) -> Value {
+        let (id, result) = match self {
+            Asks::List { id } => {
+                let mut all = match tools() {
+                    Value::Array(own) if !only => own,
+                    _ => Vec::new(),
+                };
+                // Arakun's own still work when it can't say the rest.
+                if let Ok(mut said) = forward(&json!({"tool": "services"}))
+                    && let Value::Array(more) = said["tools"].take()
+                {
+                    all.extend(more);
+                }
+                (id, json!({"tools": all}))
+            }
+            Asks::Call { id, params } => {
+                let args = match params["arguments"].is_object() {
+                    true => params["arguments"].clone(),
+                    false => json!({}),
+                };
+                let ask = json!({"name": params["name"], "arguments": args});
+                let said = forward(&json!({"tool": "service", "arguments": ask}));
+                let result = said.unwrap_or_else(
+                    |why| json!({"content": [{"type": "text", "text": why}], "isError": true}),
+                );
+                (id, result)
+            }
+        };
+        json!({"jsonrpc": "2.0", "id": id, "result": result})
+    }
+}
+
 /// How long the MCP server waits for the answer to a forwarded call: a little
 /// longer than a card stays open, or a moment for the rest.
 pub fn call_wait(args: &Value) -> Result<Duration, String> {
     const SPARE: Duration = Duration::from_secs(60);
     match args.get("tool").and_then(Value::as_str) {
         None => {}
+        Some("service") => return Ok(SERVICE_WAIT),
         // The first use of the keychain waits for the person.
         Some("use_saved") => return Ok(DEFAULT_TIMEOUT + SPARE),
         Some(_) => return Ok(SPARE),
@@ -1718,7 +1875,7 @@ pub fn mcp_reply(
         })),
         "ping" => ok(json!({})),
         "tools/list" => ok(json!({"tools": tools()})),
-        "tools/call" if [TOOL, RUN_TOOL, FILE_TOOL, LIST_TOOL, USE_TOOL].contains(&name) => {
+        "tools/call" if OWN_TOOLS.contains(&name) => {
             let args = params.get("arguments").cloned().unwrap_or(json!({}));
             match call(name, &args) {
                 Ok((text, structured)) => ok(json!({
@@ -1859,8 +2016,63 @@ mod tests {
     }
 
     #[test]
+    fn the_services_of_a_bot_are_offered_with_the_rest() {
+        let ask = |line: &str| Asks::read(line);
+        let list = r#"{"id": 1, "method": "tools/list"}"#;
+        let names = |only: bool, said: Result<Value, String>| -> Vec<String> {
+            let v = ask(list).unwrap().reply(only, |a| {
+                assert_eq!(a["tool"], "services");
+                said.clone()
+            });
+            let all = v["result"]["tools"].as_array().unwrap().iter();
+            all.map(|t| t["name"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let more = json!({"tools": [{"name": "notes__send"}]});
+        let all = names(false, Ok(more.clone()));
+        assert!(all.contains(&"request_secret".to_string()));
+        assert_eq!(all.last().unwrap(), "notes__send");
+        assert_eq!(names(true, Ok(more)), ["notes__send"]);
+        // Arakun's own still work when it can't say the rest.
+        assert_eq!(names(false, Err("away".into())).len(), all.len() - 1);
+
+        let call = r#"{"id": 2, "method": "tools/call",
+            "params": {"name": "notes__send", "arguments": {"to": "Ana"}}}"#;
+        let v = ask(call).unwrap().reply(false, |a| {
+            let of = json!({"name": "notes__send", "arguments": {"to": "Ana"}});
+            assert_eq!(a, &json!({"tool": "service", "arguments": of}));
+            Ok(json!({"content": []}))
+        });
+        assert_eq!(v["result"]["content"], json!([]));
+        let v = ask(call).unwrap().reply(false, |_| Err("held".into()));
+        assert_eq!(v["result"]["isError"], true);
+        assert_eq!(v["result"]["content"][0]["text"], "held");
+        for other in [
+            r#"{"id": 3, "method": "tools/call", "params": {"name": "request_secret"}}"#,
+            r#"{"method": "tools/list"}"#,
+            "{",
+        ] {
+            assert_eq!(ask(other), None);
+        }
+    }
+
+    #[test]
+    fn a_chat_without_a_bot_has_no_services() {
+        let (route, _rx) = Route::open(Path::new("/p"), None).unwrap();
+        let Ok(Answer::Now(v)) = call(route.token(), &json!({"tool": "services"})) else {
+            panic!("no list");
+        };
+        assert_eq!(v, json!({"tools": []}));
+        let ask = json!({"tool": "service", "arguments": {"name": "notes__send"}});
+        assert!(call(route.token(), &ask).is_err());
+        let token = route.token().to_string();
+        drop(route);
+        assert!(call(&token, &json!({"tool": "services"})).is_err());
+    }
+
+    #[test]
     fn a_call_to_a_closed_chat_fails() {
-        let (route, _rx) = Route::open(Path::new("/p")).unwrap();
+        let (route, _rx) = Route::open(Path::new("/p"), None).unwrap();
         let token = route.token().to_string();
         let args = json!({"label": "T", "reason": "r"});
         assert!(ask(&token, &args).is_ok());
@@ -2032,7 +2244,7 @@ mod tests {
 
     #[test]
     fn redeeming_takes_all_the_handles_or_none() {
-        let (route, _rx) = Route::open(Path::new("/proj")).unwrap();
+        let (route, _rx) = Route::open(Path::new("/proj"), None).unwrap();
         let token = route.token().to_string();
         let (a, b) = (kept("/proj", "va"), kept("/proj", "vb"));
         let elsewhere = kept("/other", "vc");
@@ -2086,7 +2298,7 @@ mod tests {
 
     #[test]
     fn a_pasted_secret_moves_to_a_file_that_the_sweep_deletes() {
-        let (route, _rx) = Route::open(Path::new("/proj")).unwrap();
+        let (route, _rx) = Route::open(Path::new("/proj"), None).unwrap();
         let file_args =
             |v: &str| json!({"tool": "file", "arguments": {"value": v, "name": "gh token"}});
         assert!(call(route.token(), &file_args("secret-ref:abc")).is_err());
@@ -2134,7 +2346,7 @@ mod tests {
             secrets: vec![key.clone()],
             keychain: false,
         }]);
-        let (route, _rx) = Route::open(&proj).unwrap();
+        let (route, _rx) = Route::open(&proj, None).unwrap();
         let token = route.token();
 
         let Ok(Answer::Now(list)) = call(token, &json!({"tool": "saved"})) else {
@@ -2215,7 +2427,7 @@ mod tests {
         let list =
             |token: &str| block_on(call(token, &json!({"tool": "saved"})).unwrap().wait()).unwrap();
 
-        let (route, mut rx) = Route::open(&proj).unwrap();
+        let (route, mut rx) = Route::open(&proj, None).unwrap();
         let token = route.token();
         assert_eq!(
             list(token),
@@ -2243,7 +2455,7 @@ mod tests {
         assert_eq!(list(token), json!({"secrets": []}));
 
         // A question nobody answered is asked again.
-        let (route, mut rx) = Route::open(&proj).unwrap();
+        let (route, mut rx) = Route::open(&proj, None).unwrap();
         let token = route.token();
         let answer = call(token, &used("Stripe")).unwrap();
         let Ok(ForPerson::Keychain(asked)) = rx.try_recv() else {
@@ -2274,7 +2486,7 @@ mod tests {
             secrets: Vec::new(),
             keychain: true,
         }]);
-        let (route, mut rx) = Route::open(&proj).unwrap();
+        let (route, mut rx) = Route::open(&proj, None).unwrap();
         assert!(matches!(
             call(route.token(), &used("Stripe")),
             Ok(Answer::Now(_))

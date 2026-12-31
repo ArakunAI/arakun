@@ -49,6 +49,7 @@ fn forward(token: &str, args: &Value) -> Result<Value, String> {
         side: false,
         action: None,
         sandboxed: false,
+        held: Vec::new(),
     };
     let reply = control::send_within(&control::socket_path(), &req, wait)
         // l10n: an error for the agent that called the MCP tool
