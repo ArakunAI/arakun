@@ -28392,6 +28392,154 @@
   "@settings-default-model-reasoning-auto": {
     "description": "Settings › an agent's page: the first of the reasoning levels, which leaves the level to the model."
   },
+  "agent-thread-bot-folder-gone": "De map van deze bot is weg: {folder}. Zet hem daar terug of maak de bot opnieuw.",
+  "@agent-thread-bot-folder-gone": {
+    "description": "A bot's session can't start: its folder, with its memory and settings, was moved or deleted. {folder} is where it was."
+  },
+  "bots-held-this-pull": "deze pull request",
+  "@bots-held-this-pull": {
+    "description": "Stands in for a pull request's number in a question of a bot's tasks, when the command named none."
+  },
+  "bots-held-push": "{count, plural, =0{{branch} pushen?} one{{count} commit naar {branch} pushen?} other{{count} commits naar {branch} pushen?}}",
+  "@bots-held-push": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push."
+  },
+  "bots-held-member": "{bot} vraagt: {what}",
+  "@bots-held-member": {
+    "description": "A question in the tasks of the bot that leads a group: what another bot of the group wants to do. {what} is a whole question, like \"Merge a/b#22?\"."
+  },
+  "bots-held-push-new": "De nieuwe branch {branch} pushen?",
+  "@bots-held-push-new": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push of a branch GitHub does not have."
+  },
+  "bots-held-force": "{branch} op GitHub vervangen door de versie hier?",
+  "@bots-held-force": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a forced git push."
+  },
+  "bots-held-push-default": "{count, plural, =0{Rechtstreeks naar {branch} pushen?} one{{count} commit rechtstreeks naar {branch} pushen?} other{{count} commits rechtstreeks naar {branch} pushen?}}",
+  "@bots-held-push-default": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push to the repository's default branch, without a pull request."
+  },
+  "bots-held-push-refs": "{refs} pushen?",
+  "@bots-held-push-refs": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a git push of several branches or of a tag."
+  },
+  "bots-held-delete": "De branch {branch} op GitHub verwijderen?",
+  "@bots-held-delete": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: deleting a branch."
+  },
+  "bots-held-merge": "{pull} samenvoegen?",
+  "@bots-held-merge": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: merging a pull request."
+  },
+  "bots-held-approve": "{pull} goedkeuren?",
+  "@bots-held-approve": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: an approving review."
+  },
+  "bots-held-review": "Deze review plaatsen bij {pull}?",
+  "@bots-held-review": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a review that does not approve."
+  },
+  "bots-held-comment": "Deze opmerking plaatsen bij {on}?",
+  "@bots-held-comment": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a comment."
+  },
+  "bots-held-open-pull": "De pull request “{title}” openen?",
+  "@bots-held-open-pull": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: opening a pull request."
+  },
+  "bots-held-open-issue": "Het issue “{title}” openen?",
+  "@bots-held-open-issue": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: opening an issue."
+  },
+  "bots-held-run": "{line} uitvoeren?",
+  "@bots-held-run": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: any other command that changes something on GitHub or Linear."
+  },
+  "bots-held-tool": "{tool} gebruiken in {service}?",
+  "@bots-held-tool": {
+    "description": "A question in a bot's tasks. The bot tried something Arakun holds until the person says yes: a tool of a connected service, like send_message in Slack. The arguments are shown under it."
+  },
+  "bots-held-yes-push": "Pushen",
+  "@bots-held-yes-push": {
+    "description": "Button that says yes to a push a bot asks for."
+  },
+  "bots-held-yes-delete": "Verwijderen",
+  "@bots-held-yes-delete": {
+    "description": "Button that says yes to deleting a branch a bot asks for."
+  },
+  "bots-held-yes-merge": "Samenvoegen",
+  "@bots-held-yes-merge": {
+    "description": "Button that says yes to a merge a bot asks for."
+  },
+  "bots-held-yes-approve": "Goedkeuren",
+  "@bots-held-yes-approve": {
+    "description": "Button that says yes to an approving review a bot asks for."
+  },
+  "bots-held-yes-post": "Plaatsen",
+  "@bots-held-yes-post": {
+    "description": "Button that says yes to a comment or review a bot asks to post."
+  },
+  "bots-held-yes-open": "Openen",
+  "@bots-held-yes-open": {
+    "description": "Button that says yes to opening a pull request or an issue a bot asks for."
+  },
+  "bots-held-yes-run": "Uitvoeren",
+  "@bots-held-yes-run": {
+    "description": "Button that says yes to a command a bot asks for."
+  },
+  "bots-held-no-gh": "gh is niet gevonden op deze computer.",
+  "@bots-held-no-gh": {
+    "description": "Why something the person said yes to could not be done. gh is GitHub's command line program."
+  },
+  "bots-held-silent": "het stopte zonder te zeggen waarom ({how})",
+  "@bots-held-silent": {
+    "description": "Why something the person said yes to could not be done, after \"It failed:\", when the command printed nothing."
+  },
+  "bots-service-timed-out": "Niemand heeft de aanmelding in de browser afgerond. Probeer het opnieuw als je zover bent.",
+  "@bots-service-timed-out": {
+    "description": "Why a service was not added to the ones bots can use."
+  },
+  "bots-service-not-approved": "De aanmelding is niet goedgekeurd: {why}",
+  "@bots-service-not-approved": {
+    "description": "Why a service was not added to the ones bots can use."
+  },
+  "bots-service-sign-in-again": "Meld je opnieuw aan om het te blijven gebruiken",
+  "@bots-service-sign-in-again": {
+    "description": "Line of a service in a bot's Connections when its sign-in ran out."
+  },
+  "bots-service-not-added": "Kon het niet toevoegen: {why}",
+  "@bots-service-not-added": {
+    "description": "Why a service was not added to the ones bots can use."
+  },
+  "bots-service-bad-address": "Dat adres kan Arakun niet gebruiken. Het begint met https://",
+  "@bots-service-bad-address": {
+    "description": "Error for the address of a service typed in a bot's Connections."
+  },
+  "bots-service-refused": "de aanmelding is niet geaccepteerd",
+  "@bots-service-refused": {
+    "description": "Why a service was not added, after \"Could not add it:\"."
+  },
+  "bots-service-page-signed-in": "Aangemeld. Je kunt terug naar Arakun.",
+  "@bots-service-page-signed-in": {
+    "description": "Page the browser shows after signing in to a service for bots."
+  },
+  "bots-service-page-not-approved": "De aanmelding is niet goedgekeurd. Je kunt deze pagina sluiten.",
+  "@bots-service-page-not-approved": {
+    "description": "Page the browser shows when signing in to a service for bots was refused."
+  },
+  "bots-gate-failed": "Arakun kan deze agent niet houden aan wat zijn bot mag doen, dus is hij niet gestart: {why}",
+  "@bots-gate-failed": {
+    "description": "Error on a bot's session."
+  },
+  "bots-gate-workers-ai": "Workers AI kan nog niet voor een bot werken: Arakun kan het niet houden aan wat de bot mag doen. Kies een andere agent.",
+  "@bots-gate-workers-ai": {
+    "description": "Error on a bot's session. Workers AI is the name of an agent."
+  },
+  "bots-gate-sandbox": "Een bot kan nog niet werken in een project waar Agents in sandbox aan staat. Zet dat uit in Instellingen › Project om daar een bot te gebruiken.",
+  "@bots-gate-sandbox": {
+    "description": "Error on a bot's session."
+  },
   "history-title": "Geschiedenis",
   "@history-title": {
     "description": "Changes panel: the heading of the section that lists what happened to the environment's files and branches."
